@@ -8,7 +8,7 @@
     "test": "npm run test:wasm && npm run test:host && npm run test:e2e",
     "test:wasm": "cargo test --manifest-path wasm/Cargo.toml",
     "test:host": "go -C host test ./...",
-    "test:e2e": "node --test client/test/"
+    "test:e2e": "node --test \"client/test/**/*.test.mjs\""
   },
   "engines": {
     "node": ">=22"

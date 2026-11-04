@@ -4,6 +4,7 @@
 //
 // Prerequisites are listed in the README (Rust with the wasm32 target, wasm-bindgen-cli, Go).
 import { spawnSync } from "node:child_process"
+import { writeFileSync } from "node:fs"
 import path from "node:path"
 
 const root = path.resolve(import.meta.dirname, "..")
@@ -27,6 +28,9 @@ function run(command, args, cwd) {
 run("cargo", ["build", "--release", "--target", "wasm32-unknown-unknown"], wasmDir)
 const wasmFile = path.join("target", "wasm32-unknown-unknown", "release", "bifrost_wasm.wasm")
 run("wasm-bindgen", ["--target", "nodejs", "--out-dir", "pkg-node", wasmFile], wasmDir)
+// The generated Node bindings are CommonJS, but this repo is "type": "module": without this marker Node
+// would load them as ES modules and fail on `exports`.
+writeFileSync(path.join(wasmDir, "pkg-node", "package.json"), JSON.stringify({ type: "commonjs" }) + "\n")
 run("wasm-bindgen", ["--target", "web", "--out-dir", "pkg-web", wasmFile], wasmDir)
 
 // 2. The host: the WebSocket bridge.
