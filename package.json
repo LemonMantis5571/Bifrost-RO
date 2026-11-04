@@ -1,0 +1,16 @@
+{
+  "name": "bifrost",
+  "private": true,
+  "type": "module",
+  "description": "Play Ragnarok Online in the browser with friends: a WebSocket bridge, a wasm packet codec and a browser client.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run test:wasm && npm run test:host && npm run test:e2e",
+    "test:wasm": "cargo test --manifest-path wasm/Cargo.toml",
+    "test:host": "go -C host test ./...",
+    "test:e2e": "node --test client/test/"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

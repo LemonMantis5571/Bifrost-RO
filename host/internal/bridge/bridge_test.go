@@ -1,0 +1,156 @@
+package bridge
+
+import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// startEcho runs a TCP server that echoes everything back, standing in for a game server.
+func startEcho(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				_, _ = io.Copy(conn, conn)
+			}()
+		}
+	}()
+	return listener.Addr().String()
+}
+
+func startBridge(t *testing.T, cfg Config) *httptest.Server {
+	t.Helper()
+	handler, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/ws", handler)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server
+}
+
+func wsURL(server *httptest.Server, query string) string {
+	return "ws" + strings.TrimPrefix(server.URL, "http") + "/ws?" + query
+}
+
+func TestRelaysBytesBothWays(t *testing.T) {
+	target := startEcho(t)
+	server := startBridge(t, Config{Allow: []string{target}, Token: "secret"})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, wsURL(server, "to="+target+"&token=secret"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+
+	// A login packet header, sent as one binary message, must come back byte for byte.
+	packet := []byte{0x64, 0x00, 0x01, 0x02, 0x03}
+	if err := ws.Write(ctx, websocket.MessageBinary, packet); err != nil {
+		t.Fatal(err)
+	}
+	kind, reply, err := ws.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kind != websocket.MessageBinary || string(reply) != string(packet) {
+		t.Fatalf("got %v %v, want binary %v", kind, reply, packet)
+	}
+}
+
+func TestRefusesAWrongToken(t *testing.T) {
+	target := startEcho(t)
+	server := startBridge(t, Config{Allow: []string{target}, Token: "secret"})
+
+	_, response, err := websocket.Dial(context.Background(), wsURL(server, "to="+target+"&token=nope"), nil)
+	if err == nil {
+		t.Fatal("dial succeeded with a wrong token")
+	}
+	if response == nil || response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("want 401, got %+v", response)
+	}
+}
+
+func TestRefusesTargetsOutsideTheAllowlist(t *testing.T) {
+	target := startEcho(t)
+	other := startEcho(t) // reachable on this machine, but not allowed
+	server := startBridge(t, Config{Allow: []string{target}, Token: "secret"})
+
+	_, response, err := websocket.Dial(context.Background(), wsURL(server, "to="+other+"&token=secret"), nil)
+	if err == nil {
+		t.Fatal("dial succeeded for a target that is not on the allowlist")
+	}
+	if response == nil || response.StatusCode != http.StatusForbidden {
+		t.Fatalf("want 403, got %+v", response)
+	}
+}
+
+func TestReportsAnUnreachableTargetAsBadGateway(t *testing.T) {
+	// Grab a port and close it, so nothing is listening there.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := listener.Addr().String()
+	listener.Close()
+
+	server := startBridge(t, Config{Allow: []string{dead}, Token: "secret", DialTimeout: time.Second})
+	_, response, err := websocket.Dial(context.Background(), wsURL(server, "to="+dead+"&token=secret"), nil)
+	if err == nil {
+		t.Fatal("dial succeeded against a dead target")
+	}
+	if response == nil || response.StatusCode != http.StatusBadGateway {
+		t.Fatalf("want 502, got %+v", response)
+	}
+}
+
+func TestCapsSimultaneousSessions(t *testing.T) {
+	target := startEcho(t)
+	server := startBridge(t, Config{Allow: []string{target}, Token: "secret", MaxSessions: 1})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	first, _, err := websocket.Dial(ctx, wsURL(server, "to="+target+"&token=secret"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.CloseNow()
+
+	_, response, err := websocket.Dial(ctx, wsURL(server, "to="+target+"&token=secret"), nil)
+	if err == nil {
+		t.Fatal("second session was accepted past the cap")
+	}
+	if response == nil || response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("want 503, got %+v", response)
+	}
+}
+
+func TestRejectsAnEmptyAllowlist(t *testing.T) {
+	if _, err := New(Config{}); err == nil {
+		t.Fatal("an empty allowlist should be a configuration error")
+	}
+	if _, err := New(Config{Allow: []string{"not-a-host-port"}}); err == nil {
+		t.Fatal("a malformed allowlist entry should be a configuration error")
+	}
+}

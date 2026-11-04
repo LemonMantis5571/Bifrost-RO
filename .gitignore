@@ -1,0 +1,17 @@
+# build output
+wasm/target/
+wasm/pkg-node/
+wasm/pkg-web/
+host/bin/
+*.exe
+
+# dependencies
+node_modules/
+
+# local settings and secrets
+.env
+*.local
+
+# the player's own game data is never part of this repo
+*.grf
+*.gpf
