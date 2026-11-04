@@ -1,0 +1,7 @@
+# Korangar's ragnarok-bytes and ragnarok-macros use unconditional nightly features (`#![feature(...)]`), so
+# this project must build with a nightly. It is pinned to the same date Korangar pins, which is known to work
+# with those crates at the commit referenced in wasm/Cargo.toml. Move the two together.
+[toolchain]
+channel = "nightly-2026-02-01"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

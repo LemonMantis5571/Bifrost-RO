@@ -20,10 +20,13 @@ jobs:
         with:
           go-version-file: host/go.mod
 
-      - name: Install Rust with the wasm target
+      # The toolchain (a pinned nightly, see rust-toolchain.toml) is read from the file so there is one place
+      # to change it. Korangar's ragnarok-* crates need nightly features.
+      - name: Install the pinned Rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
-          rustup default stable
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          echo "Installing $channel"
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
 
       # Keep this version in step with wasm/Cargo.lock (the wasm-bindgen crate).
       - name: Cache the wasm-bindgen CLI

@@ -37,11 +37,13 @@ machine.
 
 ## Build and test
 
-Prerequisites: Node 22+, Go 1.24+, Rust (stable) with the wasm target and the bindgen CLI at the version in
-`wasm/Cargo.lock` (currently 0.2.130).
+Prerequisites: Node 22+, Go 1.24+, and Rust. The wasm crate needs a **nightly** compiler: Korangar's
+`ragnarok-bytes` and `ragnarok-macros` use unconditional `#![feature(...)]`, so `rust-toolchain.toml` pins the
+same nightly Korangar uses (rustup installs it for you, wasm target included). You also need the bindgen CLI at
+the version in `wasm/Cargo.lock` (currently 0.2.130).
 
 ```bash
-rustup target add wasm32-unknown-unknown
+rustup toolchain install   # reads rust-toolchain.toml
 cargo install wasm-bindgen-cli --version 0.2.130   # keep in step with wasm/Cargo.lock
 
 npm run build     # wasm codec + JS bindings + the host binary
@@ -65,6 +67,8 @@ advertise `127.0.0.1` for its char and map servers, the three default ports are 
   `ragnarok-packets` are independent of the client and MIT licensed. They are pinned by commit in
   `wasm/Cargo.toml`; bump the rev deliberately and re-run the tests.
 - **Don't write a server.** rAthena's value is its data and scripting. The host side is about packaging it.
+- **A nightly dependency, for now.** Needing nightly is the price of reusing those crates unchanged. The way out
+  is an upstream change that gates the two `#![feature]` uses, or a small patched fork; neither is done yet.
 - **One packet version.** The server and client are built for a single `PACKETVER` (Korangar's crates speak
   `20220406`); anything else is refused.
 - **Convert once, cache.** Legacy formats are decoded off the main thread into compact web-native packs, cached
