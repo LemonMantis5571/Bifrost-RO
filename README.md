@@ -29,8 +29,11 @@ HTTP and WebSocket traffic needs nothing installed, so the bridge turns the game
 | Launcher (rAthena + database + bridge + tunnel in one step) | not started |
 | Browser client (GRF reading, rendering, UI) | not started |
 
-Nothing here has been run yet, because the machine this was scaffolded on blocks newly built executables.
-Treat the first `npm run build && npm test` as the real verification.
+Nothing here has been run yet. The machine this was scaffolded on blocks every newly built (unsigned) executable
+and has no MSVC toolchain, so Rust and Go code cannot be built there. **GitHub Actions is the source of truth**:
+`.github/workflows/ci.yml` builds the wasm, the host and runs every test on a clean Linux runner. Treat the first
+green run as the real verification, and fix whatever it reports. For local work use WSL2, a Codespace or another
+machine.
 
 ## Build and test
 

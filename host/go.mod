@@ -1,4 +1,4 @@
-module github.com/LemonMantis5571/bifrost/host
+module github.com/LemonMantis5571/Bifrost/host
 
 go 1.24
 

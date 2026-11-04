@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LemonMantis5571/bifrost/host/internal/bridge"
+	"github.com/LemonMantis5571/Bifrost/host/internal/bridge"
 )
 
 // The rAthena defaults for the login, char and map servers.
