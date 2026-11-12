@@ -1,0 +1,11 @@
+Header:
+  Type: MOB_DB
+  Version: 4
+
+Body:
+  - Id: 1001
+    AegisName: SCORPION
+    Name: Scorpion
+  - Id: 1002
+    AegisName: PORING
+    Name: Poring

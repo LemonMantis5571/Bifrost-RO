@@ -154,3 +154,48 @@ func TestRejectsAnEmptyAllowlist(t *testing.T) {
 		t.Fatal("a malformed allowlist entry should be a configuration error")
 	}
 }
+
+// rAthena answers a bad login with one packet and then hangs up. The browser must still receive that
+// packet before the WebSocket closes.
+func TestServerReplyBeforeHangupReachesTheClient(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	reply := make([]byte, 26)
+	reply[0], reply[1] = 0x3e, 0x08
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		buffer := make([]byte, 64)
+		_, _ = conn.Read(buffer)
+		_, _ = conn.Write(reply)
+		_ = conn.Close()
+	}()
+	target := listener.Addr().String()
+	server := startBridge(t, Config{Allow: []string{target}, Token: "secret"})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, wsURL(server, "to="+target+"&token=secret"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	if err := ws.Write(ctx, websocket.MessageBinary, []byte{0x64, 0x00}); err != nil {
+		t.Fatal(err)
+	}
+	_, got, err := ws.Read(ctx)
+	if err != nil {
+		t.Fatalf("the refusal was lost: %v", err)
+	}
+	if len(got) != len(reply) || got[0] != 0x3e {
+		t.Fatalf("unexpected reply %v", got)
+	}
+	if _, _, err := ws.Read(ctx); err == nil {
+		t.Fatal("the WebSocket should close after the server hangs up")
+	}
+}

@@ -2,15 +2,26 @@
   "name": "bifrost",
   "private": true,
   "type": "module",
-  "description": "Play Ragnarok Online in the browser with friends: a WebSocket bridge, a wasm packet codec and a browser client.",
+  "description": "Play Ragnarok Online in the browser with friends: a WebSocket bridge, a wasm login codec and Bifrost's own browser client.",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "npm run test:wasm && npm run test:host && npm run test:e2e",
+    "host": "node scripts/host.mjs",
+    "account": "node scripts/account.mjs",
+    "test": "npm run audit:text && npm run test:client && npm run test:server && npm run test:wasm && npm run test:host && npm run test:e2e",
+    "test:client": "node --test client/test/protocol.test.mjs client/test/session.test.mjs client/test/map-events.test.mjs client/test/state.test.mjs client/test/pathfinding.test.mjs client/test/icons.test.mjs client/test/i18n.test.mjs client/test/formats.test.mjs",
     "test:wasm": "cargo test --manifest-path wasm/Cargo.toml",
     "test:host": "go -C host test ./...",
-    "test:e2e": "node --test \"client/test/**/*.test.mjs\""
+    "test:e2e": "node --test client/test/e2e-login.test.mjs",
+    "test:rathena": "node --test client/test/rathena.test.mjs",
+    "test:server": "node --test \"server/test/*.test.mjs\"",
+    "audit:text": "node scripts/audit-text.mjs",
+    "locale": "node server/locale/build.mjs",
+    "audit:locale": "node server/locale/audit.mjs .bifrost/locale/en"
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
   }
 }

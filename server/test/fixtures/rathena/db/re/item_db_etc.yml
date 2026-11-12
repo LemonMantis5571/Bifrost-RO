@@ -1,0 +1,14 @@
+Header:
+  Type: ITEM_DB
+  Version: 3
+
+Body:
+  - Id: 909
+    AegisName: Jellopy
+    Name: Jellopy
+    Weight: 10
+    Buy: 6
+  - Id: 1000000
+    AegisName: Old_Kings_Crown
+    Name: Old King’s Crown
+    Weight: 10

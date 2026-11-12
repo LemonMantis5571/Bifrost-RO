@@ -13,6 +13,7 @@ import { createRequire } from "node:module"
 import net from "node:net"
 import path from "node:path"
 import { after, before, test } from "node:test"
+import { lengths, PacketStream } from "../protocol.mjs"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
 const require = createRequire(import.meta.url)
@@ -25,10 +26,16 @@ const TOKEN = "e2e-token"
 function startMockLoginServer() {
   const requests = []
   const server = net.createServer((socket) => {
+    const stream = new PacketStream(new Map([[0x0064, 55]]))
+    socket.on("error", () => socket.destroy())
     socket.on("data", (data) => {
       try {
-        requests.push(wasm.decodeLoginRequest(new Uint8Array(data)))
-        socket.write(Buffer.from(wasm.encodeLoginSuccessForTests(2000001, new Uint8Array([127, 0, 0, 1]), 6121, "Bifrost")))
+        for (const { bytes } of stream.push(data)) {
+          requests.push(wasm.decodeLoginRequest(bytes))
+          const reply = wasm.encodeLoginSuccessForTests(2000001, Uint8Array.of(127, 0, 0, 1), 6121, "Bifrost")
+          socket.write(reply.subarray(0, 3))
+          setImmediate(() => socket.write(reply.subarray(3)))
+        }
       } catch (error) {
         socket.destroy(error)
       }
@@ -63,8 +70,24 @@ function open(url) {
   })
 }
 
-function nextMessage(socket) {
-  return new Promise((resolve) => socket.addEventListener("message", (event) => resolve(new Uint8Array(event.data)), { once: true }))
+function nextPacket(socket) {
+  const stream = new PacketStream(lengths.login)
+  return new Promise((resolve, reject) => {
+    const closed = () => reject(new Error("Socket closed before the login reply."))
+    socket.addEventListener("close", closed, { once: true })
+    function read({ data }) {
+      try {
+        const [frame] = stream.push(new Uint8Array(data))
+        if (!frame) return
+        socket.removeEventListener("message", read)
+        socket.removeEventListener("close", closed)
+        resolve(frame.bytes)
+      } catch (error) {
+        reject(error)
+      }
+    }
+    socket.addEventListener("message", read)
+  })
 }
 
 let mock
@@ -80,12 +103,15 @@ after(() => {
   mock?.server.close()
 })
 
-test("a client can log in through the bridge", async () => {
+test("a client can log in through the bridge with a split request and reply", { timeout: 10000 }, async t => {
   const socket = await open(`ws://${bridge.address}/ws?to=${mock.address}&token=${TOKEN}`)
+  t.after(() => socket.close())
 
-  socket.send(wasm.encodeLogin("test_m", "hunter2"))
-  const reply = wasm.decodeLoginReply(await nextMessage(socket))
-  socket.close()
+  const response = nextPacket(socket)
+  const request = wasm.encodeLogin("test_m", "hunter2")
+  socket.send(request.subarray(0, 7))
+  socket.send(request.subarray(7))
+  const reply = wasm.decodeLoginReply(await response)
 
   assert.deepEqual(mock.requests.at(-1), { name: "test_m", password: "hunter2" })
   assert.equal(reply.kind, "success")

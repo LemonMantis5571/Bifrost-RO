@@ -1,0 +1,240 @@
+// Everything the player can see about their character and the world, kept up to date from map events.
+// The renderer and the windows subscribe to topics and read plain data; neither parses packets.
+
+export const equipSlots = {
+  headTop: 0x100, headMid: 0x200, headBottom: 0x001, weapon: 0x002, shield: 0x020, armor: 0x010,
+  garment: 0x004, shoes: 0x040, accessoryLeft: 0x008, accessoryRight: 0x080, ammo: 0x8000,
+}
+
+const chatLimit = 300
+
+const blankSelf = () => ({
+  name: "", job: 0, hair: 0, hairColor: 0, clothesColor: 0, sex: "Male", level: 1, jobLevel: 1,
+  hp: 0, maxHp: 0, sp: 0, maxSp: 0, baseExp: 0, nextBaseExp: 0, jobExp: 0, nextJobExp: 0,
+  zeny: 0, weight: 0, maxWeight: 0, statusPoints: 0, skillPoints: 0,
+  stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  bonus: { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 },
+  costs: { str: 2, agi: 2, vit: 2, int: 2, dex: 2, luk: 2 },
+  derived: {},
+})
+
+export class GameState {
+  #listeners = new Map()
+  self = blankSelf()
+  accountId = 0
+  map = ""
+  position = { x: 0, y: 0 }
+  items = new Map()
+  skills = new Map()
+  quests = new Map()
+  chat = []
+  entities = new Map()
+  npc = undefined
+  inventoryReady = false
+
+  reset(accountId = 0) {
+    this.self = blankSelf()
+    this.accountId = accountId
+    this.map = ""
+    this.items = new Map()
+    this.skills = new Map()
+    this.quests = new Map()
+    this.chat = []
+    this.entities = new Map()
+    this.npc = undefined
+    this.inventoryReady = false
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "entities"]) this.#emit(topic)
+  }
+
+  on(topic, listener) {
+    const set = this.#listeners.get(topic) ?? new Set()
+    this.#listeners.set(topic, set)
+    set.add(listener)
+    return () => set.delete(listener)
+  }
+
+  #emit(topic, detail) {
+    for (const listener of this.#listeners.get(topic) ?? []) listener(detail)
+  }
+
+  chooseCharacter(character) {
+    Object.assign(this.self, {
+      name: character.name, job: character.job, hair: character.hair, hairColor: character.hairColor,
+      clothesColor: character.clothesColor, sex: character.sex, level: character.level, jobLevel: character.jobLevel,
+      hp: character.hp, maxHp: character.maxHp, sp: character.sp, maxSp: character.maxSp, zeny: character.zeny,
+      weapon: character.weapon, shield: character.shield, headTop: character.headTop, headMid: character.headMid,
+      headBottom: character.headBottom,
+    })
+    this.#emit("self")
+  }
+
+  get equipment() {
+    return [...this.items.values()].filter(item => item.equipped)
+  }
+
+  addChat(entry) {
+    this.chat.push({ time: Date.now(), ...entry })
+    if (this.chat.length > chatLimit) this.chat.splice(0, this.chat.length - chatLimit)
+    this.#emit("chat", entry)
+  }
+
+  // Applies one decoded map event. Returns true when it changed something the UI shows.
+  apply(event) {
+    switch (event.type) {
+      case "parameter": {
+        const { values } = event
+        const self = this.self
+        for (const [key, value] of Object.entries(values)) {
+          if (key === "baseLevel") self.level = value
+          else if (key in self && typeof self[key] === "number") self[key] = value
+          else if (["str", "agi", "vit", "int", "dex", "luk"].includes(key)) self.stats[key] = value
+          else self.derived[key] = value
+        }
+        this.#emit("self")
+        return true
+      }
+      case "stats": {
+        const { type, costs, bonus, ...rest } = event
+        const self = this.self
+        for (const [key, value] of Object.entries(rest)) {
+          if (key in self.stats) self.stats[key] = value
+          else if (key === "statusPoints") self.statusPoints = value
+          else self.derived[key] = value
+        }
+        if (costs) Object.assign(self.costs, costs)
+        if (bonus) Object.assign(self.bonus, bonus)
+        this.#emit("self")
+        return true
+      }
+      case "changeMap":
+      case "map":
+        this.map = event.map.replace(/\.gat$/i, "")
+        this.entities.clear()
+        this.#emit("entities")
+        return true
+      case "inventoryStart":
+        this.items.clear()
+        this.inventoryReady = false
+        return false
+      case "inventoryItems":
+        if (event.inventory !== 0) return false
+        for (const item of event.items) this.items.set(item.index, item)
+        this.#emit("inventory")
+        return true
+      case "inventoryEnd":
+        this.inventoryReady = true
+        this.#emit("inventory")
+        return true
+      case "itemAdded": {
+        const { item } = event
+        const known = this.items.get(item.index)
+        this.items.set(item.index, known && known.id === item.id && !item.location ? { ...known, count: known.count + item.count } : item)
+        this.#emit("inventory", item)
+        return true
+      }
+      case "itemUsed": {
+        const known = this.items.get(event.index)
+        if (known && event.ok) {
+          if (event.remaining > 0) known.count = event.remaining
+          else this.items.delete(event.index)
+          this.#emit("inventory")
+        }
+        return true
+      }
+      case "itemRemoved": {
+        const known = this.items.get(event.index)
+        if (known && !known.location && known.count > event.count) known.count -= event.count
+        else this.items.delete(event.index)
+        this.#emit("inventory")
+        return true
+      }
+      case "equipResult":
+      case "unequipResult": {
+        const known = this.items.get(event.index)
+        if (known && event.ok) known.equipped = event.type === "equipResult" ? event.location : 0
+        this.#emit("inventory")
+        return true
+      }
+      case "skills":
+        if (event.replace) this.skills.clear()
+        for (const skill of event.skills) this.skills.set(skill.id, { ...this.skills.get(skill.id), ...skill })
+        this.#emit("skills")
+        return true
+      case "skillRemoved":
+        this.skills.delete(event.id)
+        this.#emit("skills")
+        return true
+      case "quests":
+        if (event.replace) this.quests.clear()
+        for (const quest of event.quests) this.quests.set(quest.id, { ...this.quests.get(quest.id), ...quest })
+        this.#emit("quests")
+        return true
+      case "questRemoved":
+        this.quests.delete(event.id)
+        this.#emit("quests")
+        return true
+      case "chat":
+        this.addChat({ channel: event.self ? "self" : "public", text: event.text, id: event.id })
+        return true
+      case "message":
+        this.addChat({ channel: event.channel, text: event.text })
+        return true
+      case "npcSay": {
+        const npc = this.npc?.id === event.id && !this.npc.closed ? this.npc : { id: event.id, lines: [], menu: undefined, waiting: false, closed: false }
+        if (npc.waiting || npc.menu) {
+          npc.lines = []
+          npc.waiting = false
+          npc.menu = undefined
+        }
+        npc.lines.push(event.text)
+        this.npc = npc
+        this.#emit("npc")
+        return true
+      }
+      case "npcNext":
+        if (this.npc?.id === event.id) this.npc.waiting = true
+        else this.npc = { id: event.id, lines: [], waiting: true, closed: false }
+        this.#emit("npc")
+        return true
+      case "npcMenu":
+        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false }), menu: event.options, waiting: false }
+        this.#emit("npc")
+        return true
+      case "npcClose":
+        if (this.npc?.id === event.id) this.npc.closed = true
+        this.#emit("npc")
+        return true
+      case "npcInput":
+        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false }), input: event.kind, waiting: false }
+        this.#emit("npc")
+        return true
+      case "name": {
+        const entity = this.entities.get(event.id)
+        if (entity) {
+          entity.name = event.name
+          entity.title = event.title ?? entity.title
+          this.#emit("entities", entity)
+        }
+        return true
+      }
+      case "entity": {
+        const old = this.entities.get(event.id)
+        const entity = { ...old, ...event, name: event.name || old?.name || "" }
+        this.entities.set(event.id, entity)
+        this.#emit("entities", entity)
+        return true
+      }
+      case "vanish":
+        this.entities.delete(event.id)
+        this.#emit("entities", { id: event.id, vanished: true })
+        return true
+      default:
+        return false
+    }
+  }
+
+  // Display name for NPCs, which the server sends as "Name#identifier".
+  static displayName(name) {
+    return name.split("#")[0]
+  }
+}

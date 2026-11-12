@@ -1,0 +1,37 @@
+services:
+  db:
+    build:
+      context: ./rathena
+      target: database
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      MARIADB_DATABASE: ragnarok
+      MARIADB_USER: ragnarok
+      MARIADB_PASSWORD: ragnarok
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+  game:
+    build:
+      context: ./rathena
+      target: game
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:6900:6900"
+      - "127.0.0.1:6121:6121"
+      - "127.0.0.1:5121:5121"
+    healthcheck:
+      test: [CMD, bash, -ec, "for port in 6900 6121 5121; do (true </dev/tcp/127.0.0.1/$$port); done"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+
+volumes:
+  database:

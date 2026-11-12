@@ -1,7 +1,7 @@
 // Command bifrost-host is the host side of Bifrost.
 //
-// For now it runs the WebSocket bridge. The launcher that also starts the game server and the tunnel
-// comes later (see the README roadmap).
+// It runs the game WebSocket bridge and forwards every other request to the web server that serves the
+// browser client and the game resources.
 package main
 
 import (
@@ -14,6 +14,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -31,6 +33,7 @@ func main() {
 	token := flag.String("token", "", "invite token clients must present (generated when empty)")
 	origins := flag.String("origin", "", "comma separated extra origins allowed to connect, e.g. play.example.com")
 	maxSessions := flag.Int("max-sessions", 64, "maximum simultaneous sessions")
+	webUpstream := flag.String("web-upstream", "", "loopback address of the playable client HTTP server")
 	flag.Parse()
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -59,6 +62,14 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/ws", handler)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
+	if *webUpstream != "" {
+		host, port, err := net.SplitHostPort(*webUpstream)
+		if err != nil || host != "127.0.0.1" || port == "" {
+			logger.Error("-web-upstream must be a loopback address such as 127.0.0.1:8080")
+			os.Exit(1)
+		}
+		mux.Handle("/", httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: *webUpstream}))
+	}
 
 	listener, err := net.Listen("tcp", *listen)
 	if err != nil {

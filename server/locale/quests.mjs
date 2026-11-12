@@ -1,0 +1,85 @@
+// Quests: ids, targets and drops come from rAthena (db/re/quest_db.yml); titles and the written log text
+// come from the English client table (SystemEN/ongoingquests.lub) when it has the quest.
+import { parseLuaText } from "../lua/index.mjs"
+import { clientLine, plainText, titleCase } from "./util.mjs"
+
+// Lines that still hold Korean come back empty and are dropped.
+const cleanLine = raw => (clientLine(raw) ?? "").replace(/\s+/g, " ").trim()
+
+/** Reads QuestInfoList into Map(id -> { title, description: string[], brief }). */
+export function readQuestInfo(bytes) {
+  const { globals } = parseLuaText(bytes)
+  const table = globals.get("QuestInfoList")
+  const quests = new Map()
+  if (!table) return quests
+  for (const [id, entry] of table.entries()) {
+    if (typeof id !== "number" || !entry?.get) continue
+    const lines = []
+    const description = entry.get("Description")
+    if (description?.get) {
+      for (let n = 1; description.get(n) !== null; n++) {
+        const line = cleanLine(description.get(n))
+        if (line) lines.push(line)
+      }
+    } else if (typeof description === "string") {
+      const line = cleanLine(description)
+      if (line) lines.push(line)
+    }
+    const title = entry.get("Title")
+    const brief = entry.get("Summary")
+    quests.set(id, {
+      title: typeof title === "string" ? cleanLine(title) : "",
+      description: lines,
+      brief: typeof brief === "string" ? cleanLine(brief) : "",
+    })
+  }
+  return quests
+}
+
+const sentenceCase = text => (text ? text[0].toUpperCase() + text.slice(1) : text)
+
+/**
+ * @param {object} input
+ * @param {object[]} input.entries rAthena quest entries
+ * @param {Map<number, object>} input.clientQuests from readQuestInfo
+ * @param {Map<string, string>} input.mobNames mob aegis name -> English name
+ * @param {Map<string|number, string>} input.itemNames
+ */
+export function buildQuests({ entries, clientQuests, mobNames, itemNames, log }) {
+  const quests = {}
+  let withClientText = 0
+  let withTargets = 0
+  for (const entry of entries) {
+    const client = clientQuests.get(entry.Id)
+    const objectives = []
+    for (const target of entry.Targets ?? []) {
+      if (!target.Mob) continue
+      const name = mobNames.get(target.Mob) ?? titleCase(String(target.Mob))
+      const objective = { type: "kill", mob: target.Mob, name, count: target.Count ?? 1 }
+      if (target.Location) objective.map = target.Location
+      objective.text = `Defeat ${objective.count} x ${name}${target.Location ? ` on ${target.Location}` : ""}.`
+      objectives.push(objective)
+    }
+    for (const drop of entry.Drops ?? []) {
+      if (!drop.Item) continue
+      const name = itemNames.get(drop.Item) ?? titleCase(String(drop.Item))
+      const count = drop.Count ?? 1
+      const objective = { type: "collect", item: drop.Item, name, count }
+      if (drop.Mob && drop.Mob !== 0) objective.mob = drop.Mob
+      const from = drop.Mob && drop.Mob !== 0 ? mobNames.get(drop.Mob) ?? titleCase(String(drop.Mob)) : null
+      objective.text = `Collect ${count} x ${name}${from ? ` from ${from}` : ""}.`
+      objectives.push(objective)
+    }
+    const title = plainText(client?.title || String(entry.Title ?? "")).trim() || `Quest ${entry.Id}`
+    let summary = client?.description ?? []
+    if (summary.length) withClientText++
+    else summary = objectives.length ? objectives.map(objective => objective.text) : [`${sentenceCase(title)}.`]
+    if (objectives.length) withTargets++
+    const record = { title, summary, objectives }
+    if (client?.brief) record.brief = client.brief
+    if (entry.TimeLimit) record.timeLimit = String(entry.TimeLimit)
+    quests[String(entry.Id)] = record
+  }
+  log?.(`Quests: ${entries.length} (${withClientText} with English client text, ${withTargets} with targets or drops)`)
+  return { quests, withClientText, withTargets }
+}

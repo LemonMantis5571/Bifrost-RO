@@ -1,0 +1,32 @@
+Header:
+  Type: SKILL_TREE_DB
+  Version: 1
+
+Body:
+  - Job: Novice
+    Tree:
+      - Name: NV_BASIC
+        MaxLevel: 9
+      - Name: NV_FIRSTAID
+        MaxLevel: 1
+        Exclude: true
+  - Job: Swordman
+    Inherit:
+      Novice: true
+    Tree:
+      - Name: SM_SWORD
+        MaxLevel: 10
+      - Name: SM_BASH
+        MaxLevel: 10
+      - Name: SM_MAGNUM
+        MaxLevel: 10
+        Requires:
+          - Name: SM_BASH
+            Level: 5
+  - Job: Knight
+    Inherit:
+      Novice: true
+      Swordman: true
+    Tree:
+      - Name: SM_SWORD
+        MaxLevel: 0

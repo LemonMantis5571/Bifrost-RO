@@ -1,0 +1,160 @@
+// The HTTP side of the host: the Bifrost browser client, game resources from the host's Ragnarok
+// installation, and the English text tables. The Go bridge sits in front of this server, adds the
+// game WebSockets and forwards everything else here.
+import { createReadStream } from "node:fs"
+import { readFile, stat } from "node:fs/promises"
+import { createServer } from "node:http"
+import path from "node:path"
+import { gzipSync } from "node:zlib"
+import { normalizeName } from "./grf.mjs"
+
+const staticTypes = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".wasm": "application/wasm",
+  ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2",
+}
+const assetTypes = {
+  ".bmp": "image/bmp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".tga": "image/x-tga",
+  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".txt": "text/plain; charset=utf-8",
+}
+const assetExtensions = new Set([
+  ".act", ".bmp", ".gat", ".gnd", ".jpg", ".jpeg", ".lub", ".lua", ".mp3", ".ogg", ".pal", ".png", ".rsm",
+  ".rsm2", ".rsw", ".spr", ".str", ".tga", ".txt", ".wav", ".xml",
+])
+const assetRoots = /^(?:data|system|systemen|bgm)\//
+
+// The client folders that are served as the web application. Tests and vendored build files stay private.
+const clientFiles = /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:html|css|mjs|js|json|svg|png|ico|woff2)$/
+
+class Cache {
+  #entries = new Map()
+  #size = 0
+  constructor(limit) { this.limit = limit }
+  get(key) {
+    const value = this.#entries.get(key)
+    if (value) {
+      this.#entries.delete(key)
+      this.#entries.set(key, value)
+    }
+    return value
+  }
+  set(key, value) {
+    if (value.length > this.limit / 8) return
+    this.#entries.set(key, value)
+    this.#size += value.length
+    for (const [oldest, old] of this.#entries) {
+      if (this.#size <= this.limit) break
+      this.#entries.delete(oldest)
+      this.#size -= old.length
+    }
+  }
+}
+
+export async function startWeb({ assets, client, wasm, locale, token, log = () => {} }) {
+  const cache = new Cache(256 * 1024 * 1024)
+  const pending = new Map()
+  const assetsPrefix = `/assets/${token}/`
+  const localePrefix = `/locale/${token}/`
+
+  async function readAsset(name) {
+    const cached = cache.get(name)
+    if (cached) return cached
+    let read = pending.get(name)
+    if (!read) {
+      read = assets.read(name).then(bytes => {
+        if (bytes) cache.set(name, bytes)
+        return bytes
+      }).finally(() => pending.delete(name))
+      pending.set(name, read)
+    }
+    return read
+  }
+
+  async function sendFile(request, response, file, type) {
+    const info = await stat(file).catch(() => null)
+    if (!info?.isFile()) return notFound(response)
+    response.writeHead(200, { "Content-Type": type, "Content-Length": info.size, "Cache-Control": "no-cache" })
+    if (request.method === "HEAD") return response.end()
+    const stream = createReadStream(file)
+    stream.on("error", () => response.destroy())
+    response.on("close", () => stream.destroy())
+    stream.pipe(response)
+  }
+
+  function notFound(response, message = "Not found") {
+    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })
+    response.end(message)
+  }
+
+  function sendBytes(request, response, bytes, type, cacheControl) {
+    const headers = { "Content-Type": type, "Cache-Control": cacheControl }
+    if (/^(?:text|application\/json)/.test(type) && /\bgzip\b/.test(request.headers["accept-encoding"] ?? "") && bytes.length > 1024) {
+      bytes = gzipSync(bytes)
+      headers["Content-Encoding"] = "gzip"
+      headers.Vary = "Accept-Encoding"
+    }
+    headers["Content-Length"] = bytes.length
+    response.writeHead(200, headers)
+    response.end(request.method === "HEAD" ? undefined : bytes)
+  }
+
+  const server = createServer(async (request, response) => {
+    response.setHeader("X-Content-Type-Options", "nosniff")
+    response.setHeader("Referrer-Policy", "no-referrer")
+    try {
+      if (!["GET", "HEAD"].includes(request.method)) {
+        response.writeHead(405, { Allow: "GET, HEAD" })
+        return response.end()
+      }
+      const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname)
+      if (pathname.startsWith("/assets/")) {
+        if (!pathname.startsWith(assetsPrefix)) {
+          response.writeHead(403, { "Content-Type": "text/plain" })
+          return response.end("Invalid invite")
+        }
+        const name = normalizeName(pathname.slice(assetsPrefix.length))
+        if (!assetRoots.test(name) || !assetExtensions.has(path.posix.extname(name))) return notFound(response)
+        const bytes = await readAsset(name)
+        if (!bytes) return notFound(response, "Asset not found")
+        return sendBytes(request, response, bytes, assetTypes[path.posix.extname(name)] ?? "application/octet-stream", "private, max-age=86400")
+      }
+      if (pathname.startsWith("/locale/")) {
+        if (!pathname.startsWith(localePrefix) || !/^[a-z0-9_/-]+\.json$/i.test(pathname.slice(localePrefix.length))) {
+          response.writeHead(403, { "Content-Type": "text/plain" })
+          return response.end("Invalid invite")
+        }
+        return sendJson(request, response, path.join(locale, pathname.slice(localePrefix.length)))
+      }
+      if (pathname === "/") return sendFile(request, response, path.join(client, "index.html"), staticTypes[".html"])
+      if (pathname.startsWith("/wasm/")) {
+        const file = path.basename(pathname)
+        const type = staticTypes[path.extname(file)]
+        if (!type || !/^bifrost_wasm[a-z_]*\.(?:js|wasm)$/.test(file)) return notFound(response)
+        return sendFile(request, response, path.join(wasm, file), type)
+      }
+      const type = staticTypes[path.extname(pathname)]
+      if (!type || !clientFiles.test(pathname) || pathname.startsWith("/test/")) return notFound(response)
+      return sendFile(request, response, path.join(client, pathname.slice(1)), type)
+    } catch (error) {
+      log(`Request failed: ${error.message}`)
+      if (response.headersSent) return response.destroy()
+      response.writeHead(500, { "Content-Type": "text/plain" })
+      response.end("Could not read the resource")
+    }
+  })
+
+  // JSON tables are static for a host run, so they can be cached by the browser for the session.
+  async function sendJson(request, response, file) {
+    const root = path.resolve(locale)
+    if (!path.resolve(file).startsWith(root + path.sep)) return notFound(response)
+    const info = await stat(file).catch(() => null)
+    if (!info?.isFile()) return notFound(response)
+    return sendBytes(request, response, await readFile(file), staticTypes[".json"], "private, max-age=3600")
+  }
+
+  await new Promise((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", resolve)
+  })
+  return server
+}

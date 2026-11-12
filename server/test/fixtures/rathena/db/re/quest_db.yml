@@ -1,0 +1,12 @@
+Header:
+  Type: QUEST_DB
+  Version: 3
+
+Body:
+  - Id: 1100
+    Title: Solo in the Sphinx Dungeon!
+    Targets:
+      - Mob: PORING
+        Count: 20
+  - Id: 1101
+    Title: Job Change to Archer

@@ -1,0 +1,11 @@
+Header:
+  Type: STATUS_DB
+  Version: 4
+
+Body:
+  - Status: Blessing
+    Icon: EFST_BLESSING
+    DurationLookup: AL_BLESSING
+    CalcFlags:
+      Str: true
+      Int: true

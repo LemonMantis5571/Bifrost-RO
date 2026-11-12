@@ -1,0 +1,128 @@
+// Draws the baked world: the ground mesh with its lightmaps and every placed model, merged by texture.
+import { attribute, buffer, createProgram, textureFromRgba } from "./gl.mjs"
+
+const vertexSource = `#version 300 es
+precision highp float;
+in vec3 aPosition;
+in vec3 aNormal;
+in vec2 aUv;
+in vec2 aLightUv;
+in vec4 aColor;
+uniform mat4 uViewProjection;
+out vec2 vUv;
+out vec2 vLightUv;
+out vec4 vColor;
+out vec3 vNormal;
+out float vDistance;
+void main() {
+  vUv = aUv;
+  vLightUv = aLightUv;
+  vColor = aColor;
+  vNormal = aNormal;
+  gl_Position = uViewProjection * vec4(aPosition, 1.0);
+  vDistance = gl_Position.w;
+}`
+
+const fragmentSource = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vLightUv;
+in vec4 vColor;
+in vec3 vNormal;
+in float vDistance;
+uniform sampler2D uTexture;
+uniform sampler2D uLightmap;
+uniform vec3 uSunDirection;
+uniform vec3 uDiffuse;
+uniform vec3 uAmbient;
+uniform vec3 uFogColor;
+uniform vec2 uFogRange;
+uniform float uUseLightmap;
+out vec4 outColor;
+void main() {
+  vec4 base = texture(uTexture, vUv);
+  if (base.a < 0.5) discard;
+  vec3 normal = normalize(vNormal);
+  float facing = max(dot(normal, -uSunDirection), 0.0);
+  vec3 light = clamp(uAmbient + uDiffuse * facing, 0.0, 1.4);
+  vec3 lit = base.rgb * vColor.rgb * light;
+  if (uUseLightmap > 0.5) {
+    vec4 baked = texture(uLightmap, vLightUv);
+    lit = base.rgb * vColor.rgb * clamp(light * baked.a + baked.rgb * 0.6, 0.0, 1.5);
+  }
+  float fog = clamp((vDistance - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+  outColor = vec4(mix(lit, uFogColor, fog), 1.0);
+}`
+
+export class WorldMesh {
+  #gl
+  #program
+  #batches = []
+  #lightmap
+  #fallback
+
+  constructor(gl) {
+    this.#gl = gl
+    this.#program = createProgram(gl, vertexSource, fragmentSource, "world")
+    this.#fallback = textureFromRgba(gl, Uint8Array.of(120, 120, 120, 255), 1, 1, { mipmaps: false })
+    this.#lightmap = textureFromRgba(gl, Uint8Array.of(255, 255, 255, 255), 1, 1, { mipmaps: false })
+    this.lighting = {
+      sunDirection: [0.4, -0.8, 0.45], diffuse: [0.7, 0.7, 0.7], ambient: [0.5, 0.5, 0.5],
+      fogColor: [0.62, 0.74, 0.88], fogRange: [160, 420],
+    }
+  }
+
+  setLightmap(atlas) {
+    const gl = this.#gl
+    this.#lightmap = textureFromRgba(gl, atlas.rgba, atlas.width, atlas.height, { mipmaps: false, repeat: false })
+    this.hasLightmap = true
+  }
+
+  // `group` has positions, normals, uvs, lightUvs and colors; `texture` is a WebGL texture (or undefined).
+  addBatch(group, texture, { lightmapped }) {
+    const gl = this.#gl
+    const { program } = this.#program
+    const vertexArray = gl.createVertexArray()
+    gl.bindVertexArray(vertexArray)
+    const bind = (name, data, size) => attribute(gl, gl.getAttribLocation(program, name), buffer(gl, data), size)
+    bind("aPosition", group.positions, 3)
+    bind("aNormal", group.normals, 3)
+    bind("aUv", group.uvs, 2)
+    const count = group.positions.length / 3
+    bind("aLightUv", group.lightUvs ?? new Float32Array(count * 2), 2)
+    bind("aColor", group.colors ?? new Float32Array(count * 4).fill(1), 4)
+    gl.bindVertexArray(null)
+    this.#batches.push({ vertexArray, texture: texture ?? this.#fallback, count, lightmapped })
+  }
+
+  draw(camera) {
+    const gl = this.#gl
+    const { program, uniforms } = this.#program
+    gl.useProgram(program)
+    gl.uniformMatrix4fv(uniforms.uViewProjection, false, camera.viewProjection)
+    const { sunDirection, diffuse, ambient, fogColor, fogRange } = this.lighting
+    gl.uniform3fv(uniforms.uSunDirection, sunDirection)
+    gl.uniform3fv(uniforms.uDiffuse, diffuse)
+    gl.uniform3fv(uniforms.uAmbient, ambient)
+    gl.uniform3fv(uniforms.uFogColor, fogColor)
+    gl.uniform2fv(uniforms.uFogRange, fogRange)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.#lightmap)
+    gl.uniform1i(uniforms.uLightmap, 1)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.uniform1i(uniforms.uTexture, 0)
+    for (const batch of this.#batches) {
+      gl.uniform1f(uniforms.uUseLightmap, batch.lightmapped && this.hasLightmap ? 1 : 0)
+      gl.bindTexture(gl.TEXTURE_2D, batch.texture)
+      gl.bindVertexArray(batch.vertexArray)
+      gl.drawArrays(gl.TRIANGLES, 0, batch.count)
+    }
+    gl.bindVertexArray(null)
+  }
+
+  dispose() {
+    const gl = this.#gl
+    for (const batch of this.#batches) gl.deleteVertexArray(batch.vertexArray)
+    this.#batches = []
+  }
+}

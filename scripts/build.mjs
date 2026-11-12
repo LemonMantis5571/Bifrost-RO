@@ -4,7 +4,7 @@
 //
 // Prerequisites are listed in the README (Rust with the wasm32 target, wasm-bindgen-cli, Go).
 import { spawnSync } from "node:child_process"
-import { writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 const root = path.resolve(import.meta.dirname, "..")
@@ -35,6 +35,7 @@ run("wasm-bindgen", ["--target", "web", "--out-dir", "pkg-web", wasmFile], wasmD
 
 // 2. The host: the WebSocket bridge.
 const executable = process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host"
+mkdirSync(path.join(hostDir, "bin"), { recursive: true })
 run("go", ["build", "-o", path.join("bin", executable), "./cmd/bifrost-host"], hostDir)
 
 console.log("\nBuilt: wasm/pkg-node, wasm/pkg-web, host/bin/" + executable)

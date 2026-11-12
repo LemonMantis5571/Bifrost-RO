@@ -1,0 +1,68 @@
+Header:
+  Type: SKILL_DB
+  Version: 4
+
+Body:
+  - Id: 1
+    Name: NV_BASIC
+    Description: Basic Skill
+    MaxLevel: 9
+  - Id: 2
+    Name: SM_SWORD
+    Description: Sword Mastery
+    MaxLevel: 10
+    Type: Weapon
+  - Id: 5
+    Name: SM_BASH
+    Description: Bash
+    MaxLevel: 10
+    Type: Weapon
+    TargetType: Attack
+    Range: -1
+    Hit: Single
+    HitCount: 1
+    Element: Weapon
+    Requires:
+      SpCost:
+        - Level: 1
+          Amount: 8
+        - Level: 6
+          Amount: 15
+  - Id: 7
+    Name: SM_MAGNUM
+    Description: Magnum Break
+    MaxLevel: 10
+    Type: Weapon
+    TargetType: Self
+    DamageFlags:
+      Splash: true
+    Element: Fire
+    SplashArea: 2
+    AfterCastActDelay: 500
+    Cooldown: 2000
+    Requires:
+      SpCost: 30
+  - Id: 34
+    Name: AL_BLESSING
+    Description: Blessing
+    MaxLevel: 10
+    Type: Magic
+    TargetType: Support
+    DamageFlags:
+      NoDamage: true
+    Range: 9
+    Duration1: 60000
+    Requires:
+      SpCost: 28
+      ItemCost:
+        - Item: Red_Gemstone
+          Amount: 1
+  - Id: 142
+    Name: NV_FIRSTAID
+    Description: First Aid
+    MaxLevel: 1
+    TargetType: Self
+    DamageFlags:
+      NoDamage: true
+    Requires:
+      SpCost: 3

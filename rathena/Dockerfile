@@ -1,0 +1,30 @@
+FROM alpine:3.23 AS source
+RUN apk add --no-cache ca-certificates git
+WORKDIR /rathena
+ARG RATHENA_REF=1ca3e7700939ea40120cb51a777f8681ba5e84ae
+RUN git init && git remote add origin https://github.com/rathena/rathena.git \
+    && git fetch --depth=1 origin "$RATHENA_REF" && git checkout --detach FETCH_HEAD
+
+FROM mariadb:11.4 AS database
+COPY --from=source /rathena/sql-files/main.sql /docker-entrypoint-initdb.d/01-main.sql
+COPY --from=source /rathena/sql-files/logs.sql /docker-entrypoint-initdb.d/02-logs.sql
+
+FROM source AS build
+RUN apk add --no-cache bash cmake gcc g++ make mariadb-dev zlib-dev linux-headers
+RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n' >> src/custom/defines_post.hpp \
+    && ./configure --enable-packetver=20220406 \
+    && make -j"$(nproc)" server
+
+FROM alpine:3.23 AS game
+RUN apk add --no-cache bash libstdc++ mariadb-connector-c zlib
+WORKDIR /rathena
+COPY --from=build /rathena/login-server /rathena/char-server /rathena/map-server ./
+COPY --from=build /rathena/conf ./conf
+COPY --from=build /rathena/db ./db
+COPY --from=build /rathena/npc ./npc
+COPY start.sh /usr/local/bin/start-rathena
+RUN addgroup -S rathena && adduser -S -G rathena rathena \
+    && sed -i 's/\r$//' /usr/local/bin/start-rathena \
+    && chown -R rathena:rathena /rathena
+USER rathena
+CMD ["bash", "/usr/local/bin/start-rathena"]

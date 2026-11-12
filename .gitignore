@@ -7,6 +7,7 @@ host/bin/
 
 # dependencies
 node_modules/
+/.robrowser/
 
 # local settings and secrets
 .env
@@ -15,3 +16,6 @@ node_modules/
 # the player's own game data is never part of this repo
 *.grf
 *.gpf
+
+# generated English text tables and the copied rAthena data
+.bifrost/

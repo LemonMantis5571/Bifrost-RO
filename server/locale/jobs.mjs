@@ -1,0 +1,149 @@
+// Jobs (player classes) and entities (everything the map server draws by "view id": players, NPCs and
+// monsters). Sprite paths are relative to data/sprite/ without extension and are verified against the
+// installed client data.
+import { doramJobs, femaleBase, jobRows } from "./jobs-data.mjs"
+import { LuaTable, decoders, loadLua, redecode, toJS } from "../lua/index.mjs"
+import { plainText } from "./util.mjs"
+
+const races = { human: "인간족", doram: "도람족" }
+const genderMark = { male: "남", female: "여" }
+
+const hasSprite = (catalog, path) => catalog.hasAsset(`data/sprite/${path}.spr`)
+
+function bodyPath(race, gender, base, id) {
+  const stem = gender === "female" ? femaleBase.get(id) ?? base : base
+  return `${races[race]}/몸통/${genderMark[gender]}/${stem}_${genderMark[gender]}`
+}
+
+/**
+ * jobs.json: job id -> names and sprite locations.
+ * @returns {{ jobs: Record<string, object>, missing: string[] }}
+ */
+export function buildJobs({ catalog, log }) {
+  const jobs = {}
+  const missing = []
+  for (const [id, key, name, base] of jobRows) {
+    const race = doramJobs.has(id) ? "doram" : "human"
+    const body = {}
+    for (const gender of ["male", "female"]) {
+      const path = bodyPath(race, gender, base, id)
+      body[gender] = hasSprite(catalog, path.toLowerCase()) ? path.toLowerCase() : null
+    }
+    // Several classes only exist for one gender (Bard, Dancer, ...); only a class without any sprite is a problem.
+    if (!body.male && !body.female) missing.push(`${id} ${name} (${base})`)
+    jobs[String(id)] = {
+      id,
+      name: plainText(name),
+      key: key ?? null,
+      race,
+      bodySprite: body,
+      headFolder: {
+        male: `${races[race]}/머리통/${genderMark.male}`,
+        female: `${races[race]}/머리통/${genderMark.female}`,
+      },
+    }
+  }
+  log?.(`Jobs: ${Object.keys(jobs).length}${missing.length ? `, ${missing.length} without any body sprite: ${missing.slice(0, 5).join("; ")}` : ""}`)
+  return { jobs, missing }
+}
+
+/** Hairstyle numbers that have head sprites, per race and gender. */
+export function buildAppearance({ names }) {
+  const styles = {}
+  for (const [raceKey, folder] of Object.entries(races)) {
+    styles[raceKey] = { male: [], female: [] }
+    for (const [genderKey, mark] of Object.entries(genderMark)) {
+      const prefix = `data/sprite/${folder}/머리통/${mark}/`
+      const found = new Set()
+      for (const name of names) {
+        if (!name.startsWith(prefix) || !name.endsWith(".spr")) continue
+        const match = new RegExp(`^(\\d+)_${mark}\\.spr$`).exec(name.slice(prefix.length))
+        if (match) found.add(Number(match[1]))
+      }
+      styles[raceKey][genderKey] = [...found].sort((a, b) => a - b)
+    }
+  }
+  return { hairStyles: styles }
+}
+
+/**
+ * Runs the identity and name scripts and returns Map(view id -> spellings of the sprite stem). The stem is
+ * read once as correct CP949 and once the way Node's euc-kr decoder (and so server/grf.mjs) reads it, because
+ * the two only differ for a few rare Hangul syllables and the file lookup must match the archive's spelling.
+ */
+export async function readEntityNames({ read }) {
+  const base = "data/luafiles514/lua files/datainfo/"
+  const sources = []
+  for (const file of ["npcidentity.lub", "jobname.lub"]) {
+    const bytes = await read(base + file)
+    if (!bytes) throw new Error(`The client has no ${base}${file}.`)
+    sources.push(bytes)
+  }
+  const names = new Map()
+  for (const decode of [decoders.cp949, decoders.eucKr]) {
+    const globals = new LuaTable()
+    for (const bytes of sources) loadLua(bytes, { globals, decode })
+    const table = toJS(globals.get("JobNameTable")) ?? {}
+    for (const [id, stem] of Object.entries(table)) {
+      if (typeof stem !== "string" || !stem) continue
+      const spellings = names.get(Number(id)) ?? []
+      if (!spellings.includes(stem)) spellings.push(stem)
+      names.set(Number(id), spellings)
+    }
+  }
+  return names
+}
+
+function candidates(id, stem) {
+  const lower = stem.toLowerCase().replaceAll("\\", "/")
+  if (lower.includes("/")) return [{ kind: "mercenary", path: `인간족/몸통/${lower}` }]
+  if (id >= 6001 && id <= 6100) return [{ kind: "homunculus", path: `homun/${lower}` }, { kind: "monster", path: `몬스터/${lower}` }, { kind: "npc", path: `npc/${lower}` }]
+  if (id >= 1000 && id < 6000) return [{ kind: "monster", path: `몬스터/${lower}` }, { kind: "npc", path: `npc/${lower}` }]
+  return [{ kind: "npc", path: `npc/${lower}` }, { kind: "monster", path: `몬스터/${lower}` }]
+}
+
+/**
+ * entities.json: view id -> { kind, sprite, name? }.
+ * @param {{ jobs: object, entityNames: Map<number,string[]>, mobs: Map<number,string>, catalog: object }} input
+ */
+export function buildEntities({ jobs, entityNames, mobs, catalog, log }) {
+  const entities = {}
+  const stats = { npc: 0, monster: 0, player: 0, homunculus: 0, mercenary: 0, unresolved: 0, collisions: 0 }
+
+  for (const job of Object.values(jobs)) {
+    const entry = { kind: "player", sprite: job.bodySprite.male ?? job.bodySprite.female, name: job.name }
+    if (job.bodySprite.female) entry.spriteFemale = job.bodySprite.female
+    entities[String(job.id)] = entry
+    stats.player++
+  }
+
+  for (const [id, stems] of [...entityNames].sort((a, b) => a[0] - b[0])) {
+    if (entities[String(id)]) {
+      stats.collisions++
+      continue
+    }
+    const found = stems.flatMap(stem => candidates(id, stem)).find(candidate => hasSprite(catalog, candidate.path.toLowerCase()))
+    const mobName = mobs.get(id)
+    if (!found) {
+      stats.unresolved++
+      if (mobName) entities[String(id)] = { kind: "monster", sprite: null, name: mobName }
+      continue
+    }
+    const kind = mobName && found.kind === "npc" ? "monster" : found.kind
+    const entry = { kind, sprite: found.path.toLowerCase() }
+    if (mobName) entry.name = mobName
+    entities[String(id)] = entry
+    stats[kind]++
+  }
+
+  // Monsters the database knows but the client scripts do not name.
+  for (const [id, name] of mobs) {
+    if (entities[String(id)]) continue
+    entities[String(id)] = { kind: "monster", sprite: null, name }
+    stats.unresolved++
+  }
+  log?.(`Entities: ${Object.keys(entities).length} (${stats.player} players, ${stats.npc} NPCs, ${stats.monster} monsters, ${stats.homunculus} homunculi, ${stats.mercenary} mercenaries, ${stats.unresolved} without a sprite file)`)
+  return { entities, stats }
+}
+
+export { redecode }

@@ -110,7 +110,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer h.sessions.Add(-1)
 
 	// Dial before upgrading, so an unreachable game server is a clean HTTP error instead of a dropped socket.
-	tcp, err := net.DialTimeout("tcp", target, h.timeout)
+	tcp, err := (&net.Dialer{Timeout: h.timeout}).DialContext(r.Context(), "tcp", target)
 	if err != nil {
 		h.log.Warn("target unreachable", "target", target, "error", err)
 		http.Error(w, "target unreachable", http.StatusBadGateway)
@@ -133,11 +133,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.log.Info("session open", "target", target, "remote", r.RemoteAddr)
 	started := time.Now()
 
-	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(tcp, conn); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(conn, tcp); done <- struct{}{} }()
-	<-done
-
-	_ = ws.Close(websocket.StatusNormalClosure, "")
+	clientDone := make(chan struct{})
+	serverDone := make(chan struct{})
+	go func() { _, _ = io.Copy(tcp, conn); close(clientDone) }()
+	go func() { _, _ = io.Copy(conn, tcp); close(serverDone) }()
+	select {
+	case <-serverDone:
+		// The game server hung up, which is how rAthena refuses a bad login. Close the WebSocket properly
+		// so the browser still reads the refusal that was sent just before; an abrupt close can drop it.
+		_ = ws.Close(websocket.StatusNormalClosure, "")
+	case <-clientDone:
+	}
+	cancel()
+	_ = tcp.Close()
+	_ = ws.CloseNow()
+	<-clientDone
+	<-serverDone
 	h.log.Info("session closed", "target", target, "duration", time.Since(started).Round(time.Second))
 }
