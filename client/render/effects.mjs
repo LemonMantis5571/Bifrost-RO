@@ -116,11 +116,12 @@ export class EffectRenderer {
   }
 }
 
-// Camera-facing corners for an STR layer, in world space.
-function strCorners(state, origin, camera, scale) {
+// Corners for an STR layer, in world space: facing the camera, or (`flat`) lying on the ground with the
+// picture's top to the north.
+function strCorners(state, origin, camera, scale, flat = false) {
   const view = camera.view
-  const right = [view[0], view[4], view[8]]
-  const up = [view[1], view[5], view[9]]
+  const right = flat ? [1, 0, 0] : [view[0], view[4], view[8]]
+  const up = flat ? [0, 0, -1] : [view[1], view[5], view[9]]
   const angle = state.angle * turn
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
@@ -131,10 +132,32 @@ function strCorners(state, origin, camera, scale) {
     const y = state.xy[index + 4]
     const sx = (px + x * cos - y * sin) * scale
     const sy = (py + x * sin + y * cos) * scale
-    return origin.map((value, axis) => value + right[axis] * sx - up[axis] * sy)
+    // A flat one is lifted a hair off the ground, so the ground does not show through it in stripes.
+    return origin.map((value, axis) => value + right[axis] * sx - up[axis] * sy + (flat && axis === 1 ? 0.04 : 0))
   }
   // The file goes clockwise from the top left; the strip wants top left, top right, bottom left, bottom right.
   return [...corner(0), ...corner(1), ...corner(3), ...corner(2)]
+}
+
+// The outline of a ground cell: a soft square frame with stronger corners.
+function paintCell(context, size) {
+  context.clearRect(0, 0, size, size)
+  context.strokeStyle = "rgba(255, 255, 255, 0.55)"
+  context.lineWidth = size / 16
+  context.strokeRect(size / 12, size / 12, size - size / 6, size - size / 6)
+  context.fillStyle = "rgba(255, 255, 255, 0.16)"
+  context.fillRect(size / 12, size / 12, size - size / 6, size - size / 6)
+  context.strokeStyle = "white"
+  context.lineWidth = size / 10
+  const arm = size / 4
+  const inset = size / 12
+  for (const [x, y, dx, dy] of [[inset, inset, 1, 1], [size - inset, inset, -1, 1], [inset, size - inset, 1, -1], [size - inset, size - inset, -1, -1]]) {
+    context.beginPath()
+    context.moveTo(x + dx * arm, y)
+    context.lineTo(x, y)
+    context.lineTo(x, y + dy * arm)
+    context.stroke()
+  }
 }
 
 // Textures Bifrost draws itself, white so that a colour tints them.
@@ -230,6 +253,9 @@ export class Effects {
     this.files = new Map()
     this.textures = new Map()
     this.playing = []
+    this.pings = []
+    this.cursor = undefined
+    this.cell = makeTexture(gl, 64, paintCell)
     this.circle = makeTexture(gl, 256, paintCircle)
     this.glow = makeTexture(gl, 64, paintGlow)
     this.beam = makeTexture(gl, 64, paintBeam)
@@ -263,8 +289,9 @@ export class Effects {
 
   // Plays the game effect `name` at `at()` (a function giving the world anchor each frame, so it follows a
   // moving target). `loop` keeps it going until `stop()` is called on the returned handle.
-  play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0 } = {}) {
-    const effect = { kind: "str", name, at, start: start + delay, loop, scale, loaded: undefined, done: false }
+  // `flat` lays it on the ground instead of standing it up to face the camera.
+  play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0, flat = false } = {}) {
+    const effect = { kind: "str", name, at, start: start + delay, loop, scale, flat, loaded: undefined, done: false }
     this.#load(name).then(loaded => {
       if (loaded) effect.loaded = loaded
       else effect.done = true
@@ -285,8 +312,40 @@ export class Effects {
     this.playing.push({ kind: "rise", at, start, duration, color, done: false })
   }
 
+  // A flash on a ground cell that was clicked: `corners` are its four corners in the world.
+  ping(corners, { start = performance.now(), duration = 520 } = {}) {
+    this.pings.push({ corners, start, duration })
+  }
+
   clear() {
     this.playing = []
+    this.pings = []
+    this.cursor = undefined
+  }
+
+  // The outline of the cell under the pointer and the flashes of clicked cells, flat on the ground.
+  #cellQuads(now, quads) {
+    const centre = corners => [0, 1, 2].map(axis => (corners[axis] + corners[3 + axis] + corners[6 + axis] + corners[9 + axis]) / 4)
+    // A cell drawn larger or smaller about its middle.
+    const sized = (corners, scale) => {
+      const middle = centre(corners)
+      return corners.map((value, index) => middle[index % 3] + (value - middle[index % 3]) * scale)
+    }
+    if (this.cursor) {
+      const pulse = 0.55 + 0.15 * Math.sin(now / 260)
+      quads.push({
+        texture: this.cell, anchor: centre(this.cursor.corners), flat: true, blend: [5, 6], corners: this.cursor.corners,
+        color: this.cursor.walkable ? [0.55, 1, 0.7, pulse] : [1, 0.45, 0.4, pulse * 0.8],
+      })
+    }
+    this.pings = this.pings.filter(ping => now - ping.start < ping.duration)
+    for (const ping of this.pings) {
+      const age = Math.max(0, now - ping.start) / ping.duration
+      quads.push({
+        texture: this.cell, anchor: centre(ping.corners), flat: true, blend: [5, 2], corners: sized(ping.corners, 1 + age * 0.9),
+        color: [1, 0.92, 0.55, 1 - age],
+      })
+    }
   }
 
   quads(camera, now) {
@@ -303,6 +362,7 @@ export class Effects {
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
       else if (effect.kind === "rise") this.#riseQuads(effect, origin, camera, now, quads)
     }
+    this.#cellQuads(now, quads)
     return quads
   }
 
@@ -323,7 +383,7 @@ export class Effects {
       const texture = state && textures[index][state.aniframe]
       if (!texture || state.color[3] <= 0) return
       quads.push({
-        texture, corners: strCorners(state, origin, camera, scale), anchor: origin,
+        texture, corners: strCorners(state, origin, camera, scale, effect.flat), anchor: origin, flat: effect.flat,
         color: state.color.map(value => Math.max(0, Math.min(255, value)) / 255), blend: [state.srcBlend, state.dstBlend],
       })
     })

@@ -6,6 +6,7 @@ import {
   partyLeave, partyReply, pickUpItem, raiseSkill, raiseStat, readCharacters, readMapServer, requestAction, requestName, restart,
   selectCharacter, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
   tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
+  storageClose, storagePut, storageTake, whisper,
 } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
 
@@ -126,6 +127,14 @@ export class GameSession {
   partyLeave() { return this.#act(() => partyLeave()) }
   partyExpel(accountId, characterName) { return this.#act(() => partyExpel(accountId, characterName)) }
   partySay(name, message) { return this.#act(() => partyChat(name, message)) }
+  // A private message to one character by name.
+  whisper(name, message) { return this.#act(() => whisper(name, message)) }
+  // Storage: `index` is the item's index in the bag (put) or in the storage (take).
+  storagePut(index, amount) { return this.#act(() => storagePut(index, amount)) }
+  storageTake(index, amount) { return this.#act(() => storageTake(index, amount)) }
+  storageClose() { return this.#act(() => storageClose()) }
+  // Asks the server's Bifrost storage script for storage `number` (1 is the ordinary one).
+  storageOpen(number) { return this.#act(() => whisper("npc:BifrostStorage", String(number))) }
 
   #open(stage, target, firstPacket, accountId) {
     clearInterval(this.#timer)

@@ -8,6 +8,7 @@ import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
 import { GameSession } from "./session.mjs"
+import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
@@ -23,6 +24,9 @@ import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
 import { createSound } from "./ui/sound.mjs"
+import { createStorage } from "./ui/storage.mjs"
+import { readDrag } from "./ui/drag.mjs"
+import { TidyStopped, tidyStorages } from "./storage-tidy.mjs"
 import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
 
@@ -49,6 +53,7 @@ async function start() {
   const locale = await Locale.load(invite)
   if (!(await assets.bytes("data/prontera.gat"))) return fail(ui.inviteInvalid)
 
+  useGameEffects(locale.skillEffects)
   const state = new GameState()
   const labels = document.createElement("div")
   labels.className = "name-tags"
@@ -88,6 +93,20 @@ async function start() {
   const requests = []
 
   const tell = text => state.addChat({ channel: "system", text })
+  // While the storages are being tidied: { stop } (set to true to end it after the load in hand).
+  let tidying
+  // The server answers a whisper without saying whom it was for, so the last one is remembered.
+  let lastWhisper = ""
+  function sendWhisper(name, text) {
+    if (name.toLowerCase() === state.self.name.toLowerCase()) return tell(ui.chat.whisperSelf)
+    lastWhisper = name
+    try {
+      session.whisper(name, text)
+      state.sentWhisper(name, text)
+    } catch (error) {
+      tell(error.message)
+    }
+  }
   const nameOf = id => locale.item(id).name
 
   // Things that happen to the player and deserve a line in the chat log, or a question.
@@ -99,6 +118,7 @@ async function start() {
         break
       }
       case "itemAdded":
+        if (tidying) break // items only pass through the bag on their way between storages
         locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(nameOf(event.item.id), event.item.count)))
         break
       case "skillFailed": {
@@ -164,6 +184,9 @@ async function start() {
         tell(message ? message(event.name) : ui.party.inviteFailed(event.name))
         break
       }
+      case "whisperResult":
+        if (event.result !== 0 && lastWhisper) tell((ui.chat.whisperFailed[event.result] ?? ui.chat.whisperFailed[1])(lastWhisper))
+        break
       case "partyLeave":
         if (event.result > 1) break
         if (event.accountId === state.accountId) tell(ui.party.youLeft)
@@ -309,8 +332,51 @@ async function start() {
     if (amount) session.drop(item.index, amount)
   }
 
+  // ---- storage ----
+
+  async function takeFromStorage(stored) {
+    if (tidying || !stored) return
+    await locale.prepareItems([stored.id])
+    const amount = stored.count > 1 ? await askAmount(ui.storage.takeHow(nameOf(stored.id)), stored.count) : 1
+    if (amount && state.storage) session.storageTake(stored.index, amount)
+  }
+
+  async function storeItem(item) {
+    if (tidying || !item || item.equipped || !state.storage) return
+    await locale.prepareItems([item.id])
+    const amount = item.count > 1 ? await askAmount(ui.storage.storeHow(nameOf(item.id)), item.count) : 1
+    if (amount && state.storage) session.storagePut(item.index, amount)
+  }
+
+  // Carries everything from the later storages into the earlier ones; pressed again, it stops.
+  async function tidyAll() {
+    if (tidying) {
+      tidying.stop = true
+      return
+    }
+    const run = (tidying = { stop: false })
+    const { tidying: words } = ui.storage
+    windows.storage.setBusy(words.start)
+    try {
+      const result = await tidyStorages({
+        state, session, count: locale.storages, prepare: ids => locale.prepareItems(ids),
+        weightOf: id => Math.round((locale.item(id).weight ?? 0) * 10), stopped: () => run.stop,
+        onProgress: step => windows.storage.setBusy(words.step(step.from, step.to, step.moved)),
+      })
+      tell(result.reason === "bag" ? words.bag(result.moved) : result.reason === "full" ? words.full(result.moved) : words.done(result.moved))
+    } catch (error) {
+      tell(error instanceof TidyStopped ? words.stopped : words.failed(error.message))
+    } finally {
+      tidying = undefined
+      windows.storage.setBusy("")
+      // The result is in the first storage, so that is the one to show.
+      windows.storage.show(1)
+    }
+  }
+
   function activateItem(item) {
     if (state.trade?.phase === "open") return offerItem(item)
+    if (state.storage) return storeItem(item)
     if (item.equipped) session.unequip(item.index)
     else if (usable.has(item.kind)) session.use(item.index)
     else if (gear.has(item.kind) && item.location) session.equip(item.index, wearLocation(item))
@@ -334,6 +400,7 @@ async function start() {
         },
       },
       state.trade?.phase === "open" && !item.equipped && { label: ui.inventory.offer, action: () => offerItem(item) },
+      state.storage && !item.equipped && { label: ui.storage.store, action: () => storeItem(item) },
       !item.equipped && { label: ui.inventory.drop, danger: true, action: () => dropItem(item) },
     ], info.name)
   }
@@ -368,6 +435,7 @@ async function start() {
     const entity = state.entities.get(actor.id)
     const partyLeader = !state.party || state.party.members.get(state.accountId)?.leader
     openMenu(x, y, [
+      { label: ui.world.whisper(name), action: () => hud.whisperTo(name) },
       !state.trade && {
         label: ui.trade.request(name), action: () => {
           state.requestTrade({ name, level: entity?.level ?? "?" })
@@ -387,7 +455,8 @@ async function start() {
     state, locale, assets, windows, scene,
     onChat: text => session.say(state.self.name, text),
     onPartyChat: text => session.partySay(state.self.name, text),
-    onWalk: (x, y) => { controls.reset(); session.move(x, y) },
+    onWhisper: sendWhisper,
+    onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
   })
   const skillbar = createSkillbar({ state, locale, assets, session, onUse: key => useHotkey(key) })
   hud.root.append(skillbar.root)
@@ -409,6 +478,20 @@ async function start() {
     trade: createTrade({ state, locale, assets, session, onOffer: offerItem }),
     death: createDeathWindow({ state, session }),
     sound: createSound({ audio }),
+    storage: createStorage({
+      state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
+      onTidy: tidyAll, onNotice: tell,
+    }),
+  })
+  // An item dragged from the storage onto the bag is taken out.
+  windows.inventory.root.addEventListener("dragover", event => {
+    if (readDrag(event)?.kind === "stored") event.preventDefault()
+  })
+  windows.inventory.root.addEventListener("drop", event => {
+    const payload = readDrag(event)
+    if (payload?.kind !== "stored") return
+    event.preventDefault()
+    takeFromStorage(state.storage?.items.get(payload.index))
   })
   controls = createControls({
     canvas, scene, session, state, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
@@ -459,6 +542,8 @@ async function start() {
       floaters: scene.floaters.map(floater => floater.element.textContent),
       chat: state.chat.map(entry => entry.text),
       shop: state.shop, trade: state.trade, hotkeys: state.hotkeys,
+      statuses: [...state.statuses.values()].map(status => ({ ...status, name: locale.status(status.id).name })),
+      storage: state.storage && { name: state.storage.name, count: state.storage.count, max: state.storage.max, ready: state.storage.ready, items: [...state.storage.items.values()] },
       party: state.party && { name: state.party.name, members: [...state.party.members.values()] },
     }),
   }

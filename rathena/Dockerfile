@@ -16,15 +16,17 @@ RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n' >> sr
     && make -j"$(nproc)" server
 
 FROM alpine:3.23 AS game
-RUN apk add --no-cache bash libstdc++ mariadb-connector-c zlib
+# mariadb-client: start.sh makes the tables of the extra storages when they are not there yet.
+RUN apk add --no-cache bash libstdc++ mariadb-client mariadb-connector-c zlib
 WORKDIR /rathena
 COPY --from=build /rathena/login-server /rathena/char-server /rathena/map-server ./
 COPY --from=build /rathena/conf ./conf
 COPY --from=build /rathena/db ./db
 COPY --from=build /rathena/npc ./npc
 COPY start.sh /usr/local/bin/start-rathena
+COPY npc/bifrost_storage.txt /usr/local/share/bifrost/storage.txt
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
-    && sed -i 's/\r$//' /usr/local/bin/start-rathena \
+    && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt \
     && chown -R rathena:rathena /rathena
 USER rathena
 CMD ["bash", "/usr/local/bin/start-rathena"]

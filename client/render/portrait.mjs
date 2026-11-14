@@ -4,23 +4,28 @@
 import { parseAct } from "../formats/act.mjs"
 import { parseSpr } from "../formats/spr.mjs"
 import { layerOrder } from "./actor.mjs"
-import { lookSprites } from "./look.mjs"
+import { lookPalettes, lookSprites } from "./look.mjs"
 
 const sprites = new Map()
 const pictures = new WeakMap()
 
-function loadSprite(assets, path) {
-  if (!sprites.has(path)) {
-    sprites.set(path, Promise.all([assets.bytes(`data/sprite/${path}.spr`), assets.bytes(`data/sprite/${path}.act`)])
-      .then(([spr, act]) => (spr && act ? { spr: parseSpr(spr), act: parseAct(act) } : undefined))
+// `palette` recolours the sprite (dyed hair or clothes); without a readable one it keeps its own colours.
+function loadSprite(assets, path, palette) {
+  const key = `${path}|${palette ?? ""}`
+  if (!sprites.has(key)) {
+    sprites.set(key, Promise.all([
+      assets.bytes(`data/sprite/${path}.spr`), assets.bytes(`data/sprite/${path}.act`),
+      palette ? assets.bytes(palette).catch(() => undefined) : undefined,
+    ])
+      .then(([spr, act, colours]) => (spr && act ? { spr: parseSpr(spr, colours), act: parseAct(act) } : undefined))
       .catch(() => undefined))
   }
-  return sprites.get(path)
+  return sprites.get(key)
 }
 
-async function firstSprite(assets, paths) {
+async function firstSprite(assets, paths, palette) {
   for (const path of paths ?? []) {
-    const sprite = await loadSprite(assets, path)
+    const sprite = await loadSprite(assets, path, palette)
     if (sprite) return sprite
   }
   return undefined
@@ -46,7 +51,8 @@ function picture(frame) {
 export async function drawPortrait(canvas, { assets, locale, look, direction = 0 }) {
   const paths = await lookSprites(locale, look)
   const parts = Object.keys(paths)
-  const loaded = await Promise.all(parts.map(part => firstSprite(assets, paths[part])))
+  const palettes = lookPalettes(locale, look)
+  const loaded = await Promise.all(parts.map(part => firstSprite(assets, paths[part], palettes[part])))
   const sheets = Object.fromEntries(parts.map((part, index) => [part, loaded[index]]).filter(([, sheet]) => sheet))
   if (!sheets.body) return false
   const frameOf = sheet => (sheet.act.actions[direction] ?? sheet.act.actions[0])?.frames[0]

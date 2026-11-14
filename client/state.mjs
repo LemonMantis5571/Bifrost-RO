@@ -45,6 +45,13 @@ export class GameState {
   party = undefined
   // The skill bar the server keeps with the character: 38 slots of { skill, id, count } or null.
   hotkeys = new Array(hotkeyCount).fill(null)
+  // Status effects on the character: Map(status id -> { id, since, until, total }), times in Date.now()
+  // milliseconds; `until` is undefined for a status without an end.
+  statuses = new Map()
+  // The storage that is open: { name, items: Map(index -> item), count, max, ready }.
+  storage = undefined
+  // Who the last whisper came from or went to, so it can be answered without typing the name again.
+  whisperPartner = ""
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -62,7 +69,10 @@ export class GameState {
     this.trade = undefined
     this.party = undefined
     this.hotkeys = new Array(hotkeyCount).fill(null)
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "entities", "shop", "trade", "party", "hotkeys"]) this.#emit(topic)
+    this.statuses = new Map()
+    this.storage = undefined
+    this.whisperPartner = ""
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -133,18 +143,81 @@ export class GameState {
         // Arriving somewhere means standing there; a character that is still dead is reported again.
         if (this.self.dead || this.self.sitting) this.#setSelf({ dead: false, sitting: false })
         return true
+      // The server lists the character's own bag and a storage with the same packets; `inventory` tells
+      // them apart (0 the bag, 2 a storage). A storage's list must never touch the bag.
       case "inventoryStart":
+        if (event.inventory === 2) {
+          this.storage = { name: event.name || "Storage", items: new Map(), count: 0, max: 0, ready: false }
+          this.#emit("storage")
+          return true
+        }
+        if (event.inventory !== 0) return false
         this.items.clear()
         this.inventoryReady = false
         return false
       case "inventoryItems":
+        if (event.inventory === 2 && this.storage) {
+          for (const item of event.items) this.storage.items.set(item.index, item)
+          return true
+        }
         if (event.inventory !== 0) return false
         for (const item of event.items) this.items.set(item.index, item)
         this.#emit("inventory")
         return true
       case "inventoryEnd":
+        if (event.inventory === 2) {
+          if (this.storage) this.storage.ready = true
+          this.#emit("storage")
+          return true
+        }
+        if (event.inventory !== 0) return false
         this.inventoryReady = true
         this.#emit("inventory")
+        return true
+      case "storageCount":
+        if (!this.storage) return false
+        this.storage.count = event.count
+        this.storage.max = event.max
+        this.#emit("storage")
+        return true
+      case "storageAdded": {
+        if (!this.storage) return false
+        const { item } = event
+        const known = this.storage.items.get(item.index)
+        this.storage.items.set(item.index, known ? { ...known, count: known.count + item.count } : item)
+        this.#emit("storage")
+        return true
+      }
+      case "storageRemoved": {
+        const known = this.storage?.items.get(event.index)
+        if (!known) return false
+        if (known.count > event.amount) this.storage.items.set(event.index, { ...known, count: known.count - event.amount })
+        else this.storage.items.delete(event.index)
+        this.#emit("storage")
+        return true
+      }
+      case "storageClosed":
+        this.storage = undefined
+        this.#emit("storage")
+        return true
+      case "statusEffect": {
+        // Other players' statuses are announced too; the icons are the character's own. The pause after
+        // a skill is sent as a status as well (46); it lasts a moment and is not one to show.
+        if (event.id !== this.accountId || event.status === 46) return false
+        if (event.on) {
+          const now = Date.now()
+          // The server writes 9999 milliseconds for a status that does not end by itself.
+          const timed = event.total > 0 && event.total !== 9999
+          this.statuses.set(event.status, { id: event.status, since: now, total: timed ? event.total : undefined, until: timed ? now + event.remaining : undefined })
+        } else if (!this.statuses.delete(event.status)) {
+          return false
+        }
+        this.#emit("statuses")
+        return true
+      }
+      case "whisper":
+        this.whisperPartner = event.from
+        this.addChat({ channel: "whisper", text: event.text, from: event.from })
         return true
       case "itemAdded": {
         const { item } = event
@@ -397,6 +470,23 @@ export class GameState {
   closeShop() {
     this.shop = undefined
     this.#emit("shop")
+  }
+
+  // Drops statuses whose time ran out a while ago. The server says when a status ends; this is for the
+  // few it never ends by word, and for a notice that got lost.
+  expireStatuses(now = Date.now(), grace = 2000) {
+    let dropped = false
+    for (const [id, status] of this.statuses) {
+      if (status.until !== undefined && now > status.until + grace) dropped = this.statuses.delete(id) || dropped
+    }
+    if (dropped) this.#emit("statuses")
+    return dropped
+  }
+
+  // A whisper the player has just sent: shown at once, and remembered as the one to carry on with.
+  sentWhisper(to, text) {
+    this.whisperPartner = to
+    this.addChat({ channel: "whisper", text, to })
   }
 
   // The player asked someone to trade and waits for the answer.

@@ -142,4 +142,11 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0ae4, 89], // ZC_ADD_MEMBER_TO_GROUP
   [0x0ae5, -1], // ZC_GROUP_LIST
   [0x0b42, 62], // ZC_ADD_EXCHANGE_ITEM
+  [0x00f2, 6], // ZC_NOTIFY_STOREITEM_COUNTINFO
+  [0x00f6, 8], // ZC_DELETE_ITEM_FROM_STORE
+  [0x00f8, 2], // ZC_CLOSE_STORE
+  [0x0984, 28], // ZC_EFST_SET_ENTER
+  [0x09de, -1], // ZC_WHISPER
+  [0x09df, 7], // ZC_ACK_WHISPER
+  [0x0b44, 58], // ZC_ADD_ITEM_TO_STORE
 ])

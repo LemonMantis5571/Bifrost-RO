@@ -20,6 +20,9 @@ services:
       context: ./rathena
       target: game
     init: true
+    # How many storages every account has (see rathena/start.sh). Set BIFROST_STORAGES before starting to change it.
+    environment:
+      BIFROST_STORAGES: "${BIFROST_STORAGES:-9}"
     depends_on:
       db:
         condition: service_healthy

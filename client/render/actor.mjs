@@ -3,8 +3,10 @@
 import { layerQuad, spritePixelSize } from "./sprites.mjs"
 
 const defaultStepMs = 150
-// A small mismatch is expected while the server and client are on different steps.
+// Further than this from where the server has the actor, the actor is put there outright.
 const correctionRadius = 3
+// How long one stretch of a walk takes, in steps: the server counts a diagonal step as 1.4 straight ones.
+const stepCost = (dx, dy) => (Math.abs(dx) === 1 && Math.abs(dy) === 1 ? 1.4 : Math.hypot(dx, dy))
 const sameCell = (a, b) => a.x === b.x && a.y === b.y
 
 // The server numbers directions N, NW, W, SW, S, SE, E, NE; sprite files number them S, SW, W, NW, N, NE, E, SE.
@@ -150,8 +152,9 @@ export class Actor {
     this.setState("idle", now)
   }
 
-  // Starts walking along `path` (an array of cells beginning at the current cell).
-  walk(path, now) {
+  // Starts walking along `path` (an array of cells beginning at the current cell). `firstMs` sets how
+  // long the first stretch takes, whatever its length (see followWalk).
+  walk(path, now, { firstMs } = {}) {
     if (this.dead) return
     const steps = path?.filter((step, index) => index === 0 || !sameCell(step, path[index - 1]))
     if (!steps?.length) return
@@ -169,32 +172,31 @@ export class Actor {
     for (let i = 1; i < steps.length; i++) {
       const dx = steps[i].x - steps[i - 1].x
       const dy = steps[i].y - steps[i - 1].y
-      total += this.speed * Math.hypot(dx, dy)
+      total += i === 1 && firstMs !== undefined ? firstMs : this.speed * stepCost(dx, dy)
       this.segments.push(total)
     }
     this.setState("walk", now)
   }
 
+  // The server says the actor walks from `from` to `to`; `findRoute` gives the cells it walks through
+  // (the server's own route, see pathfinding.mjs). The actor on screen is usually a little short of
+  // `from`, because it hears of every step a moment late. It joins the route at the route's next cell and
+  // is given exactly the time the server takes to get there, so the two come together without the actor
+  // jumping or walking back. Only when it is far from where the server has it is it put there outright.
   followWalk(from, to, now, findRoute) {
     const current = this.position(now)
-    if (sameCell(this.path?.at(-1) ?? current, to)) return
-    const nearby = Math.hypot(current.x - from.x, current.y - from.y) <= correctionRadius
-    if (nearby) {
-      const cell = { x: Math.round(current.x), y: Math.round(current.y) }
-      const route = findRoute(cell, to)
-      if (route) {
-        this.walk(route.length === 1 ? [current, to] : [current, ...route.slice(1)], now)
-        return
-      }
-    }
     const route = findRoute(from, to) ?? [from, to]
-    this.walk(nearby ? [current, ...route] : route, now)
+    const apart = Math.hypot(current.x - from.x, current.y - from.y)
+    if (apart > correctionRadius || apart < 0.02) return this.walk(route, now)
+    if (route.length < 2) return this.walk([current, to], now)
+    const next = route[1]
+    this.walk([current, ...route.slice(1)], now, { firstMs: this.speed * stepCost(next.x - from.x, next.y - from.y) })
   }
 
   stopAt(cell, now) {
     const current = this.position(now)
     const distance = Math.hypot(current.x - cell.x, current.y - cell.y)
-    if (distance > 0 && distance <= 1.5 && !this.dead) this.walk([current, cell], now)
+    if (distance > 0 && distance <= 2.5 && !this.dead) this.walk([current, cell], now)
     else this.teleport(cell, now)
   }
 

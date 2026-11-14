@@ -17,10 +17,20 @@
 //   1.5 files end with one more zero i32 whose meaning is unknown (it is ignored; 6601 of 6601 v1.4 files and
 //   490 of 491 v1.5 files in the install parse with exactly 0 / 4 bytes left; the odd one is a 39-byte stub).
 //
-// RSM 2.2+ (.rsm2 files; 2.2 and 2.3 occur in the install, 2.0/2.1 would reuse the 1.x layout untested) is NOT
-// supported by buildModelMesh: parseRsm only reads its header (version,
-// animation length, shading, alpha, frame rate) and returns `supported: false` with no nodes, so callers
-// can skip such models without crashing. Prontera references none; other maps in the install do (2.2, 2.3).
+// RSM 2.2 and 2.3 (.rsm2 files; 2.0/2.1 would reuse the 1.x layout, untested) keep the same parts in a
+// newer layout (after Korangar's ragnarok-formats, which reads the same files):
+//   "GRSM", u8 major, u8 minor, i32 animLength, i32 shadeType, u8 alpha, f32 framesPerSecond,
+//   (2.2 only) i32 textureCount + texture names, i32 rootNodeCount + root node names, i32 nodeCount, nodes.
+//   Every name is an i32 length followed by that many bytes. A node is:
+//     name, parentName, (2.2) i32 count + i32 texture indexes / (2.3) i32 count + texture names of its own,
+//     f32 offsetMatrix[9], f32 position[3], vertices and texture coordinates as in 1.x,
+//     i32 faceCount + faces: i32 length, then the 24 bytes of a 1.x face and (length - 24) / 4 more
+//     smoothing groups; scale and rotation keyframes as in 1.x, i32 count + position keyframes
+//     {i32 frame, f32 xyz, f32 unused}, (2.3) i32 count + texture animations {i32 texture, i32 count +
+//     {i32 kind, i32 count + {i32 frame, f32 value}}}.
+//   A node's position and offset matrix place it in the model outright, not relative to its parent, and the
+//   model is not recentred on its footprint: `layout: 2` tells buildModelMesh and instanceMatrix so.
+//   Animations (a windmill's sails, moving textures) are not played; such models stand in their rest pose.
 //
 // Coordinates inside a file are RO units in Ragnarok's frame (Y down, Z north); buildModelMesh bakes the node
 // hierarchy, divides by 5 and rewrites vertices into the Bifrost axes (x, -y, -z); instanceMatrix then recentres
@@ -64,22 +74,27 @@ export function parseRsm(bytes) {
   const shadeType = reader.i32()
   const alpha = version >= 1.4 ? reader.u8() / 255 : 1
 
-  // 2.2 and later use a different, length-prefixed layout; 2.0/2.1 still use the 1.x layout (none exist in the install).
-  if (major > 2 || (major === 2 && minor >= 2)) {
+  if (major !== 1 && major !== 2) reader.fail(`unsupported version ${major}.${minor}`)
+  // 2.2 and later use a length-prefixed layout; 2.0/2.1 still use the 1.x layout (none exist in the install).
+  if (major === 2 && minor >= 2) {
+    const frameRate = reader.f32()
+    const textures = []
+    if (version < 2.3) {
+      const textureCount = reader.count(reader.i32(), 4, "texture")
+      for (let i = 0; i < textureCount; i++) textures.push(assetPath(prefixedString(reader)))
+    }
+    const rootCount = reader.count(reader.i32(), 4, "root node")
+    const rootNodes = []
+    for (let i = 0; i < rootCount; i++) rootNodes.push(prefixedString(reader))
+    const nodeCount = reader.i32()
+    if (nodeCount < 1 || nodeCount > maxNodes) reader.fail(`implausible node count ${nodeCount}`)
+    const nodes = []
+    for (let n = 0; n < nodeCount; n++) nodes.push(readNode2(reader, version, textures))
     return {
-      version: `${major}.${minor}`,
-      supported: false,
-      animationLength,
-      shadeType,
-      alpha,
-      frameRate: reader.remaining >= 4 ? reader.f32() : 0,
-      textures: [],
-      nodes: [],
-      mainNode: "",
-      volumeBoxes: [],
+      version: `${major}.${minor}`, supported: true, layout: 2, animationLength, shadeType, alpha, frameRate, textures,
+      mainNode: rootNodes[0] ?? "", rootNodes, nodes, volumeBoxes: [], trailingBytes: reader.remaining,
     }
   }
-  if (major !== 1 && major !== 2) reader.fail(`unsupported version ${major}.${minor}`)
 
   reader.skip(16)
   const textureCount = reader.count(reader.i32(), 40, "texture")
@@ -122,6 +137,100 @@ export function parseRsm(bytes) {
     nodes,
     volumeBoxes,
     trailingBytes: reader.remaining,
+  }
+}
+
+// A name stored as its length and then its bytes (RSM 2.2+).
+function prefixedString(reader) {
+  const length = reader.i32()
+  if (length < 0 || length > 4096) reader.fail(`implausible name length ${length}`)
+  return reader.string(reader.count(length, 1, "name byte"))
+}
+
+// A node of RSM 2.2 / 2.3. `textures` is the model's texture list; a 2.3 node names its own textures,
+// which are added to that list.
+function readNode2(reader, version, textures) {
+  const name = prefixedString(reader)
+  const parentName = prefixedString(reader)
+  const slotCount = reader.count(reader.i32(), 4, "texture slot")
+  const textureIds = []
+  for (let i = 0; i < slotCount; i++) {
+    if (version < 2.3) {
+      textureIds.push(reader.i32())
+      continue
+    }
+    const texture = assetPath(prefixedString(reader))
+    let id = textures.indexOf(texture)
+    if (id < 0) id = textures.push(texture) - 1
+    textureIds.push(id)
+  }
+  const offsetMatrix = reader.f32s(9)
+  const position = reader.f32s(3)
+
+  const vertexCount = reader.i32()
+  if (vertexCount < 0 || vertexCount > maxVertices) reader.fail(`node "${name}" has implausible vertex count ${vertexCount}`)
+  const vertices = reader.float32Array(reader.count(vertexCount, 12, "vertex") * 3)
+
+  const texCoordCount = reader.i32()
+  if (texCoordCount < 0 || texCoordCount > maxVertices) reader.fail(`node "${name}" has implausible texture coordinate count ${texCoordCount}`)
+  reader.count(texCoordCount, 12, "texture coordinate")
+  const texCoords = new Float32Array(texCoordCount * 2)
+  for (let i = 0; i < texCoordCount; i++) {
+    reader.skip(4)
+    texCoords[i * 2] = reader.f32()
+    texCoords[i * 2 + 1] = reader.f32()
+  }
+
+  const faceCount = reader.i32()
+  if (faceCount < 0 || faceCount > maxFaces) reader.fail(`node "${name}" has implausible face count ${faceCount}`)
+  reader.count(faceCount, 28, "face")
+  const faces = {
+    count: faceCount,
+    vertex: new Uint16Array(faceCount * 3),
+    texCoord: new Uint16Array(faceCount * 3),
+    textureSlot: new Uint16Array(faceCount),
+    twoSided: new Uint8Array(faceCount),
+    smoothGroup: new Int32Array(faceCount),
+  }
+  for (let i = 0; i < faceCount; i++) {
+    const length = reader.i32()
+    if (length < 24 || length > 4096) reader.fail(`node "${name}" has a face of implausible length ${length}`)
+    for (let k = 0; k < 3; k++) faces.vertex[i * 3 + k] = reader.u16()
+    for (let k = 0; k < 3; k++) faces.texCoord[i * 3 + k] = reader.u16()
+    faces.textureSlot[i] = reader.u16()
+    reader.u16()
+    faces.twoSided[i] = reader.i32() ? 1 : 0
+    faces.smoothGroup[i] = reader.i32()
+    reader.skip(length - 24) // further smoothing groups
+  }
+
+  const scaleKeyframes = []
+  const scaleCount = reader.count(reader.i32(), 20, "scale keyframe")
+  for (let i = 0; i < scaleCount; i++) {
+    const frame = reader.i32()
+    scaleKeyframes.push({ frame, scale: reader.f32s(3) })
+    reader.f32()
+  }
+  const rotationCount = reader.count(reader.i32(), 20, "rotation keyframe")
+  const rotationKeyframes = []
+  for (let i = 0; i < rotationCount; i++) rotationKeyframes.push({ frame: reader.i32(), q: reader.f32s(4) })
+  // Position keyframes and texture animations are read past: the model is shown in its rest pose.
+  reader.skip(reader.count(reader.i32(), 20, "position keyframe") * 20)
+  if (version >= 2.3) {
+    const animated = reader.count(reader.i32(), 8, "texture animation")
+    for (let i = 0; i < animated; i++) {
+      reader.i32()
+      const kinds = reader.count(reader.i32(), 8, "texture animation kind")
+      for (let k = 0; k < kinds; k++) {
+        reader.i32()
+        reader.skip(reader.count(reader.i32(), 8, "texture animation frame") * 8)
+      }
+    }
+  }
+
+  return {
+    name, parentName, textureIds, offsetMatrix, offset: [0, 0, 0], position, rotationAngle: 0, rotationAxis: [0, 0, 0], scale: [1, 1, 1],
+    vertices, texCoords, faces, rotationKeyframes, scaleKeyframes,
   }
 }
 
@@ -276,6 +385,10 @@ function fromColumns3(values) {
 
 function nodeTransforms(rsm) {
   const { nodes } = rsm
+  // RSM 2.2+: every node says outright where it is in the model.
+  if (rsm.layout === 2) {
+    return nodes.map(node => multiply(translation(node.position[0], node.position[1], node.position[2]), fromColumns3(node.offsetMatrix)))
+  }
   const byName = new Map()
   for (const node of nodes) if (!byName.has(node.name)) byName.set(node.name, node)
   const local = new Map()
@@ -318,10 +431,9 @@ function nodeTransforms(rsm) {
  * type: none = straight up, flat = per face, smooth = averaged per vertex over faces of the same smoothing
  * group. `bounds` is { min:[x,y,z], max:[x,y,z] } of the baked vertices (what instanceMatrix needs).
  *
- * RSM 2.x models (supported: false) are rejected with an Error.
+ * Works for RSM 2.2 / 2.3 too (in their rest pose).
  */
 export function buildModelMesh(rsm) {
-  if (!rsm.supported) throw new Error(`RSM ${rsm.version} models are not supported yet`)
   const transforms = nodeTransforms(rsm)
   const k = 1 / RO_UNITS_PER_WORLD_UNIT
   const min = [Infinity, Infinity, Infinity]
@@ -461,6 +573,8 @@ export function buildModelMesh(rsm) {
     groups,
     textures: rsm.textures.slice(),
     bounds: { min, max },
+    // RSM 2.2+ models are placed by their own origin; older ones by the middle of their footprint.
+    recentre: rsm.layout !== 2,
     alpha: rsm.alpha,
     shadeType: rsm.shadeType,
   }
@@ -478,8 +592,10 @@ export function buildModelMesh(rsm) {
  * is what this does:
  *   T(position) * Rz(-rotZ) * Rx(rotX) * Ry(-rotY) * Scale(scale) * T(-cx, -minY, -cz)
  * A negative scale component mirrors the model and flips triangle winding; see isMirrored().
+ * RSM 2.2+ models are not recentred (`recentre` false, buildModelMesh's `recentre`): their own origin is the
+ * point the RSW position names.
  */
-export function instanceMatrix(entry, bounds) {
+export function instanceMatrix(entry, bounds, recentre = true) {
   const rad = Math.PI / 180
   const cx = (bounds.min[0] + bounds.max[0]) / 2
   const cz = (bounds.min[2] + bounds.max[2]) / 2
@@ -488,7 +604,7 @@ export function instanceMatrix(entry, bounds) {
   m = multiply(m, axisAngle([1, 0, 0], entry.rotation[0] * rad))
   m = multiply(m, axisAngle([0, 1, 0], -entry.rotation[1] * rad))
   m = multiply(m, scaling(entry.scale[0], entry.scale[1], entry.scale[2]))
-  m = multiply(m, translation(-cx, -bounds.min[1], -cz))
+  if (recentre) m = multiply(m, translation(-cx, -bounds.min[1], -cz))
   return Float32Array.from(m)
 }
 

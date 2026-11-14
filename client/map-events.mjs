@@ -165,8 +165,10 @@ export function decodeMapPacket(id, bytes) {
       const key = bonusStats[data.getUint16(2, true)]
       return bytes[4] === 1 && key ? { type: "stats", [key]: bytes[5] } : { type: "message", channel: "system", text: "You do not have enough status points." }
     }
+    // Item lists: `inventory` says whose list it is (0 the character's own bag, 1 the cart, 2 a storage,
+    // 3 the guild's storage). A storage also gives its name.
     case 0x0b08:
-      return { type: "inventoryStart", inventory: bytes[4] }
+      return { type: "inventoryStart", inventory: bytes[4], name: text(bytes, 5) }
     case 0x0b0b:
       return { type: "inventoryEnd", inventory: bytes[2] }
     case 0x0b09:
@@ -432,6 +434,48 @@ export function decodeMapPacket(id, bytes) {
         type: "groundSkill", skill: data.getUint16(2, true), source: data.getUint32(4, true), level: data.getInt16(8, true),
         x: data.getInt16(10, true), y: data.getInt16(12, true),
       }
+    // ---- status effects (the icons under the map) ----
+    // ZC_MSG_STATE_CHANGE3: a status begins, with its whole and its remaining time in milliseconds.
+    // The server writes 9999 for a status without an end.
+    case 0x0983:
+      return {
+        type: "statusEffect", status: data.getUint16(2, true), id: data.getUint32(4, true), on: bytes[8] !== 0,
+        total: data.getUint32(9, true), remaining: data.getUint32(13, true),
+      }
+    // ZC_MSG_STATE_CHANGE: a status ends (or begins on a server that sends no times).
+    case 0x0196:
+      return { type: "statusEffect", status: data.getUint16(2, true), id: data.getUint32(4, true), on: bytes[8] !== 0 }
+    // ZC_EFST_SET_ENTER: someone who comes into sight already has this status.
+    case 0x0984:
+      return {
+        type: "statusEffect", id: data.getUint32(2, true), status: data.getUint16(6, true), on: true,
+        total: data.getUint32(8, true), remaining: data.getUint32(12, true),
+      }
+    // ---- whispers ----
+    // ZC_WHISPER: <length>.W <sender id>.L <sender>.24B <is admin>.B <message>
+    case 0x09de:
+      return { type: "whisper", from: text(bytes, 8, 32), text: text(bytes, 33) }
+    // ZC_ACK_WHISPER: 0 delivered, 1 nobody of that name is online, 2 and 3 they do not take whispers.
+    case 0x09df:
+      return { type: "whisperResult", result: bytes[2] }
+    // ---- storage ----
+    // ZC_ADD_ITEM_TO_STORE: <index>.W <amount>.L <item>.L <kind>.B <identified>.B <damaged>.B <cards>.4L
+    // <options>.25B <refine>.B <grade>.B
+    case 0x0b44:
+      return {
+        type: "storageAdded",
+        item: {
+          index: data.getUint16(2, true), count: data.getUint32(4, true), id: data.getUint32(8, true), kind: bytes[12],
+          identified: bytes[13] === 1, equipped: 0, location: 0, refine: bytes[56],
+          cards: [0, 1, 2, 3].map(slot => data.getUint32(15 + slot * 4, true)),
+        },
+      }
+    case 0x00f6:
+      return { type: "storageRemoved", index: data.getUint16(2, true), amount: data.getUint32(4, true) }
+    case 0x00f2:
+      return { type: "storageCount", count: data.getUint16(2, true), max: data.getUint16(4, true) }
+    case 0x00f8:
+      return { type: "storageClosed" }
     case 0x0acc:
       return { type: "experience", id: data.getUint32(2, true), amount: Number(data.getBigInt64(6, true)), kind: data.getUint16(14, true) }
     default:

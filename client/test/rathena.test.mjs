@@ -6,8 +6,11 @@ import { test } from "node:test"
 import { provisionAccount, setAccountGroup } from "../../scripts/account.mjs"
 import { startWeb } from "../../server/web.mjs"
 import { approachCell } from "../controls.mjs"
+import { findPath } from "../pathfinding.mjs"
 import * as loginCodec from "../login-codec.mjs"
 import { GameSession } from "../session.mjs"
+import { GameState } from "../state.mjs"
+import { storageNumber, tidyStorages } from "../storage-tidy.mjs"
 
 const root = path.resolve(import.meta.dirname, "../..")
 const executable = path.join(root, "host", "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
@@ -44,9 +47,11 @@ async function startBridge(t) {
 
 function player(t) {
   const events = []
+  const watchers = []
   let wait
   const session = new GameSession(loginCodec, event => {
     events.push(event)
+    for (const watcher of watchers) watcher(event)
     wait?.()
   })
   t.after(() => session.close())
@@ -67,7 +72,15 @@ function player(t) {
       wait()
     })
   }
-  return { session, until, events, count: () => events.length }
+  // A game state that is fed every event this player has had and will have, as the page's is.
+  function follow() {
+    const state = new GameState()
+    state.reset(session.accountId)
+    for (const event of events) state.apply(event)
+    watchers.push(event => state.apply(event))
+    return state
+  }
+  return { session, until, events, count: () => events.length, follow }
 }
 
 async function enter(t, token, name, { group = 0 } = {}) {
@@ -246,4 +259,139 @@ test("real rAthena: two players shop, trade and form a party", { timeout: 150000
   b.session.partyLeave()
   const left = await a.until(event => event.type === "partyLeave" && event.accountId === b.map.accountId, "B leaving", markA)
   assert.equal(left.result, 0)
+})
+
+test("real rAthena: two players whisper, and one fills storages and has them tidied", { timeout: 150000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const suffix = randomBytes(4).toString("hex")
+  const [nameA, nameB] = [`BifrostU${suffix}`, `BifrostV${suffix}`]
+  // A is an administrator, so that the test can hand it things to store.
+  const a = await enter(t, token, nameA, { group: 99 })
+  const b = await enter(t, token, nameB)
+  t.after(() => setAccountGroup(nameA, 0))
+
+  // Whispers: B to A, A back, and one to nobody.
+  let mark = a.count()
+  let markB = b.count()
+  // The server takes nothing from a character that has not finished arriving, so B asks until A hears.
+  let heard
+  for (let attempt = 0; attempt < 12 && !heard; attempt++) {
+    b.session.whisper(nameA, "psst, over here")
+    await new Promise(resolve => setTimeout(resolve, 500))
+    heard = a.events.slice(mark).find(event => event.type === "whisper")
+  }
+  assert.deepEqual(heard, { type: "whisper", from: nameB, text: "psst, over here" })
+  await b.until(event => event.type === "whisperResult" && event.result === 0, "the server's word on it", markB)
+  markB = b.count()
+  mark = a.count()
+  a.session.whisper(nameB, "I hear you")
+  assert.equal((await b.until(event => event.type === "whisper", "A's answer", markB)).text, "I hear you")
+  await a.until(event => event.type === "whisperResult" && event.result === 0, "the server's word on A's answer", mark)
+  mark = a.count()
+  a.session.whisper(`Nobody${suffix}`, "anyone?")
+  assert.equal((await a.until(event => event.type === "whisperResult", "the server's word on nobody", mark)).result, 1)
+
+  // Things to store: Jellopy, Red Potions and a second Knife.
+  const state = a.follow()
+  const got = id => event => event.type === "itemAdded" && event.item.id === id
+  await command(a, nameA, "@item 909 30", got(909))
+  await command(a, nameA, "@item 501 10", got(501))
+  await command(a, nameA, "@item 1201 1", got(1201))
+  const held = id => [...state.items.values()].filter(item => item.id === id && !item.equipped)
+  const total = id => held(id).reduce((sum, item) => sum + item.count, 0)
+  const [jellopy, potions, knives] = [total(909), total(501), total(1201)]
+  assert.ok(jellopy >= 30 && potions >= 10 && knives >= 1)
+
+  // Waits until the state says so; storages answer through the character server, so not at once.
+  const settled = async (done, what) => {
+    for (let waited = 0; waited < 8000; waited += 50) {
+      if (done()) return
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    throw new Error(`Timed out waiting for ${what}.`)
+  }
+  const open = async number => {
+    if (state.storage) {
+      a.session.storageClose()
+      await settled(() => !state.storage, "the storage closing")
+    }
+    a.session.storageOpen(number)
+    await settled(() => state.storage?.ready && storageNumber(state.storage.name) === number, `storage ${number}`)
+  }
+  const store = async id => {
+    const before = state.storage.count
+    for (const item of held(id)) a.session.storagePut(item.index, item.count)
+    await settled(() => total(id) === 0 && state.storage.count > before, `item ${id} going in`)
+  }
+  const stored = () => Object.fromEntries([...state.storage.items.values()].reduce((sums, item) => sums.set(item.id, (sums.get(item.id) ?? 0) + item.count), new Map()))
+
+  // The extra storages are opened by whispering their number to the server's storage script.
+  await open(9)
+  assert.equal(state.storage.name, "Storage 9")
+  assert.equal(state.storage.max > 0, true)
+  await store(909)
+  await store(1201)
+  await open(4)
+  await store(501)
+  assert.deepEqual(stored(), { 501: potions })
+  // Opening a storage must not have touched the bag's other things.
+  assert.ok([...state.items.values()].some(item => item.equipped), "the bag still knows what is worn")
+
+  // Tidying carries everything into the first storage and leaves the others empty.
+  const weights = { 909: 10, 501: 70, 1201: 400 }
+  const result = await tidyStorages({ state, session: a.session, count: 9, weightOf: id => weights[id] ?? 0 })
+  assert.deepEqual(result, { moved: jellopy + potions + knives, reason: undefined })
+  await open(1)
+  assert.deepEqual(stored(), { 909: jellopy, 501: potions, 1201: knives })
+  for (const number of [4, 9]) {
+    await open(number)
+    assert.equal(state.storage.items.size, 0, `storage ${number} is empty`)
+  }
+  assert.equal(total(909) + total(501) + total(1201), 0, "nothing was left in the bag")
+
+  // Taking something out again, and closing.
+  await open(1)
+  const potion = [...state.storage.items.values()].find(item => item.id === 501)
+  a.session.storageTake(potion.index, 3)
+  await settled(() => total(501) === 3, "three potions coming out")
+  assert.equal(stored()[501], potions - 3)
+  a.session.storageClose()
+  await settled(() => !state.storage, "the storage closing")
+})
+
+test("real rAthena walks the route the client works out for it", { timeout: 90000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const name = `BifrostW${randomBytes(4).toString("hex")}`
+  const walker = await enter(t, token, name)
+  const start = walker.map.position
+  // Prontera's square is open ground here, so the route is the search's own choice: for nine cells east
+  // and four south it is four diagonal steps and then five straight ones. A shortest-path search could
+  // just as well go straight first, which is where the character on screen used to part from the server.
+  const goal = { x: start.x + 9, y: start.y - 4 }
+  const route = findPath(() => true, 400, 400, start, goal)
+  assert.deepEqual(route.slice(0, 5).map(cell => [cell.x - start.x, cell.y - start.y]), [[0, 0], [1, -1], [2, -2], [3, -3], [4, -4]])
+
+  // The server takes nothing from a character that has not finished arriving: ask until it sets off.
+  let mark = walker.count()
+  let off
+  for (let attempt = 0; attempt < 12 && !off; attempt++) {
+    walker.session.move(goal.x, goal.y)
+    await new Promise(resolve => setTimeout(resolve, 400))
+    off = walker.events.slice(mark).find(event => event.type === "selfWalk")
+  }
+  assert.ok(off, "the character set off")
+  assert.deepEqual(off.position, goal)
+
+  // Part of the way there it is sent back; the server then says which cell it turns round on.
+  mark = walker.count()
+  walker.session.move(start.x, start.y)
+  const turned = await walker.until(event => event.type === "selfWalk", "the character turning round", mark)
+  const index = route.findIndex(cell => cell.x === turned.from.x && cell.y === turned.from.y)
+  assert.ok(index > 0, `the server was on (${turned.from.x}, ${turned.from.y}), which is on the client's route`)
+  // And it was on the diagonal part: a straight-first walk would have had it level with where it started.
+  assert.equal(turned.from.y < start.y, true)
 })

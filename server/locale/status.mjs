@@ -1,7 +1,7 @@
 // Status effects (the icons in the status bar). Ids come from the client's EFST table; names prefer the
 // skill that causes the status, then the English name the client prints in parentheses, then the
 // identifier. Descriptions are generated from rAthena's status.yml because the client text is Korean.
-import { LuaTable, decoders, loadLua, toJS } from "../lua/index.mjs"
+import { LuaTable, SymbolTable, decoders, loadLua, toJS } from "../lua/index.mjs"
 import { listOf, plainText, titleCase } from "./util.mjs"
 
 const statNames = {
@@ -87,4 +87,111 @@ export function buildStatus({ ids, english, database, skillsByAegis, log }) {
   }
   log?.(`Status effects: ${Object.keys(status).length} (${named} with a real English name, ${described} with a described effect)`)
   return { status, named, described }
+}
+
+/**
+ * Status id -> the file name of its icon, from the client's StateIconImgList. The list is grouped by how
+ * prominently the client shows an icon; the groups are merged here.
+ */
+export function readStatusIcons({ efstBytes, imageBytes }) {
+  const globals = new LuaTable()
+  loadLua(efstBytes, { globals, decode: decoders.cp949 })
+  loadLua(imageBytes, { globals, decode: decoders.cp949 })
+  const icons = new Map()
+  for (const [, group] of globals.get("StateIconImgList")?.entries?.() ?? []) {
+    for (const [id, file] of group?.entries?.() ?? []) if (typeof id === "number" && typeof file === "string") icons.set(id, file)
+  }
+  return icons
+}
+
+/** Gives each status the path of its icon (relative to data/texture/) when the installation has the file. */
+export function attachStatusIcons(status, icons, catalog) {
+  let attached = 0
+  for (const [id, file] of icons) {
+    const path = `effect/${file.toLowerCase()}`
+    if (!status[id] || !catalog.hasAsset(`data/texture/${path}`)) continue
+    status[id].icon = path
+    attached++
+  }
+  return attached
+}
+
+// ---- the classic statuses' pictures ----
+//
+// The icon table above only covers newer statuses. The pictures of the classic ones (Blessing, Increase
+// AGI, Two-Hand Quicken ...) are named in the game program itself: each is a file in data/texture/effect/
+// called after the skill behind the status, in Korean. The client's skill table has those Korean names,
+// so the picture is found by name. Names are compared without spaces, with (x) and [x] alike, and one
+// differing letter is forgiven, because the two spellings do not always agree.
+
+/** Skill id -> its Korean name, from the client's skill table. */
+export function readKoreanSkillNames({ skillIdBytes, skillInfoBytes }) {
+  const globals = new LuaTable()
+  loadLua(skillIdBytes, { globals, decode: decoders.cp949 })
+  loadLua(skillInfoBytes, { globals, decode: decoders.cp949, onMissingGlobal: name => (name === "JOBID" ? new SymbolTable() : undefined) })
+  const names = new Map()
+  for (const [id, entry] of globals.get("SKILL_INFO_LIST")?.entries?.() ?? []) {
+    const name = entry?.get?.("SkillName")
+    if (typeof id === "number" && typeof name === "string" && name.trim()) names.set(id, name)
+  }
+  return names
+}
+
+const squash = text => text.toLowerCase().replace(/[\s_]/g, "").replaceAll("(", "[").replaceAll(")", "]")
+
+// True when the two differ by at most one letter put in, left out or changed.
+function nearly(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  const restA = a.slice(i)
+  const restB = b.slice(i)
+  return restA === restB || restA.slice(1) === restB.slice(1) || restA.slice(1) === restB || restA === restB.slice(1)
+}
+
+/**
+ * Gives statuses that still have no picture the one named after their skill.
+ * @param {object} status  status.json as built so far (changed in place)
+ * @param {object[]} statusDb  rAthena's status.yml (Status, Icon, DurationLookup)
+ * @param {object[]} skillDb  rAthena's skill_db.yml (Id, Name, Status)
+ * @param {Map<number,string>} koreanNames  skill id -> Korean name
+ * @param {string[]} files  names of the .tga files in data/texture/effect/, lower case, without extension
+ * @returns {number} how many statuses got a picture
+ */
+export function attachClassicIcons({ status, statusDb, skillDb, koreanNames, files }) {
+  const idByAegis = new Map(skillDb.map(skill => [skill.Name, skill.Id]))
+  const skillsOf = new Map()
+  const add = (name, id) => {
+    if (name === undefined || id === undefined) return
+    if (!skillsOf.has(name)) skillsOf.set(name, new Set())
+    skillsOf.get(name).add(id)
+  }
+  for (const skill of skillDb) add(skill.Status, skill.Id)
+  const bySquash = new Map(files.map(file => [squash(file), file]))
+  const squashed = [...bySquash.keys()]
+  let attached = 0
+  for (const entry of statusDb) {
+    const record = Object.values(status).find(candidate => candidate.key === entry.Icon)
+    if (!record || record.icon) continue
+    // The skill that first had the status comes first: later skills that reuse it are named differently.
+    const skills = [...new Set([...(skillsOf.get(entry.Status) ?? []), idByAegis.get(entry.DurationLookup)])]
+      .filter(id => id !== undefined).sort((a, b) => a - b)
+    for (const id of skills) {
+      const name = koreanNames.get(id)
+      if (!name) continue
+      const wanted = squash(name)
+      // Chinese characters in brackets after some names are not part of the file name.
+      const plain = wanted.replace(/\[[^\]]*\]$/, "")
+      let file = bySquash.get(wanted) ?? bySquash.get(plain)
+      if (!file && wanted.length >= 4) {
+        const close = squashed.filter(other => nearly(other, wanted))
+        if (close.length === 1) file = bySquash.get(close[0])
+      }
+      if (!file) continue
+      record.icon = `effect/${file}.tga`
+      attached++
+      break
+    }
+  }
+  return attached
 }

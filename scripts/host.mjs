@@ -15,6 +15,7 @@ import {
 } from "../server/launcher.mjs"
 import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
+import { openMapCache } from "../server/mapcache.mjs"
 import { startWeb } from "../server/web.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
@@ -122,8 +123,10 @@ async function start() {
   if (!requested && port !== preferredPort) console.log(`  Port ${preferredPort} is busy, using ${port} instead.`)
 
   const token = randomBytes(16).toString("hex")
+  // The game server's own walkable cells, so that the client plans walks on the map the server walks on.
+  const mapCache = await openMapCache(["db/import/map_cache.dat", "db/re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
   const web = await startWeb({
-    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, log: console.warn,
+    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), log: console.warn,
   })
   const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-web-upstream", `127.0.0.1:${web.address().port}`], {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],

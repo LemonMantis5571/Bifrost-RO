@@ -1,0 +1,23 @@
+// Bifrost: several storages for every account.
+//
+// The Bifrost client whispers a storage's number (1 to __STORAGES__) to "npc:BifrostStorage" and this
+// script opens it. Number 1 is the ordinary storage that a Kafra opens; the others are rAthena's extra
+// storages, declared in conf/import/inter_server.yml by rathena/start.sh. A storage only opens in a
+// town, like a Kafra's.
+-	script	BifrostStorage	-1,{
+	end;
+
+OnWhisperGlobal:
+	.@number = atoi(@whispervar0$);
+	if (.@number < 1 || .@number > __STORAGES__)
+		end;
+	if (!getmapflag(strcharinfo(3), mf_town)) {
+		dispbottom "A storage can only be opened in a town.";
+		end;
+	}
+	if (.@number == 1)
+		openstorage;
+	else
+		openstorage2 .@number - 1, STOR_MODE_GET | STOR_MODE_PUT;
+	end;
+}

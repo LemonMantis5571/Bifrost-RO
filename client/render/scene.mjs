@@ -5,23 +5,24 @@ import { GameState } from "../state.mjs"
 import { buildGroundMesh, parseGnd } from "../formats/gnd.mjs"
 import { isWalkable, parseGat, sampleAltitude } from "../formats/gat.mjs"
 import { parseRsw } from "../formats/rsw.mjs"
-import { findPath } from "../pathfinding.mjs"
+import { findPath, nextLeg } from "../pathfinding.mjs"
 import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
 import { textureFromRgba } from "./gl.mjs"
 import { SpriteRenderer, layerQuad, loadSheet } from "./sprites.mjs"
-import { lookOf, lookSprites } from "./look.mjs"
+import { lookOf, lookPalettes, lookSprites } from "./look.mjs"
 import { WorldMesh } from "./terrain.mjs"
+import { WaterSurface } from "./water.mjs"
 import { Effects } from "./effects.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
-import { skillEffects, skillSound, unitEffects } from "../skill-effects.mjs"
+import { skillLook, skillSound, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
 
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus" }
 
 // The parts of a player's look that ZC_SPRITE_CHANGE can change, by its part number.
-const lookParts = { 0: "job", 1: "hair", 2: "weapon", 3: "headBottom", 4: "headTop", 5: "headMid", 8: "shield", 12: "robe" }
+const lookParts = { 0: "job", 1: "hair", 2: "weapon", 3: "headBottom", 4: "headTop", 5: "headMid", 6: "hairColor", 7: "clothesColor", 8: "shield", 12: "robe" }
 
 
 // A hit lands part of the way through the attacker's swing; that is when the number appears.
@@ -50,6 +51,7 @@ export class Scene {
     this.gl = gl
     this.camera = new Camera()
     this.world = new WorldMesh(gl)
+    this.water = new WaterSurface(gl)
     this.sprites = new SpriteRenderer(gl)
     this.effects = new Effects(gl, assets)
     this.units = new Map()
@@ -74,7 +76,7 @@ export class Scene {
     this.itemTag.className = "name-tag item"
     this.itemTag.hidden = true
     labelRoot.append(this.itemTag)
-    this.stats = { models: 0, groundTriangles: 0, modelTriangles: 0, drawn: 0 }
+    this.stats = { models: 0, groundTriangles: 0, modelTriangles: 0, drawn: 0, waterCubes: 0 }
     this.#bindInput()
   }
 
@@ -132,6 +134,9 @@ export class Scene {
     this.gnd = parseGnd(gndBytes)
     this.gat = parseGat(gatBytes)
     this.rsw = parseRsw(rswBytes, this.gnd)
+    // Where a character can walk is the server's to say; without its word, the map file's.
+    this.serverCells = await this.assets.serverCells?.(map).catch(() => undefined)
+    this.water.load(this.gnd, this.rsw, this.assets)
     // The map's own sounds. Each repeats on its own, so they start spread out, not all at once.
     this.ambient = this.rsw.sounds.filter(sound => sound.file).map(sound => {
       const cycle = (sound.cycle > 0 ? sound.cycle : 4) * 1000
@@ -148,6 +153,7 @@ export class Scene {
       if (light.direction) this.world.lighting.sunDirection = light.direction
     }
 
+    this.stats.waterCubes = this.water.cubes
     progress("Building the ground…")
     const mesh = buildGroundMesh(this.gnd)
     this.world.setLightmap(mesh.lightmap)
@@ -193,7 +199,7 @@ export class Scene {
     for (const model of this.rsw.models) {
       const entry = meshes.get(model.filename)
       if (!entry) continue
-      const matrix = instanceMatrix(model, entry.mesh.bounds)
+      const matrix = instanceMatrix(model, entry.mesh.bounds, entry.mesh.recentre)
       for (const group of entry.mesh.groups) {
         const texture = entry.mesh.textures[group.textureIndex]
         const key = texture ?? ""
@@ -274,10 +280,10 @@ export class Scene {
     return this.sheets.get(key)
   }
 
-  // The first of `paths` the game files have, as a sprite sheet.
-  async #firstSheet(paths) {
+  // The first of `paths` the game files have, as a sprite sheet, recoloured with `palette` when given.
+  async #firstSheet(paths, palette) {
     for (const path of paths) {
-      const sheet = await this.#sheetFor(`data/sprite/${path}`)
+      const sheet = await this.#sheetFor(`data/sprite/${path}`, palette)
       if (sheet) return sheet
     }
     return undefined
@@ -286,7 +292,8 @@ export class Scene {
   // Every sprite a player is drawn with: body and head, then what they wear.
   async #lookSheets(look) {
     const parts = Object.entries(await lookSprites(this.locale, look))
-    const loaded = await Promise.all(parts.map(([, paths]) => this.#firstSheet(paths)))
+    const palettes = lookPalettes(this.locale, look)
+    const loaded = await Promise.all(parts.map(([part, paths]) => this.#firstSheet(paths, palettes[part])))
     const sheets = {}
     parts.forEach(([part], index) => { if (loaded[index]) sheets[part] = loaded[index] })
     return sheets
@@ -424,7 +431,7 @@ export class Scene {
         const source = this.actors.get(event.source)
         const target = this.actors.get(event.target)
         source?.attack(target?.position(now), now, event.attackMotion)
-        const effect = skillEffects[event.skill]
+        const effect = skillLook(event.skill)
         if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
         // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
         const cast = event.skill ? skillSound(event.skill) : undefined
@@ -479,15 +486,16 @@ export class Scene {
         const target = this.actors.get(event.target)
         const source = this.actors.get(event.source)
         if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#float(target, `+${event.amount}`, "heal", now)
-        const effect = skillEffects[event.skill]
+        const effect = skillLook(event.skill)
         if (effect?.target && target) this.effects.play(effect.target, this.#follow(target), { start: now })
         if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
         this.#sound(skillSound(event.skill), target ?? source, now)
         break
       }
       case "groundSkill": {
-        const effect = skillEffects[event.skill]
+        const effect = skillLook(event.skill)
         if (effect?.ground) this.effects.play(effect.ground, this.#spot(event), { start: now })
+        if (effect?.floor) this.effects.play(effect.floor, this.#spot(event), { start: now, flat: true })
         this.#sound(skillSound(event.skill), this.#worldOf(event), now)
         break
       }
@@ -510,7 +518,9 @@ export class Scene {
         if (caster && target && target !== caster) caster.direction = spriteFacing(caster.position(now), target.position(now)) ?? caster.direction
         caster?.cast(now, event.duration)
         if (caster && event.duration > 0) {
-          this.effects.castCircle(this.#follow(caster), event.duration, skillEffects[event.skill]?.element, { start: now })
+          const look = skillLook(event.skill)
+          this.effects.castCircle(this.#follow(caster), event.duration, look?.element, { start: now })
+          if (look?.cast) this.effects.play(look.cast, this.#follow(caster), { start: now })
           this.#sound(uiSounds.cast, caster, now)
         }
         const tag = this.tags.get(event.source)
@@ -662,10 +672,9 @@ export class Scene {
   }
 
   #walkActor(actor, from, to, now) {
-    const gat = this.gat
-    actor.followWalk(from, to, now, (start, end) => gat && findPath(
-      (x, y) => isWalkable(gat, x, y), gat.width, gat.height, start, end,
-    ))
+    actor.followWalk(from, to, now, (start, end) => (this.gat ? findPath(
+      (x, y) => this.isWalkable(x, y), this.#cellsWide, this.#cellsHigh, start, end,
+    ) : undefined))
   }
 
   // ---- picking ----
@@ -729,11 +738,54 @@ export class Scene {
   }
 
   isWalkable(x, y) {
+    const server = this.serverCells
+    if (server) return x >= 0 && y >= 0 && x < server.width && y < server.height && server.cells[y * server.width + x] === 1
     return Boolean(this.gat) && isWalkable(this.gat, x, y)
+  }
+
+  // The size of the grid that walks are planned on.
+  get #cellsWide() { return this.serverCells?.width ?? this.gat?.width ?? 0 }
+  get #cellsHigh() { return this.serverCells?.height ?? this.gat?.height ?? 0 }
+
+  // Where a click on `cell` takes the player's character: the cell itself when the server will walk
+  // there, otherwise the cell nearest to it on the way that it will walk to (a click far across the map).
+  // Undefined when there is nowhere to go.
+  destinationFor(cell) {
+    const self = this.actors.get(this.selfId)
+    if (!self || !this.gat) return undefined
+    const here = self.position(performance.now())
+    const from = { x: Math.round(here.x), y: Math.round(here.y) }
+    return nextLeg((x, y) => this.isWalkable(x, y), this.#cellsWide, this.#cellsHigh, from, cell)
+  }
+
+  // The four corners of a ground cell in the world, following the slope: south-west, south-east,
+  // north-west, north-east.
+  #cellCorners(cell) {
+    const corner = (x, y) => [x, sampleAltitude(this.gat, x, y) + 0.05, -y]
+    return [...corner(cell.x, cell.y), ...corner(cell.x + 1, cell.y), ...corner(cell.x, cell.y + 1), ...corner(cell.x + 1, cell.y + 1)]
+  }
+
+  // The ground cell under the pointer is outlined, so it is plain where a click will land.
+  setCursorCell(cell) {
+    this.effects.cursor = cell && this.gat ? { corners: this.#cellCorners(cell), walkable: this.isWalkable(cell.x, cell.y) } : undefined
+  }
+
+  // A clicked cell flashes for a moment.
+  markCell(cell) {
+    if (this.gat) this.effects.ping(this.#cellCorners(cell))
   }
 
   #itemPoint(item) {
     return [item.cell.x + 0.5, this.heightAt(item.cell.x, item.cell.y), -(item.cell.y + 0.5)]
+  }
+
+  // The cell the player's character stands on, once it has stopped walking; undefined while it walks.
+  // The server is a moment ahead of the character on screen, so when this one stands still, so does that.
+  get selfStanding() {
+    const actor = this.actors.get(this.selfId)
+    if (!actor) return undefined
+    const cell = actor.position(performance.now())
+    return actor.path ? undefined : { x: cell.x, y: cell.y }
   }
 
   get selfCell() {
@@ -798,6 +850,7 @@ export class Scene {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.disable(gl.CULL_FACE) // RSM faces are often two-sided
     this.world.draw(this.camera)
+    this.water.draw(this.camera, this.world.lighting, now)
 
     const quads = []
     const view = this.camera.view

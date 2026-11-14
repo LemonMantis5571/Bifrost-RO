@@ -7,6 +7,9 @@
 //   db/map_index.txt       map names the server knows
 //   conf/msg_conf/*.conf   server message tables
 //   conf/maps_athena.conf  maps the server loads
+//   db/map_cache.dat       the server's walkable cells for every map (server/mapcache.mjs reads it, with the
+//                          renewal remakes in db/re/map_cache.dat)
+//   conf/bifrost.json      { storages } how the Compose game server was set up (compose.yml's environment)
 import { execFile } from "node:child_process"
 import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -17,11 +20,19 @@ const run = promisify(execFile)
 const copies = [
   ["/rathena/db/re", "db/re"],
   ["/rathena/db/map_index.txt", "db/map_index.txt"],
+  ["/rathena/db/map_cache.dat", "db/map_cache.dat"],
   ["/rathena/conf/msg_conf", "conf/msg_conf"],
   ["/rathena/conf/maps_athena.conf", "conf/maps_athena.conf"],
 ]
 
 const exists = file => access(file).then(() => true, () => false)
+
+/** How many storages the container's environment asks for (BIFROST_STORAGES); 1 when it says nothing. */
+export function storageCount(environment) {
+  const line = environment.split(/\r?\n/).find(entry => entry.startsWith("BIFROST_STORAGES="))
+  const count = Number.parseInt(line?.slice(line.indexOf("=") + 1) ?? "", 10)
+  return Number.isInteger(count) && count >= 1 && count <= 50 ? count : 1
+}
 
 async function docker(args, options = {}) {
   try {
@@ -48,8 +59,12 @@ export async function fetchRathenaData({ cacheDir, projectDir = process.cwd(), s
     throw new Error(`No "${service}" container exists. Start the game server once (docker compose up -d ${service}) so its rAthena data can be copied.`)
   }
   const image = await docker(["inspect", "--format", "{{.Image}}", id])
+  // What the container was started with also shapes the tables: how many storages an account has.
+  const environment = await docker(["inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", id])
+  const storages = storageCount(environment)
+  const stamp = `${image} storages=${storages}`
   const marker = path.join(cacheDir, ".image")
-  if ((await exists(marker)) && (await readFile(marker, "utf8")).trim() === image) {
+  if ((await exists(marker)) && (await readFile(marker, "utf8")).trim() === stamp) {
     const complete = await Promise.all(copies.map(([, relative]) => exists(path.join(cacheDir, relative))))
     if (complete.every(Boolean)) {
       log(`rAthena data is cached for image ${image.slice(0, 19)}`)
@@ -66,7 +81,8 @@ export async function fetchRathenaData({ cacheDir, projectDir = process.cwd(), s
     await mkdir(path.dirname(target), { recursive: true })
     await docker(["cp", `${id}:${source}`, target])
   }
-  await writeFile(path.join(staging, ".image"), `${image}\n`)
+  await writeFile(path.join(staging, "conf", "bifrost.json"), JSON.stringify({ storages }))
+  await writeFile(path.join(staging, ".image"), `${stamp}\n`)
   await rm(cacheDir, { recursive: true, force: true })
   await mkdir(path.dirname(cacheDir), { recursive: true })
   await rename(staging, cacheDir)

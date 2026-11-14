@@ -1,0 +1,130 @@
+// Status effects (the pictures under the map) and whispers: the packets, what the state keeps, and the
+// small rules of how they are shown and typed.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { parseWhisper } from "../chat-commands.mjs"
+import { decodeMapPacket } from "../map-events.mjs"
+import { lengths, whisper } from "../protocol.mjs"
+import { GameState } from "../state.mjs"
+
+// A very small stand-in for the page, enough to load the modules that draw.
+class Node {
+  constructor(tag) { this.tag = tag; this.children = []; this.textContent = ""; this.className = "" }
+  setAttribute() {}
+  addEventListener() {}
+  append(...nodes) { this.children.push(...nodes) }
+}
+globalThis.document = { createElement: tag => new Node(tag), addEventListener() {}, body: new Node("body") }
+const { initials, timeLeft } = await import("../ui/statuses.mjs")
+const { statusIconAllowed } = await import("../ui/icons.mjs")
+
+const le32 = value => [value & 255, (value >> 8) & 255, (value >> 16) & 255, (value >>> 24) & 255]
+
+test("a status beginning, ending and seen on someone arriving are decoded", () => {
+  // ZC_MSG_STATE_CHANGE3: Blessing (10) on account 2000001, 240 s in all, 180 s left.
+  const begins = Uint8Array.of(0x83, 0x09, 10, 0, ...le32(2000001), 1, ...le32(240000), ...le32(180000), ...le32(10), ...le32(0), ...le32(0))
+  assert.equal(lengths.map.get(0x0983), begins.length)
+  assert.deepEqual(decodeMapPacket(0x0983, begins), { type: "statusEffect", status: 10, id: 2000001, on: true, total: 240000, remaining: 180000 })
+  const ends = Uint8Array.of(0x96, 0x01, 10, 0, ...le32(2000001), 0)
+  assert.equal(lengths.map.get(0x0196), ends.length)
+  assert.deepEqual(decodeMapPacket(0x0196, ends), { type: "statusEffect", status: 10, id: 2000001, on: false })
+  const arrives = Uint8Array.of(0x84, 0x09, ...le32(2000002), 12, 0, ...le32(60000), ...le32(30000), ...le32(0), ...le32(0), ...le32(0))
+  assert.equal(lengths.map.get(0x0984), arrives.length)
+  assert.deepEqual(decodeMapPacket(0x0984, arrives), { type: "statusEffect", id: 2000002, status: 12, on: true, total: 60000, remaining: 30000 })
+})
+
+test("the character keeps its own statuses with the time each ends", () => {
+  const state = new GameState()
+  state.reset(2000001)
+  let told = 0
+  state.on("statuses", () => told++)
+  const before = Date.now()
+  state.apply({ type: "statusEffect", status: 10, id: 2000001, on: true, total: 240000, remaining: 180000 })
+  const blessing = state.statuses.get(10)
+  assert.ok(blessing.until >= before + 180000 && blessing.until <= Date.now() + 180000)
+  assert.equal(blessing.total, 240000)
+  // Someone else's status, and the pause after a skill (46), are not the character's to show.
+  assert.equal(state.apply({ type: "statusEffect", status: 12, id: 2000002, on: true, total: 60000, remaining: 60000 }), false)
+  assert.equal(state.apply({ type: "statusEffect", status: 46, id: 2000001, on: true, total: 1000, remaining: 1000 }), false)
+  // The server writes 9999 for a status that does not end by itself: no countdown.
+  state.apply({ type: "statusEffect", status: 35, id: 2000001, on: true, total: 9999, remaining: 9999 })
+  assert.equal(state.statuses.get(35).until, undefined)
+  assert.deepEqual([...state.statuses.keys()], [10, 35])
+  state.apply({ type: "statusEffect", status: 10, id: 2000001, on: false })
+  assert.deepEqual([...state.statuses.keys()], [35])
+  assert.equal(state.apply({ type: "statusEffect", status: 10, id: 2000001, on: false }), false, "ending twice changes nothing")
+  assert.equal(told, 3)
+})
+
+test("a timed status the server never ends by word is dropped a moment after its time", () => {
+  const state = new GameState()
+  state.reset(1)
+  state.apply({ type: "statusEffect", status: 10, id: 1, on: true, total: 1000, remaining: 1000 })
+  state.apply({ type: "statusEffect", status: 35, id: 1, on: true, total: 9999, remaining: 9999 })
+  const until = state.statuses.get(10).until
+  assert.equal(state.expireStatuses(until + 500), false, "still within the grace")
+  assert.equal(state.expireStatuses(until + 2500), true)
+  assert.deepEqual([...state.statuses.keys()], [35])
+})
+
+test("time left reads as seconds, minutes and hours, and a status without a picture gets initials", () => {
+  assert.equal(timeLeft(undefined, 0), "")
+  assert.equal(timeLeft(45200, 1000), "45")
+  assert.equal(timeLeft(725000, 0), "12:05")
+  assert.equal(timeLeft(7200000, 0), "2h")
+  assert.equal(timeLeft(1000, 5000), "0")
+  assert.equal(initials("Weight Over 50"), "WO5")
+  assert.equal(initials("Blessing"), "B")
+})
+
+test("only small pictures straight from the effect folder may be shown as status icons", () => {
+  assert.equal(statusIconAllowed("data/texture/effect/whistle.tga"), true)
+  assert.equal(statusIconAllowed("data/texture/effect/sub/whistle.tga"), false)
+  assert.equal(statusIconAllowed("data/texture/effect/../login.tga"), false)
+  assert.equal(statusIconAllowed("data/texture/effect/whistle.bmp"), false)
+  assert.equal(statusIconAllowed("data/texture/login/win.tga"), false)
+  assert.equal(statusIconAllowed(undefined), false)
+})
+
+// ---- whispers ----
+
+test("a whisper is sent to a name and decoded with who sent it", () => {
+  const sent = whisper("Friend One", "psst")
+  assert.equal(sent.length, 28 + 4 + 1)
+  assert.deepEqual([...sent.subarray(0, 4)], [0x96, 0x00, 33, 0])
+  assert.equal(Buffer.from(sent.subarray(4, 14)).toString(), "Friend One")
+  assert.equal(sent[14], 0)
+  assert.equal(Buffer.from(sent.subarray(28, 32)).toString(), "psst")
+  assert.throws(() => whisper("", "hello"), /name/)
+  assert.throws(() => whisper("x".repeat(24), "hello"), /name/)
+
+  const name = new Uint8Array(24)
+  name.set(Buffer.from("Friend One"))
+  const received = Uint8Array.of(0xde, 0x09, 0, 0, ...le32(150001), ...name, 0, ...Buffer.from("over here"), 0)
+  assert.deepEqual(decodeMapPacket(0x09de, received), { type: "whisper", from: "Friend One", text: "over here" })
+  assert.equal(lengths.map.get(0x09df), 7)
+  assert.deepEqual(decodeMapPacket(0x09df, Uint8Array.of(0xdf, 0x09, 1, 0, 0, 0, 0)), { type: "whisperResult", result: 1 })
+})
+
+test("/w names who a whisper is for, with quotes around a name of several words", () => {
+  assert.deepEqual(parseWhisper("/w Friend hello there"), { to: "Friend", text: "hello there" })
+  assert.deepEqual(parseWhisper('/w "Friend One" hello'), { to: "Friend One", text: "hello" })
+  assert.deepEqual(parseWhisper("/whisper Friend hi"), { to: "Friend", text: "hi" })
+  assert.deepEqual(parseWhisper("/w Friend"), { to: "Friend", text: "" })
+  assert.equal(parseWhisper("/w"), undefined)
+  assert.equal(parseWhisper("/wave Friend"), undefined)
+  assert.equal(parseWhisper("hello /w Friend"), undefined)
+})
+
+test("whispers are kept in the chat with who they came from or went to", () => {
+  const state = new GameState()
+  state.reset(1)
+  state.apply({ type: "whisper", from: "Friend", text: "over here" })
+  assert.equal(state.whisperPartner, "Friend")
+  state.sentWhisper("Other", "coming")
+  assert.equal(state.whisperPartner, "Other")
+  assert.deepEqual(state.chat.map(({ channel, text, from, to }) => ({ channel, text, from, to })), [
+    { channel: "whisper", text: "over here", from: "Friend", to: undefined },
+    { channel: "whisper", text: "coming", from: undefined, to: "Other" },
+  ])
+})

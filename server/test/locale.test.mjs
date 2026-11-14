@@ -224,9 +224,13 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.equal(manifest.version, localeVersion)
   assert.deepEqual(manifest.counts, {
     skills: 6, skillTreeJobs: 3, items: 5, itemChunks: 3, messages: 2, jobs: manifest.counts.jobs, entities: manifest.counts.entities,
-    maps: 3, music: 1, quests: 2, status: 2,
+    maps: 3, music: 1, skillEffects: manifest.counts.skillEffects, quests: 2, status: 2,
   })
+  // The sample skills include spells, which at least get the colour of their element.
+  assert.ok(manifest.counts.skillEffects >= 1)
   assert.deepEqual(await read("sound.json"), { music: { prontera: "bgm/08.mp3" }, title: null })
+  // rAthena data that does not come from Bifrost's own game container says nothing of storages: one.
+  assert.deepEqual(await read("server.json"), { storages: 1 })
   assert.ok(manifest.files.includes("manifest.json") === false && manifest.files.includes("items/index.json"))
   assert.deepEqual((await auditFiles([out], { ascii: true })).offenders, [])
 

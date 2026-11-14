@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test"
 import { soundPath } from "../audio.mjs"
 import { Actor } from "../render/actor.mjs"
 import { Camera } from "../render/camera.mjs"
-import { skillEffects, skillSound } from "../skill-effects.mjs"
+import { skillEffects, skillLook, skillSound, useGameEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, jobFamily, listedSounds, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
 test("a weapon sounds like its kind when swung and when it lands", () => {
@@ -42,6 +42,17 @@ test("a skill names its sound file, and the files with Korean names are spelled 
   assert.equal(skillSound(99999), undefined)
   assert.equal([...uiSounds.click].length, 8)
   assert.equal(uiSounds.click.codePointAt(0), 0xbc84)
+})
+
+test("what the game files have for a skill fills in where the hand-made table has nothing", t => {
+  t.after(() => useGameEffects(undefined))
+  assert.equal(skillLook(5372), undefined)
+  useGameEffects({ 5372: { ground: "conflagration/conflagration", sound: "effect/em_conflagration", element: "fire" }, 19: { hit: "something else", sound: "other" } })
+  assert.equal(skillLook(5372).ground, "conflagration/conflagration")
+  assert.equal(skillSound(5372), "effect/em_conflagration.wav")
+  // Fire Bolt is in the hand-made table, which comes first.
+  assert.equal(skillLook(19).hit, "firehit1")
+  assert.equal(skillSound(19), "effect/ef_firearrow.wav")
 })
 
 // ---- the sounds that animation frames name ----

@@ -41,7 +41,12 @@
 //   quests.json        { "<quest id>": { title, summary: string[], objectives: [{type, name, count, text, ...}], brief?, timeLimit? } }
 //   sound.json         { music: { "<map name>": "bgm/<n>.mp3" }, title: "bgm/01.mp3" | null }  the track each map plays
 //                      (music.mjs), only tracks the installation has; paths as the web server serves them
-//   status.json        { "<EFST id>": { id, key, name, description: string[], skill? } }
+//   skillfx.json       { "<skill id>": { sound?, hit?, target?, self?, ground?, floor?, cast?, element? } }  the effect
+//                      and sound files the game has for a skill, found by name (skillfx.mjs); effects are relative to
+//                      data/texture/effect/ and sounds to data/wav/, both without extension
+//   server.json        { storages: number }  how many storages an account has on this server (1: only the Kafra's)
+//   status.json        { "<EFST id>": { id, key, name, description: string[], skill?, icon? } }  icon is the status's
+//                      picture relative to data/texture/ ("effect/<name>.tga"), for the statuses the client shows one for
 import { createHash } from "node:crypto"
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -54,14 +59,15 @@ import { buildItems, itemNameIndex, loadItemDatabase, readIdTable, readItemInfo 
 import { buildMaps, readInstanceNames, readMapInfo } from "./maps.mjs"
 import { readMessageTable, readServerMessages } from "./messages.mjs"
 import { buildSound } from "./music.mjs"
+import { buildSkillEffects } from "./skillfx.mjs"
 import { buildQuests, readQuestInfo, untranslated } from "./quests.mjs"
 import { sentMessageIds, serverMessages as sentMessages } from "./server-messages.mjs"
 import { buildSkillTreeJson, buildSkills, parseSkillDescriptions, resolveSkillTree, skillDisplayName } from "./skills.mjs"
-import { buildStatus, readStatusIds } from "./status.mjs"
+import { attachClassicIcons, attachStatusIcons, buildStatus, readKoreanSkillNames, readStatusIcons, readStatusIds } from "./status.mjs"
 import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 
-export const localeVersion = 3
+export const localeVersion = 5
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -299,6 +305,10 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: mapInfoFile ? readMapInfo(mapInfoFile.bytes) : new Map(), instanceNames: readInstanceNames(await readDatabase(rathenaDir, "instance_db.yml")), log })
 
   const sound = await buildSound({ read: name => tryRead(assets, name), catalog, log })
+  const skillEffects = buildSkillEffects({ skillDb, names: known })
+  // How the Compose game server was set up; another rAthena has no such note and one storage.
+  const setup = JSON.parse(await readFile(path.join(rathenaDir, "conf", "bifrost.json"), "utf8").catch(() => "{}"))
+  const server = { storages: Number.isInteger(setup.storages) && setup.storages >= 1 ? setup.storages : 1 }
 
   // --- quests ----------------------------------------------------------------------------------
   const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub"])
@@ -315,6 +325,18 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   if (efst) {
     const { ids, english } = readStatusIds({ efstBytes: efst, iconBytes: stateIcons })
     status = buildStatus({ ids, english, database: statusDb, skillsByAegis: byAegis, log }).status
+    const iconTable = await tryRead(assets, "data/luafiles514/lua files/stateicon/stateiconimginfo.lub")
+    if (iconTable) attachStatusIcons(status, readStatusIcons({ efstBytes: efst, imageBytes: iconTable }), catalog)
+    // The classic statuses are not in that table; their pictures are named after their skills.
+    const skillIds = await tryRead(assets, "data/luafiles514/lua files/skillinfoz/skillid.lub")
+    const skillInfo = await tryRead(assets, "data/luafiles514/lua files/skillinfoz/skillinfolist.lub")
+    if (skillIds && skillInfo) {
+      const pictures = [...known].filter(name => name.startsWith("data/texture/effect/") && name.endsWith(".tga") && !name.slice(20).includes("/"))
+      attachClassicIcons({
+        status, statusDb, skillDb, koreanNames: readKoreanSkillNames({ skillIdBytes: skillIds, skillInfoBytes: skillInfo }),
+        files: pictures.map(name => name.slice(20, -4)),
+      })
+    }
   } else {
     log("The client has no EFST id table; status.json will be empty.")
   }
@@ -335,6 +357,8 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   await write("entities.json", entities)
   await write("maps.json", maps)
   await write("sound.json", sound)
+  await write("server.json", server)
+  await write("skillfx.json", skillEffects)
   await write("quests.json", quests)
   await write("status.json", status)
 
@@ -373,6 +397,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
       entities: count(entities),
       maps: count(maps),
       music: count(sound.music),
+      skillEffects: count(skillEffects),
       quests: count(quests),
       status: count(status),
     },

@@ -34,6 +34,25 @@ export function icon(assets, path, className = "icon") {
   return canvas
 }
 
+// Status effect pictures are small text-free images in the effect folder. Only those are shown from it:
+// a .tga there that is no bigger than a status picture.
+const statusPrefix = "data/texture/effect/"
+const statusSize = 40
+export const statusIconAllowed = path => typeof path === "string" && path.toLowerCase().startsWith(statusPrefix)
+  && path.toLowerCase().endsWith(".tga") && !path.includes("..") && !path.slice(statusPrefix.length).includes("/")
+
+export function statusIcon(assets, path) {
+  const canvas = el("canvas", { class: "icon", width: 32, height: 32, "aria-hidden": "true" })
+  if (!statusIconAllowed(path)) return canvas
+  assets.image(path).then(image => {
+    if (!image || image.width > statusSize || image.height > statusSize) return
+    canvas.width = image.width
+    canvas.height = image.height
+    canvas.getContext("2d").drawImage(imageToCanvas(image), 0, 0)
+  }).catch(() => {})
+  return canvas
+}
+
 export function menuIcon(assets, key, fallback) {
   const label = el("span", { class: "menu-icon-fallback", textContent: fallback, "aria-hidden": "true" })
   const canvas = el("canvas", { class: "menu-icon", width: 32, height: 34, hidden: true, "aria-hidden": "true" })

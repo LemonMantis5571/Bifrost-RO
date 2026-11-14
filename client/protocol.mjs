@@ -433,3 +433,34 @@ export function npcText(id, value) {
   bytes.set(body, 8)
   return bytes
 }
+
+// ---- whispers ----
+
+// A private message to the character called `name`. A name that starts with "npc:" reaches a script on the
+// server instead (rAthena's OnWhisperGlobal), which is how Bifrost asks for one of several storages.
+export function whisper(name, message) {
+  const target = latin1(name)
+  const body = latin1(message)
+  if (!target.length || target.length > 23) throw new Error("A character name has 1 to 23 letters.")
+  if (body.length > 200) throw new Error("Chat messages are limited to 200 characters.")
+  const bytes = packet(0x0096, 28 + body.length + 1)
+  view(bytes).setUint16(2, bytes.length, true)
+  bytes.set(target, 4)
+  bytes.set(body, 28)
+  return bytes
+}
+
+// ---- storage ----
+
+function moveItem(code, index, amount) {
+  const bytes = packet(code, 8)
+  view(bytes).setUint16(2, index, true)
+  view(bytes).setUint32(4, amount, true)
+  return bytes
+}
+
+// `index` is the item's index in the inventory, or in the storage, as the server listed it.
+export const storagePut = (index, amount) => moveItem(0x0364, index, amount)
+export const storageTake = (index, amount) => moveItem(0x0365, index, amount)
+// CZ_CLOSE_STORE keeps the id it was given in 2005; 0x00f7, its first id, means something else by now.
+export const storageClose = () => packet(0x0193, 2)

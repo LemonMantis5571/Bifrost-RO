@@ -1,7 +1,7 @@
 // The English game text tables built by the host (see server/locale/build.mjs). The client never reads
 // the Korean data tables from the game files, so names and descriptions can only come from here.
 
-const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound"]
+const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound", "status", "server", "skillfx"]
 
 export class Locale {
   #base
@@ -132,6 +132,23 @@ export class Locale {
   weaponKind(weapon) {
     const view = this.#items.get(weapon)?.view ?? weapon ?? 0
     return this.#t.appearance?.equipment?.weaponBase?.[view] ?? view
+  }
+
+  // What the game files have for each skill beyond the hand-made table: see client/skill-effects.mjs.
+  get skillEffects() {
+    return this.#t.skillfx ?? {}
+  }
+
+  // How many storages an account has on this server; the storage window offers a tab for each.
+  get storages() {
+    return this.#t.server?.storages ?? 1
+  }
+
+  // A status effect (Blessing, being poisoned, carrying too much). Only the ones with a picture are shown.
+  status(id) {
+    const entry = this.#t.status?.[id]
+    if (!entry) return { id, name: `Status ${id}`, description: [], icon: undefined }
+    return { ...entry, icon: entry.icon ? `data/texture/${entry.icon}` : undefined }
   }
 
   // The music track of a map, and of the screens before the game; undefined when the installation has none.

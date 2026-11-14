@@ -52,9 +52,11 @@ export class SpriteSheet {
   }
 }
 
+// `palettePath` recolours the sprite (dyed hair, dyed clothes); a palette that is missing or cannot be read
+// leaves the sprite in its own colours.
 export async function loadSheet(gl, assets, path, palettePath) {
   const [spr, act, palette] = await Promise.all([
-    assets.bytes(`${path}.spr`), assets.bytes(`${path}.act`), palettePath ? assets.bytes(palettePath) : undefined,
+    assets.bytes(`${path}.spr`), assets.bytes(`${path}.act`), palettePath ? assets.bytes(palettePath).catch(() => undefined) : undefined,
   ])
   if (!spr || !act) return undefined
   return new SpriteSheet(gl, parseSpr(spr, palette), parseAct(act))

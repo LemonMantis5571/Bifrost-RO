@@ -40,7 +40,8 @@ export function wearLocation(item) {
 }
 
 // One square slot with the item's icon and count, draggable onto the skill bar, the trade or the ground.
-export function itemSlot({ item, info, assets, onActivate, onMenu, offered = false }) {
+// `drag` names where the item is ("item" in the bag, "stored" in the storage), for whatever it is dropped on.
+export function itemSlot({ item, info, assets, onActivate, onMenu, offered = false, drag = "item" }) {
   const node = el("div", {
     class: `slot${item.equipped ? " equipped" : ""}${offered ? " offered" : ""}`, role: "listitem", tabIndex: 0, draggable: !offered,
     dataset: { index: item.index, itemId: item.id }, "aria-label": `${info.name}${item.count > 1 ? ` ×${item.count}` : ""}`,
@@ -52,7 +53,7 @@ export function itemSlot({ item, info, assets, onActivate, onMenu, offered = fal
     event.preventDefault()
     onMenu?.(item, event.clientX, event.clientY)
   })
-  node.addEventListener("dragstart", event => startDrag(event, { kind: "item", index: item.index, id: item.id }))
+  node.addEventListener("dragstart", event => startDrag(event, { kind: drag, index: item.index, id: item.id }))
   return node
 }
 

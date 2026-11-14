@@ -34,6 +34,10 @@ export function aimOf(kind) {
 const stepMs = 120
 const retryMs = 450
 const giveUpMs = 12000
+// A leg of a long walk takes at most about thirty steps; one that is not done after this long has met something.
+const journeyPatienceMs = 9000
+// How long after asking for a leg the character may still be standing where it was.
+const legStartMs = 700
 
 // `onContext(target, x, y)` runs on a right click (not a drag) in the world; `onDropItem(item)` when an
 // item from the inventory is dropped on the world.
@@ -41,6 +45,9 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
   let pursuit
   let aiming
   let pointer
+  // A walk to a cell too far off for one request: { goal, leg, askedAt }. The server only walks about
+  // thirty steps at a time, so the way is asked for leg by leg, each as far as the server will go.
+  let journey
 
   const round = cell => ({ x: Math.round(cell.x), y: Math.round(cell.y) })
   const selfCell = () => (scene.selfCell ? round(scene.selfCell) : undefined)
@@ -53,8 +60,46 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
   // enough, `act()` what to do there. A pursuit that is not `once` stays to be resumed, as an attack does
   // when the monster walks off.
   function pursue(next) {
+    journey = undefined
     pursuit = { ...next, started: performance.now(), movedAt: 0, actedAt: 0, engaged: false, destination: undefined }
     step()
+  }
+
+  // Walks to `goal`: there at once when the server will, otherwise leg by leg. The cell the character
+  // sets out for flashes, so a click always shows where it led.
+  function walkTo(goal) {
+    pursuit = undefined
+    journey = undefined
+    const leg = scene.destinationFor(goal)
+    if (!leg) return false
+    if (leg.x !== goal.x || leg.y !== goal.y) journey = { goal: { x: goal.x, y: goal.y }, leg, askedAt: performance.now(), tries: 0 }
+    scene.markCell(leg)
+    session.move(leg.x, leg.y)
+    return true
+  }
+
+  // Once a leg is walked, the next is asked for. The next is only worked out when the character has
+  // really arrived and stands still: asked for a step early, the server would plan it from the cell
+  // before, and one step more can be one too many for it. A leg that was refused or cut short is asked
+  // for again from where the character stands, a few times; a journey that makes no way is dropped.
+  function continueJourney(now = performance.now()) {
+    if (!journey) return
+    if (state.self.dead) return void (journey = undefined)
+    const here = scene.selfStanding
+    if (!here) {
+      if (now - journey.askedAt > journeyPatienceMs) journey = undefined
+      return
+    }
+    if (here.x !== journey.leg.x || here.y !== journey.leg.y) {
+      // Standing somewhere else: either the walk has not begun yet, or it did not get there.
+      if (now - journey.askedAt < legStartMs) return
+      if (++journey.tries > 3) return void (journey = undefined)
+    }
+    const leg = scene.destinationFor(journey.goal)
+    if (!leg || (leg.x === here.x && leg.y === here.y)) return void (journey = undefined)
+    session.move(leg.x, leg.y)
+    if (leg.x === journey.goal.x && leg.y === journey.goal.y) journey = undefined
+    else journey = { ...journey, leg, askedAt: now }
   }
 
   function step(now = performance.now()) {
@@ -148,18 +193,17 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
     if (aiming) return cast(target)
     if (!target) return
     if (target.kind === "cell") {
-      pursuit = undefined
-      session.move(target.x, target.y)
+      walkTo(target)
     } else if (target.kind === "item") {
       take(target.item)
     } else if (target.actor.kind === "npc") {
       pursuit = undefined
+      journey = undefined
       session.talkToNpc(target.actor.id)
     } else if (target.actor.kind === "monster" && !target.actor.dead) {
       attack(target.actor)
     } else {
-      pursuit = undefined
-      session.move(Math.round(target.actor.cell.x), Math.round(target.actor.cell.y))
+      walkTo(round(target.actor.cell))
     }
   })
 
@@ -174,6 +218,7 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
   function refreshCursor() {
     const target = pointer ? scene.pick(pointer.x, pointer.y, { includeSelf: Boolean(aiming) }) : undefined
     scene.setHover(target)
+    scene.setCursorCell(target?.kind === "cell" && !state.self.dead ? target : undefined)
     canvas.dataset.cursor = cursorFor(target)
   }
 
@@ -216,9 +261,11 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
     if (event.key === "Escape") {
       stopAiming()
       pursuit = undefined
+      journey = undefined
     } else if (event.key === "Insert" && !state.self.dead) {
       event.preventDefault()
       pursuit = undefined
+      journey = undefined
       session.sit(!state.self.sitting)
     }
   })
@@ -226,6 +273,7 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
   setInterval(() => {
     if (!scene.map) return
     step()
+    continueJourney()
     refreshCursor()
   }, stepMs)
 
@@ -235,10 +283,13 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
     get pursuing() { return Boolean(pursuit) },
     reset() {
       pursuit = undefined
+      journey = undefined
       stopAiming()
     },
     attack,
     take,
+    walkTo,
+    get journeying() { return Boolean(journey) },
     // Map events the controls react to.
     handle(event) {
       if (event.type === "attackOutOfRange" && pursuit?.target === event.target) {

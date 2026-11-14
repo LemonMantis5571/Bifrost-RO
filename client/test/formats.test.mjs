@@ -855,16 +855,81 @@ describe("RSM", () => {
     near(apply(base, [2, 0, 0])[1], 5, 1e-4)
   })
 
-  test("reads RSM 2.x headers without pretending to support them", () => {
-    const header = writer().str("GRSM", 4).u8(2).u8(3).i32(500).i32(2).u8(128).f32(30).pad(40).done()
-    const rsm = parseRsm(header)
-    assert.equal(rsm.version, "2.3")
-    assert.equal(rsm.supported, false)
-    assert.equal(rsm.animationLength, 500)
-    near(rsm.alpha, 128 / 255)
-    assert.equal(rsm.frameRate, 30)
-    assert.deepEqual(rsm.nodes, [])
-    assert.throws(() => buildModelMesh(rsm), /not supported/)
+  // An RSM 2.2 or 2.3 file with one square node: names are length-prefixed, faces carry their own length,
+  // and a 2.3 node names its textures itself.
+  function rsm2File({ minor, position = [0, 0, 0], extraSmoothing = 0 }) {
+    const name = text => w => w.i32(text.length).str(text, text.length)
+    const w = writer().str("GRSM", 4).u8(2).u8(minor).i32(500).i32(1).u8(128).f32(30)
+    if (minor < 3) name("wall.bmp")(w.i32(1))
+    name("root")(w.i32(1)) // one root node
+    w.i32(1) // one node
+    name("root")(w)
+    name("")(w)
+    if (minor < 3) w.i32(1).i32(0)
+    else name("wall.bmp")(w.i32(1))
+    for (const value of [1, 0, 0, 0, 1, 0, 0, 0, 1]) w.f32(value) // the offset matrix: no turn
+    for (const value of position) w.f32(value)
+    w.i32(4)
+    for (const [x, y, z] of [[0, 0, 0], [10, 0, 0], [10, -10, 0], [0, -10, 0]]) w.f32(x).f32(y).f32(z)
+    w.i32(4)
+    for (const [u, v] of [[0, 1], [1, 1], [1, 0], [0, 0]]) w.u32(0xffffffff).f32(u).f32(v)
+    w.i32(2)
+    for (const corners of [[0, 1, 2], [0, 2, 3]]) {
+      w.i32(24 + extraSmoothing * 4)
+      for (const corner of corners) w.u16(corner)
+      for (const corner of corners) w.u16(corner)
+      w.u16(0).u16(0).i32(0).i32(1)
+      for (let i = 0; i < extraSmoothing; i++) w.i32(7)
+    }
+    w.i32(0) // scale keyframes
+    w.i32(1).i32(0).f32(0).f32(0).f32(0).f32(1) // one rotation keyframe
+    w.i32(1).i32(0).f32(1).f32(2).f32(3).f32(0) // one position keyframe
+    if (minor >= 3) w.i32(1).i32(0).i32(1).i32(0).i32(2).i32(0).f32(0).i32(100).f32(1) // a moving texture
+    return w.done()
+  }
+
+  test("reads RSM 2.2 and 2.3 models and builds them in their rest pose", () => {
+    for (const minor of [2, 3]) {
+      const rsm = parseRsm(rsm2File({ minor, extraSmoothing: minor === 3 ? 2 : 0 }))
+      assert.equal(rsm.version, `2.${minor}`)
+      assert.equal(rsm.supported, true)
+      assert.equal(rsm.layout, 2)
+      assert.equal(rsm.animationLength, 500)
+      near(rsm.alpha, 128 / 255)
+      assert.equal(rsm.frameRate, 30)
+      assert.deepEqual(rsm.textures, ["wall.bmp"])
+      assert.equal(rsm.trailingBytes, 0)
+      assert.equal(rsm.nodes.length, 1)
+      assert.equal(rsm.nodes[0].faces.count, 2)
+      const mesh = buildModelMesh(rsm)
+      assert.equal(mesh.recentre, false)
+      assert.equal(mesh.groups.length, 1)
+      assert.equal(mesh.groups[0].positions.length, 2 * 3 * 3)
+      // Ten RO units wide and tall: two world units, standing up from the ground.
+      near(mesh.bounds.max[0] - mesh.bounds.min[0], 2)
+      near(mesh.bounds.max[1] - mesh.bounds.min[1], 2)
+      near(mesh.bounds.min[1], 0)
+    }
+  })
+
+  test("an RSM 2 node is placed by its own position, and the model is not recentred on its footprint", () => {
+    const apply = (m, p) => [
+      m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+      m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+      m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
+    ]
+    const moved = buildModelMesh(parseRsm(rsm2File({ minor: 3, position: [50, -20, 5] })))
+    near(moved.bounds.min[0], 10)
+    near(moved.bounds.min[1], 4)
+    near(moved.bounds.max[2], -1)
+    const entry = { position: [100, 3, -40], rotation: [0, 0, 0], scale: [1, 1, 1] }
+    const placed = instanceMatrix(entry, moved.bounds, moved.recentre)
+    near(apply(placed, [10, 4, -1])[0], 110)
+    near(apply(placed, [10, 4, -1])[1], 7)
+    // The same bounds recentred, as an RSM 1 model is: its footprint's middle on the spot, its base on the ground.
+    const centred = instanceMatrix(entry, moved.bounds)
+    near(apply(centred, [11, 4, -1])[0], 100)
+    near(apply(centred, [10, 4, -1])[1], 3)
   })
 
   test("rejects malformed files", () => {
@@ -1126,17 +1191,31 @@ describe("real Prontera assets", { skip }, () => {
     assert.deepEqual([tga.width, tga.height], [72, 64])
   })
 
-  test("RSM 2.x models report themselves as unsupported", async () => {
-    const name = [...assets.names()].find(n => n.endsWith(".rsm2"))
-    assert.ok(name)
-    let rsm
-    try {
-      rsm = parseRsm(await assets.read(name))
-    } catch (error) {
-      if (/cannot be unpacked/.test(error.message)) return // some archive entries are unreadable in this install
-      throw error
+  test("RSM 2.2 and 2.3 models of the installation are read and built", async () => {
+    const names = [...assets.names()].filter(n => n.endsWith(".rsm2"))
+    assert.ok(names.length)
+    // A spread of them: every fortieth.
+    let built = 0
+    const versions = new Set()
+    for (const name of names.filter((_, index) => index % 40 === 0)) {
+      let bytes
+      try {
+        bytes = await assets.read(name)
+      } catch (error) {
+        if (/cannot be unpacked/.test(error.message)) continue // some archive entries are unreadable in this install
+        throw error
+      }
+      const rsm = parseRsm(bytes)
+      assert.equal(rsm.supported, true, name)
+      assert.equal(rsm.layout, 2, name)
+      assert.ok(rsm.trailingBytes === 0 || rsm.trailingBytes === 4, `${name} leaves ${rsm.trailingBytes} bytes`)
+      const mesh = buildModelMesh(rsm)
+      assert.equal(mesh.recentre, false)
+      assert.ok(mesh.groups.every(group => group.positions.every(Number.isFinite)), name)
+      versions.add(rsm.version)
+      built++
     }
-    assert.equal(rsm.supported, false)
-    assert.match(rsm.version, /^2\./)
+    assert.ok(built > 10, `${built} models built`)
+    assert.ok([...versions].every(version => version === "2.2" || version === "2.3"))
   })
 })

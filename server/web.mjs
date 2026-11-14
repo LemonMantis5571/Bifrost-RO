@@ -50,20 +50,29 @@ class Cache {
   }
 }
 
-export async function startWeb({ assets, client, locale, token, log = () => {} }) {
+// `cells(map)` gives the game server's walkable cells of a map ({ width, height, cells }), see mapcache.mjs.
+export async function startWeb({ assets, client, locale, token, cells, log = () => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
   const pending = new Map()
+  const unreadable = new Set()
   const assetsPrefix = `/assets/${token}/`
   const localePrefix = `/locale/${token}/`
+  const cellsPrefix = `/cells/${token}/`
 
   async function readAsset(name) {
     const cached = cache.get(name)
     if (cached) return cached
     let read = pending.get(name)
     if (!read) {
+      // A file the installation keeps unreadable (some archives scramble their entries) is, to the
+      // client, a file that is not there: it asks once and makes do without.
       read = assets.read(name).then(bytes => {
         if (bytes) cache.set(name, bytes)
         return bytes
+      }, error => {
+        if (!unreadable.has(name)) log(`Not served: ${error.message}`)
+        unreadable.add(name)
+        return undefined
       }).finally(() => pending.delete(name))
       pending.set(name, read)
     }
@@ -86,9 +95,9 @@ export async function startWeb({ assets, client, locale, token, log = () => {} }
     response.end(message)
   }
 
-  function sendBytes(request, response, bytes, type, cacheControl) {
+  function sendBytes(request, response, bytes, type, cacheControl, { compress = /^(?:text|application\/json)/.test(type) } = {}) {
     const headers = { "Content-Type": type, "Cache-Control": cacheControl }
-    if (/^(?:text|application\/json)/.test(type) && /\bgzip\b/.test(request.headers["accept-encoding"] ?? "") && bytes.length > 1024) {
+    if (compress && /\bgzip\b/.test(request.headers["accept-encoding"] ?? "") && bytes.length > 1024) {
       bytes = gzipSync(bytes)
       headers["Content-Encoding"] = "gzip"
       headers.Vary = "Accept-Encoding"
@@ -117,6 +126,22 @@ export async function startWeb({ assets, client, locale, token, log = () => {} }
         const bytes = await readAsset(name)
         if (!bytes) return notFound(response, "Asset not found")
         return sendBytes(request, response, bytes, assetTypes[path.posix.extname(name)] ?? "application/octet-stream", "private, max-age=86400")
+      }
+      // The server's walkable cells of a map: u16 width, u16 height, then one byte per cell (1 = walkable),
+      // row by row from the south-west corner.
+      if (pathname.startsWith("/cells/")) {
+        const name = pathname.slice(cellsPrefix.length)
+        if (!pathname.startsWith(cellsPrefix) || !/^[a-z0-9_@-]+$/i.test(name)) {
+          response.writeHead(403, { "Content-Type": "text/plain" })
+          return response.end("Invalid invite")
+        }
+        const map = await cells?.(name)
+        if (!map) return notFound(response, "The game server has no such map")
+        const body = Buffer.alloc(4 + map.cells.length)
+        body.writeUInt16LE(map.width, 0)
+        body.writeUInt16LE(map.height, 2)
+        body.set(map.cells, 4)
+        return sendBytes(request, response, body, "application/octet-stream", "private, max-age=3600", { compress: true })
       }
       if (pathname.startsWith("/locale/")) {
         if (!pathname.startsWith(localePrefix) || !/^[a-z0-9_/-]+\.json$/i.test(pathname.slice(localePrefix.length))) {

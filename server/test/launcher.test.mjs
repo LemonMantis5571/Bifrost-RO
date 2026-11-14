@@ -57,7 +57,13 @@ test("a busy port is skipped for the next free one", async t => {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
   t.after(() => server.close())
   const busy = server.address().port
-  assert.equal(await findFreePort(busy + 40), busy + 40)
+  // A port that was free a moment ago is taken as it is. (Not "the busy one plus forty": Windows reserves
+  // whole ranges of ports, and that can land in one.)
+  const probe = net.createServer()
+  await new Promise(resolve => probe.listen(0, "127.0.0.1", resolve))
+  const free = probe.address().port
+  await new Promise(resolve => probe.close(resolve))
+  assert.equal(await findFreePort(free), free)
   // Windows reserves some port ranges, so allow a long search instead of assuming the next few are free.
   const next = await findFreePort(busy, { tries: 2000 })
   assert.ok(next > busy)

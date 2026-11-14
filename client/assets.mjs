@@ -9,8 +9,24 @@ export class Assets {
   #bytes = new Map()
   #images = new Map()
 
+  #cells
+
   constructor(token) {
     this.#base = `/assets/${token}/`
+    this.#cells = `/cells/${token}/`
+  }
+
+  // The game server's own walkable cells of a map, or undefined when the host has none for it (another
+  // server than Bifrost's own). The server plans walks on these, not on the installation's map file.
+  async serverCells(map) {
+    const response = await fetch(this.#cells + encodeURIComponent(map.toLowerCase()))
+    if (!response.ok) return undefined
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (bytes.length < 4) return undefined
+    const width = bytes[0] | (bytes[1] << 8)
+    const height = bytes[2] | (bytes[3] << 8)
+    if (bytes.length < 4 + width * height) return undefined
+    return { width, height, cells: bytes.subarray(4, 4 + width * height) }
   }
 
   url(path) {
@@ -61,9 +77,11 @@ export async function decodeImage(path, bytes) {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
   const context = canvas.getContext("2d", { willReadFrequently: true })
   context.drawImage(bitmap, 0, 0)
-  const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
+  // The size is read before the bitmap is released: afterwards it reports 0 by 0.
+  const { width, height } = bitmap
+  const { data } = context.getImageData(0, 0, width, height)
   bitmap.close()
-  return { width: bitmap.width, height: bitmap.height, rgba: new Uint8Array(data.buffer) }
+  return { width, height, rgba: new Uint8Array(data.buffer) }
 }
 
 // Paints decoded RGBA onto a canvas so DOM windows can show icons from the game's own images.

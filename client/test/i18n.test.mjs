@@ -26,6 +26,9 @@ const files = {
   entities: { 1002: { kind: "monster", sprite: "m/poring" } },
   maps: { prontera: "Prontera City" },
   sound: { music: { prontera: "bgm/08.mp3" }, title: "bgm/01.mp3" },
+  status: { 10: { id: 10, key: "EFST_BLESSING", name: "Blessing", description: ["Effect of the skill Blessing."], icon: "effect/blessing.tga" }, 35: { id: 35, key: "EFST_WEIGHTOVER50", name: "Weight Over 50", description: [] } },
+  server: { storages: 9 },
+  skillfx: { 5372: { ground: "conflagration/conflagration", sound: "effect/em_conflagration", element: "fire" } },
   messages: { table: ["Do you agree?", "usable only when card is put on", ""], server: { 1: "This is only available while a cart is mounted.", 1862: "You must wait %d more seconds before you can use this." } },
   quests: { 1100: { title: "Soloing the Sphinx Dungeon!", summary: ["Hunt 20 Zerom."] } },
   "items/index": { chunkSize: 1000, chunks: { 0: 1, 1: 1, 2: 1 } },
@@ -120,4 +123,13 @@ test("a map names its music, and a weapon's kind is found from its item or view 
   assert.equal(locale.weaponKind(2), 2) // a view id as it is
   assert.equal(locale.weaponKind(0), 0)
   assert.equal(locale.weaponKind(undefined), 0)
+})
+
+test("a status has a name and, when the game has one, a picture; the server says how many storages there are", async t => {
+  const { locale } = await load(t)
+  assert.deepEqual(locale.status(10), { id: 10, key: "EFST_BLESSING", name: "Blessing", description: ["Effect of the skill Blessing."], icon: "data/texture/effect/blessing.tga" })
+  assert.equal(locale.status(35).icon, undefined)
+  assert.equal(locale.status(4242).name, "Status 4242")
+  assert.equal(locale.storages, 9)
+  assert.deepEqual(locale.skillEffects[5372], { ground: "conflagration/conflagration", sound: "effect/em_conflagration", element: "fire" })
 })

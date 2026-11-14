@@ -101,8 +101,19 @@ export const skillEffects = {
   255: { target: "devotion", element: "holy" }, // Devotion
 }
 
+// What the host found in the game files for the other skills, by their names (server/locale/skillfx.mjs).
+// It has the same fields, plus `floor` (an effect lying on the ground under the skill) and `cast` (on
+// the caster while casting).
+let found = {}
+export function useGameEffects(table) {
+  found = table ?? {}
+}
+
+/** How a skill looks and sounds: the table above first, then what the game files have. */
+export const skillLook = skill => skillEffects[skill] ?? found[skill]
+
 /** The sound file of a skill under data/wav/, if it has one. */
-export const skillSound = skill => (skillEffects[skill]?.sound ? `${skillEffects[skill].sound}.wav` : undefined)
+export const skillSound = skill => (skillLook(skill)?.sound ? `${skillLook(skill).sound}.wav` : undefined)
 
 // Skills placed on the ground (ZC_SKILL_ENTRY), by unit id: the effect that loops while the unit is there.
 // `circle` draws a glowing circle instead, for units whose look is built into the game program.

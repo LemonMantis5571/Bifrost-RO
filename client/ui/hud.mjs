@@ -1,8 +1,10 @@
 // The always-visible interface: the character card, the window buttons, the map and the chat.
+import { parseWhisper } from "../chat-commands.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { menuIcon } from "./icons.mjs"
 import { createMinimap } from "./minimap.mjs"
+import { createStatuses } from "./statuses.mjs"
 
 const percent = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0)
 
@@ -24,7 +26,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWalk }) {
+export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -73,11 +75,16 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
 
   // ---- the map ----
   const minimap = createMinimap({ state, locale, scene, onWalk })
+  // Status effects sit right under the map, wherever its lower edge is.
+  const statuses = createStatuses({ state, locale, assets })
+  const placeStatuses = () => { statuses.root.style.top = `${minimap.root.offsetTop + minimap.root.offsetHeight + 8}px` }
 
   // ---- chat ----
   let channel = "say"
   let tab = "all"
-  const visible = entry => tab === "all" || (tab === "party" ? entry.channel === "party" : entry.channel === "system" || entry.channel === "broadcast")
+  // Who whispers go to while the whisper channel is chosen.
+  let whisperTo = ""
+  const visible = entry => tab === "all" || (tab === "party" || tab === "whisper" ? entry.channel === tab : entry.channel === "system" || entry.channel === "broadcast")
   const log = el("div", { class: "chat-log", role: "log", "aria-live": "polite" })
   const tabs = el("div", { class: "tabs", role: "tablist" }, ...Object.entries(ui.hud.chatTabs).map(([key, label]) => el("button", {
     type: "button", role: "tab", textContent: label, "aria-selected": String(key === tab), dataset: { tab: key },
@@ -85,16 +92,28 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       tab = key
       for (const button of tabs.children) button.setAttribute("aria-selected", String(button.dataset.tab === tab))
       if (key === "party" && state.party) setChannel("party")
+      if (key === "whisper" && (whisperTo || state.whisperPartner)) setChannel("whisper")
       redraw()
     },
   })))
   const input = el("input", { type: "text", maxLength: 150, placeholder: ui.hud.chatPlaceholder, autocomplete: "off", "aria-label": ui.hud.chatPlaceholder })
-  const channelButton = el("button", { type: "button", class: "channel", title: ui.hud.channelHint, onClick: () => setChannel(channel === "say" ? "party" : "say") })
+  const channelButton = el("button", { type: "button", class: "channel", title: ui.hud.channelHint, onClick: () => nextChannel() })
   function setChannel(value) {
-    channel = value === "party" && state.party ? "party" : "say"
+    if (value === "whisper") whisperTo ||= state.whisperPartner
+    channel = value === "party" && state.party ? "party" : value === "whisper" && whisperTo ? "whisper" : "say"
     channelButton.textContent = ui.hud.channels[channel]
     channelButton.classList.toggle("party", channel === "party")
-    input.placeholder = channel === "party" ? ui.hud.partyPlaceholder : ui.hud.chatPlaceholder
+    channelButton.classList.toggle("whisper", channel === "whisper")
+    input.placeholder = channel === "party" ? ui.hud.partyPlaceholder : channel === "whisper" ? ui.hud.whisperPlaceholder(whisperTo) : ui.hud.chatPlaceholder
+  }
+  // Say, then the party if there is one, then the last whisper partner if there is one.
+  function nextChannel() {
+    const order = ["say", state.party && "party", (whisperTo || state.whisperPartner) && "whisper"].filter(Boolean)
+    setChannel(order[(order.indexOf(channel) + 1) % order.length])
+  }
+  function whisperWith(name) {
+    whisperTo = name
+    setChannel("whisper")
   }
   setChannel("say")
   const chat = el("section", { class: "chat panel", "aria-label": "Chat" }, tabs, log,
@@ -103,8 +122,16 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       onSubmit: event => {
         event.preventDefault()
         const text = input.value.trim()
-        // "%message" goes to the party whatever the channel, as in the original game.
-        if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
+        const typed = parseWhisper(text)
+        // "/w Name message" whispers whatever the channel, and "%message" goes to the party, as in the
+        // original game.
+        if (typed) {
+          whisperWith(typed.to)
+          if (typed.text) onWhisper(typed.to, typed.text)
+        } else if (/^[/]w(hisper)?\b/i.test(text)) {
+          state.addChat({ channel: "system", text: ui.chat.whisperHelp })
+        } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
+        else if (text && channel === "whisper") onWhisper(whisperTo, text)
         else if (text && channel === "party") onPartyChat(text)
         else if (text) onChat(text)
         input.value = ""
@@ -116,12 +143,22 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     if (event.key === "Escape") input.blur()
     if (event.key === "Tab") {
       event.preventDefault()
-      setChannel(channel === "say" ? "party" : "say")
+      nextChannel()
     }
   })
 
   const line = entry => {
     const node = el("p", { class: entry.channel })
+    if (entry.channel === "whisper") {
+      // Clicking a whisper answers it.
+      const partner = entry.from ?? entry.to
+      node.textContent = `${entry.from ? ui.chat.whisperFrom(entry.from) : ui.chat.whisperTo(entry.to)}: ${entry.text}`
+      node.addEventListener("click", () => {
+        whisperWith(partner)
+        input.focus()
+      })
+      return node
+    }
     node.textContent = entry.channel === "broadcast" ? `${ui.chat.broadcast}: ${entry.text}` : entry.channel === "party" ? `[${ui.chat.party}] ${entry.text}` : entry.text
     return node
   }
@@ -138,7 +175,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   }
 
   const hint = el("p", { class: "hint", role: "status", hidden: true })
-  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, hint, chat)
+  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, hint, chat)
   root.append(hud)
 
   function renderSelf() {
@@ -167,11 +204,17 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   return {
     root: hud,
     focusChat: () => input.focus(),
+    // Chooses the whisper channel for one player and puts the cursor in the chat box.
+    whisperTo(name) {
+      whisperWith(name)
+      input.focus()
+    },
     show() {
       hud.hidden = false
       redraw()
       renderSelf()
       minimap.render()
+      placeStatuses()
     },
     hide() { hud.hidden = true },
     renderLocation: () => minimap.render(),
