@@ -25,6 +25,7 @@ const files = {
   },
   entities: { 1002: { kind: "monster", sprite: "m/poring" } },
   maps: { prontera: "Prontera City" },
+  sound: { music: { prontera: "bgm/08.mp3" }, title: "bgm/01.mp3" },
   messages: { table: ["Do you agree?", "usable only when card is put on", ""], server: { 1: "This is only available while a cart is mounted.", 1862: "You must wait %d more seconds before you can use this." } },
   quests: { 1100: { title: "Soloing the Sphinx Dungeon!", summary: ["Hunt 20 Zerom."] } },
   "items/index": { chunkSize: 1000, chunks: { 0: 1, 1: 1, 2: 1 } },
@@ -105,4 +106,18 @@ test("what a player wears is found by view id, with the plain weapon of its kind
   // A job without sprites for this gender, or an unknown job, wears nothing rather than failing.
   assert.deepEqual(locale.equipmentSprites(look, "female"), {})
   assert.deepEqual(locale.equipmentSprites({ ...look, job: 77 }, "male"), {})
+})
+
+test("a map names its music, and a weapon's kind is found from its item or view id", async t => {
+  const { locale } = await load(t)
+  assert.equal(locale.music("prontera.gat"), "bgm/08.mp3")
+  assert.equal(locale.music("Prontera"), "bgm/08.mp3")
+  assert.equal(locale.music("prt_fild08"), undefined)
+  assert.equal(locale.titleMusic, "bgm/01.mp3")
+  await locale.prepareItems([1201, 1219])
+  assert.equal(locale.weaponKind(1201), 1) // a Knife is a dagger
+  assert.equal(locale.weaponKind(1219), 1) // a Gladius has its own sprite, and is still a dagger
+  assert.equal(locale.weaponKind(2), 2) // a view id as it is
+  assert.equal(locale.weaponKind(0), 0)
+  assert.equal(locale.weaponKind(undefined), 0)
 })

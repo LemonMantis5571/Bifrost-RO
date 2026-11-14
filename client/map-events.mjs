@@ -189,7 +189,8 @@ export function decodeMapPacket(id, bytes) {
         }
         : { type: "message", channel: "system", text: bytes[33] === 2 ? "You cannot carry any more items." : bytes[33] === 4 ? "That item cannot be picked up yet." : "You cannot pick up that item." }
     case 0x01c8:
-      return { type: "itemUsed", index: data.getUint16(2, true), id: data.getUint32(4, true), remaining: data.getInt16(12, true), ok: bytes[14] === 1 }
+      // Sent to everyone nearby when it worked, so `user` says whose inventory `index` and `remaining` mean.
+      return { type: "itemUsed", index: data.getUint16(2, true), id: data.getUint32(4, true), user: data.getUint32(8, true), remaining: data.getInt16(12, true), ok: bytes[14] === 1 }
     case 0x00af:
       return { type: "itemRemoved", index: data.getUint16(2, true), count: data.getUint16(4, true) }
     case 0x07fa:

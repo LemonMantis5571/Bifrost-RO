@@ -1,5 +1,6 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
 import { Assets } from "./assets.mjs"
+import { createAudio } from "./audio.mjs"
 import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
@@ -7,6 +8,7 @@ import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
 import { GameSession } from "./session.mjs"
+import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
 import { createDeathWindow } from "./ui/death.mjs"
@@ -20,6 +22,7 @@ import { createQuests } from "./ui/quests.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
+import { createSound } from "./ui/sound.mjs"
 import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
 
@@ -58,11 +61,29 @@ async function start() {
     return fail(ui.errors.webglMissing)
   }
 
+  // Sound: the music of the sign-in screen at first, then each map's own. A browser only lets a page
+  // make sound after a click or a key press, so the first one of either switches it on.
+  const audio = createAudio({ assets })
+  scene.audio = audio
+  const switchOn = () => {
+    if (!audio.unlock()) return
+    removeEventListener("pointerdown", switchOn, true)
+    removeEventListener("keydown", switchOn, true)
+    audio.prepare([uiSounds.click, uiSounds.levelUp, uiSounds.cast])
+  }
+  addEventListener("pointerdown", switchOn, true)
+  addEventListener("keydown", switchOn, true)
+  addEventListener("click", event => {
+    if (event.target.closest?.("button, [role=tab]")) audio.play(uiSounds.click, { volume: 0.5 })
+  }, true)
+  audio.music(locale.titleMusic)
+
   let screens
   let character
   let entering
   let controls
   let hud
+  let showOwnGear = () => {}
   const windows = {}
   const requests = []
 
@@ -172,6 +193,8 @@ async function start() {
         scene.handle(event)
         controls.handle(event)
         narrate(event)
+        if (event.type === "equipResult" && event.ok) audio.play(uiSounds.equip, { volume: 0.8 })
+        if (event.type === "unequipResult" && event.ok) audio.play(uiSounds.unequip, { volume: 0.8 })
         if (event.type === "entity" && event.kind !== 0 && !event.name) session.askName(event.id)
     }
   })
@@ -183,6 +206,7 @@ async function start() {
     state.apply({ type: "changeMap", map: event.map })
     state.position = event.position
     controls.reset()
+    audio.music(locale.music(state.map))
     if (sameMap) {
       // A warp inside the map that is already on screen: nothing to load.
       scene.warp(event.position)
@@ -209,6 +233,7 @@ async function start() {
     boot.hidden = true
     hud.show()
     canvas.focus()
+    showOwnGear()
   }
 
   function leaveGame() {
@@ -221,6 +246,7 @@ async function start() {
     state.reset()
     for (const window of Object.values(windows)) window.close()
     boot.hidden = true
+    audio.music(locale.titleMusic)
   }
 
   screens = createScreens(uiRoot, {
@@ -382,17 +408,28 @@ async function start() {
     shop: createShop({ state, locale, assets, session }),
     trade: createTrade({ state, locale, assets, session, onOffer: offerItem }),
     death: createDeathWindow({ state, session }),
+    sound: createSound({ audio }),
   })
   controls = createControls({
     canvas, scene, session, state, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
   })
   state.on("self", () => scene.setSelfHealth(state.self.hp, state.self.maxHp))
+  // The weapon and shield in the character's hands, from what the inventory says is worn (2 is the
+  // weapon hand, 32 the shield hand; a two-handed weapon fills both).
+  showOwnGear = () => {
+    if (!state.inventoryReady) return
+    const worn = [...state.items.values()].filter(item => item.equipped)
+    const weapon = worn.find(item => item.equipped & 2)
+    const shield = worn.find(item => item.equipped & 32 && item !== weapon)
+    scene.setSelfGear({ weapon: weapon?.id ?? 0, shield: shield?.id ?? 0 })
+  }
+  state.on("inventory", showOwnGear)
   state.on("party", () => scene.setParty(state.party ? new Set(state.party.members.keys()) : new Set()))
   uiRoot.append(...Object.values(windows).map(window => window.root))
 
   addEventListener("keydown", event => {
     if (hud.chatFocused || event.target instanceof HTMLInputElement) return
-    const shortcuts = { e: "inventory", q: "equipment", a: "status", s: "skills", u: "quests", z: "party" }
+    const shortcuts = { e: "inventory", q: "equipment", a: "status", s: "skills", u: "quests", z: "party", o: "sound" }
     if (event.altKey && shortcuts[event.key.toLowerCase()]) {
       event.preventDefault()
       windows[shortcuts[event.key.toLowerCase()]].toggle()
@@ -411,7 +448,7 @@ async function start() {
 
   // A read-only view for automated checks; it never changes game state.
   window.bifrost = {
-    state, scene, locale, controls,
+    state, scene, locale, controls, audio,
     snapshot: () => ({
       map: state.map, position: state.position, self: state.self, skills: [...state.skills.values()],
       items: [...state.items.values()], actors: [...scene.actors.values()].map(actor => ({

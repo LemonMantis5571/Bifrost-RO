@@ -200,6 +200,10 @@ function fakeAssets(extra = {}, { rareName = false } = {}) {
   put("data/sprite/아이템/빨간포션.spr")
   put("data/sprite/몬스터/poring.spr")
   put("data/sprite/npc/1_etc_01.spr")
+  // The music table names two tracks; the installation only has the first.
+  const track = number => `#bgm${String.fromCharCode(92, 92)}${number}.mp3#`
+  put("data/mp3nametable.txt", ["// music by map", `prontera.rsw${track("08")}`, `geffen.rsw${track("13")}`, ""].join(String.fromCharCode(13, 10)))
+  put("bgm/08.mp3")
   put("data/sprite/인간족/몸통/남/초보자_남.spr")
   put("data/sprite/인간족/몸통/여/초보자_여.spr")
   put("data/sprite/인간족/머리통/남/1_남.spr")
@@ -220,8 +224,9 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.equal(manifest.version, localeVersion)
   assert.deepEqual(manifest.counts, {
     skills: 6, skillTreeJobs: 3, items: 5, itemChunks: 3, messages: 2, jobs: manifest.counts.jobs, entities: manifest.counts.entities,
-    maps: 3, quests: 2, status: 2,
+    maps: 3, music: 1, quests: 2, status: 2,
   })
+  assert.deepEqual(await read("sound.json"), { music: { prontera: "bgm/08.mp3" }, title: null })
   assert.ok(manifest.files.includes("manifest.json") === false && manifest.files.includes("items/index.json"))
   assert.deepEqual((await auditFiles([out], { ascii: true })).offenders, [])
 

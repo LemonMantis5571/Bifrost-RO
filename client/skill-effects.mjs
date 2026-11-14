@@ -1,79 +1,108 @@
-// Which of the game's effect files (data/texture/effect/<name>.str) a skill shows, and where. The game
-// program holds this table itself; this one covers the skills of the first and second jobs.
+// Which of the game's effect files (data/texture/effect/<name>.str) a skill shows and which sound
+// (data/wav/<sound>.wav) it makes. The game program holds this table itself; this one covers the skills
+// of the first and second jobs.
 //
 //   hit     on each target the skill reaches, when the blow lands
 //   target  on the target of a supportive skill (Heal, Blessing, ...)
 //   self    on the caster
 //   ground  on the cell a ground skill was aimed at
 //   element the colour of the casting circle while the skill is being cast
+//   sound   played once when the skill takes effect: where it lands, or on the cell it was aimed at
+//   area    the skill stays on the ground and hurts whoever touches it; its sound belongs to placing it,
+//           not to each of those blows
+const fx = "effect/"
 export const skillEffects = {
-  5: { hit: "hit" }, // Bash
-  6: { target: "provoke" }, // Provoke
-  7: { self: "firehit2", element: "fire" }, // Magnum Break
-  8: { self: "concentration" }, // Endure
-  11: { hit: "holyhit", element: "ghost" }, // Napalm Beat
-  12: { element: "neutral" }, // Safety Wall (the wall itself is a ground unit)
-  13: { hit: "holyhit", element: "ghost" }, // Soul Strike
-  14: { hit: "icecrash", element: "water" }, // Cold Bolt
-  15: { hit: "freeze", element: "water" }, // Frost Diver
-  16: { hit: "stonecurse", element: "earth" }, // Stone Curse
-  17: { hit: "firehit", element: "fire" }, // Fire Ball
-  18: { element: "fire" }, // Fire Wall
-  19: { hit: "firehit1", element: "fire" }, // Fire Bolt
-  20: { hit: "lightning", element: "wind" }, // Lightning Bolt
-  21: { ground: "thunderstorm", element: "wind" }, // Thunderstorm
-  25: { element: "neutral" }, // Pneuma
-  28: { target: "recovery", element: "holy" }, // Heal
-  29: { target: "twohand", element: "holy" }, // Increase AGI
-  30: { target: "slowp", element: "holy" }, // Decrease AGI
-  33: { self: "angelus", element: "holy" }, // Angelus
-  34: { target: "gloria", element: "holy" }, // Blessing
-  35: { target: "cure", element: "holy" }, // Cure
+  5: { hit: "hit", sound: `${fx}ef_bash` }, // Bash
+  6: { target: "provoke", sound: `${fx}swordman_provoke` }, // Provoke
+  7: { self: "firehit2", element: "fire", sound: `${fx}ef_magnumbreak` }, // Magnum Break
+  8: { self: "concentration", sound: `${fx}ef_endure` }, // Endure
+  10: { element: "fire", sound: `${fx}ef_sight` }, // Sight
+  11: { hit: "holyhit", element: "ghost", sound: `${fx}ef_napalmbeat` }, // Napalm Beat
+  12: { element: "neutral", sound: `${fx}ef_glasswall`, area: true }, // Safety Wall (the wall itself is a ground unit)
+  13: { hit: "holyhit", element: "ghost", sound: `${fx}ef_soulstrike` }, // Soul Strike
+  14: { hit: "icecrash", element: "water", sound: `${fx}ef_icearrow` }, // Cold Bolt
+  15: { hit: "freeze", element: "water", sound: `${fx}ef_frostdiver` }, // Frost Diver
+  16: { hit: "stonecurse", element: "earth", sound: `${fx}ef_stonecurse` }, // Stone Curse
+  17: { hit: "firehit", element: "fire", sound: `${fx}ef_fireball` }, // Fire Ball
+  18: { element: "fire", sound: `${fx}ef_firewall`, area: true }, // Fire Wall
+  19: { hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Fire Bolt
+  20: { hit: "lightning", element: "wind", sound: `${fx}ef_lightbolt` }, // Lightning Bolt
+  21: { ground: "thunderstorm", element: "wind", sound: `${fx}magician_thunderstorm`, area: true }, // Thunderstorm
+  24: { element: "holy", sound: `${fx}ef_ruwach` }, // Ruwach
+  25: { element: "neutral", area: true }, // Pneuma
+  26: { sound: `${fx}ef_teleportation` }, // Teleport
+  27: { element: "neutral", sound: `${fx}ef_readyportal`, area: true }, // Warp Portal
+  28: { target: "recovery", element: "holy", sound: "_heal_effect" }, // Heal
+  29: { target: "twohand", element: "holy", sound: `${fx}ef_incagility` }, // Increase AGI
+  30: { target: "slowp", element: "holy", sound: `${fx}ef_decagility` }, // Decrease AGI
+  31: { element: "holy", sound: `${fx}ef_aqua` }, // Aqua Benedicta
+  32: { element: "holy", sound: `${fx}ef_signum` }, // Signum Crucis
+  33: { self: "angelus", element: "holy", sound: `${fx}ef_angelus` }, // Angelus
+  34: { target: "gloria", element: "holy", sound: `${fx}ef_blessing` }, // Blessing
+  35: { target: "cure", element: "holy", sound: `${fx}acolyte_cure` }, // Cure
   42: { hit: "hit" }, // Mammonite
-  45: { self: "concentration" }, // Improve Concentration
+  45: { self: "concentration", sound: `${fx}ac_concentration` }, // Improve Concentration
   46: { hit: "hit" }, // Double Strafe
-  47: { ground: "arrowstorm" }, // Arrow Shower
-  52: { hit: "poison" }, // Envenom
-  53: { target: "detoxication" }, // Detoxify
-  54: { target: "resurrection", element: "holy" }, // Resurrection
+  47: { ground: "arrowstorm", area: true }, // Arrow Shower
+  50: { sound: `${fx}ef_steal` }, // Steal
+  51: { sound: `${fx}ef_hiding` }, // Hiding
+  52: { hit: "poison", sound: `${fx}thief_invenom` }, // Envenom
+  53: { target: "detoxication", sound: `${fx}ef_detoxication` }, // Detoxify
+  54: { target: "resurrection", element: "holy", sound: `${fx}priest_resurrection` }, // Resurrection
   56: { hit: "pierce" }, // Pierce
-  57: { hit: "brandish" }, // Brandish Spear
+  57: { hit: "brandish", sound: `${fx}knight_brandish_spear` }, // Brandish Spear
   58: { hit: "spearstab" }, // Spear Stab
-  59: { hit: "spearboomerang" }, // Spear Boomerang
-  60: { self: "twohand" }, // Two-Hand Quicken
-  62: { hit: "bowling" }, // Bowling Bash
-  66: { target: "impositio", element: "holy" }, // Impositio Manus
-  67: { target: "suffragium", element: "holy" }, // Suffragium
-  68: { target: "aspersio", element: "holy" }, // Aspersio
-  69: { ground: "benedictio", element: "holy" }, // B.S. Sacramenti
-  70: { element: "holy" }, // Sanctuary
-  71: { target: "slowp", element: "holy" }, // Slow Poison
-  72: { target: "recovery", element: "holy" }, // Status Recovery
-  73: { target: "kyrie", element: "holy" }, // Kyrie Eleison
-  74: { self: "magnificat", element: "holy" }, // Magnificat
-  75: { self: "gloria", element: "holy" }, // Gloria
-  76: { target: "lexdivina", element: "holy" }, // Lex Divina
-  77: { hit: "holyhit", element: "holy" }, // Turn Undead
-  78: { target: "lexaeterna", element: "holy" }, // Lex Aeterna
-  79: { element: "holy" }, // Magnus Exorcismus
-  80: { element: "fire" }, // Fire Pillar
-  83: { ground: "meteor1", element: "fire" }, // Meteor Storm
+  59: { hit: "spearboomerang", sound: `${fx}knight_spear_boomerang` }, // Spear Boomerang
+  60: { self: "twohand", sound: `${fx}knight_twohandquicken` }, // Two-Hand Quicken
+  61: { sound: `${fx}knight_autocounter` }, // Auto Counter
+  62: { hit: "bowling", sound: `${fx}knight_bowling_bash` }, // Bowling Bash
+  66: { target: "impositio", element: "holy", sound: `${fx}priest_impositio` }, // Impositio Manus
+  67: { target: "suffragium", element: "holy", sound: `${fx}priest_suffragium` }, // Suffragium
+  68: { target: "aspersio", element: "holy", sound: `${fx}priest_aspersio` }, // Aspersio
+  69: { ground: "benedictio", element: "holy", sound: `${fx}priest_benedictio` }, // B.S. Sacramenti
+  70: { element: "holy", sound: `${fx}priest_sanctuary`, area: true }, // Sanctuary
+  71: { target: "slowp", element: "holy", sound: `${fx}priest_slowpoison` }, // Slow Poison
+  72: { target: "recovery", element: "holy", sound: `${fx}priest_recovery` }, // Status Recovery
+  73: { target: "kyrie", element: "holy", sound: `${fx}priest_kyrie_eleison_a` }, // Kyrie Eleison
+  74: { self: "magnificat", element: "holy", sound: `${fx}priest_magnificat` }, // Magnificat
+  75: { self: "gloria", element: "holy", sound: `${fx}priest_gloria` }, // Gloria
+  76: { target: "lexdivina", element: "holy", sound: `${fx}priest_lexdivina` }, // Lex Divina
+  77: { hit: "holyhit", element: "holy", sound: `${fx}priest_turn_undead` }, // Turn Undead
+  78: { target: "lexaeterna", element: "holy", sound: `${fx}priest_lexaeterna` }, // Lex Aeterna
+  79: { element: "holy", sound: `${fx}priest_magnus`, area: true }, // Magnus Exorcismus
+  80: { element: "fire", sound: `${fx}wizard_fire_pillar_a`, area: true }, // Fire Pillar
+  81: { element: "fire", sound: `${fx}wizard_sightrasher` }, // Sightrasher
+  83: { ground: "meteor1", element: "fire", sound: `${fx}wizard_meteor`, area: true }, // Meteor Storm
   84: { hit: "lightning", element: "wind" }, // Jupitel Thunder
-  85: { ground: "lord", element: "wind" }, // Lord of Vermilion
-  86: { hit: "icecrash", element: "water" }, // Water Ball
-  89: { ground: "stormgust", element: "water" }, // Storm Gust
-  90: { hit: "earthhit", element: "earth" }, // Earth Spike
-  91: { hit: "earthhit", element: "earth" }, // Heaven's Drive
-  108: { target: "repairweapon" }, // Weapon Repair
-  112: { self: "weaponperfection" }, // Weapon Perfection
-  114: { self: "maximizepower" }, // Maximize Power
-  136: { hit: "sonicblow" }, // Sonic Blow
-  139: { self: "poisonreact" }, // Poison React
-  141: { hit: "venomsplasher" }, // Venom Splasher
+  85: { ground: "lord", element: "wind", area: true }, // Lord of Vermilion
+  86: { hit: "icecrash", element: "water", sound: `${fx}wizard_waterball_chulung` }, // Water Ball
+  87: { element: "water", sound: `${fx}wizard_icewall`, area: true }, // Ice Wall
+  89: { ground: "stormgust", element: "water", sound: `${fx}wizard_stormgust`, area: true }, // Storm Gust
+  90: { hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // Earth Spike
+  91: { hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // Heaven's Drive
+  92: { element: "earth", sound: `${fx}wizard_quagmire`, area: true }, // Quagmire
+  108: { target: "repairweapon", sound: `${fx}black_weapon_repair` }, // Weapon Repair
+  110: { sound: `${fx}black_hammerfall` }, // Hammer Fall
+  111: { sound: `${fx}black_adrenalinerush` }, // Adrenaline Rush
+  112: { self: "weaponperfection", sound: `${fx}black_weapon_perfection` }, // Weapon Perfection
+  113: { sound: `${fx}black_overthrust` }, // Power Thrust
+  114: { self: "maximizepower", sound: `${fx}black_maximize_power_sword` }, // Maximize Power
+  129: { sound: `${fx}hunter_blitzbeat` }, // Blitz Beat
+  135: { sound: `${fx}assasin_cloaking` }, // Cloaking
+  136: { hit: "sonicblow", sound: `${fx}assasin_sonicblow` }, // Sonic Blow
+  138: { sound: `${fx}assasin_enchantpoison` }, // Enchant Poison
+  139: { self: "poisonreact", sound: `${fx}assasin_poisonreact` }, // Poison React
+  140: { sound: `${fx}assasin_venomdust`, area: true }, // Venom Dust
+  141: { hit: "venomsplasher", sound: `${fx}assasin_venomsplasher` }, // Venom Splasher
   142: { target: "recovery" }, // First Aid
-  254: { hit: "holyhit", element: "holy" }, // Grand Cross
+  251: { hit: "hit", sound: `${fx}cru_shield boomerang` }, // Shield Boomerang
+  253: { hit: "holyhit", element: "holy", sound: `${fx}cru_holy cross` }, // Holy Cross
+  254: { hit: "holyhit", element: "holy", sound: `${fx}cru_grand cross` }, // Grand Cross
   255: { target: "devotion", element: "holy" }, // Devotion
 }
+
+/** The sound file of a skill under data/wav/, if it has one. */
+export const skillSound = skill => (skillEffects[skill]?.sound ? `${skillEffects[skill].sound}.wav` : undefined)
 
 // Skills placed on the ground (ZC_SKILL_ENTRY), by unit id: the effect that loops while the unit is there.
 // `circle` draws a glowing circle instead, for units whose look is built into the game program.

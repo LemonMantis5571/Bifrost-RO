@@ -119,12 +119,13 @@ export const ui = {
     skills: "Skill Tree",
     quests: "Quest Log",
     party: "Party",
+    sound: "Sound",
     shop: "Shop",
     trade: "Trade",
     npc: "Dialogue",
     menu: "Menu",
     close: "Close",
-    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z" },
+    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", sound: "Alt+O" },
   },
   inventory: {
     tabs: { items: "Items", equipment: "Gear", other: "Etc." },
@@ -332,6 +333,12 @@ export const ui = {
     baseLevelUp: level => `You reached base level ${level}.`,
     jobLevelUp: level => `You reached job level ${level}.`,
     died: "You have fallen.",
+  },
+  sound: {
+    master: "Everything",
+    music: "Music",
+    effects: "Sound effects",
+    mute: "Mute all sound",
   },
   death: {
     title: "You have fallen",

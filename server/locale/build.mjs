@@ -39,6 +39,8 @@
 //                      sprite is relative to data/sprite/ without extension (null when the client lacks the file)
 //   maps.json          { "<map name>": "English display name" }
 //   quests.json        { "<quest id>": { title, summary: string[], objectives: [{type, name, count, text, ...}], brief?, timeLimit? } }
+//   sound.json         { music: { "<map name>": "bgm/<n>.mp3" }, title: "bgm/01.mp3" | null }  the track each map plays
+//                      (music.mjs), only tracks the installation has; paths as the web server serves them
 //   status.json        { "<EFST id>": { id, key, name, description: string[], skill? } }
 import { createHash } from "node:crypto"
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
@@ -51,6 +53,7 @@ import { buildAppearance, buildEntities, buildJobs, readEntityNames } from "./jo
 import { buildItems, itemNameIndex, loadItemDatabase, readIdTable, readItemInfo } from "./items.mjs"
 import { buildMaps, readInstanceNames, readMapInfo } from "./maps.mjs"
 import { readMessageTable, readServerMessages } from "./messages.mjs"
+import { buildSound } from "./music.mjs"
 import { buildQuests, readQuestInfo, untranslated } from "./quests.mjs"
 import { sentMessageIds, serverMessages as sentMessages } from "./server-messages.mjs"
 import { buildSkillTreeJson, buildSkills, parseSkillDescriptions, resolveSkillTree, skillDisplayName } from "./skills.mjs"
@@ -58,7 +61,7 @@ import { buildStatus, readStatusIds } from "./status.mjs"
 import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 
-export const localeVersion = 2
+export const localeVersion = 3
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -295,6 +298,8 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const mapInfoFile = await readFirst(assets, ["systemen/mapinfo_true.lub", "systemen/mapinfo_sak.lub"])
   const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: mapInfoFile ? readMapInfo(mapInfoFile.bytes) : new Map(), instanceNames: readInstanceNames(await readDatabase(rathenaDir, "instance_db.yml")), log })
 
+  const sound = await buildSound({ read: name => tryRead(assets, name), catalog, log })
+
   // --- quests ----------------------------------------------------------------------------------
   const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub"])
   const clientQuests = questInfoFile ? readQuestInfo(questInfoFile.bytes) : new Map()
@@ -329,6 +334,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   await write("appearance.json", appearance)
   await write("entities.json", entities)
   await write("maps.json", maps)
+  await write("sound.json", sound)
   await write("quests.json", quests)
   await write("status.json", status)
 
@@ -366,6 +372,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
       jobs: count(jobs),
       entities: count(entities),
       maps: count(maps),
+      music: count(sound.music),
       quests: count(quests),
       status: count(status),
     },

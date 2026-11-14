@@ -67,6 +67,8 @@ export class Actor {
     this.dead = false
     this.fade = undefined
     this.speech = undefined
+    this.sounds = []
+    this.heard = undefined
   }
 
   teleport(cell, now) {
@@ -231,22 +233,46 @@ export class Actor {
     return act ? act.frames.length * (act.interval || 150) : 600
   }
 
+  // Which frame of an action shows now, and how many times a looping action has started over (`lap`).
+  #frameAt(act, now) {
+    const count = act.frames.length
+    const elapsed = Math.max(0, now - this.stateSince)
+    if (this.dead) return { index: Math.min(count - 1, Math.floor(elapsed / (act.interval || 150))), lap: 0 }
+    if (passing.has(this.state) && this.stateUntil !== undefined) {
+      return { index: Math.min(count - 1, Math.floor((elapsed / (this.stateUntil - this.stateSince)) * count)), lap: 0 }
+    }
+    // The few frames of standing still and of sitting are head poses, not an animation.
+    if ((this.state === "idle" && count <= 3) || this.action === "sit") return { index: 0, lap: 0 }
+    const frames = Math.floor(elapsed / (act.interval || 150))
+    return { index: frames % count, lap: Math.floor(frames / count) }
+  }
+
   #frame(sheet, actionIndex, now) {
     const act = sheet.act.actions[actionIndex] ?? sheet.act.actions[0]
-    const count = act?.frames.length
-    if (!count) return undefined
-    const elapsed = Math.max(0, now - this.stateSince)
-    let index
-    if (this.dead) {
-      index = Math.min(count - 1, Math.floor(elapsed / (act.interval || 150)))
-    } else if (passing.has(this.state) && this.stateUntil !== undefined) {
-      index = Math.min(count - 1, Math.floor((elapsed / (this.stateUntil - this.stateSince)) * count))
-    } else if ((this.state === "idle" && count <= 3) || this.action === "sit") {
-      index = 0 // these frames are head poses, not an animation
-    } else {
-      index = Math.floor(elapsed / (act.interval || 150)) % count
+    if (!act?.frames.length) return undefined
+    return act.frames[this.#frameAt(act, now).index]
+  }
+
+  // Animation frames name the sounds that go with them (a Poring's bounce, a wolf's howl). Collects the
+  // ones of every frame shown since the last call, each once, whichever way the sprite is turned.
+  #noteSounds(sheet, act, action, now) {
+    const { index, lap } = this.#frameAt(act, now)
+    const last = this.heard
+    this.heard = { action, since: this.stateSince, lap, index }
+    // Nothing for the frame an actor is first seen in, nor for one that was already lying dead.
+    if (!last || this.stateSince === -Infinity) return
+    const sameRun = last.action === action && last.since === this.stateSince && last.lap === lap
+    if (sameRun && last.index === index) return
+    const first = sameRun && index > last.index ? last.index + 1 : 0
+    for (let frame = first; frame <= index; frame++) {
+      const name = sheet.act.events[act.frames[frame].eventId]
+      if (name && /[.]wav$/i.test(name)) this.sounds.push(name)
     }
-    return act.frames[index]
+  }
+
+  // The sounds of the frames shown since the last call.
+  takeSounds() {
+    return this.sounds.length ? this.sounds.splice(0) : this.sounds
   }
 
   // Camera-facing quads for every sprite layer of this actor.
@@ -267,6 +293,7 @@ export class Actor {
     const actionIndex = action * 8 + shown
     const bodyFrame = this.#frame(body, actionIndex, now)
     if (!bodyFrame) return []
+    if (body.act.events.length) this.#noteSounds(body, body.act.actions[actionIndex] ?? body.act.actions[0], action, now)
     const bodyAnchor = bodyFrame.anchors?.[0]
     const quads = []
     let figure = 0 // the body's and head's quads, which the name tag and hit box are measured from

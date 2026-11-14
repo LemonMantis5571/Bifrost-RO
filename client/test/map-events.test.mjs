@@ -84,3 +84,10 @@ test("every kind of numbered server message is framed and decoded, with its valu
     { type: "clientMessage", id: 1574, skill: 2494 },
   ])
 })
+
+test("the notice that an item was used says who used it", () => {
+  // ZC_USE_ITEM_ACK: index 4 (+2), item 501, account 2000002, 3 left, worked.
+  const bytes = Uint8Array.of(0xc8, 0x01, 0x06, 0x00, 0xf5, 0x01, 0x00, 0x00, 0x82, 0x84, 0x1e, 0x00, 0x03, 0x00, 0x01)
+  assert.equal(lengths.map.get(0x01c8), bytes.length)
+  assert.deepEqual(decodeMapPacket(0x01c8, bytes), { type: "itemUsed", index: 6, id: 501, user: 2000002, remaining: 3, ok: true })
+})

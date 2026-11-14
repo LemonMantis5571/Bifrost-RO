@@ -33,6 +33,14 @@ export class Assets {
     return pending
   }
 
+  // Like bytes(), but the result is not kept: for files the caller decodes and keeps itself (sounds).
+  async load(path) {
+    const response = await fetch(this.url(path.toLowerCase()))
+    if (response.status === 404) return undefined
+    if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`)
+    return new Uint8Array(await response.arrayBuffer())
+  }
+
   // Decodes BMP, TGA, JPG and PNG into straight RGBA, applying the colour-key transparency Ragnarok uses.
   image(path) {
     const key = path.toLowerCase()

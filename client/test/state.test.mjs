@@ -57,3 +57,17 @@ test("NPC names lose their unique suffix when displayed", () => {
   assert.equal(GameState.displayName("Guide#01prontera"), "Guide")
   assert.equal(GameState.displayName("Kafra Employee"), "Kafra Employee")
 })
+
+test("an item someone else uses nearby leaves the player's own bag alone", () => {
+  const state = new GameState()
+  state.reset(2000001)
+  state.apply({ type: "itemAdded", item: { index: 4, id: 501, count: 5 } })
+  // The server tells everyone in sight that an item was used, with the user's account id.
+  const used = { type: "itemUsed", index: 4, id: 501, remaining: 0, ok: true }
+  state.apply({ ...used, user: 2000002 })
+  assert.equal(state.items.get(4).count, 5)
+  state.apply({ ...used, user: 2000001, remaining: 4 })
+  assert.equal(state.items.get(4).count, 4)
+  state.apply({ ...used, user: 2000001 })
+  assert.equal(state.items.has(4), false)
+})

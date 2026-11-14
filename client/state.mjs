@@ -154,6 +154,8 @@ export class GameState {
         return true
       }
       case "itemUsed": {
+        // The server tells everyone nearby that an item was used; only the player's own use changes the bag.
+        if (event.user !== undefined && event.user !== this.accountId) return true
         const known = this.items.get(event.index)
         if (known && event.ok) {
           if (event.remaining > 0) known.count = event.remaining

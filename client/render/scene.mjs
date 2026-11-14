@@ -13,7 +13,9 @@ import { SpriteRenderer, layerQuad, loadSheet } from "./sprites.mjs"
 import { lookOf, lookSprites } from "./look.mjs"
 import { WorldMesh } from "./terrain.mjs"
 import { Effects } from "./effects.mjs"
-import { skillEffects, unitEffects } from "../skill-effects.mjs"
+import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
+import { skillEffects, skillSound, unitEffects } from "../skill-effects.mjs"
+import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
 
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus" }
@@ -29,6 +31,13 @@ const corpseRestMs = 500
 const corpseFadeMs = 700
 // Skills whose "no damage" notice carries an amount of HP restored.
 const healingSkills = new Set([28, 70, 231])
+// How far a sound carries, in cells, and how far to one side it can sit between the two ears.
+const earshot = 24
+const widestPan = 0.7
+// The sounds a map places (birds, a brook, a church bell) stay under the sounds of what happens.
+const ambientShare = 0.7
+// A player cries out when hurt, but not at every blow of a crowd.
+const voiceRestMs = 900
 
 export class Scene {
   constructor(canvas, assets, locale, labelRoot) {
@@ -58,6 +67,9 @@ export class Scene {
     this.later = []
     this.hovered = undefined
     this.selfDead = false
+    // Set by the page once it has an audio engine (client/audio.mjs); without one the world is silent.
+    this.audio = undefined
+    this.ambient = []
     this.itemTag = document.createElement("div")
     this.itemTag.className = "name-tag item"
     this.itemTag.hidden = true
@@ -120,6 +132,14 @@ export class Scene {
     this.gnd = parseGnd(gndBytes)
     this.gat = parseGat(gatBytes)
     this.rsw = parseRsw(rswBytes, this.gnd)
+    // The map's own sounds. Each repeats on its own, so they start spread out, not all at once.
+    this.ambient = this.rsw.sounds.filter(sound => sound.file).map(sound => {
+      const cycle = (sound.cycle > 0 ? sound.cycle : 4) * 1000
+      return {
+        file: sound.file, point: sound.position, range: Math.max(1, sound.range / RO_UNITS_PER_WORLD_UNIT),
+        volume: Math.min(1, sound.volume > 0 ? sound.volume : 1), cycle, next: performance.now() + Math.random() * cycle,
+      }
+    })
 
     const { light } = this.rsw
     if (light) {
@@ -277,6 +297,16 @@ export class Scene {
     return this.actors.get(this.selfId)?.look
   }
 
+  // What the player's own character holds, by item id, as its own inventory says. The character server
+  // describes a character by what it wore when it was last saved, which for a new one is nothing.
+  setSelfGear({ weapon = 0, shield = 0 }) {
+    const self = this.actors.get(this.selfId)
+    if (!self?.look || (self.look.weapon === weapon && self.look.shield === shield)) return
+    self.look.weapon = weapon
+    self.look.shield = shield
+    this.#dress(self)
+  }
+
   // Loads the sprites for an actor's current look; a newer change wins over an older one still loading.
   #dress(actor) {
     const look = { ...actor.look }
@@ -354,12 +384,16 @@ export class Scene {
         const died = event.reason === 1
         if (event.id === this.selfId) {
           this.selfDead = died
-          if (died) actor?.die(now)
+          if (died && actor) {
+            actor.die(now)
+            this.#voice(actor, "die", now)
+          }
           break
         }
         if (!actor) break
         if (died && actor.kind === "player") {
           actor.die(now) // a fallen player stays where they fell until they return to their save point
+          this.#voice(actor, "die", now)
           break
         }
         this.actors.delete(event.id)
@@ -392,10 +426,23 @@ export class Scene {
         source?.attack(target?.position(now), now, event.attackMotion)
         const effect = skillEffects[event.skill]
         if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
+        // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
+        const cast = event.skill ? skillSound(event.skill) : undefined
+        const weapon = source?.kind === "player" ? this.locale.weaponKind(source.look?.weapon ?? 0) : undefined
+        if (cast && !effect.area) this.#sound(cast, target ?? source, now)
+        else if (!event.skill && weapon !== undefined) this.#sound(swingSound(weapon), source, now)
         if (!target) break
         this.later.push({
           at: now + hitDelay(event.attackMotion),
           run: time => {
+            if (event.damage > 0) {
+              // Spells and skills with a sound of their own do not also clang like the weapon.
+              if (weapon !== undefined && !cast && !effect?.element) this.#sound(hitSound(weapon), target, time)
+              if (target.kind === "player") {
+                this.#sound(armorSound(target.look?.job ?? 0), target, time, 0.8)
+                this.#voice(target, "damage", time)
+              }
+            }
             if (event.damage > 0) target.hurt(time, event.damageMotion)
             const spark = effect?.hit ?? (event.critical || (event.skill && event.damage > 0) ? "hit" : undefined)
             if (spark) this.effects.play(spark, this.#follow(target), { start: time })
@@ -435,11 +482,13 @@ export class Scene {
         const effect = skillEffects[event.skill]
         if (effect?.target && target) this.effects.play(effect.target, this.#follow(target), { start: now })
         if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
+        this.#sound(skillSound(event.skill), target ?? source, now)
         break
       }
       case "groundSkill": {
         const effect = skillEffects[event.skill]
         if (effect?.ground) this.effects.play(effect.ground, this.#spot(event), { start: now })
+        this.#sound(skillSound(event.skill), this.#worldOf(event), now)
         break
       }
       case "skillUnit": {
@@ -460,7 +509,10 @@ export class Scene {
         const target = this.actors.get(event.target)
         if (caster && target && target !== caster) caster.direction = spriteFacing(caster.position(now), target.position(now)) ?? caster.direction
         caster?.cast(now, event.duration)
-        if (caster && event.duration > 0) this.effects.castCircle(this.#follow(caster), event.duration, skillEffects[event.skill]?.element, { start: now })
+        if (caster && event.duration > 0) {
+          this.effects.castCircle(this.#follow(caster), event.duration, skillEffects[event.skill]?.element, { start: now })
+          this.#sound(uiSounds.cast, caster, now)
+        }
         const tag = this.tags.get(event.source)
         if (!tag || !event.duration) break
         tag.querySelector(".cast")?.remove()
@@ -478,6 +530,16 @@ export class Scene {
         this.#float(actor, event.job ? "Job level up" : "Level up", "level", now)
         if (event.job) this.effects.play("joblvup", this.#follow(actor), { start: now })
         else this.effects.rise(this.#follow(actor), undefined, { start: now })
+        this.#sound(event.job ? uiSounds.jobLevelUp : uiSounds.levelUp, actor, now)
+        break
+      }
+      case "itemUsed": {
+        const actor = this.actors.get(event.user)
+        if (!actor || !event.ok) break
+        // Potions and food are drunk and eaten out loud; other items are used quietly.
+        this.locale.prepareItems([event.id]).then(() => {
+          if (this.locale.item(event.id).category === "healing") this.#sound(uiSounds.potion, actor, performance.now(), 0.8)
+        }).catch(() => {})
         break
       }
       case "groundItem": {
@@ -529,6 +591,63 @@ export class Scene {
         break
       }
       default:
+    }
+  }
+
+  // ---- sound ----
+
+  // Where the player's ears are: on their own character.
+  #listener(now) {
+    const self = this.actors.get(this.selfId)
+    return self ? self.anchorPoint(this.heightAt, now) : this.camera.target
+  }
+
+  // How loud (0 to 1) and how far to one side (-1 left, 1 right) something at a world point sounds.
+  // Loudness falls with the distance from the player's character; the side is where it is on screen.
+  #hear(point, now) {
+    const ear = this.#listener(now)
+    const distance = Math.hypot(point[0] - ear[0], point[2] - ear[2])
+    const onScreen = this.camera.project(point, 2, 2)
+    return {
+      distance,
+      volume: Math.max(0, 1 - (distance / earshot) ** 2),
+      pan: onScreen ? Math.max(-1, Math.min(1, onScreen.x - 1)) * widestPan : 0,
+    }
+  }
+
+  // Plays a file of data/wav/ at an actor or a world point; nothing when neither is known (out of sight).
+  #sound(file, where, now, share = 1) {
+    if (!file || !where || !this.audio?.unlocked) return
+    const point = Array.isArray(where) ? where : where.anchorPoint(this.heightAt, now)
+    const { volume, pan } = this.#hear(point, now)
+    this.audio.play(file, { volume: volume * share, pan })
+  }
+
+  // A player's cry: when they fall, or when they are hurt (then not more often than every so often).
+  #voice(actor, kind, now) {
+    if (actor.kind !== "player" || !actor.look) return
+    if (kind === "damage") {
+      if (now - (actor.criedAt ?? -Infinity) < voiceRestMs) return
+      actor.criedAt = now
+    }
+    this.#sound(voiceSound(kind, actor.look.job, actor.look.sex), actor, now, kind === "die" ? 1 : 0.7)
+  }
+
+  // The sounds the map itself places. Each plays when the player is within its range, then again after
+  // its own pause.
+  #ambience(now) {
+    if (!this.audio?.unlocked) return
+    const ear = this.#listener(now)
+    for (const source of this.ambient) {
+      if (now < source.next) continue
+      const distance = Math.hypot(source.point[0] - ear[0], source.point[2] - ear[2])
+      if (distance >= source.range) {
+        source.next = now + 500
+        continue
+      }
+      const { pan } = this.#hear(source.point, now)
+      this.audio.play(source.file, { volume: source.volume * (1 - (distance / source.range) ** 2) * ambientShare, pan })
+      source.next = now + source.cycle
     }
   }
 
@@ -699,6 +818,10 @@ export class Scene {
     for (const entry of drawn) quads.push(...entry.quads())
     this.sprites.draw(this.camera, quads)
     this.effects.draw(this.camera, now)
+    // Working out the frames to draw also found the sounds that go with them.
+    for (const actor of this.corpses) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
+    for (const actor of this.actors.values()) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
+    this.#ambience(now)
     this.stats.drawn = quads.length
     this.#updateTags(now)
   }

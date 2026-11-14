@@ -1,7 +1,7 @@
 // The English game text tables built by the host (see server/locale/build.mjs). The client never reads
 // the Korean data tables from the game files, so names and descriptions can only come from here.
 
-const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance"]
+const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound"]
 
 export class Locale {
   #base
@@ -125,6 +125,22 @@ export class Locale {
     const robe = equipment.robes[look.robe]
     if (look.robe > 0 && robe) sprites.robe = [`${equipment.robeFolder}/${robe}/${stems.robe}`]
     return sprites
+  }
+
+  // The kind of weapon behind a weapon's item or view id (1 dagger, 2 sword, 11 bow ...; 0 is a bare hand).
+  // Like equipmentSprites(), it needs prepareItems() for ids the map server sent.
+  weaponKind(weapon) {
+    const view = this.#items.get(weapon)?.view ?? weapon ?? 0
+    return this.#t.appearance?.equipment?.weaponBase?.[view] ?? view
+  }
+
+  // The music track of a map, and of the screens before the game; undefined when the installation has none.
+  music(map) {
+    return this.#t.sound?.music?.[map.toLowerCase().replace(/[.]gat$/, "")] ?? undefined
+  }
+
+  get titleMusic() {
+    return this.#t.sound?.title ?? undefined
   }
 
   mapName(map) {

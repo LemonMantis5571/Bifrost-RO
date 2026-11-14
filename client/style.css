@@ -278,6 +278,8 @@ button, input, select { font: inherit; color: inherit; }
 .dock .menu-icon { display: block; width: 32px; height: 34px; image-rendering: pixelated; }
 .dock .menu-icon-fallback { font-size: 10px; font-weight: 700; color: var(--muted); }
 .dock .party-glyph { font-size: 18px; color: var(--party); }
+.dock .sound-glyph { font-size: 20px; color: var(--muted); }
+.dock button[aria-pressed="true"] .sound-glyph { color: var(--accent-strong); }
 
 .minimap { position: absolute; right: 10px; top: 10px; width: 196px; padding: 10px; }
 .minimap .place { font-weight: 700; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -396,6 +398,13 @@ button, input, select { font: inherit; color: inherit; }
 }
 .npc-window .npc-menu button:hover { border-color: rgba(242, 195, 91, 0.6); background: var(--accent-soft); }
 
+.sound-window { display: grid; gap: 12px; }
+.sound-row { display: grid; grid-template-columns: 96px 1fr 42px; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.sound-row input[type="range"] { width: 100%; accent-color: var(--accent-strong); cursor: pointer; }
+.sound-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+.sound-mute { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; cursor: pointer; }
+.sound-mute input { accent-color: var(--accent-strong); }
+.sound-window.muted .sound-row { opacity: 0.45; }
 .death-window { display: grid; gap: 14px; text-align: center; }
 .death-window p { margin: 0; color: var(--muted); }
 
