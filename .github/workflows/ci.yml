@@ -20,26 +20,6 @@ jobs:
         with:
           go-version-file: host/go.mod
 
-      # The toolchain (a pinned nightly, see rust-toolchain.toml) is read from the file so there is one place
-      # to change it. Korangar's ragnarok-* crates need nightly features.
-      - name: Install the pinned Rust toolchain
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
-          echo "Installing $channel"
-          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
-
-      # Keep this version in step with wasm/Cargo.lock (the wasm-bindgen crate).
-      - name: Cache the wasm-bindgen CLI
-        id: bindgen-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/bin/wasm-bindgen
-          key: wasm-bindgen-cli-0.2.130
-
-      - name: Install the wasm-bindgen CLI
-        if: steps.bindgen-cache.outputs.cache-hit != 'true'
-        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
-
       - name: Install dependencies
         run: npm ci
 

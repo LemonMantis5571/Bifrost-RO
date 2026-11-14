@@ -1,10 +1,28 @@
 // Quests: ids, targets and drops come from rAthena (db/re/quest_db.yml); titles and the written log text
 // come from the English client table (SystemEN/ongoingquests.lub) when it has the quest.
 import { parseLuaText } from "../lua/index.mjs"
+import { questTranslations } from "./quest-translations.mjs"
 import { clientLine, plainText, titleCase } from "./util.mjs"
 
-// Lines that still hold Korean come back empty and are dropped.
-const cleanLine = raw => (clientLine(raw) ?? "").replace(/\s+/g, " ").trim()
+// Lines that still hold Korean or Japanese cannot be shown. They are recorded in `untranslated` so that the
+// build can refuse them instead of quietly shipping a quest with missing text.
+export const untranslated = []
+const used = new Set()
+let currentQuest
+const cleanLine = raw => {
+  const line = clientLine(raw)
+  if (line === null) {
+    if (!raw.trim()) return ""
+    // Each quest has one such line, so a translation is used once; a second foreign line is reported.
+    if (questTranslations.has(currentQuest) && !used.has(currentQuest)) {
+      used.add(currentQuest)
+      return questTranslations.get(currentQuest)
+    }
+    untranslated.push({ id: currentQuest, raw })
+    return ""
+  }
+  return line.replace(/[ ]+/g, " ").trim()
+}
 
 /** Reads QuestInfoList into Map(id -> { title, description: string[], brief }). */
 export function readQuestInfo(bytes) {
@@ -14,6 +32,7 @@ export function readQuestInfo(bytes) {
   if (!table) return quests
   for (const [id, entry] of table.entries()) {
     if (typeof id !== "number" || !entry?.get) continue
+    currentQuest = id
     const lines = []
     const description = entry.get("Description")
     if (description?.get) {

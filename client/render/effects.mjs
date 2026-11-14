@@ -1,0 +1,389 @@
+// Skill and event effects drawn over the world: the game's own STR animations (Fire Wall, Storm Gust, hit
+// sparks, ...) and a few effects drawn by Bifrost itself where the game's file is unreadable or the
+// original is built into the game program (the casting circle under a caster, the base level up glow).
+//
+// STR effects are flat pictures facing the camera, laid out in the effect's own pixels with the anchor
+// (usually the target's feet) at (320, 320) and y growing downwards. A pixel is the same size as a sprite
+// pixel. Ground effects lie flat on the floor.
+import { layerState, parseStr } from "../formats/str.mjs"
+import { createProgram, textureFromRgba } from "./gl.mjs"
+import { spritePixelSize } from "./sprites.mjs"
+
+const vertexSource = `#version 300 es
+precision highp float;
+in vec3 aPosition;
+in vec2 aUv;
+uniform mat4 uViewProjection;
+uniform vec3 uAnchor;
+uniform vec3 uTowardsEye;
+uniform float uPull;
+out vec2 vUv;
+void main() {
+  vUv = aUv;
+  gl_Position = uViewProjection * vec4(aPosition, 1.0);
+  // Like sprites, an upright effect takes the depth of the spot it is anchored to, pulled towards the camera
+  // by at least its own size, so neither the ground nor its target cuts it. A flat one keeps its own depth.
+  if (uPull >= 0.0) {
+    vec4 anchor = uViewProjection * vec4(uAnchor + uTowardsEye * uPull, 1.0);
+    gl_Position.z = (anchor.z / anchor.w) * gl_Position.w;
+  }
+}`
+
+const fragmentSource = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTexture;
+uniform vec4 uColor;
+out vec4 outColor;
+void main() {
+  outColor = texture(uTexture, vUv) * uColor;
+  if (outColor.a < 0.004) discard;
+}`
+
+// Direct3D blend factors as STR files name them.
+const blendFactor = (gl, value) => ({
+  1: gl.ZERO, 2: gl.ONE, 3: gl.SRC_COLOR, 4: gl.ONE_MINUS_SRC_COLOR, 5: gl.SRC_ALPHA, 6: gl.ONE_MINUS_SRC_ALPHA,
+  7: gl.DST_ALPHA, 8: gl.ONE_MINUS_DST_ALPHA, 9: gl.DST_COLOR, 10: gl.ONE_MINUS_DST_COLOR, 11: gl.SRC_ALPHA_SATURATE,
+  12: gl.SRC_ALPHA, 13: gl.ONE_MINUS_SRC_ALPHA,
+}[value] ?? gl.ONE)
+
+const turn = Math.PI * 2 / 1024
+
+export class EffectRenderer {
+  #gl
+  #program
+  #vertexArray
+  #buffer
+  #scratch = new Float32Array(4 * 5)
+
+  constructor(gl) {
+    this.#gl = gl
+    this.#program = createProgram(gl, vertexSource, fragmentSource, "effects")
+    this.#vertexArray = gl.createVertexArray()
+    gl.bindVertexArray(this.#vertexArray)
+    this.#buffer = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer)
+    gl.bufferData(gl.ARRAY_BUFFER, this.#scratch.byteLength, gl.DYNAMIC_DRAW)
+    const { program } = this.#program
+    for (const [name, size, offset] of [["aPosition", 3, 0], ["aUv", 2, 12]]) {
+      const location = gl.getAttribLocation(program, name)
+      gl.enableVertexAttribArray(location)
+      gl.vertexAttribPointer(location, size, gl.FLOAT, false, 20, offset)
+    }
+    gl.bindVertexArray(null)
+  }
+
+  // `quads`: { texture, corners: [x,y,z]*4 (top left, top right, bottom left, bottom right), color: rgba 0..1,
+  // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies on the ground }.
+  draw(camera, quads) {
+    if (!quads.length) return
+    const gl = this.#gl
+    const { program, uniforms } = this.#program
+    gl.useProgram(program)
+    gl.uniformMatrix4fv(uniforms.uViewProjection, false, camera.viewProjection)
+    gl.uniform1i(uniforms.uTexture, 0)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindVertexArray(this.#vertexArray)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer)
+    gl.enable(gl.BLEND)
+    gl.depthMask(false)
+    const towards = camera.eye.map((value, axis) => value - camera.target[axis])
+    const length = Math.hypot(...towards) || 1
+    gl.uniform3f(uniforms.uTowardsEye, towards[0] / length, towards[1] / length, towards[2] / length)
+    const uvs = [0, 0, 1, 0, 0, 1, 1, 1]
+    for (const quad of quads) {
+      for (let corner = 0; corner < 4; corner++) {
+        this.#scratch.set(quad.corners.slice(corner * 3, corner * 3 + 3), corner * 5)
+        this.#scratch[corner * 5 + 3] = uvs[corner * 2]
+        this.#scratch[corner * 5 + 4] = uvs[corner * 2 + 1]
+      }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#scratch)
+      gl.blendFunc(blendFactor(gl, quad.blend[0]), blendFactor(gl, quad.blend[1]))
+      gl.uniform4fv(uniforms.uColor, quad.color)
+      gl.uniform3fv(uniforms.uAnchor, quad.anchor)
+      let extent = 0
+      for (let corner = 0; corner < 4; corner++) {
+        extent = Math.max(extent, Math.hypot(...quad.anchor.map((value, axis) => quad.corners[corner * 3 + axis] - value)))
+      }
+      gl.uniform1f(uniforms.uPull, quad.flat ? -1 : 1.5 + extent)
+      gl.bindTexture(gl.TEXTURE_2D, quad.texture)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    }
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    gl.depthMask(true)
+    gl.disable(gl.BLEND)
+    gl.bindVertexArray(null)
+  }
+}
+
+// Camera-facing corners for an STR layer, in world space.
+function strCorners(state, origin, camera, scale) {
+  const view = camera.view
+  const right = [view[0], view[4], view[8]]
+  const up = [view[1], view[5], view[9]]
+  const angle = state.angle * turn
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const px = state.position[0] - 320
+  const py = state.position[1] - 320
+  const corner = index => {
+    const x = state.xy[index]
+    const y = state.xy[index + 4]
+    const sx = (px + x * cos - y * sin) * scale
+    const sy = (py + x * sin + y * cos) * scale
+    return origin.map((value, axis) => value + right[axis] * sx - up[axis] * sy)
+  }
+  // The file goes clockwise from the top left; the strip wants top left, top right, bottom left, bottom right.
+  return [...corner(0), ...corner(1), ...corner(3), ...corner(2)]
+}
+
+// Textures Bifrost draws itself, white so that a colour tints them.
+function makeTexture(gl, size, paint) {
+  const canvas = new OffscreenCanvas(size, size)
+  const context = canvas.getContext("2d")
+  paint(context, size)
+  const { data } = context.getImageData(0, 0, size, size)
+  return textureFromRgba(gl, new Uint8Array(data.buffer), size, size, { repeat: false })
+}
+
+function paintCircle(context, size) {
+  const c = size / 2
+  context.translate(c, c)
+  context.strokeStyle = "white"
+  context.shadowColor = "white"
+  context.shadowBlur = size * 0.02
+  const ring = (radius, width) => {
+    context.lineWidth = width
+    context.beginPath()
+    context.arc(0, 0, radius, 0, Math.PI * 2)
+    context.stroke()
+  }
+  ring(c * 0.92, size * 0.018)
+  ring(c * 0.8, size * 0.008)
+  ring(c * 0.46, size * 0.012)
+  // Rune-like marks between the outer rings, and a six-pointed star inside.
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2
+    context.save()
+    context.rotate(a)
+    context.lineWidth = size * 0.008
+    context.beginPath()
+    if (i % 2) {
+      context.moveTo(c * 0.83, -size * 0.012)
+      context.lineTo(c * 0.89, size * 0.012)
+    } else {
+      context.arc(c * 0.86, 0, size * 0.012, 0, Math.PI * 2)
+    }
+    context.stroke()
+    context.restore()
+  }
+  context.lineWidth = size * 0.01
+  for (const offset of [0, Math.PI / 3]) {
+    context.beginPath()
+    for (let i = 0; i <= 3; i++) {
+      const a = offset + (i / 3) * Math.PI * 2 - Math.PI / 2
+      const x = Math.cos(a) * c * 0.78
+      const y = Math.sin(a) * c * 0.78
+      if (i) context.lineTo(x, y)
+      else context.moveTo(x, y)
+    }
+    context.stroke()
+  }
+}
+
+function paintGlow(context, size) {
+  const c = size / 2
+  const gradient = context.createRadialGradient(c, c, 0, c, c, c)
+  gradient.addColorStop(0, "rgba(255,255,255,1)")
+  gradient.addColorStop(0.25, "rgba(255,255,255,0.55)")
+  gradient.addColorStop(1, "rgba(255,255,255,0)")
+  context.fillStyle = gradient
+  context.fillRect(0, 0, size, size)
+}
+
+function paintBeam(context, size) {
+  const gradient = context.createLinearGradient(0, 0, size, 0)
+  gradient.addColorStop(0, "rgba(255,255,255,0)")
+  gradient.addColorStop(0.5, "rgba(255,255,255,1)")
+  gradient.addColorStop(1, "rgba(255,255,255,0)")
+  context.fillStyle = gradient
+  context.fillRect(0, 0, size, size)
+  const fade = context.createLinearGradient(0, 0, 0, size)
+  fade.addColorStop(0, "rgba(0,0,0,1)")
+  fade.addColorStop(0.2, "rgba(0,0,0,0)")
+  context.globalCompositeOperation = "destination-out"
+  context.fillStyle = fade
+  context.fillRect(0, 0, size, size)
+}
+
+// Colours of the casting circle by the skill's element.
+export const elementColors = {
+  neutral: [0.75, 0.85, 1], fire: [1, 0.45, 0.2], water: [0.35, 0.65, 1], wind: [1, 0.95, 0.4], earth: [0.85, 0.65, 0.35],
+  holy: [1, 1, 0.85], shadow: [0.7, 0.4, 1], ghost: [0.75, 0.55, 1], poison: [0.55, 1, 0.45], undead: [0.6, 0.45, 0.7],
+}
+
+export class Effects {
+  constructor(gl, assets) {
+    this.gl = gl
+    this.assets = assets
+    this.renderer = new EffectRenderer(gl)
+    this.files = new Map()
+    this.textures = new Map()
+    this.playing = []
+    this.circle = makeTexture(gl, 256, paintCircle)
+    this.glow = makeTexture(gl, 64, paintGlow)
+    this.beam = makeTexture(gl, 64, paintBeam)
+  }
+
+  // An STR file and its textures, loaded once. Resolves to undefined when the game files lack it.
+  #load(name) {
+    if (!this.files.has(name)) {
+      const path = `data/texture/effect/${name}.str`
+      const folder = path.slice(0, path.lastIndexOf("/") + 1)
+      this.files.set(name, this.assets.bytes(path).then(async bytes => {
+        if (!bytes) return undefined
+        const str = parseStr(bytes)
+        const textures = await Promise.all(str.layers.map(layer => Promise.all(layer.textures.map(file => this.#texture(folder + file)))))
+        return { str, textures }
+      }).catch(error => {
+        console.warn(`Skipped effect ${name}: ${error.message}`)
+        return undefined
+      }))
+    }
+    return this.files.get(name)
+  }
+
+  #texture(path) {
+    const key = path.toLowerCase()
+    if (!this.textures.has(key)) {
+      this.textures.set(key, this.assets.image(key).then(image => (image ? textureFromRgba(this.gl, image.rgba, image.width, image.height, { repeat: false }) : undefined)).catch(() => undefined))
+    }
+    return this.textures.get(key)
+  }
+
+  // Plays the game effect `name` at `at()` (a function giving the world anchor each frame, so it follows a
+  // moving target). `loop` keeps it going until `stop()` is called on the returned handle.
+  play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0 } = {}) {
+    const effect = { kind: "str", name, at, start: start + delay, loop, scale, loaded: undefined, done: false }
+    this.#load(name).then(loaded => {
+      if (loaded) effect.loaded = loaded
+      else effect.done = true
+    })
+    this.playing.push(effect)
+    return { stop: () => { effect.done = true } }
+  }
+
+  // The glowing circle under a caster, in the colour of the spell's element, for `duration` milliseconds.
+  castCircle(at, duration, element = "neutral", { start = performance.now(), size = 2.6 } = {}) {
+    const effect = { kind: "circle", at, start, duration, color: elementColors[element] ?? elementColors.neutral, size, done: false }
+    this.playing.push(effect)
+    return { stop: () => { effect.done = true } }
+  }
+
+  // Columns of light rising around a character: the base level up.
+  rise(at, color = [1, 0.85, 0.35], { start = performance.now(), duration = 1600 } = {}) {
+    this.playing.push({ kind: "rise", at, start, duration, color, done: false })
+  }
+
+  clear() {
+    this.playing = []
+  }
+
+  quads(camera, now) {
+    const quads = []
+    this.playing = this.playing.filter(effect => !effect.done)
+    for (const effect of this.playing) {
+      const origin = effect.at?.()
+      if (!origin) {
+        effect.done = true
+        continue
+      }
+      if (now < effect.start) continue
+      if (effect.kind === "str") this.#strQuads(effect, origin, camera, now, quads)
+      else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
+      else if (effect.kind === "rise") this.#riseQuads(effect, origin, camera, now, quads)
+    }
+    return quads
+  }
+
+  #strQuads(effect, origin, camera, now, quads) {
+    if (!effect.loaded) return
+    const { str, textures } = effect.loaded
+    let frame = Math.floor(((now - effect.start) * str.fps) / 1000)
+    if (frame > str.maxKey) {
+      if (!effect.loop) {
+        effect.done = true
+        return
+      }
+      frame %= str.maxKey + 1
+    }
+    const scale = spritePixelSize * effect.scale
+    str.layers.forEach((layer, index) => {
+      const state = layerState(layer, frame)
+      const texture = state && textures[index][state.aniframe]
+      if (!texture || state.color[3] <= 0) return
+      quads.push({
+        texture, corners: strCorners(state, origin, camera, scale), anchor: origin,
+        color: state.color.map(value => Math.max(0, Math.min(255, value)) / 255), blend: [state.srcBlend, state.dstBlend],
+      })
+    })
+  }
+
+  #circleQuads(effect, origin, now, quads) {
+    const age = now - effect.start
+    if (age > effect.duration + 300) {
+      effect.done = true
+      return
+    }
+    const fadeIn = Math.min(1, age / 200)
+    const fadeOut = age > effect.duration ? 1 - (age - effect.duration) / 300 : 1
+    const alpha = 0.85 * fadeIn * fadeOut
+    const size = effect.size * (0.8 + 0.2 * fadeIn)
+    for (const [spin, radius, strength] of [[age * 0.0006, size, alpha], [-age * 0.0011, size * 0.62, alpha * 0.7]]) {
+      const corner = (dx, dz) => {
+        const x = dx * Math.cos(spin) - dz * Math.sin(spin)
+        const z = dx * Math.sin(spin) + dz * Math.cos(spin)
+        return [origin[0] + x, origin[1] + 0.06, origin[2] + z]
+      }
+      quads.push({
+        texture: this.circle, anchor: origin, flat: true, blend: [5, 2],
+        corners: [...corner(-radius, -radius), ...corner(radius, -radius), ...corner(-radius, radius), ...corner(radius, radius)],
+        color: [...effect.color, strength],
+      })
+    }
+  }
+
+  #riseQuads(effect, origin, camera, now, quads) {
+    const age = (now - effect.start) / effect.duration
+    if (age >= 1) {
+      effect.done = true
+      return
+    }
+    const view = camera.view
+    const right = [view[0], view[4], view[8]]
+    const alpha = Math.sin(Math.PI * age)
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2 + age * 3
+      const center = [origin[0] + Math.cos(angle) * 0.7, origin[1], origin[2] + Math.sin(angle) * 0.7]
+      const height = 1.2 + 2.6 * age
+      const width = 0.18
+      const at = (dx, dy) => center.map((value, axis) => value + right[axis] * dx + (axis === 1 ? dy : 0))
+      quads.push({
+        texture: this.beam, anchor: origin, blend: [5, 2], color: [...effect.color, alpha * 0.9],
+        corners: [...at(-width, height), ...at(width, height), ...at(-width, 0), ...at(width, 0)],
+      })
+    }
+    const glow = 1.1 + age * 0.6
+    const top = [origin[0], origin[1] + 1, origin[2]]
+    const up = [view[1], view[5], view[9]]
+    const at = (dx, dy) => top.map((value, axis) => value + right[axis] * dx + up[axis] * dy)
+    quads.push({
+      texture: this.glow, anchor: origin, blend: [5, 2], color: [...effect.color, alpha * 0.8],
+      corners: [...at(-glow, glow), ...at(glow, glow), ...at(-glow, -glow), ...at(glow, -glow)],
+    })
+  }
+
+  draw(camera, now) {
+    this.renderer.draw(camera, this.quads(camera, now))
+  }
+}

@@ -1,23 +1,38 @@
 // Starts everything a Bifrost session needs on the host: the rAthena stack, the English text tables, the
 // web server that serves the client and the game's own resources, and the WebSocket bridge in front.
+//
+//   npm start                          the first time it asks where Ragnarok Online is, then remembers
+//   npm start -- --share               also opens a public link for friends (needs cloudflared)
+//   npm start -- --port 8200 --no-open
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
+import {
+  askForGameFolder, checkGameFolder, describeProblems, ensureDocker, findFreePort, hasCommand, minimumNode,
+  nodeVersionOk, openBrowser, readConfig, saveConfig,
+} from "../server/launcher.mjs"
 import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
 import { startWeb } from "../server/web.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
 const args = process.argv.slice(2)
+const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 const share = args.includes("--share")
-const portFlag = args.indexOf("--port")
-const port = portFlag === -1 ? "8099" : args[portFlag + 1]
-const assetFlag = args.indexOf("--assets")
-const game = assetFlag === -1 ? process.env.BIFROST_GAME_ASSETS : args[assetFlag + 1]
 const binary = path.join(root, "host", "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
-const wasm = path.join(root, "wasm", "pkg-web")
+const preferredPort = 8099
+
+if (args.includes("--help") || args.includes("-h")) {
+  console.log(`Usage: npm start -- [options]
+
+  --assets <folder>  your Ragnarok Online folder (asked once, then remembered)
+  --port <number>    local port (default: 8099, or the next free one)
+  --share            also open a public link for friends (needs cloudflared)
+  --no-open          do not open the browser`)
+  process.exit(0)
+}
 
 function run(command, commandArgs, cwd = root) {
   const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit" })
@@ -38,28 +53,77 @@ function readLine(stream, pattern, onMatch) {
   })
 }
 
-async function start() {
-  if (!game || game.startsWith("--")) {
-    throw new Error("Supply your Ragnarok client folder with npm run host -- --assets <folder>.")
-  }
-  if (share) run("cloudflared", ["--version"])
-  if (!existsSync(path.join(wasm, "bifrost_wasm_bg.wasm"))) {
-    throw new Error("The packet codec is not built. Run npm run build first.")
-  }
-  run("go", ["build", "-o", binary, "./cmd/bifrost-host"], path.join(root, "host"))
-  run("docker", ["compose", "up", "-d", "--build", "--wait", "--wait-timeout", "180"])
+const step = (number, text) => console.log(`\n[${number}/5] ${text}`)
 
-  const assets = await openAssets(path.resolve(game), { log: console.log })
-  const localeDir = path.join(root, ".bifrost", "locale", "en")
-  const rathena = await fetchRathenaData({ cacheDir: path.join(root, ".bifrost", "rathena"), projectDir: root, log: console.log })
-  if (!(await localeIsCurrent({ assets, rathenaDir: rathena, outDir: localeDir }))) {
-    console.log("Building the English text tables…")
-    await buildLocale({ assets, rathenaDir: rathena, outDir: localeDir, log: console.log })
+// Folder from --assets, the environment, the saved settings, or (on a terminal) a question.
+async function chooseGameFolder(problems) {
+  const saved = (await readConfig(root)).assets
+  let folder = flag("--assets") ?? process.env.BIFROST_GAME_ASSETS ?? saved
+  if (!folder || folder.startsWith("--")) folder = await askForGameFolder()
+  if (!folder) {
+    problems.push("Tell Bifrost where Ragnarok Online is: npm start -- --assets <folder>. The folder is the one that contains data.grf, and it is remembered after the first time.")
+    return undefined
   }
+  folder = path.resolve(folder)
+  const result = await checkGameFolder(folder)
+  if (!result.ok) {
+    problems.push(result.problem)
+    return undefined
+  }
+  return folder
+}
+
+async function start() {
+  console.log("Bifrost")
+  step(1, "Checking this computer")
+  const problems = []
+  if (!nodeVersionOk()) problems.push(`Node ${minimumNode.join(".")} or newer is required and this is ${process.versions.node}. Install a current version from https://nodejs.org.`)
+  if (!hasCommand("docker")) problems.push("Docker is not installed. Install Docker Desktop from https://www.docker.com/products/docker-desktop, then run npm start again.")
+  if (!hasCommand("go", ["version"]) && !existsSync(binary)) problems.push("Go 1.24 or newer is needed once, to build the game bridge. Install it from https://go.dev/dl, then run npm start again.")
+  if (share && !hasCommand("cloudflared")) problems.push("--share needs cloudflared. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ or leave --share out.")
+  const game = await chooseGameFolder(problems)
+  if (problems.length) {
+    console.error(`\n${describeProblems(problems)}`)
+    process.exitCode = 1
+    return
+  }
+  if (game !== (await readConfig(root)).assets) await saveConfig(root, { assets: game })
+  console.log(`  Ragnarok Online folder: ${game}`)
+
+  step(2, "Starting Docker")
+  const dockerProblem = await ensureDocker()
+  if (dockerProblem) {
+    console.error(`\n${describeProblems([dockerProblem])}`)
+    process.exitCode = 1
+    return
+  }
+
+  step(3, "Starting the game server")
+  if (hasCommand("go", ["version"])) run("go", ["build", "-o", binary, "./cmd/bifrost-host"], path.join(root, "host"))
+  const built = spawnSync("docker", ["image", "inspect", "bifrost-game"], { stdio: "ignore" }).status === 0
+  if (!built) console.log("  First start: building the game server from source. This takes about 5 to 10 minutes and only happens once.")
+  run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "up", "-d", "--build", "--wait", "--wait-timeout", "180"])
+
+  step(4, "Reading the game files and preparing the English text")
+  const assets = await openAssets(game, { log: message => message.startsWith("Skipped") && console.log(`  ${message}`) })
+  const localeDir = path.join(root, ".bifrost", "locale", "en")
+  const rathena = await fetchRathenaData({ cacheDir: path.join(root, ".bifrost", "rathena"), projectDir: root })
+  if (!(await localeIsCurrent({ assets, rathenaDir: rathena, outDir: localeDir }))) {
+    console.log("  Building the English text tables (a few seconds)…")
+    await buildLocale({ assets, rathenaDir: rathena, outDir: localeDir })
+  }
+
+  step(5, "Opening the doors")
+  const requested = flag("--port")
+  const port = requested ? Number(requested) : await findFreePort(preferredPort)
+  if (requested && (await findFreePort(port, { tries: 1 }).catch(() => undefined)) === undefined) {
+    throw new Error(`Port ${port} is busy. Pick another with --port, or leave it out and Bifrost will choose one.`)
+  }
+  if (!requested && port !== preferredPort) console.log(`  Port ${preferredPort} is busy, using ${port} instead.`)
 
   const token = randomBytes(16).toString("hex")
   const web = await startWeb({
-    assets, client: path.join(root, "client"), wasm, locale: path.dirname(localeDir), token, log: console.warn,
+    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, log: console.warn,
   })
   const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-web-upstream", `127.0.0.1:${web.address().port}`], {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
@@ -73,6 +137,7 @@ async function start() {
     bridge.kill()
     web.close()
     assets.close()
+    console.log("\nBifrost stopped. The game server keeps running in Docker; stop it with: docker compose down")
   }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
@@ -87,9 +152,18 @@ async function start() {
   })
   readLine(bridge.stdout, /^listening (\S+) token (\S+)$/, ([, address, bridgeToken]) => {
     const invite = new URLSearchParams({ invite: bridgeToken })
-    console.log(`Local invite: http://${address}/#${invite}`)
-    console.log("Create a player account in another terminal with npm run account -- PlayerName")
-    if (!share) return
+    const local = `http://${address}/#${invite}`
+    console.log(`
+Bifrost is ready.
+
+  Play here:   ${local}
+
+Everyone signs up on the sign-in screen by choosing "Create an account". Press Ctrl+C here to stop.`)
+    if (!args.includes("--no-open") && openBrowser(local)) console.log("\nOpening your browser…")
+    if (!share) {
+      console.log("\nTo let friends join from their own computers, stop and run again with: npm start -- --share")
+      return
+    }
     tunnel = spawn("cloudflared", ["tunnel", "--url", `http://${address}`], {
       cwd: root, stdio: ["ignore", "pipe", "pipe"],
     })
@@ -97,12 +171,11 @@ async function start() {
     const report = ([url]) => {
       if (publicURL) return
       publicURL = url
-      console.log(`Invite link: ${url}/#${invite}`)
+      console.log(`\n  Friends:     ${url}/#${invite}\n\nSend them that link. It stops working when you stop Bifrost.`)
     }
     const quickURL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i
     readLine(tunnel.stdout, quickURL, report)
     readLine(tunnel.stderr, quickURL, report)
-    tunnel.stderr.pipe(process.stderr, { end: false })
     tunnel.on("error", error => {
       console.error(error.message)
       process.exitCode = 1
@@ -120,6 +193,6 @@ async function start() {
 try {
   await start()
 } catch (error) {
-  console.error(error.message)
+  console.error(`\n${error.message}`)
   process.exitCode = 1
 }

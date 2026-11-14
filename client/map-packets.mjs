@@ -16,6 +16,8 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x008e, -1], // ServerMessagePacket
   [0x0091, 22], // ChangeMapPacket
   [0x009a, -1], // BroadcastMessagePacket
+  [0x0095, 30], // ZC_ACK_REQNAME: the name of an NPC or monster (older servers)
+  [0x009c, 9], // ZC_CHANGE_DIRECTION
   [0x009d, 19], // GroundItemAppearPacket
   [0x009e, 19], // GroundItemAppear2Packet
   [0x00a1, 6], // ItemDisappearPacket
@@ -35,18 +37,20 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x00cb, 3], // SellItemsResultPacket
   [0x010e, 11], // UpdateSkillPacket
   [0x010f, -1], // ZC_SKILLINFO_LIST
-  [0x0110, 14], // ToUseSkillSuccessPacket
+  [0x0110, 14], // ZC_ACK_TOUSESKILL: why a skill could not be used
+  [0x0111, 39], // ZC_ADD_SKILL: one skill list entry
   [0x0117, 18], // NotifyGroundSkillPacket
   [0x0120, 6], // SkillUnitDisappearPacket
   [0x0139, 16], // RequestPlayerAttackFailedPacket
   [0x013a, 4], // UpdateAttackRangePacket
-  [0x013b, 3], // AmmunitionActionPacket
+  [0x013b, 4], // ZC_ACTION_FAILURE: a 16-bit reason (rAthena packets.hpp)
   [0x013c, 4], // EquipAmmunitionPacket
   [0x0141, 14], // UpdateStatPacket1
   [0x0144, 23], // MarkMinimapPositionPacket
   [0x0148, 8], // ResurrectionPacket
   [0x018b, 4], // DisconnectResponsePacket
   [0x0192, 24], // ChangeMapCellPacket
+  [0x0195, 102], // ZC_ACK_REQNAMEALL: a name with party and guild (older servers)
   [0x0196, 9], // StatusChangeSequencePacket
   [0x019b, 10], // VisualEffectPacket
   [0x01b3, 67], // DisplayImagePacket
@@ -62,6 +66,9 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0229, 15], // StateChangePacket
   [0x0283, 6], // Packet8302
   [0x0291, 4], // MessageTablePacket
+  [0x07e2, 8], // ZC_MSG_VALUE: message id, value for its %d
+  [0x07e6, 8], // ZC_MSG_SKILL: skill id, message id
+  [0x09cd, 8], // ZC_MSG_COLOR: message id, colour
   [0x02b4, 6], // QuestRemovedPacket
   [0x02c1, -1], // EntityMessagePacket
   [0x02c6, 30], // PartyInvitePacket
@@ -72,8 +79,10 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x043d, 8], // DisplaySkillCooldownPacket
   [0x0441, 4], // RemoveSkillPacket
   [0x0446, 14], // QuestEffectPacket
+  [0x07e1, 15], // ZC_SKILLINFO_UPDATE2
   [0x07fa, 8], // RemoveItemFromInventoryPacket
   [0x07fb, 25], // UseSkillSuccessPacket
+  [0x0b1a, 29], // ZC_USESKILL_ACK (2018-12 and later): the same, plus the attack motion
   [0x084b, 21], // GroundItemAppear3Packet
   [0x08c8, 34], // DamagePacket3
   [0x08e2, 27], // NavigateToMonsterPacket
@@ -117,4 +126,20 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0b77, -1], // ShopItemListPacket
   [0x0b7a, -1], // OpenMarketPacket
   [0x0b8d, -1], // ReputationPacket
+  [0x00ca, 3], // ZC_PC_PURCHASE_RESULT
+  [0x00ea, 5], // ZC_ACK_ADD_EXCHANGE_ITEM
+  [0x00ec, 3], // ZC_CONCLUDE_EXCHANGE_ITEM
+  [0x00ee, 2], // ZC_CANCEL_EXCHANGE_ITEM
+  [0x00f0, 3], // ZC_EXEC_EXCHANGE_ITEM
+  [0x00fa, 3], // ZC_ACK_MAKE_GROUP
+  [0x0105, 31], // ZC_DELETE_MEMBER_FROM_GROUP
+  [0x0107, 10], // ZC_NOTIFY_POSITION_TO_GROUPM
+  [0x0109, -1], // ZC_NOTIFY_CHAT_PARTY
+  [0x01f4, 32], // ZC_REQ_EXCHANGE_ITEM
+  [0x01f5, 9], // ZC_ACK_EXCHANGE_ITEM
+  [0x02c5, 30], // ZC_PARTY_JOIN_REQ_ACK
+  [0x080e, 14], // ZC_NOTIFY_HP_TO_GROUPM_R2
+  [0x0ae4, 89], // ZC_ADD_MEMBER_TO_GROUP
+  [0x0ae5, -1], // ZC_GROUP_LIST
+  [0x0b42, 62], // ZC_ADD_EXCHANGE_ITEM
 ])

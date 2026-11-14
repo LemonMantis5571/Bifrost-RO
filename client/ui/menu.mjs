@@ -1,0 +1,102 @@
+// Small pieces of interface shared by the windows: a right-click menu, a "how many?" dialog and the
+// request cards that ask the player to accept or decline (a trade, a party invitation).
+import { ui } from "../strings.mjs"
+import { el } from "./dom.mjs"
+
+let menu
+
+export function closeMenu() {
+  menu?.remove()
+  menu = undefined
+}
+
+addEventListener("pointerdown", event => {
+  if (menu && !menu.contains(event.target)) closeMenu()
+}, true)
+addEventListener("keydown", event => {
+  if (menu && event.key === "Escape") {
+    closeMenu()
+    event.stopImmediatePropagation()
+  }
+}, true)
+addEventListener("blur", closeMenu)
+
+// `entries`: [{ label, action, danger? }] (falsy entries are skipped). Opens at the pointer.
+export function openMenu(x, y, entries, title) {
+  closeMenu()
+  const items = entries.filter(Boolean)
+  if (!items.length) return
+  menu = el("div", { class: "context-menu", role: "menu" },
+    title ? el("div", { class: "title", textContent: title }) : null,
+    ...items.map(entry => el("button", {
+      type: "button", role: "menuitem", class: entry.danger ? "danger" : "", textContent: entry.label,
+      onClick: () => { closeMenu(); entry.action() },
+    })))
+  document.body.append(menu)
+  const { width, height } = menu.getBoundingClientRect()
+  menu.style.left = `${Math.max(4, Math.min(x, innerWidth - width - 4))}px`
+  menu.style.top = `${Math.max(4, Math.min(y, innerHeight - height - 4))}px`
+  menu.querySelector("button")?.focus()
+}
+
+// Asks for a number between 1 and `max`; resolves to it, or undefined when cancelled.
+export function askAmount(question, max, { initial = max } = {}) {
+  if (max <= 1) return Promise.resolve(max >= 1 ? 1 : undefined)
+  return new Promise(resolve => {
+    const number = el("input", { class: "input num", type: "number", min: 1, max, value: Math.min(max, initial), "aria-label": question })
+    const slider = el("input", { type: "range", min: 1, max, value: Math.min(max, initial), "aria-hidden": "true", tabIndex: -1 })
+    const all = el("button", { class: "btn small", type: "button", textContent: `${ui.dialog.all} (${max})`, onClick: () => { number.value = max; slider.value = max } })
+    number.addEventListener("input", () => { slider.value = number.value })
+    slider.addEventListener("input", () => { number.value = slider.value })
+    const finish = value => {
+      backdrop.remove()
+      resolve(value)
+    }
+    const form = el("form", {
+      class: "dialog panel", role: "dialog", "aria-label": question,
+      onSubmit: event => {
+        event.preventDefault()
+        const value = Math.floor(Number(number.value))
+        finish(Number.isFinite(value) && value >= 1 ? Math.min(max, value) : undefined)
+      },
+    },
+    el("h3", { textContent: question }),
+    el("div", { class: "amount" }, number, all, slider),
+    el("div", { class: "actions" },
+      el("button", { class: "btn", type: "button", textContent: ui.dialog.cancel, onClick: () => finish(undefined) }),
+      el("button", { class: "btn primary", type: "submit", textContent: ui.dialog.ok })))
+    form.addEventListener("keydown", event => {
+      event.stopPropagation()
+      if (event.key === "Escape") finish(undefined)
+    })
+    const backdrop = el("div", { class: "modal-backdrop", onPointerdown: event => { if (event.target === backdrop) finish(undefined) } }, form)
+    document.body.append(backdrop)
+    number.select()
+    number.focus()
+  })
+}
+
+// Request cards stacked under the top of the screen. A card answers "decline" by itself after `seconds`.
+const notices = el("div", { class: "notices", role: "region", "aria-live": "polite" })
+document.addEventListener("DOMContentLoaded", () => document.body.append(notices))
+if (document.body) document.body.append(notices)
+
+export function ask(text, { accept, decline, onAccept, onDecline, seconds = 30 }) {
+  let settled = false
+  const finish = accepted => {
+    if (settled) return
+    settled = true
+    clearTimeout(timer)
+    card.remove()
+    ;(accepted ? onAccept : onDecline)?.()
+  }
+  const card = el("div", { class: "notice panel", role: "alertdialog", "aria-label": text },
+    el("p", { textContent: text }),
+    el("div", { class: "actions" },
+      el("button", { class: "btn", type: "button", textContent: decline, onClick: () => finish(false) }),
+      el("button", { class: "btn primary", type: "button", textContent: accept, onClick: () => finish(true) })),
+    el("div", { class: "timer", style: { animationDuration: `${seconds}s` } }))
+  const timer = setTimeout(() => finish(false), seconds * 1000)
+  notices.append(card)
+  return { dismiss: () => { settled = true; clearTimeout(timer); card.remove() } }
+}

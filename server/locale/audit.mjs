@@ -11,7 +11,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 
 /** Keys whose string values (and everything below them) are file names or paths inside the client data. */
-export const resourceKeys = new Set(["icon", "collection", "sprite", "spriteFemale", "resource", "illustration", "bodySprite", "headFolder"])
+export const resourceKeys = new Set(["icon", "collection", "sprite", "spriteFemale", "resource", "illustration", "bodySprite", "headFolder", "equipmentSprite", "equipment"])
 
 // Character classes are built from code point ranges so this file never contains the characters it hunts.
 const characters = (...ranges) =>

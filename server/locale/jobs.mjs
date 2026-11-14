@@ -3,6 +3,7 @@
 // installed client data.
 import { doramJobs, femaleBase, jobRows } from "./jobs-data.mjs"
 import { LuaTable, decoders, loadLua, redecode, toJS } from "../lua/index.mjs"
+import { equipmentPaths } from "./equipment.mjs"
 import { plainText } from "./util.mjs"
 
 const races = { human: "인간족", doram: "도람족" }
@@ -25,9 +26,12 @@ export function buildJobs({ catalog, log }) {
   for (const [id, key, name, base] of jobRows) {
     const race = doramJobs.has(id) ? "doram" : "human"
     const body = {}
+    const equipmentSprite = {}
     for (const gender of ["male", "female"]) {
       const path = bodyPath(race, gender, base, id)
       body[gender] = hasSprite(catalog, path.toLowerCase()) ? path.toLowerCase() : null
+      const stem = gender === "female" ? femaleBase.get(id) ?? base : base
+      equipmentSprite[gender] = body[gender] ? equipmentPaths(races[race], stem, gender) : null
     }
     // Several classes only exist for one gender (Bard, Dancer, ...); only a class without any sprite is a problem.
     if (!body.male && !body.female) missing.push(`${id} ${name} (${base})`)
@@ -41,6 +45,7 @@ export function buildJobs({ catalog, log }) {
         male: `${races[race]}/머리통/${genderMark.male}`,
         female: `${races[race]}/머리통/${genderMark.female}`,
       },
+      equipmentSprite,
     }
   }
   log?.(`Jobs: ${Object.keys(jobs).length}${missing.length ? `, ${missing.length} without any body sprite: ${missing.slice(0, 5).join("; ")}` : ""}`)

@@ -2,27 +2,26 @@
 //
 //   browser-style client (Node's WebSocket)  --ws-->  bifrost-host  --tcp-->  mock login server
 //
-// The packets on both sides are encoded and decoded by the wasm build of Korangar's `ragnarok-packets`, so
-// this proves the wasm codec, the bridge and the framing work together. It does NOT prove compatibility with
-// a real rAthena: the login server here is a test double. That is the next milestone.
+// The client's login codec writes the request and reads the reply, so this proves the codec, the bridge and the
+// framing work together. It does NOT prove compatibility with a real rAthena: the login server here is a test
+// double (npm run test:rathena covers the real one).
 //
-// Needs `node scripts/build.mjs` to have run first.
+// Needs the bridge to be built first: `npm run build`.
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { createRequire } from "node:module"
 import net from "node:net"
 import path from "node:path"
 import { after, before, test } from "node:test"
+import { decodeLoginReply, encodeLogin } from "../login-codec.mjs"
 import { lengths, PacketStream } from "../protocol.mjs"
+import { decodeLoginRequest, encodeLoginSuccess } from "./support/login-packets.mjs"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
-const require = createRequire(import.meta.url)
-const wasm = require(path.join(root, "wasm", "pkg-node", "bifrost_wasm.js"))
 const hostBinary = path.join(root, "host", "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
 
 const TOKEN = "e2e-token"
 
-/** A stand-in login server: decodes the login request with the real codec and answers with a real packet. */
+/** A stand-in login server: reads the login request and answers with a login success packet. */
 function startMockLoginServer() {
   const requests = []
   const server = net.createServer((socket) => {
@@ -31,8 +30,8 @@ function startMockLoginServer() {
     socket.on("data", (data) => {
       try {
         for (const { bytes } of stream.push(data)) {
-          requests.push(wasm.decodeLoginRequest(bytes))
-          const reply = wasm.encodeLoginSuccessForTests(2000001, Uint8Array.of(127, 0, 0, 1), 6121, "Bifrost")
+          requests.push(decodeLoginRequest(bytes))
+          const reply = encodeLoginSuccess(2000001, Uint8Array.of(127, 0, 0, 1), 6121, "Bifrost")
           socket.write(reply.subarray(0, 3))
           setImmediate(() => socket.write(reply.subarray(3)))
         }
@@ -108,10 +107,10 @@ test("a client can log in through the bridge with a split request and reply", { 
   t.after(() => socket.close())
 
   const response = nextPacket(socket)
-  const request = wasm.encodeLogin("test_m", "hunter2")
+  const request = encodeLogin("test_m", "hunter2")
   socket.send(request.subarray(0, 7))
   socket.send(request.subarray(7))
-  const reply = wasm.decodeLoginReply(await response)
+  const reply = decodeLoginReply(await response)
 
   assert.deepEqual(mock.requests.at(-1), { name: "test_m", password: "hunter2" })
   assert.equal(reply.kind, "success")

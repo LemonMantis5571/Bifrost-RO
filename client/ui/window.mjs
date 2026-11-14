@@ -1,8 +1,9 @@
-// Draggable windows in the Ragnarok style. Position is remembered per window name.
+// Draggable windows. Position is remembered per window name; Esc closes the window on top.
 import { el } from "./dom.mjs"
 import { ui } from "../strings.mjs"
 
 let topLayer = 10
+const open = new Set()
 
 const remembered = name => {
   try { return JSON.parse(localStorage.getItem(`bifrost.window.${name}`) ?? "null") } catch { return null }
@@ -11,28 +12,48 @@ const remember = (name, position) => {
   try { localStorage.setItem(`bifrost.window.${name}`, JSON.stringify(position)) } catch { /* private mode */ }
 }
 
-export function createWindow({ name, title, x = 40, y = 80, width = 320, content, onClose, onOpen }) {
+globalThis.addEventListener?.("keydown", event => {
+  // While a skill is being aimed, Esc cancels the aim instead (see controls.mjs).
+  if (event.key !== "Escape" || event.target instanceof HTMLInputElement || document.documentElement.dataset.aiming) return
+  const top = [...open].sort((a, b) => Number(b.root.style.zIndex) - Number(a.root.style.zIndex))[0]
+  if (top) {
+    top.close()
+    event.stopImmediatePropagation()
+  }
+}, true)
+
+// `canClose` can refuse to close the window (the close button then does nothing). `footer` is an optional
+// element shown under the content; `hint` a short note in the title bar (a keyboard shortcut).
+export function createWindow({ name, title, x = 40, y = 80, width = 320, content, footer, hint, onClose, onOpen, canClose }) {
   const saved = remembered(name)
   const body = el("div", { class: "win-body" }, content)
-  const close = el("button", { class: "win-close", type: "button", "aria-label": ui.windows.close, title: ui.windows.close, textContent: "×" })
-  const titleBar = el("div", { class: "win-title" }, el("span", { class: "win-name", textContent: title }), close)
+  const close = el("button", { class: "icon-btn win-close", type: "button", "aria-label": ui.windows.close, title: ui.windows.close, textContent: "×" })
+  const titleText = el("span", { class: "win-title", textContent: title })
+  const head = el("div", { class: "win-head" }, titleText, hint ? el("span", { class: "win-hint", textContent: hint }) : null, close)
+  const foot = footer ? el("div", { class: "win-foot" }, footer) : null
   const root = el("section", {
-    class: "win", role: "dialog", "aria-label": title, hidden: true,
+    class: `win panel win-${name}`, role: "dialog", "aria-label": title, hidden: true,
     style: { width: `${width}px`, left: `${saved?.x ?? x}px`, top: `${saved?.y ?? y}px` },
-  }, titleBar, body)
+  }, head, body, foot)
 
   const raise = () => { root.style.zIndex = ++topLayer }
+  // Keeps the title bar reachable after the browser window got smaller.
+  const keepOnScreen = () => {
+    const left = Math.min(Math.max(-width + 80, root.offsetLeft), Math.max(0, innerWidth - 80))
+    const top = Math.min(Math.max(0, root.offsetTop), Math.max(0, innerHeight - 40))
+    root.style.left = `${left}px`
+    root.style.top = `${top}px`
+  }
   root.addEventListener("pointerdown", raise)
-  titleBar.addEventListener("pointerdown", event => {
-    if (event.target === close) return
+  head.addEventListener("pointerdown", event => {
+    if (event.target.closest("button")) return
     event.preventDefault()
     const offsetX = event.clientX - root.offsetLeft
     const offsetY = event.clientY - root.offsetTop
     const move = moveEvent => {
-      const maxX = Math.max(0, innerWidth - 80)
-      const maxY = Math.max(0, innerHeight - 40)
-      root.style.left = `${Math.min(maxX, Math.max(-width + 80, moveEvent.clientX - offsetX))}px`
-      root.style.top = `${Math.min(maxY, Math.max(0, moveEvent.clientY - offsetY))}px`
+      root.style.left = `${moveEvent.clientX - offsetX}px`
+      root.style.top = `${moveEvent.clientY - offsetY}px`
+      keepOnScreen()
     }
     const stop = () => {
       removeEventListener("pointermove", move)
@@ -45,16 +66,26 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
 
   const api = {
     root, body, name,
+    closeButton: close,
     get isOpen() { return !root.hidden },
+    setTitle(text) { titleText.textContent = text },
     open() {
       if (!root.hidden) return raise()
       root.hidden = false
+      open.add(api)
       raise()
+      // A window opens wholly inside the browser window when it fits.
+      const fullWidth = root.offsetWidth
+      const fullHeight = root.offsetHeight
+      if (fullWidth < innerWidth) root.style.left = `${Math.min(Math.max(4, root.offsetLeft), innerWidth - fullWidth - 4)}px`
+      if (fullHeight < innerHeight) root.style.top = `${Math.min(Math.max(4, root.offsetTop), innerHeight - fullHeight - 4)}px`
+      keepOnScreen()
       onOpen?.()
     },
     close() {
-      if (root.hidden) return
+      if (root.hidden || canClose?.() === false) return
       root.hidden = true
+      open.delete(api)
       onClose?.()
     },
     toggle() { api.isOpen ? api.close() : api.open() },

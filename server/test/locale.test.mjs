@@ -8,11 +8,17 @@ import { after, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { decodeCp949 } from "../lua/cp949.mjs"
 import { auditFiles, findNonEnglish } from "../locale/audit.mjs"
-import { LocaleBuildError, buildLocale, localeIsCurrent } from "../locale/build.mjs"
-import { buildMaps, readMapInfo, titleFromMapName } from "../locale/maps.mjs"
+import { LocaleBuildError, buildLocale, localeIsCurrent, localeVersion } from "../locale/build.mjs"
+import { itemTranslations } from "../locale/item-translations.mjs"
+import { buildMaps, readInstanceNames, readMapInfo, titleFromMapName } from "../locale/maps.mjs"
 import { readMessageTable, readServerMessages } from "../locale/messages.mjs"
+import { sentMessageIds, serverMessages } from "../locale/server-messages.mjs"
 import { parseSkillDescriptions, resolveSkillTree } from "../locale/skills.mjs"
 import { describeLevels, perLevel, plainText } from "../locale/util.mjs"
+
+// The fixture's item 502 carries a Korean line the English table never translated. The build refuses such
+// lines, so the fixture supplies a translation, like the real item-translations.mjs does for the real data.
+itemTranslations.set(502, new Map([[0, "A potion with a tangy orange taste."]]))
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "rathena")
 const scratch = []
@@ -143,11 +149,19 @@ test("map names come from the client first and are generated otherwise", () => {
   assert.equal(titleFromMapName("prontera"), "Prontera")
   assert.equal(titleFromMapName("pay_dun01"), "Payon Cave 01")
   assert.equal(titleFromMapName("1@tower"), "Endless Tower (Instance)")
-  assert.match(titleFromMapName("zzz_unknown1"), /^[A-Za-z0-9 ()]+$/)
+  // Names that only look like abbreviations are not guessed at.
+  assert.equal(titleFromMapName("zzz_unknown1"), "Unnamed map (zzz_unknown1)")
+  assert.equal(titleFromMapName("hero_out4"), "Unnamed map (hero_out4)")
+  assert.equal(titleFromMapName("1@4cdn"), "Unnamed instance map (1@4cdn)")
+  assert.equal(titleFromMapName("2009rwc_03"), "2009 Ragnarok World Championship Arena 03")
+  assert.equal(titleFromMapName("2009rwc_f01"), "2009 Ragnarok World Championship Arena F01")
+  assert.equal(titleFromMapName("2025arena2"), "2025 Arena 2")
   const client = readMapInfo(Buffer.from('mapTbl = { ["prontera.rsw"] = { displayName = "Prontera City" } }'))
-  const { maps, generated } = buildMaps({ names: ["prontera", "prt_fild08"], clientNames: client })
-  assert.deepEqual(maps, { prontera: "Prontera City", prt_fild08: "Prontera Field 08" })
-  assert.equal(generated, 1)
+  const instanceNames = readInstanceNames([{ Name: "Endless Tower", Enter: { Map: "1@tower" }, AdditionalMaps: { "2@tower": true } }, { Enter: { Map: "1@nameless" } }])
+  assert.deepEqual([...instanceNames], [["1@tower", "Endless Tower"], ["2@tower", "Endless Tower"]])
+  const { maps, generated } = buildMaps({ names: ["prontera", "prt_fild08", "2@tower", "hero_out4"], clientNames: client, instanceNames })
+  assert.deepEqual(maps, { "2@tower": "Endless Tower", hero_out4: "Unnamed map (hero_out4)", prontera: "Prontera City", prt_fild08: "Prontera Field 08" })
+  assert.equal(generated, 2)
 })
 
 test("client and server message tables are read as English", () => {
@@ -200,10 +214,10 @@ function fakeAssets(extra = {}, { rareName = false } = {}) {
 
 test("buildLocale writes every file, passes its own audit and describes the sample entries", async () => {
   const out = await temp("locale")
-  const manifest = await buildLocale({ assets: fakeAssets({}, { rareName: true }), rathenaDir: fixtures, outDir: out })
+  const manifest = await buildLocale({ assets: fakeAssets({}, { rareName: true }), rathenaDir: fixtures, outDir: out, requiredMessageIds: [1923, 1574] })
   const read = async name => JSON.parse(await readFile(path.join(out, name), "utf8"))
 
-  assert.equal(manifest.version, 1)
+  assert.equal(manifest.version, localeVersion)
   assert.deepEqual(manifest.counts, {
     skills: 6, skillTreeJobs: 3, items: 5, itemChunks: 3, messages: 2, jobs: manifest.counts.jobs, entities: manifest.counts.entities,
     maps: 3, quests: 2, status: 2,
@@ -239,8 +253,8 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.equal(items[501].icon, "유저인터페이스/item/빨간포션.bmp")
   assert.equal(items[501].collection, "유저인터페이스/collection/빨간포션.bmp")
   assert.deepEqual(items[501].description, ["A bottle of potion made from ground Red Herbs.", "", "Type: Restorative", "Weight : 7"])
-  // The untranslated Korean line is dropped and the description is generated instead.
-  assert.deepEqual(items[502].description, ["Type: Healing Item", "Restores 105-145 HP.", "Weight: 10"])
+  // The Korean line is replaced by its translation.
+  assert.equal(items[502].description[0], "A potion with a tangy orange taste.")
   // A resource name that only the archive spells differently is still found.
   assert.equal(items[502].icon, "유저인터페이스/item/\u008c" + "c양꿍.bmp")
   assert.equal(items[909].name, "Jellopy")
@@ -254,7 +268,10 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.equal(index.chunkSize, 1000)
   assert.equal(index.count, 5)
 
-  assert.deepEqual((await read("messages.json")).table, ["Do you agree?", "Failed to Connect to Server."])
+  const messages = await read("messages.json")
+  assert.deepEqual(messages.table, ["Do you agree?", "Failed to Connect to Server."])
+  assert.equal(messages.server[1923], serverMessages.get(1923))
+  assert.equal(Object.keys(messages.server).length, serverMessages.size)
   assert.equal((await read("rathena.json")).map[0], "Warped.")
   const jobs = await read("jobs.json")
   assert.equal(jobs[0].name, "Novice")
@@ -263,7 +280,7 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.deepEqual(entities[1002], { kind: "monster", sprite: "몬스터/poring", name: "Poring" })
   assert.deepEqual(entities[45], { kind: "npc", sprite: "npc/1_etc_01" })
   assert.equal(entities[0].kind, "player")
-  assert.deepEqual(await read("maps.json"), { prontera: "Prontera City, Capital of Rune Midgard", prt_fild08: "Prontera Field 08", unknown_map: "Unknown Map" })
+  assert.deepEqual(await read("maps.json"), { prontera: "Prontera City, Capital of Rune Midgard", prt_fild08: "Prontera Field 08", unknown_map: "Unnamed map (unknown_map)" })
   const quests = await read("quests.json")
   assert.deepEqual(quests[1100].summary, ["Train by hunting 20 Poring."])
   assert.equal(quests[1100].title, "Soloing the Sphinx Dungeon!")
@@ -276,6 +293,21 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.ok((await readdir(out)).includes("manifest.json"))
 })
 
+test("buildLocale refuses an item line that has no English translation", async () => {
+  const translation = itemTranslations.get(502)
+  itemTranslations.delete(502)
+  try {
+    const out = await temp("locale-untranslated")
+    await assert.rejects(
+      buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, requiredMessageIds: [] }),
+      error => error instanceof LocaleBuildError && /item-translations.mjs: 502/.test(error.message),
+    )
+    assert.equal((await readdir(out)).includes("manifest.json"), false)
+  } finally {
+    itemTranslations.set(502, translation)
+  }
+})
+
 test("buildLocale fails, and leaves no manifest, when Korean text leaks into the output", async () => {
   const rathena = await temp("rathena")
   await cp(fixtures, rathena, { recursive: true })
@@ -283,7 +315,7 @@ test("buildLocale fails, and leaves no manifest, when Korean text leaks into the
   await writeFile(itemFile, (await readFile(itemFile, "utf8")).replace("Name: Jellopy", "Name: 젤로피"))
   const out = await temp("locale-fail")
   await assert.rejects(
-    buildLocale({ assets: fakeAssets(), rathenaDir: rathena, outDir: out }),
+    buildLocale({ assets: fakeAssets(), rathenaDir: rathena, outDir: out, requiredMessageIds: [] }),
     error => error instanceof LocaleBuildError && /hangul/.test(error.message) && error.offenders.length > 0,
   )
   assert.equal((await readdir(out)).includes("manifest.json"), false)
@@ -294,7 +326,7 @@ test("localeIsCurrent only vouches for a finished build of the same inputs", asy
   await cp(fixtures, rathena, { recursive: true })
   const out = await temp("locale-current")
   const assets = fakeAssets()
-  const inputs = { assets, rathenaDir: rathena, outDir: out }
+  const inputs = { assets, rathenaDir: rathena, outDir: out, requiredMessageIds: [] }
   assert.equal(await localeIsCurrent(inputs), false, "nothing built yet")
 
   await buildLocale(inputs)
@@ -315,4 +347,32 @@ test("localeIsCurrent only vouches for a finished build of the same inputs", asy
   assert.equal(await localeIsCurrent(inputs), true)
   await rm(path.join(out, "skills.json"))
   assert.equal(await localeIsCurrent(inputs), false)
+})
+
+test("every message id that rAthena sends by number has clear, plain English", () => {
+  assert.equal(serverMessages.size, 30)
+  assert.ok([...serverMessages.keys()].every(id => sentMessageIds.includes(id)), "every text belongs to an id the server can send")
+  assert.equal(new Set(sentMessageIds).size, sentMessageIds.length, "no id is listed twice")
+  for (const [id, text] of serverMessages) {
+    assert.ok(Number.isInteger(id) && id > 0, `message id ${id}`)
+    assert.match(text, /^[ -~]+$/, `message ${id} must be plain ASCII English`)
+    assert.match(text, /^[A-Z[]/, `message ${id} starts with a capital letter`)
+    assert.match(text, /[.!]$/, `message ${id} ends like a sentence`)
+    assert.equal(text.includes("%d"), id === 1862, `only message 1862 takes a number (message ${id})`)
+  }
+  assert.deepEqual(findNonEnglish(Object.fromEntries(serverMessages)), [])
+  // The one that a real server sent when an NPC was clicked during another conversation.
+  assert.match(serverMessages.get(1923), /^Finish what you are doing/)
+})
+
+test("buildLocale refuses to finish while a message the game server can send has no English text", async () => {
+  const out = await temp("locale-messages")
+  await assert.rejects(
+    // The fixture's message table has two lines; the real list of sendable ids needs far more.
+    buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out }),
+    error => error instanceof LocaleBuildError && /can send messages 52, 220, 372/.test(error.message) && /server-messages[.]mjs/.test(error.message),
+  )
+  assert.equal((await readdir(out)).includes("manifest.json"), false)
+  // Ids that server-messages.mjs covers are never reported.
+  assert.ok(sentMessageIds.every(id => serverMessages.has(id) || id < 1826), "ids from 1826 up must all have their own English")
 })

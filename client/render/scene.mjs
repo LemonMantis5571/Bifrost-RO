@@ -1,20 +1,34 @@
 // The game world on screen: loads a map from the host's game files, keeps one actor per entity and draws
-// everything every frame. Also answers "what is under the pointer?" for walking and talking to NPCs.
+// everything every frame: actors, fallen monsters, dropped items and the numbers that float up from a hit.
+// Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
 import { buildGroundMesh, parseGnd } from "../formats/gnd.mjs"
 import { isWalkable, parseGat, sampleAltitude } from "../formats/gat.mjs"
 import { parseRsw } from "../formats/rsw.mjs"
 import { findPath } from "../pathfinding.mjs"
-import { Actor, spriteDirection } from "./actor.mjs"
+import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
 import { textureFromRgba } from "./gl.mjs"
-import { SpriteRenderer, loadSheet } from "./sprites.mjs"
+import { SpriteRenderer, layerQuad, loadSheet } from "./sprites.mjs"
+import { lookOf, lookSprites } from "./look.mjs"
 import { WorldMesh } from "./terrain.mjs"
+import { Effects } from "./effects.mjs"
+import { skillEffects, unitEffects } from "../skill-effects.mjs"
 
-// Sprite files are named with the Korean words for male and female; escapes keep this source free of Korean text.
-const genderMark = { male: String.fromCodePoint(0xb0a8), female: String.fromCodePoint(0xc5ec) }
 
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus" }
+
+// The parts of a player's look that ZC_SPRITE_CHANGE can change, by its part number.
+const lookParts = { 0: "job", 1: "hair", 2: "weapon", 3: "headBottom", 4: "headTop", 5: "headMid", 8: "shield", 12: "robe" }
+
+
+// A hit lands part of the way through the attacker's swing; that is when the number appears.
+const hitDelay = motion => Math.min(Math.max(motion, 0), 600) * 0.5
+const floaterMs = 1100
+const corpseRestMs = 500
+const corpseFadeMs = 700
+// Skills whose "no damage" notice carries an amount of HP restored.
+const healingSkills = new Set([28, 70, 231])
 
 export class Scene {
   constructor(canvas, assets, locale, labelRoot) {
@@ -28,6 +42,8 @@ export class Scene {
     this.camera = new Camera()
     this.world = new WorldMesh(gl)
     this.sprites = new SpriteRenderer(gl)
+    this.effects = new Effects(gl, assets)
+    this.units = new Map()
     this.actors = new Map()
     this.sheets = new Map()
     this.textures = new Map()
@@ -36,6 +52,16 @@ export class Scene {
     this.selfId = undefined
     this.frame = undefined
     this.tags = new Map()
+    this.corpses = []
+    this.groundItems = new Map()
+    this.floaters = []
+    this.later = []
+    this.hovered = undefined
+    this.selfDead = false
+    this.itemTag = document.createElement("div")
+    this.itemTag.className = "name-tag item"
+    this.itemTag.hidden = true
+    labelRoot.append(this.itemTag)
     this.stats = { models: 0, groundTriangles: 0, modelTriangles: 0, drawn: 0 }
     this.#bindInput()
   }
@@ -80,8 +106,11 @@ export class Scene {
     this.world = new WorldMesh(this.gl)
     for (const actor of this.actors.values()) this.#removeTag(actor.id)
     this.actors.clear()
+    this.#clearUnits()
+    this.selfDead = false
     this.map = map
     this.selfId = accountId
+    this.selfSpeed = undefined
     const base = `data/${map}`
     progress("Reading the map…")
     const [rswBytes, gndBytes, gatBytes] = await Promise.all([
@@ -182,6 +211,37 @@ export class Scene {
     }
   }
 
+  // Forgets everyone and everything lying around, except the player's own actor.
+  #clearUnits() {
+    for (const actor of this.actors.values()) {
+      if (actor.id !== this.selfId) this.#removeTag(actor.id)
+    }
+    const self = this.actors.get(this.selfId)
+    this.actors.clear()
+    if (self) this.actors.set(self.id, self)
+    this.corpses = []
+    this.groundItems.clear()
+    for (const floater of this.floaters) floater.element.remove()
+    this.floaters = []
+    this.later = []
+    this.effects.clear()
+    for (const unit of this.units.values()) unit.stop()
+    this.units.clear()
+    this.setHover(undefined)
+  }
+
+  // A move within the map that is already loaded (a warp, or coming back to life at the save point).
+  warp(position) {
+    this.#clearUnits()
+    const self = this.actors.get(this.selfId)
+    if (!self) return
+    const now = performance.now()
+    self.revive(now)
+    self.teleport(position, now)
+    this.selfDead = false
+    this.camera.target = this.#worldOf(position)
+  }
+
   heightAt = (x, y) => (this.gat ? sampleAltitude(this.gat, x + 0.5, y + 0.5) : 0)
 
   #worldOf(cell) {
@@ -194,31 +254,52 @@ export class Scene {
     return this.sheets.get(key)
   }
 
-  async #bodySheets(job, sex, hair) {
-    const entry = this.locale.job(job)
-    const gender = sex === "Female" || sex === 0 ? "female" : "male"
-    const body = entry?.bodySprite?.[gender]
-    const headFolder = entry?.headFolder?.[gender]
-    const [bodySheet, headSheet] = await Promise.all([
-      body ? this.#sheetFor(`data/sprite/${body}`) : undefined,
-      headFolder ? this.#sheetFor(`data/sprite/${headFolder}/${hair || 1}_${genderMark[gender]}`) : undefined,
-    ])
-    return { body: bodySheet, head: headSheet }
+  // The first of `paths` the game files have, as a sprite sheet.
+  async #firstSheet(paths) {
+    for (const path of paths) {
+      const sheet = await this.#sheetFor(`data/sprite/${path}`)
+      if (sheet) return sheet
+    }
+    return undefined
+  }
+
+  // Every sprite a player is drawn with: body and head, then what they wear.
+  async #lookSheets(look) {
+    const parts = Object.entries(await lookSprites(this.locale, look))
+    const loaded = await Promise.all(parts.map(([, paths]) => this.#firstSheet(paths)))
+    const sheets = {}
+    parts.forEach(([part], index) => { if (loaded[index]) sheets[part] = loaded[index] })
+    return sheets
+  }
+
+  // The look the player's own character has now, for the Equipment window's portrait.
+  get selfLook() {
+    return this.actors.get(this.selfId)?.look
+  }
+
+  // Loads the sprites for an actor's current look; a newer change wins over an older one still loading.
+  #dress(actor) {
+    const look = { ...actor.look }
+    const token = (actor.dressing = Symbol())
+    this.#lookSheets(look).then(sheets => {
+      if (sheets.body && actor.dressing === token) actor.sheets = sheets
+    })
   }
 
   async #placeSelf({ position, character, accountId }) {
     const actor = new Actor({
-      id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex,
+      id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex, speed: this.selfSpeed,
     })
+    actor.look = lookOf(character, character.sex)
     this.actors.set(accountId, actor)
-    actor.sheets = await this.#bodySheets(character.job, character.sex, character.hair)
+    if (this.selfDead) actor.die(-Infinity)
     this.#tag(actor)
+    this.#dress(actor)
   }
 
   // ---- entities ----
 
-  async #sheetsForEntity(event) {
-    if (event.kind === 0) return this.#bodySheets(event.job, event.sex === 1 ? "Male" : "Female", event.hair)
+  async #creatureSheets(event) {
     const entity = this.locale.entity(event.job)
     if (!entity?.sprite) return {}
     return { body: await this.#sheetFor(`data/sprite/${entity.sprite}`) }
@@ -227,6 +308,14 @@ export class Scene {
   handle(event, now = performance.now()) {
     if (!this.map) return
     switch (event.type) {
+      case "parameter": {
+        if (event.values.speed > 0) {
+          this.selfSpeed = event.values.speed
+          const self = this.actors.get(this.selfId)
+          if (self) self.speed = this.selfSpeed
+        }
+        break
+      }
       case "entity": {
         let actor = this.actors.get(event.id)
         const kind = kindOf[event.kind] ?? "npc"
@@ -234,20 +323,180 @@ export class Scene {
         if (fresh) {
           actor = new Actor({ id: event.id, kind, name: event.name, cell: event.from, speed: event.speed, sex: event.sex })
           this.actors.set(event.id, actor)
-          this.#sheetsForEntity(event).then(sheets => { actor.sheets = sheets })
+          if (kind === "player") {
+            actor.look = lookOf(event, event.sex === 1 ? "Male" : "Female")
+            this.#dress(actor)
+          } else {
+            this.#creatureSheets(event).then(sheets => { actor.sheets = sheets })
+          }
           this.#tag(actor)
+        } else if (actor.look && kind === "player") {
+          // Seen again: what they wear may have changed while they were out of sight.
+          const look = lookOf(event, actor.look.sex)
+          if (Object.keys(look).some(key => look[key] !== actor.look[key])) {
+            actor.look = look
+            this.#dress(actor)
+          }
         }
         actor.name = event.name || actor.name
         actor.speed = event.speed || actor.speed
         if (event.direction !== undefined) actor.direction = spriteDirection(event.direction)
+        if (event.maxHp > 0) this.#setHealth(actor, event.hp, event.maxHp)
+        if (event.dead && !actor.dead) actor.die(-Infinity)
+        else if (!event.dead && actor.dead) actor.revive(now)
+        actor.sitting = Boolean(event.sitting)
         if (event.walking) this.#walkActor(actor, event.from, event.to, now)
-        else actor.teleport(event.to, now)
-        if (event.walking && !fresh) actor.cell = { ...event.from }
+        else if (!fresh) actor.stopAt(event.to, now)
         break
       }
-      case "vanish":
+      case "vanish": {
+        const actor = this.actors.get(event.id)
+        const died = event.reason === 1
+        if (event.id === this.selfId) {
+          this.selfDead = died
+          if (died) actor?.die(now)
+          break
+        }
+        if (!actor) break
+        if (died && actor.kind === "player") {
+          actor.die(now) // a fallen player stays where they fell until they return to their save point
+          break
+        }
         this.actors.delete(event.id)
         this.#removeTag(event.id)
+        if (this.hovered?.actor === actor) this.setHover(undefined)
+        if (died && actor.sheets?.body) {
+          actor.die(now)
+          actor.fade = { start: now + actor.dieDuration() + corpseRestMs, duration: corpseFadeMs }
+          this.corpses.push(actor)
+        }
+        break
+      }
+      case "look": {
+        const actor = this.actors.get(event.id)
+        const part = lookParts[event.part]
+        if (!actor?.look || !part) break
+        actor.look[part] = event.value
+        if (part === "weapon") actor.look.shield = event.value2
+        this.#dress(actor)
+        break
+      }
+      case "revive": {
+        if (event.id === this.selfId) this.selfDead = false
+        this.actors.get(event.id)?.revive(now)
+        break
+      }
+      case "attack": {
+        const source = this.actors.get(event.source)
+        const target = this.actors.get(event.target)
+        source?.attack(target?.position(now), now, event.attackMotion)
+        const effect = skillEffects[event.skill]
+        if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
+        if (!target) break
+        this.later.push({
+          at: now + hitDelay(event.attackMotion),
+          run: time => {
+            if (event.damage > 0) target.hurt(time, event.damageMotion)
+            const spark = effect?.hit ?? (event.critical || (event.skill && event.damage > 0) ? "hit" : undefined)
+            if (spark) this.effects.play(spark, this.#follow(target), { start: time })
+            const tone = event.target === this.selfId ? "taken" : event.critical ? "critical" : event.source === this.selfId ? "dealt" : "other"
+            this.#float(target, event.damage > 0 ? String(event.damage) : event.lucky ? "Lucky" : "Miss", event.damage > 0 ? tone : "miss", time)
+          },
+        })
+        break
+      }
+      case "health": {
+        const actor = this.actors.get(event.id)
+        if (actor) this.#setHealth(actor, event.hp, event.maxHp)
+        break
+      }
+      case "posture": {
+        const actor = this.actors.get(event.id)
+        if (actor && !actor.path) actor.sitting = event.sitting
+        break
+      }
+      case "pickUp":
+        this.actors.get(event.id)?.pickUp(now)
+        break
+      case "turn": {
+        const actor = this.actors.get(event.id)
+        if (actor && !actor.path) actor.direction = spriteDirection(event.direction)
+        break
+      }
+      case "recovery": {
+        const self = this.actors.get(this.selfId)
+        if (self && event.amount > 0) this.#float(self, `+${event.amount}`, event.stat === "sp" ? "mana" : "heal", now)
+        break
+      }
+      case "skillEffect": {
+        const target = this.actors.get(event.target)
+        const source = this.actors.get(event.source)
+        if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#float(target, `+${event.amount}`, "heal", now)
+        const effect = skillEffects[event.skill]
+        if (effect?.target && target) this.effects.play(effect.target, this.#follow(target), { start: now })
+        if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
+        break
+      }
+      case "groundSkill": {
+        const effect = skillEffects[event.skill]
+        if (effect?.ground) this.effects.play(effect.ground, this.#spot(event), { start: now })
+        break
+      }
+      case "skillUnit": {
+        const look = unitEffects[event.unit]
+        if (!look || !event.visible || this.units.has(event.id)) break
+        const at = this.#spot(event)
+        if (look.loop) this.units.set(event.id, this.effects.play(look.loop, at, { start: now, loop: true }))
+        else if (look.once) this.units.set(event.id, this.effects.play(look.once, at, { start: now }))
+        else if (look.circle) this.units.set(event.id, this.effects.castCircle(at, Infinity, look.circle, { start: now, size: look.glow ? 1.4 : 0.9 }))
+        break
+      }
+      case "skillUnitGone":
+        this.units.get(event.id)?.stop()
+        this.units.delete(event.id)
+        break
+      case "cast": {
+        const caster = this.actors.get(event.source)
+        const target = this.actors.get(event.target)
+        if (caster && target && target !== caster) caster.direction = spriteFacing(caster.position(now), target.position(now)) ?? caster.direction
+        caster?.cast(now, event.duration)
+        if (caster && event.duration > 0) this.effects.castCircle(this.#follow(caster), event.duration, skillEffects[event.skill]?.element, { start: now })
+        const tag = this.tags.get(event.source)
+        if (!tag || !event.duration) break
+        tag.querySelector(".cast")?.remove()
+        const bar = document.createElement("span")
+        bar.className = "cast"
+        bar.style.setProperty("--cast", `${event.duration}ms`)
+        bar.append(document.createElement("i"))
+        tag.append(bar)
+        this.later.push({ at: now + event.duration, run: () => bar.remove() })
+        break
+      }
+      case "levelUp": {
+        const actor = this.actors.get(event.id)
+        if (!actor) break
+        this.#float(actor, event.job ? "Job level up" : "Level up", "level", now)
+        if (event.job) this.effects.play("joblvup", this.#follow(actor), { start: now })
+        else this.effects.rise(this.#follow(actor), undefined, { start: now })
+        break
+      }
+      case "groundItem": {
+        const item = {
+          id: event.id, item: event.item, count: event.count, x: event.x, y: event.y, name: "", sheet: undefined,
+          // The server places the drop on one of sixteen spots inside its cell.
+          cell: { x: event.x + (event.offsetX || 6) / 15 - 0.5, y: event.y + (event.offsetY || 6) / 15 - 0.5 },
+        }
+        this.groundItems.set(event.id, item)
+        this.locale.prepareItems([event.item]).then(async () => {
+          const info = this.locale.item(event.item)
+          item.name = event.identified ? info.name : "Unidentified item"
+          if (info.sprite) item.sheet = await this.#sheetFor(`data/sprite/${info.sprite}`)
+        }).catch(() => {})
+        break
+      }
+      case "groundItemGone":
+        if (this.hovered?.item?.id === event.id) this.setHover(undefined)
+        this.groundItems.delete(event.id)
         break
       case "walk": {
         const actor = this.actors.get(event.id)
@@ -261,7 +510,7 @@ export class Scene {
       }
       case "stop": {
         const actor = this.actors.get(event.id)
-        if (actor) actor.teleport(event.position, now)
+        if (actor) actor.stopAt(event.position, now)
         break
       }
       case "name": {
@@ -283,32 +532,54 @@ export class Scene {
     }
   }
 
+  // An effect anchor that follows an actor's feet, and one fixed on a cell.
+  #follow(actor) {
+    return () => actor.anchorPoint(this.heightAt, performance.now())
+  }
+
+  #spot({ x, y }) {
+    const point = this.#worldOf({ x, y })
+    return () => point
+  }
+
   #walkActor(actor, from, to, now) {
-    const walkable = (x, y) => this.gat && isWalkable(this.gat, x, y)
-    const path = (this.gat ? findPath(walkable, this.gat.width, this.gat.height, from, to) : undefined) ?? [from, to]
-    actor.cell = { ...from }
-    actor.walk(path, now)
+    const gat = this.gat
+    actor.followWalk(from, to, now, (start, end) => gat && findPath(
+      (x, y) => isWalkable(gat, x, y), gat.width, gat.height, start, end,
+    ))
   }
 
   // ---- picking ----
 
-  pick(clientX, clientY) {
+  // What is under the pointer: an actor, a dropped item or a ground cell. The player's own character only
+  // counts with `includeSelf` (for skills that can be cast on oneself).
+  pick(clientX, clientY, { includeSelf = false } = {}) {
+    if (!this.gat) return undefined
     const rect = this.canvas.getBoundingClientRect()
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1
     const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2
     const now = performance.now()
     let best
     for (const actor of this.actors.values()) {
-      if (actor.self || !actor.sheets?.body) continue
-      const feet = this.camera.project(actor.anchorPoint(this.heightAt, now, 0), rect.width, rect.height)
-      const head = this.camera.project(actor.anchorPoint(this.heightAt, now, 2.6), rect.width, rect.height)
+      if ((actor.self && !includeSelf) || !actor.sheets?.body) continue
+      const feet = this.camera.project(actor.anchorPoint(this.heightAt, now), rect.width, rect.height)
+      const head = this.camera.project(actor.headPoint(this.camera, this.heightAt, now), rect.width, rect.height)
       if (!feet || !head) continue
-      const height = Math.max(40, feet.y - head.y)
+      const height = Math.max(22, feet.y - head.y)
+      // Wide, low sprites (a Poring) need a box as wide as they are drawn, not as wide as a person.
+      const half = Math.max(12, height * 0.35, actor.spriteTop > 0 ? (actor.spriteReach / actor.spriteTop) * (feet.y - head.y) : 0)
       const x = clientX - rect.left
       const y = clientY - rect.top
-      if (Math.abs(x - feet.x) < height * 0.35 && y < feet.y + 8 && y > feet.y - height * 1.2) {
+      if (Math.abs(x - feet.x) < half && y < feet.y + 8 && y > feet.y - height * 1.2) {
         if (!best || feet.y > best.depth) best = { kind: "actor", actor, depth: feet.y }
       }
+    }
+    if (best) return best
+    for (const item of this.groundItems.values()) {
+      const point = this.camera.project(this.#itemPoint(item), rect.width, rect.height)
+      if (!point) continue
+      const distance = Math.hypot(clientX - rect.left - point.x, clientY - rect.top - (point.y - 8))
+      if (distance < 18 && (!best || distance < best.distance)) best = { kind: "item", item, distance }
     }
     if (best) return best
     const ray = this.camera.ray(ndcX, ndcY)
@@ -328,6 +599,24 @@ export class Scene {
     return undefined
   }
 
+  // Marks what the pointer rests on, so its name tag stands out (and a dropped item shows its name).
+  setHover(target) {
+    const previous = this.hovered
+    if (previous?.actor === target?.actor && previous?.item === target?.item) return
+    if (previous?.actor) this.tags.get(previous.actor.id)?.classList.remove("hover")
+    this.hovered = target?.actor || target?.item ? target : undefined
+    if (this.hovered?.actor) this.tags.get(this.hovered.actor.id)?.classList.add("hover")
+    this.itemTag.hidden = !this.hovered?.item
+  }
+
+  isWalkable(x, y) {
+    return Boolean(this.gat) && isWalkable(this.gat, x, y)
+  }
+
+  #itemPoint(item) {
+    return [item.cell.x + 0.5, this.heightAt(item.cell.x, item.cell.y), -(item.cell.y + 0.5)]
+  }
+
   get selfCell() {
     const actor = this.actors.get(this.selfId)
     return actor ? actor.position(performance.now()) : undefined
@@ -337,9 +626,11 @@ export class Scene {
 
   start() {
     if (this.frame !== undefined) return
+    let previous
     const loop = time => {
       this.frame = requestAnimationFrame(loop)
-      this.#draw(time)
+      this.#draw(time, previous === undefined ? 0 : time - previous)
+      previous = time
     }
     this.frame = requestAnimationFrame(loop)
   }
@@ -361,19 +652,24 @@ export class Scene {
     this.camera.resize(width, height)
   }
 
-  #draw(now) {
+  #draw(now, elapsed) {
     const gl = this.gl
     this.#resize()
     const self = this.actors.get(this.selfId)
     if (self) {
       const position = self.position(now)
-      const target = this.#worldOf({ x: position.x, y: position.y })
+      const target = this.#worldOf(position)
       const follow = this.camera.target
-      follow[0] += (target[0] - follow[0]) * 0.18
-      follow[1] += (target[1] - follow[1]) * 0.18
-      follow[2] += (target[2] - follow[2]) * 0.18
+      const weight = 1 - Math.exp(-elapsed / 84)
+      for (let axis = 0; axis < 3; axis++) follow[axis] += (target[axis] - follow[axis]) * weight
     }
     this.camera.update()
+    if (this.later.length) {
+      const due = this.later.filter(entry => entry.at <= now)
+      this.later = this.later.filter(entry => entry.at > now)
+      for (const entry of due) entry.run(now)
+    }
+    this.corpses = this.corpses.filter(actor => actor.opacity(now) > 0)
     const [r, g, b] = this.world.lighting.fogColor
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.clearColor(r, g, b, 1)
@@ -385,13 +681,24 @@ export class Scene {
     this.world.draw(this.camera)
 
     const quads = []
-    const actors = [...this.actors.values()].sort((a, b) => {
-      const pa = a.position(now)
-      const pb = b.position(now)
-      return pa.y - pb.y
-    })
-    for (const actor of actors) quads.push(...actor.quads(this.camera, this.heightAt, now))
+    const view = this.camera.view
+    const depthOf = ([x, y, z]) => x * view[2] + y * view[6] + z * view[10]
+    const drawn = [...this.corpses, ...this.actors.values()].map(actor => ({
+      depth: depthOf(actor.anchorPoint(this.heightAt, now)), quads: () => actor.quads(this.camera, this.heightAt, now),
+    }))
+    for (const item of this.groundItems.values()) {
+      const frame = item.sheet?.act.actions[0]?.frames[0]
+      if (!frame) continue
+      const origin = this.#itemPoint(item)
+      drawn.push({
+        depth: depthOf(origin),
+        quads: () => frame.layers.filter(layer => layer.sprIndex >= 0).map(layer => layerQuad(item.sheet, layer, origin, this.camera)).filter(Boolean),
+      })
+    }
+    drawn.sort((a, b) => a.depth - b.depth)
+    for (const entry of drawn) quads.push(...entry.quads())
     this.sprites.draw(this.camera, quads)
+    this.effects.draw(this.camera, now)
     this.stats.drawn = quads.length
     this.#updateTags(now)
   }
@@ -402,15 +709,60 @@ export class Scene {
     let tag = this.tags.get(actor.id)
     if (!tag) {
       tag = document.createElement("div")
-      tag.className = `name-tag ${actor.self ? "self" : actor.kind === "npc" ? "npc" : ""}`
+      tag.className = `name-tag ${actor.self ? "self" : actor.kind}${!actor.self && this.partyMembers?.has(actor.id) ? " party" : ""}`
       this.labels.append(tag)
       this.tags.set(actor.id, tag)
     }
     tag.dataset.name = actor.name
-    tag.replaceChildren()
-    const label = document.createElement("span")
+    let label = tag.querySelector(".label")
+    if (!label) {
+      label = document.createElement("span")
+      label.className = "label"
+      tag.prepend(label)
+    }
     label.textContent = GameState.displayName(actor.name)
-    tag.append(label)
+  }
+
+  // Shows a thin health bar under the name once the unit is known to be hurt.
+  #setHealth(actor, hp, maxHp) {
+    actor.hp = hp
+    actor.maxHp = maxHp
+    const tag = this.tags.get(actor.id)
+    if (!tag) return
+    let bar = tag.querySelector(".health")
+    const hurt = maxHp > 0 && hp < maxHp && !(actor.self && hp <= 0)
+    if (!hurt) {
+      bar?.remove()
+      return
+    }
+    if (!bar) {
+      bar = document.createElement("span")
+      bar.className = "health"
+      bar.append(document.createElement("i"))
+      tag.append(bar)
+    }
+    bar.firstChild.style.width = `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%`
+  }
+
+  // Party members' name tags are coloured like the party chat.
+  setParty(members) {
+    this.partyMembers = members
+    for (const actor of this.actors.values()) this.tags.get(actor.id)?.classList.toggle("party", !actor.self && members.has(actor.id))
+  }
+
+  // The player's own health comes from the status packets, not from the entity ones.
+  setSelfHealth(hp, maxHp) {
+    const self = this.actors.get(this.selfId)
+    if (self) this.#setHealth(self, hp, maxHp)
+  }
+
+  // A number or word that rises from an actor's head and fades: damage, a miss, healing, a level up.
+  #float(actor, text, tone, now) {
+    const element = document.createElement("div")
+    element.className = `floater ${tone}`
+    element.textContent = text
+    this.labels.append(element)
+    this.floaters.push({ element, start: now, point: actor.headPoint(this.camera, this.heightAt, now, 0.1), drift: (Math.random() - 0.5) * 24 })
   }
 
   #removeTag(id) {
@@ -424,7 +776,7 @@ export class Scene {
     for (const actor of this.actors.values()) {
       const tag = this.tags.get(actor.id)
       if (!tag) continue
-      const point = this.camera.project(actor.anchorPoint(this.heightAt, now, actor.kind === "npc" ? 3.4 : 3.1), width, height)
+      const point = this.camera.project(actor.headPoint(this.camera, this.heightAt, now, 0.12), width, height)
       tag.hidden = !point || !actor.name || (!actor.sheets?.body && actor.kind !== "player")
       if (point) {
         tag.style.left = `${point.x}px`
@@ -443,6 +795,34 @@ export class Scene {
         actor.speech = undefined
       }
     }
+    const item = this.hovered?.item
+    if (item) {
+      const point = this.camera.project(this.#itemPoint(item), width, height)
+      this.itemTag.hidden = !point || !item.name
+      if (point) {
+        this.itemTag.style.left = `${point.x}px`
+        this.itemTag.style.top = `${point.y - 18}px`
+        const label = item.count > 1 ? `${item.name} ×${item.count}` : item.name
+        if (this.itemTag.textContent !== label) this.itemTag.textContent = label
+      }
+    }
+    this.floaters = this.floaters.filter(floater => {
+      const age = (now - floater.start) / floaterMs
+      const point = age < 1 && this.camera.project(floater.point, width, height)
+      if (!point) {
+        floater.element.remove()
+        return false
+      }
+      // Rises quickly, then slows; holds, then fades over the last third.
+      const rise = 44 * (1 - (1 - age) ** 2)
+      const scale = age < 0.12 ? 1.5 - (age / 0.12) * 0.5 : 1
+      floater.element.style.transform = `translate(${point.x + floater.drift * age}px, ${point.y - rise}px) translate(-50%, -100%) scale(${scale})`
+      floater.element.style.opacity = age < 0.66 ? "1" : String(Math.max(0, 1 - (age - 0.66) / 0.34))
+      return true
+    })
   }
 }
 
+
+// The sprite direction that looks from one cell towards another.
+const spriteFacing = (from, to) => directionOf(Math.round(to.x - from.x), Math.round(to.y - from.y))

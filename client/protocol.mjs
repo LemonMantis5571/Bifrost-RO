@@ -138,6 +138,7 @@ export function readCharacters(bytes, offset) {
       headMid: data.getUint16(start + 102, true),
       hairColor: bytes[start + 139],
       clothesColor: data.getInt16(start + 106, true),
+      robe: data.getUint32(start + 162, true),
       sex: bytes[start + 174] === 1 ? "Male" : "Female",
     })
   }
@@ -256,6 +257,164 @@ export function equipItem(index, location) {
 export function unequipItem(index) {
   const bytes = packet(0x00ab, 4)
   view(bytes).setUint16(2, index, true)
+  return bytes
+}
+
+// What a player can ask to do with CZ_REQUEST_ACT2. `attack` keeps hitting until the player walks away;
+// the server walks the character into range by itself.
+export const act = { attackOnce: 0, sit: 2, stand: 3, attack: 7 }
+
+export function requestAction(id, action) {
+  const bytes = withId(0x0437, id, 1)
+  bytes[6] = action
+  return bytes
+}
+
+export const pickUpItem = id => withId(0x0362, id)
+
+// 0 returns a dead character to its save point, 1 goes back to the character list.
+export function restart(kind) {
+  const bytes = packet(0x00b2, 3)
+  bytes[2] = kind
+  return bytes
+}
+
+export function useSkillOn(skillId, level, targetId) {
+  const bytes = packet(0x0438, 10)
+  const data = view(bytes)
+  data.setUint16(2, level, true)
+  data.setUint16(4, skillId, true)
+  data.setUint32(6, targetId, true)
+  return bytes
+}
+
+export function useSkillAt(skillId, level, x, y) {
+  const bytes = packet(0x0af4, 11)
+  const data = view(bytes)
+  data.setUint16(2, level, true)
+  data.setUint16(4, skillId, true)
+  data.setUint16(6, x, true)
+  data.setUint16(8, y, true)
+  return bytes
+}
+
+// ---- NPC shops ----
+
+// After ZC_SELECT_DEALTYPE: 0 opens the shop's goods, 1 the list of what the shop buys from the player.
+export function shopDeal(npcId, sell) {
+  const bytes = withId(0x00c5, npcId, 1)
+  bytes[6] = sell ? 1 : 0
+  return bytes
+}
+
+// Buys `{ id, amount }` items from the shop that is open.
+export function shopBuy(items) {
+  const bytes = packet(0x00c8, 4 + items.length * 6)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  items.forEach(({ id, amount }, slot) => {
+    data.setUint16(4 + slot * 6, amount, true)
+    data.setUint32(6 + slot * 6, id, true)
+  })
+  return bytes
+}
+
+// Sells `{ index, amount }` inventory entries to the shop that is open.
+export function shopSell(items) {
+  const bytes = packet(0x00c9, 4 + items.length * 4)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  items.forEach(({ index, amount }, slot) => {
+    data.setUint16(4 + slot * 4, index, true)
+    data.setUint16(6 + slot * 4, amount, true)
+  })
+  return bytes
+}
+
+export const shopClose = () => packet(0x09d4, 2)
+
+// ---- trading ----
+
+export const tradeRequest = accountId => withId(0x00e4, accountId)
+export function tradeReply(accept) {
+  const bytes = packet(0x00e6, 3)
+  bytes[2] = accept ? 3 : 4
+  return bytes
+}
+// Index 0 offers Zeny instead of an item.
+export function tradeAdd(index, amount) {
+  const bytes = packet(0x00e8, 8)
+  view(bytes).setUint16(2, index, true)
+  view(bytes).setInt32(4, amount, true)
+  return bytes
+}
+export const tradeLock = () => packet(0x00eb, 2)
+export const tradeCancel = () => packet(0x00ed, 2)
+export const tradeCommit = () => packet(0x00ef, 2)
+
+// ---- parties ----
+
+function name24(bytes, offset, name) {
+  const encoded = latin1(name).subarray(0, 23)
+  bytes.set(encoded, offset)
+}
+
+// `shareItems`: every item goes to a random member instead of whoever picks it up.
+export function partyCreate(name, { pickupShared = false, shareItems = false } = {}) {
+  const bytes = packet(0x01e8, 28)
+  name24(bytes, 2, name)
+  bytes[26] = pickupShared ? 1 : 0
+  bytes[27] = shareItems ? 1 : 0
+  return bytes
+}
+
+export function partyInvite(characterName) {
+  const bytes = packet(0x02c4, 26)
+  name24(bytes, 2, characterName)
+  return bytes
+}
+
+export function partyReply(partyId, accept) {
+  const bytes = withId(0x02c7, partyId, 1)
+  bytes[6] = accept ? 1 : 0
+  return bytes
+}
+
+export const partyLeave = () => packet(0x0100, 2)
+
+export function partyExpel(accountId, characterName) {
+  const bytes = withId(0x0103, accountId, 24)
+  name24(bytes, 6, characterName)
+  return bytes
+}
+
+export function partyChat(name, message) {
+  const body = latin1(`${name} : ${message}`)
+  if (body.length > 200) throw new Error("Chat messages are limited to 200 characters.")
+  const bytes = packet(0x0108, 5 + body.length)
+  view(bytes).setUint16(2, bytes.length, true)
+  bytes.set(body, 4)
+  return bytes
+}
+
+// ---- the skill bar, which the server keeps with the character ----
+
+// Slot `index` (0 to 37) of bar `tab`; `skill` false means an item. An empty slot has id 0.
+export function setHotkey(tab, index, { skill = false, id = 0, count = 0 } = {}) {
+  const bytes = packet(0x0b21, 13)
+  const data = view(bytes)
+  data.setUint16(2, tab, true)
+  data.setUint16(4, index, true)
+  bytes[6] = skill ? 1 : 0
+  data.setUint32(7, id, true)
+  data.setInt16(11, count, true)
+  return bytes
+}
+
+export function dropItem(index, count) {
+  const bytes = packet(0x0363, 6)
+  view(bytes).setUint16(2, index, true)
+  view(bytes).setUint16(4, count, true)
   return bytes
 }
 

@@ -1,18 +1,27 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
-import initCodec, { decodeLoginReply, encodeLogin } from "/wasm/bifrost_wasm.js"
 import { Assets } from "./assets.mjs"
 import { Locale } from "./i18n.mjs"
+import { createControls } from "./controls.mjs"
+import * as loginCodec from "./login-codec.mjs"
+import { lookOf } from "./render/look.mjs"
+import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
 import { GameSession } from "./session.mjs"
 import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
+import { createDeathWindow } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
-import { createEquipment, createInventory } from "./ui/inventory.mjs"
+import { createEquipment, createInventory, gear, usable, wearLocation } from "./ui/inventory.mjs"
+import { ask, askAmount, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
+import { createParty } from "./ui/party.mjs"
 import { createScreens } from "./ui/screens.mjs"
 import { createQuests } from "./ui/quests.mjs"
+import { createShop } from "./ui/shop.mjs"
+import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
 import { createStatus } from "./ui/status.mjs"
+import { createTrade } from "./ui/trade.mjs"
 
 const boot = document.getElementById("boot")
 const uiRoot = document.getElementById("ui")
@@ -34,7 +43,7 @@ async function start() {
   history.replaceState(null, "", location.pathname + location.search)
 
   const assets = new Assets(invite)
-  const [locale, codec] = await Promise.all([Locale.load(invite), initCodec().then(() => ({ encodeLogin, decodeLoginReply }))])
+  const locale = await Locale.load(invite)
   if (!(await assets.bytes("data/prontera.gat"))) return fail(ui.inviteInvalid)
 
   const state = new GameState()
@@ -52,9 +61,98 @@ async function start() {
   let screens
   let character
   let entering
+  let controls
+  let hud
   const windows = {}
+  const requests = []
 
-  const session = new GameSession(codec, event => {
+  const tell = text => state.addChat({ channel: "system", text })
+  const nameOf = id => locale.item(id).name
+
+  // Things that happen to the player and deserve a line in the chat log, or a question.
+  function narrate(event) {
+    switch (event.type) {
+      case "clientMessage": {
+        const text = locale.message(event.id, event.value)
+        tell(event.skill ? `${locale.skill(event.skill).name}: ${text}` : text)
+        break
+      }
+      case "itemAdded":
+        locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(nameOf(event.item.id), event.item.count)))
+        break
+      case "skillFailed": {
+        const { basicNeeded, failures, failed } = ui.skills
+        tell(event.cause === 0 ? basicNeeded[event.detail] ?? failed(locale.skill(event.skill).name)
+          : failures[event.cause] ?? failed(locale.skill(event.skill).name))
+        break
+      }
+      case "levelUp":
+        if (event.id === state.accountId) tell(event.job ? ui.combat.jobLevelUp(state.self.jobLevel) : ui.combat.baseLevelUp(state.self.level))
+        break
+      case "vanish":
+        if (event.id === state.accountId && event.reason === 1) tell(ui.combat.died)
+        break
+      case "shopResult":
+        if (event.action === "buy") tell(ui.shop.buyResults[event.result] ?? ui.shop.buyFailed)
+        else tell(event.result === 0 ? ui.shop.sold : ui.shop.sellFailed)
+        if (event.action === "sell" && event.result === 0) windows.shop.close()
+        break
+      case "tradeRequest": {
+        const request = ask(ui.trade.asks(event.name, event.level), {
+          accept: ui.trade.accept, decline: ui.trade.decline,
+          onAccept: () => session.tradeReply(true),
+          onDecline: () => {
+            session.tradeReply(false)
+            state.dropTrade()
+          },
+        })
+        requests.push(request)
+        break
+      }
+      case "tradeReply":
+        if (event.result !== 3) tell(ui.trade.replies[event.result] ?? ui.trade.failed)
+        break
+      case "tradeItemAck":
+        if (event.result !== 0) tell(ui.trade.addFailed[event.result] ?? ui.trade.failed)
+        break
+      case "tradeCancelled":
+        tell(ui.trade.cancelled)
+        break
+      case "tradeDone":
+        tell(event.ok ? ui.trade.done : ui.trade.failed)
+        break
+      case "partyCreated":
+        if (event.result === 0) {
+          tell(ui.party.created(state.party?.name ?? ""))
+          windows.party.open()
+        } else {
+          tell(ui.party.createFailed[event.result] ?? ui.party.createFailed[1])
+        }
+        break
+      case "partyInvite": {
+        const request = ask(ui.party.asks(event.name), {
+          accept: ui.party.accept, decline: ui.party.decline,
+          onAccept: () => session.partyReply(event.partyId, true),
+          onDecline: () => session.partyReply(event.partyId, false),
+        })
+        requests.push(request)
+        break
+      }
+      case "partyInviteResult": {
+        const message = ui.party.inviteResults[event.result]
+        tell(message ? message(event.name) : ui.party.inviteFailed(event.name))
+        break
+      }
+      case "partyLeave":
+        if (event.result > 1) break
+        if (event.accountId === state.accountId) tell(ui.party.youLeft)
+        else tell(event.result === 1 ? ui.party.expelled(event.name) : ui.party.left(event.name))
+        break
+      default:
+    }
+  }
+
+  const session = new GameSession(loginCodec, event => {
     switch (event.type) {
       case "error":
         leaveGame()
@@ -72,17 +170,25 @@ async function start() {
       default:
         state.apply(event)
         scene.handle(event)
+        controls.handle(event)
+        narrate(event)
         if (event.type === "entity" && event.kind !== 0 && !event.name) session.askName(event.id)
-        if (event.type === "selfWalk") state.position = event.position
-        if (event.type === "clientMessage") state.addChat({ channel: "system", text: locale.message(event.id) })
     }
   })
 
   async function enterMap(event) {
     const token = (entering = Symbol())
+    const sameMap = !boot.hidden ? false : scene.map !== undefined && scene.map === event.map.replace(/[.]gat$/i, "")
     state.accountId = session.accountId
     state.apply({ type: "changeMap", map: event.map })
     state.position = event.position
+    controls.reset()
+    if (sameMap) {
+      // A warp inside the map that is already on screen: nothing to load.
+      scene.warp(event.position)
+      hud.renderLocation()
+      return
+    }
     boot.hidden = false
     boot.textContent = ui.loading
     screens.hide()
@@ -108,17 +214,31 @@ async function start() {
   function leaveGame() {
     entering = undefined
     scene.stop()
+    scene.map = undefined
+    controls?.reset()
     hud?.hide()
+    for (const request of requests.splice(0)) request.dismiss()
+    state.reset()
     for (const window of Object.values(windows)) window.close()
     boot.hidden = true
-    state.reset()
   }
 
   screens = createScreens(uiRoot, {
+    jobName: id => locale.jobName(id),
+    mapName: map => locale.mapName(map),
+    portrait: (canvas, entry) => drawPortrait(canvas, { assets, locale, look: lookOf(entry, entry.sex) }).catch(error => console.warn(error)),
     onLogin(username, password) {
       screens.busy(ui.login.connecting)
       try {
         session.connect(invite, username, password)
+      } catch (error) {
+        screens.showLogin(error.message, true)
+      }
+    },
+    onRegister(name, password, sex) {
+      screens.busy(ui.register.connecting)
+      try {
+        session.connect(invite, name, password, { register: sex })
       } catch (error) {
         screens.showLogin(error.message, true)
       }
@@ -144,31 +264,135 @@ async function start() {
     },
   })
 
-  const hud = createHud(uiRoot, {
-    state, locale, windows,
+  // ---- what items do ----
+
+  async function offerItem(item) {
+    const trade = state.trade
+    if (trade?.phase !== "open" || trade.mine.locked || item.equipped) return
+    await locale.prepareItems([item.id])
+    const amount = await askAmount(ui.inventory.offerHow(nameOf(item.id)), item.count)
+    if (!amount) return
+    state.offerToTrade(item.index, amount)
+    session.tradeAdd(item.index, amount)
+  }
+
+  async function dropItem(item) {
+    if (item.equipped) return
+    await locale.prepareItems([item.id])
+    const amount = await askAmount(ui.inventory.dropHow(nameOf(item.id)), item.count, { initial: 1 })
+    if (amount) session.drop(item.index, amount)
+  }
+
+  function activateItem(item) {
+    if (state.trade?.phase === "open") return offerItem(item)
+    if (item.equipped) session.unequip(item.index)
+    else if (usable.has(item.kind)) session.use(item.index)
+    else if (gear.has(item.kind) && item.location) session.equip(item.index, wearLocation(item))
+  }
+
+  function firstEmptyHotkey() {
+    const slot = state.hotkeys.findIndex(key => !key)
+    return slot < 0 ? 0 : slot
+  }
+
+  function itemMenu(item, x, y) {
+    const info = locale.item(item.id)
+    const action = item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : gear.has(item.kind) && item.location ? ui.inventory.equip : undefined
+    openMenu(x, y, [
+      action && { label: action, action: () => activateItem(item) },
+      (usable.has(item.kind) || gear.has(item.kind)) && {
+        label: ui.inventory.toBar, action: () => {
+          const slot = firstEmptyHotkey()
+          state.setHotkey(slot, { skill: false, id: item.id })
+          session.setHotkey(0, slot, { skill: false, id: item.id })
+        },
+      },
+      state.trade?.phase === "open" && !item.equipped && { label: ui.inventory.offer, action: () => offerItem(item) },
+      !item.equipped && { label: ui.inventory.drop, danger: true, action: () => dropItem(item) },
+    ], info.name)
+  }
+
+  // A skill bar slot: a skill is aimed (or used at once on oneself), an item used or worn.
+  async function useHotkey(key) {
+    if (state.self.dead) return
+    if (key.skill) {
+      const known = state.skills.get(key.id)
+      if (!known?.level) return tell(ui.skills.failed(locale.skill(key.id).name))
+      controls.aim({ id: key.id, level: Math.min(known.level, key.count || known.level), kind: known.kind, range: known.range, name: locale.skill(key.id).name })
+      return
+    }
+    await locale.prepareItems([key.id])
+    const item = [...state.items.values()].find(entry => entry.id === key.id && !entry.equipped)
+      ?? [...state.items.values()].find(entry => entry.id === key.id)
+    if (!item) return tell(ui.skillbar.missing(nameOf(key.id)))
+    if (usable.has(item.kind)) session.use(item.index)
+    else if (item.equipped) session.unequip(item.index)
+    else if (gear.has(item.kind)) session.equip(item.index, wearLocation(item))
+  }
+
+  // A right click in the world.
+  function worldMenu(target, x, y) {
+    if (target.kind === "item") return openMenu(x, y, [{ label: ui.world.pickUp, action: () => controls.take(target.item) }], target.item.name)
+    if (target.kind !== "actor") return
+    const { actor } = target
+    const name = actor.name.split("#")[0]
+    if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => session.talkToNpc(actor.id) }], name)
+    if (actor.kind === "monster" && !actor.dead) return openMenu(x, y, [{ label: ui.world.attack(name), action: () => controls.attack(actor) }], name)
+    if (actor.kind !== "player" || actor.self) return
+    const entity = state.entities.get(actor.id)
+    const partyLeader = !state.party || state.party.members.get(state.accountId)?.leader
+    openMenu(x, y, [
+      !state.trade && {
+        label: ui.trade.request(name), action: () => {
+          state.requestTrade({ name, level: entity?.level ?? "?" })
+          session.tradeRequest(actor.id)
+        },
+      },
+      partyLeader && !state.party?.members.has(actor.id) && {
+        label: ui.party.invitePlayer(name), action: () => {
+          if (!state.party) return tell(ui.party.none)
+          session.partyInvite(name)
+        },
+      },
+    ], name)
+  }
+
+  hud = createHud(uiRoot, {
+    state, locale, assets, windows, scene,
     onChat: text => session.say(state.self.name, text),
+    onPartyChat: text => session.partySay(state.self.name, text),
+    onWalk: (x, y) => { controls.reset(); session.move(x, y) },
   })
+  const skillbar = createSkillbar({ state, locale, assets, session, onUse: key => useHotkey(key) })
+  hud.root.append(skillbar.root)
   Object.assign(windows, {
-    inventory: createInventory({ state, locale, assets, session }),
-    equipment: createEquipment({ state, locale, assets, session }),
+    inventory: createInventory({ state, locale, assets, onActivate: activateItem, onMenu: itemMenu }),
+    equipment: createEquipment({
+      state, locale, assets, session,
+      drawSelf: canvas => {
+        const look = scene.selfLook ?? (character && lookOf(character, character.sex))
+        if (look) drawPortrait(canvas, { assets, locale, look }).catch(error => console.warn(error))
+      },
+    }),
     status: createStatus({ state, session }),
-    skills: createSkills({ state, locale, assets, session }),
+    skills: createSkills({ state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() } }),
     quests: createQuests({ state, locale }),
+    party: createParty({ state, locale, session }),
     npc: createNpcWindow({ state, session }),
+    shop: createShop({ state, locale, assets, session }),
+    trade: createTrade({ state, locale, assets, session, onOffer: offerItem }),
+    death: createDeathWindow({ state, session }),
   })
+  controls = createControls({
+    canvas, scene, session, state, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
+  })
+  state.on("self", () => scene.setSelfHealth(state.self.hp, state.self.maxHp))
+  state.on("party", () => scene.setParty(state.party ? new Set(state.party.members.keys()) : new Set()))
   uiRoot.append(...Object.values(windows).map(window => window.root))
 
-  canvas.addEventListener("click", event => {
-    const target = scene.pick(event.clientX, event.clientY)
-    if (!target) return
-    if (target.kind === "actor" && target.actor.kind === "npc") session.talkToNpc(target.actor.id)
-    else if (target.kind === "cell") session.move(target.x, target.y)
-    else if (target.kind === "actor") session.move(Math.round(target.actor.cell.x), Math.round(target.actor.cell.y))
-  })
-
   addEventListener("keydown", event => {
-    if (hud.chatFocused) return
-    const shortcuts = { e: "inventory", q: "equipment", a: "status", s: "skills", u: "quests" }
+    if (hud.chatFocused || event.target instanceof HTMLInputElement) return
+    const shortcuts = { e: "inventory", q: "equipment", a: "status", s: "skills", u: "quests", z: "party" }
     if (event.altKey && shortcuts[event.key.toLowerCase()]) {
       event.preventDefault()
       windows[shortcuts[event.key.toLowerCase()]].toggle()
@@ -182,21 +406,23 @@ async function start() {
     const cell = scene.selfCell
     if (!cell || hud.root.hidden) return
     const next = { x: Math.round(cell.x), y: Math.round(cell.y) }
-    if (next.x !== state.position.x || next.y !== state.position.y) {
-      state.position = next
-      hud.renderLocation()
-    }
+    if (next.x !== state.position.x || next.y !== state.position.y) state.position = next
   }, 250)
 
   // A read-only view for automated checks; it never changes game state.
   window.bifrost = {
-    state, scene, locale,
+    state, scene, locale, controls,
     snapshot: () => ({
       map: state.map, position: state.position, self: state.self, skills: [...state.skills.values()],
       items: [...state.items.values()], actors: [...scene.actors.values()].map(actor => ({
         id: actor.id, name: actor.name, kind: actor.kind, cell: actor.position(performance.now()),
+        action: actor.action, hp: actor.hp, maxHp: actor.maxHp,
       })),
+      groundItems: [...scene.groundItems.values()].map(item => ({ id: item.id, name: item.name, count: item.count, x: item.x, y: item.y })),
+      floaters: scene.floaters.map(floater => floater.element.textContent),
       chat: state.chat.map(entry => entry.text),
+      shop: state.shop, trade: state.trade, hotkeys: state.hotkeys,
+      party: state.party && { name: state.party.name, members: [...state.party.members.values()] },
     }),
   }
 

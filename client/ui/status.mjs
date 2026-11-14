@@ -4,29 +4,29 @@ import { el } from "./dom.mjs"
 import { createWindow } from "./window.mjs"
 
 export function createStatus({ state, session }) {
-  const points = el("p", { class: "muted" })
-  const rows = el("div", { class: "stats-grid-rows" })
+  const points = el("div", { class: "points-banner" })
+  const rows = el("div", { class: "stats" })
   const derived = el("div", { class: "derived" })
   const win = createWindow({
-    name: "status", title: ui.windows.status, x: 480, y: 80, width: 300, onOpen: () => render(),
+    name: "status", title: ui.windows.status, hint: ui.windows.shortcuts.status, x: 280, y: 90, width: 300, onOpen: () => render(),
     content: el("div", {}, points, rows, derived),
   })
 
   function render() {
     if (!win.isOpen) return
     const { self } = state
-    points.textContent = `${ui.status.points}: ${self.statusPoints}`
+    points.replaceChildren(el("span", { textContent: ui.status.points }), el("span", { class: "num", textContent: String(self.statusPoints) }))
     rows.replaceChildren(...Object.entries(ui.status.stats).map(([stat, label]) => {
       const cost = self.costs[stat]
       const bonus = self.bonus[stat]
       const button = el("button", {
-        type: "button", textContent: "+", title: ui.status.raise(label), "aria-label": ui.status.raise(label),
+        class: "plus", type: "button", textContent: "+", title: ui.status.raise(label), "aria-label": ui.status.raise(label),
         disabled: self.statusPoints < cost, onClick: () => session.addStat(stat),
       })
       return el("div", { class: "stat-row" },
-        el("span", { textContent: label }),
-        el("span", { class: "value", textContent: bonus ? `${self.stats[stat]} + ${bonus}` : String(self.stats[stat]) }),
-        el("span", { class: "muted", textContent: ui.status.cost(cost) }), button)
+        el("span", { class: "label", textContent: label }),
+        el("span", { class: "value" }, String(self.stats[stat]), bonus ? el("small", { textContent: ` + ${bonus}` }) : null),
+        el("span", { class: "cost", textContent: ui.status.cost(cost) }), button)
     }))
     const d = self.derived
     const entries = [

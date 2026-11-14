@@ -1,7 +1,7 @@
 // Map display names. The English client table (SystemEN/mapinfo_true.lub) names most maps; the rest get a
 // title generated from the map's file name through a table of the well known prefixes.
 import { parseLuaText, redecode, decoders } from "../lua/index.mjs"
-import { plainText, titleCase } from "./util.mjs"
+import { plainText } from "./util.mjs"
 
 // Prefix -> English place name. A trailing number in the map name is appended ("prt_fild08" -> "Prontera Field 08").
 const prefixes = {
@@ -58,12 +58,23 @@ const prefixes = {
 
 const prefixList = Object.keys(prefixes).sort((a, b) => b.length - a.length)
 
-/** Generates a title such as "Prontera Field 08" for a map file name without client data. */
+/**
+ * Generates a title such as "Prontera Field 08" for a map file name without client data. A name that only looks
+ * like an abbreviation is not guessed at: an invented place name is worse than saying that the map has none,
+ * so those maps are called "Unnamed map (file name)".
+ */
 export function titleFromMapName(name) {
   const lower = name.toLowerCase()
   if (prefixes[lower]) return prefixes[lower]
+  const tournament = /^([0-9]{4})rwc_(f?[0-9]+)$/.exec(lower)
+  if (tournament) return `${tournament[1]} Ragnarok World Championship Arena ${tournament[2].toUpperCase()}`
+  const arena = /^([0-9]{4})arena([0-9]+)$/.exec(lower)
+  if (arena) return `${arena[1]} Arena ${arena[2]}`
   const instance = /^(\d)@(.+)$/.exec(lower)
-  if (instance) return `${titleFromMapName(instance[2])} (Instance)`
+  if (instance) {
+    const inner = titleFromMapName(instance[2])
+    return inner.startsWith("Unnamed") ? `Unnamed instance map (${lower})` : `${inner} (Instance)`
+  }
   for (const prefix of prefixList) {
     if (!lower.startsWith(prefix)) continue
     const rest = lower.slice(prefix.length).replace(/^[_-]+/, "")
@@ -72,7 +83,18 @@ export function titleFromMapName(name) {
     if (/^\d+[a-z]?(-\d+)?$/.test(rest)) return `${prefixes[prefix]} ${rest.length > 1 ? rest : rest.padStart(2, "0")}`
     if (/^[a-z]\d*$/.test(rest)) return `${prefixes[prefix]} ${rest.toUpperCase()}`
   }
-  return titleCase(lower.replace(/@/g, " ").replace(/[_-]+/g, " "))
+  return `Unnamed map (${lower})`
+}
+
+/** rAthena's instance database: Map(map name -> instance name) for the entrance and every extra map. */
+export function readInstanceNames(entries) {
+  const names = new Map()
+  for (const entry of entries ?? []) {
+    if (!entry?.Name) continue
+    const maps = [entry.Enter?.Map, ...Object.keys(entry.AdditionalMaps ?? {})].filter(Boolean)
+    for (const map of maps) names.set(String(map).toLowerCase(), plainText(String(entry.Name)).trim())
+  }
+  return names
 }
 
 /** Reads SystemEN/mapinfo_true.lub into Map(map name -> display name). */
@@ -92,15 +114,16 @@ export function readMapInfo(bytes) {
 }
 
 /**
- * @param {{ names: Iterable<string>, clientNames: Map<string,string> }} input
+ * @param {{ names: Iterable<string>, clientNames: Map<string,string>, instanceNames?: Map<string,string> }} input
  * @returns {{ maps: Record<string,string>, generated: number }}
  */
-export function buildMaps({ names, clientNames, log }) {
+export function buildMaps({ names, clientNames, instanceNames = new Map(), log }) {
   const maps = {}
   let generated = 0
   for (const raw of [...new Set([...names].map(name => name.toLowerCase()))].sort()) {
     const client = clientNames.get(raw)
     if (client) maps[raw] = client
+    else if (instanceNames.has(raw)) maps[raw] = instanceNames.get(raw)
     else {
       maps[raw] = plainText(titleFromMapName(raw))
       generated++

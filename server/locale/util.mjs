@@ -162,6 +162,32 @@ export function listOf(values) {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`
 }
 
+const highByte = new RegExp(`[${String.fromCharCode(0x80)}-${String.fromCharCode(0xff)}]`, "g")
+const twoHighBytes = new RegExp(`[${String.fromCharCode(0x80)}-${String.fromCharCode(0xff)}]{2}`)
+
+// A few lines were saved as UTF-8 (an ellipsis, a curly quote). Strictly valid UTF-8 with accents or
+// punctuation is taken as is; Korean in CP949 is practically never valid UTF-8.
+const nonAscii = new RegExp(`[^${String.fromCharCode(0)}-${String.fromCharCode(0x7f)}]`)
+
+function utf8Text(bytes) {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    return nonAscii.test(text) ? text : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const undefinedInWindows1252 = new Set([0x81, 0x8d, 0x8f, 0x90, 0x9d])
+
+// An English sentence with one or two stray symbol bytes (a bullet, a full-width mark) is still English:
+// the symbols are dropped by plainText. Anything with more high bytes is Korean or Japanese text.
+function symbolBeforeEnglish(raw) {
+  const stripped = raw.replace(highByte, "")
+  const letters = (stripped.match(/[A-Za-z]/g) ?? []).length
+  return raw.length - stripped.length <= 2 && letters >= 8 && letters >= stripped.replace(/\^[0-9a-fA-F]{6}/g, "").length * 0.6
+}
+
 /**
  * Cleans one line of text read from an English client table. The tables are byte strings (see
  * lua/text.mjs): colour codes, navigation tags and separators are removed. Lines that still hold Korean
@@ -170,8 +196,22 @@ export function listOf(values) {
  */
 export function clientLine(raw) {
   const bytes = Buffer.from(raw, "latin1")
-  if (/[\x80-\xff]/.test(raw) && hasForeignText(decoders.cp949(bytes))) return null
-  let line = decoders.windows1252(bytes)
+  let line = utf8Text(bytes)
+  if (line === undefined) {
+    // Korean and Japanese text is stored as runs of high bytes. A single high byte between ASCII letters is
+    // Windows-1252 punctuation (a bullet or a curly apostrophe), which CP949 would wrongly pair with the
+    // next letter and turn into a Hangul syllable.
+    if (twoHighBytes.test(raw)) {
+      const korean = decoders.cp949(bytes)
+      if (!hasForeignText(korean)) line = korean // two-byte punctuation such as the ellipsis
+      else if (!symbolBeforeEnglish(raw)) return null
+    }
+    if (line === undefined) {
+      // Bytes that Windows-1252 leaves undefined only ever appear here as stray symbols, so they are dropped.
+      line = decoders.windows1252(Buffer.from(bytes.filter(byte => !undefinedInWindows1252.has(byte))))
+      if (raw.charCodeAt(0) > 0x7f) line = line.trimStart()
+    }
+  }
   if (hasForeignText(line)) return null
   line = stripColors(line)
     .replace(/<NAVI>(.*?)<INFO>.*?<\/INFO><\/NAVI>/g, "$1")

@@ -1,7 +1,7 @@
 // The English game text tables built by the host (see server/locale/build.mjs). The client never reads
 // the Korean data tables from the game files, so names and descriptions can only come from here.
 
-const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests"]
+const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance"]
 
 export class Locale {
   #base
@@ -100,12 +100,45 @@ export class Locale {
     return this.#t.entities[viewId]
   }
 
-  mapName(map) {
-    return this.#t.maps[map.toLowerCase().replace(/\.gat$/, "")] ?? titleCase(map.replaceAll("_", " "))
+  // Sprite paths (relative to data/sprite/, without extension) for what a player wears, by part. Each part
+  // lists the files to try in order: a weapon falls back to the plain sprite of its kind when the job has
+  // no sprite for that particular weapon. The map server names weapons and shields by item id, which
+  // becomes the item's view here; call prepareItems() with those ids first.
+  equipmentSprites(look, gender) {
+    const equipment = this.#t.appearance?.equipment
+    const stems = this.#t.jobs[look.job]?.equipmentSprite?.[gender]
+    if (!equipment || !stems) return {}
+    const sprites = {}
+    const weapon = this.#items.get(look.weapon)?.view ?? look.weapon
+    if (weapon > 0) {
+      const names = [equipment.weapons[weapon], equipment.weapons[equipment.weaponBase[weapon]]].filter(Boolean)
+      if (names.length) sprites.weapon = names.map(name => `${stems.weapon}${name}`)
+    }
+    const shield = this.#items.get(look.shield)?.view ?? look.shield
+    if (shield > 0) {
+      sprites.shield = [`${stems.shield}${equipment.shields[shield] ?? `_${shield}${equipment.numberedShield}`}`]
+    }
+    for (const part of ["headBottom", "headMid", "headTop"]) {
+      const name = equipment.accessories[look[part]]
+      if (look[part] > 0 && name) sprites[part] = [`${equipment.accessoryFolder[gender]}${name}`]
+    }
+    const robe = equipment.robes[look.robe]
+    if (look.robe > 0 && robe) sprites.robe = [`${equipment.robeFolder}/${robe}/${stems.robe}`]
+    return sprites
   }
 
-  message(id) {
-    return this.#t.messages.table[id] ?? "The server sent a message that has no English text."
+  mapName(map) {
+    return this.#t.maps[map.toLowerCase().replace(/\.gat$/, "")] ?? `Unnamed map (${map.toLowerCase().replace(".gat", "")})`
+  }
+
+  // Messages the game server sends by number. The ones rAthena itself uses come first (`server`: some are
+  // missing from the installed client's table, a few read badly there), then the client's own table.
+  // `value` fills the %d of messages such as "You must wait %d more seconds".
+  message(id, value) {
+    const { table, server = {} } = this.#t.messages
+    const text = server[id] ?? (table[id]?.trim() ? table[id] : undefined)
+    if (text === undefined) return `The server sent a message (number ${id}) that Bifrost has no English text for.`
+    return value === undefined ? text : text.replace("%d", String(value))
   }
 }
 

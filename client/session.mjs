@@ -1,9 +1,13 @@
+import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  PacketStream, characterKeepalive, characterLogin, chatMessage, createCharacter, equipItem, lengths, mapLogin,
-  mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, raiseSkill, raiseStat, readCharacters, readMapServer,
-  requestName, selectCharacter, stringAt, unequipItem, useItem, view, walkTo,
+  PacketStream, act, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, lengths, mapLogin,
+  mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
+  partyLeave, partyReply, pickUpItem, raiseSkill, raiseStat, readCharacters, readMapServer, requestAction, requestName, restart,
+  selectCharacter, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
+  tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
 } from "./protocol.mjs"
+import { ui } from "./strings.mjs"
 
 const tick = () => Math.floor(performance.now()) >>> 0
 
@@ -19,21 +23,25 @@ export class GameSession {
   #characters = []
   #slots = 0
   #phase = "idle"
+  #registering = false
 
   constructor(codec, notify) {
     this.#codec = codec
     this.#notify = notify
   }
 
-  connect(token, username, password) {
+  // With `register` ("Male" or "Female") the login server creates the account first and signs the player in.
+  connect(token, username, password, { register } = {}) {
     const encoder = new TextEncoder()
-    if ([username, password].some(value => !value || value.includes("\0") || encoder.encode(value).length > 23)) {
+    const name = register ? registrationName(username, register) : username
+    if ([name, password].some(value => !value || value.includes("\0") || encoder.encode(value).length > 23)) {
       throw new Error("Username and password must be between 1 and 23 UTF-8 bytes.")
     }
     this.close()
     this.#token = token
+    this.#registering = Boolean(register)
     this.#phase = "login"
-    this.#open("login", "127.0.0.1:6900", this.#codec.encodeLogin(username, password))
+    this.#open("login", "127.0.0.1:6900", this.#codec.encodeLogin(name, password))
   }
 
   close() {
@@ -89,6 +97,35 @@ export class GameSession {
   use(index) { return this.#act(() => useItem(index, this.#account.accountId)) }
   equip(index, location) { return this.#act(() => equipItem(index, location)) }
   unequip(index) { return this.#act(() => unequipItem(index)) }
+  // Keeps attacking until the player walks away; the server walks the character into range.
+  attack(id) { return this.#act(() => requestAction(id, act.attack)) }
+  sit(sitting) { return this.#act(() => requestAction(0, sitting ? act.sit : act.stand)) }
+  pickUp(id) { return this.#act(() => pickUpItem(id)) }
+  // Sends a dead character back to its save point.
+  respawn() { return this.#act(() => restart(0)) }
+  useSkill(skillId, level, targetId) { return this.#act(() => useSkillOn(skillId, level, targetId)) }
+  useSkillAt(skillId, level, x, y) { return this.#act(() => useSkillAt(skillId, level, x, y)) }
+  drop(index, count) { return this.#act(() => dropItem(index, count)) }
+  setHotkey(tab, index, key) { return this.#act(() => setHotkey(tab, index, key)) }
+  // NPC shops.
+  shopDeal(npcId, sell) { return this.#act(() => shopDeal(npcId, sell)) }
+  shopBuy(items) { return items.length > 0 && this.#act(() => shopBuy(items)) }
+  shopSell(items) { return items.length > 0 && this.#act(() => shopSell(items)) }
+  shopClose() { return this.#act(() => shopClose()) }
+  // Trading with another player.
+  tradeRequest(accountId) { return this.#act(() => tradeRequest(accountId)) }
+  tradeReply(accept) { return this.#act(() => tradeReply(accept)) }
+  tradeAdd(index, amount) { return this.#act(() => tradeAdd(index, amount)) }
+  tradeLock() { return this.#act(() => tradeLock()) }
+  tradeCancel() { return this.#act(() => tradeCancel()) }
+  tradeCommit() { return this.#act(() => tradeCommit()) }
+  // Parties.
+  partyCreate(name, options) { return this.#act(() => partyCreate(name, options)) }
+  partyInvite(characterName) { return this.#act(() => partyInvite(characterName)) }
+  partyReply(partyId, accept) { return this.#act(() => partyReply(partyId, accept)) }
+  partyLeave() { return this.#act(() => partyLeave()) }
+  partyExpel(accountId, characterName) { return this.#act(() => partyExpel(accountId, characterName)) }
+  partySay(name, message) { return this.#act(() => partyChat(name, message)) }
 
   #open(stage, target, firstPacket, accountId) {
     clearInterval(this.#timer)
@@ -137,11 +174,22 @@ export class GameSession {
     this.#notify({ type: "error", message })
   }
 
+  // rAthena answers every failed registration with code 1 (the name is taken) or 3 (too many registrations).
+  #refusal(id, code, until) {
+    if (this.#registering && id === 0x083e) {
+      if (code === 1) return ui.register.taken
+      if (code === 3) return ui.register.limited
+    }
+    if (id === 0x0081) return ui.login.closed[code] ?? ui.login.unknownRefusal(code)
+    if (code <= 1) return ui.login.refused
+    if (code === 6) return ui.login.barred(until || "further notice")
+    return ui.login.refusals[code] ?? ui.login.unknownRefusal(code)
+  }
+
   #login({ id, bytes }) {
     if (id !== 0x0ac4) {
       const code = id === 0x083e ? view(bytes).getUint32(2, true) : bytes[2]
-      const message = id !== 0x0081 && code <= 1 ? "Check your username and password." : `Login server refused the connection (code ${code}).`
-      throw new Error(message)
+      throw new Error(this.#refusal(id, code, id === 0x083e ? stringAt(bytes, 6, 20) : ""))
     }
     const account = this.#codec.decodeLoginReply(bytes)
     const server = account.servers[0]
@@ -183,11 +231,11 @@ export class GameSession {
         this.#showCharacters()
         break
       case 0x006e:
-        this.#showCharacters(`Could not create that character (code ${bytes[2]}).`)
+        this.#showCharacters(ui.characters.createRefusals[bytes[2]] ?? ui.characters.createUnknown(bytes[2]))
         break
       case 0x006c:
       case 0x0081:
-        throw new Error(`Character server refused the request (code ${bytes[2]}).`)
+        throw new Error(ui.characters.rejected)
       case 0x08b9:
         if (view(bytes).getUint16(10, true) !== 0) throw new Error("This server requires a character PIN. Disable character PINs for the Bifrost demo.")
         break
@@ -210,7 +258,7 @@ export class GameSession {
       case 0x006a:
       case 0x0074:
       case 0x0081:
-        throw new Error(`Map server refused the connection (code ${bytes[2]}).`)
+        throw new Error(ui.characters.mapRejected)
       case 0x02eb:
         this.#expect("Timed out waiting for the map coordinates.")
         clearInterval(this.#timer)

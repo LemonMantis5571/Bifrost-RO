@@ -66,3 +66,21 @@ test("equip and unequip results carry the item index and the slot it moved to", 
   assert.deepEqual(decodeMapPacket(0x0999, Uint8Array.of(0x99, 0x09, 2, 0, 2, 0, 0, 0, 0, 0, 0)), { type: "equipResult", index: 2, location: 2, ok: true })
   assert.deepEqual(decodeMapPacket(0x099a, Uint8Array.of(0x9a, 0x09, 2, 0, 2, 0, 0, 0, 1)), { type: "unequipResult", index: 2, location: 2, ok: false })
 })
+
+test("every kind of numbered server message is framed and decoded, with its value or skill", () => {
+  // 0x0291 is the one a real rAthena sent when an NPC was clicked during another conversation (message 1923).
+  const packets = [
+    [0x0291, [0x91, 0x02, 0x83, 0x07]],
+    [0x09cd, [0xcd, 0x09, 0x74, 0x01, 0xff, 0x00, 0x00, 0x00]],
+    [0x07e2, [0xe2, 0x07, 0x46, 0x07, 0x07, 0x00, 0x00, 0x00]],
+    [0x07e6, [0xe6, 0x07, 0xbe, 0x09, 0x26, 0x06, 0x00, 0x00]],
+  ]
+  const frames = [...new PacketStream(lengths.map).push(Uint8Array.from(packets.flatMap(([, bytes]) => bytes)))]
+  assert.deepEqual(frames.map(frame => frame.id), packets.map(([id]) => id))
+  assert.deepEqual(frames.map(frame => decodeMapPacket(frame.id, frame.bytes)), [
+    { type: "clientMessage", id: 1923 },
+    { type: "clientMessage", id: 372 },
+    { type: "clientMessage", id: 1862, value: 7 },
+    { type: "clientMessage", id: 1574, skill: 2494 },
+  ])
+})

@@ -3,6 +3,7 @@
 // against the installed client data.
 import { clientLine, listOf, plainText, readDatabase, titleCase } from "./util.mjs"
 import { decoders, parseLuaText } from "../lua/index.mjs"
+import { itemTranslations } from "./item-translations.mjs"
 
 const typeNames = {
   healing: "Healing Item", usable: "Usable Item", delayconsume: "Delayed Usable Item", etc: "Miscellaneous",
@@ -16,6 +17,13 @@ const weaponTypes = {
   "2hstaff": "Two-handed Staff", book: "Book", staff: "Staff", bow: "Bow", knuckle: "Knuckle", musical: "Musical Instrument",
   whip: "Whip", revolver: "Revolver", rifle: "Rifle", shotgun: "Shotgun", gatling: "Gatling Gun", grenade: "Grenade Launcher",
   fist: "Bare Fist",
+}
+
+// The client's weapon kinds (WEAPONTYPE_* in weapontable.lub), by rAthena's SubType.
+const weaponViews = {
+  dagger: 1, "1hsword": 2, "2hsword": 3, "1hspear": 4, "2hspear": 5, "1haxe": 6, "2haxe": 7, mace: 8, "2hmace": 9, staff: 10,
+  bow: 11, knuckle: 12, musical: 13, whip: 14, book: 15, katar: 16, revolver: 17, rifle: 18, gatling: 19, shotgun: 20,
+  grenade: 21, huuma: 22, "2hstaff": 23,
 }
 
 const ammoTypes = {
@@ -60,7 +68,27 @@ export function itemNameIndex(entries) {
 export function cleanItemLine(raw) {
   const line = clientLine(raw)
   if (line === null) return null
+  // A line that the client table lost to a missing font ("?? ??? 5% ??.") holds no words at all.
+  if (/^[?%0-9 .,:()+-]+$/.test(line) && (line.match(/[?]/g) ?? []).length >= 2) return null
   return /^_{5,}$/.test(line.trim()) ? "" : line
+}
+
+// Words that stay lowercase inside a title.
+const smallWords = new Set("of the and in on for to with a an or at by from vs de la le du des del as is it its".split(" "))
+
+/**
+ * Item names in the rAthena database are mostly title case, but a few hundred event and quest items are
+ * written as sentences ("Sealing bandage", "First aid Box"). Capitalise their words so the whole table reads
+ * the same way. Names that are already title case, and words such as "of", are left alone.
+ */
+export function titleCaseName(name) {
+  const words = name.split(" ")
+  const lowerContent = word => /^[a-z]{3,}$/.test(word) && !smallWords.has(word)
+  if (!words.some(lowerContent)) return name
+  return words.map((word, index) => {
+    if (/^[a-z]/.test(word) && (index === 0 || !smallWords.has(word))) return word[0].toUpperCase() + word.slice(1)
+    return word
+  }).join(" ")
 }
 
 function tidyLines(lines) {
@@ -78,8 +106,9 @@ export function readItemInfo(bytes) {
   const { globals } = parseLuaText(bytes)
   const table = globals.get("tbl")
   const result = new Map()
-  // The English table still carries untranslated Korean for a few items; those lines are dropped.
-  const dropped = { lines: 0, items: 0 }
+  // The English table still carries untranslated Korean and Japanese for a few items. item-translations.mjs
+  // supplies English for them; `dropped` lists any line that has no translation so the build can refuse it.
+  const dropped = { lines: 0, items: 0, ids: [] }
   result.dropped = dropped
   if (!table) return result
   for (const [id, entry] of table.entries()) {
@@ -87,12 +116,22 @@ export function readItemInfo(bytes) {
     const lines = []
     const description = entry.get("identifiedDescriptionName")
     if (description?.entries) {
+      let missing = 0
       for (let n = 1; description.get(n) !== null; n++) {
+        const translation = itemTranslations.get(id)?.get(n - 1)
+        if (translation !== undefined) {
+          if (translation !== null) lines.push(plainText(translation))
+          continue
+        }
         const line = cleanItemLine(description.get(n))
-        if (line === null) dropped.lines++
+        if (line === null) missing++
         else lines.push(line)
       }
-      if (lines.length < description.length()) dropped.items++
+      if (missing) {
+        dropped.lines += missing
+        dropped.items++
+        dropped.ids.push(id)
+      }
     }
     const resource = entry.get("identifiedResourceName")
     result.set(id, {
@@ -240,7 +279,7 @@ export function buildItems({ entries, itemInfo, resources, cardArt, catalog, log
     const record = {
       id: entry.Id,
       aegis: entry.AegisName,
-      name: plainText(String(entry.Name)).trim(),
+      name: titleCaseName(plainText(String(entry.Name)).trim()),
       category: type,
       type: typeNames[type] ?? titleCase(type),
       subType: subTypeName(entry, type),
@@ -262,6 +301,10 @@ export function buildItems({ entries, itemInfo, resources, cardArt, catalog, log
       resource,
     }
     if (type === "armor") record.armorLevel = info.armorLevel
+    // The sprite a worn weapon or shield is drawn with. The map server names them by item id; a weapon
+    // without its own View is drawn as the plain weapon of its kind.
+    const view = entry.View ?? (type === "weapon" ? weaponViews[(entry.SubType ?? "").toLowerCase()] : undefined)
+    if (view && (type === "weapon" || type === "armor")) record.view = view
     if (type === "card") {
       const art = (cardArt.get(entry.Id) ?? []).find(variant => catalog.hasAsset(`data/texture/유저인터페이스/cardbmp/${variant.toLowerCase()}.bmp`))
       if (art) record.illustration = `유저인터페이스/cardbmp/${art.toLowerCase()}.bmp`

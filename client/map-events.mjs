@@ -41,6 +41,29 @@ function item(data, bytes, start, equip) {
   }
 }
 
+// What ZC_NOTIFY_ACT reports besides plain damage (its type byte).
+const actionKinds = { pickUp: 1, sit: 2, stand: 3, multiHit: 8, critical: 10, luckyDodge: 11, criticalMultiHit: 13 }
+
+function action(source, target, kind, hit) {
+  if (kind === actionKinds.pickUp) return { type: "pickUp", id: source, item: target }
+  if (kind === actionKinds.sit || kind === actionKinds.stand) return { type: "posture", id: source, sitting: kind === actionKinds.sit }
+  return {
+    type: "attack", source, target, ...hit,
+    critical: kind === actionKinds.critical || kind === actionKinds.criticalMultiHit, lucky: kind === actionKinds.luckyDodge,
+  }
+}
+
+// The four "an item is lying here" packets differ in whether they carry the item type and where the count sits.
+function groundItem(data, bytes, { typed = false, countFirst = false } = {}) {
+  const at = typed ? 12 : 10
+  return {
+    type: "groundItem", id: data.getUint32(2, true), item: data.getUint32(6, true), identified: bytes[at] === 1,
+    x: data.getUint16(at + 1, true), y: data.getUint16(at + 3, true),
+    offsetX: bytes[at + (countFirst ? 7 : 5)], offsetY: bytes[at + (countFirst ? 8 : 6)],
+    count: data.getUint16(at + (countFirst ? 5 : 7), true),
+  }
+}
+
 const normalItemSize = 34
 const equipItemSize = 68
 const skillSize = 37
@@ -73,6 +96,9 @@ function entity(id, bytes) {
     robe: data.getUint16(at(47, 47, 51), true),
     sex: bytes[at(62, 62, 66)],
     direction: walking ? undefined : bytes[65] & 15,
+    // Only the "already standing there" packet says whether the unit is lying dead (1) or sitting (2).
+    dead: id === 0x09ff && bytes[68] === 1,
+    sitting: id === 0x09ff && bytes[68] === 2,
     level: data.getInt16(at(69, 68, 75), true),
     maxHp: data.getInt32(at(73, 72, 79), true),
     hp: data.getInt32(at(77, 76, 83), true),
@@ -180,6 +206,15 @@ export function decodeMapPacket(id, bytes) {
     }
     case 0x010e:
       return { type: "skills", replace: false, skills: [{ id: data.getUint16(2, true), level: data.getUint16(4, true), sp: data.getUint16(6, true), range: data.getUint16(8, true), upgradable: bytes[10] === 1 }] }
+    case 0x0111:
+      return { type: "skills", replace: false, skills: [skill(data, bytes, 2)] }
+    case 0x07e1:
+      return {
+        type: "skills", replace: false, skills: [{
+          id: data.getUint16(2, true), kind: data.getUint32(4, true), level: data.getUint16(8, true), sp: data.getUint16(10, true),
+          range: data.getUint16(12, true), upgradable: bytes[14] === 1,
+        }],
+      }
     case 0x0441:
       return { type: "skillRemoved", id: data.getUint16(2, true) }
     case 0x008d:
@@ -193,7 +228,12 @@ export function decodeMapPacket(id, bytes) {
     case 0x02c1:
       return { type: "message", channel: "system", text: text(bytes, 12) }
     case 0x0291:
+    case 0x09cd:
       return { type: "clientMessage", id: data.getUint16(2, true) }
+    case 0x07e2:
+      return { type: "clientMessage", id: data.getUint16(2, true), value: data.getInt32(4, true) }
+    case 0x07e6:
+      return { type: "clientMessage", id: data.getUint32(4, true), skill: data.getUint16(2, true) }
     case 0x00b4:
       return { type: "npcSay", id: data.getUint32(4, true), text: text(bytes, 8) }
     case 0x00b5:
@@ -207,7 +247,8 @@ export function decodeMapPacket(id, bytes) {
     case 0x01d4:
       return { type: "npcInput", id: data.getUint32(2, true), kind: "text" }
     case 0x01d7:
-      return { type: "look", id: data.getUint32(2, true), part: bytes[6], value: data.getUint32(7, true) }
+      // Part 2 (weapon) carries the shield's view in the second value.
+      return { type: "look", id: data.getUint32(2, true), part: bytes[6], value: data.getUint32(7, true), value2: data.getUint32(11, true) }
     case 0x00c0:
       return { type: "emote", id: data.getUint32(2, true), emote: bytes[6] }
     case 0x09f8: {
@@ -234,6 +275,162 @@ export function decodeMapPacket(id, bytes) {
       return { type: "health", id: data.getUint32(2, true), hp: data.getInt32(6, true), maxHp: data.getInt32(10, true) }
     case 0x0ade:
       return { type: "weight", critical: data.getUint32(2, true) }
+    case 0x08c8:
+      return action(data.getUint32(2, true), data.getUint32(6, true), bytes[29], {
+        attackMotion: data.getInt32(14, true), damageMotion: data.getInt32(18, true),
+        damage: data.getInt32(22, true) + Math.max(0, data.getInt32(30, true)), hits: data.getUint16(27, true),
+      })
+    case 0x008a:
+      return action(data.getUint32(2, true), data.getUint32(6, true), bytes[26], {
+        attackMotion: data.getInt32(14, true), damageMotion: data.getInt32(18, true),
+        damage: data.getInt16(22, true) + Math.max(0, data.getInt16(27, true)), hits: data.getUint16(24, true),
+      })
+    case 0x01de:
+      return {
+        type: "attack", skill: data.getUint16(2, true), source: data.getUint32(4, true), target: data.getUint32(8, true),
+        attackMotion: data.getInt32(16, true), damageMotion: data.getInt32(20, true), damage: data.getInt32(24, true),
+        hits: data.getUint16(30, true), critical: false, lucky: false,
+      }
+    case 0x09cb:
+      return {
+        type: "skillEffect", skill: data.getUint16(2, true), amount: data.getInt32(4, true),
+        target: data.getUint32(8, true), source: data.getUint32(12, true), ok: bytes[16] !== 0,
+      }
+    case 0x0b1a:
+    case 0x07fb:
+      return {
+        type: "cast", source: data.getUint32(2, true), target: data.getUint32(6, true),
+        x: data.getUint16(10, true), y: data.getUint16(12, true), skill: data.getUint16(14, true), duration: data.getUint32(20, true),
+      }
+    case 0x0110:
+      return bytes[12] === 0 ? { type: "skillFailed", skill: data.getUint16(2, true), detail: data.getInt32(4, true), cause: bytes[13] } : undefined
+    case 0x0a27:
+      return { type: "recovery", stat: data.getUint16(2, true) === 7 ? "sp" : "hp", amount: data.getInt32(4, true) }
+    case 0x0139:
+      return {
+        type: "attackOutOfRange", target: data.getUint32(2, true), targetPosition: { x: data.getInt16(6, true), y: data.getInt16(8, true) },
+        position: { x: data.getInt16(10, true), y: data.getInt16(12, true) }, range: data.getInt16(14, true),
+      }
+    case 0x013a:
+      return { type: "attackRange", range: data.getUint16(2, true) }
+    case 0x0148:
+      return { type: "revive", id: data.getUint32(2, true) }
+    case 0x009c:
+      return { type: "turn", id: data.getUint32(2, true), direction: bytes[8] & 7 }
+    case 0x019b: {
+      const effect = data.getUint32(6, true)
+      return effect <= 1 ? { type: "levelUp", id: data.getUint32(2, true), job: effect === 1 } : undefined
+    }
+    case 0x009d:
+      return groundItem(data, bytes, { countFirst: true })
+    case 0x009e:
+      return groundItem(data, bytes)
+    case 0x084b:
+    case 0x0add:
+      return groundItem(data, bytes, { typed: true })
+    case 0x00a1:
+      return { type: "groundItemGone", id: data.getUint32(2, true) }
+    // ---- NPC shops ----
+    case 0x00c4:
+      return { type: "shopChoice", id: data.getUint32(2, true) }
+    case 0x0b77: {
+      const items = []
+      for (let at = 4; at + 19 <= bytes.length; at += 19) {
+        items.push({
+          id: data.getUint32(at, true), price: data.getUint32(at + 4, true), discount: data.getUint32(at + 8, true),
+          kind: bytes[at + 12], location: data.getUint32(at + 15, true),
+        })
+      }
+      return { type: "shopBuy", items }
+    }
+    case 0x00c7: {
+      const items = []
+      for (let at = 4; at + 10 <= bytes.length; at += 10) {
+        items.push({ index: data.getUint16(at, true), price: data.getUint32(at + 2, true), overcharge: data.getUint32(at + 6, true) })
+      }
+      return { type: "shopSell", items }
+    }
+    case 0x00ca:
+      return { type: "shopResult", action: "buy", result: bytes[2] }
+    case 0x00cb:
+      return { type: "shopResult", action: "sell", result: bytes[2] }
+    // ---- trading with another player ----
+    case 0x01f4:
+      return { type: "tradeRequest", name: text(bytes, 2, 26), charId: data.getUint32(26, true), level: data.getUint16(30, true) }
+    case 0x01f5:
+      return { type: "tradeReply", result: bytes[2], charId: data.getUint32(3, true), level: data.getUint16(7, true) }
+    case 0x0b42:
+      return {
+        type: "tradeItem",
+        item: {
+          id: data.getUint32(2, true), kind: bytes[6], count: data.getInt32(7, true), identified: bytes[11] === 1,
+          cards: [0, 1, 2, 3].map(slot => data.getUint32(13 + slot * 4, true)), location: data.getUint32(54, true), refine: bytes[60],
+        },
+      }
+    case 0x00ea:
+      return { type: "tradeItemAck", index: data.getUint16(2, true), result: bytes[4] }
+    case 0x00ec:
+      return { type: "tradeLocked", self: bytes[2] === 0 }
+    case 0x00ee:
+      return { type: "tradeCancelled" }
+    case 0x00f0:
+      return { type: "tradeDone", ok: bytes[2] === 0 }
+    // ---- parties ----
+    case 0x00fa:
+      return { type: "partyCreated", result: data.getInt8(2) }
+    case 0x0ae5: {
+      const members = []
+      for (let at = 28; at + 54 <= bytes.length; at += 54) {
+        members.push({
+          accountId: data.getUint32(at, true), charId: data.getUint32(at + 4, true), name: text(bytes, at + 8, at + 32),
+          map: text(bytes, at + 32, at + 48).replace(/[.]gat$/i, ""), leader: bytes[at + 48] === 0, online: bytes[at + 49] === 0,
+          job: data.getInt16(at + 50, true), level: data.getInt16(at + 52, true),
+        })
+      }
+      return { type: "party", name: text(bytes, 4, 28), members }
+    }
+    case 0x0ae4:
+      return {
+        type: "partyMember", name: text(bytes, 23, 47),
+        member: {
+          accountId: data.getUint32(2, true), charId: data.getUint32(6, true), leader: data.getUint32(10, true) === 0,
+          job: data.getInt16(14, true), level: data.getInt16(16, true), x: data.getInt16(18, true), y: data.getInt16(20, true),
+          online: bytes[22] === 0, name: text(bytes, 47, 71), map: text(bytes, 71, 87).replace(/[.]gat$/i, ""),
+        },
+      }
+    case 0x02c6:
+      return { type: "partyInvite", partyId: data.getUint32(2, true), name: text(bytes, 6, 30) }
+    case 0x02c5:
+      return { type: "partyInviteResult", name: text(bytes, 2, 26), result: data.getInt32(26, true) }
+    case 0x0105:
+      return { type: "partyLeave", accountId: data.getUint32(2, true), name: text(bytes, 6, 30), result: bytes[30] }
+    case 0x080e:
+      return { type: "partyHealth", accountId: data.getUint32(2, true), hp: data.getInt32(6, true), maxHp: data.getInt32(10, true) }
+    case 0x0107:
+      return { type: "partyPosition", accountId: data.getUint32(2, true), x: data.getInt16(6, true), y: data.getInt16(8, true) }
+    case 0x0109:
+      return { type: "partyChat", accountId: data.getUint32(4, true), text: text(bytes, 8) }
+    // ---- the skill bar, saved on the server ----
+    case 0x0b20: {
+      const keys = []
+      for (let at = 5; at + 7 <= bytes.length; at += 7) {
+        keys.push({ skill: bytes[at] === 1, id: data.getUint32(at + 1, true), count: data.getInt16(at + 5, true) })
+      }
+      return { type: "hotkeys", rotate: bytes[2], tab: data.getUint16(3, true), keys }
+    }
+    // ---- skills placed on the ground (Fire Wall, Safety Wall, traps, ...) ----
+    case 0x09ca:
+      return {
+        type: "skillUnit", id: data.getUint32(4, true), creator: data.getUint32(8, true), x: data.getUint16(12, true), y: data.getUint16(14, true),
+        unit: data.getUint32(16, true), range: bytes[20], visible: bytes[21] === 1, level: bytes[22],
+      }
+    case 0x0120:
+      return { type: "skillUnitGone", id: data.getUint32(2, true) }
+    case 0x0117:
+      return {
+        type: "groundSkill", skill: data.getUint16(2, true), source: data.getUint32(4, true), level: data.getInt16(8, true),
+        x: data.getInt16(10, true), y: data.getInt16(12, true),
+      }
     case 0x0acc:
       return { type: "experience", id: data.getUint32(2, true), amount: Number(data.getBigInt64(6, true)), kind: data.getUint16(14, true) }
     default:

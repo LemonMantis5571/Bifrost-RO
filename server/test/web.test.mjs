@@ -12,20 +12,17 @@ async function start(t) {
   t.after(() => rm(directory, { recursive: true, force: true }))
   const client = path.join(directory, "client")
   const locale = path.join(directory, "locale")
-  const wasm = path.join(directory, "wasm")
-  await Promise.all([mkdir(path.join(client, "test"), { recursive: true }), mkdir(path.join(locale, "en"), { recursive: true }), mkdir(wasm)])
+  await Promise.all([mkdir(path.join(client, "test"), { recursive: true }), mkdir(path.join(locale, "en"), { recursive: true })])
   await writeFile(path.join(client, "index.html"), "<title>Test</title>")
   await writeFile(path.join(client, "main.mjs"), "export {}")
   await writeFile(path.join(client, "test", "secret.mjs"), "secret")
   await writeFile(path.join(locale, "en", "skills.json"), JSON.stringify({ 1: { name: "Basic Skill", pad: "x".repeat(2000) } }))
-  await writeFile(path.join(wasm, "bifrost_wasm_bg.wasm"), "wasm")
-  await writeFile(path.join(wasm, "private.js"), "no")
   const files = new Map([
     ["data/prontera.gat", Buffer.from("GRAT")],
     ["data/sprite/인간족/몸통/남/초보자_남.spr", Buffer.from("SP")],
   ])
   const assets = { read: async name => files.get(name) }
-  const server = await startWeb({ assets, client, wasm, locale, token })
+  const server = await startWeb({ assets, client, locale, token })
   t.after(() => server.close())
   return `http://127.0.0.1:${server.address().port}`
 }
@@ -38,10 +35,10 @@ test("serves the client shell and module files, but never the test folder", asyn
   assert.equal((await fetch(`${base}/../package.json`)).status, 404)
 })
 
-test("serves wasm only for the codec files", async t => {
+test("there is no wasm route any more", async t => {
   const base = await start(t)
-  assert.equal((await fetch(`${base}/wasm/bifrost_wasm_bg.wasm`)).headers.get("content-type"), "application/wasm")
-  assert.equal((await fetch(`${base}/wasm/private.js`)).status, 404)
+  assert.equal((await fetch(`${base}/wasm/bifrost_wasm.js`)).status, 404)
+  assert.equal((await fetch(`${base}/main.wasm`)).status, 404)
 })
 
 test("game resources need the invite token and are found by Korean path in any case", async t => {

@@ -1,66 +1,141 @@
-// The always-visible interface: character vitals, location, chat and the window buttons.
+// The always-visible interface: the character card, the window buttons, the map and the chat.
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
+import { menuIcon } from "./icons.mjs"
+import { createMinimap } from "./minimap.mjs"
 
 const percent = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0)
 
-function meter(kind, label) {
+function bar(kind, { thin = false } = {}) {
   const fill = el("div", { class: "fill" })
-  const value = el("div", { class: "value" })
+  const value = thin ? null : el("div", { class: "value" })
+  const root = el("div", { class: `bar ${kind}${thin ? " thin" : ""}`, role: "meter", "aria-valuemin": 0 }, fill, value)
   return {
-    root: el("div", { class: `meter ${kind}` }, el("span", { textContent: label }), el("div", { class: "bar" }, fill, value)),
+    root,
     set(current, max, text) {
-      fill.style.width = `${percent(current, max)}%`
-      value.textContent = text ?? `${current} / ${max}`
+      const share = percent(current, max)
+      fill.style.width = `${share}%`
+      root.setAttribute("aria-valuenow", String(Math.round(share)))
+      if (value) value.textContent = text ?? `${current.toLocaleString("en-US")} / ${max.toLocaleString("en-US")}`
+      root.classList.toggle("low", kind === "hp" && max > 0 && share < 25)
     },
   }
 }
 
-export function createHud(root, { state, locale, onChat, windows }) {
-  const name = el("span")
-  const level = el("span")
-  const job = el("div", { class: "sub" })
-  const hp = meter("hp", ui.hud.hp)
-  const sp = meter("sp", ui.hud.sp)
-  const baseExp = meter("exp", "Exp")
-  const zeny = el("span")
+export { bar }
+
+export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWalk }) {
+  // ---- the character card ----
+  const name = el("span", { class: "name" })
+  const level = el("span", { class: "level" })
+  const job = el("div", { class: "job" })
+  const hp = bar("hp")
+  const sp = bar("sp")
+  const baseExp = bar("exp", { thin: true })
+  const jobExp = bar("job", { thin: true })
+  const basePct = el("span", { class: "pct" })
+  const jobPct = el("span", { class: "pct" })
   const weight = el("span")
-  const basic = el("section", { class: "basic-info", "aria-label": "Character" },
-    el("div", { class: "who" }, name, level), job, hp.root, sp.root, baseExp.root,
-    el("div", { class: "money" }, zeny, weight))
+  const zeny = el("span", { class: "zeny" })
+  const card = el("section", { class: "character-card-hud panel", "aria-label": "Character" },
+    el("div", { class: "who" }, name, level), job,
+    el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.hp }), hp.root),
+    el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.sp }), sp.root),
+    el("div", { class: "exp-rows" },
+      el("div", { class: "exp-row" }, el("span", { textContent: ui.hud.baseExp }), baseExp.root, basePct),
+      el("div", { class: "exp-row" }, el("span", { textContent: ui.hud.jobExp }), jobExp.root, jobPct)),
+    el("div", { class: "purse" }, weight, zeny))
 
-  const map = el("div", { class: "map" })
-  const coords = el("div", { class: "coords" })
-  const where = el("section", { class: "where", "aria-label": "Location" }, map, coords)
+  // ---- the window buttons ----
+  const dockButtons = {}
+  const dockEntries = [
+    ["status", ui.windows.status, "Stat"], ["equipment", ui.windows.equipment, "Equip"], ["inventory", ui.windows.inventory, "Items"],
+    ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""],
+  ]
+  const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu },
+    ...dockEntries.map(([key, label, fallback]) => {
+      const shortcut = ui.windows.shortcuts[key]
+      const content = key === "party" ? [el("span", { class: "party-glyph", textContent: "◆", "aria-hidden": "true" })] : menuIcon(assets, key, fallback)
+      const button = el("button", {
+        type: "button", "aria-label": label, title: `${label} (${shortcut})`, "aria-pressed": "false",
+        onClick: () => windows[key]?.toggle(),
+      }, ...content)
+      dockButtons[key] = button
+      return button
+    }))
+  // The buttons show which windows are open.
+  setInterval(() => {
+    for (const [key, button] of Object.entries(dockButtons)) button.setAttribute("aria-pressed", String(Boolean(windows[key]?.isOpen)))
+  }, 300)
 
+  // ---- the map ----
+  const minimap = createMinimap({ state, locale, scene, onWalk })
+
+  // ---- chat ----
+  let channel = "say"
+  let tab = "all"
+  const visible = entry => tab === "all" || (tab === "party" ? entry.channel === "party" : entry.channel === "system" || entry.channel === "broadcast")
   const log = el("div", { class: "chat-log", role: "log", "aria-live": "polite" })
+  const tabs = el("div", { class: "tabs", role: "tablist" }, ...Object.entries(ui.hud.chatTabs).map(([key, label]) => el("button", {
+    type: "button", role: "tab", textContent: label, "aria-selected": String(key === tab), dataset: { tab: key },
+    onClick: () => {
+      tab = key
+      for (const button of tabs.children) button.setAttribute("aria-selected", String(button.dataset.tab === tab))
+      if (key === "party" && state.party) setChannel("party")
+      redraw()
+    },
+  })))
   const input = el("input", { type: "text", maxLength: 150, placeholder: ui.hud.chatPlaceholder, autocomplete: "off", "aria-label": ui.hud.chatPlaceholder })
-  const chat = el("section", { class: "chat", "aria-label": "Chat" }, log,
+  const channelButton = el("button", { type: "button", class: "channel", title: ui.hud.channelHint, onClick: () => setChannel(channel === "say" ? "party" : "say") })
+  function setChannel(value) {
+    channel = value === "party" && state.party ? "party" : "say"
+    channelButton.textContent = ui.hud.channels[channel]
+    channelButton.classList.toggle("party", channel === "party")
+    input.placeholder = channel === "party" ? ui.hud.partyPlaceholder : ui.hud.chatPlaceholder
+  }
+  setChannel("say")
+  const chat = el("section", { class: "chat panel", "aria-label": "Chat" }, tabs, log,
     el("form", {
+      class: "chat-form",
       onSubmit: event => {
         event.preventDefault()
         const text = input.value.trim()
-        if (text) onChat(text)
+        // "%message" goes to the party whatever the channel, as in the original game.
+        if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
+        else if (text && channel === "party") onPartyChat(text)
+        else if (text) onChat(text)
         input.value = ""
         input.blur()
       },
-    }, input, el("button", { type: "submit", textContent: ui.hud.chatSend })))
+    }, channelButton, input, el("button", { class: "btn small", type: "submit", textContent: ui.hud.chatSend })))
   input.addEventListener("keydown", event => {
     event.stopPropagation()
     if (event.key === "Escape") input.blur()
+    if (event.key === "Tab") {
+      event.preventDefault()
+      setChannel(channel === "say" ? "party" : "say")
+    }
   })
 
-  const buttons = [
-    ["inventory", "Alt+E", ui.windows.inventory],
-    ["equipment", "Alt+Q", ui.windows.equipment],
-    ["status", "Alt+A", ui.windows.status],
-    ["skills", "Alt+S", ui.windows.skills],
-    ["quests", "Alt+U", ui.windows.quests],
-  ].map(([key, shortcut, label]) => el("button", { type: "button", onClick: () => windows[key]?.toggle() }, label, el("kbd", { textContent: shortcut })))
-  const menu = el("nav", { class: "menu-bar", "aria-label": ui.windows.menu }, ...buttons)
-  const hint = el("p", { class: "hint", textContent: ui.hud.walkHint })
+  const line = entry => {
+    const node = el("p", { class: entry.channel })
+    node.textContent = entry.channel === "broadcast" ? `${ui.chat.broadcast}: ${entry.text}` : entry.channel === "party" ? `[${ui.chat.party}] ${entry.text}` : entry.text
+    return node
+  }
+  function redraw() {
+    log.replaceChildren(...state.chat.filter(visible).slice(-200).map(line))
+    log.scrollTop = log.scrollHeight
+  }
+  function addLine(entry) {
+    if (!visible(entry)) return
+    const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 24
+    log.append(line(entry))
+    while (log.childElementCount > 200) log.firstElementChild.remove()
+    if (stick) log.scrollTop = log.scrollHeight
+  }
 
-  const hud = el("div", { id: "hud", hidden: true }, basic, where, chat, menu, hint)
+  const hint = el("p", { class: "hint", role: "status", hidden: true })
+  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, hint, chat)
   root.append(hud)
 
   function renderSelf() {
@@ -70,45 +145,38 @@ export function createHud(root, { state, locale, onChat, windows }) {
     job.textContent = `${locale.jobName(self.job)} · ${ui.hud.jobLevel(self.jobLevel)}`
     hp.set(self.hp, self.maxHp)
     sp.set(self.sp, self.maxSp)
-    baseExp.set(self.baseExp, self.nextBaseExp, self.nextBaseExp ? `${(percent(self.baseExp, self.nextBaseExp)).toFixed(1)}%` : "")
-    zeny.textContent = `${ui.hud.zeny}: ${self.zeny.toLocaleString("en-US")}`
-    weight.textContent = `${ui.hud.weight}: ${Math.floor(self.weight / 10)} / ${Math.floor(self.maxWeight / 10)}`
-  }
-
-  function renderLocation() {
-    map.textContent = locale.mapName(state.map)
-    coords.textContent = `${state.map} (${state.position.x}, ${state.position.y})`
-  }
-
-  function addLine(entry) {
-    const line = el("p", { class: entry.channel })
-    line.textContent = entry.channel === "broadcast" ? `${ui.chat.broadcast}: ${entry.text}` : entry.text
-    const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 24
-    log.append(line)
-    while (log.childElementCount > 200) log.firstElementChild.remove()
-    if (stick) log.scrollTop = log.scrollHeight
+    baseExp.set(self.baseExp, self.nextBaseExp)
+    jobExp.set(self.jobExp, self.nextJobExp)
+    basePct.textContent = self.nextBaseExp ? `${percent(self.baseExp, self.nextBaseExp).toFixed(1)}%` : ""
+    jobPct.textContent = self.nextJobExp ? `${percent(self.jobExp, self.nextJobExp).toFixed(1)}%` : ""
+    const carried = Math.floor(self.weight / 10)
+    const limit = Math.floor(self.maxWeight / 10)
+    weight.textContent = `${ui.hud.weight} ${carried} / ${limit}`
+    weight.classList.toggle("heavy", limit > 0 && carried >= limit / 2)
+    weight.title = limit > 0 && carried >= limit / 2 ? ui.hud.overweight : ""
+    zeny.textContent = ui.inventory.zeny(self.zeny.toLocaleString("en-US"))
   }
 
   state.on("self", renderSelf)
   state.on("chat", entry => entry && addLine(entry))
+  state.on("party", () => { if (!state.party && channel === "party") setChannel("say") })
 
   return {
     root: hud,
     focusChat: () => input.focus(),
     show() {
       hud.hidden = false
-      log.replaceChildren(...state.chat.map(entry => {
-        const line = el("p", { class: entry.channel })
-        line.textContent = entry.text
-        return line
-      }))
+      redraw()
       renderSelf()
-      renderLocation()
+      minimap.render()
     },
     hide() { hud.hidden = true },
-    renderLocation,
+    renderLocation: () => minimap.render(),
     renderSelf,
+    setHint(text) {
+      hint.textContent = text
+      hint.hidden = !text
+    },
     get chatFocused() { return document.activeElement === input },
   }
 }
-

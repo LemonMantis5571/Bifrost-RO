@@ -26,11 +26,15 @@
 //                      n = floor(id / 1000). icon / collection are relative to data/texture/ ("유저인터페이스/item/…bmp"),
 //                      sprite is relative to data/sprite/ without extension, resource is the bare file name stem.
 //                      Any of icon/collection/sprite is null when the client has no such file.
-//   messages.json      { table: string[] }  English client messages indexed by msgstringtable id
+//   messages.json      { table: string[], server: {"<id>": text} }  English client messages indexed by msgstringtable id;
+//                      `server` has the ids that rAthena sends and that take priority (see server-messages.mjs)
 //   rathena.json       { map: {"<n>": text}, char: {...}, login: {...}, web: {...} }  rAthena server messages
 //   jobs.json          { "<job id>": { id, name, key, race: "human"|"doram", bodySprite: {male, female},
-//                          headFolder: {male, female} } }  paths relative to data/sprite/ without extension; null if absent
-//   appearance.json    { hairStyles: { human|doram: { male: number[], female: number[] } } }
+//                          headFolder: {male, female}, equipmentSprite: {male: {weapon, shield, robe}, female} } }
+//                      paths relative to data/sprite/ without extension; null if absent
+//   appearance.json    { hairStyles: { human|doram: { male: number[], female: number[] } },
+//                        equipment: { weapons, weaponBase, shields, numberedShield, accessories, accessoryFolder, robes, robeFolder } }
+//                      the sprite names behind the view ids the server sends for what a character wears (equipment.mjs)
 //   entities.json      { "<view id>": { kind: "player"|"npc"|"monster"|"homunculus"|"mercenary", sprite, name?, spriteFemale? } }
 //                      sprite is relative to data/sprite/ without extension (null when the client lacks the file)
 //   maps.json          { "<map name>": "English display name" }
@@ -42,17 +46,19 @@ import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { LuaTable, SymbolTable, decoders, loadLua, toJS } from "../lua/index.mjs"
 import { auditFiles } from "./audit.mjs"
+import { buildEquipment } from "./equipment.mjs"
 import { buildAppearance, buildEntities, buildJobs, readEntityNames } from "./jobs.mjs"
 import { buildItems, itemNameIndex, loadItemDatabase, readIdTable, readItemInfo } from "./items.mjs"
-import { buildMaps, readMapInfo } from "./maps.mjs"
+import { buildMaps, readInstanceNames, readMapInfo } from "./maps.mjs"
 import { readMessageTable, readServerMessages } from "./messages.mjs"
-import { buildQuests, readQuestInfo } from "./quests.mjs"
+import { buildQuests, readQuestInfo, untranslated } from "./quests.mjs"
+import { sentMessageIds, serverMessages as sentMessages } from "./server-messages.mjs"
 import { buildSkillTreeJson, buildSkills, parseSkillDescriptions, resolveSkillTree, skillDisplayName } from "./skills.mjs"
 import { buildStatus, readStatusIds } from "./status.mjs"
 import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 
-export const localeVersion = 1
+export const localeVersion = 2
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -185,7 +191,7 @@ async function readTreeSlots(assets) {
  * @param {string} options.outDir  where to write the JSON files
  * @param {(message: string) => void} [options.log]
  */
-export async function buildLocale({ assets, rathenaDir, outDir, log = () => {} }) {
+export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, requiredMessageIds = sentMessageIds }) {
   if (!assets || !rathenaDir || !outDir) throw new Error("buildLocale needs assets, rathenaDir and outDir.")
   await mkdir(outDir, { recursive: true })
   // A manifest from an earlier run must not vouch for a build that has not finished.
@@ -221,7 +227,10 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {} }
   const itemInfoFile = await readFirst(assets, ["systemen/luafiles514/iteminfo.lua", "systemen/iteminfo.lua"])
   const itemInfo = itemInfoFile ? readItemInfo(itemInfoFile.bytes) : new Map()
   if (itemInfo.dropped?.lines) {
-    log(`The English item table still holds Korean in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items; those lines are dropped.`)
+    // A player must never silently lose part of an item description, so an untranslated line stops the build.
+    throw new LocaleBuildError(
+      `The English item table holds untranslated text in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items; add them to item-translations.mjs: ${itemInfo.dropped.ids.join(", ")}`,
+    )
   }
   if (!itemInfoFile) log("No English iteminfo found; every item description will be generated.")
   const resourceBytes = await tryRead(assets, "data/idnum2itemresnametable.txt")
@@ -256,6 +265,11 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {} }
   const messageBytes = await tryRead(assets, "data/msgstringtable_.txt")
   const messageTable = messageBytes ? readMessageTable(messageBytes) : []
   if (!messageTable.length) log("The English client message table (data/msgstringtable_.txt) is missing.")
+  // Every number the game server can send must read as English, whichever table it comes from.
+  const lacking = requiredMessageIds.filter(id => !sentMessages.has(id) && !messageTable[id]?.trim())
+  if (lacking.length) {
+    throw new LocaleBuildError(`The game server can send messages ${lacking.join(", ")} but the English tables have no text for them; add them to server-messages.mjs.`)
+  }
   const serverMessages = {}
   for (const [key, file] of [["map", "map_msg.conf"], ["char", "char_msg.conf"], ["login", "login_msg.conf"], ["web", "web_msg.conf"]]) {
     const text = await readFile(path.join(rathenaDir, "conf", "msg_conf", file), "utf8").catch(() => "")
@@ -267,6 +281,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {} }
   const entityNames = await readEntityNames({ read: name => tryRead(assets, name) })
   const { entities } = buildEntities({ jobs, entityNames, mobs: mobById, catalog, log })
   const appearance = buildAppearance({ names: known })
+  appearance.equipment = await buildEquipment({ read: name => tryRead(assets, name), catalog, names: known, log })
 
   // --- maps ------------------------------------------------------------------------------------
   const mapNames = new Set()
@@ -278,11 +293,14 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {} }
   const mapsConf = await readFile(path.join(rathenaDir, "conf", "maps_athena.conf"), "utf8").catch(() => "")
   for (const match of mapsConf.matchAll(/^map:\s*([A-Za-z0-9_@-]+)/gm)) mapNames.add(match[1])
   const mapInfoFile = await readFirst(assets, ["systemen/mapinfo_true.lub", "systemen/mapinfo_sak.lub"])
-  const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: mapInfoFile ? readMapInfo(mapInfoFile.bytes) : new Map(), log })
+  const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: mapInfoFile ? readMapInfo(mapInfoFile.bytes) : new Map(), instanceNames: readInstanceNames(await readDatabase(rathenaDir, "instance_db.yml")), log })
 
   // --- quests ----------------------------------------------------------------------------------
   const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub"])
   const clientQuests = questInfoFile ? readQuestInfo(questInfoFile.bytes) : new Map()
+  if (untranslated.length) {
+    throw new LocaleBuildError(`The English quest table holds untranslated text in quests ${[...new Set(untranslated.map(line => line.id))].join(", ")}; add them to quest-translations.mjs.`)
+  }
   const { quests, withClientText: questsWithText, withTargets } = buildQuests({ entries: questDb, clientQuests, mobNames: mobByAegis, itemNames, log })
 
   // --- status effects --------------------------------------------------------------------------
@@ -305,7 +323,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {} }
 
   await write("skills.json", skills)
   await write("skilltree.json", skillTreeJson)
-  await write("messages.json", { table: messageTable })
+  await write("messages.json", { table: messageTable, server: Object.fromEntries(sentMessages) })
   await write("rathena.json", serverMessages)
   await write("jobs.json", jobs)
   await write("appearance.json", appearance)

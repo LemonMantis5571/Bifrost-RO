@@ -1,8 +1,11 @@
 // A player, NPC or monster standing in the world: where it is, which way it faces and which animation
 // frame to draw. Position follows a path of cells at the speed the server reports.
-import { layerQuad } from "./sprites.mjs"
+import { layerQuad, spritePixelSize } from "./sprites.mjs"
 
 const defaultStepMs = 150
+// A small mismatch is expected while the server and client are on different steps.
+const correctionRadius = 3
+const sameCell = (a, b) => a.x === b.x && a.y === b.y
 
 // The server numbers directions N, NW, W, SW, S, SE, E, NE; sprite files number them S, SW, W, NW, N, NE, E, SE.
 export const spriteDirection = protocolDirection => (4 - protocolDirection + 8) % 8
@@ -15,7 +18,34 @@ export function directionOf(dx, dy) {
   return (6 - octant + 8) % 8 // east -> 6, north -> 4, west -> 2, south -> 0
 }
 
-export const actions = { idle: 0, walk: 1, sit: 2, pick: 3, ready: 4, attack: 5, hurt: 6, die: 8 }
+// ACT files number their actions differently for player sprites and for everything else. A player's
+// "ready" stance (weapon drawn, after a fight) and the armed attacks are the only actions in which weapon
+// and shield sprites have pictures; an unarmed player punches with "attack".
+const playerActions = { idle: 0, walk: 1, sit: 2, pick: 3, ready: 4, attack: 5, hurt: 6, die: 8, attack2: 10, attack3: 11, cast: 12 }
+const creatureActions = { idle: 0, walk: 1, attack: 2, hurt: 3, die: 4 }
+export const actionsFor = kind => (kind === "player" ? playerActions : kind === "npc" ? { idle: 0 } : creatureActions)
+
+// The order a player's sprites are drawn in, back to front, for the direction the sprite shows (0 = facing
+// the camera, 4 = facing away). A garment hangs behind a character seen from the front and covers it seen
+// from the back; the shield is carried on the side away from the camera when the character faces away.
+const facingAway = shown => shown >= 3 && shown <= 5
+export function layerOrder(shown) {
+  return facingAway(shown)
+    ? ["shield", "body", "robe", "head", "headBottom", "headTop", "headMid", "weapon"]
+    : ["robe", "body", "head", "headBottom", "headTop", "headMid", "weapon", "shield"]
+}
+
+// States that play once, fitted into their duration. Dying also plays once, but holds its last frame.
+const passing = new Set(["attack", "hurt", "pick"])
+// How long a player keeps the weapon drawn after a swing or a hit.
+const readyMs = 3500
+
+// Which armed attack action a weapon sprite has pictures for in direction 0 (some weapons swing with
+// attack2, bows and a few others with attack3).
+function armedAttack(weapon) {
+  const drawn = action => weapon.act.actions[action * 8]?.frames.some(frame => frame.layers.some(layer => layer.sprIndex >= 0))
+  return [playerActions.attack2, playerActions.attack3].find(drawn) ?? playerActions.attack
+}
 
 export class Actor {
   constructor({ id, kind, name = "", self = false, sheets = {}, cell, direction = 0, speed = defaultStepMs, sex }) {
@@ -32,14 +62,17 @@ export class Actor {
     this.pathStart = 0
     this.state = "idle"
     this.stateSince = 0
+    this.stateUntil = undefined
     this.sitting = false
+    this.dead = false
+    this.fade = undefined
     this.speech = undefined
   }
 
   teleport(cell, now) {
     this.cell = { ...cell }
     this.path = undefined
-    this.setState("idle", now)
+    if (!this.dead) this.setState("idle", now)
   }
 
   setState(state, now) {
@@ -47,32 +80,127 @@ export class Actor {
       this.state = state
       this.stateSince = now
     }
+    this.stateUntil = undefined
+  }
+
+  // Plays `state` once over `duration` milliseconds, then stands again (a player in a fight stands ready).
+  #play(state, now, duration) {
+    this.state = state
+    this.stateSince = now
+    this.stateUntil = now + Math.max(120, duration)
+  }
+
+  // Shows the casting pose for a spell with a cast time.
+  cast(now, duration) {
+    if (this.dead || this.kind !== "player" || !duration) return
+    this.path = undefined
+    this.sitting = false
+    this.#play("cast", now, duration)
+  }
+
+  // What follows a finished action: players stay ready for a while after fighting, then stand.
+  #settle(now) {
+    if (this.kind === "player" && (this.state === "attack" || this.state === "hurt" || this.state === "cast")) {
+      this.state = "ready"
+      this.stateSince = now
+      this.stateUntil = now + readyMs
+    } else {
+      this.setState("idle", now)
+    }
+  }
+
+  // Swings at the cell `towards`. The whole animation is fitted into the server's attack motion.
+  attack(towards, now, motion) {
+    if (this.dead) return
+    const here = this.position(now)
+    this.path = undefined
+    const facing = towards && directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
+    if (facing !== undefined) this.direction = facing
+    this.sitting = false
+    this.#play("attack", now, motion || 480)
+  }
+
+  // Flinches, unless the actor is busy walking or swinging.
+  hurt(now, motion) {
+    if (this.dead || this.path || this.state === "attack" || this.state === "cast") return
+    this.#play("hurt", now, Math.min(motion || 300, 480))
+  }
+
+  pickUp(now) {
+    if (this.dead || this.path) return
+    this.#play("pick", now, 400)
+  }
+
+  // Falls down and stays down. `now` may lie in the past for an actor that was already dead when seen.
+  die(now) {
+    this.path = undefined
+    this.dead = true
+    this.sitting = false
+    this.state = "die"
+    this.stateSince = now
+    this.stateUntil = undefined
+  }
+
+  revive(now) {
+    if (!this.dead) return
+    this.dead = false
+    this.fade = undefined
+    this.setState("idle", now)
   }
 
   // Starts walking along `path` (an array of cells beginning at the current cell).
   walk(path, now) {
-    if (!path || path.length < 2) {
+    if (this.dead) return
+    const steps = path?.filter((step, index) => index === 0 || !sameCell(step, path[index - 1]))
+    if (!steps?.length) return
+    this.cell = { ...steps[0] }
+    if (steps.length === 1) {
       this.path = undefined
       this.setState("idle", now)
       return
     }
-    this.path = path.map(step => ({ ...step }))
+    this.sitting = false
+    this.path = steps.map(step => ({ ...step }))
     this.pathStart = now
     this.segments = []
     let total = 0
-    for (let i = 1; i < path.length; i++) {
-      const dx = path[i].x - path[i - 1].x
-      const dy = path[i].y - path[i - 1].y
-      total += this.speed * (dx && dy ? Math.SQRT2 : 1)
+    for (let i = 1; i < steps.length; i++) {
+      const dx = steps[i].x - steps[i - 1].x
+      const dy = steps[i].y - steps[i - 1].y
+      total += this.speed * Math.hypot(dx, dy)
       this.segments.push(total)
     }
     this.setState("walk", now)
   }
 
+  followWalk(from, to, now, findRoute) {
+    const current = this.position(now)
+    if (sameCell(this.path?.at(-1) ?? current, to)) return
+    const nearby = Math.hypot(current.x - from.x, current.y - from.y) <= correctionRadius
+    if (nearby) {
+      const cell = { x: Math.round(current.x), y: Math.round(current.y) }
+      const route = findRoute(cell, to)
+      if (route) {
+        this.walk(route.length === 1 ? [current, to] : [current, ...route.slice(1)], now)
+        return
+      }
+    }
+    const route = findRoute(from, to) ?? [from, to]
+    this.walk(nearby ? [current, ...route] : route, now)
+  }
+
+  stopAt(cell, now) {
+    const current = this.position(now)
+    const distance = Math.hypot(current.x - cell.x, current.y - cell.y)
+    if (distance > 0 && distance <= 1.5 && !this.dead) this.walk([current, cell], now)
+    else this.teleport(cell, now)
+  }
+
   // Current fractional cell position; finishes the walk when the path is used up.
   position(now) {
+    if (this.stateUntil !== undefined && now >= this.stateUntil && this.state !== "die") this.#settle(now)
     if (!this.path) return this.cell
-    const elapsed = now - this.pathStart
+    const elapsed = Math.max(0, now - this.pathStart)
     const last = this.segments.at(-1)
     if (elapsed >= last) {
       this.cell = { ...this.path.at(-1) }
@@ -80,7 +208,7 @@ export class Actor {
       this.setState("idle", now)
       return this.cell
     }
-    let index = this.segments.findIndex(end => elapsed < end)
+    const index = this.segments.findIndex(end => elapsed < end)
     const start = index === 0 ? 0 : this.segments[index - 1]
     const ratio = (elapsed - start) / (this.segments[index] - start)
     const from = this.path[index]
@@ -91,12 +219,34 @@ export class Actor {
     return this.cell
   }
 
+  // The action this actor shows right now, by name.
+  get action() {
+    if (this.dead) return "die"
+    return this.sitting && this.state === "idle" ? "sit" : this.state
+  }
+
+  // How long the death animation takes, so the scene knows when a monster's body may fade.
+  dieDuration() {
+    const act = this.sheets.body?.act.actions[(actionsFor(this.kind).die ?? 0) * 8]
+    return act ? act.frames.length * (act.interval || 150) : 600
+  }
+
   #frame(sheet, actionIndex, now) {
     const act = sheet.act.actions[actionIndex] ?? sheet.act.actions[0]
-    if (!act?.frames.length) return undefined
-    const interval = act.interval || 150
-    const loops = this.state === "idle" && act.frames.length <= 3 ? 0 : Math.floor((now - this.stateSince) / interval)
-    return { frame: act.frames[loops % act.frames.length], count: act.frames.length }
+    const count = act?.frames.length
+    if (!count) return undefined
+    const elapsed = Math.max(0, now - this.stateSince)
+    let index
+    if (this.dead) {
+      index = Math.min(count - 1, Math.floor(elapsed / (act.interval || 150)))
+    } else if (passing.has(this.state) && this.stateUntil !== undefined) {
+      index = Math.min(count - 1, Math.floor((elapsed / (this.stateUntil - this.stateSince)) * count))
+    } else if ((this.state === "idle" && count <= 3) || this.action === "sit") {
+      index = 0 // these frames are head poses, not an animation
+    } else {
+      index = Math.floor(elapsed / (act.interval || 150)) % count
+    }
+    return act.frames[index]
   }
 
   // Camera-facing quads for every sprite layer of this actor.
@@ -108,34 +258,60 @@ export class Actor {
     const origin = [position.x + 0.5, ground, -(position.y + 0.5)]
     const turn = Math.round((camera.yaw * 4) / Math.PI)
     const shown = (this.direction + turn + 16) % 8
-    const base = actions[this.sitting ? "sit" : this.state] ?? 0
-    const actionIndex = base * 8 + shown
+    const set = actionsFor(this.kind)
+    let action = set[this.action] ?? set.idle
+    if (this.action === "attack" && this.sheets.weapon) {
+      if (this.armedFor !== this.sheets.weapon) this.armedAttack = armedAttack(this.armedFor = this.sheets.weapon)
+      action = this.armedAttack
+    }
+    const actionIndex = action * 8 + shown
     const bodyFrame = this.#frame(body, actionIndex, now)
     if (!bodyFrame) return []
+    const bodyAnchor = bodyFrame.anchors?.[0]
     const quads = []
-    const add = (sheet, layer, offset) => {
-      if (layer.sprIndex < 0) return
-      const quad = layerQuad(sheet, layer, origin, camera, offset)
-      if (quad) quads.push(quad)
-    }
-    for (const layer of bodyFrame.frame.layers) add(body, layer, [0, 0])
-    const head = this.sheets.head
-    if (head) {
-      const headFrame = this.#frame(head, actionIndex, now)
-      if (headFrame) {
-        const bodyAnchor = bodyFrame.frame.anchors?.[0]
-        const headAnchor = headFrame.frame.anchors?.[0]
-        const offset = bodyAnchor && headAnchor ? [bodyAnchor.x - headAnchor.x, bodyAnchor.y - headAnchor.y] : [0, 0]
-        for (const layer of headFrame.frame.layers) add(head, layer, offset)
+    let figure = 0 // the body's and head's quads, which the name tag and hit box are measured from
+    for (const part of layerOrder(shown)) {
+      const sheet = this.sheets[part]
+      if (!sheet) continue
+      const frame = part === "body" ? bodyFrame : this.#frame(sheet, actionIndex, now)
+      if (!frame) continue
+      // Everything worn hangs off the body's attachment point, the head and headgear in particular.
+      const anchor = frame.anchors?.[0]
+      const offset = part !== "body" && bodyAnchor && anchor ? [bodyAnchor.x - anchor.x, bodyAnchor.y - anchor.y] : [0, 0]
+      for (const layer of frame.layers) {
+        if (layer.sprIndex < 0) continue
+        const quad = layerQuad(sheet, layer, origin, camera, offset)
+        if (!quad) continue
+        quads.push(quad)
+        if (part === "body" || part === "head") figure++
       }
     }
-    this.spriteHeight = Math.max(...bodyFrame.frame.layers.map(layer => (layer.height || 0) + Math.max(0, -layer.y)), 60)
+    // The name tag should stay level while the animation bobs up and down.
+    if (figure && this.measuredSheets !== this.sheets && !this.dead) {
+      const measured = quads.filter(quad => quad.sheet === body || quad.sheet === this.sheets.head)
+      this.spriteTop = Math.max(0, ...measured.map(quad => quad.top))
+      this.spriteReach = Math.max(0, ...measured.map(quad => quad.reach))
+      this.measuredSheets = this.sheets
+    }
+    const opacity = this.opacity(now)
+    if (opacity < 1) for (const quad of quads) quad.color[3] *= opacity
     return quads
   }
 
-  // Where the sprite's head is in world space, for name tags and click targets.
-  anchorPoint(heightAt, now, lift = 2.6) {
+  // 1 while solid; a body that is fading out goes down to 0.
+  opacity(now) {
+    if (!this.fade) return 1
+    return Math.min(1, Math.max(0, 1 - (now - this.fade.start) / this.fade.duration))
+  }
+
+  anchorPoint(heightAt, now) {
     const position = this.position(now)
-    return [position.x + 0.5, heightAt(position.x, position.y) + lift, -(position.y + 0.5)]
+    return [position.x + 0.5, heightAt(position.x, position.y), -(position.y + 0.5)]
+  }
+
+  // Project the top of the actual billboard for labels and hit targets.
+  headPoint(camera, heightAt, now, gap = 0) {
+    const lift = (this.spriteTop || 60 * spritePixelSize) + gap
+    return this.anchorPoint(heightAt, now).map((value, axis) => value + camera.view[axis * 4 + 1] * lift)
   }
 }

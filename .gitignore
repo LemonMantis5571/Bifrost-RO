@@ -1,7 +1,4 @@
 # build output
-wasm/target/
-wasm/pkg-node/
-wasm/pkg-web/
 host/bin/
 *.exe
 

@@ -7,11 +7,14 @@ export const equipSlots = {
 }
 
 const chatLimit = 300
+export const hotkeyCount = 38
+
+const emptyOffer = () => ({ items: [], zeny: 0, locked: false })
 
 const blankSelf = () => ({
   name: "", job: 0, hair: 0, hairColor: 0, clothesColor: 0, sex: "Male", level: 1, jobLevel: 1,
   hp: 0, maxHp: 0, sp: 0, maxSp: 0, baseExp: 0, nextBaseExp: 0, jobExp: 0, nextJobExp: 0,
-  zeny: 0, weight: 0, maxWeight: 0, statusPoints: 0, skillPoints: 0,
+  zeny: 0, weight: 0, maxWeight: 0, statusPoints: 0, skillPoints: 0, dead: false, sitting: false,
   stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   bonus: { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 },
   costs: { str: 2, agi: 2, vit: 2, int: 2, dex: 2, luk: 2 },
@@ -31,6 +34,17 @@ export class GameState {
   entities = new Map()
   npc = undefined
   inventoryReady = false
+  // How many cells away the character can hit with what it is holding.
+  attackRange = 1
+  // The NPC shop that is open: { npcId, mode: "choose" | "buy" | "sell", items }.
+  shop = undefined
+  // A trade with another player: { partner: { name, level }, phase: "incoming" | "waiting" | "open",
+  // mine: { items, zeny, locked }, theirs: { items, zeny, locked } }.
+  trade = undefined
+  // The party the character is in: { name, members: Map(accountId -> member) }.
+  party = undefined
+  // The skill bar the server keeps with the character: 38 slots of { skill, id, count } or null.
+  hotkeys = new Array(hotkeyCount).fill(null)
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -43,7 +57,12 @@ export class GameState {
     this.entities = new Map()
     this.npc = undefined
     this.inventoryReady = false
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "entities"]) this.#emit(topic)
+    this.attackRange = 1
+    this.shop = undefined
+    this.trade = undefined
+    this.party = undefined
+    this.hotkeys = new Array(hotkeyCount).fill(null)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "entities", "shop", "trade", "party", "hotkeys"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -111,6 +130,8 @@ export class GameState {
         this.map = event.map.replace(/\.gat$/i, "")
         this.entities.clear()
         this.#emit("entities")
+        // Arriving somewhere means standing there; a character that is still dead is reported again.
+        if (this.self.dead || this.self.sitting) this.#setSelf({ dead: false, sitting: false })
         return true
       case "inventoryStart":
         this.items.clear()
@@ -163,6 +184,99 @@ export class GameState {
       case "skillRemoved":
         this.skills.delete(event.id)
         this.#emit("skills")
+        return true
+      // ---- NPC shops ----
+      case "shopChoice":
+        this.shop = { npcId: event.id, mode: "choose", items: [] }
+        this.#emit("shop")
+        return true
+      case "shopBuy":
+      case "shopSell":
+        this.shop = { npcId: this.shop?.npcId, mode: event.type === "shopBuy" ? "buy" : "sell", items: event.items }
+        this.#emit("shop")
+        return true
+      // ---- trading ----
+      case "tradeRequest":
+        this.trade = { partner: { name: event.name, level: event.level }, phase: "incoming", mine: emptyOffer(), theirs: emptyOffer() }
+        this.#emit("trade")
+        return true
+      case "tradeReply":
+        if (event.result === 3 && this.trade) {
+          this.trade = { ...this.trade, phase: "open", mine: emptyOffer(), theirs: emptyOffer() }
+        } else {
+          this.trade = undefined
+        }
+        this.#emit("trade", event)
+        return true
+      case "tradeItem":
+        if (!this.trade) return false
+        if (event.item.id === 0) this.trade.theirs.zeny = event.item.count
+        else this.trade.theirs.items.push(event.item)
+        this.#emit("trade")
+        return true
+      case "tradeItemAck": {
+        const trade = this.trade
+        const pending = trade?.pending?.shift()
+        if (!trade || !pending) return false
+        if (event.result === 0 && pending.index === 0) trade.mine.zeny = pending.amount
+        else if (event.result === 0) {
+          const item = this.items.get(pending.index)
+          if (item) trade.mine.items.push({ ...item, count: pending.amount })
+        }
+        this.#emit("trade", event)
+        return true
+      }
+      case "tradeLocked":
+        if (!this.trade) return false
+        this.trade[event.self ? "mine" : "theirs"].locked = true
+        this.#emit("trade")
+        return true
+      case "tradeCancelled":
+      case "tradeDone":
+        this.trade = undefined
+        this.#emit("trade", event)
+        return true
+      // ---- parties ----
+      case "party": {
+        const known = this.party?.members ?? new Map()
+        const members = new Map(event.members.map(member => [member.accountId, { ...known.get(member.accountId), ...member }]))
+        this.party = members.has(this.accountId) ? { name: event.name, members } : undefined
+        this.#emit("party")
+        return true
+      }
+      case "partyMember": {
+        const party = this.party ?? { name: event.name, members: new Map() }
+        party.name = event.name || party.name
+        party.members.set(event.member.accountId, { ...party.members.get(event.member.accountId), ...event.member })
+        this.party = party
+        this.#emit("party")
+        return true
+      }
+      case "partyLeave":
+        // Results 2 and 3 mean leaving or expelling is not allowed on this map.
+        if (event.result > 1) return false
+        if (event.accountId === this.accountId) this.party = undefined
+        else this.party?.members.delete(event.accountId)
+        this.#emit("party")
+        return true
+      case "partyHealth":
+      case "partyPosition": {
+        const member = this.party?.members.get(event.accountId)
+        if (!member) return false
+        if (event.type === "partyHealth") Object.assign(member, { hp: event.hp, maxHp: event.maxHp })
+        else Object.assign(member, { x: event.x, y: event.y })
+        this.#emit("party", member)
+        return true
+      }
+      case "partyChat":
+        this.addChat({ channel: "party", text: event.text, id: event.accountId })
+        return true
+      // ---- the skill bar ----
+      case "hotkeys":
+        if (event.tab !== 0) return false
+        this.hotkeys = event.keys.slice(0, hotkeyCount).map(key => (key.id ? key : null))
+        while (this.hotkeys.length < hotkeyCount) this.hotkeys.push(null)
+        this.#emit("hotkeys")
         return true
       case "quests":
         if (event.replace) this.quests.clear()
@@ -225,12 +339,79 @@ export class GameState {
         return true
       }
       case "vanish":
+        if (event.id === this.accountId) {
+          if (event.reason === 1) this.#setSelf({ dead: true, sitting: false })
+          return true
+        }
         this.entities.delete(event.id)
         this.#emit("entities", { id: event.id, vanished: true })
         return true
+      case "revive":
+        if (event.id === this.accountId) this.#setSelf({ dead: false })
+        return true
+      case "recovery": {
+        // A potion or a heal is reported as an amount gained; the server sends no new total with it.
+        const self = this.self
+        const limit = event.stat === "sp" ? self.maxSp : self.maxHp
+        this.#setSelf({ [event.stat]: Math.min(limit || Infinity, self[event.stat] + Math.max(0, event.amount)) })
+        return true
+      }
+      case "look":
+        // Part 0 of a character's look is its body, which changes with its job.
+        if (event.id === this.accountId && event.part === 0) this.#setSelf({ job: event.value })
+        return true
+      case "posture":
+        if (event.id === this.accountId) this.#setSelf({ sitting: event.sitting })
+        return true
+      case "selfWalk":
+        if (this.self.sitting) this.#setSelf({ sitting: false })
+        return false
+      case "attackRange":
+        this.attackRange = Math.max(1, event.range)
+        return false
+      case "health": {
+        const entity = this.entities.get(event.id)
+        if (entity) Object.assign(entity, { hp: event.hp, maxHp: event.maxHp })
+        return false
+      }
       default:
         return false
     }
+  }
+
+  // Records an offer sent to the trade so the server's answer can be matched to it.
+  offerToTrade(index, amount) {
+    if (!this.trade) return
+    ;(this.trade.pending ??= []).push({ index, amount })
+  }
+
+  // Remembers a skill bar change the client just sent, so the bar shows it at once.
+  setHotkey(slot, key) {
+    if (slot < 0 || slot >= hotkeyCount) return
+    this.hotkeys[slot] = key?.id ? { skill: Boolean(key.skill), id: key.id, count: key.count ?? 0 } : null
+    this.#emit("hotkeys")
+  }
+
+  closeShop() {
+    this.shop = undefined
+    this.#emit("shop")
+  }
+
+  // The player asked someone to trade and waits for the answer.
+  requestTrade(partner) {
+    this.trade = { partner, phase: "waiting", mine: emptyOffer(), theirs: emptyOffer() }
+    this.#emit("trade")
+  }
+
+  // The player turned a trade request down or backed out before the server answered.
+  dropTrade() {
+    this.trade = undefined
+    this.#emit("trade")
+  }
+
+  #setSelf(changes) {
+    Object.assign(this.self, changes)
+    this.#emit("self")
   }
 
   // Display name for NPCs, which the server sends as "Name#identifier".

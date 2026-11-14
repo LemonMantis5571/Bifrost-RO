@@ -10,7 +10,7 @@ import { normalizeName } from "./grf.mjs"
 
 const staticTypes = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".wasm": "application/wasm",
+  ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2",
 }
 const assetTypes = {
@@ -50,7 +50,7 @@ class Cache {
   }
 }
 
-export async function startWeb({ assets, client, wasm, locale, token, log = () => {} }) {
+export async function startWeb({ assets, client, locale, token, log = () => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
   const pending = new Map()
   const assetsPrefix = `/assets/${token}/`
@@ -126,12 +126,6 @@ export async function startWeb({ assets, client, wasm, locale, token, log = () =
         return sendJson(request, response, path.join(locale, pathname.slice(localePrefix.length)))
       }
       if (pathname === "/") return sendFile(request, response, path.join(client, "index.html"), staticTypes[".html"])
-      if (pathname.startsWith("/wasm/")) {
-        const file = path.basename(pathname)
-        const type = staticTypes[path.extname(file)]
-        if (!type || !/^bifrost_wasm[a-z_]*\.(?:js|wasm)$/.test(file)) return notFound(response)
-        return sendFile(request, response, path.join(wasm, file), type)
-      }
       const type = staticTypes[path.extname(pathname)]
       if (!type || !clientFiles.test(pathname) || pathname.startsWith("/test/")) return notFound(response)
       return sendFile(request, response, path.join(client, pathname.slice(1)), type)

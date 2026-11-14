@@ -10,13 +10,27 @@ const files = {
       { id: 2, maxLevel: 10, requires: [] },
     ] },
   },
-  jobs: { 1: { id: 1, name: "Swordman", bodySprite: { male: "a/b", female: "a/c" } } },
+  jobs: {
+    1: {
+      id: 1, name: "Swordman", bodySprite: { male: "a/b", female: "a/c" },
+      equipmentSprite: { male: { weapon: "human/sword/sword_m", shield: "shield/sword/sword_m", robe: "m/sword_m" }, female: null },
+    },
+  },
+  appearance: {
+    hairStyles: {},
+    equipment: {
+      weapons: { 1: "_dagger", 2: "_sword", 31: "_1207" }, weaponBase: { 31: 1 }, shields: { 1: "_guard" }, numberedShield: "_shield",
+      accessories: { 17: "_ribbon" }, accessoryFolder: { male: "acc/m/m", female: "acc/f/f" }, robes: { 1: "angelwings" }, robeFolder: "robe",
+    },
+  },
   entities: { 1002: { kind: "monster", sprite: "m/poring" } },
   maps: { prontera: "Prontera City" },
-  messages: { table: ["Do you agree?"] },
+  messages: { table: ["Do you agree?", "usable only when card is put on", ""], server: { 1: "This is only available while a cart is mounted.", 1862: "You must wait %d more seconds before you can use this." } },
   quests: { 1100: { title: "Soloing the Sphinx Dungeon!", summary: ["Hunt 20 Zerom."] } },
-  "items/index": { chunkSize: 1000, chunks: { 0: 1 } },
+  "items/index": { chunkSize: 1000, chunks: { 0: 1, 1: 1, 2: 1 } },
   "items/0": { 501: { id: 501, name: "Red Potion", description: ["Heals HP."], icon: "ui/item/red.bmp" } },
+  "items/1": { 1201: { id: 1201, name: "Knife", view: 1 }, 1219: { id: 1219, name: "Gladius", view: 31 } },
+  "items/2": { 2101: { id: 2101, name: "Guard", view: 1 } },
 }
 
 async function load(t) {
@@ -39,11 +53,20 @@ test("skills, jobs, maps and messages come from the English tables", async t => 
   assert.equal(locale.jobName(1), "Swordman")
   assert.equal(locale.jobName(5), "Job 5")
   assert.equal(locale.mapName("prontera.gat"), "Prontera City")
-  assert.equal(locale.mapName("prt_fild08"), "Prt Fild08")
+  assert.equal(locale.mapName("prt_fild08"), "Unnamed map (prt_fild08)")
   assert.equal(locale.message(0), "Do you agree?")
   assert.match(locale.message(5000), /no English text/)
   assert.equal(locale.quest(1100).title, "Soloing the Sphinx Dungeon!")
   assert.equal(locale.quest(7).title, "Quest #7")
+})
+
+test("server messages beat the client table, fill in their number and never come back empty", async t => {
+  const { locale } = await load(t)
+  assert.equal(locale.message(1), "This is only available while a cart is mounted.")
+  assert.equal(locale.message(1862, 7), "You must wait 7 more seconds before you can use this.")
+  assert.equal(locale.message(1862), "You must wait %d more seconds before you can use this.")
+  assert.match(locale.message(2), /number 2\b.*no English text/)
+  assert.match(locale.message(1923), /number 1923\b.*no English text/)
 })
 
 test("the skill tree is grouped by the job a skill is inherited from, Novice first", async t => {
@@ -62,4 +85,24 @@ test("items are fetched one chunk at a time and unknown ids stay readable", asyn
   assert.equal(locale.item(501).name, "Red Potion")
   assert.equal(locale.item(501).icon, "data/texture/ui/item/red.bmp")
   assert.equal(locale.item(31000).name, "Unknown Item #31000")
+})
+
+test("what a player wears is found by view id, with the plain weapon of its kind as a fallback", async t => {
+  const { locale } = await load(t)
+  const look = { job: 1, weapon: 31, shield: 28945, headTop: 17, headMid: 0, headBottom: 999, robe: 1 }
+  assert.deepEqual(locale.equipmentSprites(look, "male"), {
+    weapon: ["human/sword/sword_m_1207", "human/sword/sword_m_dagger"],
+    shield: ["shield/sword/sword_m_28945_shield"],
+    headTop: ["acc/m/m_ribbon"],
+    robe: ["robe/angelwings/m/sword_m"],
+  })
+  assert.deepEqual(locale.equipmentSprites({ ...look, shield: 1, weapon: 2 }, "male").shield, ["shield/sword/sword_m_guard"])
+  // The map server names weapons and shields by item id.
+  await locale.prepareItems([1201, 1219, 2101])
+  const byItem = locale.equipmentSprites({ ...look, weapon: 1219, shield: 2101 }, "male")
+  assert.deepEqual([byItem.weapon, byItem.shield], [["human/sword/sword_m_1207", "human/sword/sword_m_dagger"], ["shield/sword/sword_m_guard"]])
+  assert.deepEqual(locale.equipmentSprites({ ...look, weapon: 1201 }, "male").weapon, ["human/sword/sword_m_dagger"])
+  // A job without sprites for this gender, or an unknown job, wears nothing rather than failing.
+  assert.deepEqual(locale.equipmentSprites(look, "female"), {})
+  assert.deepEqual(locale.equipmentSprites({ ...look, job: 77 }, "male"), {})
 })
