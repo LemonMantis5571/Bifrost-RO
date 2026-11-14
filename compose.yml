@@ -27,8 +27,12 @@ services:
       - "127.0.0.1:6900:6900"
       - "127.0.0.1:6121:6121"
       - "127.0.0.1:5121:5121"
+    # Ready once all three servers listen and the map server has signed in to the character server. The map
+    # server opens its port before that, and until then the character server leaves a player who picks a
+    # character waiting with no answer. Its sign-in is the only open connection to 127.0.0.1:6121 (17E9) from
+    # inside the container (state 01 in /proc/net/tcp); the probes above are closed by then.
     healthcheck:
-      test: [CMD, bash, -ec, "for port in 6900 6121 5121; do (true </dev/tcp/127.0.0.1/$$port); done"]
+      test: [CMD, bash, -ec, "for port in 6900 6121 5121; do (true </dev/tcp/127.0.0.1/$$port); done; grep -q ' 0100007F:17E9 01 ' /proc/net/tcp"]
       interval: 3s
       timeout: 3s
       retries: 25
