@@ -3,9 +3,16 @@
 // and the "can raise" flags come from the server, so what is shown is always what the game will accept.
 //
 // A cell shows the skill's picture, its level and its name. Hold the pointer on it to read about it; click
-// it to see all of it below. A learned skill is used with a double-click (or Use), and dragged onto the
-// skill bar. A "+" stands on every skill that a point can be spent on.
+// it to see all of it beside the grid.
+//
+// Skill points are planned before they are spent (client/skill-plan.mjs): "+" on a skill marks a level,
+// "−" takes the last one back, and nothing goes to the server until Apply. A spent point stays spent, so
+// the window never spends one on a single click.
+//
+// A learned skill is used with a double-click (or Use). It goes onto the skill bar by dragging, by the
+// button beside its description, or by pressing a slot's key while the pointer is on the skill.
 import { gridPlaces } from "../skill-grid.mjs"
+import { canPlan, plannedLevels, unplan } from "../skill-plan.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { startDrag } from "./drag.mjs"
@@ -13,30 +20,55 @@ import { icon } from "./icons.mjs"
 import { attachTooltip, hideTooltip } from "./tooltip.mjs"
 import { createWindow } from "./window.mjs"
 
-// How many lines of a skill's description the pointer shows; the rest is read below the grid.
+// How many lines of a skill's description the pointer shows; the rest is read beside the grid.
 const tooltipLines = 7
+// How long to wait between the points of a plan when it is applied, so that the server takes them in order.
+const applyEveryMs = 40
 
-export function createSkills({ state, locale, assets, session, onUse = () => {} }) {
+export function createSkills({ state, locale, assets, session, onUse = () => {}, onShortcut }) {
   let selected
   let tab = 0
+  // The levels marked and not yet applied: skill ids in the order they were marked.
+  let plan = []
+  let applying = false
+  // The skill the pointer is on, for the skill bar's keys.
+  let pointed
   // What the window was last drawn for; the character's health changing is no reason to draw it again.
   let drawnFor
   const points = el("span", { class: "skill-points" })
+  const reset = el("button", { class: "btn small", type: "button", textContent: ui.skills.reset, onClick: () => { plan = []; render() } })
+  const apply = el("button", { class: "btn small primary", type: "button", textContent: ui.skills.apply, onClick: () => applyPlan() })
+  const planBar = el("div", { class: "skill-plan" }, reset, apply)
   const tabs = el("div", { class: "tabs", role: "tablist" })
   const grid = el("div", { class: "skill-grid scroll", role: "grid" })
   const info = el("div", { class: "skill-info scroll", "aria-live": "polite" })
   const win = createWindow({
-    name: "skills", title: ui.windows.skills, hint: ui.windows.shortcuts.skills, x: 300, y: 90, width: 520, onOpen: () => render(),
-    content: el("div", { class: "skill-window" }, tabs, grid, info),
-    footer: el("div", { class: "skill-foot" }, points, el("span", { class: "faint", textContent: ui.skills.useHint })),
+    name: "skills", title: ui.windows.skills, hint: ui.windows.shortcuts.skills, x: 240, y: 60, width: 780, onOpen: () => render(),
+    // The grid on the left, tall enough for a whole tree; what is read about a skill on the right.
+    content: el("div", { class: "skill-window" }, tabs, el("div", { class: "skill-body" }, grid, info)),
+    footer: el("div", { class: "skill-foot" }, points, el("span", { class: "faint skill-hint", textContent: ui.skills.useHint }), planBar),
   })
 
-  const entriesFor = group => group.skills.map(entry => {
+  // A skill as the server has it now, and as the tree has it.
+  const nowOf = id => {
+    const known = state.skills.get(id)
+    return { level: known?.level ?? 0, upgradable: Boolean(known?.upgradable) }
+  }
+  const tree = () => locale.skillTree(state.self.job, [...state.skills.keys()])
+  const skillOf = id => {
+    for (const group of tree()) {
+      const entry = group.skills.find(skill => skill.id === id)
+      if (entry) return { id, max: entry.maxLevel ?? locale.skill(id).maxLevel ?? 1, requires: entry.requires ?? [] }
+    }
+    return { id, max: locale.skill(id).maxLevel ?? 1, requires: [] }
+  }
+
+  const entriesFor = (group, counts) => group.skills.map(entry => {
     const known = state.skills.get(entry.id)
     const data = locale.skill(entry.id)
     return {
       ...entry, data, level: known?.level ?? 0, sp: known?.sp, upgradable: known?.upgradable ?? false, available: Boolean(known),
-      max: entry.maxLevel ?? data.maxLevel ?? 1,
+      max: entry.maxLevel ?? data.maxLevel ?? 1, planned: counts.get(entry.id) ?? 0,
     }
   })
 
@@ -45,52 +77,84 @@ export function createSkills({ state, locale, assets, session, onUse = () => {} 
     const known = state.skills.get(entry.id)
     return Boolean(known?.level && known.kind)
   }
-  const raisable = entry => entry.upgradable && state.self.skillPoints > 0
+  const raisable = entry => !applying && entry.available && canPlan({ id: entry.id, max: entry.max, requires: entry.requires ?? [] }, plan, state.self.skillPoints, nowOf)
 
   function use(entry) {
     const known = state.skills.get(entry.id)
     if (usable(entry)) onUse({ id: entry.id, level: known.level, kind: known.kind, range: known.range, name: entry.data.name })
   }
 
-  // What a skill needs first, each with whether the character has it.
-  const needs = entry => (entry.requires ?? []).map(need => ({
-    text: `${locale.skill(need.id).name} ${need.level}`, met: (state.skills.get(need.id)?.level ?? 0) >= need.level,
+  function mark(entry) {
+    if (!raisable(entry)) return
+    plan = [...plan, entry.id]
+    render()
+  }
+  function unmark(entry) {
+    if (applying) return
+    plan = unplan(plan, entry.id, skillOf, nowOf)
+    render()
+  }
+
+  // Sends the plan to the server, a point at a time in the order it was made. What the server makes of
+  // each comes back as the skill list, which draws the window again.
+  async function applyPlan() {
+    if (applying || !plan.length) return
+    applying = true
+    const sending = plan
+    render()
+    for (const id of sending) {
+      session.addSkillPoint(id)
+      await new Promise(resolve => setTimeout(resolve, applyEveryMs))
+    }
+    plan = []
+    applying = false
+    render()
+  }
+
+  // What a skill needs first, each with whether the character has it, counting what is planned.
+  const needs = (entry, counts) => (entry.requires ?? []).map(need => ({
+    text: `${locale.skill(need.id).name} ${need.level}`, met: nowOf(need.id).level + (counts.get(need.id) ?? 0) >= need.level,
   }))
-  const needsLine = entry => {
-    const list = needs(entry)
+  const needsLine = (entry, counts) => {
+    const list = needs(entry, counts)
     if (!list.length) return null
     return el("p", { class: "skill-needs" }, `${ui.skills.requires}: `,
       ...list.flatMap((need, index) => [index ? ", " : "", el("span", { class: need.met ? "met" : "unmet", textContent: need.text })]))
   }
   const facts = entry => [
-    entry.available ? ui.skills.level(entry.level, entry.max) : ui.skills.locked,
+    !entry.available ? ui.skills.locked : entry.planned ? ui.skills.planned(entry.level, entry.level + entry.planned, entry.max) : ui.skills.level(entry.level, entry.max),
     entry.sp ? ui.skills.sp(entry.sp) : "",
   ].filter(Boolean).join(" · ")
 
-  function tip(entry) {
+  function tip(entry, counts) {
     const lines = (entry.data.description ?? []).filter(line => line.trim())
     return el("div", {},
       el("h4", { textContent: entry.data.name }),
       el("p", { class: "muted", textContent: facts(entry) }),
-      needsLine(entry),
+      needsLine(entry, counts),
       ...lines.slice(0, tooltipLines).map(line => el("p", { textContent: line })),
       lines.length > tooltipLines ? el("p", { class: "muted", textContent: ui.skills.more }) : null)
   }
 
-  function cell(entry, place) {
-    const locked = !entry.available || (entry.level === 0 && !entry.upgradable)
+  function cell(entry, place, counts) {
+    const reachable = entry.level > 0 || entry.planned > 0 || raisable(entry)
     const node = el("div", {
-      class: `skill-cell${locked ? " locked" : ""}${entry.level ? " learned" : ""}${entry.id === selected ? " selected" : ""}`,
+      class: `skill-cell${entry.available && reachable ? "" : " locked"}${entry.level ? " learned" : ""}${entry.planned ? " planned" : ""}${entry.id === selected ? " selected" : ""}`,
       role: "gridcell", tabIndex: 0, dataset: { skill: entry.id }, draggable: usable(entry),
       "aria-label": `${entry.data.name}, ${facts(entry)}`,
       style: { gridColumn: String(place.column), gridRow: String(place.row) },
     },
     el("div", { class: "skill-icon" }, icon(assets, entry.data.icon, "icon big"),
-      el("span", { class: "skill-level", textContent: entry.available ? `${entry.level}/${entry.max}` : "" })),
+      el("span", { class: "skill-level", textContent: entry.available ? `${entry.level + entry.planned}/${entry.max}` : "" })),
     el("div", { class: "skill-name", textContent: entry.data.name }),
     raisable(entry) ? el("button", {
       class: "skill-plus", type: "button", textContent: "+", title: ui.skills.raise, "aria-label": `${ui.skills.raise}: ${entry.data.name}`,
-      onClick: event => { event.stopPropagation(); session.addSkillPoint(entry.id) },
+      onClick: event => { event.stopPropagation(); mark(entry) },
+      onDblclick: event => event.stopPropagation(),
+    }) : null,
+    entry.planned && !applying ? el("button", {
+      class: "skill-minus", type: "button", textContent: "−", title: ui.skills.lower, "aria-label": `${ui.skills.lower}: ${entry.data.name}`,
+      onClick: event => { event.stopPropagation(); unmark(entry) },
       onDblclick: event => event.stopPropagation(),
     }) : null)
     node.addEventListener("click", () => select(entry))
@@ -106,19 +170,21 @@ export function createSkills({ state, locale, assets, session, onUse = () => {} 
       hideTooltip()
       startDrag(event, { kind: "skill", id: entry.id, level: known.level })
     })
-    attachTooltip(node, () => tip(entry))
+    node.addEventListener("pointerenter", () => { pointed = entry.id })
+    node.addEventListener("pointerleave", () => { if (pointed === entry.id) pointed = undefined })
+    attachTooltip(node, () => tip(entry, counts))
     return node
   }
 
-  // Marks a skill and shows all of it below, without drawing the grid again (a double-click is two
-  // clicks on the same cell).
+  // Marks a skill and shows all of it beside the grid, without drawing the grid again (a double-click is
+  // two clicks on the same cell).
   function select(entry) {
     selected = entry.id
     for (const node of grid.children) node.classList?.toggle("selected", node.dataset.skill === String(entry.id))
-    renderInfo(entry)
+    renderInfo(entry, plannedLevels(plan))
   }
 
-  function renderInfo(entry) {
+  function renderInfo(entry, counts) {
     if (!entry) {
       info.replaceChildren(el("p", { class: "muted", textContent: ui.skills.selectHint }))
       return
@@ -127,40 +193,68 @@ export function createSkills({ state, locale, assets, session, onUse = () => {} 
     // The game's own description usually lists "Skill Form" and "Max Level" itself; show each fact once.
     const stated = label => (data.description ?? []).some(line => new RegExp(`^${label} ?:`, "i").test(line.trim()))
     const extra = [stated("Max Level") ? "" : ui.skills.maxLevel(entry.max), stated("Skill Form") ? "" : data.kind ?? ""].filter(Boolean)
-    info.replaceChildren(
+    const known = state.skills.get(entry.id)
+    info.replaceChildren(...[
       el("div", { class: "skill-info-head" },
         icon(assets, data.icon, "icon big"),
         el("div", {}, el("h3", { textContent: data.name }), el("p", { class: "muted", textContent: [facts(entry), ...extra].join(" · ") })),
-        raisable(entry) ? el("button", { type: "button", class: "btn small", textContent: ui.skills.raiseShort, onClick: () => session.addSkillPoint(entry.id) }) : null,
-        usable(entry) ? el("button", { type: "button", class: "btn small primary", textContent: ui.skills.use, onClick: () => use(entry) }) : null),
-      needsLine(entry),
+        el("div", { class: "skill-info-actions" },
+          usable(entry) ? el("button", { type: "button", class: "btn small primary", textContent: ui.skills.use, onClick: () => use(entry) }) : null,
+          usable(entry) && onShortcut ? el("button", {
+            type: "button", class: "btn small", textContent: ui.skills.toBar, title: ui.skills.toBarHint,
+            onClick: () => onShortcut({ id: entry.id, level: known.level, name: data.name }),
+          }) : null,
+          raisable(entry) ? el("button", { type: "button", class: "btn small", textContent: ui.skills.raiseShort, onClick: () => mark(entry) }) : null)),
+      needsLine(entry, counts),
       ...(data.description ?? []).map(line => el("p", { textContent: line })),
-    )
+    ].filter(Boolean))
   }
 
   function render() {
     if (!win.isOpen) return
     hideTooltip()
-    const groups = locale.skillTree(state.self.job, [...state.skills.keys()])
+    // A plan made for another job, or for points that are no longer there, is let go.
+    if (plan.length > state.self.skillPoints) plan = plan.slice(0, state.self.skillPoints)
+    const counts = plannedLevels(plan)
+    const groups = tree()
     tab = Math.min(tab, Math.max(0, groups.length - 1))
-    tabs.replaceChildren(...groups.map((group, index) => el("button", {
-      type: "button", role: "tab", textContent: group.name, "aria-selected": String(index === tab),
-      onClick: () => { tab = index; render() },
-    })))
+    tabs.replaceChildren(...groups.map((group, index) => {
+      const marked = group.skills.reduce((sum, skill) => sum + (counts.get(skill.id) ?? 0), 0)
+      return el("button", {
+        type: "button", role: "tab", "aria-selected": String(index === tab), onClick: () => { tab = index; render() },
+      }, group.name, marked ? el("span", { class: "tab-count", textContent: `+${marked}` }) : null)
+    }))
     tabs.hidden = groups.length < 2
-    const entries = groups[tab] ? entriesFor(groups[tab]) : []
+    const entries = groups[tab] ? entriesFor(groups[tab], counts) : []
     const places = gridPlaces(entries)
-    grid.replaceChildren(...(entries.length ? entries.map((entry, index) => cell(entry, places[index])) : [el("p", { class: "empty-note", textContent: ui.skills.empty })]))
-    renderInfo(entries.find(entry => entry.id === selected))
-    points.textContent = ui.skills.pointsLeft(state.self.skillPoints)
+    grid.replaceChildren(...(entries.length ? entries.map((entry, index) => cell(entry, places[index], counts)) : [el("p", { class: "empty-note", textContent: ui.skills.empty })]))
+    renderInfo(entries.find(entry => entry.id === selected), counts)
+    const left = state.self.skillPoints - plan.length
+    points.textContent = plan.length ? ui.skills.pointsPlanned(left, plan.length) : ui.skills.pointsLeft(state.self.skillPoints)
     points.classList.toggle("some", state.self.skillPoints > 0)
+    planBar.hidden = !plan.length
+    reset.disabled = applying
+    apply.disabled = applying
+    apply.textContent = applying ? ui.skills.applying : ui.skills.apply
+    win.root.classList.toggle("planning", plan.length > 0)
     drawnFor = `${state.self.job}:${state.self.skillPoints}`
   }
 
   state.on("skills", render)
   state.on("self", () => {
     const now = `${state.self.job}:${state.self.skillPoints}`
-    if (now !== drawnFor) render()
+    if (now !== drawnFor) {
+      // Another job has another tree: a plan made for the old one means nothing in it.
+      if (drawnFor && now.split(":")[0] !== drawnFor.split(":")[0]) plan = []
+      render()
+    }
   })
-  return win
+  return Object.assign(win, {
+    // The learned, usable skill the pointer is on while the window is open: { id, level, name }, or undefined.
+    pointedSkill() {
+      if (!win.isOpen || pointed === undefined) return undefined
+      const known = state.skills.get(pointed)
+      return known?.level && known.kind ? { id: pointed, level: known.level, name: locale.skill(pointed).name } : undefined
+    },
+  })
 }

@@ -48,13 +48,15 @@ const blendFactor = (gl, value) => ({
 }[value] ?? gl.ONE)
 
 const turn = Math.PI * 2 / 1024
+// How many quads go to the graphics card in one call.
+const quadsPerCall = 64
 
 export class EffectRenderer {
   #gl
   #program
   #vertexArray
   #buffer
-  #scratch = new Float32Array(4 * 5)
+  #scratch = new Float32Array(quadsPerCall * 6 * 5)
 
   constructor(gl) {
     this.#gl = gl
@@ -74,7 +76,10 @@ export class EffectRenderer {
   }
 
   // `quads`: { texture, corners: [x,y,z]*4 (top left, top right, bottom left, bottom right), color: rgba 0..1,
-  // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies on the ground }.
+  // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies in the world as it is (no pull
+  // towards the camera), uv: [left, right] the part of the texture's width it shows (all of it unless given) }.
+  // Flat quads that follow each other with the same texture, colour and blending go to the graphics card
+  // together: a ring of forty pieces is one call, not forty.
   draw(camera, quads) {
     if (!quads.length) return
     const gl = this.#gl
@@ -90,24 +95,41 @@ export class EffectRenderer {
     const towards = camera.eye.map((value, axis) => value - camera.target[axis])
     const length = Math.hypot(...towards) || 1
     gl.uniform3f(uniforms.uTowardsEye, towards[0] / length, towards[1] / length, towards[2] / length)
-    const uvs = [0, 0, 1, 0, 0, 1, 1, 1]
-    for (const quad of quads) {
-      for (let corner = 0; corner < 4; corner++) {
-        this.#scratch.set(quad.corners.slice(corner * 3, corner * 3 + 3), corner * 5)
-        this.#scratch[corner * 5 + 3] = uvs[corner * 2]
-        this.#scratch[corner * 5 + 4] = uvs[corner * 2 + 1]
+    const scratch = this.#scratch
+    const alike = (a, b) => a.flat && b.flat && a.texture === b.texture && a.blend[0] === b.blend[0] && a.blend[1] === b.blend[1]
+      && a.color[0] === b.color[0] && a.color[1] === b.color[1] && a.color[2] === b.color[2] && a.color[3] === b.color[3]
+    for (let first = 0; first < quads.length;) {
+      const quad = quads[first]
+      let count = 0
+      // Two triangles a quad: top left, top right, bottom left; bottom left, top right, bottom right.
+      while (first + count < quads.length && count < quadsPerCall && (count === 0 || alike(quad, quads[first + count]))) {
+        const { corners, uv } = quads[first + count]
+        const left = uv ? uv[0] : 0
+        const right = uv ? uv[1] : 1
+        let at = count * 30
+        for (const corner of [0, 1, 2, 2, 1, 3]) {
+          scratch[at++] = corners[corner * 3]
+          scratch[at++] = corners[corner * 3 + 1]
+          scratch[at++] = corners[corner * 3 + 2]
+          scratch[at++] = corner % 2 ? right : left
+          scratch[at++] = corner < 2 ? 0 : 1
+        }
+        count++
       }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#scratch)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, scratch.subarray(0, count * 30))
       gl.blendFunc(blendFactor(gl, quad.blend[0]), blendFactor(gl, quad.blend[1]))
       gl.uniform4fv(uniforms.uColor, quad.color)
       gl.uniform3fv(uniforms.uAnchor, quad.anchor)
       let extent = 0
-      for (let corner = 0; corner < 4; corner++) {
-        extent = Math.max(extent, Math.hypot(...quad.anchor.map((value, axis) => quad.corners[corner * 3 + axis] - value)))
+      if (!quad.flat) {
+        for (let corner = 0; corner < 4; corner++) {
+          extent = Math.max(extent, Math.hypot(...quad.anchor.map((value, axis) => quad.corners[corner * 3 + axis] - value)))
+        }
       }
       gl.uniform1f(uniforms.uPull, quad.flat ? -1 : 1.5 + extent)
       gl.bindTexture(gl.TEXTURE_2D, quad.texture)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      gl.drawArrays(gl.TRIANGLES, 0, count * 6)
+      first += count
     }
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(true)
@@ -286,16 +308,24 @@ function paintSwirl(context, size) {
   context.fillRect(0, 0, size, size)
 }
 
-// A warp portal is rings of light turning round the spot: for each, the radius at the ground and at the
-// top, the height, how fast it turns (turns a second, the sign is the direction), its colour and strength.
-const portalRings = [
-  { foot: 1.05, top: 1.4, height: 1.0, speed: 0.11, color: [0.25, 0.5, 1], strength: 0.5 },
-  { foot: 0.85, top: 1.15, height: 1.8, speed: -0.16, color: [0.4, 0.7, 1], strength: 0.55 },
-  { foot: 0.6, top: 0.8, height: 2.5, speed: 0.23, color: [0.7, 0.88, 1], strength: 0.45 },
-]
-const portalSides = 12
+// A warp portal, as the game builds it: cones of light from its ring picture (effect/ring_blue.tga), wider
+// at the top than at the ground. A cone starts wide and draws in to nothing over four seconds, rising to
+// its full height half way and sinking again, and comes and goes softly. Four follow each other a second
+// apart, in two sizes, so the portal is rings of blue light for ever running in to its middle. Small
+// lights (effect/pok1.tga) rise round it. The sizes are in cells. The game adds the light to the picture;
+// here it is laid over it, see-through, so that the rings are blue on pale paving too, where light added
+// to what is nearly white already cannot be seen.
+const portalCones = [{ foot: 2, top: 3.3 }, { foot: 1.9, top: 3.2 }]
+const portalCone = { height: 1.1, lasts: 4000, apart: 1000, waves: 4, strength: 0.4, color: [0.5, 0.5, 1], sides: 20 }
+const portalSparks = { count: 5, lasts: 1000, apart: 300, reach: 1.5, rise: 2, size: 0.42, color: [0.78, 0.9, 1] }
 // A portal further from the middle of the picture than this, in cells, is not drawn.
 const portalSight = 45
+
+// A number between 0 and 1 that is always the same for the same two whole numbers.
+const scatter = (a, b) => {
+  const value = Math.sin(a * 127.1 + b * 311.7) * 43758.5453
+  return value - Math.floor(value)
+}
 
 function paintBeam(context, size) {
   const gradient = context.createLinearGradient(0, 0, size, 0)
@@ -395,10 +425,14 @@ export class Effects {
   }
 
   // A warp portal at `at()`, for as long as that gives a place (or until stop() is called). The game
-  // builds its portal in its program, so Bifrost draws its own.
+  // builds its portal in its program, from two of its pictures; Bifrost builds the same from the same.
   portal(at, { start = performance.now() } = {}) {
-    const portal = { at, start, done: false }
+    const portal = { at, start, done: false, seed: this.portals.length + 1 }
     this.portals.push(portal)
+    // The game's pictures, asked for once; until they are there (or where an installation lacks them)
+    // Bifrost's own stand in.
+    this.portalRing ??= this.#texture("data/texture/effect/ring_blue.tga").then(texture => { this.ringTexture = texture })
+    this.portalSpark ??= this.#texture("data/texture/effect/pok1.tga").then(texture => { this.sparkTexture = texture })
     return { stop: () => { portal.done = true } }
   }
 
@@ -407,6 +441,11 @@ export class Effects {
   portalQuads(camera, now) {
     const quads = []
     this.portals = this.portals.filter(portal => !portal.done)
+    const ringTexture = this.ringTexture ?? this.swirl
+    const sparkTexture = this.sparkTexture ?? this.glow
+    const view = camera.view
+    const right = [view[0], view[4], view[8]]
+    const up = [view[1], view[5], view[9]]
     for (const portal of this.portals) {
       const origin = portal.at()
       if (!origin) {
@@ -414,23 +453,46 @@ export class Effects {
         continue
       }
       if (Math.hypot(origin[0] - camera.target[0], origin[2] - camera.target[2]) > portalSight) continue
-      const age = (now - portal.start) / 1000
-      const breath = 0.85 + 0.15 * Math.sin(age * 2.4)
-      quads.push({
-        texture: this.glow, anchor: origin, flat: true, blend: [5, 2], color: [0.3, 0.55, 1, 0.5 * breath],
-        corners: [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]].flatMap(([dx, dz]) => [origin[0] + dx, origin[1] + 0.07, origin[2] + dz]),
-      })
-      for (const ring of portalRings) {
-        const turned = age * ring.speed * Math.PI * 2
-        const point = (angle, radius, lift) => [origin[0] + Math.cos(angle) * radius, origin[1] + 0.05 + lift, origin[2] + Math.sin(angle) * radius]
-        for (let side = 0; side < portalSides; side++) {
-          const from = turned + (side / portalSides) * Math.PI * 2
-          const to = turned + ((side + 1) / portalSides) * Math.PI * 2
-          quads.push({
-            texture: this.swirl, anchor: origin, flat: true, blend: [5, 2], color: [...ring.color, ring.strength * breath],
-            corners: [...point(from, ring.top, ring.height), ...point(to, ring.top, ring.height), ...point(from, ring.foot, 0), ...point(to, ring.foot, 0)],
-          })
+      const age = now - portal.start
+      for (const cone of portalCones) {
+        for (let wave = 0; wave < portalCone.waves; wave++) {
+          const life = ((age + wave * portalCone.apart) % portalCone.lasts) / portalCone.lasts
+          const size = 1 - life
+          const height = portalCone.height * (life < 0.5 ? life * 2 : (1 - life) * 2)
+          const strength = portalCone.strength * Math.min(1, life * 4, (1 - life) * 4)
+          if (strength <= 0.004 || size <= 0.01) continue
+          const color = [...portalCone.color, strength]
+          const point = (share, radius, lift) => {
+            const angle = share * Math.PI * 2
+            return [origin[0] + Math.sin(angle) * radius, origin[1] + 0.05 + lift, origin[2] + Math.cos(angle) * radius]
+          }
+          for (let side = 0; side < portalCone.sides; side++) {
+            const from = side / portalCone.sides
+            const to = (side + 1) / portalCone.sides
+            quads.push({
+              texture: ringTexture, anchor: origin, flat: true, blend: [5, 6], color, uv: [from, to],
+              corners: [...point(from, cone.top * size, height), ...point(to, cone.top * size, height), ...point(from, cone.foot * size, 0), ...point(to, cone.foot * size, 0)],
+            })
+          }
         }
+      }
+      // The small lights: each rises from a spot of its own round the portal and is gone in a second.
+      for (let spark = 0; spark < portalSparks.count; spark++) {
+        const since = age + spark * portalSparks.apart
+        const turn = Math.floor(since / portalSparks.lasts)
+        const life = (since % portalSparks.lasts) / portalSparks.lasts
+        const strength = Math.min(1, life * 3, (1 - life) * 3)
+        const centre = [
+          origin[0] + (scatter(portal.seed * 7 + spark, turn) - 0.5) * 2 * portalSparks.reach,
+          origin[1] + 0.2 + life * portalSparks.rise * (0.5 + scatter(turn, portal.seed + spark)),
+          origin[2] + (scatter(turn, portal.seed * 13 + spark) - 0.5) * 2 * portalSparks.reach,
+        ]
+        const half = portalSparks.size / 2
+        const corner = (dx, dy) => centre.map((value, axis) => value + right[axis] * dx * half + up[axis] * dy * half)
+        quads.push({
+          texture: sparkTexture, anchor: centre, flat: true, blend: [5, 6], color: [...portalSparks.color, strength],
+          corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)],
+        })
       }
     }
     return quads

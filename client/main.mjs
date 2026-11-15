@@ -492,7 +492,10 @@ async function start() {
     onWhisper: sendWhisper,
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
   })
-  const skillbar = createSkillbar({ state, locale, assets, session, keys, onUse: key => useHotkey(key) })
+  const skillbar = createSkillbar({
+    state, locale, assets, session, keys, onUse: key => useHotkey(key), onNotice: tell,
+    pointedSkill: () => windows.skills?.pointedSkill(),
+  })
   hud.root.append(skillbar.root)
   Object.assign(windows, {
     inventory: createInventory({ state, locale, assets, onActivate: activateItem, onMenu: itemMenu }),
@@ -504,7 +507,9 @@ async function start() {
       },
     }),
     status: createStatus({ state, session }),
-    skills: createSkills({ state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() } }),
+    skills: createSkills({
+      state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill),
+    }),
     quests: createQuests({ state, locale }),
     party: createParty({ state, locale, session }),
     npc: createNpcWindow({ state, session, locale, assets }),

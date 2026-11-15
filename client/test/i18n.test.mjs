@@ -9,6 +9,23 @@ const files = {
       { id: 1, maxLevel: 9, requires: [], slot: 0 },
       { id: 142, maxLevel: 1, requires: [], slot: 7 },
     ] },
+    // A second job, and the transcendent job that grew from it: its one skill sits in a gap of the grid.
+    7: { id: 7, key: "Knight", name: "Knight", skills: [
+      { id: 1, maxLevel: 9, requires: [], inheritedFrom: "Novice" },
+      { id: 55, maxLevel: 10, requires: [], slot: 0 },
+      { id: 56, maxLevel: 10, requires: [], slot: 2 },
+    ] },
+    4008: { id: 4008, key: "Lord_Knight", name: "Lord Knight", skills: [
+      { id: 1, maxLevel: 9, requires: [], inheritedFrom: "Novice" },
+      { id: 55, maxLevel: 10, requires: [], inheritedFrom: "Knight" },
+      { id: 56, maxLevel: 10, requires: [], inheritedFrom: "Knight" },
+      { id: 355, maxLevel: 5, requires: [], slot: 1 },
+    ] },
+    4054: { id: 4054, key: "Rune_Knight", name: "Rune Knight", skills: [
+      { id: 55, maxLevel: 10, requires: [], inheritedFrom: "Knight" },
+      { id: 2001, maxLevel: 5, requires: [], slot: 0 },
+      { id: 2002, maxLevel: 5, requires: [] },
+    ] },
     1: { id: 1, key: "Swordman", name: "Swordman", skills: [
       { id: 1, maxLevel: 9, requires: [], inheritedFrom: "Novice" },
       { id: 2, maxLevel: 10, requires: [] },
@@ -93,6 +110,20 @@ test("a skill of an earlier job keeps the place that job's own tree gives it", a
   assert.equal(swordman.skills[0].slot, undefined)
   // The Novice's own tree has both its skills in their places.
   assert.deepEqual(locale.skillTree(0, [])[0].skills.map(skill => skill.slot), [0, 7])
+})
+
+test("a transcendent job shares its tab with the job it grew from", async t => {
+  const { locale } = await load(t)
+  // The Lord Knight's skill has its place in a gap of the Knight's grid: one tab, named after the later job.
+  const lord = locale.skillTree(4008, [])
+  assert.deepEqual(lord.map(tab => tab.name), ["Novice", "Lord Knight"])
+  assert.deepEqual(lord[1].skills.map(skill => [skill.id, skill.slot]), [[55, 0], [56, 2], [355, 1]])
+  // A third job has a grid of its own (its places are the Knight's over again), and a job whose skills
+  // have no places at all keeps to itself too.
+  assert.deepEqual(locale.skillTree(4054, []).map(tab => [tab.name, tab.skills.length]), [["Knight", 1], ["Rune Knight", 2]])
+  assert.deepEqual(locale.skillTree(7, []).map(tab => tab.name), ["Novice", "Knight"])
+  // Skills the server names that the tree lacks stay apart.
+  assert.deepEqual(locale.skillTree(4008, [77]).map(tab => tab.name), ["Novice", "Lord Knight", "Other"])
 })
 
 test("the portals of a map come from the host's table", async t => {

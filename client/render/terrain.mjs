@@ -50,11 +50,14 @@ void main() {
   vec3 normal = normalize(vNormal);
   // uSunDirection points from the ground towards the sun, as the map file gives it.
   float facing = max(dot(normal, uSunDirection), 0.0);
-  vec3 light = clamp(uAmbient + uDiffuse * facing, 0.0, 1.4);
+  // Light never makes a surface brighter than its own texture: in full sun a texture shows as it was
+  // painted, and shade and the baked shadows take away from that. Anything more washes pale ground
+  // (Prontera's paving) out to white.
+  vec3 light = min(uAmbient + uDiffuse * facing, vec3(1.0));
   vec3 lit = base.rgb * vColor.rgb * light;
   if (uUseLightmap > 0.5) {
     vec4 baked = texture(uLightmap, vLightUv);
-    lit = base.rgb * vColor.rgb * clamp(light * baked.a + baked.rgb * 0.6, 0.0, 1.5);
+    lit = base.rgb * vColor.rgb * min(light * baked.a + baked.rgb * 0.6, vec3(1.0));
   }
   float fog = clamp((vDistance - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
   outColor = vec4(mix(lit, uFogColor, fog), cover);

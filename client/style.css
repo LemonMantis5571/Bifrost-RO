@@ -456,6 +456,20 @@ button, input, select { font: inherit; color: inherit; }
 @media (max-width: 1240px) {
   .skillbar { left: auto; right: 10px; transform: none; }
 }
+/* Where the player dragged it: wherever that is, not centred at the bottom. */
+.skillbar.moved { left: 0; top: 0; right: auto; bottom: auto; transform: none; }
+/* The grip the bar is moved by: three beads at its left end. */
+.skillbar .grip {
+  display: grid; gap: 3px; align-content: center; justify-items: center; width: 12px; align-self: stretch; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; cursor: grab; touch-action: none;
+}
+.skillbar .grip:active { cursor: grabbing; }
+.skillbar .grip i { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.skillbar .grip:hover i { background: var(--text); }
+/* While a skill or an item is dragged, the slots show that they take it. */
+:root[data-dragging="skill"] .skillbar .slot, :root[data-dragging="item"] .skillbar .slot, :root[data-dragging="hotkey"] .skillbar .slot {
+  border-color: var(--accent); box-shadow: 0 0 0 2px var(--focus-ring); animation: pulse 0.9s ease-in-out infinite;
+}
 .skillbar .slots { display: flex; gap: 5px; }
 .skillbar .slot { width: 46px; height: 46px; cursor: pointer; }
 .skillbar .slot .key { position: absolute; left: 3px; top: 1px; font-size: 9.5px; font-weight: 700; color: var(--faint); }
@@ -510,8 +524,12 @@ button, input, select { font: inherit; color: inherit; }
    that every skill sits where a player of the game expects it. */
 .skill-window { display: grid; gap: 8px; }
 .skill-window .tabs { margin-bottom: 0; }
+/* The grid on the left, as tall as the tallest tree (seven rows) where the screen has the room, so that a
+   whole tree is in view at once; what is read about a skill on the right, as tall as the grid. */
+.skill-body { display: grid; grid-template-columns: minmax(0, 1fr) 262px; gap: 8px; align-items: stretch; }
 .skill-grid {
-  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 72px; gap: 3px; max-height: min(46vh, 392px); overflow: auto;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 73px; gap: 3px; align-content: start;
+  min-height: min(541px, calc(100vh - 170px)); max-height: calc(100vh - 170px); overflow: auto;
   padding: 6px; border-radius: var(--radius-sm); background: var(--well); border: 1px solid var(--line);
 }
 .skill-grid .empty-note { grid-column: 1 / -1; }
@@ -543,8 +561,26 @@ button, input, select { font: inherit; color: inherit; }
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 .skill-plus:hover { filter: brightness(1.12); }
-.skill-info { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line); min-height: 78px; max-height: 150px; overflow: auto; }
-.skill-info-head { display: grid; grid-template-columns: 32px 1fr auto auto; gap: 8px; align-items: center; margin-bottom: 5px; }
+/* A level that is planned and not yet applied: the count stands out, and a "−" takes the last one back. */
+.skill-minus {
+  position: absolute; right: 3px; top: 2px; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid #9a3a2c;
+  background: linear-gradient(180deg, #f08a78, #cf4a3a); color: #fff; font-weight: 800; font-size: 12px; line-height: 1; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.skill-minus:hover { filter: brightness(1.12); }
+.skill-cell.planned { background: color-mix(in srgb, var(--good) 14%, transparent); border-color: color-mix(in srgb, var(--good) 55%, transparent); }
+.skill-cell.planned .skill-level { background: var(--good); color: #fff; opacity: 1; }
+.skill-cell.planned .icon { opacity: 1; filter: none; }
+.tab-count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--good); color: #fff; font-size: 0.82em; font-weight: 700; }
+.skill-plan { display: flex; gap: 6px; }
+.skill-foot .skill-hint { flex: 1; text-align: right; }
+.win-skills.planning .skill-hint { display: none; }
+.win-skills.planning .skill-points { flex: 1; }
+.skill-info-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.skill-info-actions:empty { display: none; }
+/* As tall as the grid beside it, whatever it holds: its own text scrolls. */
+.skill-info { height: 0; min-height: 100%; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line); overflow: auto; }
+.skill-info-head { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 6px 8px; align-items: center; margin-bottom: 6px; }
 .skill-info h3 { margin: 0; font-size: 13px; color: var(--accent-strong); }
 .skill-info p { margin: 2px 0; font-size: 12px; color: var(--text-soft); }
 .skill-info-head p { margin: 0; }
@@ -744,5 +780,7 @@ button, input, select { font: inherit; color: inherit; }
   .skillbar .slot { width: 38px; height: 38px; }
   .hint { top: 170px; max-width: calc(100vw - 16px); }
   .shop, .trade { grid-template-columns: 1fr; }
-  .skill-grid { grid-auto-rows: 66px; }
+  .skill-body { grid-template-columns: 1fr; }
+  .skill-grid { grid-auto-rows: 66px; min-height: 0; max-height: 46vh; }
+  .skill-info { height: auto; min-height: 78px; max-height: 150px; }
 }

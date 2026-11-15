@@ -1,6 +1,12 @@
 // The skill bar: nine slots a row, four rows, kept by the server with the character. The slots of the
-// shown row have a key each (F1 to F9 unless the player chose others in Options; client/keys.mjs);
-// skills and items are dragged onto it from the Skill Tree and the inventory.
+// shown row have a key each (F1 to F9 unless the player chose others in Options; client/keys.mjs).
+//
+// A skill or an item gets onto it in three ways: dragged from the Skill Tree or the inventory; put there
+// by the Skill Tree's "To the skill bar" (the first free slot); or by pressing a slot's key while the
+// pointer is on a skill in the Skill Tree, which puts the skill in that slot.
+//
+// The bar stands at the bottom of the screen until the player drags it somewhere else by its grip; the
+// browser remembers where. A double-click on the grip puts it back.
 import { shortKey } from "../keys.mjs"
 import { hotkeyCount } from "../state.mjs"
 import { ui } from "../strings.mjs"
@@ -11,8 +17,11 @@ import { attachTooltip } from "./tooltip.mjs"
 
 const perRow = 9
 const rows = 4
+const placeKey = "bifrost.skillbar"
 
-export function createSkillbar({ state, locale, assets, session, keys, onUse }) {
+// `pointedSkill()` gives the learned skill the pointer is on in the Skill Tree, if any; `onNotice(text)`
+// tells the player what was done.
+export function createSkillbar({ state, locale, assets, session, keys, onUse, pointedSkill = () => undefined, onNotice = () => {} }) {
   // The key of a slot of the shown row, as it is written on the slot ("" when it has none).
   const keyOfSlot = index => keys?.get(`slot${index + 1}`) ?? `F${index + 1}`
   let row = 0
@@ -58,9 +67,58 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse }) 
     class: "icon-btn", type: "button", textContent: "▲", title: ui.skillbar.nextRow, "aria-label": ui.skillbar.nextRow,
     onClick: () => setRow((row + 1) % rows),
   })
+  const grip = el("button", { class: "grip", type: "button", title: ui.skillbar.move, "aria-label": ui.skillbar.move }, el("i"), el("i"), el("i"))
   const root = el("section", { class: "skillbar panel", "aria-label": ui.skillbar.label },
+    grip,
     el("div", { class: "slots" }, ...slots),
     el("div", { class: "rows" }, rowButton, rowLabel))
+
+  // ---- where the bar stands ----
+  // Its own place is the bottom of the screen (the style sheet's). A place the player dragged it to is
+  // kept as the middle of its top edge, as shares of the screen, so that it holds on a screen of another size.
+  const remembered = () => {
+    try { return JSON.parse(localStorage.getItem(placeKey) ?? "null") } catch { return null }
+  }
+  function place(spot) {
+    if (!spot) {
+      root.classList.remove("moved")
+      root.style.left = root.style.top = ""
+      return
+    }
+    root.classList.add("moved")
+    const width = root.offsetWidth || 480
+    const height = root.offsetHeight || 60
+    const left = Math.max(4, Math.min(innerWidth - width - 4, spot.x * innerWidth - width / 2))
+    const top = Math.max(4, Math.min(innerHeight - height - 4, spot.y * innerHeight))
+    root.style.left = `${left}px`
+    root.style.top = `${top}px`
+  }
+  let spot = remembered()
+  grip.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const box = root.getBoundingClientRect()
+    const offsetX = event.clientX - box.left
+    const offsetY = event.clientY - box.top
+    grip.setPointerCapture(event.pointerId)
+    const move = moved => {
+      spot = { x: (moved.clientX - offsetX + box.width / 2) / innerWidth, y: (moved.clientY - offsetY) / innerHeight }
+      place(spot)
+    }
+    const stop = () => {
+      grip.removeEventListener("pointermove", move)
+      grip.removeEventListener("pointerup", stop)
+      try { localStorage.setItem(placeKey, JSON.stringify(spot)) } catch { /* private mode */ }
+    }
+    grip.addEventListener("pointermove", move)
+    grip.addEventListener("pointerup", stop)
+  })
+  grip.addEventListener("dblclick", () => {
+    spot = null
+    try { localStorage.removeItem(placeKey) } catch { /* private mode */ }
+    place(spot)
+  })
+  addEventListener("resize", () => place(spot))
 
   function setRow(value) {
     row = value
@@ -73,6 +131,29 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse }) 
     if (slot < 0 || slot >= hotkeyCount) return
     state.setHotkey(slot, key)
     session.setHotkey(0, slot, key ?? {})
+  }
+
+  // Puts a skill in the first free slot, the shown row first. Says where it went; false when the bar is full.
+  function put(skill) {
+    const order = [...Array.from({ length: perRow }, (_, index) => row * perRow + index), ...Array.from({ length: perRow * rows }, (_, index) => index)]
+    const already = order.find(slot => state.hotkeys[slot]?.skill && state.hotkeys[slot].id === skill.id)
+    const free = already ?? order.find(slot => !state.hotkeys[slot])
+    if (free === undefined) {
+      onNotice(ui.skillbar.full)
+      return false
+    }
+    assign(free, { skill: true, id: skill.id, count: skill.level })
+    if (Math.floor(free / perRow) !== row) setRow(Math.floor(free / perRow))
+    flash(free % perRow)
+    const key = keyOfSlot(free % perRow)
+    onNotice(key ? ui.skillbar.placedKey(skill.name, free % perRow + 1, key) : ui.skillbar.placed(skill.name, free % perRow + 1))
+    return true
+  }
+
+  function flash(index) {
+    slots[index].classList.remove("used")
+    void slots[index].offsetWidth
+    slots[index].classList.add("used")
   }
 
   function tip(slot) {
@@ -100,9 +181,7 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse }) 
   function use(index) {
     const key = state.hotkeys[row * perRow + index]
     if (!key) return
-    slots[index].classList.remove("used")
-    void slots[index].offsetWidth
-    slots[index].classList.add("used")
+    flash(index)
     onUse(key)
   }
 
@@ -112,7 +191,13 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse }) 
     const slot = /^slot([1-9])$/.exec(action ?? "")
     if (slot) {
       event.preventDefault()
-      use(Number(slot[1]) - 1)
+      const index = Number(slot[1]) - 1
+      // With the pointer on a skill in the Skill Tree, the key gives the skill that slot.
+      const skill = pointedSkill()
+      if (skill) {
+        assign(row * perRow + index, { skill: true, id: skill.id, count: skill.level })
+        flash(index)
+      } else use(index)
     } else if (action === "nextRow") {
       event.preventDefault()
       setRow((row + 1) % rows)
@@ -123,5 +208,7 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse }) 
   state.on("hotkeys", render)
   state.on("inventory", render)
   setRow(0)
-  return { root, render }
+  // The bar is measured once it is on the page, so its remembered place is set then.
+  queueMicrotask(() => requestAnimationFrame(() => place(spot)))
+  return { root, render, put }
 }

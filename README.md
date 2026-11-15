@@ -145,7 +145,7 @@ Press Ctrl+C. The game server keeps running in Docker, with its database, so the
 
 The cell under the pointer is outlined, green where the character can stand, and the cell it sets out for flashes. The server walks at most seventeen steps at a time, so a click further off is walked in legs, round whatever is in the way.
 
-The map in the top right corner shows the whole map, with a red dot on every warp portal: the ways out. Click it to walk there. A portal itself is a column of turning blue light; walk into it. Changing map takes a moment: the ground appears at once and the buildings and trees a little after, and only a map that is slow in coming brings up the loading screen.
+The map in the top right corner shows the whole map, with a red dot on every warp portal: the ways out. Click it to walk there. A portal itself is rings of blue light running in to its middle, as in the game, made from the game's own ring picture; walk into it. Changing map takes a moment: the ground appears at once and the buildings and trees a little after, and only a map that is slow in coming brings up the loading screen.
 
 ### The Trainer, the supply sellers and the Warper
 
@@ -163,9 +163,11 @@ Over a monster the pointer turns into a sword, a red ring appears under the mons
 
 Skills show the game's own effects (Fire Bolt's fire, Storm Gust's blizzard, Heal's light), and a spell with a cast time draws a circle in its element's colour under the caster. A Novice needs Basic Skill level 3 to sit, and the chat says so.
 
-**The Skill Tree** (Alt+S) lays the skills out as the game does, seven to a row, with a tab for each job the character has been. A cell shows the skill's picture, its level and its name; a skill you cannot learn yet is grey. Hold the pointer on a skill to read what it does and what it needs first, click it to read all of it, and click the green **+** on a skill to spend a point on it. Double-click a learned skill to use it.
+**The Skill Tree** (Alt+S) lays the skills out as the game does, seven to a row, with the tabs the game has: the first job together with the Novice's skills, the second job together with its transcendent job's, then the third and the fourth. A cell shows the skill's picture, its level and its name; a skill you cannot learn yet is grey. Hold the pointer on a skill to read what it does and what it needs first, and click it to read all of it beside the grid. Double-click a learned skill to use it.
 
-**The skill bar** at the bottom holds nine skills or items a row, in four rows (the arrow switches rows). Drag a skill from the Skill Tree or an item from the inventory onto it. A skill that needs a target waits for your next click. Right-click a slot to empty it. The server keeps the bar with the character.
+Skill points are planned before they are spent. The green **+** on a skill marks a level and the red **−** takes the last one back; a skill that needs another becomes available as soon as your plan gives it what it needs, and each tab shows how many levels you have marked in it. Nothing is sent to the server until you press **Apply**, and **Reset** drops the plan. A point, once applied, stays spent.
+
+**The skill bar** at the bottom holds nine skills or items a row, in four rows (the arrow switches rows). There are three ways to put a skill on it: drag it from the Skill Tree (the slots light up while you drag); click the skill and press **To the skill bar**, which takes the first free slot; or hold the pointer on the skill and press a slot's key. Items are dragged from the inventory. A skill that needs a target waits for your next click. Right-click a slot to empty it. The server keeps the bar with the character. To move the bar, drag it by the three beads at its left end, to the top of the screen if you like; a double-click on them puts it back.
 
 ### Talking to NPCs
 
@@ -294,7 +296,9 @@ A few decisions shape the rest:
 - **The client walks first and acts on arrival.** rAthena only lets a character act on what is within reach and does not walk it there.
 - **The client knows the length of every packet.** It ends the session when the server sends a packet whose length it does not know, so it knows the length of every packet rAthena can send, including the many it only skips (`client/skipped-packets.mjs`).
 - **A map is ready when its ground is.** `render/scene.mjs` enters a map as soon as the ground and its textures are there, and places the buildings and trees afterwards, a few milliseconds at a time between frames. Model files stay read from one map to the next, since towns share their trees and lamps.
-- **Portals.** The server only tells a player about the portals near them, so the host reads where all of them are from the game server's warp scripts (`server/locale/warps.mjs`) for the dots on the map. The game builds its portal in its program; Bifrost draws its own (`render/effects.mjs`).
+- **Portals.** The server only tells a player about the portals near them, so the host reads where all of them are from the game server's warp scripts (`server/locale/warps.mjs`) for the dots on the map. The game builds its portal in its program, from its ring picture; Bifrost builds the same from the same (`render/effects.mjs`).
+- **Light.** A map file gives the direction to the sun and the colour of sun and shade. A surface in full sun shows its texture as it was painted, never brighter; shade and the baked shadows take away from that (`render/terrain.mjs`).
+- **A plan, then the points.** `skill-plan.mjs` keeps the skill levels the player has marked and says which more can be marked; only Apply sends them, in the order they were marked.
 - **Keys and choices.** `keys.mjs` keeps which key does what, and `npc-menu.mjs` lays a script's plain list of choices out as buttons, with its way out apart.
 - **Drawing.** `render/effects.mjs` plays the STR effect files and `render/glow.mjs` adds their glow. `display.mjs` keeps the display options, `formats/scale2x.mjs` smooths sprites and `formats/edges.mjs` takes the dark rim off cut-out textures.
 

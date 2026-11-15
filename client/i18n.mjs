@@ -38,7 +38,9 @@ export class Locale {
     return { ...entry, icon: entry.icon ? `data/texture/${entry.icon}` : undefined }
   }
 
-  // Tabs for the Skill Tree window: one per job whose skills this job inherits, Novice first.
+  // Tabs for the Skill Tree window: one per job whose skills this job inherits, Novice first. A
+  // transcendent job (Creator) shares its tab with the job it grew from (Alchemist), as in the game: its
+  // few skills have their places in the gaps of that job's grid.
   skillTree(jobId, knownIds = []) {
     const tree = this.#t.skilltree[jobId] ?? this.#t.skilltree[0]
     const groups = new Map()
@@ -62,7 +64,16 @@ export class Locale {
     }
     const listed = new Set((tree?.skills ?? []).map(skill => skill.id))
     for (const id of knownIds) if (!listed.has(id)) place({ id, maxLevel: this.skill(id).maxLevel, requires: [] }, "Other")
-    return [...groups].map(([name, skills]) => ({ name, skills }))
+    const tabs = []
+    for (const [name, skills] of groups) {
+      const before = tabs.at(-1)
+      const taken = new Set(before?.skills.map(skill => skill.slot).filter(slot => slot !== undefined))
+      // Every skill of this job has a place, and none of them is taken in the tab before: one grid.
+      const fits = name !== "Other" && taken.size > 0 && skills.every(skill => skill.slot !== undefined && !taken.has(skill.slot))
+      if (fits) tabs[tabs.length - 1] = { name, skills: [...before.skills, ...skills] }
+      else tabs.push({ name, skills })
+    }
+    return tabs
   }
 
   // The warp portals of a map: [[x, y, "<map it leads to>"], ...], for the dots on the map.

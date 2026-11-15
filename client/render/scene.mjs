@@ -215,6 +215,9 @@ export class Scene {
   // `modelsReady` is settled when they stand).
   async enter({ map, position, character, accountId, progress = () => {} }) {
     this.stop()
+    // What the player's own character looks like now: it keeps that from one map to the next. What the
+    // character server said at sign-in is out of date once a job was changed or gear put on.
+    const worn = this.map !== undefined && accountId === this.selfId ? this.actors.get(this.selfId)?.look : undefined
     this.world.dispose()
     const world = (this.world = new WorldMesh(this.gl))
     this.worldTextures = []
@@ -269,7 +272,7 @@ export class Scene {
       this.worldTextures.push({ path: `data/texture/${mesh.textures[group.textureIndex]}`, batch })
       this.stats.groundTriangles += group.positions.length / 9
     }
-    this.#placeSelf({ position, character, accountId })
+    this.#placeSelf({ position, character, accountId, look: worn })
     this.camera.target = this.#worldOf(position)
     this.start()
     this.modelsReady = this.#placeModels(world, this.rsw).catch(error => console.warn(`The buildings of ${map} were not placed: ${error.message}`))
@@ -450,11 +453,11 @@ export class Scene {
     })
   }
 
-  async #placeSelf({ position, character, accountId }) {
+  async #placeSelf({ position, character, accountId, look }) {
     const actor = new Actor({
       id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex, speed: this.selfSpeed,
     })
-    actor.look = lookOf(character, character.sex)
+    actor.look = look ? { ...look } : lookOf(character, character.sex)
     this.actors.set(accountId, actor)
     if (this.selfDead) actor.die(-Infinity)
     this.#tag(actor)
