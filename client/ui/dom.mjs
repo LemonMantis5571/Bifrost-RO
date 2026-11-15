@@ -30,18 +30,30 @@ export function coloured(text) {
     } else if (part) {
       const span = document.createElement("span")
       span.textContent = part
-      if (colour) span.style.color = readable(colour)
+      if (colour) {
+        // The style sheet picks the one that suits the window it is in (see ".ink").
+        span.className = "ink"
+        span.style.setProperty("--ink", onLight(colour))
+        span.style.setProperty("--ink-lifted", onDark(colour))
+      }
       fragment.append(span)
     }
   }
   return fragment
 }
 
-// Script colours were chosen for a light background; lift very dark ones so they stay readable.
-function readable(hex) {
-  const [r, g, b] = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16))
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-  return luminance < 70 ? `rgb(${Math.min(255, r + 110)} ${Math.min(255, g + 110)} ${Math.min(255, b + 110)})` : hex
+const channels = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16))
+const brightness = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+// Script colours were chosen for the game's light windows. On a dark window the very dark ones are
+// lifted so that they stay readable; on a light one the very light ones are brought down.
+export function onDark(hex) {
+  const rgb = channels(hex)
+  return brightness(rgb) < 70 ? `rgb(${rgb.map(value => Math.min(255, value + 110)).join(" ")})` : hex
+}
+export function onLight(hex) {
+  const rgb = channels(hex)
+  return brightness(rgb) > 190 ? `rgb(${rgb.map(value => Math.round(value * 0.5)).join(" ")})` : hex
 }
 
 export const stripColours = text => text.replace(/\^[0-9a-fA-F]{6}/g, "")

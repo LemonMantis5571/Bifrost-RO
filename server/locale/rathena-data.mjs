@@ -9,6 +9,8 @@
 //   conf/maps_athena.conf  maps the server loads
 //   db/map_cache.dat       the server's walkable cells for every map (server/mapcache.mjs reads it, with the
 //                          renewal remakes in db/re/map_cache.dat)
+//   npc/warps, npc/re/warps and the two scripts_warps.conf lists: where every map's warp portals are
+//                          (locale/warps.mjs reads them for the dots on the client's map)
 //   conf/bifrost.json      { storages } how the Compose game server was set up (compose.yml's environment)
 import { execFile } from "node:child_process"
 import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
@@ -23,6 +25,10 @@ const copies = [
   ["/rathena/db/map_cache.dat", "db/map_cache.dat"],
   ["/rathena/conf/msg_conf", "conf/msg_conf"],
   ["/rathena/conf/maps_athena.conf", "conf/maps_athena.conf"],
+  ["/rathena/npc/warps", "npc/warps"],
+  ["/rathena/npc/re/warps", "npc/re/warps"],
+  ["/rathena/npc/scripts_warps.conf", "npc/scripts_warps.conf"],
+  ["/rathena/npc/re/scripts_warps.conf", "npc/re/scripts_warps.conf"],
 ]
 
 const exists = file => access(file).then(() => true, () => false)

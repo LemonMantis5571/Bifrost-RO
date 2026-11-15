@@ -25,8 +25,9 @@ COPY --from=build /rathena/db ./db
 COPY --from=build /rathena/npc ./npc
 COPY start.sh /usr/local/bin/start-rathena
 COPY npc/bifrost_storage.txt /usr/local/share/bifrost/storage.txt
+COPY npc/bifrost_helper.txt /usr/local/share/bifrost/helper.txt
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
-    && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt \
+    && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
     && chown -R rathena:rathena /rathena
 USER rathena
 CMD ["bash", "/usr/local/bin/start-rathena"]

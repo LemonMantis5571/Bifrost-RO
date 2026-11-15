@@ -1,7 +1,7 @@
 // The Options window. Sound: how loud everything, the music and the effects are, and a switch for
 // silence. Display: how the world is drawn. The settings live in the audio engine and in the display
 // store, which remember them between visits.
-import { smoothings } from "../display.mjs"
+import { smoothings, themes } from "../display.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { createWindow } from "./window.mjs"
@@ -48,8 +48,12 @@ export function createOptions({ audio, display }) {
   const smooth = el("select", { "aria-label": ui.display.smooth },
     ...smoothings.map(times => el("option", { value: String(times), textContent: ui.display.smoothChoices[times] })))
   smooth.addEventListener("change", () => display.set("smooth", Number(smooth.value)))
+  const theme = el("select", { "aria-label": ui.display.theme },
+    ...themes.map(name => el("option", { value: name, textContent: ui.display.themes[name] })))
+  theme.addEventListener("change", () => display.set("theme", theme.value))
   const flip = key => el("label", { class: "option-switch" }, boxes[key], el("span", { textContent: ui.display[key] }))
   const shown = el("div", { class: "display-options" },
+    el("label", { class: "option-choice" }, el("span", { textContent: ui.display.theme }), theme),
     flip("sharp"),
     el("label", { class: "option-choice" }, el("span", { textContent: ui.display.smooth }), smooth),
     flip("shadows"),
@@ -61,6 +65,7 @@ export function createOptions({ audio, display }) {
     const settings = display.settings
     for (const key of switches) boxes[key].checked = settings[key]
     smooth.value = String(settings.smooth)
+    theme.value = settings.theme
   }
   display.onChange(renderDisplay)
   renderDisplay()

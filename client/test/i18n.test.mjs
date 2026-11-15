@@ -5,7 +5,11 @@ import { Locale } from "../i18n.mjs"
 const files = {
   skills: { 1: { id: 1, name: "Basic Skill", maxLevel: 9, description: ["Enables basic skills."], icon: "ui/item/nv_basic.bmp" } },
   skilltree: {
-    1: { id: 1, name: "Swordman", skills: [
+    0: { id: 0, key: "Novice", name: "Novice", skills: [
+      { id: 1, maxLevel: 9, requires: [], slot: 0 },
+      { id: 142, maxLevel: 1, requires: [], slot: 7 },
+    ] },
+    1: { id: 1, key: "Swordman", name: "Swordman", skills: [
       { id: 1, maxLevel: 9, requires: [], inheritedFrom: "Novice" },
       { id: 2, maxLevel: 10, requires: [] },
     ] },
@@ -28,6 +32,7 @@ const files = {
   sound: { music: { prontera: "bgm/08.mp3" }, title: "bgm/01.mp3" },
   status: { 10: { id: 10, key: "EFST_BLESSING", name: "Blessing", description: ["Effect of the skill Blessing."], icon: "effect/blessing.tga" }, 35: { id: 35, key: "EFST_WEIGHTOVER50", name: "Weight Over 50", description: [] } },
   server: { storages: 9 },
+  warps: { prontera: [[156, 22, "prt_fild08"], [22, 203, "prt_fild05"]] },
   skillfx: { 5372: { ground: "conflagration/conflagration", sound: "effect/em_conflagration", element: "fire" } },
   messages: { table: ["Do you agree?", "usable only when card is put on", ""], server: { 1: "This is only available while a cart is mounted.", 1862: "You must wait %d more seconds before you can use this." } },
   quests: { 1100: { title: "Soloing the Sphinx Dungeon!", summary: ["Hunt 20 Zerom."] } },
@@ -79,6 +84,21 @@ test("the skill tree is grouped by the job a skill is inherited from, Novice fir
   assert.deepEqual(tabs.map(tab => tab.name), ["Novice", "Swordman", "Other"])
   assert.deepEqual(tabs[1].skills.map(skill => skill.id), [2])
   assert.deepEqual(tabs[2].skills.map(skill => skill.id), [77])
+})
+
+test("a skill of an earlier job keeps the place that job's own tree gives it", async t => {
+  const { locale } = await load(t)
+  const [novice, swordman] = locale.skillTree(1, [])
+  assert.deepEqual(novice.skills.map(skill => [skill.id, skill.slot]), [[1, 0]])
+  assert.equal(swordman.skills[0].slot, undefined)
+  // The Novice's own tree has both its skills in their places.
+  assert.deepEqual(locale.skillTree(0, [])[0].skills.map(skill => skill.slot), [0, 7])
+})
+
+test("the portals of a map come from the host's table", async t => {
+  const { locale } = await load(t)
+  assert.deepEqual(locale.warps("prontera"), [[156, 22, "prt_fild08"], [22, 203, "prt_fild05"]])
+  assert.deepEqual(locale.warps("nowhere"), [])
 })
 
 test("items are fetched one chunk at a time and unknown ids stay readable", async t => {

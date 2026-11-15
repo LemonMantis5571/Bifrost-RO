@@ -22,6 +22,11 @@ import { skillLook, skillSound, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
 
+// What the game server calls an NPC but the game does not draw as one: a warp portal, which is drawn as
+// the portal it is, and the unseen ones that scripts hang their triggers on.
+const portalJob = 45
+const unseenJobs = new Set([111, 139, 32767])
+
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus" }
 
 // The parts of a player's look that ZC_SPRITE_CHANGE can change, by its part number.
@@ -42,6 +47,22 @@ const widestPan = 0.7
 const ambientShare = 0.7
 // A player cries out when hurt, but not at every blow of a crowd.
 const voiceRestMs = 900
+// How many model files stay read from one map to the next before the lot is let go.
+const modelsKept = 1500
+// Work done while the game is drawn stops this often, in milliseconds, to let a frame through.
+const workSlice = 7
+
+// Gives a function to call between pieces of long work: it waits for the browser to draw, but only once
+// the work has taken a slice of time since it last waited.
+function breather() {
+  let since = performance.now()
+  return async () => {
+    if (performance.now() - since < workSlice) return
+    await new Promise(resolve => setTimeout(resolve))
+    since = performance.now()
+  }
+}
+
 // The shadow under a character: how dark its middle is, and how wide it is for the width of the sprite.
 const shadowStrength = 0.6
 const shadowShare = 1.15
@@ -70,6 +91,9 @@ export class Scene {
     this.actors = new Map()
     this.sheets = new Map()
     this.textures = new Map()
+    // Model files already read and built, by name (undefined for one that could not be).
+    this.models = new Map()
+    this.modelsReady = Promise.resolve()
     this.pending = []
     this.map = undefined
     this.selfId = undefined
@@ -175,11 +199,13 @@ export class Scene {
     for (const pending of old.values()) pending.then(texture => { if (texture && !kept.has(texture)) this.gl.deleteTexture(texture) })
   }
 
-  // Loads the map and puts the player's own actor at `position`.
+  // Loads the map and puts the player's own actor at `position`. It is done as soon as there is ground to
+  // stand on; the buildings and trees are placed after that, while the game is already drawn (the promise
+  // `modelsReady` is settled when they stand).
   async enter({ map, position, character, accountId, progress = () => {} }) {
     this.stop()
     this.world.dispose()
-    this.world = new WorldMesh(this.gl)
+    const world = (this.world = new WorldMesh(this.gl))
     this.worldTextures = []
     this.#dropTextures()
     for (const actor of this.actors.values()) this.#removeTag(actor.id)
@@ -189,17 +215,21 @@ export class Scene {
     this.map = map
     this.selfId = accountId
     this.selfSpeed = undefined
+    Object.assign(this.stats, { models: 0, groundTriangles: 0, modelTriangles: 0, waterCubes: 0 })
     const base = `data/${map}`
     progress("Reading the map…")
-    const [rswBytes, gndBytes, gatBytes] = await Promise.all([
+    // Where a character can walk is the server's to say; without its word, the map file's.
+    const [rswBytes, gndBytes, gatBytes, serverCells] = await Promise.all([
       this.assets.bytes(`${base}.rsw`), this.assets.bytes(`${base}.gnd`), this.assets.bytes(`${base}.gat`),
+      Promise.resolve(this.assets.serverCells?.(map)).catch(() => undefined),
     ])
     if (!rswBytes || !gndBytes || !gatBytes) throw new Error(`${map} is missing from the game files.`)
+    // A newer change of map has taken over while this one was read.
+    if (this.world !== world) return
     this.gnd = parseGnd(gndBytes)
     this.gat = parseGat(gatBytes)
     this.rsw = parseRsw(rswBytes, this.gnd)
-    // Where a character can walk is the server's to say; without its word, the map file's.
-    this.serverCells = await this.assets.serverCells?.(map).catch(() => undefined)
+    this.serverCells = serverCells
     this.water.load(this.gnd, this.rsw, this.assets)
     // The map's own sounds. Each repeats on its own, so they start spread out, not all at once.
     this.ambient = this.rsw.sounds.filter(sound => sound.file).map(sound => {
@@ -212,95 +242,115 @@ export class Scene {
 
     const { light } = this.rsw
     if (light) {
-      this.world.lighting.diffuse = light.diffuse.map(value => Math.min(1, value))
-      this.world.lighting.ambient = light.ambient.map(value => Math.min(1, value))
-      if (light.direction) this.world.lighting.sunDirection = light.direction
+      world.lighting.diffuse = light.diffuse.map(value => Math.min(1, value))
+      world.lighting.ambient = light.ambient.map(value => Math.min(1, value))
+      if (light.direction) world.lighting.sunDirection = light.direction
     }
 
     this.stats.waterCubes = this.water.cubes
     progress("Building the ground…")
     const mesh = buildGroundMesh(this.gnd)
-    this.world.setLightmap(mesh.lightmap)
+    world.setLightmap(mesh.lightmap)
     const groundTextures = await Promise.all(mesh.textures.map(path => this.texture(`data/texture/${path}`)))
+    if (this.world !== world) return
     for (const group of mesh.groups) {
-      const batch = this.world.addBatch(group, groundTextures[group.textureIndex], { lightmapped: true })
+      const batch = world.addBatch(group, groundTextures[group.textureIndex], { lightmapped: true })
       this.worldTextures.push({ path: `data/texture/${mesh.textures[group.textureIndex]}`, batch })
       this.stats.groundTriangles += group.positions.length / 9
     }
-
-    progress("Placing buildings and trees…")
-    await this.#placeModels(progress)
     this.#placeSelf({ position, character, accountId })
     this.camera.target = this.#worldOf(position)
     this.start()
+    this.modelsReady = this.#placeModels(world, this.rsw).catch(error => console.warn(`The buildings of ${map} were not placed: ${error.message}`))
   }
 
-  async #placeModels(progress) {
+  // Buildings and trees: every placed model baked into world space and merged by texture, so that the
+  // map is a handful of draw calls. The game is already being drawn, so this works a few milliseconds at
+  // a time and gives way to the picture in between; the models appear together when all of them are ready.
+  async #placeModels(world, rsw) {
     const { buildModelMesh, instanceMatrix, parseRsm } = await import("../formats/rsm.mjs")
-    if (!buildModelMesh) return
-    const names = [...new Set(this.rsw.models.map(model => model.filename))]
-    const meshes = new Map()
-    let done = 0
-    const queue = names.slice()
+    const current = () => this.world === world
+    const pause = breather()
+
+    // 1. The model files. A model stays read for the maps that follow: towns share their trees and lamps.
+    if (this.models.size > modelsKept) this.models.clear()
+    const queue = [...new Set(rsw.models.map(model => model.filename))]
     const worker = async () => {
-      while (queue.length) {
+      while (queue.length && current()) {
         const name = queue.pop()
+        if (this.models.has(name)) continue
+        let mesh
         try {
           const bytes = await this.assets.bytes(`data/model/${name.replaceAll("\\", "/")}`)
-          if (bytes) {
-            const rsm = parseRsm(bytes)
-            meshes.set(name, { rsm, mesh: buildModelMesh(rsm) })
-          }
+          await pause()
+          if (bytes) mesh = buildModelMesh(parseRsm(bytes))
         } catch (error) {
           console.warn(`Skipped model ${name}: ${error.message}`)
         }
-        if (++done % 25 === 0) progress(`Placing buildings and trees… ${done} / ${names.length}`)
+        this.models.set(name, mesh)
       }
     }
     await Promise.all(Array.from({ length: 6 }, worker))
+    if (!current()) return
 
-    // Bake every placed model into world space, merged per texture, so the map is a handful of draw calls.
-    const batches = new Map()
-    for (const model of this.rsw.models) {
-      const entry = meshes.get(model.filename)
-      if (!entry) continue
-      const matrix = instanceMatrix(model, entry.mesh.bounds, entry.mesh.recentre)
-      for (const group of entry.mesh.groups) {
-        const texture = entry.mesh.textures[group.textureIndex]
-        const key = texture ?? ""
-        const batch = batches.get(key) ?? { positions: [], normals: [], uvs: [] }
-        batches.set(key, batch)
+    // 2. How much room every texture's models need, so that each batch is one block of memory.
+    const sizes = new Map()
+    for (const model of rsw.models) {
+      const mesh = this.models.get(model.filename)
+      if (!mesh) continue
+      for (const group of mesh.groups) {
+        const key = mesh.textures[group.textureIndex] ?? ""
+        sizes.set(key, (sizes.get(key) ?? 0) + group.positions.length / 3)
+      }
+    }
+    const batches = new Map([...sizes].map(([key, count]) => [key, {
+      positions: new Float32Array(count * 3), normals: new Float32Array(count * 3), uvs: new Float32Array(count * 2), filled: 0,
+    }]))
+
+    // 3. Every placed model, moved to where it stands.
+    let placed = 0
+    for (const model of rsw.models) {
+      const mesh = this.models.get(model.filename)
+      if (!mesh) continue
+      const matrix = instanceMatrix(model, mesh.bounds, mesh.recentre)
+      for (const group of mesh.groups) {
+        const batch = batches.get(mesh.textures[group.textureIndex] ?? "")
+        const { positions, normals, uvs } = batch
         const count = group.positions.length / 3
-        for (let i = 0; i < count; i++) {
+        let at = batch.filled * 3
+        for (let i = 0; i < count; i++, at += 3) {
           const x = group.positions[i * 3]
           const y = group.positions[i * 3 + 1]
           const z = group.positions[i * 3 + 2]
-          batch.positions.push(
-            matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12],
-            matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13],
-            matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14],
-          )
+          positions[at] = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]
+          positions[at + 1] = matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]
+          positions[at + 2] = matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14]
           const nx = group.normals[i * 3]
           const ny = group.normals[i * 3 + 1]
           const nz = group.normals[i * 3 + 2]
-          batch.normals.push(
-            matrix[0] * nx + matrix[4] * ny + matrix[8] * nz,
-            matrix[1] * nx + matrix[5] * ny + matrix[9] * nz,
-            matrix[2] * nx + matrix[6] * ny + matrix[10] * nz,
-          )
-          batch.uvs.push(group.uvs[i * 2], group.uvs[i * 2 + 1])
+          normals[at] = matrix[0] * nx + matrix[4] * ny + matrix[8] * nz
+          normals[at + 1] = matrix[1] * nx + matrix[5] * ny + matrix[9] * nz
+          normals[at + 2] = matrix[2] * nx + matrix[6] * ny + matrix[10] * nz
         }
+        uvs.set(group.uvs, batch.filled * 2)
+        batch.filled += count
       }
-      this.stats.models++
+      if (++placed % 24 === 0) {
+        await pause()
+        if (!current()) return
+      }
     }
-    for (const [texturePath, batch] of batches) {
-      const texture = texturePath ? await this.texture(`data/texture/${texturePath}`) : undefined
-      const placed = this.world.addBatch({
-        positions: Float32Array.from(batch.positions), normals: Float32Array.from(batch.normals), uvs: Float32Array.from(batch.uvs),
-      }, texture, { lightmapped: false })
-      if (texturePath) this.worldTextures.push({ path: `data/texture/${texturePath}`, batch: placed })
+
+    // 4. Their textures, and then all of it into the world at once.
+    const entries = [...batches]
+    const textures = await Promise.all(entries.map(([path]) => (path ? this.texture(`data/texture/${path}`) : undefined)))
+    if (!current()) return
+    entries.forEach(([path, batch], index) => {
+      const added = world.addBatch({ positions: batch.positions, normals: batch.normals, uvs: batch.uvs }, textures[index], { lightmapped: false })
+      if (path) this.worldTextures.push({ path: `data/texture/${path}`, batch: added })
       this.stats.modelTriangles += batch.positions.length / 9
-    }
+    })
+    this.stats.models = placed
   }
 
   // Forgets everyone and everything lying around, except the player's own actor.
@@ -403,6 +453,7 @@ export class Scene {
   // ---- entities ----
 
   async #creatureSheets(event) {
+    if (event.job === portalJob || unseenJobs.has(event.job)) return {}
     const entity = this.locale.entity(event.job)
     if (!entity?.sprite) return {}
     return { body: await this.#sheetFor(`data/sprite/${entity.sprite}`) }
@@ -431,6 +482,12 @@ export class Scene {
             this.#dress(actor)
           } else {
             this.#creatureSheets(event).then(sheets => { actor.sheets = sheets })
+            actor.unseen = unseenJobs.has(event.job)
+            // A portal lasts as long as the server has it in the player's sight.
+            if (event.job === portalJob) {
+              actor.portal = true
+              this.effects.portal(() => (this.actors.get(actor.id) === actor ? actor.anchorPoint(this.heightAt, performance.now()) : undefined), { start: now })
+            }
           }
           this.#tag(actor)
         } else if (actor.look && kind === "player") {
@@ -936,8 +993,10 @@ export class Scene {
     gl.disable(gl.CULL_FACE) // RSM faces are often two-sided
     this.world.draw(this.camera)
     this.water.draw(this.camera, this.world.lighting, now)
-    // On the ground, under whoever stands there: the marked cells, then the shadows.
+    // On the ground, under whoever stands there: the marked cells, then the shadows. The warp portals
+    // are drawn before the characters as well, so that someone walking into one is not hidden by it.
     this.effects.renderer.draw(this.camera, this.effects.marks(now))
+    this.effects.renderer.draw(this.camera, this.effects.portalQuads(this.camera, now))
     if (this.display.shadows && this.gat) this.effects.renderer.draw(this.camera, this.#shadows(now))
 
     const quads = []

@@ -361,6 +361,57 @@ test("real rAthena: two players whisper, and one fills storages and has them tid
   await settled(() => !state.storage, "the storage closing")
 })
 
+test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another job", { timeout: 120000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const name = `BifrostH${randomBytes(4).toString("hex")}`
+  // An ordinary player: the Trainer asks for no rights, and the helpers are on unless the host says no.
+  const novice = await enter(t, token, name)
+  const state = novice.follow()
+  const { session } = novice
+  const trainer = await novice.until(event => event.type === "entity" && event.name === "Trainer", "the Trainer in Prontera")
+  const said = from => novice.events.slice(from).filter(event => event.type === "npcSay").map(event => event.text).join(" ")
+  // Turns the page and gives the list that follows it.
+  const turn = async () => {
+    const mark = novice.count()
+    session.npcContinue(trainer.id)
+    return novice.until(event => event.type === "npcMenu" && event.id === trainer.id, "the Trainer's list", mark)
+  }
+  // Picks an entry of a list by what it says; `then` is what the script does next: another list, or a page to read.
+  const pick = async (menu, label, then) => {
+    const index = menu.options.findIndex(option => (label instanceof RegExp ? label.test(option) : option === label))
+    assert.ok(index >= 0, `the list has ${label}: ${menu.options.join(" | ")}`)
+    const mark = novice.count()
+    session.npcSelect(trainer.id, index + 1)
+    const event = await novice.until(item => item.type === then && item.id === trainer.id, `what follows ${label}`, mark)
+    return { event, mark }
+  }
+
+  let mark = novice.count()
+  session.talkToNpc(trainer.id)
+  await novice.until(event => event.type === "npcNext" && event.id === trainer.id, "the Trainer's greeting", mark)
+  assert.match(said(mark), /You are a level 1 Novice, job level 1[.]/)
+
+  // The highest levels a Novice can have.
+  let step = await pick(await turn(), "The highest levels my job allows", "npcNext")
+  assert.match(said(step.mark), /You are a level 99 Novice, job level 10[.]/)
+  assert.deepEqual([state.self.level, state.self.jobLevel], [99, 10])
+
+  // Another job, through the two lists: the kind of job, then the job. It comes with its highest levels.
+  const kinds = await pick(await turn(), "Another job", "npcMenu")
+  const jobs = await pick(kinds.event, "First jobs", "npcMenu")
+  assert.equal(jobs.event.options.at(-1), "None after all")
+  step = await pick(jobs.event, /^Swords?man$/, "npcNext")
+  assert.match(said(step.mark), /You are a Swords?man now/)
+  assert.deepEqual([state.self.job, state.self.level, state.self.jobLevel], [1, 99, 50])
+
+  // Leaving: the script says goodbye and closes, and the client answers the close.
+  const goodbye = await pick(await turn(), "Nothing, thank you", "npcClose")
+  assert.match(said(goodbye.mark), /Come back any time/)
+  session.npcCancel(trainer.id)
+})
+
 test("real rAthena walks the route the client works out for it", { timeout: 90000 }, async t => {
   const { url, token } = await startBridge(t)
   globalThis.location = url

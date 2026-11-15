@@ -236,6 +236,45 @@ function paintShadow(context, size) {
   context.fillRect(0, 0, size, size)
 }
 
+// The light of a warp portal: slanting streaks that fade towards the top. Its left side continues its
+// right, so that copies of it side by side make one band that winds upwards.
+function paintSwirl(context, size) {
+  context.clearRect(0, 0, size, size)
+  context.lineCap = "round"
+  context.shadowColor = "white"
+  context.shadowBlur = size * 0.07
+  for (const [offset, width, strength] of [[0.05, 0.13, 0.9], [0.4, 0.07, 0.6], [0.7, 0.1, 0.75]]) {
+    context.strokeStyle = `rgba(255, 255, 255, ${strength})`
+    context.lineWidth = size * width
+    // The same streak one picture to the left and to the right, for the parts that cross the sides.
+    for (const shift of [-1, 0, 1]) {
+      context.beginPath()
+      context.moveTo((offset + shift) * size, size)
+      context.lineTo((offset + shift + 0.5) * size, 0)
+      context.stroke()
+    }
+  }
+  context.shadowBlur = 0
+  const fade = context.createLinearGradient(0, 0, 0, size)
+  fade.addColorStop(0, "rgba(0,0,0,1)")
+  fade.addColorStop(0.75, "rgba(0,0,0,0.15)")
+  fade.addColorStop(1, "rgba(0,0,0,0)")
+  context.globalCompositeOperation = "destination-out"
+  context.fillStyle = fade
+  context.fillRect(0, 0, size, size)
+}
+
+// A warp portal is rings of light turning round the spot: for each, the radius at the ground and at the
+// top, the height, how fast it turns (turns a second, the sign is the direction), its colour and strength.
+const portalRings = [
+  { foot: 1.05, top: 1.4, height: 1.0, speed: 0.11, color: [0.25, 0.5, 1], strength: 0.5 },
+  { foot: 0.85, top: 1.15, height: 1.8, speed: -0.16, color: [0.4, 0.7, 1], strength: 0.55 },
+  { foot: 0.6, top: 0.8, height: 2.5, speed: 0.23, color: [0.7, 0.88, 1], strength: 0.45 },
+]
+const portalSides = 12
+// A portal further from the middle of the picture than this, in cells, is not drawn.
+const portalSight = 45
+
 function paintBeam(context, size) {
   const gradient = context.createLinearGradient(0, 0, size, 0)
   gradient.addColorStop(0, "rgba(255,255,255,0)")
@@ -272,6 +311,8 @@ export class Effects {
     this.glow = makeTexture(gl, 64, paintGlow)
     this.beam = makeTexture(gl, 64, paintBeam)
     this.shadow = makeTexture(gl, 64, paintShadow)
+    this.swirl = makeTexture(gl, 128, paintSwirl)
+    this.portals = []
   }
 
   // An STR file and its textures, loaded once. Resolves to undefined when the game files lack it.
@@ -330,7 +371,50 @@ export class Effects {
     this.pings.push({ corners, start, duration })
   }
 
+  // A warp portal at `at()`, for as long as that gives a place (or until stop() is called). The game
+  // builds its portal in its program, so Bifrost draws its own.
+  portal(at, { start = performance.now() } = {}) {
+    const portal = { at, start, done: false }
+    this.portals.push(portal)
+    return { stop: () => { portal.done = true } }
+  }
+
+  // The portals' light this frame. They are part of the place, like a lamp, not something that happens,
+  // so they are drawn apart from the effects (and do not start the glow).
+  portalQuads(camera, now) {
+    const quads = []
+    this.portals = this.portals.filter(portal => !portal.done)
+    for (const portal of this.portals) {
+      const origin = portal.at()
+      if (!origin) {
+        portal.done = true
+        continue
+      }
+      if (Math.hypot(origin[0] - camera.target[0], origin[2] - camera.target[2]) > portalSight) continue
+      const age = (now - portal.start) / 1000
+      const breath = 0.85 + 0.15 * Math.sin(age * 2.4)
+      quads.push({
+        texture: this.glow, anchor: origin, flat: true, blend: [5, 2], color: [0.3, 0.55, 1, 0.5 * breath],
+        corners: [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]].flatMap(([dx, dz]) => [origin[0] + dx, origin[1] + 0.07, origin[2] + dz]),
+      })
+      for (const ring of portalRings) {
+        const turned = age * ring.speed * Math.PI * 2
+        const point = (angle, radius, lift) => [origin[0] + Math.cos(angle) * radius, origin[1] + 0.05 + lift, origin[2] + Math.sin(angle) * radius]
+        for (let side = 0; side < portalSides; side++) {
+          const from = turned + (side / portalSides) * Math.PI * 2
+          const to = turned + ((side + 1) / portalSides) * Math.PI * 2
+          quads.push({
+            texture: this.swirl, anchor: origin, flat: true, blend: [5, 2], color: [...ring.color, ring.strength * breath],
+            corners: [...point(from, ring.top, ring.height), ...point(to, ring.top, ring.height), ...point(from, ring.foot, 0), ...point(to, ring.foot, 0)],
+          })
+        }
+      }
+    }
+    return quads
+  }
+
   clear() {
+    this.portals = []
     this.playing = []
     this.pings = []
     this.cursor = undefined

@@ -1,0 +1,1 @@
+izlude,30,78,0	warp	izl001	1,1,prt_fild08,367,212

@@ -45,6 +45,8 @@
 //                      and sound files the game has for a skill, found by name (skillfx.mjs); effects are relative to
 //                      data/texture/effect/ and sounds to data/wav/, both without extension
 //   server.json        { storages: number }  how many storages an account has on this server (1: only the Kafra's)
+//   warps.json         { "<map name>": [[x, y, "<map it leads to>"], ...] }  every map's warp portals, from the game
+//                      server's warp scripts (warps.mjs); empty for a server whose scripts were not copied
 //   status.json        { "<EFST id>": { id, key, name, description: string[], skill?, icon? } }  icon is the status's
 //                      picture relative to data/texture/ ("effect/<name>.tga"), for the statuses the client shows one for
 import { createHash } from "node:crypto"
@@ -66,8 +68,9 @@ import { buildSkillTreeJson, buildSkills, parseSkillDescriptions, resolveSkillTr
 import { attachClassicIcons, attachStatusIcons, buildStatus, readKoreanSkillNames, readStatusIcons, readStatusIds } from "./status.mjs"
 import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
+import { buildWarps } from "./warps.mjs"
 
-export const localeVersion = 5
+export const localeVersion = 6
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -309,6 +312,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   // How the Compose game server was set up; another rAthena has no such note and one storage.
   const setup = JSON.parse(await readFile(path.join(rathenaDir, "conf", "bifrost.json"), "utf8").catch(() => "{}"))
   const server = { storages: Number.isInteger(setup.storages) && setup.storages >= 1 ? setup.storages : 1 }
+  const warps = await buildWarps({ rathenaDir })
 
   // --- quests ----------------------------------------------------------------------------------
   const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub"])
@@ -359,6 +363,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   await write("sound.json", sound)
   await write("server.json", server)
   await write("skillfx.json", skillEffects)
+  await write("warps.json", warps)
   await write("quests.json", quests)
   await write("status.json", status)
 
@@ -398,6 +403,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
       maps: count(maps),
       music: count(sound.music),
       skillEffects: count(skillEffects),
+      warpMaps: count(warps),
       quests: count(quests),
       status: count(status),
     },

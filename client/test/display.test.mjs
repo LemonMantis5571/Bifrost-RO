@@ -7,6 +7,8 @@ import { createDisplay, defaultDisplay } from "../display.mjs"
 import { spreadEdgeColour } from "../formats/edges.mjs"
 import { enlarge, scale2x } from "../formats/scale2x.mjs"
 import { SpriteSheet, packFrames } from "../render/sprites.mjs"
+import { gridPlaces, skillColumns } from "../skill-grid.mjs"
+import { onDark, onLight } from "../ui/dom.mjs"
 
 const K = [0, 0, 0, 255]
 const W = [255, 255, 255, 255]
@@ -40,7 +42,12 @@ test("display settings start from the defaults, keep what is chosen and tell who
   display.set("glow", false)
   assert.equal(seen.length, 2)
   // The next visit finds them.
-  assert.deepEqual(createDisplay({ storage }).settings, { sharp: true, smooth: 4, shadows: false, glow: false, hd: true })
+  assert.deepEqual(createDisplay({ storage }).settings, { sharp: true, smooth: 4, shadows: false, glow: false, hd: true, theme: "classic" })
+  // The look of the windows is one of them, and only the looks there are.
+  const themed = createDisplay({ storage })
+  themed.set("theme", "night")
+  themed.set("theme", "neon")
+  assert.equal(createDisplay({ storage }).settings.theme, "night")
 })
 
 test("display settings that were saved wrongly fall back to the defaults, one by one", () => {
@@ -248,6 +255,29 @@ test("a sprite too large to keep smoothed is kept as it is", () => {
   assert.equal(sheet.smooth, 4)
   assert.equal(sheet.scale, 2)
   assert.notEqual(sheet.frameRect({ sprType: 0, sprIndex: 0 }).u0, undefined)
+})
+
+test("skills sit where the game's tree puts them, and the rest follow after the last such row", () => {
+  assert.equal(skillColumns, 7)
+  // Slots count row by row: 0 is the first place, 7 the first of the second row, 9 the third of it.
+  assert.deepEqual(gridPlaces([{ slot: 0 }, { slot: 7 }, { slot: 9 }]), [{ column: 1, row: 1 }, { column: 1, row: 2 }, { column: 3, row: 2 }])
+  // A skill the game gives no place (or one that is taken, or makes no sense) goes after the placed rows.
+  assert.deepEqual(gridPlaces([{ slot: 8 }, {}, { slot: 8 }, { slot: -1 }, { slot: 1 }]),
+    [{ column: 2, row: 2 }, { column: 1, row: 3 }, { column: 2, row: 3 }, { column: 3, row: 3 }, { column: 2, row: 1 }])
+  // With no places at all the skills fill the grid from its start.
+  assert.deepEqual(gridPlaces(Array.from({ length: 9 }, () => ({}))).slice(6), [{ column: 7, row: 1 }, { column: 1, row: 2 }, { column: 2, row: 2 }])
+  assert.deepEqual(gridPlaces([]), [])
+})
+
+test("a script's colour is kept where it reads and shifted where it would not", () => {
+  // Scripts colour for the game's light windows: dark blue reads there and is lifted for a dark one.
+  assert.equal(onLight("#0000cc"), "#0000cc")
+  assert.equal(onDark("#0000cc"), "rgb(110 110 255)")
+  // White would vanish on a light window; an ordinary red is left alone on both.
+  assert.equal(onLight("#ffffff"), "rgb(128 128 128)")
+  assert.equal(onDark("#ffffff"), "#ffffff")
+  assert.equal(onLight("#cc3333"), "#cc3333")
+  assert.equal(onDark("#cc3333"), "#cc3333")
 })
 
 test("a picture is told by its bytes, not by its name", () => {

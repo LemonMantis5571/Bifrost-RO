@@ -1,0 +1,6 @@
+//===== rAthena Script =====
+//= Prontera warps
+prontera,156,22,0	warp	prt001	1,1,prt_fild08,170,375
+prontera,22,203,0	warp2	prt002	2,2,prt_fild05,367,205
+//prontera,1,1,0	warp	off	1,1,prt_in,1,1
+prontera,150,150,4	script	Someone	120,{ end; }

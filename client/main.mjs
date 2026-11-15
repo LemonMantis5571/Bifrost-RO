@@ -40,6 +40,9 @@ addEventListener("hashchange", () => {
   if (new URLSearchParams(location.hash.slice(1)).has("invite")) location.reload()
 })
 
+// A change of map that takes longer than this gets the loading screen.
+const loadingScreenAfterMs = 400
+
 const fail = message => {
   boot.hidden = false
   boot.textContent = message
@@ -69,8 +72,12 @@ async function start() {
 
   // How the world is drawn, as the player chose in the Options window.
   const display = createDisplay()
-  scene.setDisplay(display.settings)
-  display.onChange(settings => scene.setDisplay(settings))
+  const applyDisplay = settings => {
+    scene.setDisplay(settings)
+    document.documentElement.dataset.theme = settings.theme
+  }
+  applyDisplay(display.settings)
+  display.onChange(applyDisplay)
 
   // Sound: the music of the sign-in screen at first, then each map's own. A browser only lets a page
   // make sound after a click or a key press, so the first one of either switches it on.
@@ -242,15 +249,28 @@ async function start() {
       hud.renderLocation()
       return
     }
-    boot.hidden = false
-    boot.textContent = ui.loading
+    // The first map is waited for behind the loading screen. A change of map usually takes a moment, and
+    // a loading screen flashing up for it is worse than the last picture standing still, so from then on
+    // the screen only comes up when the map is slow in coming.
+    let said = ui.loading
+    const cover = () => {
+      if (entering !== token) return
+      boot.hidden = false
+      boot.textContent = said
+    }
+    const slow = scene.map === undefined || !boot.hidden ? (cover(), undefined) : setTimeout(cover, loadingScreenAfterMs)
     screens.hide()
+    windows.npc?.close()
     try {
       await scene.enter({
         map: state.map, position: event.position, character, accountId: session.accountId,
-        progress: message => { if (entering === token) boot.textContent = message },
+        progress: message => {
+          said = message
+          if (entering === token && !boot.hidden) boot.textContent = message
+        },
       })
     } catch (error) {
+      clearTimeout(slow)
       console.error(error)
       if (entering !== token) return
       session.close()
@@ -258,6 +278,7 @@ async function start() {
       screens.showLogin(`${ui.errors.mapFailed} ${error.message}`, true)
       return
     }
+    clearTimeout(slow)
     if (entering !== token) return
     boot.hidden = true
     hud.show()

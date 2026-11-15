@@ -1,7 +1,7 @@
 // The English game text tables built by the host (see server/locale/build.mjs). The client never reads
 // the Korean data tables from the game files, so names and descriptions can only come from here.
 
-const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound", "status", "server", "skillfx"]
+const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound", "status", "server", "skillfx", "warps"]
 
 export class Locale {
   #base
@@ -47,13 +47,27 @@ export class Locale {
       groups.get(groupName).push(skill)
     }
     const own = tree?.name ?? "Novice"
+    // A skill of an earlier job has its place on the grid in that job's own tree.
+    const placesOf = new Map()
+    const placeIn = key => {
+      if (!placesOf.has(key)) {
+        const source = Object.values(this.#t.skilltree).find(entry => entry.key === key)
+        placesOf.set(key, new Map((source?.skills ?? []).filter(skill => !skill.inheritedFrom && skill.slot !== undefined).map(skill => [skill.id, skill.slot])))
+      }
+      return placesOf.get(key)
+    }
     for (const skill of tree?.skills ?? []) {
-      const source = skill.inheritedFrom ? titleCase(skill.inheritedFrom) : own
-      place(skill, source)
+      if (!skill.inheritedFrom) place(skill, own)
+      else place({ ...skill, slot: skill.slot ?? placeIn(skill.inheritedFrom).get(skill.id) }, titleCase(skill.inheritedFrom))
     }
     const listed = new Set((tree?.skills ?? []).map(skill => skill.id))
     for (const id of knownIds) if (!listed.has(id)) place({ id, maxLevel: this.skill(id).maxLevel, requires: [] }, "Other")
     return [...groups].map(([name, skills]) => ({ name, skills }))
+  }
+
+  // The warp portals of a map: [[x, y, "<map it leads to>"], ...], for the dots on the map.
+  warps(map) {
+    return this.#t.warps?.[map] ?? []
   }
 
   // ---- items ----

@@ -291,8 +291,9 @@ export const ui = {
   },
   skills: {
     pointsLeft: points => `Skill Points: ${points}`,
-    viewInfo: "View skill info",
-    level: (level, max) => `Lv. ${level} / ${max}`,
+    level: (level, max) => `Level ${level} / ${max}`,
+    more: "Click the skill to read on.",
+    raiseShort: "Raise",
     learnable: "Can be learned",
     locked: "Not available yet",
     passive: "Passive",
@@ -302,9 +303,9 @@ export const ui = {
     empty: "No skills available.",
     requires: "Requires",
     maxLevel: level => `Max level ${level}`,
-    selectHint: "Select a skill to read its description.",
+    selectHint: "Click a skill to read about it. Hold the pointer on one for a short look.",
     use: "Use",
-    useHint: "Double-click a learned skill to use it.",
+    useHint: "Double-click a skill to use it, or drag it onto the skill bar.",
     aimActor: name => `${name}: click a target. Press Esc to cancel.`,
     aimGround: name => `${name}: click the ground. Press Esc to cancel.`,
     // Why the server would not use a skill (ZC_ACK_TOUSESKILL causes), by code.
@@ -381,6 +382,8 @@ export const ui = {
     mute: "Mute all sound",
   },
   display: {
+    theme: "Windows",
+    themes: { classic: "Classic", night: "Night" },
     sharp: "Crisp sprites",
     smooth: "Smooth sprite edges",
     smoothChoices: { 1: "Off", 2: "2 times", 4: "4 times" },

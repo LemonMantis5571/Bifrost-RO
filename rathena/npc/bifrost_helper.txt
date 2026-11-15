@@ -1,0 +1,115 @@
+// Bifrost: the Trainer, a helper for trying the game out.
+//
+// It gives what would otherwise take weeks: the highest levels, any job, every skill of the job, a
+// fresh start and Zeny, for the asking. It stands in Prontera, north of where new characters arrive,
+// beside rAthena's own Warper. Both are there unless the host switches the helpers off
+// (BIFROST_HELPERS=off, see rathena/start.sh), which a host who wants the game played as it was made
+// will do.
+prontera,153,193,5	script	Trainer	55,{
+    mes "[Trainer]";
+    mes "Trying things out? I can save you the climb.";
+    while (1) {
+        mes "You are a level " + BaseLevel + " " + jobname(Class) + ", job level " + JobLevel + ".";
+        next;
+        switch (select("The highest levels my job allows:A base level of my choice:A job level of my choice:Another job:Every skill of my job:The highest stats:A fresh start (stats and skills):10,000,000 Zeny:Full health:Nothing, thank you")) {
+        case 1:
+            atcommand "@baselevelup 999";
+            atcommand "@joblevelup 999";
+            mes "[Trainer]";
+            mes "Done. Spend your points well.";
+            break;
+        case 2:
+            mes "[Trainer]";
+            mes "Which base level?";
+            next;
+            input .@level;
+            if (.@level < 1)
+                .@level = 1;
+            if (.@level != BaseLevel)
+                atcommand "@baselevelup " + (.@level - BaseLevel);
+            mes "[Trainer]";
+            mes "There you are.";
+            break;
+        case 3:
+            mes "[Trainer]";
+            mes "Which job level?";
+            next;
+            input .@level;
+            if (.@level < 1)
+                .@level = 1;
+            if (.@level != JobLevel)
+                atcommand "@joblevelup " + (.@level - JobLevel);
+            mes "[Trainer]";
+            mes "There you are.";
+            break;
+        case 4:
+            // Singers and dancers are one job for men and another for women.
+            .@man = (Sex == SEX_MALE);
+            deletearray .@jobs;
+            switch (select("First jobs:Second jobs:Transcendent jobs:Third jobs:Fourth jobs:Other jobs:None after all")) {
+            case 1:
+                setarray .@jobs[0], 0, 1, 2, 3, 4, 5, 6;
+                break;
+            case 2:
+                setarray .@jobs[0], 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, (.@man ? 19 : 20);
+                break;
+            case 3:
+                setarray .@jobs[0], 4008, 4009, 4010, 4011, 4012, 4013, 4015, 4016, 4017, 4018, 4019, (.@man ? 4020 : 4021);
+                break;
+            case 4:
+                setarray .@jobs[0], 4060, 4061, 4062, 4063, 4064, 4065, 4073, 4074, (.@man ? 4075 : 4076), 4077, 4078, 4079;
+                break;
+            case 5:
+                setarray .@jobs[0], 4252, 4253, 4254, 4255, 4256, 4257, 4258, 4259, 4260, 4261, 4262, (.@man ? 4263 : 4264);
+                break;
+            case 6:
+                setarray .@jobs[0], 23, 24, 25, 4046, 4047, 4049, 4190, (.@man ? 4211 : 4212), 4215, 4218;
+                break;
+            }
+            if (getarraysize(.@jobs) == 0)
+                break;
+            .@menu$ = "";
+            for (.@i = 0; .@i < getarraysize(.@jobs); .@i++)
+                .@menu$ = .@menu$ + jobname(.@jobs[.@i]) + ":";
+            .@pick = select(.@menu$ + "None after all") - 1;
+            if (.@pick >= getarraysize(.@jobs))
+                break;
+            jobchange .@jobs[.@pick];
+            atcommand "@baselevelup 999";
+            atcommand "@joblevelup 999";
+            mes "[Trainer]";
+            mes "You are a " + jobname(Class) + " now, at the highest levels the job allows.";
+            break;
+        case 5:
+            atcommand "@allskill";
+            mes "[Trainer]";
+            mes "You know every skill of your job.";
+            break;
+        case 6:
+            atcommand "@allstats";
+            mes "[Trainer]";
+            mes "Every stat is as high as it goes.";
+            break;
+        case 7:
+            resetstatus;
+            resetskill;
+            mes "[Trainer]";
+            mes "Your stat and skill points are yours to spend again.";
+            break;
+        case 8:
+            Zeny = min(Zeny + 10000000, MAX_ZENY);
+            mes "[Trainer]";
+            mes "Don't spend it all at once.";
+            break;
+        case 9:
+            percentheal 100, 100;
+            mes "[Trainer]";
+            mes "Good as new.";
+            break;
+        default:
+            mes "[Trainer]";
+            mes "Come back any time.";
+            close;
+        }
+    }
+}

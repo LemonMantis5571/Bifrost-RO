@@ -1,0 +1,2 @@
+prt_fild08,170,378,0	warp	prtf001	3,2,prontera,156,28
+prt_fild08,170,378,0	warp	prtf001b	3,2,prontera,156,28

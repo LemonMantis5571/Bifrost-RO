@@ -1,5 +1,6 @@
 // The map card in the top right corner: the map's name, the character's cell and a small map drawn from
-// the map's own walkability data, with the character, party members, NPCs and monsters on it.
+// the map's own walkability data, with the character, party members, NPCs and monsters on it, and a red
+// dot on every warp portal: the ways out of the map.
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 
@@ -68,10 +69,18 @@ export function createMinimap({ state, locale, scene, onWalk }) {
       context.arc(x, y, radius, 0, Math.PI * 2)
       context.fill()
     }
+    // Every portal of the map from the host's table, and those in sight in case the table lacks one.
+    const portal = cell => {
+      dot(cell, "#3a0b08", 4.4)
+      dot(cell, "#ff4a3d", 3.1)
+    }
+    for (const [x, y] of locale.warps(state.map)) portal({ x, y })
     const partyIds = new Set(state.party ? [...state.party.members.keys()] : [])
     for (const actor of scene.actors.values()) {
       if (actor.self || actor.dead) continue
-      if (actor.kind === "npc") dot(actor.position(now), "#7fe0ff", 2.6)
+      if (actor.portal) portal(actor.position(now))
+      else if (actor.unseen) continue
+      else if (actor.kind === "npc") dot(actor.position(now), "#7fe0ff", 2.6)
       else if (actor.kind === "monster") dot(actor.position(now), "#ff6f61", 2.2)
       else if (actor.kind === "player" && !partyIds.has(actor.id)) dot(actor.position(now), "#e9edf5", 2.4)
     }

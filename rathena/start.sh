@@ -54,6 +54,21 @@ mkdir -p npc/custom
 sed "s/__STORAGES__/$storages/g" /usr/local/share/bifrost/storage.txt > npc/custom/bifrost_storage.txt
 grep -q 'bifrost_storage' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_storage.txt' >> npc/scripts_custom.conf
 
+# Helpers for trying the game out: the Trainer in Prontera (the highest levels, any job, every skill, Zeny;
+# npc/custom/bifrost_helper.txt) and rAthena's own Warper, who stands in every town and sends a player to
+# any town, field or dungeon. They are there unless the host switches them off with BIFROST_HELPERS=off.
+# The container keeps its files from one start to the next, so their lines are taken out first.
+sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_helper.txt$/d' npc/scripts_custom.conf
+helpers="${BIFROST_HELPERS:-on}"
+case "${helpers,,}" in
+    off | no | false | 0) rm -f npc/custom/bifrost_helper.txt ;;
+    *)
+        cp /usr/local/share/bifrost/helper.txt npc/custom/bifrost_helper.txt
+        echo 'npc: npc/custom/warper.txt' >> npc/scripts_custom.conf
+        echo 'npc: npc/custom/bifrost_helper.txt' >> npc/scripts_custom.conf
+        ;;
+esac
+
 children=()
 cleanup() {
     if ((${#children[@]})); then
