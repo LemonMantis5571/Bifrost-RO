@@ -358,6 +358,10 @@ export class Effects {
     this.playing = []
     this.pings = []
     this.cursor = undefined
+    // The cells a skill aimed at the ground would reach (their corners), and the cells that skills being
+    // cast on a spot will reach.
+    this.area = undefined
+    this.zones = []
     this.cell = makeTexture(gl, 64, paintCell)
     this.circle = makeTexture(gl, 256, paintCircle)
     this.glow = makeTexture(gl, 64, paintGlow)
@@ -412,6 +416,12 @@ export class Effects {
     const effect = { kind: "circle", at, start, duration, color: elementColors[element] ?? elementColors.neutral, size, done: false }
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
+  }
+
+  // The cells a skill being cast on a spot will reach (the corners of each), marked on the ground in the
+  // colour of the spell's element for as long as the cast lasts.
+  zone(cells, duration, element = "neutral", { start = performance.now() } = {}) {
+    this.zones.push({ cells, start, duration, color: elementColors[element] ?? elementColors.neutral })
   }
 
   // Columns of light rising around a character: the base level up.
@@ -503,6 +513,8 @@ export class Effects {
     this.playing = []
     this.pings = []
     this.cursor = undefined
+    this.area = undefined
+    this.zones = []
   }
 
   // The outline of the cell under the pointer and the flashes of clicked cells, flat on the ground. They
@@ -521,6 +533,22 @@ export class Effects {
         texture: this.cell, anchor: centre(this.cursor.corners), flat: true, blend: [5, 6], corners: this.cursor.corners,
         color: this.cursor.walkable ? [0.55, 1, 0.7, pulse] : [1, 0.45, 0.4, pulse * 0.8],
       })
+    }
+    // Where an aimed skill would land, about the pointer's cell.
+    if (this.area) {
+      const glow = 0.52 + 0.1 * Math.sin(now / 260)
+      for (const corners of this.area) {
+        quads.push({ texture: this.cell, anchor: centre(corners), flat: true, blend: [5, 6], corners, color: [1, 0.86, 0.32, glow] })
+      }
+    }
+    // Where the skills being cast will land.
+    this.zones = this.zones.filter(zone => now - zone.start < zone.duration + 300)
+    for (const zone of this.zones) {
+      const age = now - zone.start
+      const strength = 0.5 * Math.min(1, age / 200) * (age > zone.duration ? 1 - (age - zone.duration) / 300 : 1)
+      for (const corners of zone.cells) {
+        quads.push({ texture: this.cell, anchor: centre(corners), flat: true, blend: [5, 6], corners, color: [...zone.color, strength] })
+      }
     }
     this.pings = this.pings.filter(ping => now - ping.start < ping.duration)
     for (const ping of this.pings) {

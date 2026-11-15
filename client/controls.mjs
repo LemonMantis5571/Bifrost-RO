@@ -149,6 +149,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   function stopAiming() {
     if (!aiming) return
     aiming = undefined
+    scene.setAim(undefined)
     delete document.documentElement.dataset.aiming
     onHint("")
     refreshCursor()
@@ -164,6 +165,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       return
     }
     aiming = { ...skill, how }
+    // A skill for a spot on the ground shows the cells it would reach about the pointer.
+    scene.setAim(how === "ground" ? { id: skill.id, level: skill.level } : undefined)
     document.documentElement.dataset.aiming = "true"
     onHint(how === "ground" ? ui.skills.aimGround(skill.name) : ui.skills.aimActor(skill.name))
     refreshCursor()
@@ -176,6 +179,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (skill.how === "ground") {
       const cell = target?.kind === "cell" ? { x: target.x, y: target.y } : target?.actor ? round(target.actor.cell) : undefined
       if (!cell) return
+      scene.expectCast(skill.id, skill.level)
       stopAiming()
       pursue({ once: true, goal: () => cell, range, act: () => session.useSkillAt(skill.id, skill.level, cell.x, cell.y) })
     } else if (target?.kind === "actor" && target.actor.self) {

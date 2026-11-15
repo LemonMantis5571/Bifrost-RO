@@ -5,6 +5,8 @@ const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "
 
 export class Locale {
   #base
+  // What is put after a table's address so that tables built since the browser last kept them are fetched.
+  #built
   #t
   #itemIndex
   #itemChunks = new Map()
@@ -12,8 +14,14 @@ export class Locale {
 
   static async load(token) {
     const base = `/locale/${token}/en/`
+    // The browser keeps the tables for an hour. The manifest is asked for anew every time and says when
+    // they were built, and that goes into each table's address: tables built since are fetched, not
+    // taken from what the browser kept.
+    const manifest = await fetch(`${base}manifest.json`, { cache: "no-store" })
+      .then(response => (response.ok ? response.json() : undefined)).catch(() => undefined)
+    const built = manifest?.generatedAt ? `?v=${encodeURIComponent(manifest.generatedAt)}` : ""
     const fetchJson = async name => {
-      const response = await fetch(`${base}${name}.json`)
+      const response = await fetch(`${base}${name}.json${built}`)
       if (!response.ok) throw new Error(`The English text table ${name} is missing. Ask your host to rebuild it with npm run locale.`)
       return response.json()
     }
@@ -21,11 +29,12 @@ export class Locale {
       Promise.all(tables.map(async name => [name, await fetchJson(name)])),
       fetchJson("items/index"),
     ])
-    return new Locale(base, Object.fromEntries(loaded), itemIndex)
+    return new Locale(base, Object.fromEntries(loaded), itemIndex, built)
   }
 
-  constructor(base, loaded, itemIndex) {
+  constructor(base, loaded, itemIndex, built = "") {
     this.#base = base
+    this.#built = built
     this.#t = loaded
     this.#itemIndex = itemIndex
   }
@@ -92,7 +101,7 @@ export class Locale {
     if (!this.#itemChunks.has(chunk)) {
       const loading = this.#itemIndex.chunks[chunk] === undefined
         ? Promise.resolve({})
-        : fetch(`${this.#base}items/${chunk}.json`).then(response => (response.ok ? response.json() : {}))
+        : fetch(`${this.#base}items/${chunk}.json${this.#built}`).then(response => (response.ok ? response.json() : {}))
       this.#itemChunks.set(chunk, loading.then(data => {
         for (const [id, item] of Object.entries(data)) this.#items.set(Number(id), item)
       }))

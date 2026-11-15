@@ -6,7 +6,8 @@
 // it to see all of it beside the grid.
 //
 // Skill points are planned before they are spent (client/skill-plan.mjs): "+" on a skill marks a level,
-// "−" takes the last one back, and nothing goes to the server until Apply. A spent point stays spent, so
+// "−" takes the last one back, and nothing goes to the server until Apply. "+" on a skill that still
+// needs others marks the levels of those first, when there are points enough for all of it. A spent point stays spent, so
 // the window never spends one on a single click.
 //
 // A tab whose skills the server has not opened yet says how many more points have to be spent first
@@ -16,7 +17,7 @@
 // button beside its description, or by pressing a slot's key while the pointer is on the skill.
 import { pointsOwed, pointsSpent } from "../skill-gates.mjs"
 import { gridPlaces } from "../skill-grid.mjs"
-import { canPlan, plannedLevels, unplan } from "../skill-plan.mjs"
+import { planFor, plannedLevels, unplan } from "../skill-plan.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { startDrag } from "./drag.mjs"
@@ -43,6 +44,9 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
   let applying = false
   // The skill the pointer is on, for the skill bar's keys.
   let pointed
+  // The skills the server would list once they have what they need: those on an open tab whose base and
+  // job level the character has. Worked out each time the window is drawn.
+  let withinReach = new Set()
   // What the window was last drawn for; the character's health changing is no reason to draw it again.
   let drawnFor
   const points = el("span", { class: "skill-points" })
@@ -111,7 +115,15 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
     const known = state.skills.get(entry.id)
     return Boolean(known?.level && known.kind)
   }
-  const raisable = entry => !applying && entry.available && canPlan({ id: entry.id, max: entry.max, requires: entry.requires ?? [] }, plan, state.self.skillPoints, nowOf)
+  // What one more "+" on a skill adds to the plan: the level, after the levels of what it needs first.
+  // Undefined when the level cannot be had.
+  const stepFor = entry => (applying ? undefined
+    : planFor({ id: entry.id, max: entry.max, requires: entry.requires ?? [] }, plan, state.self.skillPoints, nowOf, skillOf, id => withinReach.has(id)))
+  const raisable = entry => stepFor(entry) !== undefined
+  const plusHint = entry => {
+    const step = stepFor(entry)
+    return step && step.length > 1 ? ui.skills.raiseWith(step.length - 1) : ui.skills.raise
+  }
 
   function use(entry) {
     const known = state.skills.get(entry.id)
@@ -119,8 +131,9 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
   }
 
   function mark(entry) {
-    if (!raisable(entry)) return
-    plan = [...plan, entry.id]
+    const step = stepFor(entry)
+    if (!step) return
+    plan = [...plan, ...step]
     render()
   }
   function unmark(entry) {
@@ -156,7 +169,7 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
       ...list.flatMap((need, index) => [index ? ", " : "", el("span", { class: need.met ? "met" : "unmet", textContent: need.text })]))
   }
   const facts = entry => [
-    !entry.available ? ui.skills.locked : entry.planned ? ui.skills.planned(entry.level, entry.level + entry.planned, entry.max) : ui.skills.level(entry.level, entry.max),
+    entry.planned ? ui.skills.planned(entry.level, entry.level + entry.planned, entry.max) : !entry.available ? ui.skills.locked : ui.skills.level(entry.level, entry.max),
     entry.sp ? ui.skills.sp(entry.sp) : "",
   ].filter(Boolean).join(" · ")
 
@@ -173,16 +186,16 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
   function cell(entry, place, counts) {
     const reachable = entry.level > 0 || entry.planned > 0 || raisable(entry)
     const node = el("div", {
-      class: `skill-cell${entry.available && reachable ? "" : " locked"}${entry.level ? " learned" : ""}${entry.planned ? " planned" : ""}${entry.id === selected ? " selected" : ""}`,
+      class: `skill-cell${(entry.available || entry.planned) && reachable ? "" : " locked"}${entry.level ? " learned" : ""}${entry.planned ? " planned" : ""}${entry.id === selected ? " selected" : ""}`,
       role: "gridcell", tabIndex: 0, dataset: { skill: entry.id }, draggable: usable(entry),
       "aria-label": `${entry.data.name}, ${facts(entry)}`,
       style: { gridColumn: String(place.column), gridRow: String(place.row) },
     },
     el("div", { class: "skill-icon" }, icon(assets, entry.data.icon, "icon big"),
-      el("span", { class: "skill-level", textContent: entry.available ? `${entry.level + entry.planned}/${entry.max}` : "" })),
+      el("span", { class: "skill-level", textContent: entry.available || entry.planned ? `${entry.level + entry.planned}/${entry.max}` : "" })),
     el("div", { class: "skill-name", textContent: entry.data.name }),
     raisable(entry) ? el("button", {
-      class: "skill-plus", type: "button", textContent: "+", title: ui.skills.raise, "aria-label": `${ui.skills.raise}: ${entry.data.name}`,
+      class: "skill-plus", type: "button", textContent: "+", title: plusHint(entry), "aria-label": `${plusHint(entry)}: ${entry.data.name}`,
       onClick: event => { event.stopPropagation(); mark(entry) },
       onDblclick: event => event.stopPropagation(),
     }) : null,
@@ -260,6 +273,14 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
     const next = gates ? pointsOwed(gates, spent) : undefined
     // What the plan leaves of it: every planned point is on an open tab.
     const still = next ? Math.max(0, next.owed - plan.length) : 0
+    withinReach = new Set()
+    groups.forEach((group, index) => {
+      if (closed[index]) return
+      for (const skill of group.skills) {
+        const levels = (skill.baseLevel ?? 0) <= state.self.level && (skill.jobLevel ?? 0) <= state.self.jobLevel
+        if (levels && !locale.skill(skill.id).free) withinReach.add(skill.id)
+      }
+    })
     tabs.replaceChildren(...groups.map((group, index) => {
       const marked = group.skills.reduce((sum, skill) => sum + (counts.get(skill.id) ?? 0), 0)
       // The number belongs on the tab that the next gate opens.

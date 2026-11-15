@@ -2,6 +2,7 @@
 // everything every frame: actors, fallen monsters, dropped items and the numbers that float up from a hit.
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
+import { areaCells, areaRadius } from "../skill-area.mjs"
 import { ui } from "../strings.mjs"
 import { defaultDisplay } from "../display.mjs"
 import { spreadEdgeColour } from "../formats/edges.mjs"
@@ -660,7 +661,18 @@ export class Scene {
         caster?.cast(now, event.duration)
         if (caster && event.duration > 0) {
           const look = skillLook(event.skill)
-          this.effects.castCircle(this.#follow(caster), event.duration, look?.element, { start: now })
+          // A skill used on a spot shows where it will land and how wide: the circle is drawn there, as in
+          // the game, and the cells it reaches are marked. Any other has its circle under the caster.
+          const spot = this.gat && event.target === 0 && (event.x || event.y) ? { x: event.x, y: event.y } : undefined
+          if (spot) {
+            const mine = event.source === this.selfId && this.ownCast?.id === event.skill
+            const radius = areaRadius(this.locale.skill(event.skill).area, mine ? this.ownCast.level : undefined)
+            const middle = [spot.x + 0.5, this.heightAt(spot.x, spot.y), -(spot.y + 0.5)]
+            this.effects.castCircle(() => middle, event.duration, look?.element, { start: now, size: Math.max(1.3, radius + 0.5) })
+            this.effects.zone(this.#areaCorners(spot, radius), event.duration, look?.element, { start: now })
+          } else {
+            this.effects.castCircle(this.#follow(caster), event.duration, look?.element, { start: now })
+          }
           if (look?.cast) this.effects.play(look.cast, this.#follow(caster), { start: now })
           this.#sound(uiSounds.cast, caster, now)
         }
@@ -920,6 +932,25 @@ export class Scene {
   // The ground cell under the pointer is outlined, so it is plain where a click will land.
   setCursorCell(cell) {
     this.effects.cursor = cell && this.gat ? { corners: this.#cellCorners(cell), walkable: this.isWalkable(cell.x, cell.y) } : undefined
+    this.effects.area = cell && this.gat && this.aim?.radius > 0 ? this.#areaCorners(cell, this.aim.radius) : undefined
+  }
+
+  // The corners of every cell within `radius` of a cell, for marking them on the ground.
+  #areaCorners(cell, radius) {
+    return areaCells(cell, radius, this.gat.width, this.gat.height).map(place => this.#cellCorners(place))
+  }
+
+  // The skill being aimed at the ground ({ id, level }), or none. While there is one, the cells it would
+  // reach are marked about the pointer's cell.
+  setAim(skill) {
+    this.aim = skill ? { radius: areaRadius(this.locale.skill(skill.id).area, skill.level) } : undefined
+    if (!this.aim) this.effects.area = undefined
+  }
+
+  // The skill and the level the player has just used on a spot, so that its cast is drawn as wide as that
+  // level reaches (the server's word of a cast names the skill, not its level).
+  expectCast(id, level) {
+    this.ownCast = { id, level }
   }
 
   // The actor the character is fighting (or none): it keeps a ring under it and its health in view.

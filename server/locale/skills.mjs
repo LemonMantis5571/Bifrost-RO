@@ -303,11 +303,40 @@ export async function buildSkills({ database, skillTree, descriptions, itemNames
     }
     // A skill that a quest gives costs no skill point, and the server leaves it out when it counts them.
     if (entry.Flags?.IsQuest || (entry.Flags?.IsWedding && !entry.Flags?.IsSpirit)) record.free = true
+    const area = skillArea(entry)
+    if (area !== undefined) record.area = area
     skills[String(entry.Id)] = record
     byAegis.set(aegis, record)
   }
   log?.(`Skills: ${database.length} entries, ${withClientText} with client text, ${withIcon}/${noIconChecked} with icons`)
   return { skills, byAegis, idByAegis, nameByAegis }
+}
+
+// How far a skill reaches from the spot it is used on, in cells, in every direction: one number when it
+// is the same at every level, otherwise a list with one for each level. Undefined for a skill that
+// reaches the spot alone.
+//
+// The server's table gives it in two ways. A skill that strikes around a point has a splash area. A skill
+// that lays something on the ground lays its pieces out in a square (its layout) and each piece reaches
+// a little further (its range); a layout below zero is a shape of its own, a wall or a line, and is not
+// counted.
+export function skillArea(entry) {
+  const byLevel = (value, key) => {
+    if (value === undefined || value === null) return () => 0
+    if (typeof value === "number") return () => value
+    const levels = new Map(value.map(item => [item.Level, item[key]]))
+    return level => levels.get(level) ?? 0
+  }
+  const splash = byLevel(entry.SplashArea, "Area")
+  const layout = byLevel(entry.Unit?.Layout, "Size")
+  const range = byLevel(entry.Unit?.Range, "Size")
+  const reach = []
+  for (let level = 1; level <= (entry.MaxLevel ?? 1); level++) {
+    const laid = layout(level) < 0 ? 0 : layout(level) + Math.max(0, range(level))
+    reach.push(Math.max(0, splash(level), laid))
+  }
+  if (reach.every(cells => cells === 0)) return undefined
+  return reach.every(cells => cells === reach[0]) ? reach[0] : reach
 }
 
 function generatedIntro(skill, name, kind) {

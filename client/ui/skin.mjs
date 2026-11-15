@@ -2,8 +2,10 @@
 //
 // The classic look draws its windows in CSS. This look builds them from the pieces the game itself
 // builds them from, read from the player's installation: the title bar, the close button, the buttons
-// and tabs, the cell of an item window, the bar at a window's foot, the skill bar and the bar the chat is
-// typed into. Only pieces without lettering are used. Where the game writes Korean into a picture (a tab's name, a button's word), Bifrost writes the
+// and tabs, the cell of an item window, the bar at a window's foot, the skill bar, the bar the chat is
+// typed into and the box with the character's name, health and levels. With them the things that are
+// always on the screen stand where the game puts them: that box in the top left corner with the menu in
+// its right column, the skill bar beside it, the map in the top right corner, the chat at the bottom left. Only pieces without lettering are used. Where the game writes Korean into a picture (a tab's name, a button's word), Bifrost writes the
 // English text over a plain piece instead.
 //
 // Each piece is read like any other picture of the game, so its magenta is see-through. A bar that comes
@@ -33,6 +35,12 @@ const pieces = {
   // The skill bar: nine cells for the slots and a tenth for the number of the row, each 24 pixels square,
   // the first 6 pixels from the left and 2 from the top, 27 pixels from one to the next.
   shortcut: ["shortcut_bg"],
+  // The box with the character, 280 by 120: a title bar, room for the name and job at the left with the
+  // places of two gauges beside it (22 and 43 pixels down, 110 in, 85 by 9), a grey field for the two
+  // levels, a line at the foot for weight and Zeny, and a column at the right for the menu.
+  profile: ["basewin_bg"],
+  // The back of a gauge, 85 by 9, for the experience of the two levels.
+  gauge: ["gze_bg"],
   // The bar the chat is typed into. The game's has a small box for a name at its left and a box for the
   // words; this takes the bar's two ends and the box for the words, which is stretched between them.
   chatbar: [["dialog_bg", 0, 3], ["dialog_bg", 107, 3], ["dialog_bg", 300, 1], ["dialog_bg", 568, 2], ["dialog_bg", 596, 4]],

@@ -76,8 +76,10 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
   // ---- where the bar stands ----
   // Its own place is the bottom of the screen (the style sheet's). A place the player dragged it to is
   // kept as the middle of its top edge, as shares of the screen, so that it holds on a screen of another size.
+  // The original look lays the screen out as the game does, so the bar has a place of its own in it.
+  const placeKeyNow = () => (document.documentElement.dataset.skin === "on" ? `${placeKey}.original` : placeKey)
   const remembered = () => {
-    try { return JSON.parse(localStorage.getItem(placeKey) ?? "null") } catch { return null }
+    try { return JSON.parse(localStorage.getItem(placeKeyNow()) ?? "null") } catch { return null }
   }
   function place(spot) {
     if (!spot) {
@@ -108,17 +110,24 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
     const stop = () => {
       grip.removeEventListener("pointermove", move)
       grip.removeEventListener("pointerup", stop)
-      try { localStorage.setItem(placeKey, JSON.stringify(spot)) } catch { /* private mode */ }
+      try { localStorage.setItem(placeKeyNow(), JSON.stringify(spot)) } catch { /* private mode */ }
     }
     grip.addEventListener("pointermove", move)
     grip.addEventListener("pointerup", stop)
   })
   grip.addEventListener("dblclick", () => {
     spot = null
-    try { localStorage.removeItem(placeKey) } catch { /* private mode */ }
+    try { localStorage.removeItem(placeKeyNow()) } catch { /* private mode */ }
     place(spot)
   })
   addEventListener("resize", () => place(spot))
+  // When the look changes, the bar goes to the place it has in the new one.
+  if (globalThis.MutationObserver) {
+    new MutationObserver(() => {
+      spot = remembered()
+      place(spot)
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin"] })
+  }
 
   function setRow(value) {
     row = value

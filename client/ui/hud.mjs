@@ -30,7 +30,13 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
-  const job = el("div", { class: "job" })
+  // The job's name and its level apart, and each level again beside its experience: the original look
+  // shows the levels there, as the game does, and the other looks show them by the name.
+  const jobName = el("span", { class: "job-name" })
+  const jobLevel = el("span", { class: "job-level" })
+  const job = el("div", { class: "job" }, jobName, jobLevel)
+  const baseLv = el("b", { class: "lv" })
+  const jobLv = el("b", { class: "lv" })
   const hp = bar("hp")
   const sp = bar("sp")
   const baseExp = bar("exp", { thin: true })
@@ -44,8 +50,8 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.hp }), hp.root),
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.sp }), sp.root),
     el("div", { class: "exp-rows" },
-      el("div", { class: "exp-row" }, el("span", { textContent: ui.hud.baseExp }), baseExp.root, basePct),
-      el("div", { class: "exp-row" }, el("span", { textContent: ui.hud.jobExp }), jobExp.root, jobPct)),
+      el("div", { class: "exp-row" }, el("span", {}, ui.hud.baseExp, baseLv), baseExp.root, basePct),
+      el("div", { class: "exp-row" }, el("span", {}, ui.hud.jobExp, jobLv), jobExp.root, jobPct)),
     el("div", { class: "purse" }, weight, zeny))
 
   // ---- the window buttons ----
@@ -206,7 +212,10 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     const { self } = state
     name.textContent = self.name
     level.textContent = ui.hud.level(self.level)
-    job.textContent = `${locale.jobName(self.job)} · ${ui.hud.jobLevel(self.jobLevel)}`
+    jobName.textContent = locale.jobName(self.job)
+    jobLevel.textContent = ` · ${ui.hud.jobLevel(self.jobLevel)}`
+    baseLv.textContent = ` ${ui.hud.level(self.level)}`
+    jobLv.textContent = ` ${ui.hud.level(self.jobLevel)}`
     hp.set(self.hp, self.maxHp)
     sp.set(self.sp, self.maxSp)
     baseExp.set(self.baseExp, self.nextBaseExp)

@@ -55,3 +55,47 @@ export function unplan(plan, id, skillOf, nowOf) {
   })
   return kept
 }
+
+/**
+ * The levels to add to the plan for one more level of `skill`, in the order they have to be applied:
+ * first what the skill needs and the character does not have yet (each after what it needs itself),
+ * then the level. A skill whose needs are not met is one the server does not list at all, so asking for
+ * it means asking for its needs with it. Undefined when the level cannot be had: the skill is at its
+ * highest level, the server would not raise it, something it needs cannot be learned, or it would take
+ * more than the `points` there are.
+ *
+ * `open(id)` says whether a skill the server does not list could be learned once its needs are met: it
+ * is on a tab that is open, and the character has the base and job level it asks for.
+ */
+export function planFor(skill, plan, points, nowOf, skillOf, open = () => true) {
+  const counts = plannedLevels(plan)
+  const added = []
+  const have = id => nowOf(id).level + (counts.get(id) ?? 0)
+  // The skills whose needs are being looked into, so that two that need each other end the search.
+  const asking = new Set()
+  const add = id => {
+    const entry = skillOf(id)
+    const now = nowOf(id)
+    if (!entry || have(id) >= entry.max || asking.has(id)) return false
+    // A skill the server would raise, or one the plan has begun, takes a level as it is.
+    if (!now.upgradable && !counts.get(id)) {
+      // The server holds a learned skill back for a reason the tree does not tell.
+      if (now.level > 0 || !(entry.requires ?? []).length || !open(id)) return false
+      asking.add(id)
+      for (const need of entry.requires) {
+        while (have(need.id) < need.level) {
+          if (!add(need.id)) {
+            asking.delete(id)
+            return false
+          }
+        }
+      }
+      asking.delete(id)
+    }
+    added.push(id)
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+    return true
+  }
+  if (!add(skill.id)) return undefined
+  return plan.length + added.length <= points ? added : undefined
+}

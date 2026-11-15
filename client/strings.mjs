@@ -319,6 +319,7 @@ export const ui = {
     active: "Active",
     sp: sp => `SP ${sp}`,
     raise: "Plan a level (nothing is spent until you apply)",
+    raiseWith: levels => `Plan a level and the ${levels} ${levels === 1 ? "level" : "levels"} it needs first (nothing is spent until you apply)`,
     empty: "No skills available.",
     requires: "Requires",
     maxLevel: level => `Max level ${level}`,
