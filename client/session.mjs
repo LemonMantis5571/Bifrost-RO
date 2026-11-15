@@ -1,3 +1,4 @@
+import { gatesQuestion } from "./skill-gates.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
@@ -135,6 +136,8 @@ export class GameSession {
   storageClose() { return this.#act(() => storageClose()) }
   // Asks the server's Bifrost storage script for storage `number` (1 is the ordinary one).
   storageOpen(number) { return this.#act(() => whisper("npc:BifrostStorage", String(number))) }
+  // Asks Bifrost's own server when the tabs of the Skill Tree open. The answer comes as a system line.
+  askSkillGates() { return this.#act(() => whisper(gatesQuestion.to, gatesQuestion.text)) }
 
   #open(stage, target, firstPacket, accountId) {
     clearInterval(this.#timer)

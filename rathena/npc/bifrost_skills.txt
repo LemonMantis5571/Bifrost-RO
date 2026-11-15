@@ -1,0 +1,37 @@
+// Bifrost: when the tabs of a character's Skill Tree open.
+//
+// The server lets a character learn the skills of its job only after the points of the jobs before it
+// have been spent (pc_calc_skilltree_normalize_job): nine on the Novice's skills, then as many as each
+// earlier job gave, which is the job level at which the character left that job, less one. It keeps those
+// job levels with the character and tells no client.
+//
+// The Bifrost client whispers "gates" to "npc:BifrostSkills" and this script answers with them, in a line
+// the client reads and does not show (client/skill-gates.mjs):
+//
+//   bifrost:gates <novice> <second> <third> <fourth>
+//
+// <novice> is the points owed to the Novice's skills: the Novice's highest job level less one, and 0 for
+// the Doram, who never were Novices. The others are the job levels at which the character took its
+// second, third and fourth job, "-" for a step its job does not have. The conditions are the server's own.
+-	script	BifrostSkills	-1,{
+	end;
+
+OnWhisperGlobal:
+	if (!getbattleflag("player_skillup_limit")) {
+		dispbottom "bifrost:gates off";
+		end;
+	}
+	.@job = eaclass();
+	.@novice = ((.@job & EAJ_BASEMASK) != EAJ_SUMMONER) ? 9 : 0;
+	.@second$ = "-";
+	.@third$ = "-";
+	.@fourth$ = "-";
+	if ((.@job & EAJL_2) && (.@job & EAJ_UPPERMASK) != EAJ_SUPER_NOVICE)
+		.@second$ = "" + jobchange_level;
+	if (.@job & EAJL_THIRD)
+		.@third$ = "" + jobchange_level_3rd;
+	if (.@job & EAJL_FOURTH)
+		.@fourth$ = "" + jobchange_level_4th;
+	dispbottom "bifrost:gates " + .@novice + " " + .@second$ + " " + .@third$ + " " + .@fourth$;
+	end;
+}

@@ -74,11 +74,10 @@ prontera,153,193,5	script	Trainer	55,{
             .@pick = select(.@menu$ + "None after all") - 1;
             if (.@pick >= getarraysize(.@jobs))
                 break;
-            jobchange .@jobs[.@pick];
+            callsub S_Become, .@jobs[.@pick];
             atcommand "@baselevelup 999";
-            atcommand "@joblevelup 999";
             mes "[Trainer]";
-            mes "You are a " + jobname(Class) + " now, at the highest levels the job allows.";
+            mes "Your job is now " + jobname(Class) + ", at the highest levels it allows, with the skill points of every job on the way to it.";
             break;
         case 5:
             atcommand "@allskill";
@@ -161,4 +160,58 @@ prontera,153,193,5	script	Trainer	55,{
             close;
         }
     }
+    end;
+
+// Makes the character the job in the first argument by the road a player takes to it: through every job
+// before it, each left at its highest job level.
+//
+// The server opens the skills of a job only when the points of the jobs before it are spent, and it
+// counts those by the job level at which each was left (see bifrost_skills.txt). A character set down in
+// a late job has neither the levels nor the points, and could never open its own skills. Walked along
+// the road it has both, exactly as a player who levelled there.
+//
+// A character that already stands on the road (a Mage asking to be a Wizard) goes on from where it is
+// and keeps its skills. One that comes from another road, or asks for the job it already has, starts the
+// road again from the Novice: its skills are reset and its points are those of the new road, less what
+// Basic Skill holds.
+S_Become:
+    .@b_job = getarg(0);
+    .@b_to = eaclass(.@b_job);
+    .@b_kind = .@b_to & (EAJL_UPPER | EAJL_BABY);
+    deletearray .@b_road;
+    .@b_steps = 0;
+    // The Doram never were Novices.
+    if ((.@b_to & EAJ_BASEMASK) != EAJ_SUMMONER)
+        .@b_road[.@b_steps++] = roclass(EAJ_NOVICE | .@b_kind);
+    if ((.@b_to & EAJ_BASEMASK) != EAJ_NOVICE)
+        .@b_road[.@b_steps++] = roclass((.@b_to & EAJ_BASEMASK) | .@b_kind);
+    if (.@b_to & EAJL_2)
+        .@b_road[.@b_steps++] = roclass((.@b_to & EAJ_UPPERMASK) | .@b_kind);
+    if (.@b_to & EAJL_THIRD)
+        .@b_road[.@b_steps++] = roclass((.@b_to & EAJ_THIRDMASK) | .@b_kind);
+    if (.@b_to & EAJL_FOURTH)
+        .@b_steps++;
+    .@b_road[.@b_steps - 1] = .@b_job;
+
+    .@b_from = -1;
+    for (.@b_at = 0; .@b_at < .@b_steps - 1; .@b_at++)
+        if (Class == .@b_road[.@b_at])
+            .@b_from = .@b_at;
+    .@b_fresh = (.@b_from < 0);
+    if (.@b_fresh) {
+        resetskill;
+        SkillPoint = 0;
+        .@b_from = 0;
+    }
+    for (.@b_at = .@b_from; .@b_at < .@b_steps; .@b_at++) {
+        if (.@b_road[.@b_at] < 0)
+            continue;
+        if (Class != .@b_road[.@b_at])
+            jobchange .@b_road[.@b_at];
+        atcommand "@joblevelup 999";
+    }
+    // Basic Skill is kept through a reset by every job but the Novice: its points are spent already.
+    if (.@b_fresh)
+        SkillPoint = max(0, SkillPoint - getskilllv("NV_BASIC"));
+    return;
 }

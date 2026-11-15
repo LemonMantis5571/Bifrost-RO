@@ -53,6 +53,9 @@ done
 mkdir -p npc/custom
 sed "s/__STORAGES__/$storages/g" /usr/local/share/bifrost/storage.txt > npc/custom/bifrost_storage.txt
 grep -q 'bifrost_storage' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_storage.txt' >> npc/scripts_custom.conf
+# The Skill Tree asks when its tabs open, and npc/custom/bifrost_skills.txt answers.
+cp /usr/local/share/bifrost/skills.txt npc/custom/bifrost_skills.txt
+grep -q 'bifrost_skills' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_skills.txt' >> npc/scripts_custom.conf
 
 # Helpers for trying the game out: the Trainer in Prontera (the highest levels, any job, every skill, Zeny;
 # npc/custom/bifrost_helper.txt), the supply sellers beside it (what each kind of job uses up;

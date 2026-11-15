@@ -403,18 +403,40 @@ test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another
   const jobs = await pick(kinds.event, "First jobs", "npcMenu")
   assert.equal(jobs.event.options.at(-1), "None after all")
   step = await pick(jobs.event, /^Swords?man$/, "npcNext")
-  assert.match(said(step.mark), /You are a Swords?man now/)
+  assert.match(said(step.mark), /Your job is now Swords?man/)
   assert.deepEqual([state.self.job, state.self.level, state.self.jobLevel], [1, 99, 50])
+  // It went there as a player does: nine points from the Novice's job levels, 49 from the Swordsman's.
+  assert.equal(state.self.skillPoints, 58)
 
   // A cart goes with the Pushcart skill, which a Swordsman does not have: the Trainer says so.
   const rides = await pick(await turn(), "A cart, a mount or a falcon", "npcMenu")
   step = await pick(rides.event, "A pushcart", "npcNext")
   assert.match(said(step.mark), /A cart goes with the Pushcart skill/)
 
+  // A job four steps up another road. The Trainer starts that road again from the Novice and walks it,
+  // so the character has the points of every job on it.
+  const late = await pick(await turn(), "Another job", "npcMenu")
+  const fourth = await pick(late.event, "Fourth jobs", "npcMenu")
+  step = await pick(fourth.event, /^Arch Mage$/, "npcNext")
+  assert.match(said(step.mark), /Your job is now Arch Mage/)
+  assert.equal(state.self.job, 4255)
+
   // Leaving: the script says goodbye and closes, and the client answers the close.
   const goodbye = await pick(await turn(), "Nothing, thank you", "npcClose")
   assert.match(said(goodbye.mark), /Come back any time/)
   session.npcCancel(trainer.id)
+
+  // The server says when the tabs of the Skill Tree open: for an Arch Mage after the Novice's nine points,
+  // the Mage's 49, the Wizard's 49 and the Warlock's 69. The character has exactly those and its own job's.
+  mark = novice.count()
+  session.askSkillGates()
+  await novice.until(event => event.type === "message" && event.text.startsWith("bifrost:gates"), "the answer about the skill tabs", mark)
+  assert.deepEqual(state.skillGates, { job: 4255, steps: [
+    { opens: "first", points: 9 }, { opens: "second", points: 49 }, { opens: "third", points: 49 }, { opens: "fourth", points: 69 },
+  ] })
+  assert.equal(state.self.skillPoints, 9 + 49 + 49 + 69 + state.self.jobLevel - 1)
+  // The line is for the client, not for the chat.
+  assert.equal(state.chat.some(line => line.text.startsWith("bifrost:gates")), false)
 
   // The supply sellers stand across the square: the one for Ninjas sells shuriken, kunai and their stones.
   const seller = await novice.until(event => event.type === "entity" && event.name === "Ninja Supplies", "the Ninja supply seller")

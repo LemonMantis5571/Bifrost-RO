@@ -9,8 +9,12 @@
 // "−" takes the last one back, and nothing goes to the server until Apply. A spent point stays spent, so
 // the window never spends one on a single click.
 //
+// A tab whose skills the server has not opened yet says how many more points have to be spent first
+// (client/skill-gates.mjs), where the server tells: Bifrost's own does.
+//
 // A learned skill is used with a double-click (or Use). It goes onto the skill bar by dragging, by the
 // button beside its description, or by pressing a slot's key while the pointer is on the skill.
+import { pointsOwed, pointsSpent } from "../skill-gates.mjs"
 import { gridPlaces } from "../skill-grid.mjs"
 import { canPlan, plannedLevels, unplan } from "../skill-plan.mjs"
 import { ui } from "../strings.mjs"
@@ -24,8 +28,14 @@ import { createWindow } from "./window.mjs"
 const tooltipLines = 7
 // How long to wait between the points of a plan when it is applied, so that the server takes them in order.
 const applyEveryMs = 40
+// How long the window waits after the character's points change before it asks the server about the tabs.
+const askAfterMs = 250
+// The tab the locale makes for skills that are in no job's tree; it is never closed.
+const otherTab = "Other"
+// The Novice's Basic Skill, which the first nine points go to.
+const basicSkill = 1
 
-export function createSkills({ state, locale, assets, session, onUse = () => {}, onShortcut }) {
+export function createSkills({ state, locale, assets, session, onUse = () => {}, onShortcut, onAskGates = () => {} }) {
   let selected
   let tab = 0
   // The levels marked and not yet applied: skill ids in the order they were marked.
@@ -40,14 +50,38 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
   const apply = el("button", { class: "btn small primary", type: "button", textContent: ui.skills.apply, onClick: () => applyPlan() })
   const planBar = el("div", { class: "skill-plan" }, reset, apply)
   const tabs = el("div", { class: "tabs", role: "tablist" })
+  // What still has to be spent before the tab in view opens.
+  const note = el("p", { class: "skill-note" })
+  note.hidden = true
   const grid = el("div", { class: "skill-grid scroll", role: "grid" })
   const info = el("div", { class: "skill-info scroll", "aria-live": "polite" })
   const win = createWindow({
     name: "skills", title: ui.windows.skills, hint: ui.windows.shortcuts.skills, x: 240, y: 60, width: 780, onOpen: () => render(),
     // The grid on the left, tall enough for a whole tree; what is read about a skill on the right.
-    content: el("div", { class: "skill-window" }, tabs, el("div", { class: "skill-body" }, grid, info)),
+    content: el("div", { class: "skill-window" }, tabs, note, el("div", { class: "skill-body" }, grid, info)),
     footer: el("div", { class: "skill-foot" }, points, el("span", { class: "faint skill-hint", textContent: ui.skills.useHint }), planBar),
   })
+
+  // The server is asked about the tabs again whenever the job or the points change while the window is open.
+  let askedFor
+  let askTimer
+  function askGates(now) {
+    if (now === askedFor) return
+    askedFor = now
+    clearTimeout(askTimer)
+    askTimer = setTimeout(onAskGates, askAfterMs)
+  }
+
+  // What to say above the grid: about a tab that is not open yet, or about the Novice's nine points.
+  function noteFor({ groups, closed, firstClosed, next, still }) {
+    if (closed[tab]) {
+      if (tab !== firstClosed) return ui.skills.opensAfter(groups[tab - 1].name)
+      if (!next || next.opens === "first") return ui.skills.opensLater
+      return still > 0 ? ui.skills.owed(still, plan.length) : ui.skills.owedPlanned
+    }
+    if (next?.opens === "first" && tab === 0) return still > 0 ? ui.skills.owedBasic(still, locale.skill(basicSkill).name) : ui.skills.owedPlanned
+    return ""
+  }
 
   // A skill as the server has it now, and as the tree has it.
   const nowOf = id => {
@@ -218,13 +252,27 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
     const counts = plannedLevels(plan)
     const groups = tree()
     tab = Math.min(tab, Math.max(0, groups.length - 1))
+    // A tab none of whose skills the server lists is closed: the points of the jobs before it come first.
+    const closed = groups.map(group => group.name !== otherTab && !group.skills.some(skill => state.skills.has(skill.id)))
+    const firstClosed = closed.indexOf(true)
+    const spent = pointsSpent(state.skills.values(), id => locale.skill(id).free)
+    const gates = state.skillGates?.job === state.self.job ? state.skillGates.steps : undefined
+    const next = gates ? pointsOwed(gates, spent) : undefined
+    // What the plan leaves of it: every planned point is on an open tab.
+    const still = next ? Math.max(0, next.owed - plan.length) : 0
     tabs.replaceChildren(...groups.map((group, index) => {
       const marked = group.skills.reduce((sum, skill) => sum + (counts.get(skill.id) ?? 0), 0)
+      // The number belongs on the tab that the next gate opens.
+      const owed = index === firstClosed && next && next.opens !== "first" ? String(still) : ""
       return el("button", {
-        type: "button", role: "tab", "aria-selected": String(index === tab), onClick: () => { tab = index; render() },
-      }, group.name, marked ? el("span", { class: "tab-count", textContent: `+${marked}` }) : null)
+        type: "button", role: "tab", class: closed[index] ? "closed" : "", "aria-selected": String(index === tab), onClick: () => { tab = index; render() },
+      }, group.name, marked ? el("span", { class: "tab-count", textContent: `+${marked}` }) : null,
+      closed[index] ? el("span", { class: "tab-lock", title: ui.skills.tabClosed }, el("i", { class: "lock" }), owed) : null)
     }))
     tabs.hidden = groups.length < 2
+    note.textContent = noteFor({ groups, closed, firstClosed, next, still })
+    note.hidden = !note.textContent
+    askGates(`${state.self.job}:${state.self.skillPoints}:${spent}`)
     const entries = groups[tab] ? entriesFor(groups[tab], counts) : []
     const places = gridPlaces(entries)
     grid.replaceChildren(...(entries.length ? entries.map((entry, index) => cell(entry, places[index], counts)) : [el("p", { class: "empty-note", textContent: ui.skills.empty })]))

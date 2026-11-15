@@ -301,6 +301,8 @@ export async function buildSkills({ database, skillTree, descriptions, itemNames
       description,
       icon,
     }
+    // A skill that a quest gives costs no skill point, and the server leaves it out when it counts them.
+    if (entry.Flags?.IsQuest || (entry.Flags?.IsWedding && !entry.Flags?.IsSpirit)) record.free = true
     skills[String(entry.Id)] = record
     byAegis.set(aegis, record)
   }

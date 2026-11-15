@@ -27,6 +27,7 @@ COPY start.sh /usr/local/bin/start-rathena
 COPY npc/bifrost_storage.txt /usr/local/share/bifrost/storage.txt
 COPY npc/bifrost_helper.txt /usr/local/share/bifrost/helper.txt
 COPY npc/bifrost_supplies.txt /usr/local/share/bifrost/supplies.txt
+COPY npc/bifrost_skills.txt /usr/local/share/bifrost/skills.txt
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
         /usr/local/share/bifrost/supplies.txt \

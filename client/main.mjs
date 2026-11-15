@@ -1,4 +1,5 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
+import { loadSkin } from "./ui/skin.mjs"
 import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
 import { createDisplay } from "./display.mjs"
@@ -50,8 +51,22 @@ const fail = message => {
   boot.textContent = message
 }
 
+// The invite is taken out of the address as soon as it is read, so that it does not sit in the address
+// bar. The tab keeps it until it is closed, so that a refresh still finds it.
+const inviteKey = "bifrost.invite"
+function readInvite() {
+  const linked = new URLSearchParams(location.hash.slice(1)).get("invite")
+  try {
+    if (linked) sessionStorage.setItem(inviteKey, linked)
+    return linked ?? sessionStorage.getItem(inviteKey)
+  } catch {
+    // No storage for this page: after a refresh the link has to be opened again.
+    return linked
+  }
+}
+
 async function start() {
-  const invite = new URLSearchParams(location.hash.slice(1)).get("invite")
+  const invite = readInvite()
   if (!/^[a-f0-9]{32}$/.test(invite ?? "")) return fail(ui.inviteMissing)
   history.replaceState(null, "", location.pathname + location.search)
 
@@ -74,12 +89,23 @@ async function start() {
 
   // How the world is drawn, as the player chose in the Options window.
   const display = createDisplay()
+  // The "Original" look builds its windows from the game's own interface pictures (ui/skin.mjs). Until
+  // they are read, and with an installation that lacks them, that look is drawn as the classic one.
+  let skinReady = false
+  const applySkin = settings => {
+    document.documentElement.dataset.skin = settings.theme === "original" && skinReady ? "on" : "off"
+  }
   const applyDisplay = settings => {
     scene.setDisplay(settings)
     document.documentElement.dataset.theme = settings.theme
+    applySkin(settings)
   }
   applyDisplay(display.settings)
   display.onChange(applyDisplay)
+  loadSkin(assets).then(ready => {
+    skinReady = ready
+    applySkin(display.settings)
+  }).catch(() => {})
   // Which key does what, as the player set it in Options, and the pointers over what can be acted on.
   const keys = createKeys()
   installCursors()
@@ -114,6 +140,20 @@ async function start() {
   const tell = text => state.addChat({ channel: "system", text })
   // While the storages are being tidied: { stop } (set to true to end it after the load in hand).
   let tidying
+  // Bifrost's own server says when the tabs of the Skill Tree open (client/skill-gates.mjs). Another
+  // server has nobody of that name to ask and says so: after that the question is not asked again.
+  const gatesAnswerMs = 5000
+  let gatesAskedAt = -Infinity
+  let noGates = false
+  function askSkillGates() {
+    if (noGates) return
+    try {
+      session.askSkillGates()
+      gatesAskedAt = performance.now()
+    } catch {
+      // Not in the game just now: the Skill Tree asks again when the points change.
+    }
+  }
   // The server answers a whisper without saying whom it was for, so the last one is remembered.
   let lastWhisper = ""
   function sendWhisper(name, text) {
@@ -204,6 +244,12 @@ async function start() {
         break
       }
       case "whisperResult":
+        // Nobody answers to the name the Skill Tree's question went to: this server has no such script.
+        if (event.result !== 0 && !state.skillGates && performance.now() - gatesAskedAt < gatesAnswerMs) {
+          noGates = true
+          gatesAskedAt = -Infinity
+          break
+        }
         if (event.result !== 0 && lastWhisper) tell((ui.chat.whisperFailed[event.result] ?? ui.chat.whisperFailed[1])(lastWhisper))
         break
       case "partyLeave":
@@ -508,7 +554,7 @@ async function start() {
     }),
     status: createStatus({ state, session }),
     skills: createSkills({
-      state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill),
+      state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill), onAskGates: askSkillGates,
     }),
     quests: createQuests({ state, locale }),
     party: createParty({ state, locale, session }),

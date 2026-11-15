@@ -1,6 +1,8 @@
 // Everything the player can see about their character and the world, kept up to date from map events.
 // The renderer and the windows subscribe to topics and read plain data; neither parses packets.
 
+import { parseGates } from "./skill-gates.mjs"
+
 export const equipSlots = {
   headTop: 0x100, headMid: 0x200, headBottom: 0x001, weapon: 0x002, shield: 0x020, armor: 0x010,
   garment: 0x004, shoes: 0x040, accessoryLeft: 0x008, accessoryRight: 0x080, ammo: 0x8000,
@@ -29,6 +31,8 @@ export class GameState {
   position = { x: 0, y: 0 }
   items = new Map()
   skills = new Map()
+  // When the tabs of the Skill Tree open, as the server last said: { job, steps } (client/skill-gates.mjs).
+  skillGates = undefined
   quests = new Map()
   chat = []
   entities = new Map()
@@ -59,6 +63,7 @@ export class GameState {
     this.map = ""
     this.items = new Map()
     this.skills = new Map()
+    this.skillGates = undefined
     this.quests = new Map()
     this.chat = []
     this.entities = new Map()
@@ -365,9 +370,17 @@ export class GameState {
       case "chat":
         this.addChat({ channel: event.self ? "self" : "public", text: event.text, id: event.id })
         return true
-      case "message":
+      case "message": {
+        // Bifrost's own server answers a question about the Skill Tree's tabs in a line that is not for reading.
+        const steps = parseGates(event.text)
+        if (steps) {
+          this.skillGates = { job: this.self.job, steps }
+          this.#emit("skills")
+          return true
+        }
         this.addChat({ channel: event.channel, text: event.text })
         return true
+      }
       case "npcSay": {
         const npc = this.npc?.id === event.id && !this.npc.closed ? this.npc : { id: event.id, lines: [], menu: undefined, waiting: false, closed: false }
         if (npc.waiting || npc.menu) {

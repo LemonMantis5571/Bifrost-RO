@@ -45,7 +45,7 @@ The maps, sprites, icons, music and sounds come from the host's own Ragnarok Onl
 
 **The interface**
 
-- Windows in the classic look of the game (light panels, a slim blue title bar, small type), or a dark "night" look, as you choose.
+- Windows in three looks, as you choose: the game's own, built from the interface pictures of your installation; a classic look after it (light panels, a slim blue title bar, small type); or a dark "night" look.
 - The Skill Tree on the game's own seven-wide grid, and a map with a red dot on every warp portal.
 - Conversations with the speaker's picture beside their words and their choices as buttons, with a box to type in when the list is long.
 - A sword for a pointer over what can be attacked and a speech bubble over who can be talked to, a ring under them, and the health of the monster you fight or point at in a frame at the top.
@@ -54,6 +54,7 @@ The maps, sprites, icons, music and sounds come from the host's own Ragnarok Onl
 **The picture**
 
 - Ground and walls that stay sharp into the distance, sprites with crisp pixels at any zoom, smooth edges on leaves and fences, a shadow under everyone and a glow on skill effects.
+- Item and skill pictures with clean edges at the size they are shown, not stretched pixels.
 - Optional smoothing of sprite edges (2 or 4 times), and optional [sharper map textures](#sharper-map-textures) redrawn by an image upscaler on the host.
 
 **Hosting**
@@ -113,7 +114,7 @@ Press Ctrl+C. The game server keeps running in Docker, with its database, so the
 
 ## Playing with friends
 
-- **The invite link** is printed when Bifrost starts. It carries a token that is new on every start; without it nobody reaches the sign-in screen, the game files or the game server.
+- **The invite link** is printed when Bifrost starts. It carries a token that is new on every start; without it nobody reaches the sign-in screen, the game files or the game server. The page takes it out of the address once it has read it and keeps it for as long as the tab is open, so a refresh needs no link; a new tab does.
 - **On the same computer**, open the link as it is.
 - **From other computers**, start with `npm start -- --share`. Bifrost opens a Cloudflare Tunnel and prints a second link to send to your friends. It stops working when you stop Bifrost.
 - **Accounts.** On the sign-in screen players choose "Create an account" and pick a name of 6 to 21 letters or digits, a password of at least 6 characters and a character sex. The host does nothing. `npm run account -- PlayerName` creates one from the command line if you prefer.
@@ -151,7 +152,7 @@ The map in the top right corner shows the whole map, with a red dot on every war
 
 Helpers stand in Prontera's square, round where new characters arrive, for trying the game out without weeks of levelling:
 
-- **The Trainer** (north of the arrival point) gives the highest levels your job allows or a level you name, any job from the first to the fourth, every skill of the job, the highest stats, a fresh start for your stat and skill points, Zeny and full health. It also gives a pushcart, a mount, a falcon or a Madogear to a job that has the skill for it, so that skills such as Cart Boost can be used; ask for every skill of the job first.
+- **The Trainer** (north of the arrival point) gives the highest levels your job allows or a level you name, any job from the first to the fourth (it takes you there by the road a player walks, through every job before it, so you have the skill points of all of them), every skill of the job, the highest stats, a fresh start for your stat and skill points, Zeny and full health. It also gives a pushcart, a mount, a falcon or a Madogear to a job that has the skill for it, so that skills such as Cart Boost can be used; ask for every skill of the job first.
 - **The supply sellers** (a row to the south) each sell what one kind of job uses up, at the game's own prices: arrows and traps; gemstones and Holy Water for Priests; gemstones and converters for Mages; hammers, anvils, ores and Madogear fuel for Blacksmiths; bottles, herbs, ingredients and creation guides for Alchemists; shuriken, kunai, stones and amulets for Ninjas and Kagerou; bullets for Gunslingers; poisons for Assassins; and potions, wings and rune stones for everyone.
 - **The Warper** (rAthena's own) stands in every town and sends you to any town, field or dungeon.
 
@@ -166,6 +167,8 @@ Skills show the game's own effects (Fire Bolt's fire, Storm Gust's blizzard, Hea
 **The Skill Tree** (Alt+S) lays the skills out as the game does, seven to a row, with the tabs the game has: the first job together with the Novice's skills, the second job together with its transcendent job's, then the third and the fourth. A cell shows the skill's picture, its level and its name; a skill you cannot learn yet is grey. Hold the pointer on a skill to read what it does and what it needs first, and click it to read all of it beside the grid. Double-click a learned skill to use it.
 
 Skill points are planned before they are spent. The green **+** on a skill marks a level and the red **−** takes the last one back; a skill that needs another becomes available as soon as your plan gives it what it needs, and each tab shows how many levels you have marked in it. Nothing is sent to the server until you press **Apply**, and **Reset** drops the plan. A point, once applied, stays spent.
+
+The game opens the skills of a job only after the points of the jobs before it are spent: nine on Basic Skill, then as many as each earlier job gave you. A tab that is not open yet carries a small lock, and the next one to open says how many more points it wants ("High Wizard 🔒 49"); the note above its grid says the same in words and counts what you have planned. A job from the Trainer comes with the points of every job on the way to it, so each tab can be opened; the Trainer's **Every skill of my job** skips the spending altogether.
 
 **The skill bar** at the bottom holds nine skills or items a row, in four rows (the arrow switches rows). There are three ways to put a skill on it: drag it from the Skill Tree (the slots light up while you drag); click the skill and press **To the skill bar**, which takes the first free slot; or hold the pointer on the skill and press a slot's key. Items are dragged from the inventory. A skill that needs a target waits for your next click. Right-click a slot to empty it. The server keeps the bar with the character. To move the bar, drag it by the three beads at its left end, to the top of the screen if you like; a double-click on them puts it back.
 
@@ -201,14 +204,14 @@ The Options window (the ⚙ button, or Alt+O) has three parts, Sound, Display an
 |---|---|---|
 | Everything, Music, Sound effects | full | how loud each is |
 | Mute all sound | off | silence |
-| Windows | Classic | the look of the windows: Classic (light, after the game's own) or Night (dark glass) |
+| Windows | Classic | the look of the windows: Classic (light, after the game's own), Original (built from the game's own interface pictures) or Night (dark glass) |
 | Crisp sprites | on | sprites keep sharp pixels at any zoom instead of the graphics card's blur |
 | Smooth sprite edges | off | redraws every sprite 2 or 4 times larger with its stair-steps turned into slopes |
 | Shadows under characters | on | a soft shadow on the ground under everyone |
 | Glow on skill effects | on | the light of an effect spills over what is around it |
 | Sharper map textures | on | uses the textures the host has made sharper, where it has made any |
 
-**Windows.** The classic look follows the windows of the game itself: light panels, a slim blue title bar, small type, with the chat and the skill bar dark and see-through over the world. It is drawn in CSS, not taken from the game's files, whose window pictures have Korean text painted into them. The night look is Bifrost's own dark glass. The screens before the game (signing in, creating an account, choosing a character) are in the night look whichever you choose.
+**Windows.** The classic look follows the windows of the game itself: light panels, a slim blue title bar, small type, with the chat and the skill bar dark and see-through over the world. It is drawn in CSS. The original look builds the windows from the game's own pieces, read from your installation and shown pixel for pixel: the striped title bar and its round close button, the buttons, the tabs, the cells of an item window and the bar at a window's foot, and with them the skill bar (the game's own bar of nine cells, with the number of the row in the tenth) and the chat (the game's see-through dark box over its own bar to type in) (`client/ui/skin.mjs`). It uses only the pieces without lettering, because the game paints Korean words into the others; those words are written as English text instead. An installation that lacks a piece gets the classic look. The night look is Bifrost's own dark glass. The screens before the game (signing in, creating an account, choosing a character) are in the night look whichever you choose.
 
 **Display.** The game's art is small: a character is about 40 by 90 pixels and most textures are 256 a side, on screens that show each of those pixels several times over. Bifrost draws the same art with more care. Besides the options above, the ground and the walls always stay sharp into the distance and at a slant, and leaves, fences and railings have smooth edges without the dark rim that cut-out pictures usually get. **Smooth sprite edges** suits a large screen or a close camera, but it changes the look of the pixel art, so try it and see.
 
@@ -298,6 +301,7 @@ A few decisions shape the rest:
 - **A map is ready when its ground is.** `render/scene.mjs` enters a map as soon as the ground and its textures are there, and places the buildings and trees afterwards, a few milliseconds at a time between frames. Model files stay read from one map to the next, since towns share their trees and lamps.
 - **Portals.** The server only tells a player about the portals near them, so the host reads where all of them are from the game server's warp scripts (`server/locale/warps.mjs`) for the dots on the map. The game builds its portal in its program, from its ring picture; Bifrost builds the same from the same (`render/effects.mjs`).
 - **Light.** A map file gives the direction to the sun and the colour of sun and shade. A surface in full sun shows its texture as it was painted, never brighter; shade and the baked shadows take away from that (`render/terrain.mjs`).
+- **When a tab opens.** The server keeps the job level at which a character left each job and lets it learn a later job's skills only when that many points, less one, are spent. No client is told those levels, so Bifrost's own server answers a whispered question with them (`rathena/npc/bifrost_skills.txt`) and `skill-gates.mjs` works out what is still owed. The answer is a line the client reads and does not show.
 - **A plan, then the points.** `skill-plan.mjs` keeps the skill levels the player has marked and says which more can be marked; only Apply sends them, in the order they were marked.
 - **Keys and choices.** `keys.mjs` keeps which key does what, and `npc-menu.mjs` lays a script's plain list of choices out as buttons, with its way out apart.
 - **Drawing.** `render/effects.mjs` plays the STR effect files and `render/glow.mjs` adds their glow. `display.mjs` keeps the display options, `formats/scale2x.mjs` smooths sprites and `formats/edges.mjs` takes the dark rim off cut-out textures.
@@ -381,7 +385,8 @@ Everything it writes is in `.bifrost/`, which Git ignores: `config.json` (the Ra
 - **Display.** The display options draw the game's own art; nothing is repainted. Smoothing sprites 4 times keeps every sprite sixteen times as large in the graphics card's memory, and a sprite too large for that is smoothed less. The glow copies the screen twice for every frame in which an effect plays. Shadows are round and the same for everyone; the game's own shadow sizes for monsters are not read.
 - **Portals.** The dots on the map are the portals of the game server's warp scripts. A portal that another script makes (a quest's, an instance's) has no dot until it is in sight, and a server other than Bifrost's own has dots only for portals in sight. Guild flags and a few other things the game draws in its program are not drawn.
 - **Not built yet.** Guilds, vending, mail, the cart and the cash shop. Their packets are skipped, so they never end the session.
-- **Storages and helpers on another server.** The nine storages and their tabs need Bifrost's own game server, which opens them through a small script (`rathena/npc/bifrost_storage.txt`). On another rAthena the Storage window works with the one storage a Kafra opens, and the Trainer and the supply sellers are not there.
+- **Storages and helpers on another server.** The nine storages and their tabs need Bifrost's own game server, which opens them through a small script (`rathena/npc/bifrost_storage.txt`). On another rAthena the Storage window works with the one storage a Kafra opens, the Trainer and the supply sellers are not there, and a tab of the Skill Tree that is not open yet has its lock without the number of points.
+- **The original look.** It covers the windows (their title bar, close button, buttons, tabs, item cells and foot), the skill bar and the chat, all at the game's own size, which is small on a large screen. The box with your character's health, the frame of the monster you fight and the map keep Bifrost's own look, and so do the cells of the Skill Tree and the equipment slots.
 
 ## Credits and legal
 
