@@ -65,15 +65,38 @@ export async function drawPortrait(canvas, { assets, locale, look, direction = 0
     if (!frame) continue
     const anchor = frame.anchors?.[0]
     const offset = part !== "body" && bodyAnchor && anchor ? [bodyAnchor.x - anchor.x, bodyAnchor.y - anchor.y] : [0, 0]
-    for (const layer of frame.layers) {
-      if (layer.sprIndex < 0) continue
-      const image = sheet.spr.frames[layer.sprType === 0 ? layer.sprIndex : sheet.spr.indexedCount + layer.sprIndex]
-      if (!image?.width) continue
-      const width = image.width * Math.abs(layer.scaleX || 1)
-      const height = image.height * Math.abs(layer.scaleY || 1)
-      draws.push({ image, x: layer.x + offset[0], y: layer.y + offset[1], width, height, mirrored: layer.mirrored, alpha: (layer.color?.[3] ?? 255) / 255 })
-    }
+    draws.push(...layerDraws(sheet, frame, offset))
   }
+  return paint(canvas, draws)
+}
+
+/**
+ * Draws a creature or an NPC (one sprite, by its path under data/sprite) into `canvas`, standing and
+ * facing the viewer. Resolves to false when the game files have no such sprite.
+ */
+export async function drawCreature(canvas, { assets, sprite }) {
+  const sheet = await loadSprite(assets, sprite)
+  const frame = sheet?.act.actions[0]?.frames[0]
+  return frame ? paint(canvas, layerDraws(sheet, frame, [0, 0])) : false
+}
+
+// The pictures one frame of a sprite is made of, each with where it goes from the feet.
+function layerDraws(sheet, frame, offset) {
+  const draws = []
+  for (const layer of frame.layers) {
+    if (layer.sprIndex < 0) continue
+    const image = sheet.spr.frames[layer.sprType === 0 ? layer.sprIndex : sheet.spr.indexedCount + layer.sprIndex]
+    if (!image?.width) continue
+    const width = image.width * Math.abs(layer.scaleX || 1)
+    const height = image.height * Math.abs(layer.scaleY || 1)
+    draws.push({ image, x: layer.x + offset[0], y: layer.y + offset[1], width, height, mirrored: layer.mirrored, alpha: (layer.color?.[3] ?? 255) / 255 })
+  }
+  return draws
+}
+
+// Paints the pictures into the canvas, scaled to fit with the feet near the bottom. False when there is
+// nothing to paint.
+function paint(canvas, draws) {
   if (!draws.length) return false
   // The feet are at (0, 0); fit everything drawn into the canvas.
   const left = Math.min(...draws.map(draw => draw.x - draw.width / 2))

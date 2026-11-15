@@ -2,6 +2,7 @@
 // everything every frame: actors, fallen monsters, dropped items and the numbers that float up from a hit.
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
+import { ui } from "../strings.mjs"
 import { defaultDisplay } from "../display.mjs"
 import { spreadEdgeColour } from "../formats/edges.mjs"
 import { buildGroundMesh, parseGnd } from "../formats/gnd.mjs"
@@ -47,6 +48,14 @@ const widestPan = 0.7
 const ambientShare = 0.7
 // A player cries out when hurt, but not at every blow of a crowd.
 const voiceRestMs = 900
+// The ring on the ground under what the pointer is on, and under what the character is fighting: its
+// colour by what the thing is, how wide it is for the width of the sprite, and how much brighter the
+// sprite under the pointer is drawn.
+const ringColors = { monster: [1, 0.34, 0.27], npc: [0.36, 0.8, 1], player: [1, 1, 1], fight: [1, 0.24, 0.2] }
+const ringShare = 1.5
+const ringRadius = { least: 0.85, most: 2.8 }
+const hoverLight = 1.3
+
 // How many model files stay read from one map to the next before the lot is let go.
 const modelsKept = 1500
 // Work done while the game is drawn stops this often, in milliseconds, to let a frame through.
@@ -104,6 +113,8 @@ export class Scene {
     this.floaters = []
     this.later = []
     this.hovered = undefined
+    // The actor the character is fighting, by id (the controls say which).
+    this.targetId = undefined
     this.selfDead = false
     // Set by the page once it has an audio engine (client/audio.mjs); without one the world is silent.
     this.audio = undefined
@@ -481,6 +492,10 @@ export class Scene {
             actor.look = lookOf(event, event.sex === 1 ? "Male" : "Female")
             this.#dress(actor)
           } else {
+            // What the server's database says of this kind of monster: its level and full health.
+            const kindOfIt = this.locale.entity(event.job)
+            actor.level = kindOfIt?.level
+            actor.fullHp = kindOfIt?.hp
             this.#creatureSheets(event).then(sheets => { actor.sheets = sheets })
             actor.unseen = unseenJobs.has(event.job)
             // A portal lasts as long as the server has it in the player's sight.
@@ -856,7 +871,18 @@ export class Scene {
     if (previous?.actor === target?.actor && previous?.item === target?.item) return
     if (previous?.actor) this.tags.get(previous.actor.id)?.classList.remove("hover")
     this.hovered = target?.actor || target?.item ? target : undefined
-    if (this.hovered?.actor) this.tags.get(this.hovered.actor.id)?.classList.add("hover")
+    const tag = this.hovered?.actor && this.tags.get(this.hovered.actor.id)
+    if (tag) {
+      tag.classList.add("hover")
+      // What a click will do, said under the name.
+      const actor = this.hovered.actor
+      const action = actor.kind === "npc" ? ui.hover.talk : actor.kind === "monster" && !actor.dead ? ui.hover.attack : ""
+      if (action) tag.dataset.action = action
+      else delete tag.dataset.action
+    }
+    // A monster under the pointer shows its health, hurt or not.
+    if (previous?.actor) this.#showHealth(previous.actor)
+    if (this.hovered?.actor) this.#showHealth(this.hovered.actor)
     this.itemTag.hidden = !this.hovered?.item
   }
 
@@ -891,6 +917,60 @@ export class Scene {
   // The ground cell under the pointer is outlined, so it is plain where a click will land.
   setCursorCell(cell) {
     this.effects.cursor = cell && this.gat ? { corners: this.#cellCorners(cell), walkable: this.isWalkable(cell.x, cell.y) } : undefined
+  }
+
+  // The actor the character is fighting (or none): it keeps a ring under it and its health in view.
+  setTarget(id) {
+    if (id === this.targetId) return
+    const before = this.targetId === undefined ? undefined : this.actors.get(this.targetId)
+    this.targetId = id
+    if (before) this.#showHealth(before)
+    const now = id === undefined ? undefined : this.actors.get(id)
+    if (now) this.#showHealth(now)
+  }
+
+  // The monster whose health the HUD shows: the one being fought, or else the one under the pointer.
+  // The server tells a monster's health only once it is hurt, so until then it is taken to be whole, with
+  // the full health the server's database gives its kind (`known` says which of the two it is).
+  get focus() {
+    const fought = this.targetId === undefined ? undefined : this.actors.get(this.targetId)
+    const pointed = this.hovered?.actor
+    const actor = fought && !fought.dead ? fought : pointed?.kind === "monster" && !pointed.dead ? pointed : undefined
+    if (!actor) return undefined
+    const known = actor.maxHp > 0
+    const maxHp = known ? actor.maxHp : actor.fullHp ?? 0
+    return {
+      id: actor.id, name: GameState.displayName(actor.name), level: actor.level, fought: actor === fought,
+      hp: known ? Math.max(0, actor.hp) : maxHp, maxHp, known,
+    }
+  }
+
+  // A ring on the ground under what the character is fighting, and under what the pointer is on when a
+  // click would do something to it: red for a monster, blue for someone to talk to.
+  #rings(now) {
+    const quads = []
+    const ring = (actor, color, turn, strength) => {
+      const feet = actor.anchorPoint(this.heightAt, now)
+      const radius = Math.min(ringRadius.most, Math.max(ringRadius.least, (actor.spriteReach || 0.6) * ringShare))
+      const cos = Math.cos(turn)
+      const sin = Math.sin(turn)
+      const corner = (dx, dz) => {
+        const x = feet[0] + dx * cos - dz * sin
+        const z = feet[2] + dx * sin + dz * cos
+        return [x, sampleAltitude(this.gat, x, -z) + 0.06, z]
+      }
+      quads.push({
+        texture: this.effects.ring, anchor: feet, flat: true, blend: [5, 6], color: [...color, strength],
+        corners: [...corner(-radius, -radius), ...corner(radius, -radius), ...corner(-radius, radius), ...corner(radius, radius)],
+      })
+    }
+    const fought = this.targetId === undefined ? undefined : this.actors.get(this.targetId)
+    if (fought?.sheets?.body && !fought.dead) ring(fought, ringColors.fight, now / 700, 0.95)
+    const pointed = this.hovered?.actor
+    if (pointed && pointed !== fought && !pointed.self && pointed.sheets?.body && !(pointed.kind === "monster" && pointed.dead)) {
+      ring(pointed, ringColors[pointed.kind] ?? ringColors.player, 0, 0.62 + 0.2 * Math.sin(now / 170))
+    }
+    return quads
   }
 
   // A clicked cell flashes for a moment.
@@ -996,14 +1076,22 @@ export class Scene {
     // On the ground, under whoever stands there: the marked cells, then the shadows. The warp portals
     // are drawn before the characters as well, so that someone walking into one is not hidden by it.
     this.effects.renderer.draw(this.camera, this.effects.marks(now))
+    if (this.gat) this.effects.renderer.draw(this.camera, this.#rings(now))
     this.effects.renderer.draw(this.camera, this.effects.portalQuads(this.camera, now))
     if (this.display.shadows && this.gat) this.effects.renderer.draw(this.camera, this.#shadows(now))
 
     const quads = []
     const view = this.camera.view
     const depthOf = ([x, y, z]) => x * view[2] + y * view[6] + z * view[10]
+    // Whoever the pointer is on is drawn a little brighter.
+    const lit = this.hovered?.actor
     const drawn = [...this.corpses, ...this.actors.values()].map(actor => ({
-      depth: depthOf(actor.anchorPoint(this.heightAt, now)), quads: () => actor.quads(this.camera, this.heightAt, now),
+      depth: depthOf(actor.anchorPoint(this.heightAt, now)),
+      quads: () => {
+        const layers = actor.quads(this.camera, this.heightAt, now)
+        if (actor === lit && !actor.self) for (const quad of layers) for (let channel = 0; channel < 3; channel++) quad.color[channel] *= hoverLight
+        return layers
+      },
     }))
     for (const item of this.groundItems.values()) {
       const frame = item.sheet?.act.actions[0]?.frames[0]
@@ -1051,25 +1139,39 @@ export class Scene {
     label.textContent = GameState.displayName(actor.name)
   }
 
-  // Shows a thin health bar under the name once the unit is known to be hurt.
-  #setHealth(actor, hp, maxHp) {
-    actor.hp = hp
-    actor.maxHp = maxHp
+  // A thin bar under a name: `kind` is "health" or "mana". It is taken away when `shown` is false.
+  #setBar(actor, kind, shown, share) {
     const tag = this.tags.get(actor.id)
     if (!tag) return
-    let bar = tag.querySelector(".health")
-    const hurt = maxHp > 0 && hp < maxHp && !(actor.self && hp <= 0)
-    if (!hurt) {
+    let bar = tag.querySelector(`.${kind}`)
+    if (!shown) {
       bar?.remove()
       return
     }
     if (!bar) {
       bar = document.createElement("span")
-      bar.className = "health"
+      bar.className = kind
       bar.append(document.createElement("i"))
-      tag.append(bar)
+      // Health stands above mana, whichever comes first.
+      tag.insertBefore(bar, kind === "health" ? tag.querySelector(".mana") : null)
     }
-    bar.firstChild.style.width = `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%`
+    bar.firstChild.style.width = `${Math.max(0, Math.min(100, share * 100))}%`
+    bar.classList.toggle("low", share < 0.25)
+  }
+
+  // Shows a thin health bar under the name: once the unit is known to be hurt, always under the player's
+  // own character while it lives, and under a monster that is being fought or pointed at.
+  #setHealth(actor, hp, maxHp) {
+    actor.hp = hp
+    actor.maxHp = maxHp
+    this.#showHealth(actor)
+  }
+
+  #showHealth(actor) {
+    const known = actor.maxHp > 0
+    const watched = actor.kind === "monster" && !actor.dead && (actor.id === this.targetId || actor === this.hovered?.actor)
+    const shown = actor.self ? known && actor.hp > 0 : (known && actor.hp < actor.maxHp) || watched
+    this.#setBar(actor, "health", shown, known ? actor.hp / actor.maxHp : 1)
   }
 
   // Party members' name tags are coloured like the party chat.
@@ -1078,10 +1180,13 @@ export class Scene {
     for (const actor of this.actors.values()) this.tags.get(actor.id)?.classList.toggle("party", !actor.self && members.has(actor.id))
   }
 
-  // The player's own health comes from the status packets, not from the entity ones.
-  setSelfHealth(hp, maxHp) {
+  // The player's own health and SP come from the status packets, not from the entity ones. Both show
+  // under the character's name, as in the game.
+  setSelfHealth(hp, maxHp, sp, maxSp) {
     const self = this.actors.get(this.selfId)
-    if (self) this.#setHealth(self, hp, maxHp)
+    if (!self) return
+    this.#setHealth(self, hp, maxHp)
+    this.#setBar(self, "mana", maxSp > 0 && hp > 0, sp / maxSp)
   }
 
   // A number or word that rises from an actor's head and fades: damage, a miss, healing, a level up.

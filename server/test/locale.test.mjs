@@ -291,7 +291,8 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.equal(jobs[0].name, "Novice")
   assert.equal(jobs[0].bodySprite.male, "인간족/몸통/남/초보자_남")
   const entities = await read("entities.json")
-  assert.deepEqual(entities[1002], { kind: "monster", sprite: "몬스터/poring", name: "Poring" })
+  // A monster has its level and full health from the server's database, where the database gives them.
+  assert.deepEqual(entities[1002], { kind: "monster", sprite: "몬스터/poring", name: "Poring", level: 1, hp: 60 })
   assert.deepEqual(entities[45], { kind: "npc", sprite: "npc/1_etc_01" })
   assert.equal(entities[0].kind, "player")
   assert.deepEqual(await read("maps.json"), { prontera: "Prontera City, Capital of Rune Midgard", prt_fild08: "Prontera Field 08", unknown_map: "Unnamed map (unknown_map)" })

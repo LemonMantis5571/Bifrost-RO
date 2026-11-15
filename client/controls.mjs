@@ -41,7 +41,8 @@ const legStartMs = 700
 
 // `onContext(target, x, y)` runs on a right click (not a drag) in the world; `onDropItem(item)` when an
 // item from the inventory is dropped on the world.
-export function createControls({ canvas, scene, session, state, onHint = () => {}, onContext = () => {}, onDropItem = () => {} }) {
+// `keys` says which key sits the character down (client/keys.mjs); without it, Insert does.
+export function createControls({ canvas, scene, session, state, keys, onHint = () => {}, onContext = () => {}, onDropItem = () => {} }) {
   let pursuit
   let aiming
   let pointer
@@ -262,7 +263,7 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
       stopAiming()
       pursuit = undefined
       journey = undefined
-    } else if (event.key === "Insert" && !state.self.dead) {
+    } else if ((keys ? keys.actionFor(event) === "sit" : event.key === "Insert") && !state.self.dead) {
       event.preventDefault()
       pursuit = undefined
       journey = undefined
@@ -275,6 +276,8 @@ export function createControls({ canvas, scene, session, state, onHint = () => {
     step()
     continueJourney()
     refreshCursor()
+    // What the character is fighting keeps a ring under it.
+    scene.setTarget(pursuit && !pursuit.once ? pursuit.target : undefined)
   }, stepMs)
 
   return {

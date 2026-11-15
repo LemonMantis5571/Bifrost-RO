@@ -224,6 +224,28 @@ function paintGlow(context, size) {
   context.fillRect(0, 0, size, size)
 }
 
+// The ring under what can be acted on: four arcs with gaps between them, like the marks of a target.
+function paintRing(context, size) {
+  const c = size / 2
+  context.strokeStyle = "white"
+  context.lineCap = "round"
+  context.shadowColor = "white"
+  context.shadowBlur = size * 0.04
+  context.lineWidth = size * 0.075
+  for (let quarter = 0; quarter < 4; quarter++) {
+    const from = quarter * (Math.PI / 2) + 0.3
+    context.beginPath()
+    context.arc(c, c, c * 0.8, from, from + Math.PI / 2 - 0.6)
+    context.stroke()
+  }
+  context.shadowBlur = 0
+  context.globalAlpha = 0.35
+  context.lineWidth = size * 0.02
+  context.beginPath()
+  context.arc(c, c, c * 0.62, 0, Math.PI * 2)
+  context.stroke()
+}
+
 // The shadow under a character: dark in the middle, fading out to nothing at its rim.
 function paintShadow(context, size) {
   const c = size / 2
@@ -312,6 +334,7 @@ export class Effects {
     this.beam = makeTexture(gl, 64, paintBeam)
     this.shadow = makeTexture(gl, 64, paintShadow)
     this.swirl = makeTexture(gl, 128, paintSwirl)
+    this.ring = makeTexture(gl, 128, paintRing)
     this.portals = []
   }
 

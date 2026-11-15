@@ -2,6 +2,7 @@
 import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
 import { createDisplay } from "./display.mjs"
+import { createKeys } from "./keys.mjs"
 import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
@@ -24,6 +25,7 @@ import { createQuests } from "./ui/quests.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
+import { installCursors } from "./ui/cursors.mjs"
 import { createOptions } from "./ui/options.mjs"
 import { createStorage } from "./ui/storage.mjs"
 import { readDrag } from "./ui/drag.mjs"
@@ -78,6 +80,9 @@ async function start() {
   }
   applyDisplay(display.settings)
   display.onChange(applyDisplay)
+  // Which key does what, as the player set it in Options, and the pointers over what can be acted on.
+  const keys = createKeys()
+  installCursors()
 
   // Sound: the music of the sign-in screen at first, then each map's own. A browser only lets a page
   // make sound after a click or a key press, so the first one of either switches it on.
@@ -102,6 +107,7 @@ async function start() {
   let controls
   let hud
   let showOwnGear = () => {}
+  let showVitals = () => {}
   const windows = {}
   const requests = []
 
@@ -284,6 +290,7 @@ async function start() {
     hud.show()
     canvas.focus()
     showOwnGear()
+    showVitals()
   }
 
   function leaveGame() {
@@ -485,7 +492,7 @@ async function start() {
     onWhisper: sendWhisper,
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
   })
-  const skillbar = createSkillbar({ state, locale, assets, session, onUse: key => useHotkey(key) })
+  const skillbar = createSkillbar({ state, locale, assets, session, keys, onUse: key => useHotkey(key) })
   hud.root.append(skillbar.root)
   Object.assign(windows, {
     inventory: createInventory({ state, locale, assets, onActivate: activateItem, onMenu: itemMenu }),
@@ -500,11 +507,11 @@ async function start() {
     skills: createSkills({ state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() } }),
     quests: createQuests({ state, locale }),
     party: createParty({ state, locale, session }),
-    npc: createNpcWindow({ state, session }),
+    npc: createNpcWindow({ state, session, locale, assets }),
     shop: createShop({ state, locale, assets, session }),
     trade: createTrade({ state, locale, assets, session, onOffer: offerItem }),
     death: createDeathWindow({ state, session }),
-    options: createOptions({ audio, display }),
+    options: createOptions({ audio, display, keys }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onNotice: tell,
@@ -521,9 +528,18 @@ async function start() {
     takeFromStorage(state.storage?.items.get(payload.index))
   })
   controls = createControls({
-    canvas, scene, session, state, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
+    canvas, scene, session, state, keys, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
   })
-  state.on("self", () => scene.setSelfHealth(state.self.hp, state.self.maxHp))
+  // The windows that have a key say which in their title bar and on their button.
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "options"]
+  const showKeys = bindings => {
+    for (const name of keyedWindows) windows[name].setHint(bindings[name])
+    hud.setShortcuts(bindings)
+  }
+  showKeys(keys.bindings)
+  keys.onChange(showKeys)
+  showVitals = () => scene.setSelfHealth(state.self.hp, state.self.maxHp, state.self.sp, state.self.maxSp)
+  state.on("self", showVitals)
   // The weapon and shield in the character's hands, from what the inventory says is worn (2 is the
   // weapon hand, 32 the shield hand; a two-handed weapon fills both).
   showOwnGear = () => {
@@ -539,10 +555,10 @@ async function start() {
 
   addEventListener("keydown", event => {
     if (hud.chatFocused || event.target instanceof HTMLInputElement) return
-    const shortcuts = { e: "inventory", q: "equipment", a: "status", s: "skills", u: "quests", z: "party", o: "options" }
-    if (event.altKey && shortcuts[event.key.toLowerCase()]) {
+    const action = keys.actionFor(event)
+    if (keyedWindows.includes(action)) {
       event.preventDefault()
-      windows[shortcuts[event.key.toLowerCase()]].toggle()
+      windows[action].toggle()
     } else if (event.key === "Enter" && !hud.root.hidden) {
       event.preventDefault()
       hud.focusChat()

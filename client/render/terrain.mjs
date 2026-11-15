@@ -48,7 +48,8 @@ void main() {
   float cover = clamp((base.a - 0.5) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);
   if (cover < uCutoff) discard;
   vec3 normal = normalize(vNormal);
-  float facing = max(dot(normal, -uSunDirection), 0.0);
+  // uSunDirection points from the ground towards the sun, as the map file gives it.
+  float facing = max(dot(normal, uSunDirection), 0.0);
   vec3 light = clamp(uAmbient + uDiffuse * facing, 0.0, 1.4);
   vec3 lit = base.rgb * vColor.rgb * light;
   if (uUseLightmap > 0.5) {
@@ -75,7 +76,8 @@ export class WorldMesh {
     this.#fallback = textureFromRgba(gl, Uint8Array.of(120, 120, 120, 255), 1, 1, { mipmaps: false })
     this.#lightmap = textureFromRgba(gl, Uint8Array.of(255, 255, 255, 255), 1, 1, { mipmaps: false })
     this.lighting = {
-      sunDirection: [0.4, -0.8, 0.45], diffuse: [0.7, 0.7, 0.7], ambient: [0.5, 0.5, 0.5],
+      // Towards the sun, from the ground: what a map without a light of its own is lit with.
+      sunDirection: [-0.4, 0.8, -0.45], diffuse: [0.7, 0.7, 0.7], ambient: [0.5, 0.5, 0.5],
       fogColor: [0.62, 0.74, 0.88], fogRange: [160, 420],
     }
   }

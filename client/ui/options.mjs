@@ -1,15 +1,18 @@
-// The Options window. Sound: how loud everything, the music and the effects are, and a switch for
-// silence. Display: how the world is drawn. The settings live in the audio engine and in the display
-// store, which remember them between visits.
+// The Options window, in three parts. Sound: how loud everything, the music and the effects are, and a
+// switch for silence. Display: how the world and the windows look. Keys: which key does what. The
+// settings live in the audio engine, the display store and the key store, which remember them between
+// visits.
 import { smoothings, themes } from "../display.mjs"
+import { bindable, defaultKeys, keyOf } from "../keys.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { createWindow } from "./window.mjs"
 
 const kinds = ["master", "music", "effects"]
 const switches = ["sharp", "shadows", "glow", "hd"]
+const parts = ["sound", "display", "keys"]
 
-export function createOptions({ audio, display }) {
+export function createOptions({ audio, display, keys }) {
   // ---- sound ----
   const rows = {}
   for (const kind of kinds) {
@@ -70,11 +73,77 @@ export function createOptions({ audio, display }) {
   display.onChange(renderDisplay)
   renderDisplay()
 
-  const content = el("div", { class: "options-window" },
-    el("h4", { textContent: ui.options.sound }), sound,
-    el("h4", { textContent: ui.options.display }), shown)
+  // ---- keys ----
+  // Click an action and press the key for it. While an action waits for its key, the key goes to nothing
+  // else: the page says so (data-binding), and the listener below takes it first.
+  let listening
+  const keyButtons = {}
+  const keyNote = el("p", { class: "option-note", textContent: ui.keys.hint })
+  const keyList = el("div", { class: "key-list scroll" }, ...Object.keys(defaultKeys).map(action => {
+    const button = el("button", { class: "key-button", type: "button", onClick: () => listen(listening === action ? undefined : action) })
+    keyButtons[action] = button
+    return el("div", { class: "key-row" }, el("span", { textContent: ui.keys.actions[action] }), button)
+  }))
+  const resetKeys = el("button", {
+    class: "btn small", type: "button", textContent: ui.keys.reset,
+    onClick: () => { listen(undefined); keys.reset(); keyNote.textContent = ui.keys.hint },
+  })
+  const keyPart = el("div", { class: "key-options" }, keyNote, keyList, el("div", { class: "key-foot" }, resetKeys))
+
+  function renderKeys() {
+    for (const [action, button] of Object.entries(keyButtons)) {
+      const waiting = listening === action
+      button.textContent = waiting ? ui.keys.press : keys.get(action) || ui.keys.none
+      button.classList.toggle("waiting", waiting)
+      button.classList.toggle("unset", !waiting && !keys.get(action))
+    }
+  }
+  function listen(action) {
+    listening = action
+    if (action) document.documentElement.dataset.binding = "true"
+    else delete document.documentElement.dataset.binding
+    renderKeys()
+  }
+  addEventListener("keydown", event => {
+    if (!listening) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (event.key === "Escape") return listen(undefined)
+    if (event.key === "Backspace" || event.key === "Delete") {
+      keys.set(listening, "")
+      keyNote.textContent = ui.keys.hint
+      return listen(undefined)
+    }
+    const key = keyOf(event)
+    if (!key) return // a modifier on its own: the key itself is still to come
+    if (!bindable(key)) {
+      keyNote.textContent = ui.keys.reserved(key)
+      return
+    }
+    const loser = keys.set(listening, key)
+    keyNote.textContent = loser ? ui.keys.taken(key, ui.keys.actions[loser]) : ui.keys.hint
+    listen(undefined)
+  }, true)
+  keys.onChange(renderKeys)
+  renderKeys()
+
+  // ---- the window ----
+  const panes = { sound, display: shown, keys: keyPart }
+  let part = "sound"
+  const tabs = el("div", { class: "tabs", role: "tablist" }, ...parts.map(name => el("button", {
+    type: "button", role: "tab", textContent: ui.options[name], dataset: { part: name }, onClick: () => show(name),
+  })))
+  const content = el("div", { class: "options-window" }, tabs, ...parts.map(name => panes[name]))
+  function show(name) {
+    part = name
+    if (name !== "keys") listen(undefined)
+    for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.dataset.part === part))
+    for (const other of parts) panes[other].hidden = other !== part
+  }
+  show(part)
 
   return createWindow({
-    name: "options", title: ui.windows.options, x: 70, y: 200, width: 300, content, hint: ui.windows.shortcuts.options,
+    name: "options", title: ui.windows.options, x: 70, y: 200, width: 320, content, hint: ui.windows.shortcuts.options,
+    onClose: () => listen(undefined),
   })
 }

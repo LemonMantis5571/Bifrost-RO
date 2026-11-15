@@ -21,7 +21,8 @@ services:
       target: game
     init: true
     # How many storages every account has, and whether the helpers for trying the game out stand in the
-    # world: the Trainer and the Warper (see rathena/start.sh). Set them before starting to change them.
+    # world: the Trainer, the supply sellers and the Warper (see rathena/start.sh). Set them before starting
+    # to change them.
     environment:
       BIFROST_STORAGES: "${BIFROST_STORAGES:-9}"
       BIFROST_HELPERS: "${BIFROST_HELPERS:-on}"

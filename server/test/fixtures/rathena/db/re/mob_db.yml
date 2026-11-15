@@ -9,3 +9,5 @@ Body:
   - Id: 1002
     AegisName: PORING
     Name: Poring
+    Level: 1
+    Hp: 60

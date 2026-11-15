@@ -81,7 +81,7 @@
 /* The night look. In the classic look it stays for everything that lies over the world, and for the
    screens before the game (signing in, making an account, choosing a character), which are Bifrost's own
    and have no counterpart among the game's windows. */
-:root[data-theme="night"], #boot, .screen, .chat, .skillbar, .hint, .statuses, .name-tags {
+:root[data-theme="night"], #boot, .screen, .chat, .skillbar, .hint, .target-frame, .statuses, .name-tags {
   --surface: rgba(14, 20, 32, 0.9);
   --paper: rgba(0, 0, 0, 0.28);
   --raised: rgba(255, 255, 255, 0.045);
@@ -150,8 +150,10 @@ button, input, select { font: inherit; color: inherit; }
 ::selection { background: var(--focus-ring); }
 
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
-#stage[data-cursor="attack"] { cursor: crosshair; }
-#stage[data-cursor="talk"] { cursor: help; }
+/* Over a monster the pointer is a sword and over someone to talk to a speech bubble (ui/cursors.mjs draws
+   them); the plain cursors stand in until they are drawn. */
+#stage[data-cursor="attack"] { cursor: var(--cursor-attack, crosshair); }
+#stage[data-cursor="talk"] { cursor: var(--cursor-talk, help); }
 #stage[data-cursor="take"] { cursor: grab; }
 #stage[data-cursor="aim"] { cursor: cell; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
@@ -324,8 +326,19 @@ button, input, select { font: inherit; color: inherit; }
 @keyframes shrink { to { transform: scaleX(0); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(-6px); } }
 
+/* Whose health is in view: the monster being fought, or else the one under the pointer. */
+.target-frame {
+  position: absolute; left: 50%; top: 10px; width: 270px; padding: 6px 10px 8px; transform: translateX(-50%);
+  border-radius: var(--radius); background: rgba(12, 17, 27, 0.84); border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: var(--shadow); pointer-events: none !important;
+}
+.target-frame.fought { border-color: rgba(255, 104, 88, 0.85); }
+.target-frame .who { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.target-frame .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 12.5px; font-weight: 700; }
+.target-frame .level { color: #ffd98a; font-size: 11px; font-weight: 700; white-space: nowrap; }
+
 .hint {
-  position: fixed; left: 50%; top: 14px; z-index: 50; transform: translateX(-50%); margin: 0; padding: 7px 16px; max-width: calc(100vw - 480px);
+  position: fixed; left: 50%; top: 66px; z-index: 50; transform: translateX(-50%); margin: 0; padding: 7px 16px; max-width: calc(100vw - 480px);
   border-radius: 999px; background: rgba(12, 17, 27, 0.92); border: 1px solid var(--accent); color: var(--text); font-size: 12px;
   text-align: center; box-shadow: var(--shadow); pointer-events: none !important;
 }
@@ -546,23 +559,45 @@ button, input, select { font: inherit; color: inherit; }
 .quest .state { color: var(--faint); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .quest .objective { color: var(--good); font-weight: 600; }
 
-/* A conversation: what the NPC says on paper, then the list to choose from, then Next / Close. */
-.npc-window { display: grid; gap: 8px; }
-.npc-text { min-height: 78px; max-height: 38vh; overflow: auto; padding: 8px 11px; border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line); font-size: 13px; line-height: 1.55; }
+/* A conversation: the speaker beside what they say, then their choices as buttons (in columns when
+   there are many), then the way out and Next / Close. */
+.npc-window { display: grid; gap: 10px; }
+.npc-talk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.npc-talk.silent { display: none; }
+.npc-portrait {
+  width: 84px; height: 112px; align-self: end; image-rendering: pixelated; border-radius: var(--radius); border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 90%, rgba(40, 60, 110, 0.3), transparent 60%), linear-gradient(180deg, var(--well), var(--sunken));
+}
+.npc-portrait[hidden] + .npc-text { grid-column: 1 / -1; }
+.npc-text {
+  min-height: 112px; max-height: 38vh; overflow: auto; padding: 10px 13px; border-radius: var(--radius); background: var(--paper);
+  border: 1px solid var(--line); font-size: 13.5px; line-height: 1.6;
+}
 .npc-text p { margin: 0 0 1px; overflow-wrap: anywhere; }
 .npc-text p.gap { height: 7px; margin: 0; }
 .npc-text p.speaker { margin-top: 6px; color: var(--accent-strong); font-weight: 700; }
 .npc-text p.speaker:first-child { margin-top: 0; }
-.npc-menu { display: grid; max-height: 252px; overflow: auto; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--field); }
+.npc-filter { min-height: 28px; }
+.npc-menu { display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); gap: 6px; max-height: 312px; overflow: auto; padding: 2px; }
 .npc-menu button {
-  display: grid; grid-template-columns: 14px 1fr; gap: 6px; align-items: baseline; min-height: 25px; padding: 3px 9px; border: 0;
-  border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; cursor: pointer;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; align-items: center; min-height: 36px; padding: 6px 11px;
+  border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--btn-bg); color: var(--text); text-align: left;
+  font-weight: 600; cursor: pointer; transition: border-color 0.1s, box-shadow 0.1s, transform 0.05s;
 }
-.npc-menu button:last-child { border-bottom: 0; }
-.npc-menu button[aria-selected="true"]:not(:disabled) { background: var(--accent-soft); }
+.npc-menu button .label { overflow: hidden; text-overflow: ellipsis; }
+.npc-menu button .digit {
+  width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; background: var(--sunken); color: var(--muted);
+  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+/* A choice without a digit has a bead instead. */
+.npc-menu button .digit:empty { width: 6px; height: 6px; justify-self: center; border-radius: 50%; background: var(--line-strong); }
+.npc-menu button[aria-selected="true"]:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--focus-ring); }
+.npc-menu button[aria-selected="true"]:not(:disabled) .digit { background: var(--accent); color: var(--accent-ink); }
+.npc-menu button:active:not(:disabled) { transform: translateY(1px); }
 .npc-menu button:disabled { cursor: default; }
-.npc-menu .digit { color: var(--faint); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.npc-menu[data-columns="3"] button { min-height: 30px; padding: 4px 9px; font-weight: 500; }
 .npc-menu.answered { opacity: 0.5; }
+.npc-menu .empty-note { grid-column: 1 / -1; padding: 12px 8px; }
 .npc-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .npc-actions input { flex: 1; min-width: 0; }
 
@@ -585,8 +620,21 @@ button, input, select { font: inherit; color: inherit; }
 .sound-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
 .sound-window.muted .sound-row { opacity: 0.45; }
 .options-window { display: grid; gap: 10px; }
-.options-window h4 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
-.options-window h4:not(:first-child) { padding-top: 10px; border-top: 1px solid var(--line); }
+.options-window .tabs { margin-bottom: 2px; }
+/* Keys: every action with the key it has; click one and press the key for it. */
+.key-options { display: grid; gap: 8px; }
+.key-options .option-note { margin: 0; min-height: 2.7em; }
+.key-list { display: grid; gap: 2px; max-height: 320px; overflow: auto; padding-right: 2px; }
+.key-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 2px 5px; border-radius: var(--radius-sm); }
+.key-row:hover { background: var(--raised-hover); }
+.key-button {
+  min-width: 96px; min-height: 22px; padding: 1px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
+  background: var(--btn-bg); color: var(--text); font-weight: 700; font-size: 0.92rem; cursor: pointer;
+}
+.key-button:hover { border-color: var(--accent); }
+.key-button.unset { color: var(--faint); font-weight: 400; }
+.key-button.waiting { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); box-shadow: 0 0 0 2px var(--focus-ring); }
+.key-foot { display: flex; justify-content: flex-end; }
 .display-options { display: grid; gap: 8px; }
 .option-switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .option-switch input { accent-color: var(--accent); }
@@ -654,9 +702,21 @@ button, input, select { font: inherit; color: inherit; }
   display: block; width: max-content; max-width: 230px; margin: 0 auto 3px; padding: 4px 10px; border-radius: 10px; white-space: normal; text-align: left;
   background: rgba(250, 251, 253, 0.95); color: #1d2533; text-shadow: none; font-weight: 500; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
-.name-tag .health, .name-tag .cast { display: block; width: 46px; height: 6px; margin: 2px auto 0; border-radius: 3px; background: #1b2232; border: 1px solid #070a10; overflow: hidden; }
-.name-tag .health i { display: block; height: 100%; background: linear-gradient(#8fe38a, #3fae5a); transition: width 0.15s; }
-.name-tag.monster .health i { background: linear-gradient(#ff9d94, #e0483f); }
+.name-tag .health, .name-tag .mana, .name-tag .cast { display: block; width: 46px; height: 6px; margin: 2px auto 0; border-radius: 3px; background: #1b2232; border: 1px solid #070a10; overflow: hidden; }
+.name-tag .health i, .name-tag .mana i { display: block; height: 100%; background: linear-gradient(#8fe38a, #3fae5a); transition: width 0.15s; }
+.name-tag.monster .health i, .name-tag .health.low i { background: linear-gradient(#ff9d94, #e0483f); }
+/* The player's own character: health over SP, as in the game. */
+.name-tag .mana { margin-top: -1px; }
+.name-tag .mana i { background: linear-gradient(#9bd4ff, #3c86e0); }
+.name-tag.self .health, .name-tag.self .mana { width: 54px; }
+/* What a click will do to what the pointer is on, said under its name. */
+.name-tag.hover[data-action]::after {
+  content: attr(data-action); display: block; width: max-content; margin: 3px auto 0; padding: 0 8px; border-radius: 9px;
+  background: rgba(12, 17, 27, 0.86); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; font-size: 10.5px; font-weight: 700;
+  line-height: 15px; text-shadow: none;
+}
+.name-tag.monster.hover[data-action]::after { border-color: rgba(255, 110, 95, 0.9); color: #ffd2cc; }
+.name-tag.npc.hover[data-action]::after { border-color: rgba(120, 200, 255, 0.9); color: #d6eeff; }
 .name-tag .cast i { display: block; height: 100%; width: 0; background: linear-gradient(#ffe9a8, #e8b84a); animation: cast-fill var(--cast, 1s) linear forwards; }
 @keyframes cast-fill { to { width: 100%; } }
 

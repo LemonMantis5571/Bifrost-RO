@@ -406,10 +406,26 @@ test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another
   assert.match(said(step.mark), /You are a Swords?man now/)
   assert.deepEqual([state.self.job, state.self.level, state.self.jobLevel], [1, 99, 50])
 
+  // A cart goes with the Pushcart skill, which a Swordsman does not have: the Trainer says so.
+  const rides = await pick(await turn(), "A cart, a mount or a falcon", "npcMenu")
+  step = await pick(rides.event, "A pushcart", "npcNext")
+  assert.match(said(step.mark), /A cart goes with the Pushcart skill/)
+
   // Leaving: the script says goodbye and closes, and the client answers the close.
   const goodbye = await pick(await turn(), "Nothing, thank you", "npcClose")
   assert.match(said(goodbye.mark), /Come back any time/)
   session.npcCancel(trainer.id)
+
+  // The supply sellers stand across the square: the one for Ninjas sells shuriken, kunai and their stones.
+  const seller = await novice.until(event => event.type === "entity" && event.name === "Ninja Supplies", "the Ninja supply seller")
+  mark = novice.count()
+  session.talkToNpc(seller.id)
+  await novice.until(event => event.type === "shopChoice" && event.id === seller.id, "the buy or sell question", mark)
+  session.shopDeal(seller.id, false)
+  const goods = await novice.until(event => event.type === "shopBuy", "the seller's goods", mark)
+  const sold = new Set(goods.items.map(item => item.id))
+  for (const id of [13250, 13255, 13294, 7521, 6512]) assert.ok(sold.has(id), `the seller has item ${id}`)
+  session.shopClose()
 })
 
 test("real rAthena walks the route the client works out for it", { timeout: 90000 }, async t => {

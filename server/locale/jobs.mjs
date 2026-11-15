@@ -111,7 +111,8 @@ function candidates(id, stem) {
  * entities.json: view id -> { kind, sprite, name? }.
  * @param {{ jobs: object, entityNames: Map<number,string[]>, mobs: Map<number,string>, catalog: object }} input
  */
-export function buildEntities({ jobs, entityNames, mobs, catalog, log }) {
+// `facts` gives a monster's level and full health by its id ({ level, hp }), from the server's database.
+export function buildEntities({ jobs, entityNames, mobs, facts = new Map(), catalog, log }) {
   const entities = {}
   const stats = { npc: 0, monster: 0, player: 0, homunculus: 0, mercenary: 0, unresolved: 0, collisions: 0 }
 
@@ -146,6 +147,13 @@ export function buildEntities({ jobs, entityNames, mobs, catalog, log }) {
     if (entities[String(id)]) continue
     entities[String(id)] = { kind: "monster", sprite: null, name }
     stats.unresolved++
+  }
+  // What the server's database says of a monster: the client is only told a monster's health once it is hurt.
+  for (const [id, { level, hp }] of facts) {
+    const entry = entities[String(id)]
+    if (entry?.kind !== "monster") continue
+    if (level > 0) entry.level = level
+    if (hp > 0) entry.hp = hp
   }
   log?.(`Entities: ${Object.keys(entities).length} (${stats.player} players, ${stats.npc} NPCs, ${stats.monster} monsters, ${stats.homunculus} homunculi, ${stats.mercenary} mercenaries, ${stats.unresolved} without a sprite file)`)
   return { entities, stats }

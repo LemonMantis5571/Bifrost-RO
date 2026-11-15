@@ -41,12 +41,15 @@ The maps, sprites, icons, music and sounds come from the host's own Ragnarok Onl
 - NPC dialogue, shops, trading between players, parties, whispers and chat tabs.
 - Status effects (Blessing, poison, ...) shown as the game's icons with the time each has left.
 - Kafra storage with search and sorting, nine storages for every account, and **Tidy all**, which packs the later storages into the earlier ones.
-- Two helpers for trying things out: a **Trainer** who gives levels, any job and every skill, and a **Warper** in every town.
+- Helpers for trying things out: a **Trainer** who gives levels, any job, every skill and a cart or mount, **supply sellers** for what each job uses up, and a **Warper** in every town.
 
 **The interface**
 
 - Windows in the classic look of the game (light panels, a slim blue title bar, small type), or a dark "night" look, as you choose.
-- The Skill Tree on the game's own seven-wide grid, conversations a page at a time with lists you can pick from by keyboard, and a map with a red dot on every warp portal.
+- The Skill Tree on the game's own seven-wide grid, and a map with a red dot on every warp portal.
+- Conversations with the speaker's picture beside their words and their choices as buttons, with a box to type in when the list is long.
+- A sword for a pointer over what can be attacked and a speech bubble over who can be talked to, a ring under them, and the health of the monster you fight or point at in a frame at the top.
+- Keys you can change: the skill bar's, the windows' and the one for sitting down.
 
 **The picture**
 
@@ -129,12 +132,13 @@ Press Ctrl+C. The game server keeps running in Docker, with its database, so the
 | Pick up | Click what a monster dropped |
 | Use or equip an item | Double-click it; right-click it for everything else |
 | Drop an item | Drag it from the inventory onto the ground |
-| Use the skill bar | F1 to F9, or click a slot |
+| Use the skill bar | F1 to F9 (or the keys you chose), or click a slot |
 | Cancel a skill you are aiming | Esc |
 | Sit down, stand up | Insert |
 | Chat | Enter; Tab switches between Say, Party and the last player you whispered with |
 | Talk to an NPC by keyboard | Enter or Space for Next and Close; arrow keys and Enter, or a digit, to pick from a list |
 | Open a window | Alt+E Inventory, Alt+Q Equipment, Alt+A Status, Alt+S Skill Tree, Alt+U Quest Log, Alt+Z Party, Alt+O Options (or the buttons on the left) |
+| Change a key | Options, Keys: click an action and press the key for it |
 | Close the window on top | Esc |
 
 ### Walking and the map
@@ -143,18 +147,19 @@ The cell under the pointer is outlined, green where the character can stand, and
 
 The map in the top right corner shows the whole map, with a red dot on every warp portal: the ways out. Click it to walk there. A portal itself is a column of turning blue light; walk into it. Changing map takes a moment: the ground appears at once and the buildings and trees a little after, and only a map that is slow in coming brings up the loading screen.
 
-### The Trainer and the Warper
+### The Trainer, the supply sellers and the Warper
 
-Two helpers stand in Prontera, a few steps north of where new characters arrive, for trying the game out without weeks of levelling:
+Helpers stand in Prontera's square, round where new characters arrive, for trying the game out without weeks of levelling:
 
-- **The Trainer** gives the highest levels your job allows (or a level you name), any job from the first to the fourth, every skill of the job, the highest stats, a fresh start for your stat and skill points, Zeny and full health.
+- **The Trainer** (north of the arrival point) gives the highest levels your job allows or a level you name, any job from the first to the fourth, every skill of the job, the highest stats, a fresh start for your stat and skill points, Zeny and full health. It also gives a pushcart, a mount, a falcon or a Madogear to a job that has the skill for it, so that skills such as Cart Boost can be used; ask for every skill of the job first.
+- **The supply sellers** (a row to the south) each sell what one kind of job uses up, at the game's own prices: arrows and traps; gemstones and Holy Water for Priests; gemstones and converters for Mages; hammers, anvils, ores and Madogear fuel for Blacksmiths; bottles, herbs, ingredients and creation guides for Alchemists; shuriken, kunai, stones and amulets for Ninjas and Kagerou; bullets for Gunslingers; poisons for Assassins; and potions, wings and rune stones for everyone.
 - **The Warper** (rAthena's own) stands in every town and sends you to any town, field or dungeon.
 
-They are on unless the host switches them off: start Bifrost with `BIFROST_HELPERS=off` in the environment to play the game as it was made.
+They are on unless the host switches them off: start Bifrost with `BIFROST_HELPERS=off` in the environment to play the game as it was made. A cart or a mount works for the skills that need one, but is not drawn yet.
 
 ### Fighting and skills
 
-Click a monster and the character walks into reach and keeps attacking until the monster is dead or you click somewhere else. Damage, misses and healing float up as numbers, a hurt monster shows a health bar, and a monster's name appears when the pointer is on it. If the character dies, a window offers the way back to the save point.
+Over a monster the pointer turns into a sword, a red ring appears under the monster and "Attack" under its name. Click it and the character walks into reach and keeps attacking until the monster is dead or you click somewhere else. A frame at the top of the screen shows the name, level and health of the monster you are fighting, or else of the one under the pointer; the server only tells a monster's health once it is hurt, so until then the frame shows the full health of its kind. Damage, misses and healing float up as numbers. Your own character has its health and SP in two thin bars under its name. If the character dies, a window offers the way back to the save point.
 
 Skills show the game's own effects (Fire Bolt's fire, Storm Gust's blizzard, Heal's light), and a spell with a cast time draws a circle in its element's colour under the caster. A Novice needs Basic Skill level 3 to sit, and the chat says so.
 
@@ -164,7 +169,7 @@ Skills show the game's own effects (Fire Bolt's fire, Storm Gust's blizzard, Hea
 
 ### Talking to NPCs
 
-A conversation opens in a window named after whoever speaks, a page at a time. Where the NPC offers a choice, the choices are a list: click one, or move with the arrow keys and press Enter, or press its digit. A long list scrolls. The window closes by itself when the NPC is done with you.
+Over someone you can talk to the pointer turns into a speech bubble, with a blue ring under them and "Talk" under their name. A conversation opens in a window named after whoever speaks, with their picture beside their words, a page at a time. Where the NPC offers a choice, the choices are buttons, in columns when there are many, with the way out ("Cancel", "Nothing, thank you") apart from them at the bottom: click one, or move with the arrow keys and press Enter, or press its digit. A long list, such as every town of the world, has a box to type in that leaves the entries that match. The window closes by itself when the NPC is done with you.
 
 ### Chat, whispers and parties
 
@@ -188,7 +193,7 @@ The effects on your character (Blessing, Increase AGI, being poisoned) show unde
 
 ## Display and sound
 
-The Options window (the ⚙ button, or Alt+O) holds these. The browser remembers them.
+The Options window (the ⚙ button, or Alt+O) has three parts, Sound, Display and Keys. The browser remembers all of it.
 
 | Option | Starts | What it does |
 |---|---|---|
@@ -204,6 +209,8 @@ The Options window (the ⚙ button, or Alt+O) holds these. The browser remembers
 **Windows.** The classic look follows the windows of the game itself: light panels, a slim blue title bar, small type, with the chat and the skill bar dark and see-through over the world. It is drawn in CSS, not taken from the game's files, whose window pictures have Korean text painted into them. The night look is Bifrost's own dark glass. The screens before the game (signing in, creating an account, choosing a character) are in the night look whichever you choose.
 
 **Display.** The game's art is small: a character is about 40 by 90 pixels and most textures are 256 a side, on screens that show each of those pixels several times over. Bifrost draws the same art with more care. Besides the options above, the ground and the walls always stay sharp into the distance and at a slant, and leaves, fences and railings have smooth edges without the dark rim that cut-out pictures usually get. **Smooth sprite edges** suits a large screen or a close camera, but it changes the look of the pixel art, so try it and see.
+
+**Keys.** Every slot of the skill bar, every window and sitting down has a key, listed under Keys. Click an action and press the key you want for it, with Ctrl, Alt or Shift if you like; Backspace takes its key away and Esc leaves it as it is. A key belongs to one action only, so giving it to another takes it from the first. Enter, Esc and Tab keep their own meaning. "Back to the usual keys" restores F1 to F9 and the Alt keys.
 
 **Sound.** Each map plays its own music and its own background sounds (birds, a brook, a church bell near where they are). Monsters make the sounds their animations name, weapons sound like what they are when swung and when they land, skills have their sounds, and players cry out when hurt or falling. Things further from your character are quieter, and things to its left on screen come from the left. Sound starts with your first click or key press, because browsers do not let a page make noise before that.
 
@@ -276,7 +283,7 @@ flowchart LR
 | `client/` | The browser application. `login-codec.mjs`, `protocol.mjs`, `map-events.mjs` and `session.mjs` speak the rAthena packets. `formats/` parses GND, GAT, RSW, RSM, SPR, ACT, STR and image files. `render/` draws the world, `ui/` holds the windows, `state.mjs` keeps what the player can see, and `controls.mjs` turns clicks and keys into walking, fighting, picking up and aiming skills. `audio.mjs` plays sounds and music; `sounds.mjs` and `skill-effects.mjs` say which file goes with what. |
 | `host/` | The Go bridge. Browsers cannot open TCP sockets, so it relays binary WebSocket messages to the three allowlisted rAthena ports and forwards every other request to the web server. It never reads a packet. |
 | `server/` | Runs on the host. `grf.mjs` and `assets.mjs` read GRF 2.0 archives (zlib and raw LZMA) and loose files in DATA.INI order, and decode the Korean file names. `web.mjs` serves the client, the game files and the English tables to holders of the invite token. `locale/` builds the English tables and `lua/` reads the compiled Lua 5.0 and 5.1 data files they need. `mapcache.mjs` reads the game server's map cache, and `hd.mjs` and `png.mjs` make the sharper map textures. |
-| `rathena/`, `compose.yml` | The game server: rAthena built from source at a pinned commit, with `PACKETVER 20220406`, character PINs off, packet obfuscation off and self-registration on, next to a MariaDB database. Its ports are bound to this computer only. `rathena/npc/` holds Bifrost's own scripts: the storages and the Trainer. |
+| `rathena/`, `compose.yml` | The game server: rAthena built from source at a pinned commit, with `PACKETVER 20220406`, character PINs off, packet obfuscation off and self-registration on, next to a MariaDB database. Its ports are bound to this computer only. `rathena/npc/` holds Bifrost's own scripts: the storages, the Trainer and the supply sellers. |
 | `scripts/` | The launcher (`host.mjs`), first-run setup, account creation, the texture upscaler and the source audits. |
 | `docs/` | Design notes, such as [whether Bifrost should run its own game server](docs/server-plan.md). |
 
@@ -288,6 +295,7 @@ A few decisions shape the rest:
 - **The client knows the length of every packet.** It ends the session when the server sends a packet whose length it does not know, so it knows the length of every packet rAthena can send, including the many it only skips (`client/skipped-packets.mjs`).
 - **A map is ready when its ground is.** `render/scene.mjs` enters a map as soon as the ground and its textures are there, and places the buildings and trees afterwards, a few milliseconds at a time between frames. Model files stay read from one map to the next, since towns share their trees and lamps.
 - **Portals.** The server only tells a player about the portals near them, so the host reads where all of them are from the game server's warp scripts (`server/locale/warps.mjs`) for the dots on the map. The game builds its portal in its program; Bifrost draws its own (`render/effects.mjs`).
+- **Keys and choices.** `keys.mjs` keeps which key does what, and `npc-menu.mjs` lays a script's plain list of choices out as buttons, with its way out apart.
 - **Drawing.** `render/effects.mjs` plays the STR effect files and `render/glow.mjs` adds their glow. `display.mjs` keeps the display options, `formats/scale2x.mjs` smooths sprites and `formats/edges.mjs` takes the dark rim off cut-out textures.
 
 ## Development
@@ -352,7 +360,7 @@ To run the bridge against an existing compatible rAthena instead of the Compose 
 |---|---|
 | `BIFROST_GAME_ASSETS` | the Ragnarok Online folder, for the launcher and for tests that read real game files |
 | `BIFROST_STORAGES` | how many storages every account has, from 1 to 50 (default 9); set it before starting |
-| `BIFROST_HELPERS` | `off` takes the Trainer and the Warper out of the world (default `on`); set it before starting |
+| `BIFROST_HELPERS` | `off` takes the Trainer, the supply sellers and the Warper out of the world (default `on`); set it before starting |
 | `BIFROST_UPSCALER` | the Real-ESRGAN program, for `npm run upscale` |
 
 ### What Bifrost keeps
@@ -369,7 +377,7 @@ Everything it writes is in `.bifrost/`, which Git ignores: `config.json` (the Ra
 - **Display.** The display options draw the game's own art; nothing is repainted. Smoothing sprites 4 times keeps every sprite sixteen times as large in the graphics card's memory, and a sprite too large for that is smoothed less. The glow copies the screen twice for every frame in which an effect plays. Shadows are round and the same for everyone; the game's own shadow sizes for monsters are not read.
 - **Portals.** The dots on the map are the portals of the game server's warp scripts. A portal that another script makes (a quest's, an instance's) has no dot until it is in sight, and a server other than Bifrost's own has dots only for portals in sight. Guild flags and a few other things the game draws in its program are not drawn.
 - **Not built yet.** Guilds, vending, mail, the cart and the cash shop. Their packets are skipped, so they never end the session.
-- **Storages and helpers on another server.** The nine storages and their tabs need Bifrost's own game server, which opens them through a small script (`rathena/npc/bifrost_storage.txt`). On another rAthena the Storage window works with the one storage a Kafra opens, and the Trainer is not there.
+- **Storages and helpers on another server.** The nine storages and their tabs need Bifrost's own game server, which opens them through a small script (`rathena/npc/bifrost_storage.txt`). On another rAthena the Storage window works with the one storage a Kafra opens, and the Trainer and the supply sellers are not there.
 
 ## Credits and legal
 

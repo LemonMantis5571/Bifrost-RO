@@ -68,6 +68,12 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       dockButtons[key] = button
       return button
     }))
+  // The key of each window, said when the pointer rests on its button.
+  function setShortcuts(bindings) {
+    for (const [key, label] of dockEntries) {
+      dockButtons[key].title = bindings[key] ? `${label} (${bindings[key]})` : label
+    }
+  }
   // The buttons show which windows are open.
   setInterval(() => {
     for (const [key, button] of Object.entries(dockButtons)) button.setAttribute("aria-pressed", String(Boolean(windows[key]?.isOpen)))
@@ -174,9 +180,27 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     if (stick) log.scrollTop = log.scrollHeight
   }
 
+  // ---- the target: the monster being fought, or else the one under the pointer ----
+  const targetName = el("span", { class: "name" })
+  const targetLevel = el("span", { class: "level" })
+  const targetHp = bar("hp")
+  const target = el("section", { class: "target-frame", hidden: true, "aria-label": ui.hud.target },
+    el("div", { class: "who" }, targetName, targetLevel), targetHp.root)
+  function renderTarget() {
+    const focus = scene.focus
+    target.hidden = !focus
+    if (!focus) return
+    targetName.textContent = focus.name
+    targetLevel.textContent = focus.level ? ui.hud.level(focus.level) : ""
+    target.classList.toggle("fought", focus.fought)
+    targetHp.root.hidden = !(focus.maxHp > 0)
+    if (focus.maxHp > 0) targetHp.set(focus.hp, focus.maxHp)
+  }
+
   const hint = el("p", { class: "hint", role: "status", hidden: true })
-  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, hint, chat)
+  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, target, hint, chat)
   root.append(hud)
+  setInterval(() => { if (!hud.hidden) renderTarget() }, 120)
 
   function renderSelf() {
     const { self } = state
@@ -219,6 +243,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     hide() { hud.hidden = true },
     renderLocation: () => minimap.render(),
     renderSelf,
+    setShortcuts,
     setHint(text) {
       hint.textContent = text
       hint.hidden = !text

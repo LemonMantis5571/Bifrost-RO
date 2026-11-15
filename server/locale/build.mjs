@@ -35,7 +35,8 @@
 //   appearance.json    { hairStyles: { human|doram: { male: number[], female: number[] } },
 //                        equipment: { weapons, weaponBase, shields, numberedShield, accessories, accessoryFolder, robes, robeFolder } }
 //                      the sprite names behind the view ids the server sends for what a character wears (equipment.mjs)
-//   entities.json      { "<view id>": { kind: "player"|"npc"|"monster"|"homunculus"|"mercenary", sprite, name?, spriteFemale? } }
+//   entities.json      { "<view id>": { kind: "player"|"npc"|"monster"|"homunculus"|"mercenary", sprite, name?, spriteFemale?,
+//                      level?, hp? } }  a monster's level and full health come from the server's database
 //                      sprite is relative to data/sprite/ without extension (null when the client lacks the file)
 //   maps.json          { "<map name>": "English display name" }
 //   quests.json        { "<quest id>": { title, summary: string[], objectives: [{type, name, count, text, ...}], brief?, timeLimit? } }
@@ -70,7 +71,7 @@ import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 import { buildWarps } from "./warps.mjs"
 
-export const localeVersion = 6
+export const localeVersion = 7
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -291,7 +292,8 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   // --- jobs and entities -----------------------------------------------------------------------
   const { jobs } = buildJobs({ catalog, log })
   const entityNames = await readEntityNames({ read: name => tryRead(assets, name) })
-  const { entities } = buildEntities({ jobs, entityNames, mobs: mobById, catalog, log })
+  const mobFacts = new Map(mobDb.map(mob => [mob.Id, { level: Number(mob.Level) || 0, hp: Number(mob.Hp) || 0 }]))
+  const { entities } = buildEntities({ jobs, entityNames, mobs: mobById, facts: mobFacts, catalog, log })
   const appearance = buildAppearance({ names: known })
   appearance.equipment = await buildEquipment({ read: name => tryRead(assets, name), catalog, names: known, log })
 

@@ -1,5 +1,7 @@
-// The skill bar: nine slots a row, four rows, kept by the server with the character. F1 to F9 use the
-// shown row; skills and items are dragged onto it from the Skill Tree and the inventory.
+// The skill bar: nine slots a row, four rows, kept by the server with the character. The slots of the
+// shown row have a key each (F1 to F9 unless the player chose others in Options; client/keys.mjs);
+// skills and items are dragged onto it from the Skill Tree and the inventory.
+import { shortKey } from "../keys.mjs"
 import { hotkeyCount } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -10,7 +12,9 @@ import { attachTooltip } from "./tooltip.mjs"
 const perRow = 9
 const rows = 4
 
-export function createSkillbar({ state, locale, assets, session, onUse }) {
+export function createSkillbar({ state, locale, assets, session, keys, onUse }) {
+  // The key of a slot of the shown row, as it is written on the slot ("" when it has none).
+  const keyOfSlot = index => keys?.get(`slot${index + 1}`) ?? `F${index + 1}`
   let row = 0
   const slots = Array.from({ length: perRow }, (_, index) => {
     const node = el("button", { class: "slot", type: "button", dataset: { slot: index } })
@@ -83,12 +87,12 @@ export function createSkillbar({ state, locale, assets, session, onUse }) {
     await locale.prepareItems(keys.filter(key => key && !key.skill).map(key => key.id))
     slots.forEach((node, index) => {
       const key = keys[index]
-      const label = el("span", { class: "key", textContent: `F${index + 1}` })
+      const label = el("span", { class: "key", textContent: shortKey(keyOfSlot(index)) })
       if (!key) return node.replaceChildren(label)
       const info = key.skill ? locale.skill(key.id) : locale.item(key.id)
       const count = key.skill ? undefined : [...state.items.values()].filter(item => item.id === key.id).reduce((sum, item) => sum + item.count, 0)
       node.replaceChildren(...[label, icon(assets, info.icon), count !== undefined && el("span", { class: "count", textContent: String(count) })].filter(Boolean))
-      node.setAttribute("aria-label", `F${index + 1}: ${info.name}`)
+      node.setAttribute("aria-label", keyOfSlot(index) ? `${keyOfSlot(index)}: ${info.name}` : info.name)
       node.style.opacity = count === 0 ? "0.45" : ""
     })
   }
@@ -104,11 +108,17 @@ export function createSkillbar({ state, locale, assets, session, onUse }) {
 
   addEventListener("keydown", event => {
     if (event.target instanceof HTMLInputElement || root.closest("[hidden]")) return
-    const match = /^F([1-9])$/.exec(event.key)
-    if (!match) return
-    event.preventDefault()
-    use(Number(match[1]) - 1)
+    const action = keys ? keys.actionFor(event) : /^F[1-9]$/.test(event.key) ? `slot${event.key.slice(1)}` : undefined
+    const slot = /^slot([1-9])$/.exec(action ?? "")
+    if (slot) {
+      event.preventDefault()
+      use(Number(slot[1]) - 1)
+    } else if (action === "nextRow") {
+      event.preventDefault()
+      setRow((row + 1) % rows)
+    }
   })
+  keys?.onChange(() => render())
 
   state.on("hotkeys", render)
   state.on("inventory", render)
