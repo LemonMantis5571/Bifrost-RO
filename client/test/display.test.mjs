@@ -1,0 +1,258 @@
+// How the world is drawn: the display settings, the sprite smoother, the edge colour of cut-out textures
+// and the packing of sprite pictures into one texture.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { imageKind } from "../assets.mjs"
+import { createDisplay, defaultDisplay } from "../display.mjs"
+import { spreadEdgeColour } from "../formats/edges.mjs"
+import { enlarge, scale2x } from "../formats/scale2x.mjs"
+import { SpriteSheet, packFrames } from "../render/sprites.mjs"
+
+const K = [0, 0, 0, 255]
+const W = [255, 255, 255, 255]
+const none = [0, 0, 0, 0]
+const picture = rows => ({ width: rows[0].length, height: rows.length, rgba: Uint8Array.from(rows.flat(2)) })
+const pixelOf = (image, x, y) => [...image.rgba.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)]
+
+function memory(initial = {}) {
+  const kept = new Map(Object.entries(initial))
+  return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), kept }
+}
+
+test("display settings start from the defaults, keep what is chosen and tell who listens", () => {
+  const storage = memory()
+  const display = createDisplay({ storage })
+  assert.deepEqual(display.settings, { ...defaultDisplay })
+  const seen = []
+  const stop = display.onChange(settings => seen.push(settings))
+  display.set("smooth", 4)
+  display.set("shadows", false)
+  assert.equal(seen.length, 2)
+  assert.equal(seen[1].smooth, 4)
+  assert.equal(seen[1].shadows, false)
+  // The same value again, a value that makes no sense and a setting that does not exist change nothing.
+  display.set("smooth", 4)
+  display.set("smooth", 3)
+  display.set("glow", "yes")
+  display.set("colour", true)
+  assert.equal(seen.length, 2)
+  stop()
+  display.set("glow", false)
+  assert.equal(seen.length, 2)
+  // The next visit finds them.
+  assert.deepEqual(createDisplay({ storage }).settings, { sharp: true, smooth: 4, shadows: false, glow: false, hd: true })
+})
+
+test("display settings that were saved wrongly fall back to the defaults, one by one", () => {
+  assert.deepEqual(createDisplay({ storage: memory({ "bifrost.display": "{not json" }) }).settings, { ...defaultDisplay })
+  const mixed = memory({ "bifrost.display": JSON.stringify({ smooth: 7, glow: false, sharp: "no" }) })
+  assert.deepEqual(createDisplay({ storage: mixed }).settings, { ...defaultDisplay, glow: false })
+  // A browser that keeps nothing still works.
+  const display = createDisplay({ storage: undefined })
+  display.set("hd", false)
+  assert.equal(display.settings.hd, false)
+})
+
+test("the smoother doubles a picture and leaves a flat one flat", () => {
+  const flat = picture([[W, W], [W, W]])
+  const big = scale2x(flat.rgba, 2, 2)
+  assert.equal(big.width, 4)
+  assert.equal(big.height, 4)
+  // Outside the picture there is nothing, so its four outermost corners are rounded off like any other
+  // outline; everything else of a flat picture stays as it is.
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      const corner = (x === 0 || x === 3) && (y === 0 || y === 3)
+      assert.deepEqual(pixelOf(big, x, y), corner ? none : W, `pixel ${x},${y}`)
+    }
+  }
+})
+
+test("the smoother turns a stair-step into a slope", () => {
+  const steps = picture([
+    [K, W, W],
+    [K, K, W],
+    [K, K, K],
+  ])
+  const big = scale2x(steps.rgba, 3, 3)
+  // The white pixel in the middle of the top row lies in the corner of a step: black to its left and
+  // below. Its lower left quarter turns black, the other three stay white.
+  assert.deepEqual(pixelOf(big, 2, 1), K)
+  assert.deepEqual(pixelOf(big, 2, 0), W)
+  assert.deepEqual(pixelOf(big, 3, 0), W)
+  assert.deepEqual(pixelOf(big, 3, 1), W)
+  // A pixel in the middle of a straight edge is left alone.
+  assert.deepEqual(pixelOf(big, 0, 2), K)
+  assert.deepEqual(pixelOf(big, 1, 3), K)
+})
+
+test("the smoother rounds an outline: see-through pixels are alike whatever colour they carry", () => {
+  const pink = [255, 0, 255, 0]
+  const corner = picture([
+    [none, pink, none],
+    [pink, K, K],
+    [none, K, K],
+  ])
+  const big = scale2x(corner.rgba, 3, 3)
+  // The corner pixel of the black square loses the quarter that points outwards.
+  assert.equal(pixelOf(big, 2, 2)[3], 0)
+  assert.deepEqual(pixelOf(big, 3, 2), K)
+  assert.deepEqual(pixelOf(big, 2, 3), K)
+  assert.deepEqual(pixelOf(big, 3, 3), K)
+  // A lone pixel is not eaten away.
+  const lone = scale2x(picture([[none, none, none], [none, K, none], [none, none, none]]).rgba, 3, 3)
+  for (const [x, y] of [[2, 2], [3, 2], [2, 3], [3, 3]]) assert.deepEqual(pixelOf(lone, x, y), K)
+})
+
+test("the smoother takes close tones for one colour, unless told to be exact", () => {
+  const dark = [40, 30, 20, 255]
+  const darker = [34, 26, 18, 255]
+  const steps = picture([
+    [dark, W, W],
+    [K, darker, W],
+    [K, K, K],
+  ])
+  // Left of the middle white pixel is `dark`, below it `darker`: alike enough for a slope.
+  assert.deepEqual(pixelOf(scale2x(steps.rgba, 3, 3), 2, 1), dark)
+  assert.deepEqual(pixelOf(scale2x(steps.rgba, 3, 3, { tolerance: 0 }), 2, 1), W)
+})
+
+test("enlarging four times is twice two times, and once is the picture itself", () => {
+  const frame = picture([[K, W], [W, K]])
+  assert.equal(enlarge(frame, 1).rgba, frame.rgba)
+  const four = enlarge(frame, 4)
+  assert.equal(four.width, 8)
+  assert.equal(four.height, 8)
+  assert.equal(four.rgba.length, 8 * 8 * 4)
+  // The smoother also reads pictures that do not start on a four-byte boundary of their buffer.
+  const shifted = new Uint8Array(new ArrayBuffer(17), 1, 16)
+  shifted.set(frame.rgba)
+  assert.deepEqual([...scale2x(shifted, 2, 2).rgba], [...scale2x(frame.rgba, 2, 2).rgba])
+})
+
+test("a cut-out texture's holes take the colour of their edge and stay holes", () => {
+  const red = [200, 10, 10, 255]
+  const strip = picture([[red, none, none, none]])
+  assert.equal(spreadEdgeColour(strip.rgba, 4, 1, { reach: 1, wrap: false }), true)
+  assert.deepEqual(pixelOf(strip, 1, 0), [200, 10, 10, 0])
+  assert.deepEqual(pixelOf(strip, 2, 0), none)
+  // Further in with a longer reach, and round the side of a picture that repeats.
+  const deep = picture([[red, none, none, none]])
+  spreadEdgeColour(deep.rgba, 4, 1, { reach: 2, wrap: false })
+  assert.deepEqual(pixelOf(deep, 2, 0), [200, 10, 10, 0])
+  assert.deepEqual(pixelOf(deep, 3, 0), none)
+  const round = picture([[red, none, none, none]])
+  spreadEdgeColour(round.rgba, 4, 1, { reach: 1, wrap: true })
+  assert.deepEqual(pixelOf(round, 3, 0), [200, 10, 10, 0])
+  // Between two colours a hole takes their mix.
+  const blue = [10, 10, 200, 255]
+  const between = picture([[red, none, blue]])
+  spreadEdgeColour(between.rgba, 3, 1, { reach: 1, wrap: false })
+  assert.deepEqual(pixelOf(between, 1, 0), [105, 10, 105, 0])
+})
+
+test("a texture without holes, or with nothing but holes, is left alone", () => {
+  const solid = picture([[W, K], [K, W]])
+  const before = [...solid.rgba]
+  assert.equal(spreadEdgeColour(solid.rgba, 2, 2), false)
+  assert.deepEqual([...solid.rgba], before)
+  assert.equal(spreadEdgeColour(picture([[none, none]]).rgba, 2, 1), false)
+})
+
+test("sprite pictures are packed apart from each other, however wide one of them is", () => {
+  const sizes = [{ width: 40, height: 80 }, { width: 300, height: 20 }, { width: 64, height: 64 }, { width: 10, height: 90 }]
+  for (const gutter of [1, 4]) {
+    const packed = packFrames(sizes, gutter)
+    assert.equal(packed.fits, true)
+    sizes.forEach((size, index) => {
+      const place = packed.places[index]
+      assert.ok(place.x >= gutter && place.y >= gutter, "a gutter at the texture's edge")
+      assert.ok(place.x + size.width + gutter <= packed.width, `picture ${index} is inside the texture's width`)
+      assert.ok(place.y + size.height + gutter <= packed.height, `picture ${index} is inside the texture's height`)
+      sizes.forEach((other, otherIndex) => {
+        if (otherIndex <= index) return
+        const at = packed.places[otherIndex]
+        const apart = place.x + size.width + gutter <= at.x || at.x + other.width + gutter <= place.x
+          || place.y + size.height + gutter <= at.y || at.y + other.height + gutter <= place.y
+        assert.ok(apart, `pictures ${index} and ${otherIndex} keep a gutter between them`)
+      })
+    })
+  }
+  assert.equal(packFrames([{ width: 5000, height: 10 }]).fits, false)
+  assert.equal(packFrames(Array.from({ length: 40 }, () => ({ width: 1000, height: 1000 }))).fits, false)
+})
+
+// As much of a WebGL context as making a texture needs.
+function fakeGl() {
+  const gl = { uploads: [], deleted: 0, mipmapped: 0 }
+  for (const [index, name] of ["TEXTURE_2D", "UNPACK_ALIGNMENT", "UNPACK_FLIP_Y_WEBGL", "UNPACK_PREMULTIPLY_ALPHA_WEBGL", "RGBA", "UNSIGNED_BYTE",
+    "NEAREST", "LINEAR", "LINEAR_MIPMAP_LINEAR", "TEXTURE_MIN_FILTER", "TEXTURE_MAG_FILTER", "REPEAT", "CLAMP_TO_EDGE", "TEXTURE_WRAP_S",
+    "TEXTURE_WRAP_T", "TEXTURE_MAX_LEVEL"].entries()) gl[name] = index + 1
+  for (const name of ["bindTexture", "pixelStorei", "texParameteri", "texParameterf"]) gl[name] = () => {}
+  gl.createTexture = () => ({})
+  gl.deleteTexture = () => { gl.deleted++ }
+  gl.generateMipmap = () => { gl.mipmapped++ }
+  gl.getExtension = () => null
+  gl.texImage2D = (target, level, format, width, height, border, sourceFormat, type, pixels) => gl.uploads.push({ width, height, pixels })
+  return gl
+}
+
+const spr = () => ({
+  indexedCount: 1,
+  frames: [
+    picture([[[200, 100, 50, 255], [255, 0, 255, 0]], [[10, 20, 30, 128], [200, 100, 50, 255]]]),
+    picture([[K, K, K], [K, W, K]]),
+  ],
+})
+
+test("a sprite sheet lays its pictures out in their own size, whatever size it keeps them in", () => {
+  const gl = fakeGl()
+  const sheet = new SpriteSheet(gl, spr(), { actions: [] })
+  assert.equal(sheet.scale, 1)
+  assert.equal(gl.mipmapped, 0)
+  const first = sheet.frameRect({ sprType: 0, sprIndex: 0 })
+  const second = sheet.frameRect({ sprType: 1, sprIndex: 0 })
+  assert.deepEqual([first.width, first.height, second.width, second.height], [2, 2, 3, 2])
+  const [width, height] = sheet.size
+  assert.equal(Math.round((first.u1 - first.u0) * width), 2)
+  assert.equal(Math.round((second.v1 - second.v0) * height), 2)
+
+  // Smoothed four times: the same layout sizes, four times the room in the texture, and a new texture.
+  sheet.build(spr(), 4)
+  assert.equal(sheet.scale, 4)
+  assert.equal(gl.deleted, 1)
+  assert.equal(gl.mipmapped, 1)
+  assert.deepEqual([first.width, first.height], [2, 2])
+  assert.equal(Math.round((first.u1 - first.u0) * sheet.size[0]), 8)
+  assert.equal(Math.round((second.u1 - second.u0) * sheet.size[0]), 12)
+})
+
+test("a sprite sheet holds colour multiplied by opacity, so a see-through pixel carries none", () => {
+  const gl = fakeGl()
+  const sheet = new SpriteSheet(gl, spr(), { actions: [] })
+  const { pixels, width } = gl.uploads[0]
+  const rect = sheet.frameRect({ sprType: 0, sprIndex: 0 })
+  const at = (dx, dy) => {
+    const offset = ((Math.round(rect.v0 * sheet.size[1]) + dy) * width + Math.round(rect.u0 * sheet.size[0]) + dx) * 4
+    return [...pixels.subarray(offset, offset + 4)]
+  }
+  assert.deepEqual(at(0, 0), [200, 100, 50, 255])
+  assert.deepEqual(at(1, 0), [0, 0, 0, 0]) // was pink and see-through
+  assert.deepEqual(at(0, 1), [5, 10, 15, 128]) // half see-through: half the colour
+})
+
+test("a sprite too large to keep smoothed is kept as it is", () => {
+  const gl = fakeGl()
+  const large = { indexedCount: 1, frames: [{ width: 1500, height: 1500, rgba: new Uint8Array(1500 * 1500 * 4) }] }
+  const sheet = new SpriteSheet(gl, large, { actions: [] }, 4)
+  assert.equal(sheet.smooth, 4)
+  assert.equal(sheet.scale, 2)
+  assert.notEqual(sheet.frameRect({ sprType: 0, sprIndex: 0 }).u0, undefined)
+})
+
+test("a picture is told by its bytes, not by its name", () => {
+  assert.equal(imageKind("data/texture/wall.bmp", Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d)), "png")
+  assert.equal(imageKind("data/texture/wall.bmp", Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)), "jpg")
+  assert.equal(imageKind("data/texture/wall.bmp", Uint8Array.of(0x42, 0x4d, 0, 0)), "bmp")
+  assert.equal(imageKind("data/texture/wall.tga", Uint8Array.of(0, 0, 2, 0)), "tga")
+})

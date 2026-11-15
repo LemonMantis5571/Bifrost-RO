@@ -51,7 +51,8 @@ class Cache {
 }
 
 // `cells(map)` gives the game server's walkable cells of a map ({ width, height, cells }), see mapcache.mjs.
-export async function startWeb({ assets, client, locale, token, cells, log = () => {} }) {
+// `hd` holds the sharper map textures the host has made ({ has, read }), see hd.mjs.
+export async function startWeb({ assets, client, locale, token, cells, hd, log = () => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
   const pending = new Map()
   const unreadable = new Set()
@@ -115,7 +116,8 @@ export async function startWeb({ assets, client, locale, token, cells, log = () 
         response.writeHead(405, { Allow: "GET, HEAD" })
         return response.end()
       }
-      const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname)
+      const url = new URL(request.url, "http://localhost")
+      const pathname = decodeURIComponent(url.pathname)
       if (pathname.startsWith("/assets/")) {
         if (!pathname.startsWith(assetsPrefix)) {
           response.writeHead(403, { "Content-Type": "text/plain" })
@@ -123,6 +125,17 @@ export async function startWeb({ assets, client, locale, token, cells, log = () 
         }
         const name = normalizeName(pathname.slice(assetsPrefix.length))
         if (!assetRoots.test(name) || !assetExtensions.has(path.posix.extname(name))) return notFound(response)
+        // A player who wants the host's sharper map textures asks with ?hd=1 and gets one where the host
+        // has made it: a PNG, whatever the game's own file is. Otherwise the game's own, as always.
+        if (hd && url.searchParams.get("hd") === "1" && hd.has(name)) {
+          const key = `hd:${name}`
+          let sharper = cache.get(key)
+          if (!sharper) {
+            sharper = await hd.read(name)
+            if (sharper) cache.set(key, sharper)
+          }
+          if (sharper) return sendBytes(request, response, sharper, assetTypes[".png"], "private, max-age=86400")
+        }
         const bytes = await readAsset(name)
         if (!bytes) return notFound(response, "Asset not found")
         return sendBytes(request, response, bytes, assetTypes[path.posix.extname(name)] ?? "application/octet-stream", "private, max-age=86400")

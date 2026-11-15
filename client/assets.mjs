@@ -33,12 +33,15 @@ export class Assets {
     return this.#base + path.split("/").map(encodeURIComponent).join("/")
   }
 
-  // Resolves to a Uint8Array, or undefined when the installation has no such file.
-  bytes(path) {
-    const key = path.toLowerCase()
+  // Resolves to a Uint8Array, or undefined when the installation has no such file. With `hd` the host
+  // gives the sharper picture it has made of a map texture (scripts/upscale.mjs) where it has one, and
+  // the game's own file where it has not.
+  bytes(path, { hd = false } = {}) {
+    const name = path.toLowerCase()
+    const key = hd ? `${name}?hd` : name
     let pending = this.#bytes.get(key)
     if (!pending) {
-      pending = fetch(this.url(key)).then(async response => {
+      pending = fetch(this.url(name) + (hd ? "?hd=1" : "")).then(async response => {
         if (response.status === 404) return undefined
         if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`)
         return new Uint8Array(await response.arrayBuffer())
@@ -58,19 +61,28 @@ export class Assets {
   }
 
   // Decodes BMP, TGA, JPG and PNG into straight RGBA, applying the colour-key transparency Ragnarok uses.
-  image(path) {
-    const key = path.toLowerCase()
+  image(path, { hd = false } = {}) {
+    const name = path.toLowerCase()
+    const key = hd ? `${name}?hd` : name
     let pending = this.#images.get(key)
     if (!pending) {
-      pending = this.bytes(key).then(bytes => (bytes ? decodeImage(key, bytes) : undefined))
+      pending = this.bytes(name, { hd }).then(bytes => (bytes ? decodeImage(name, bytes) : undefined))
       this.#images.set(key, pending)
     }
     return pending
   }
 }
 
+// What the bytes are, whatever the file is called: the host's sharper textures are PNG under the name
+// of the game's own file.
+export function imageKind(path, bytes) {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png"
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg"
+  return path.slice(path.lastIndexOf(".") + 1)
+}
+
 export async function decodeImage(path, bytes) {
-  const extension = path.slice(path.lastIndexOf(".") + 1)
+  const extension = imageKind(path, bytes)
   if (extension === "bmp") return decodeBmp(bytes)
   if (extension === "tga") return decodeTga(bytes)
   const bitmap = await createImageBitmap(new Blob([bytes], { type: imageTypes[extension] ?? "image/png" }))

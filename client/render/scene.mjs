@@ -2,6 +2,8 @@
 // everything every frame: actors, fallen monsters, dropped items and the numbers that float up from a hit.
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
+import { defaultDisplay } from "../display.mjs"
+import { spreadEdgeColour } from "../formats/edges.mjs"
 import { buildGroundMesh, parseGnd } from "../formats/gnd.mjs"
 import { isWalkable, parseGat, sampleAltitude } from "../formats/gat.mjs"
 import { parseRsw } from "../formats/rsw.mjs"
@@ -9,11 +11,12 @@ import { findPath, nextLeg } from "../pathfinding.mjs"
 import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
 import { textureFromRgba } from "./gl.mjs"
-import { SpriteRenderer, layerQuad, loadSheet } from "./sprites.mjs"
+import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet } from "./sprites.mjs"
 import { lookOf, lookPalettes, lookSprites } from "./look.mjs"
 import { WorldMesh } from "./terrain.mjs"
 import { WaterSurface } from "./water.mjs"
 import { Effects } from "./effects.mjs"
+import { Glow } from "./glow.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { skillLook, skillSound, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
@@ -39,6 +42,10 @@ const widestPan = 0.7
 const ambientShare = 0.7
 // A player cries out when hurt, but not at every blow of a crowd.
 const voiceRestMs = 900
+// The shadow under a character: how dark its middle is, and how wide it is for the width of the sprite.
+const shadowStrength = 0.6
+const shadowShare = 1.15
+const shadowRadius = { least: 0.6, most: 2.2 }
 
 export class Scene {
   constructor(canvas, assets, locale, labelRoot) {
@@ -54,6 +61,11 @@ export class Scene {
     this.water = new WaterSurface(gl)
     this.sprites = new SpriteRenderer(gl)
     this.effects = new Effects(gl, assets)
+    this.glow = new Glow(gl)
+    // How the world is drawn; the page sets it from the Options window (setDisplay).
+    this.display = { ...defaultDisplay }
+    // The world's batches by the texture they are drawn with, so the textures can be changed for others.
+    this.worldTextures = []
     this.units = new Map()
     this.actors = new Map()
     this.sheets = new Map()
@@ -104,13 +116,63 @@ export class Scene {
     })
   }
 
+  // A texture of the map: the host's sharper one when the player wants those and it has one.
   async texture(path) {
     if (!this.textures.has(path)) {
-      this.textures.set(path, this.assets.image(path).then(image => (image
-        ? textureFromRgba(this.gl, image.rgba, image.width, image.height)
-        : undefined)).catch(() => undefined))
+      this.textures.set(path, this.assets.image(path, { hd: this.display.hd }).then(image => {
+        if (!image) return undefined
+        // Once for each picture: the session keeps it.
+        if (!image.edged) {
+          spreadEdgeColour(image.rgba, image.width, image.height)
+          image.edged = true
+        }
+        return textureFromRgba(this.gl, image.rgba, image.width, image.height)
+      }).catch(() => undefined))
     }
     return this.textures.get(path)
+  }
+
+  // Lets go of the map textures held so far. `keep` are ones still drawn with.
+  #dropTextures(keep = new Set()) {
+    const gl = this.gl
+    for (const pending of this.textures.values()) pending.then(texture => { if (texture && !keep.has(texture)) gl.deleteTexture(texture) })
+    this.textures.clear()
+  }
+
+  // How the world is drawn: the choices of the Options window (client/display.mjs).
+  setDisplay(display) {
+    const before = this.display
+    this.display = { ...display }
+    this.sprites.sharp = display.sharp
+    if (display.smooth !== before.smooth) this.#resmooth()
+    if (display.hd !== before.hd) this.#retexture()
+  }
+
+  // Packs every sprite again with the smoothing now chosen, one at a time so that the game keeps moving.
+  async #resmooth() {
+    const token = (this.resmoothing = Symbol())
+    for (const pending of [...this.sheets.values()]) {
+      const sheet = await pending
+      if (this.resmoothing !== token) return
+      if (!sheet) continue
+      await resmoothSheet(sheet, this.assets, this.display.smooth).catch(() => {})
+      await new Promise(resolve => setTimeout(resolve))
+    }
+  }
+
+  // Gives the map its textures again, of the kind now chosen: the host's sharper ones or the game's own.
+  async #retexture() {
+    const world = this.world
+    const old = new Map(this.textures)
+    this.textures.clear()
+    const kept = new Set()
+    for (const entry of this.worldTextures) {
+      const texture = await this.texture(entry.path)
+      if (this.world !== world) return
+      if (texture) entry.batch.texture = texture
+      else kept.add(entry.batch.texture)
+    }
+    for (const pending of old.values()) pending.then(texture => { if (texture && !kept.has(texture)) this.gl.deleteTexture(texture) })
   }
 
   // Loads the map and puts the player's own actor at `position`.
@@ -118,6 +180,8 @@ export class Scene {
     this.stop()
     this.world.dispose()
     this.world = new WorldMesh(this.gl)
+    this.worldTextures = []
+    this.#dropTextures()
     for (const actor of this.actors.values()) this.#removeTag(actor.id)
     this.actors.clear()
     this.#clearUnits()
@@ -159,7 +223,8 @@ export class Scene {
     this.world.setLightmap(mesh.lightmap)
     const groundTextures = await Promise.all(mesh.textures.map(path => this.texture(`data/texture/${path}`)))
     for (const group of mesh.groups) {
-      this.world.addBatch(group, groundTextures[group.textureIndex], { lightmapped: true })
+      const batch = this.world.addBatch(group, groundTextures[group.textureIndex], { lightmapped: true })
+      this.worldTextures.push({ path: `data/texture/${mesh.textures[group.textureIndex]}`, batch })
       this.stats.groundTriangles += group.positions.length / 9
     }
 
@@ -230,9 +295,10 @@ export class Scene {
     }
     for (const [texturePath, batch] of batches) {
       const texture = texturePath ? await this.texture(`data/texture/${texturePath}`) : undefined
-      this.world.addBatch({
+      const placed = this.world.addBatch({
         positions: Float32Array.from(batch.positions), normals: Float32Array.from(batch.normals), uvs: Float32Array.from(batch.uvs),
       }, texture, { lightmapped: false })
+      if (texturePath) this.worldTextures.push({ path: `data/texture/${texturePath}`, batch: placed })
       this.stats.modelTriangles += batch.positions.length / 9
     }
   }
@@ -276,7 +342,7 @@ export class Scene {
 
   async #sheetFor(path, palettePath) {
     const key = `${path}|${palettePath ?? ""}`
-    if (!this.sheets.has(key)) this.sheets.set(key, loadSheet(this.gl, this.assets, path, palettePath).catch(() => undefined))
+    if (!this.sheets.has(key)) this.sheets.set(key, loadSheet(this.gl, this.assets, path, palettePath, this.display.smooth).catch(() => undefined))
     return this.sheets.get(key)
   }
 
@@ -823,6 +889,25 @@ export class Scene {
     this.camera.resize(width, height)
   }
 
+  // A soft shadow on the ground under everyone who stands on it, as wide as they are.
+  #shadows(now) {
+    const quads = []
+    for (const actor of [...this.corpses, ...this.actors.values()]) {
+      if (!actor.sheets?.body) continue
+      const opacity = actor.opacity(now)
+      if (opacity <= 0) continue
+      const feet = actor.anchorPoint(this.heightAt, now)
+      const radius = Math.min(shadowRadius.most, Math.max(shadowRadius.least, (actor.spriteReach || 0.6) * shadowShare))
+      // The corners follow the ground, a little above it so that it does not show through.
+      const corner = (dx, dz) => [feet[0] + dx, sampleAltitude(this.gat, feet[0] + dx, -(feet[2] + dz)) + 0.04, feet[2] + dz]
+      quads.push(this.effects.shadowQuad(
+        [...corner(-radius, -radius), ...corner(radius, -radius), ...corner(-radius, radius), ...corner(radius, radius)],
+        feet, shadowStrength * opacity,
+      ))
+    }
+    return quads
+  }
+
   #draw(now, elapsed) {
     const gl = this.gl
     this.#resize()
@@ -851,6 +936,9 @@ export class Scene {
     gl.disable(gl.CULL_FACE) // RSM faces are often two-sided
     this.world.draw(this.camera)
     this.water.draw(this.camera, this.world.lighting, now)
+    // On the ground, under whoever stands there: the marked cells, then the shadows.
+    this.effects.renderer.draw(this.camera, this.effects.marks(now))
+    if (this.display.shadows && this.gat) this.effects.renderer.draw(this.camera, this.#shadows(now))
 
     const quads = []
     const view = this.camera.view
@@ -870,7 +958,12 @@ export class Scene {
     drawn.sort((a, b) => a.depth - b.depth)
     for (const entry of drawn) quads.push(...entry.quads())
     this.sprites.draw(this.camera, quads)
-    this.effects.draw(this.camera, now)
+    // Skill effects, and with the glow on the light they throw on what is around them.
+    const lights = this.effects.quads(this.camera, now)
+    const glowing = this.display.glow && lights.length > 0
+    if (glowing) this.glow.begin(this.canvas.width, this.canvas.height)
+    this.effects.renderer.draw(this.camera, lights)
+    if (glowing) this.glow.end()
     // Working out the frames to draw also found the sounds that go with them.
     for (const actor of this.corpses) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
     for (const actor of this.actors.values()) for (const name of actor.takeSounds()) this.#sound(name, actor, now)

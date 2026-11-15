@@ -53,10 +53,10 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const dockEntries = [
     ["status", ui.windows.status, "Stat"], ["equipment", ui.windows.equipment, "Equip"], ["inventory", ui.windows.inventory, "Items"],
     ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""],
-    ["sound", ui.windows.sound, ""],
+    ["options", ui.windows.options, ""],
   ]
   // The game has no text-free button picture for these two, so they get a sign of their own.
-  const glyphs = { party: String.fromCodePoint(0x25c6), sound: String.fromCodePoint(0x266a) }
+  const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
   const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu },
     ...dockEntries.map(([key, label, fallback]) => {
       const shortcut = ui.windows.shortcuts[key]

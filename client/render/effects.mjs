@@ -224,6 +224,18 @@ function paintGlow(context, size) {
   context.fillRect(0, 0, size, size)
 }
 
+// The shadow under a character: dark in the middle, fading out to nothing at its rim.
+function paintShadow(context, size) {
+  const c = size / 2
+  const gradient = context.createRadialGradient(c, c, 0, c, c, c)
+  gradient.addColorStop(0, "rgba(255,255,255,1)")
+  gradient.addColorStop(0.55, "rgba(255,255,255,0.9)")
+  gradient.addColorStop(0.8, "rgba(255,255,255,0.4)")
+  gradient.addColorStop(1, "rgba(255,255,255,0)")
+  context.fillStyle = gradient
+  context.fillRect(0, 0, size, size)
+}
+
 function paintBeam(context, size) {
   const gradient = context.createLinearGradient(0, 0, size, 0)
   gradient.addColorStop(0, "rgba(255,255,255,0)")
@@ -259,6 +271,7 @@ export class Effects {
     this.circle = makeTexture(gl, 256, paintCircle)
     this.glow = makeTexture(gl, 64, paintGlow)
     this.beam = makeTexture(gl, 64, paintBeam)
+    this.shadow = makeTexture(gl, 64, paintShadow)
   }
 
   // An STR file and its textures, loaded once. Resolves to undefined when the game files lack it.
@@ -323,8 +336,10 @@ export class Effects {
     this.cursor = undefined
   }
 
-  // The outline of the cell under the pointer and the flashes of clicked cells, flat on the ground.
-  #cellQuads(now, quads) {
+  // The outline of the cell under the pointer and the flashes of clicked cells, flat on the ground. They
+  // are signs for the player, not light in the world, so they are drawn apart from the effects.
+  marks(now) {
+    const quads = []
     const centre = corners => [0, 1, 2].map(axis => (corners[axis] + corners[3 + axis] + corners[6 + axis] + corners[9 + axis]) / 4)
     // A cell drawn larger or smaller about its middle.
     const sized = (corners, scale) => {
@@ -346,8 +361,15 @@ export class Effects {
         color: [1, 0.92, 0.55, 1 - age],
       })
     }
+    return quads
   }
 
+  // The shadow on the ground under whoever stands at `corners` (a square of ground round their feet).
+  shadowQuad(corners, anchor, strength) {
+    return { texture: this.shadow, anchor, flat: true, blend: [5, 6], corners, color: [0, 0, 0, strength] }
+  }
+
+  // Everything the playing effects draw this frame.
   quads(camera, now) {
     const quads = []
     this.playing = this.playing.filter(effect => !effect.done)
@@ -362,7 +384,6 @@ export class Effects {
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
       else if (effect.kind === "rise") this.#riseQuads(effect, origin, camera, now, quads)
     }
-    this.#cellQuads(now, quads)
     return quads
   }
 
@@ -443,7 +464,4 @@ export class Effects {
     })
   }
 
-  draw(camera, now) {
-    this.renderer.draw(camera, this.quads(camera, now))
-  }
 }

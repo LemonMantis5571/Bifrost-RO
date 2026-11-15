@@ -38,10 +38,15 @@ uniform vec3 uAmbient;
 uniform vec3 uFogColor;
 uniform vec2 uFogRange;
 uniform float uUseLightmap;
+uniform float uCutoff;
 out vec4 outColor;
 void main() {
   vec4 base = texture(uTexture, vUv);
-  if (base.a < 0.5) discard;
+  // The edge of a cut-out (leaves, a fence) is kept one pixel of the screen wide at any distance, and
+  // where the screen is drawn with several samples to a pixel that one pixel is partly covered, which
+  // rounds the edge off. Without them a pixel is either drawn or not.
+  float cover = clamp((base.a - 0.5) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);
+  if (cover < uCutoff) discard;
   vec3 normal = normalize(vNormal);
   float facing = max(dot(normal, -uSunDirection), 0.0);
   vec3 light = clamp(uAmbient + uDiffuse * facing, 0.0, 1.4);
@@ -51,7 +56,7 @@ void main() {
     lit = base.rgb * vColor.rgb * clamp(light * baked.a + baked.rgb * 0.6, 0.0, 1.5);
   }
   float fog = clamp((vDistance - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-  outColor = vec4(mix(lit, uFogColor, fog), 1.0);
+  outColor = vec4(mix(lit, uFogColor, fog), cover);
 }`
 
 export class WorldMesh {
@@ -60,10 +65,13 @@ export class WorldMesh {
   #batches = []
   #lightmap
   #fallback
+  #samples
 
   constructor(gl) {
     this.#gl = gl
     this.#program = createProgram(gl, vertexSource, fragmentSource, "world")
+    // Whether the screen keeps several samples to a pixel (the browser's antialiasing).
+    this.#samples = gl.getParameter(gl.SAMPLES) > 1
     this.#fallback = textureFromRgba(gl, Uint8Array.of(120, 120, 120, 255), 1, 1, { mipmaps: false })
     this.#lightmap = textureFromRgba(gl, Uint8Array.of(255, 255, 255, 255), 1, 1, { mipmaps: false })
     this.lighting = {
@@ -79,6 +87,7 @@ export class WorldMesh {
   }
 
   // `group` has positions, normals, uvs, lightUvs and colors; `texture` is a WebGL texture (or undefined).
+  // Returns the batch; its `texture` may be set to another one later.
   addBatch(group, texture, { lightmapped }) {
     const gl = this.#gl
     const { program } = this.#program
@@ -92,7 +101,9 @@ export class WorldMesh {
     bind("aLightUv", group.lightUvs ?? new Float32Array(count * 2), 2)
     bind("aColor", group.colors ?? new Float32Array(count * 4).fill(1), 4)
     gl.bindVertexArray(null)
-    this.#batches.push({ vertexArray, texture: texture ?? this.#fallback, count, lightmapped })
+    const batch = { vertexArray, texture: texture ?? this.#fallback, count, lightmapped }
+    this.#batches.push(batch)
+    return batch
   }
 
   draw(camera) {
@@ -111,12 +122,15 @@ export class WorldMesh {
     gl.uniform1i(uniforms.uLightmap, 1)
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform1i(uniforms.uTexture, 0)
+    gl.uniform1f(uniforms.uCutoff, this.#samples ? 0.02 : 0.5)
+    if (this.#samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const batch of this.#batches) {
       gl.uniform1f(uniforms.uUseLightmap, batch.lightmapped && this.hasLightmap ? 1 : 0)
       gl.bindTexture(gl.TEXTURE_2D, batch.texture)
       gl.bindVertexArray(batch.vertexArray)
       gl.drawArrays(gl.TRIANGLES, 0, batch.count)
     }
+    if (this.#samples) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     gl.bindVertexArray(null)
   }
 

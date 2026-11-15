@@ -1,6 +1,7 @@
 // Ragnarok sprites: SPR images are packed into one texture per sprite, ACT animations pick frames and
 // layers, and a billboard renderer draws every visible actor sorted back to front.
 import { parseAct } from "../formats/act.mjs"
+import { enlarge } from "../formats/scale2x.mjs"
 import { parseSpr } from "../formats/spr.mjs"
 import { createProgram, textureFromRgba } from "./gl.mjs"
 
@@ -11,40 +12,103 @@ const maxAtlas = 4096
 const floatsPerVertex = 12
 const floatsPerQuad = floatsPerVertex * 6
 
+/**
+ * Where each picture goes in one texture. Shelf packing, tallest first, with `gutter` empty pixels round
+ * every picture so that smoothing cannot drag a neighbour in. `fits` is false when they do not all go
+ * into a texture of `maxSide`.
+ * @param {{width:number,height:number}[]} sizes
+ * @returns {{width:number,height:number,places:{x:number,y:number}[],fits:boolean}}
+ */
+export function packFrames(sizes, gutter = 1, maxSide = maxAtlas) {
+  const order = sizes.map((size, index) => index).sort((a, b) => sizes[b].height - sizes[a].height)
+  const area = sizes.reduce((sum, size) => sum + (size.width + 2 * gutter) * (size.height + 2 * gutter), 0)
+  const widest = sizes.reduce((most, size) => Math.max(most, size.width + 2 * gutter), 0)
+  let width = 256
+  while ((width * width < area * 1.25 || width < widest) && width < maxSide) width *= 2
+  const places = new Array(sizes.length)
+  let x = 0
+  let y = 0
+  let shelf = 0
+  for (const index of order) {
+    const size = sizes[index]
+    if (x + size.width + 2 * gutter > width) { x = 0; y += shelf + 2 * gutter; shelf = 0 }
+    places[index] = { x: x + gutter, y: y + gutter }
+    x += size.width + 2 * gutter
+    shelf = Math.max(shelf, size.height)
+  }
+  const needed = y + shelf + 2 * gutter
+  const height = Math.min(maxSide, 2 ** Math.ceil(Math.log2(Math.max(16, needed))))
+  return { width, height, places, fits: needed <= maxSide && widest <= maxSide }
+}
+
+// Colour times opacity, in place. A see-through pixel then carries no colour at all, so smoothing a
+// sprite's outline mixes in nothing: no rim in the colour the file happens to keep its background in.
+function premultiply(pixels) {
+  const words = new Uint32Array(pixels.buffer, pixels.byteOffset, pixels.byteLength >> 2)
+  for (let i = 0; i < words.length; i++) {
+    const alpha = words[i] >>> 24
+    if (alpha === 255) continue
+    if (alpha === 0) {
+      words[i] = 0
+      continue
+    }
+    const at = i * 4
+    pixels[at] = (pixels[at] * alpha + 127) / 255
+    pixels[at + 1] = (pixels[at + 1] * alpha + 127) / 255
+    pixels[at + 2] = (pixels[at + 2] * alpha + 127) / 255
+  }
+}
+
 export class SpriteSheet {
-  constructor(gl, spr, act) {
+  // `smooth` is 1 for the pictures as they are, or 2 or 4 to keep them that many times larger with their
+  // stair-steps smoothed (client/formats/scale2x.mjs).
+  constructor(gl, spr, act, smooth = 1) {
+    this.gl = gl
     this.act = act
     this.indexedCount = spr.indexedCount
-    this.rects = new Array(spr.frames.length)
-    // Shelf packing: tallest first, one-pixel gutters so bilinear filtering cannot bleed between frames.
-    const order = spr.frames.map((frame, index) => index).sort((a, b) => spr.frames[b].height - spr.frames[a].height)
-    let width = 256
-    const totalArea = spr.frames.reduce((sum, frame) => sum + (frame.width + 2) * (frame.height + 2), 0)
-    while (width * width < totalArea * 1.25 && width < maxAtlas) width *= 2
-    let x = 0
-    let y = 0
-    let shelf = 0
-    for (const index of order) {
-      const frame = spr.frames[index]
-      if (x + frame.width + 2 > width) { x = 0; y += shelf + 2; shelf = 0 }
-      this.rects[index] = { x: x + 1, y: y + 1, width: frame.width, height: frame.height }
-      x += frame.width + 2
-      shelf = Math.max(shelf, frame.height)
+    this.rects = spr.frames.map(() => ({}))
+    this.build(spr, smooth)
+  }
+
+  // Packs the frames into the sheet's texture. Done again when the smoothing is changed: whoever draws
+  // with this sheet keeps it, and finds the new pictures in it.
+  build(spr, smooth = 1) {
+    const gl = this.gl
+    // A sprite too large to fit when smoothed is smoothed less, or not at all.
+    let scale = smooth
+    let packed
+    for (;;) {
+      packed = packFrames(spr.frames.map(frame => ({ width: frame.width * scale, height: frame.height * scale })), scale)
+      if (packed.fits || scale <= 1) break
+      scale /= 2
     }
-    const height = Math.min(maxAtlas, 2 ** Math.ceil(Math.log2(Math.max(16, y + shelf + 2))))
+    const { width, height, places } = packed
     const pixels = new Uint8Array(width * height * 4)
     spr.frames.forEach((frame, index) => {
       const rect = this.rects[index]
-      if (rect.y + rect.height > height) return
-      for (let row = 0; row < frame.height; row++) {
-        pixels.set(frame.rgba.subarray(row * frame.width * 4, (row + 1) * frame.width * 4), ((rect.y + row) * width + rect.x) * 4)
+      // A layer is laid out in the picture's own size, whatever size the texture holds it in.
+      rect.width = frame.width
+      rect.height = frame.height
+      rect.u0 = undefined
+      const picture = scale > 1 ? enlarge(frame, scale) : frame
+      const { x, y } = places[index]
+      if (y + picture.height > height || x + picture.width > width) return
+      for (let row = 0; row < picture.height; row++) {
+        pixels.set(picture.rgba.subarray(row * picture.width * 4, (row + 1) * picture.width * 4), ((y + row) * width + x) * 4)
       }
-      rect.u0 = rect.x / width
-      rect.v0 = rect.y / height
-      rect.u1 = (rect.x + rect.width) / width
-      rect.v1 = (rect.y + rect.height) / height
+      rect.u0 = x / width
+      rect.v0 = y / height
+      rect.u1 = (x + picture.width) / width
+      rect.v1 = (y + picture.height) / height
     })
-    this.texture = textureFromRgba(gl, pixels, width, height, { mipmaps: false, repeat: false })
+    premultiply(pixels)
+    if (this.texture) gl.deleteTexture(this.texture)
+    // Larger pictures are also seen smaller than they are; smaller copies down to the pictures' own size
+    // keep them steady then. The gutters are as wide as the scale, so those copies stay apart as well.
+    this.texture = textureFromRgba(gl, pixels, width, height, { mipmaps: scale > 1, maxLevel: Math.log2(scale), repeat: false })
+    this.size = [width, height]
+    this.smooth = smooth
+    this.scale = scale
   }
 
   frameRect(layer) {
@@ -52,14 +116,23 @@ export class SpriteSheet {
   }
 }
 
+const paletteOf = (assets, palettePath) => (palettePath ? assets.bytes(palettePath).catch(() => undefined) : undefined)
+
 // `palettePath` recolours the sprite (dyed hair, dyed clothes); a palette that is missing or cannot be read
 // leaves the sprite in its own colours.
-export async function loadSheet(gl, assets, path, palettePath) {
-  const [spr, act, palette] = await Promise.all([
-    assets.bytes(`${path}.spr`), assets.bytes(`${path}.act`), palettePath ? assets.bytes(palettePath).catch(() => undefined) : undefined,
-  ])
+export async function loadSheet(gl, assets, path, palettePath, smooth = 1) {
+  const [spr, act, palette] = await Promise.all([assets.bytes(`${path}.spr`), assets.bytes(`${path}.act`), paletteOf(assets, palettePath)])
   if (!spr || !act) return undefined
-  return new SpriteSheet(gl, parseSpr(spr, palette), parseAct(act))
+  const sheet = new SpriteSheet(gl, parseSpr(spr, palette), parseAct(act), smooth)
+  sheet.source = { path, palettePath }
+  return sheet
+}
+
+// Packs a sheet again with other smoothing, from the game file it came from.
+export async function resmoothSheet(sheet, assets, smooth) {
+  if (!sheet.source || sheet.smooth === smooth) return
+  const [spr, palette] = await Promise.all([assets.bytes(`${sheet.source.path}.spr`), paletteOf(assets, sheet.source.palettePath)])
+  if (spr) sheet.build(parseSpr(spr, palette), smooth)
 }
 
 const vertexSource = `#version 300 es
@@ -88,11 +161,25 @@ precision highp float;
 in vec2 vUv;
 in vec4 vColor;
 uniform sampler2D uTexture;
+uniform vec2 uSheetSize;
+uniform float uSharp;
 out vec4 outColor;
 void main() {
-  vec4 texel = texture(uTexture, vUv) * vColor;
-  if (texel.a < 0.04) discard;
-  outColor = texel;
+  vec2 uv = vUv;
+  if (uSharp > 0.5) {
+    // Pixel art drawn larger than it is: every pixel of the picture stays one flat colour, and two
+    // neighbours blend only across the one pixel of the screen where they meet. Plain smoothing would
+    // blur the whole sprite; none at all would leave its pixels ragged and crawling as it moves.
+    vec2 texel = vUv * uSheetSize;
+    vec2 seam = floor(texel + 0.5);
+    texel = seam + clamp((texel - seam) / max(fwidth(texel), vec2(0.0001)), -0.5, 0.5);
+    uv = texel / uSheetSize;
+  }
+  // The sheet holds colour already multiplied by opacity; the tint is applied the same way.
+  vec4 color = textureGrad(uTexture, uv, dFdx(vUv), dFdy(vUv));
+  color *= vec4(vColor.rgb * vColor.a, vColor.a);
+  if (color.a < 0.04) discard;
+  outColor = color;
 }`
 
 export class SpriteRenderer {
@@ -101,6 +188,8 @@ export class SpriteRenderer {
   #vertexArray
   #buffers
   #scratch = new Float32Array(floatsPerQuad * 4000)
+  // Whether sprites keep their pixels crisp when drawn larger than they are.
+  sharp = true
 
   constructor(gl) {
     this.#gl = gl
@@ -135,8 +224,9 @@ export class SpriteRenderer {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindVertexArray(this.#vertexArray)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffers)
+    gl.uniform1f(uniforms.uSharp, this.sharp ? 1 : 0)
     gl.enable(gl.BLEND)
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)
     let batchStart = 0
     while (batchStart < quads.length) {
@@ -149,10 +239,12 @@ export class SpriteRenderer {
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#scratch.subarray(0, floats))
       gl.bindTexture(gl.TEXTURE_2D, sheet.texture)
+      gl.uniform2f(uniforms.uSheetSize, sheet.size[0], sheet.size[1])
       gl.drawArrays(gl.TRIANGLES, 0, floats / floatsPerVertex)
       batchStart = end
     }
     gl.depthMask(true)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     gl.disable(gl.BLEND)
     gl.bindVertexArray(null)
   }

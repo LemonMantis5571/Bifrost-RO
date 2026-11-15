@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto"
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
+import { hdFolder, openHd } from "../server/hd.mjs"
 import {
   askForGameFolder, checkGameFolder, describeProblems, ensureDocker, findFreePort, hasCommand, minimumNode,
   nodeVersionOk, openBrowser, readConfig, saveConfig,
@@ -125,8 +126,11 @@ async function start() {
   const token = randomBytes(16).toString("hex")
   // The game server's own walkable cells, so that the client plans walks on the map the server walks on.
   const mapCache = await openMapCache(["db/import/map_cache.dat", "db/re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
+  // Sharper map textures, where the host has made some (npm run upscale).
+  const hd = await openHd(hdFolder(root))
+  if (hd.count) console.log(`  Sharper map textures: ${hd.count}`)
   const web = await startWeb({
-    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), log: console.warn,
+    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), hd, log: console.warn,
   })
   const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-web-upstream", `127.0.0.1:${web.address().port}`], {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],

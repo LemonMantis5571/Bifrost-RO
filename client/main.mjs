@@ -1,6 +1,7 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
 import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
+import { createDisplay } from "./display.mjs"
 import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
@@ -23,7 +24,7 @@ import { createQuests } from "./ui/quests.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
-import { createSound } from "./ui/sound.mjs"
+import { createOptions } from "./ui/options.mjs"
 import { createStorage } from "./ui/storage.mjs"
 import { readDrag } from "./ui/drag.mjs"
 import { TidyStopped, tidyStorages } from "./storage-tidy.mjs"
@@ -65,6 +66,11 @@ async function start() {
     console.error(error)
     return fail(ui.errors.webglMissing)
   }
+
+  // How the world is drawn, as the player chose in the Options window.
+  const display = createDisplay()
+  scene.setDisplay(display.settings)
+  display.onChange(settings => scene.setDisplay(settings))
 
   // Sound: the music of the sign-in screen at first, then each map's own. A browser only lets a page
   // make sound after a click or a key press, so the first one of either switches it on.
@@ -477,7 +483,7 @@ async function start() {
     shop: createShop({ state, locale, assets, session }),
     trade: createTrade({ state, locale, assets, session, onOffer: offerItem }),
     death: createDeathWindow({ state, session }),
-    sound: createSound({ audio }),
+    options: createOptions({ audio, display }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onNotice: tell,
@@ -512,7 +518,7 @@ async function start() {
 
   addEventListener("keydown", event => {
     if (hud.chatFocused || event.target instanceof HTMLInputElement) return
-    const shortcuts = { e: "inventory", q: "equipment", a: "status", s: "skills", u: "quests", z: "party", o: "sound" }
+    const shortcuts = { e: "inventory", q: "equipment", a: "status", s: "skills", u: "quests", z: "party", o: "options" }
     if (event.altKey && shortcuts[event.key.toLowerCase()]) {
       event.preventDefault()
       windows[shortcuts[event.key.toLowerCase()]].toggle()
@@ -531,7 +537,7 @@ async function start() {
 
   // A read-only view for automated checks; it never changes game state.
   window.bifrost = {
-    state, scene, locale, controls, audio,
+    state, scene, locale, controls, audio, display,
     snapshot: () => ({
       map: state.map, position: state.position, self: state.self, skills: [...state.skills.values()],
       items: [...state.items.values()], actors: [...scene.actors.values()].map(actor => ({
