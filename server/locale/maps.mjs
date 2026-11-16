@@ -1,6 +1,7 @@
 // Map display names. The English client table (SystemEN/mapinfo_true.lub) names most maps; the rest get a
 // title generated from the map's file name through a table of the well known prefixes.
 import { parseLuaText, redecode, decoders } from "../lua/index.mjs"
+import { curatedMapNames } from "./map-names.mjs"
 import { plainText } from "./util.mjs"
 
 // Prefix -> English place name. A trailing number in the map name is appended ("prt_fild08" -> "Prontera Field 08").
@@ -114,16 +115,19 @@ export function readMapInfo(bytes) {
 }
 
 /**
- * @param {{ names: Iterable<string>, clientNames: Map<string,string>, instanceNames?: Map<string,string> }} input
+ * Names come from the English client first, then rAthena's instance database, then map-names.mjs, then a table
+ * of well known prefixes; a map without any of them is "Unnamed map (file name)".
+ * @param {{ names: Iterable<string>, clientNames: Map<string,string>, instanceNames?: Map<string,string>, curatedNames?: Map<string,string> }} input
  * @returns {{ maps: Record<string,string>, generated: number }}
  */
-export function buildMaps({ names, clientNames, instanceNames = new Map(), log }) {
+export function buildMaps({ names, clientNames, instanceNames = new Map(), curatedNames = curatedMapNames, log }) {
   const maps = {}
   let generated = 0
   for (const raw of [...new Set([...names].map(name => name.toLowerCase()))].sort()) {
     const client = clientNames.get(raw)
     if (client) maps[raw] = client
     else if (instanceNames.has(raw)) maps[raw] = instanceNames.get(raw)
+    else if (curatedNames.has(raw)) maps[raw] = curatedNames.get(raw)
     else {
       maps[raw] = plainText(titleFromMapName(raw))
       generated++
