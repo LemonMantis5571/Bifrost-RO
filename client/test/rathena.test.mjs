@@ -136,9 +136,12 @@ test("real rAthena lets a player walk up to a monster and fight it to the death"
   // An administrator, so that the test can put a Poring next to the character.
   const fighter = await enter(t, token, name, { group: 99 })
   t.after(() => setAccountGroup(name, 0))
+  // In Pre-Renewal a level 1 Novice (40 HP, 1 DEX) can lose a fight to a Poring on unlucky misses;
+  // level up to 11 so the fight still takes multiple hits while reliably ending in the Poring's death.
+  await command(fighter, name, "@blvl 10", event => event.type === "parameter" && event.values.baseLevel >= 11)
   const self = fighter.map.accountId
   let cursor = fighter.count()
-  // The server ignores commands until the character has finished arriving, so ask until a Poring is there.
+  // Spawn a Poring right next to the character.
   let poring
   for (let attempt = 0; attempt < 8 && !poring; attempt++) {
     fighter.session.say(name, "@monster 1002 1")
@@ -166,7 +169,7 @@ test("real rAthena lets a player walk up to a monster and fight it to the death"
       // The server does not walk the character into range: the client does, then asks again.
       const cell = approachCell(event.position, event.targetPosition, event.range)
       fighter.session.move(cell.x, cell.y)
-      await new Promise(resolve => setTimeout(resolve, 900))
+      await new Promise(resolve => setTimeout(resolve, 600))
       fighter.session.attack(poring.id)
     }
   }
