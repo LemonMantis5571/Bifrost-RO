@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bifrost Admin</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <section id="gate" class="gate" hidden>
+    <div class="card gate-card">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">B</div>
+        <div>
+          <h1>Bifrost Admin</h1>
+          <p class="muted">Local host control panel (Pre-Renewal)</p>
+        </div>
+      </div>
+      <p class="muted">Open the <strong>Admin panel</strong> link printed in your Bifrost host terminal, or paste your session admin token below.</p>
+      <form id="token-form" class="stack">
+        <label class="field">
+          <span>Admin token</span>
+          <input id="token-input" type="password" autocomplete="off" spellcheck="false" required placeholder="Paste admin token">
+        </label>
+        <button class="btn primary" type="submit">Unlock Dashboard</button>
+        <p id="gate-error" class="error-text" hidden></p>
+      </form>
+    </div>
+  </section>
+
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">B</div>
+        <div>
+          <div class="title-row">
+            <h1>Bifrost Admin</h1>
+            <span class="pill accent">Pre-Renewal</span>
+            <span id="server-pill" class="pill">Checking...</span>
+          </div>
+          <p class="muted small">Local-only control panel</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-refresh" class="btn" type="button">Refresh</button>
+        <button id="btn-backup" class="btn" type="button">Backup DB (.sql)</button>
+        <button id="btn-restart" class="btn warn" type="button">Restart Game Server</button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="rates" role="tab" aria-selected="true" type="button">Rates &amp; Rules</button>
+      <button class="tab" data-tab="accounts" role="tab" aria-selected="false" type="button">Accounts</button>
+      <button class="tab" data-tab="characters" role="tab" aria-selected="false" type="button">Characters</button>
+      <button class="tab" data-tab="social" role="tab" aria-selected="false" type="button">Guilds &amp; Parties</button>
+      <button class="tab" data-tab="logs" role="tab" aria-selected="false" type="button">Server Logs</button>
+    </nav>
+
+    <main class="content">
+      <section class="stats-grid">
+        <div class="card stat">
+          <span class="muted small">Online Players</span>
+          <strong id="stat-online">0</strong>
+        </div>
+        <div class="card stat">
+          <span class="muted small">Accounts</span>
+          <strong id="stat-accounts">0</strong>
+        </div>
+        <div class="card stat">
+          <span class="muted small">Characters</span>
+          <strong id="stat-characters">0</strong>
+        </div>
+        <div class="card stat">
+          <span class="muted small">Guilds / Parties</span>
+          <strong id="stat-social">0 / 0</strong>
+        </div>
+        <div class="card stat">
+          <span class="muted small">EXP / Drop Rates</span>
+          <strong id="stat-rates">1x / 1x / 1x</strong>
+        </div>
+      </section>
+
+      <!-- RATES & RULES TAB -->
+      <section id="panel-rates" class="panel-view">
+        <form id="rates-form" class="stack">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>EXP &amp; Drop Multipliers</h2>
+                <p class="muted small">Set multipliers (1x to 1000x). Saving writes rAthena config and restarts the game server.</p>
+              </div>
+              <div id="presets" class="preset-row"></div>
+            </div>
+            <div class="form-grid">
+              <label class="field"><span>Base EXP (x)</span><input name="baseExp" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>Job EXP (x)</span><input name="jobExp" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>Quest EXP (x)</span><input name="questExp" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>MVP EXP (x)</span><input name="mvpExp" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>Common Drops (x)</span><input name="dropCommon" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>Equipment Drops (x)</span><input name="dropEquip" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>Card Drops (x)</span><input name="dropCard" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>MVP Drops (x)</span><input name="dropMvp" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>Healing Drops (x)</span><input name="dropHeal" type="number" min="1" max="1000" required></label>
+              <label class="field"><span>Usable Drops (x)</span><input name="dropUse" type="number" min="1" max="1000" required></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Gameplay &amp; Battle Rules</h2>
+            <div class="form-grid">
+              <label class="field"><span>Max ASPD (150-199)</span><input name="maxAspd" type="number" min="150" max="199" required></label>
+              <label class="field"><span>Max Stat Cap (99-255)</span><input name="maxStat" type="number" min="99" max="255" required></label>
+              <label class="field"><span>Instant Cast DEX (50-500)</span><input name="instantCastDex" type="number" min="50" max="500" required></label>
+              <label class="field"><span>Death Base EXP Loss (%)</span><input name="deathPenaltyBase" type="number" min="0" max="100" required></label>
+              <label class="field"><span>Death Job EXP Loss (%)</span><input name="deathPenaltyJob" type="number" min="0" max="100" required></label>
+              <label class="field"><span>Party Share Level Gap</span><input name="partyShareGap" type="number" min="0" max="99" required></label>
+              <label class="field"><span>Party Even-Share Bonus (%)</span><input name="partyEvenBonus" type="number" min="0" max="100" required></label>
+            </div>
+            <div class="checks-grid">
+              <label class="check-row"><input name="helpers" type="checkbox"><span>Prontera Helpers (Trainer, Supply Sellers, Warper)</span></label>
+              <label class="check-row"><input name="allowRegister" type="checkbox"><span>Allow self-registration on sign-in screen</span></label>
+              <label class="check-row"><input name="multiLevelUp" type="checkbox"><span>Allow multi-level ups from single kill</span></label>
+              <label class="check-row"><input name="unlimitedArrows" type="checkbox"><span>Unlimited arrows / ammo (no consumption)</span></label>
+              <label class="check-row"><input name="noSkillItems" type="checkbox"><span>No gemstone / item cost for skills</span></label>
+              <label class="check-row"><input name="pkMode" type="checkbox"><span>Open-world PK mode (outside towns)</span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Message of the Day &amp; Custom battle_conf</h2>
+            <div class="form-grid two-col">
+              <label class="field">
+                <span>MOTD (shown in chat on login)</span>
+                <textarea name="motd" rows="4" maxlength="1000" placeholder="Welcome to our Pre-Renewal server!"></textarea>
+              </label>
+              <label class="field">
+                <span>Extra battle_conf.txt overrides (one key: value per line)</span>
+                <textarea name="customBattleConf" rows="4" maxlength="4000" placeholder="zeny_from_mobs: yes&#10;homunculus_friendly_rate: 500"></textarea>
+              </label>
+            </div>
+            <div class="form-actions">
+              <button class="btn primary" type="submit">Save &amp; Apply All Settings</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- ACCOUNTS TAB -->
+      <section id="panel-accounts" class="panel-view" hidden>
+        <div class="card">
+          <h2>Create Account</h2>
+          <form id="create-account-form" class="inline-form">
+            <label class="field">
+              <span>Username</span>
+              <input name="username" required minlength="4" maxlength="23" pattern="[A-Za-z0-9]{4,23}" placeholder="PlayerName">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input name="password" type="password" required minlength="4" maxlength="23" placeholder="Password">
+            </label>
+            <label class="field narrow">
+              <span>Sex</span>
+              <select name="sex">
+                <option value="M">Male</option>
+                <option value="F">Female</option>
+              </select>
+            </label>
+            <label class="field narrow">
+              <span>GM Group (0-99)</span>
+              <input name="groupId" type="number" min="0" max="99" value="0" required>
+            </label>
+            <button class="btn primary" type="submit">Create</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Accounts</h2>
+            <input id="account-search" class="search" type="search" placeholder="Filter accounts...">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Username</th>
+                  <th>Sex</th>
+                  <th>Group</th>
+                  <th>Status</th>
+                  <th>Chars</th>
+                  <th>Last Login</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="accounts-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card danger-zone">
+          <div class="card-head">
+            <div>
+              <h2>Danger Zone</h2>
+              <p class="muted small">Wipe every player account, character, inventory, storage, party, and guild. Preserves the internal server account.</p>
+            </div>
+            <button id="btn-wipe-accounts" class="btn danger" type="button">Wipe All Accounts</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHARACTERS TAB -->
+      <section id="panel-characters" class="panel-view" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2>Characters</h2>
+            <input id="character-search" class="search" type="search" placeholder="Filter by character, account, or map...">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>Account</th>
+                  <th>Job</th>
+                  <th>Level</th>
+                  <th>Zeny</th>
+                  <th>Location</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="characters-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- GUILDS & PARTIES TAB -->
+      <section id="panel-social" class="panel-view" hidden>
+        <div class="card">
+          <h2>Guilds</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>Master</th>
+                  <th>Level</th>
+                  <th>Members</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="guilds-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Parties</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>Leader</th>
+                  <th>Members</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="parties-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOGS TAB -->
+      <section id="panel-logs" class="panel-view" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2>Game Server Logs</h2>
+            <div class="top-actions">
+              <select id="log-lines" class="compact-select">
+                <option value="100">Last 100 lines</option>
+                <option value="250" selected>Last 250 lines</option>
+                <option value="500">Last 500 lines</option>
+              </select>
+              <button id="btn-load-logs" class="btn small primary" type="button">Reload Logs</button>
+            </div>
+          </div>
+          <pre id="logs-output" class="logs-box">Click "Reload Logs" to fetch recent game container output.</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- EDIT CHARACTER MODAL -->
+  <dialog id="char-modal" class="modal">
+    <form id="char-form" class="card modal-card">
+      <div class="card-head">
+        <h2 id="char-modal-title">Edit Character</h2>
+        <button class="btn small" type="button" data-close="char-modal">Close</button>
+      </div>
+      <p id="char-online-warn" class="warn-banner" hidden>This character is online. Have the player log out before editing, or check "Force edit" below (server memory may overwrite DB on logout).</p>
+      <div class="quick-actions">
+        <button class="btn small" type="button" data-quick-action="unstuck">Unstuck to Prontera</button>
+        <button class="btn small" type="button" data-quick-action="heal">Full Heal HP/SP</button>
+        <button class="btn small warn" type="button" data-quick-action="resetStats">Reset Stats</button>
+        <button class="btn small warn" type="button" data-quick-action="resetSkills">Reset Skills</button>
+      </div>
+      <input type="hidden" name="charId">
+      <div class="form-grid">
+        <label class="field"><span>Job Class</span><select name="job" id="char-job"></select></label>
+        <label class="field"><span>Base Level (1-99)</span><input name="baseLevel" type="number" min="1" max="99" required></label>
+        <label class="field"><span>Job Level (1-70)</span><input name="jobLevel" type="number" min="1" max="70" required></label>
+        <label class="field"><span>Zeny</span><input name="zeny" type="number" min="0" max="1000000000" required></label>
+        <label class="field"><span>Stat Points</span><input name="statusPoints" type="number" min="0" max="5000" required></label>
+        <label class="field"><span>Skill Points</span><input name="skillPoints" type="number" min="0" max="500" required></label>
+      </div>
+      <div class="form-grid stats-six">
+        <label class="field"><span>STR</span><input name="str" type="number" min="1" max="255" required></label>
+        <label class="field"><span>AGI</span><input name="agi" type="number" min="1" max="255" required></label>
+        <label class="field"><span>VIT</span><input name="vit" type="number" min="1" max="255" required></label>
+        <label class="field"><span>INT</span><input name="int" type="number" min="1" max="255" required></label>
+        <label class="field"><span>DEX</span><input name="dex" type="number" min="1" max="255" required></label>
+        <label class="field"><span>LUK</span><input name="luk" type="number" min="1" max="255" required></label>
+      </div>
+      <div class="form-grid">
+        <label class="field"><span>Quick Town Warp</span><select id="char-town-preset"></select></label>
+        <label class="field"><span>Map</span><input name="map" type="text" maxlength="11" required></label>
+        <label class="field"><span>X</span><input name="x" type="number" min="1" max="512" required></label>
+        <label class="field"><span>Y</span><input name="y" type="number" min="1" max="512" required></label>
+      </div>
+      <label class="check-row"><input name="updateSavePoint" type="checkbox"><span>Also set this map as the character's Save Point</span></label>
+      <label id="char-force-row" class="check-row" hidden><input name="force" type="checkbox"><span>Force edit while online</span></label>
+      <div class="form-actions">
+        <button class="btn primary" type="submit">Save Character</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- INVENTORY & GIVE ITEM MODAL -->
+  <dialog id="item-modal" class="modal wide-modal">
+    <div class="card modal-card">
+      <div class="card-head">
+        <h2 id="item-modal-title">Inventory &amp; Give Item</h2>
+        <button class="btn small" type="button" data-close="item-modal">Close</button>
+      </div>
+      <form id="item-form" class="stack">
+        <input type="hidden" name="charId">
+        <label class="field">
+          <span>Search item by name or ID</span>
+          <input id="item-search" type="search" placeholder="e.g. Red Potion, 501, Hydra Card, Blade...">
+        </label>
+        <ul id="item-results" class="item-results" hidden></ul>
+        <div class="form-grid">
+          <label class="field"><span>Item ID</span><input name="itemId" type="number" min="500" max="999999" required></label>
+          <label class="field"><span>Amount</span><input name="amount" type="number" min="1" max="30000" value="1" required></label>
+          <label class="field"><span>Refine (0-10)</span><input name="refine" type="number" min="0" max="10" value="0" required></label>
+        </div>
+        <div class="form-grid stats-four">
+          <label class="field"><span>Card Slot 1</span><input name="card0" type="number" min="0" max="999999" value="0"></label>
+          <label class="field"><span>Card Slot 2</span><input name="card1" type="number" min="0" max="999999" value="0"></label>
+          <label class="field"><span>Card Slot 3</span><input name="card2" type="number" min="0" max="999999" value="0"></label>
+          <label class="field"><span>Card Slot 4</span><input name="card3" type="number" min="0" max="999999" value="0"></label>
+        </div>
+        <div class="form-actions">
+          <button class="btn primary" type="submit">Send to Inventory</button>
+        </div>
+      </form>
+      <div class="divider"></div>
+      <div class="table-wrap inv-scroll">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Item</th><th>Qty</th><th>Refine</th><th>Cards</th><th>State</th><th>Action</th></tr>
+          </thead>
+          <tbody id="inv-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ACCOUNT STORAGE MODAL -->
+  <dialog id="storage-modal" class="modal wide-modal">
+    <div class="card modal-card">
+      <div class="card-head">
+        <h2 id="storage-modal-title">Account Storage</h2>
+        <button class="btn small" type="button" data-close="storage-modal">Close</button>
+      </div>
+      <div class="table-wrap inv-scroll">
+        <table>
+          <thead>
+            <tr><th>Storage</th><th>Item ID</th><th>Item</th><th>Qty</th><th>Refine</th><th>Cards</th><th>Action</th></tr>
+          </thead>
+          <tbody id="storage-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

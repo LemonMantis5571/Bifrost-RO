@@ -52,9 +52,17 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   const round = cell => ({ x: Math.round(cell.x), y: Math.round(cell.y) })
   const selfCell = () => (scene.selfCell ? round(scene.selfCell) : undefined)
-  const livingCell = id => {
+  const actorCell = (id, { allowDead = false } = {}) => {
     const actor = scene.actors.get(id)
-    return actor && !actor.dead ? round(actor.position(performance.now())) : undefined
+    return actor && (allowDead || !actor.dead) ? round(actor.position(performance.now())) : undefined
+  }
+  const livingCell = id => actorCell(id)
+  const cellOf = target => {
+    if (!target) return undefined
+    if (target.kind === "cell") return { x: target.x, y: target.y }
+    if (target.kind === "item") return { x: target.item.x, y: target.item.y }
+    if (target.kind === "actor") return round(target.actor.position(performance.now()))
+    return undefined
   }
 
   // `goal()` is the cell to reach (undefined once the target is gone), `range()` how close is close
@@ -121,15 +129,18 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       return
     }
     pursuit.engaged = false
-    const stale = !pursuit.destination || cellDistance(pursuit.destination, goal) > range
+    const standing = Boolean(scene.selfStanding)
+    const stoppedShort = standing && pursuit.destination && now - pursuit.movedAt >= legStartMs
+    const stale = !pursuit.destination || cellDistance(pursuit.destination, goal) > range || stoppedShort
     if (stale && now - pursuit.movedAt >= retryMs) walkTowards(here, goal, range, now)
   }
 
   function walkTowards(from, goal, range, now) {
     const cell = approachCell(from, goal, range, (x, y) => scene.isWalkable(x, y))
-    pursuit.destination = cell
+    const leg = scene.destinationFor?.(cell) ?? cell
+    pursuit.destination = leg
     pursuit.movedAt = now
-    session.move(cell.x, cell.y)
+    session.move(leg.x, leg.y)
   }
 
   function attack(actor) {
@@ -161,6 +172,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     const how = aimOf(skill.kind)
     if (!how) return
     if (how === "self") {
+      // Casting a self-buff interrupts auto-attack on the server, so let pursuit re-engage right after.
+      if (pursuit) pursuit.engaged = false
       session.useSkill(skill.id, skill.level, state.accountId)
       return
     }
@@ -177,18 +190,28 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     const skill = aiming
     const range = () => (skill.range > 0 ? skill.range : state.attackRange)
     if (skill.how === "ground") {
-      const cell = target?.kind === "cell" ? { x: target.x, y: target.y } : target?.actor ? round(target.actor.cell) : undefined
+      const cell = cellOf(target)
       if (!cell) return
       scene.expectCast(skill.id, skill.level)
       stopAiming()
+      const here = selfCell()
+      if (here && cellDistance(here, cell) <= range()) {
+        pursuit = undefined
+        journey = undefined
+        session.useSkillAt(skill.id, skill.level, cell.x, cell.y)
+        return
+      }
       pursue({ once: true, goal: () => cell, range, act: () => session.useSkillAt(skill.id, skill.level, cell.x, cell.y) })
     } else if (target?.kind === "actor" && target.actor.self) {
       stopAiming()
       session.useSkill(skill.id, skill.level, state.accountId)
-    } else if (target?.kind === "actor" && target.actor.kind !== "npc" && !target.actor.dead) {
+    } else if (target?.kind === "actor" && target.actor.kind !== "npc") {
+      // Resurrection (54) and supportive skills (inf & 16) can target fallen players.
+      const allowDead = target.actor.kind === "player" && (skill.id === 54 || Boolean(skill.kind & 16))
+      if (target.actor.dead && !allowDead) return
       stopAiming()
       const { id } = target.actor
-      pursue({ once: true, target: id, goal: () => livingCell(id), range, act: () => session.useSkill(skill.id, skill.level, id) })
+      pursue({ once: true, target: id, goal: () => actorCell(id, { allowDead }), range, act: () => session.useSkill(skill.id, skill.level, id) })
     }
   }
 
@@ -202,9 +225,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     } else if (target.kind === "item") {
       take(target.item)
     } else if (target.actor.kind === "npc") {
-      pursuit = undefined
-      journey = undefined
-      session.talkToNpc(target.actor.id)
+      const { id } = target.actor
+      pursue({ once: true, target: id, goal: () => actorCell(id), range: () => 12, act: () => session.talkToNpc(id) })
     } else if (target.actor.kind === "monster" && !target.actor.dead) {
       attack(target.actor)
     } else {
@@ -223,11 +245,21 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   function refreshCursor() {
     const target = pointer ? scene.pick(pointer.x, pointer.y, { includeSelf: Boolean(aiming) }) : undefined
     scene.setHover(target)
-    scene.setCursorCell(target?.kind === "cell" && !state.self.dead ? target : undefined)
+    const groundCell = aiming?.how === "ground" ? cellOf(target) : (target?.kind === "cell" ? target : undefined)
+    scene.setCursorCell(groundCell && !state.self.dead ? groundCell : undefined)
     canvas.dataset.cursor = cursorFor(target)
   }
 
-  canvas.addEventListener("pointermove", event => { pointer = { x: event.clientX, y: event.clientY } })
+  let cursorFrame = 0
+  canvas.addEventListener("pointermove", event => {
+    pointer = { x: event.clientX, y: event.clientY }
+    if (!cursorFrame) {
+      cursorFrame = requestAnimationFrame(() => {
+        cursorFrame = 0
+        if (scene.map) refreshCursor()
+      })
+    }
+  })
 
   // A right click that does not turn the camera opens a menu for what is under the pointer.
   let rightDown

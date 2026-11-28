@@ -9,9 +9,9 @@
 //            game's own interface pictures, ui/skin.mjs) or "night" (dark glass)
 const storageKey = "bifrost.display"
 
-export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "classic" })
+export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "original" })
 export const smoothings = Object.freeze([1, 2, 4])
-export const themes = Object.freeze(["classic", "original", "night"])
+export const themes = Object.freeze(["original", "night", "classic"])
 
 const valid = {
   sharp: value => typeof value === "boolean",

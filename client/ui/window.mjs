@@ -16,8 +16,10 @@ globalThis.addEventListener?.("keydown", event => {
   // While a skill is being aimed, Esc cancels the aim instead (see controls.mjs), and while Options waits
   // for a key, Esc is its answer.
   const busy = document.documentElement.dataset.aiming || document.documentElement.dataset.binding
-  if (event.key !== "Escape" || event.target instanceof HTMLInputElement || busy) return
-  const top = [...open].sort((a, b) => Number(b.root.style.zIndex) - Number(a.root.style.zIndex))[0]
+  if (event.key !== "Escape" || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || busy) return
+  const top = [...open]
+    .filter(win => win.closable)
+    .sort((a, b) => Number(b.root.style.zIndex) - Number(a.root.style.zIndex))[0]
   if (top) {
     top.close()
     event.stopImmediatePropagation()
@@ -71,6 +73,7 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     root, body, name,
     closeButton: close,
     get isOpen() { return !root.hidden },
+    get closable() { return canClose?.() !== false },
     setTitle(text) { titleText.textContent = text },
     // The note in the title bar: the key that opens the window.
     setHint(text) { hintText.textContent = text ?? "" },

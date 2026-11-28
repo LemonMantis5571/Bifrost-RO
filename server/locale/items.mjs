@@ -1,8 +1,8 @@
-// Items: rAthena's item_db (db/re/item_db_*.yml) gives the authoritative English names and numbers; the
-// English client table (ROenglishRE iteminfo.lua) adds the written descriptions; icon paths are verified
-// against the installed client data.
+// Items: rAthena's item_db (db/pre-re/item_db_*.yml) gives the authoritative English names and numbers;
+// the English client table (iteminfo.lua or iteminfo.lub) adds the written descriptions; icon paths are
+// verified against the installed client data.
 import { clientLine, listOf, plainText, readDatabase, titleCase } from "./util.mjs"
-import { decoders, parseLuaText } from "../lua/index.mjs"
+import { decoders, loadLua } from "../lua/index.mjs"
 import { itemTranslations } from "./item-translations.mjs"
 
 const typeNames = {
@@ -101,9 +101,9 @@ function tidyLines(lines) {
   return out
 }
 
-/** Reads the ROenglishRE item table into Map(id -> { description, resource }). */
+/** Reads the English item table (plain .lua or compiled .lub) into Map(id -> { description, resource }). */
 export function readItemInfo(bytes) {
-  const { globals } = parseLuaText(bytes)
+  const globals = loadLua(bytes, { decode: raw => Buffer.from(raw).toString("latin1") })
   const table = globals.get("tbl")
   const result = new Map()
   // The English table still carries untranslated Korean and Japanese for a few items. item-translations.mjs

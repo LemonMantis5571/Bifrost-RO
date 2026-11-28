@@ -3,6 +3,37 @@
 
 const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound", "status", "server", "skillfx", "warps"]
 
+// Classic RO opt1 / opt2 ailments sent via ZC_STATE_CHANGE3 (0x0229) without a 0x0983 EFST packet.
+const optStatuses = {
+  [-1]: { id: -1, name: "Stone Curse", short: "Stone", debuff: true, description: ["Petrified: cannot move, attack, or cast skills. Takes extra fire damage."] },
+  [-2]: { id: -2, name: "Frozen", short: "Frozen", debuff: true, description: ["Frozen solid: cannot move, attack, or cast skills. Element becomes Water."] },
+  [-3]: { id: -3, name: "Stun", short: "Stun", debuff: true, description: ["Stunned: cannot move, attack, or cast skills. FLEE drops to 0."] },
+  [-4]: { id: -4, name: "Sleep", short: "Sleep", debuff: true, description: ["Asleep: cannot act; wakes up on taking damage (2x critical chance)."] },
+  [-6]: { id: -6, name: "Petrifying", short: "Stone...", debuff: true, description: ["Turning to stone shortly."] },
+  [-7]: { id: -7, name: "Burning", short: "Burn", debuff: true, description: ["Taking periodic fire damage; MDEF reduced."] },
+  [-8]: { id: -8, name: "White Imprison", short: "Prison", debuff: true, description: ["Trapped in glass; immune to most physical hits except Ghost."] },
+  [-101]: { id: -101, name: "Poison", short: "Poison", debuff: true, description: ["Losing HP periodically. DEF reduced by 25% and SP recovery halted."] },
+  [-102]: { id: -102, name: "Curse", short: "Curse", debuff: true, description: ["Movement speed drastically reduced, ATK -25%, LUK set to 0."] },
+  [-103]: { id: -103, name: "Silence", short: "Silence", debuff: true, description: ["Cannot cast skills."] },
+  [-104]: { id: -104, name: "Signum Crucis", short: "Signum", debuff: true, description: ["DEF reduced by Signum Crucis."] },
+  [-105]: { id: -105, name: "Blind", short: "Blind", debuff: true, description: ["HIT and FLEE reduced by 25%."] },
+  [-106]: { id: -106, name: "Angelus", short: "Angelus", debuff: false, description: ["Increases VIT DEF."] },
+  [-107]: { id: -107, name: "Bleeding", short: "Bleed", debuff: true, description: ["Losing HP periodically; HP/SP natural recovery stopped."] },
+  [-108]: { id: -108, name: "Deadly Poison", short: "D.Poison", debuff: true, description: ["Rapidly losing HP; DEF reduced and SP recovery stopped."] },
+}
+
+// Well-known EFST debuff IDs (from rAthena EFST_* constants) and compact display names for status pills.
+const debuffEfst = new Set([
+  8, 13, 14, 15, 16, 17, 20, 35, 36, 50, 51, 52, 53, 62, 65, 67, 68, 70, 74, 75, 76, 88, 92, 93, 94, 95,
+  96, 124, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 152, 153,
+  154, 155, 156, 157, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185,
+  201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220,
+])
+const shortStatusNames = {
+  10: "Bless", 12: "AGI Up", 13: "AGI Down", 19: "Kyrie", 20: "Lex Aet.", 29: "Angelus", 35: "50% Wt", 36: "90% Wt",
+  86: "Fury", 87: "Steel", 107: "Berserk", 110: "Assumptio", 124: "Bleed",
+}
+
 export class Locale {
   #base
   // What is put after a table's address so that tables built since the browser last kept them are fetched.
@@ -113,7 +144,12 @@ export class Locale {
   item(id) {
     const entry = this.#items.get(id)
     if (!entry) return { id, name: `Unknown Item #${id}`, description: [], icon: undefined }
-    return { ...entry, icon: entry.icon ? `data/texture/${entry.icon}` : undefined }
+    return {
+      ...entry,
+      icon: entry.icon ? `data/texture/${entry.icon}` : undefined,
+      collection: entry.collection ? `data/texture/${entry.collection}` : undefined,
+      illustration: entry.illustration ? `data/texture/${entry.illustration}` : undefined,
+    }
   }
 
   quest(id) {
@@ -136,28 +172,40 @@ export class Locale {
 
   // Sprite paths (relative to data/sprite/, without extension) for what a player wears, by part. Each part
   // lists the files to try in order: a weapon falls back to the plain sprite of its kind when the job has
-  // no sprite for that particular weapon. The map server names weapons and shields by item id, which
-  // becomes the item's view here; call prepareItems() with those ids first.
+  // no sprite for that particular weapon, and Transcendent / Baby / Mounted jobs fall back to their base
+  // job's weapon, shield and garment folders when the client archive stores them only under the 2nd job.
   equipmentSprites(look, gender) {
     const equipment = this.#t.appearance?.equipment
-    const stems = this.#t.jobs[look.job]?.equipmentSprite?.[gender]
-    if (!equipment || !stems) return {}
+    const primary = this.#t.jobs[look.job]?.equipmentSprite?.[gender]
+    if (!equipment || !primary) return {}
+    const fallbackIds = []
+    if (look.job >= 4001 && look.job <= 4022) fallbackIds.push(look.job - 4001)
+    else if (look.job >= 4023 && look.job <= 4045) fallbackIds.push(look.job - 4023)
+    if (look.job === 13 || look.job === 4014) fallbackIds.push(7)
+    if (look.job === 21 || look.job === 4022) fallbackIds.push(14)
+    if (look.job === 4048) fallbackIds.push(4047)
+    const stemList = [primary]
+    for (const id of fallbackIds) {
+      const fb = this.#t.jobs[id]?.equipmentSprite?.[gender]
+      if (fb && !stemList.includes(fb)) stemList.push(fb)
+    }
     const sprites = {}
     const weapon = this.#items.get(look.weapon)?.view ?? look.weapon
     if (weapon > 0) {
-      const names = [equipment.weapons[weapon], equipment.weapons[equipment.weaponBase[weapon]]].filter(Boolean)
-      if (names.length) sprites.weapon = names.map(name => `${stems.weapon}${name}`)
+      const names = [...new Set([equipment.weapons[weapon], equipment.weapons[equipment.weaponBase[weapon]]].filter(Boolean))]
+      if (names.length) sprites.weapon = stemList.flatMap(stems => names.map(name => `${stems.weapon}${name}`))
     }
     const shield = this.#items.get(look.shield)?.view ?? look.shield
     if (shield > 0) {
-      sprites.shield = [`${stems.shield}${equipment.shields[shield] ?? `_${shield}${equipment.numberedShield}`}`]
+      const suffix = equipment.shields[shield] ?? `_${shield}${equipment.numberedShield}`
+      sprites.shield = stemList.map(stems => `${stems.shield}${suffix}`)
     }
     for (const part of ["headBottom", "headMid", "headTop"]) {
       const name = equipment.accessories[look[part]]
       if (look[part] > 0 && name) sprites[part] = [`${equipment.accessoryFolder[gender]}${name}`]
     }
     const robe = equipment.robes[look.robe]
-    if (look.robe > 0 && robe) sprites.robe = [`${equipment.robeFolder}/${robe}/${stems.robe}`]
+    if (look.robe > 0 && robe) sprites.robe = stemList.map(stems => `${equipment.robeFolder}/${robe}/${stems.robe}`)
     return sprites
   }
 
@@ -178,11 +226,15 @@ export class Locale {
     return this.#t.server?.storages ?? 1
   }
 
-  // A status effect (Blessing, being poisoned, carrying too much). Only the ones with a picture are shown.
+  // A status effect (Blessing, Increase AGI, Curse, Poison, overweight, etc.).
   status(id) {
+    if (optStatuses[id]) return { ...optStatuses[id], icon: undefined }
     const entry = this.#t.status?.[id]
-    if (!entry) return { id, name: `Status ${id}`, description: [], icon: undefined }
-    return { ...entry, icon: entry.icon ? `data/texture/${entry.icon}` : undefined }
+    if (!entry) return { id, name: `Status ${id}`, short: shortStatusNames[id], debuff: debuffEfst.has(id), description: [], icon: undefined }
+    const key = entry.key ?? ""
+    const debuff = debuffEfst.has(id) || /CURSE|POISON|SILENCE|BLIND|STUN|FREEZE|STONE|SLEEP|BLOOD|BLEED|SLOW|DEC_AGI|STRIP|QUAGMIRE|WEIGHT|WOUND|HALLUC|CHAOS|CONFUS|FEAR|BURN|DEEP_SLEEP/i.test(key)
+    const short = shortStatusNames[id] ?? (entry.name.length <= 10 ? entry.name : entry.name.split(/\s+/).slice(0, 2).join(" ").slice(0, 10))
+    return { ...entry, short, debuff, icon: entry.icon ? `data/texture/${entry.icon}` : undefined }
   }
 
   // The music track of a map, and of the screens before the game; undefined when the installation has none.

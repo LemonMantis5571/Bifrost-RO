@@ -1,6 +1,6 @@
 // Which of the game's effect files (data/texture/effect/<name>.str) a skill shows and which sound
-// (data/wav/<sound>.wav) it makes. The game program holds this table itself; this one covers the skills
-// of the first and second jobs.
+// (data/wav/<sound>.wav) it makes. Covers Pre-Renewal 1st, 2nd, Transcendent, and Extended jobs,
+// including official Korean-named GRF WAV/STR files built from code points to keep source pure ASCII.
 //
 //   hit     on each target the skill reaches, when the blow lands
 //   target  on the target of a supportive skill (Heal, Blessing, ...)
@@ -11,51 +11,141 @@
 //   area    the skill stays on the ground and hurts whoever touches it; its sound belongs to placing it,
 //           not to each of those blows
 const fx = "effect/"
+const u = (...codes) => String.fromCodePoint(...codes)
+
+// Official RO Korean-named WAV/STR assets (verified against GRF).
+const monFury = u(0x6d, 0x6f, 0x6e, 0x5f, 0xd3ed, 0xae30) // Critical Explosion / Fury
+const monSteel = u(0x6d, 0x6f, 0x6e, 0x5f, 0xae08, 0xac15, 0xbd88, 0xad34) // Steel Body
+const monAsura = u(0x6d, 0x6f, 0x6e, 0x5f, 0xc544, 0xc218, 0xb77c, 0x20, 0xd328, 0xd669, 0xad8c) // Guillotine Fist
+const monChain = u(0x6d, 0x6f, 0x6e, 0x5f, 0xc5f0, 0xd658) // Chain Combo
+const monFinish = u(0x6d, 0x6f, 0x6e, 0x5f, 0xb9f9, 0xb8e1, 0xacfc, 0xac15) // Combo Finish
+const monOccult = u(0x6d, 0x6f, 0x6e, 0x5f, 0xce68, 0xd22c, 0xacbd) // Occult Impaction
+const monThrow = u(0x6d, 0x6f, 0x6e, 0x5f, 0xd0c4, 0xc9c0, 0xc2e0, 0xd1b5) // Throw Spirit Sphere
+const monCall = u(0xae30, 0xacf5, 0xd3ec) // Call Spirits / Zen
+const monAbsorb = u(0xd761, 0xae30) // Absorb Spirit Sphere
+const monPalm = u(0xb9f9, 0xd638, 0xacbd, 0xd30c, 0xc0b0) // Palm Push Strike
+const monTiger = u(0xbcf5, 0xd638, 0xaca9) // Tiger Knuckle Fist
+const monCrush = u(0xc5f0, 0xc8fc, 0xbd95, 0xaca9) // Chain Crush Combo
+
+const lkAuraBlade = u(0xc624, 0xb77c, 0x20, 0xbe14, 0xb808, 0xc774, 0xb4dc) // Aura Blade
+const lkBerserk = u(0xbc84, 0xc11c, 0xd06c) // Frenzy / Berserk (WAV & STR)
+const lkHeadCrush = u(0xd5e4, 0xb4dc, 0x20, 0xd06c, 0xb7ec, 0xc26c) // Head Crush
+const paPressure = u(0xd504, 0xb808, 0xc154) // Gloria Domini / Pressure
+const paSacrifice = u(0xc138, 0xd06c, 0xb9ac, 0xd30c, 0xc774, 0xc2a4) // Martyr's Reckoning / Sacrifice
+const paGospel = u(0xac00, 0xc2a4, 0xd3a0) // Battle Chant / Gospel
+const hpAssumptio = u(0xc544, 0xc228, 0xd504, 0xd2f0, 0xc624) // Assumptio
+const hpBasilica = u(0xbc14, 0xc2e4, 0xb9ac, 0xce74) // Basilica
+const hwAmp = u(0xb9c8, 0xbc95, 0xb825, 0x20, 0xc99d, 0xd3ed) // Mystical Amplification
+const pfSoulChange = u(0xc18c, 0xc6b8, 0x20, 0xccb4, 0xc778, 0xc9c0) // Soul Exhale / Change
+const snSharpshoot = u(0xc0e4, 0xd504, 0xc288, 0xd305) // Focused Arrow Strike
+const snWindWalk = u(0xc708, 0xb4dc, 0xc6cc, 0xd06c) // Wind Walk
+const ascMeteor = u(0xba54, 0xd14c, 0xc624, 0x20, 0xc5b4, 0xc370, 0xd2b8) // Meteor Assault
+const strMagicRod = u(0xb9e4, 0xc9c1, 0xb85c, 0xb4dc) // Magic Rod STR
+const strDispell = u(0xb514, 0xc2a4, 0xd3a0) // Dispell STR
+const strSoulBurn = u(0xc18c, 0xc6b8, 0xbc88) // Soul Burn STR
+
+const bdBragi = u(0xbe0c, 0xb77c, 0xae30, 0xc758, 0x20, 0xc2dc) // Poem of Bragi
+const bdIdun = u(0xc774, 0xb454, 0xc758, 0x20, 0xc0ac, 0xacfc) // Apple of Idun
+const bdAssassin = u(0xc11d, 0xc591, 0xc758, 0x20, 0xc5b4, 0xc314, 0xc2e0) // Assassin Cross of Sunset
+const dcService = u(0xb2f9, 0xc2e0, 0xc744, 0x20, 0xc704, 0xd55c, 0x20, 0xc11c, 0xbe44, 0xc2a4) // Service for You
+const dcForget = u(0xb098, 0xb97c, 0xc78a, 0xc9c0, 0xb9d0, 0xc544, 0xc694) // Please Don't Forget Me
+const dcFortune = u(0xd589, 0xc6b4, 0xc758) // Fortune's Kiss
+const dcHumming = u(0xd765, 0xc5bc, 0xac70, 0xb9bc) // Humming
+const bdLullaby = u(0xc790, 0xc7a5, 0xac00) // Lullaby
+const bdKim = u(0xae40, 0xc11c, 0xbc29, 0xb3c8) // Mr. Kim A Rich Man
+const bdChaos = u(0xc601, 0xc6d0, 0xc758, 0x20, 0xd63c, 0xb3c8) // Eternal Chaos
+const bdDrum = u(0xc804, 0xc7a5, 0xc758) // Drum on the Battlefield
+const bdRing = u(0xb2c8, 0xbca8, 0xb8fd, 0xac90, 0xc758, 0x20, 0xbc18, 0xc9c0) // Ring of Nibelungen
+const bdLoki = u(0xb85c, 0xd0a4) // Loki's Veil
+const bdAbyss = u(0xc2ec, 0xc5f0, 0xc18d, 0xc73c, 0xb85c) // Into the Abyss
+const bdSiegfried = u(0xbd88, 0xc0ac, 0xc2e0) // Invulnerable Siegfried
+const cgVulcan = u(0xc560, 0xb85c, 0xc6b0, 0x20, 0xbc1c, 0xce78) // Arrow Vulcan
+const cgMoonlit = u(0xb2ec, 0xbe5b) // Moonlit Water Mill
+
+const tkRun = u(0x74, 0x5f, 0xb2ec, 0xb9ac, 0xae30) // Sprint
+const tkTornado = u(0x74, 0x5f, 0xd68c, 0xc624, 0xb9ac, 0xcc28, 0xae30) // Tornado Kick
+const tkHeel = u(0x74, 0x5f, 0xb0b4, 0xb824, 0xcc0d, 0xae30) // Heel Drop
+const tkRound = u(0x74, 0x5f, 0xb3cc, 0xb824, 0xcc28, 0xae30) // Roundhouse Kick
+const tkCounter = u(0x74, 0x5f, 0xccd0, 0xb0b4, 0xae30) // Counter Kick
+const tkTumble = u(0x74, 0x5f, 0xb099, 0xbc95) // Tumbling
+const tkFly = u(0x74, 0x5f, 0xb0a0, 0xb77c, 0xcc28, 0xae30) // Flying Kick
+const tkJump = u(0x74, 0x5f, 0xc810, 0xd504) // High Jump
+const slBuff = u(0x74, 0x5f, 0xbcf4, 0xc870, 0xb9c8, 0xbc95) // Ka-skills
+const slMagic = u(0x74, 0x5f, 0xb9c8, 0xbc95) // Es-skills
+const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
+const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
+const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
+const njThrow = u(0xb2cc, 0xc790, 0x5f, 0xb358, 0xc9c0, 0xae30) // Ninja Throw
+const njTatami = u(0xb2e4, 0xb2e4, 0xbbf8, 0xb4a4, 0xc9d1, 0xae30) // Flip Tatami
+const njHaze = u(0xc548, 0xac1c, 0xbca0, 0xae30) // Haze Slasher
+const njShadow = u(0xadf8, 0xb9bc, 0xc790, 0xbca0, 0xae30) // Shadow Slash
+const njFinal = u(0xc77c, 0xc12c) // Killing Strike
+const njFireWall = u(0xd654, 0xc5fc, 0xc9c4) // Crimson Fire Formation
+const njDragon = u(0xd3ed, 0xc5fc, 0xb8e1) // Raging Fire Dragon
+const njWater = u(0xc218, 0xb454) // Watery Evasion
+const njSnow = u(0xbe59, 0xc815, 0xb77d) // Snow Flake Draft
+const njWind = u(0xd48d, 0xc778) // Wind Blade
+
+const gsTriple = u(0xd2b8, 0xb9ac, 0xd50c, 0xc561, 0xc158) // Triple Action
+const gsBullseyeStr = u(0xbd88, 0xc2a4, 0xc544, 0xc774) // Bull's Eye STR
+const gsMagBullet = u(0xb9e4, 0xc9c0, 0xceec, 0xbe14, 0xb9bf) // Magical Bullet
+const gsCracker = u(0xd06c, 0xb798, 0xcee4) // Cracker
+const gsTrackStr = u(0xd2b8, 0xb799, 0xd0b9) // Tracking STR
+const gsDisarm = u(0xb514, 0xc2a4, 0xc554) // Disarm
+const gsPiercing = u(0xd53c, 0xc5b4, 0xc2f1, 0xc0f7) // Piercing Shot
+const gsRapid = u(0xb798, 0xd53c, 0xb4dc, 0xc0e4, 0xc6cc) // Rapid Shower
+const gsDesperado = u(0xb370, 0xc2a4, 0xd398, 0xb77c, 0xb3c4) // Desperado
+const gsDust = u(0xb354, 0xc2a4, 0xd2b8, 0xc0f7) // Dust
+const gsFullBuster = u(0xd480, 0xbc84, 0xc2a4, 0xd130) // Full Buster
+const gsGround = u(0xadf8, 0xb77c, 0xc6b4, 0xb4dc) // Ground Drift
+
 export const skillEffects = {
+  // ---- 1st jobs ----
   5: { hit: "hit", sound: `${fx}ef_bash` }, // Bash
   6: { target: "provoke", sound: `${fx}swordman_provoke` }, // Provoke
-  7: { self: "firehit2", element: "fire", sound: `${fx}ef_magnumbreak` }, // Magnum Break
+  7: { selfBuiltin: "magnum", hit: "firehit1", element: "fire", sound: `${fx}ef_magnumbreak`, quake: 0.25 }, // Magnum Break
   8: { self: "concentration", sound: `${fx}ef_endure` }, // Endure
   10: { element: "fire", sound: `${fx}ef_sight` }, // Sight
   11: { hit: "holyhit", element: "ghost", sound: `${fx}ef_napalmbeat` }, // Napalm Beat
-  12: { element: "neutral", sound: `${fx}ef_glasswall`, area: true }, // Safety Wall (the wall itself is a ground unit)
-  13: { hit: "holyhit", element: "ghost", sound: `${fx}ef_soulstrike` }, // Soul Strike
-  14: { hit: "icecrash", element: "water", sound: `${fx}ef_icearrow` }, // Cold Bolt
-  15: { hit: "freeze", element: "water", sound: `${fx}ef_frostdiver` }, // Frost Diver
+  12: { element: "neutral", sound: `${fx}ef_glasswall`, area: true }, // Safety Wall
+  13: { targetBuiltin: "bolt_soul", hit: "holyhit", element: "ghost", sound: `${fx}ef_soulstrike` }, // Soul Strike
+  14: { targetBuiltin: "bolt_cold", hitBuiltin: "hit_cold", element: "water", sound: `${fx}ef_icearrow` }, // Cold Bolt
+  15: { hit: "freeze", hitBuiltin: "hit_cold", element: "water", sound: `${fx}ef_frostdiver` }, // Frost Diver
   16: { hit: "stonecurse", element: "earth", sound: `${fx}ef_stonecurse` }, // Stone Curse
-  17: { hit: "firehit", element: "fire", sound: `${fx}ef_fireball` }, // Fire Ball
+  17: { projectile: "projectile_fireball", hit: "firehit1", element: "fire", sound: `${fx}ef_fireball` }, // Fire Ball
   18: { element: "fire", sound: `${fx}ef_firewall`, area: true }, // Fire Wall
-  19: { hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Fire Bolt
+  19: { targetBuiltin: "bolt_fire", hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Fire Bolt
   20: { hit: "lightning", element: "wind", sound: `${fx}ef_lightbolt` }, // Lightning Bolt
   21: { ground: "thunderstorm", element: "wind", sound: `${fx}magician_thunderstorm`, area: true }, // Thunderstorm
   24: { element: "holy", sound: `${fx}ef_ruwach` }, // Ruwach
   25: { element: "neutral", area: true }, // Pneuma
-  26: { sound: `${fx}ef_teleportation` }, // Teleport
+  26: { selfBuiltin: "teleport", element: "neutral", sound: `${fx}ef_teleportation` }, // Teleport
   27: { element: "neutral", sound: `${fx}ef_readyportal`, area: true }, // Warp Portal
-  28: { target: "recovery", element: "holy", sound: "_heal_effect" }, // Heal
-  29: { target: "twohand", element: "holy", sound: `${fx}ef_incagility` }, // Increase AGI
-  30: { target: "slowp", element: "holy", sound: `${fx}ef_decagility` }, // Decrease AGI
+  28: { targetBuiltin: "heal", element: "holy", sound: "_heal_effect" }, // Heal
+  29: { targetBuiltin: "incagi", element: "holy", sound: `${fx}ef_incagility` }, // Increase AGI
+  30: { targetBuiltin: "decagi", element: "holy", sound: `${fx}ef_decagility` }, // Decrease AGI
   31: { element: "holy", sound: `${fx}ef_aqua` }, // Aqua Benedicta
   32: { element: "holy", sound: `${fx}ef_signum` }, // Signum Crucis
   33: { self: "angelus", element: "holy", sound: `${fx}ef_angelus` }, // Angelus
-  34: { target: "gloria", element: "holy", sound: `${fx}ef_blessing` }, // Blessing
+  34: { targetBuiltin: "blessing", element: "holy", sound: `${fx}ef_blessing` }, // Blessing
   35: { target: "cure", element: "holy", sound: `${fx}acolyte_cure` }, // Cure
-  42: { hit: "hit" }, // Mammonite
+  42: { hit: "maemor", sound: `${fx}merch_maemor` }, // Mammonite
   45: { self: "concentration", sound: `${fx}ac_concentration` }, // Improve Concentration
-  46: { hit: "hit" }, // Double Strafe
+  46: { projectile: "projectile_arrow", hitBuiltin: "hit_normal" }, // Double Strafe
   47: { ground: "arrowstorm", area: true }, // Arrow Shower
   50: { sound: `${fx}ef_steal` }, // Steal
   51: { sound: `${fx}ef_hiding` }, // Hiding
   52: { hit: "poison", sound: `${fx}thief_invenom` }, // Envenom
   53: { target: "detoxication", sound: `${fx}ef_detoxication` }, // Detoxify
   54: { target: "resurrection", element: "holy", sound: `${fx}priest_resurrection` }, // Resurrection
-  56: { hit: "pierce" }, // Pierce
+  // ---- Knight / Priest / Wizard / Blacksmith / Hunter / Assassin ----
+  56: { hit: "pierce", sound: `${fx}knight_brandish_spear` }, // Pierce
   57: { hit: "brandish", sound: `${fx}knight_brandish_spear` }, // Brandish Spear
-  58: { hit: "spearstab" }, // Spear Stab
+  58: { hit: "spearstab", sound: `${fx}knight_brandish_spear` }, // Spear Stab
   59: { hit: "spearboomerang", sound: `${fx}knight_spear_boomerang` }, // Spear Boomerang
   60: { self: "twohand", sound: `${fx}knight_twohandquicken` }, // Two-Hand Quicken
-  61: { sound: `${fx}knight_autocounter` }, // Auto Counter
-  62: { hit: "bowling", sound: `${fx}knight_bowling_bash` }, // Bowling Bash
+  61: { self: "autocounter", sound: `${fx}knight_autocounter` }, // Auto Counter
+  62: { hit: "bowling", sound: `${fx}knight_bowling_bash`, quake: 0.2 }, // Bowling Bash
   66: { target: "impositio", element: "holy", sound: `${fx}priest_impositio` }, // Impositio Manus
   67: { target: "suffragium", element: "holy", sound: `${fx}priest_suffragium` }, // Suffragium
   68: { target: "aspersio", element: "holy", sound: `${fx}priest_aspersio` }, // Aspersio
@@ -71,34 +161,413 @@ export const skillEffects = {
   78: { target: "lexaeterna", element: "holy", sound: `${fx}priest_lexaeterna` }, // Lex Aeterna
   79: { element: "holy", sound: `${fx}priest_magnus`, area: true }, // Magnus Exorcismus
   80: { element: "fire", sound: `${fx}wizard_fire_pillar_a`, area: true }, // Fire Pillar
-  81: { element: "fire", sound: `${fx}wizard_sightrasher` }, // Sightrasher
-  83: { ground: "meteor1", element: "fire", sound: `${fx}wizard_meteor`, area: true }, // Meteor Storm
-  84: { hit: "lightning", element: "wind" }, // Jupitel Thunder
-  85: { ground: "lord", element: "wind", area: true }, // Lord of Vermilion
+  81: { selfBuiltin: "magnum", hit: "firehit1", element: "fire", sound: `${fx}wizard_sightrasher` }, // Sightrasher
+  83: { ground: "meteor1", hit: "firehit2", element: "fire", sound: `${fx}wizard_meteor`, area: true, quake: 0.28 }, // Meteor Storm
+  84: { projectile: "projectile_jupitel", hit: "lightning", element: "wind", sound: `${fx}ef_lightbolt` }, // Jupitel Thunder
+  85: { ground: "lord", hit: "lightning", element: "wind", sound: `${fx}ef_thunderstorm`, area: true, quake: 0.28 }, // Lord of Vermilion
   86: { hit: "icecrash", element: "water", sound: `${fx}wizard_waterball_chulung` }, // Water Ball
-  87: { element: "water", sound: `${fx}wizard_icewall`, area: true }, // Ice Wall
-  89: { ground: "stormgust", element: "water", sound: `${fx}wizard_stormgust`, area: true }, // Storm Gust
+  87: { element: "water", sound: `${fx}ef_frostdiver`, area: true }, // Ice Wall
+  89: { ground: "stormgust", hit: "icecrash", element: "water", sound: `${fx}wizard_stormgust`, area: true, quake: 0.22 }, // Storm Gust
   90: { hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // Earth Spike
-  91: { hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // Heaven's Drive
+  91: { ground: "earthhit", hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike`, area: true }, // Heaven's Drive
   92: { element: "earth", sound: `${fx}wizard_quagmire`, area: true }, // Quagmire
   108: { target: "repairweapon", sound: `${fx}black_weapon_repair` }, // Weapon Repair
-  110: { sound: `${fx}black_hammerfall` }, // Hammer Fall
-  111: { sound: `${fx}black_adrenalinerush` }, // Adrenaline Rush
+  110: { ground: "black_hammerfall", sound: `${fx}black_hammerfall` }, // Hammer Fall
+  111: { self: "adrenaline", sound: `${fx}black_adrenalinerush` }, // Adrenaline Rush
   112: { self: "weaponperfection", sound: `${fx}black_weapon_perfection` }, // Weapon Perfection
-  113: { sound: `${fx}black_overthrust` }, // Power Thrust
+  113: { self: "twohand", sound: `${fx}black_overthrust` }, // Power Thrust
   114: { self: "maximizepower", sound: `${fx}black_maximize_power_sword` }, // Maximize Power
-  129: { sound: `${fx}hunter_blitzbeat` }, // Blitz Beat
+  115: { ground: "skidtrap", sound: `${fx}hunter_skidtrap`, area: true }, // Skid Trap
+  116: { ground: "landmine", sound: `${fx}hunter_landmine`, area: true }, // Land Mine
+  117: { sound: `${fx}hunter_anklesnare`, area: true }, // Ankle Snare
+  118: { ground: "shockwave", sound: `${fx}hunter_shockwavetrap`, area: true }, // Shockwave Trap
+  119: { ground: "sandman", sound: `${fx}hunter_sandman`, area: true }, // Sandman
+  120: { sound: `${fx}hunter_flasher`, area: true }, // Flasher
+  121: { ground: "freeze", sound: `${fx}hunter_freezingtrap`, area: true }, // Freezing Trap
+  122: { ground: "blastmine", sound: `${fx}hunter_blastmine`, area: true }, // Blast Mine
+  123: { ground: "claymore", sound: `${fx}hunter_claymoretrap`, area: true }, // Claymore Trap
+  124: { sound: `${fx}hunter_removetrap` }, // Remove Trap
+  125: { sound: `${fx}hunter_talkiebox_a` }, // Talkie Box
+  129: { hit: "hit", sound: `${fx}hunter_blitzbeat` }, // Blitz Beat
+  130: { sound: `${fx}hunter_detecting` }, // Detecting
+  131: { ground: "spring", sound: `${fx}hunter_springtrap` }, // Spring Trap
   135: { sound: `${fx}assasin_cloaking` }, // Cloaking
   136: { hit: "sonicblow", sound: `${fx}assasin_sonicblow` }, // Sonic Blow
-  138: { sound: `${fx}assasin_enchantpoison` }, // Enchant Poison
+  137: { ground: "earthhit", hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // Grimtooth
+  138: { target: "poison", sound: `${fx}assasin_enchantpoison` }, // Enchant Poison
   139: { self: "poisonreact", sound: `${fx}assasin_poisonreact` }, // Poison React
   140: { sound: `${fx}assasin_venomdust`, area: true }, // Venom Dust
   141: { hit: "venomsplasher", sound: `${fx}assasin_venomsplasher` }, // Venom Splasher
-  142: { target: "recovery" }, // First Aid
+  // ---- Platinum / Quest Skills ----
+  142: { target: "recovery", sound: "_heal_effect" }, // First Aid
+  153: { hit: "cartrevolution", sound: `${fx}ef_bash` }, // Cart Revolution
+  155: { self: "loud", sound: `${fx}ef_endure` }, // Crazy Uproar
+  156: { hit: "holyhit", element: "holy", sound: `${fx}ef_soulstrike` }, // Holy Light
+  157: { self: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // Energy Coat
+  // ---- Rogue / Alchemist / Crusader ----
+  211: { target: "steal_coin", sound: `${fx}rog_steal coin` }, // Mug / Steal Coin
+  212: { hit: "hit", sound: `${fx}rog_back stap` }, // Back Stab
+  214: { selfBuiltin: "pulsestrike", hit: "hit", sound: `${fx}ef_hit2` }, // Sightless Mind / Raid
+  215: { target: "strip_weapon", sound: `${fx}strip` }, // Divest Weapon
+  216: { target: "strip_shield", sound: `${fx}strip` }, // Divest Shield
+  217: { target: "strip_armor", sound: `${fx}strip` }, // Divest Armor
+  218: { target: "strip_helm", sound: `${fx}strip` }, // Divest Helm
+  219: { hit: "hit", sound: `${fx}rog_intimidate` }, // Intimidate
+  228: { self: "p_success", sound: `${fx}p_success` }, // Prepare Potion
+  229: { hit: "poison", sound: `${fx}ef_poisonattack` }, // Acid Terror
+  230: { ground: "fire", sound: `${fx}ef_fireball`, area: true }, // Demonstration
+  231: { target: "recovery", sound: "_heal_effect" }, // Potion Pitcher
+  249: { self: "defense", sound: `${fx}ef_endure` }, // Auto Guard
+  250: { hit: "shield_charge", sound: `${fx}cru_shield boomerang` }, // Shield Charge
   251: { hit: "hit", sound: `${fx}cru_shield boomerang` }, // Shield Boomerang
-  253: { hit: "holyhit", element: "holy", sound: `${fx}cru_holy cross` }, // Holy Cross
-  254: { hit: "holyhit", element: "holy", sound: `${fx}cru_grand cross` }, // Grand Cross
-  255: { target: "devotion", element: "holy" }, // Devotion
+  252: { self: "defense", sound: `${fx}ef_endure` }, // Reflect Shield
+  253: { hit: "holy_cross", element: "holy", sound: `${fx}cru_holy cross` }, // Holy Cross
+  254: { selfBuiltin: "grandcross", groundBuiltin: "grandcross", hit: "holyhit", element: "holy", sound: `${fx}cru_grand cross`, quake: 0.3 }, // Grand Cross
+  255: { target: "devotion", element: "holy", sound: `${fx}ef_blessing` }, // Devotion
+  256: { target: "providence", element: "holy", sound: `${fx}ef_blessing` }, // Providence
+  257: { self: "deffender", sound: `${fx}ef_endure` }, // Defender
+  // ---- Monk / Champion ----
+  261: { castAura: "beginspell", sound: `${fx}${monCall}` }, // Summon Spirit Sphere
+  262: { selfBuiltin: "absorb", sound: `${fx}${monAbsorb}` }, // Absorb Spirit Sphere
+  263: { hitBuiltin: "hit_normal" }, // Raging Trifecta Blow / Triple Attack
+  266: { hitBuiltin: "hit_asura", sound: `${fx}${monOccult}` }, // Occult Impaction
+  267: { projectile: "projectile_spirit", hitBuiltin: "hit_normal", sound: `${fx}${monThrow}` }, // Throw Spirit Sphere
+  268: { selfBuiltin: "steelbody", sound: `${fx}${monSteel}`, quake: 0.3 }, // Mental Strength / Steel Body
+  270: { castAura: "beginspell", selfBuiltin: "fury", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
+  271: { castAura: "beginspell", selfBuiltin: "asura", hitBuiltin: "hit_asura", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
+  272: { hitBuiltin: "hit_normal", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
+  273: { hitBuiltin: "hit_asura", sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
+  // ---- Sage / Professor ----
+  275: { self: strMagicRod, sound: `${fx}sage_magic rod` }, // Magic Rod
+  276: { sound: `${fx}sage_spell breake` }, // Spell Breaker
+  280: { target: "enc_fire", element: "fire", sound: `${fx}ef_firehit` }, // Endow Blaze
+  281: { target: "enc_ice", element: "water", sound: `${fx}ef_icearrow` }, // Endow Tsunami
+  282: { target: "enc_wind", element: "wind", sound: `${fx}ef_lightbolt` }, // Endow Tornado
+  283: { target: "enc_earth", element: "earth", sound: `${fx}wizard_earthspike` }, // Endow Quake
+  289: { target: strDispell, element: "neutral", sound: `${fx}sage_spell breake` }, // Dispell
+  // ---- Bard / Dancer / Clown / Gypsy ----
+  306: { self: "note_1", sound: `${fx}${bdLullaby}` }, // Lullaby
+  307: { self: "note_1", sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
+  308: { self: "note_1", sound: `${fx}${bdChaos}` }, // Eternal Chaos
+  309: { self: "note_1", sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
+  310: { self: "note_1", sound: `${fx}${bdRing}` }, // Ring of Nibelungen
+  311: { self: "note_1", sound: `${fx}${bdLoki}` }, // Loki's Veil
+  312: { self: "note_1", sound: `${fx}${bdAbyss}` }, // Into the Abyss
+  313: { self: "note_1", sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
+  316: { hit: "arrowshot" }, // Melody Strike
+  317: { self: "note_1", sound: `${fx}${bdBragi}` }, // A Poem of Bragi
+  318: { self: "note_1", sound: `${fx}${bdIdun}` }, // The Apple of Idun
+  319: { self: "note_1", sound: `${fx}${bdAssassin}` }, // Assassin Cross of Sunset
+  321: { self: "note_1", sound: `${fx}${dcService}` }, // Service for You
+  322: { self: "note_1", sound: `${fx}${dcForget}` }, // Please Don't Forget Me
+  323: { self: "note_1", sound: `${fx}${dcFortune}` }, // Fortune's Kiss
+  324: { self: "note_1", sound: `${fx}${dcHumming}` }, // Humming
+  // ---- Transcendent jobs ----
+  355: { self: "aura", sound: `${fx}${lkAuraBlade}` }, // Aura Blade
+  356: { self: "defense", sound: `${fx}knight_autocounter` }, // Parrying
+  357: { self: "concentration", sound: `${fx}ef_endure` }, // Concentration / Spear Dynamo
+  359: { self: lkBerserk, sound: `${fx}${lkBerserk}` }, // Frenzy / Berserk
+  361: { target: "asum", element: "holy", sound: `${fx}${hpAssumptio}` }, // Assumptio
+  362: { ground: "sanctuary", element: "holy", sound: `${fx}${hpBasilica}` }, // Basilica
+  366: { self: "aura", element: "neutral", sound: `${fx}${hwAmp}` }, // Mystical Amplification
+  367: { hit: "holyhit", element: "holy", sound: `${fx}${paPressure}` }, // Gloria Domini / Pressure
+  368: { self: "devotion", element: "holy", sound: `${fx}${paSacrifice}` }, // Martyr's Reckoning / Sacrifice
+  369: { self: "gloria", element: "holy", sound: `${fx}${paGospel}` }, // Battle Chant / Gospel
+  370: { hitBuiltin: "hit_asura", sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
+  371: { hitBuiltin: "hit_asura", sound: `${fx}${monTiger}`, quake: 0.25 }, // Tiger Knuckle Fist
+  372: { hitBuiltin: "hit_normal", sound: `${fx}${monCrush}` }, // Chain Crush Combo
+  374: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion
+  375: { target: "recovery", sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Change
+  376: { target: strSoulBurn, element: "ghost", sound: `${fx}ef_soulstrike` }, // Soul Burn
+  378: { self: "poison", sound: `${fx}assasin_enchantpoison` }, // Enchant Deadly Poison
+  379: { hit: "sonicblow", sound: `${fx}ef_soulstrike` }, // Soul Destroyer
+  380: { self: "concentration", sound: `${fx}ac_concentration` }, // True Sight / Falcon Eyes
+  382: { projectile: "projectile_arrow", hit: "arrowshot", sound: `${fx}${snSharpshoot}` }, // Focused Arrow Strike
+  383: { self: "twohand", sound: `${fx}${snWindWalk}` }, // Wind Walk
+  384: { self: "melt", sound: `${fx}black_overthrust` }, // Meltdown
+  394: { hit: "arrowshot", sound: `${fx}${cgVulcan}` }, // Arrow Vulcan
+  395: { self: "note_1", sound: `${fx}${cgMoonlit}` }, // Moonlit Water Mill
+  396: { target: "devotion", sound: `${fx}ef_blessing` }, // Marionette Control
+  397: { hit: "pierce", sound: `${fx}knight_brandish_spear` }, // Clashing Spiral / Spiral Pierce
+  398: { hit: "hit", sound: `${fx}${lkHeadCrush}` }, // Head Crush
+  399: { hit: "hit", sound: `${fx}knight_bowling_bash` }, // Joint Beat
+  400: { hit: "holyhit", element: "ghost", sound: `${fx}ef_napalmbeat` }, // Napalm Vulcan
+  401: { castAura: "beginspell", castFlash: true, sound: `${fx}${monCall}` }, // Zen (EF_PORTAL5 golden body flash + EF_BEGINSPELL)
+  402: { target: "mentalbreak", sound: `${fx}sage_spell breake` }, // Mind Breaker
+  403: { self: "concentration", sound: `${fx}ef_beginspell` }, // Memorize
+  404: { sound: `${fx}hun_anklesnare` }, // Fiber Lock / Spider Web
+  405: { ground: "poison_mist", area: true }, // Wall of Fog
+  406: { self: "sonicblow", sound: `${fx}${ascMeteor}` }, // Meteor Assault
+  476: { target: "strip_armor", sound: `${fx}strip` }, // Full Divestment
+  484: { ground: "earthhit", element: "earth", sound: `${fx}earth_quake`, area: true }, // Gravitational Field
+  486: { self: "twohand", sound: `${fx}black_overthrust` }, // Maximum Over Thrust
+  489: { target: "unlucky", sound: `${fx}unlucky` }, // Tarot Card of Fate
+  490: { hit: "firehit2", element: "fire", sound: `${fx}ef_fireball` }, // Acid Demonstration
+  // ---- Taekwon / Star Gladiator / Soul Linker ----
+  411: { sound: `${fx}${tkRun}` }, // Sprint
+  412: { hit: "hit", sound: `${fx}${tkTornado}` }, // Tornado Kick
+  413: { hit: "hit", sound: `${fx}${tkHeel}` }, // Heel Drop
+  414: { hit: "hit", sound: `${fx}${tkRound}` }, // Roundhouse Kick
+  415: { hit: "hit", sound: `${fx}${tkCounter}` }, // Counter Kick
+  416: { sound: `${fx}${tkTumble}` }, // Tumbling
+  421: { hit: "hit", sound: `${fx}${tkFly}` }, // Flying Kick
+  426: { sound: `${fx}${tkJump}` }, // High Jump
+  445: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Alchemist Spirit
+  446: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Monk Spirit
+  447: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Star Gladiator Spirit
+  448: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Sage Spirit
+  449: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Crusader Spirit
+  450: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Super Novice Spirit
+  451: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Knight Spirit
+  452: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Wizard Spirit
+  453: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Priest Spirit
+  454: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Bard & Dancer Spirit
+  455: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Rogue Spirit
+  456: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Assassin Spirit
+  457: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Blacksmith Spirit
+  458: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Hunter Spirit
+  459: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Soul Linker Spirit
+  460: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
+  461: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaizel
+  462: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
+  463: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaupe
+  464: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
+  465: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Estin
+  466: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Esma
+  467: { target: "slowp", element: "ghost", sound: `${fx}${slMagic}` }, // Eswoo
+  // ---- Gunslinger ----
+  501: { sound: `${fx}ef_coin` }, // Flip the Coin
+  502: { hit: "hit", sound: `${fx}ef_coin1` }, // Fling
+  503: { hit: "hit", sound: `${fx}${gsTriple}` }, // Triple Action
+  504: { hit: gsBullseyeStr, sound: `${fx}${gsPiercing}` }, // Bull's Eye
+  506: { self: "concentration", sound: `${fx}ac_concentration` }, // Increase Accuracy
+  507: { hit: "holyhit", element: "ghost", sound: `${fx}${gsMagBullet}` }, // Magical Bullet
+  508: { target: "stun", sound: `${fx}${gsCracker}` }, // Cracker
+  512: { hit: gsTrackStr, sound: `${fx}${gsPiercing}` }, // Tracking
+  513: { target: "strip_weapon", sound: `${fx}${gsDisarm}` }, // Disarm
+  514: { hit: "pierce", sound: `${fx}${gsPiercing}` }, // Piercing Shot
+  515: { hit: "hit", sound: `${fx}${gsRapid}` }, // Rapid Shower
+  516: { self: "firehit2", sound: `${fx}${gsDesperado}` }, // Desperado
+  518: { hit: "dust", sound: `${fx}${gsDust}` }, // Dust
+  519: { hit: "firehit2", sound: `${fx}${gsFullBuster}` }, // Full Buster
+  520: { hit: "hit", sound: `${fx}${gsDust}` }, // Spread Attack
+  521: { ground: "blastmine", sound: `${fx}${gsGround}`, area: true }, // Ground Drift
+  // ---- Ninja ----
+  522: { sound: `${fx}${njDodge1}` }, // Cicada Skin Shed
+  523: { sound: `${fx}${njDodge2}` }, // Mirror Image
+  525: { hit: "hit", sound: `${fx}${njThrow}` }, // Throw Shuriken
+  526: { hit: "hit", sound: `${fx}${njThrow}` }, // Throw Kunai
+  527: { hit: "hit", sound: `${fx}${njThrow}` }, // Throw Huuma Shuriken
+  528: { hit: "maemor", sound: `${fx}ef_coin` }, // Throw Zeny
+  529: { ground: "crashearth", sound: `${fx}${njTatami}` }, // Flip Tatami
+  530: { hit: "hit", sound: `${fx}${njHaze}` }, // Haze Slasher
+  531: { hit: "sonicblow", sound: `${fx}${njShadow}` }, // Shadow Slash
+  532: { hit: "firehit2", sound: `${fx}${njFinal}` }, // Killing Strike / Final Strike
+  534: { hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Crimson Fire Petal
+  535: { ground: "firewall", element: "fire", sound: `${fx}${njFireWall}`, area: true }, // Crimson Fire Formation
+  536: { ground: "fire dragon", element: "fire", sound: `${fx}${njDragon}` }, // Raging Fire Dragon
+  537: { hit: "icecrash", element: "water", sound: `${fx}ef_icearrow` }, // Freezing Spear
+  538: { ground: "quagmire", element: "water", sound: `${fx}${njWater}`, area: true }, // Watery Evasion
+  539: { ground: "stormgust", element: "water", sound: `${fx}${njSnow}` }, // Snow Flake Draft
+  540: { hit: "windhit", element: "wind", sound: `${fx}${njWind}` }, // Wind Blade
+  541: { ground: "lightning", element: "wind", sound: `${fx}ef_lightbolt` }, // Lightning Jolt
+  542: { hit: "lightning", element: "wind", sound: `${fx}ef_thunderstorm` }, // First Wind
+  // ---- Monster & MVP Skills (Pre-Renewal) ----
+  158: { self: "pierce", hit: "pierce", sound: `${fx}knight_brandish_spear` }, // NPC_PIERCINGATT
+  159: { hit: "mentalbreak", element: "ghost", sound: `${fx}sage_spell breake` }, // NPC_MENTALBREAKER
+  160: { hit: "hit", sound: `${fx}ef_hit2` }, // NPC_RANGEATTACK
+  161: { self: "aura", element: "neutral", sound: `${fx}ef_endure` }, // NPC_ATTRICHANGE
+  162: { self: "enc_ice", element: "water", sound: `${fx}ef_icearrow` }, // NPC_CHANGEWATER
+  163: { self: "enc_earth", element: "earth", sound: `${fx}wizard_earthspike` }, // NPC_CHANGEGROUND
+  164: { self: "enc_fire", element: "fire", sound: `${fx}ef_firehit` }, // NPC_CHANGEFIRE
+  165: { self: "enc_wind", element: "wind", sound: `${fx}ef_lightbolt` }, // NPC_CHANGEWIND
+  166: { self: "poison", element: "earth", sound: `${fx}ef_poisonattack` }, // NPC_CHANGEPOISON
+  167: { self: "angelus", element: "holy", sound: `${fx}ef_angelus` }, // NPC_CHANGEHOLY
+  168: { self: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_CHANGEDARKNESS
+  169: { self: "energycoat", element: "ghost", sound: `${fx}ef_soulstrike` }, // NPC_CHANGETELEKINESIS
+  170: { hitBuiltin: "hit_asura", hit: "hit", sound: `${fx}ef_hit5` }, // NPC_CRITICALSLASH
+  171: { hit: "hit", sound: `${fx}ef_hit3` }, // NPC_COMBOATTACK
+  172: { hit: "homing", sound: `${fx}ef_hit2` }, // NPC_GUIDEDATTACK
+  173: { self: "sui_explosion", hit: "firehit2", element: "fire", sound: `${fx}ef_fireball`, quake: 0.45 }, // NPC_SELFDESTRUCTION
+  174: { selfBuiltin: "magnum", hit: "firehit1", element: "fire", sound: `${fx}ef_magnumbreak`, quake: 0.28 }, // NPC_SPLASHATTACK
+  175: { self: "suicide", sound: `${fx}ef_hit2` }, // NPC_SUICIDE
+  176: { hit: "poison", target: "poison", sound: `${fx}ef_poisonattack` }, // NPC_POISON
+  177: { hit: "hit", target: "mentalbreak", sound: `${fx}_blind` }, // NPC_BLINDATTACK
+  178: { hit: "silence", target: "silence", sound: `${fx}_silence` }, // NPC_SILENCEATTACK
+  179: { hit: "stun", target: "stun", sound: `${fx}_stun` }, // NPC_STUNATTACK
+  180: { hit: "stonecurse", target: "stonecurse", element: "earth", sound: `${fx}_stone` }, // NPC_PETRIFYATTACK
+  181: { hit: "devil", target: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_CURSEATTACK
+  182: { hit: "sleep", target: "sleep", sound: `${fx}widesleep` }, // NPC_SLEEPATTACK
+  183: { hit: "hit", sound: `${fx}ef_hit2` }, // NPC_RANDOMATTACK
+  184: { hit: "icecrash", element: "water", sound: `${fx}ef_icearrow` }, // NPC_WATERATTACK
+  185: { hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // NPC_GROUNDATTACK
+  186: { hit: "firehit1", element: "fire", sound: `${fx}ef_firehit` }, // NPC_FIREATTACK
+  187: { hit: "windhit", element: "wind", sound: `${fx}ef_lightbolt` }, // NPC_WINDATTACK
+  188: { hit: "poison", element: "earth", sound: `${fx}ef_poisonattack` }, // NPC_POISONATTACK
+  189: { hit: "holyhit", element: "holy", sound: `${fx}ef_soulstrike` }, // NPC_HOLYATTACK
+  190: { hit: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_DARKNESSATTACK
+  191: { hit: "holyhit", element: "ghost", sound: `${fx}ef_soulstrike` }, // NPC_TELEKINESISATTACK
+  192: { hit: "magical", element: "neutral", sound: `${fx}ef_soulstrike` }, // NPC_MAGICALATTACK
+  193: { selfBuiltin: "summon", element: "neutral", sound: `${fx}ef_portal` }, // NPC_METAMORPHOSIS
+  194: { target: "provoke", sound: `${fx}swordman_provoke` }, // NPC_PROVOCATION
+  196: { selfBuiltin: "summon", element: "neutral", sound: `${fx}ef_portal` }, // NPC_SUMMONSLAVE
+  198: { selfBuiltin: "summon", element: "neutral", sound: `${fx}ef_portal` }, // NPC_TRANSFORMATION
+  199: { selfBuiltin: "blooddrain", hit: "cwound", element: "ghost", sound: `${fx}ef_hit4` }, // NPC_BLOODDRAIN
+  200: { selfBuiltin: "energydrain", hit: "mentalbreak", element: "ghost", sound: `${fx}ef_soulstrike` }, // NPC_ENERGYDRAIN
+  201: { self: "keeping", element: "neutral", sound: `${fx}ef_endure` }, // NPC_KEEPING
+  202: { selfBuiltin: "breath_dark", hit: "devil", element: "ghost", sound: `${fx}ef_devil`, quake: 0.25 }, // NPC_DARKBREATH
+  203: { target: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_DARKBLESSING (Coma)
+  204: { self: "defense", element: "neutral", sound: `${fx}ef_endure` }, // NPC_BARRIER
+  205: { self: "deffender", element: "neutral", sound: `${fx}ef_endure` }, // NPC_DEFENDER
+  207: { target: "unlucky", element: "ghost", sound: `${fx}ef_devil` }, // NPC_HALLUCINATION
+  208: { self: "resurrection", element: "holy", sound: `${fx}priest_resurrection` }, // NPC_REBIRTH
+  209: { selfBuiltin: "summon", element: "neutral", sound: `${fx}ef_portal` }, // NPC_SUMMONMONSTER
+  332: { selfBuiltin: "incagi", element: "wind", sound: `${fx}ef_incagility` }, // NPC_SPEEDUP
+  338: { hit: "red_cross", element: "ghost", sound: `${fx}cru_holy cross` }, // NPC_DARKCROSS
+  339: { selfBuiltin: "granddarkness", groundBuiltin: "granddarkness", hit: "devil", element: "ghost", sound: `${fx}cru_grand cross`, quake: 0.35 }, // NPC_GRANDDARKNESS
+  340: { targetBuiltin: "bolt_soul", hit: "devil", element: "ghost", sound: `${fx}ef_soulstrike` }, // NPC_DARKSTRIKE
+  341: { projectile: "projectile_jupitel", hit: "lightning", element: "ghost", sound: `${fx}ef_lightbolt` }, // NPC_DARKTHUNDER
+  342: { target: "stun", element: "neutral", sound: `${fx}_stun` }, // NPC_STOP
+  343: { target: "strip_weapon", hit: "strip_weapon", sound: `${fx}strip` }, // NPC_WEAPONBRAKER
+  344: { target: "strip_armor", hit: "strip_armor", sound: `${fx}strip` }, // NPC_ARMORBRAKE
+  345: { target: "strip_helm", hit: "strip_helm", sound: `${fx}strip` }, // NPC_HELMBRAKE
+  346: { target: "strip_shield", hit: "strip_shield", sound: `${fx}strip` }, // NPC_SHIELDBRAKE
+  347: { hit: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_UNDEADATTACK
+  348: { self: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_CHANGEUNDEAD
+  349: { selfBuiltin: "powerup", element: "fire", sound: `${fx}${monFury}`, quake: 0.25 }, // NPC_POWERUP (MVP Rush)
+  350: { selfBuiltin: "incagi", element: "wind", sound: `${fx}ef_incagility` }, // NPC_AGIUP
+  352: { selfBuiltin: "summon", element: "neutral", sound: `${fx}ef_readyportal` }, // NPC_CALLSLAVE
+  653: { selfBuiltin: "earthquake", groundBuiltin: "earthquake", hit: "crashearth", element: "earth", sound: `${fx}earth_quake`, quake: 0.55 }, // NPC_EARTHQUAKE
+  654: { selfBuiltin: "breath_fire", hit: "firehit2", element: "fire", sound: `${fx}ef_fireball`, quake: 0.25 }, // NPC_FIREBREATH
+  655: { selfBuiltin: "breath_ice", hit: "icecrash", element: "water", sound: `${fx}ef_frostdiver`, quake: 0.22 }, // NPC_ICEBREATH
+  656: { selfBuiltin: "breath_thunder", hit: "lightning", element: "wind", sound: `${fx}ef_thunderstorm`, quake: 0.25 }, // NPC_THUNDERBREATH
+  657: { selfBuiltin: "breath_acid", hit: "poison", element: "earth", sound: `${fx}ef_poisonattack`, quake: 0.22 }, // NPC_ACIDBREATH
+  658: { selfBuiltin: "breath_dark", hit: "devil", element: "ghost", sound: `${fx}ef_devil`, quake: 0.25 }, // NPC_DARKNESSBREATH
+  659: { self: "dragon_h", ground: "dragon_h", target: "dfear", element: "neutral", sound: `${fx}dragonfear`, quake: 0.35 }, // NPC_DRAGONFEAR
+  660: { hit: "cwound", target: "cwound", sound: `${fx}wideb` }, // NPC_BLEEDING
+  661: { selfBuiltin: "pulsestrike", groundBuiltin: "pulsestrike", hit: "hit", element: "neutral", sound: `${fx}${ascMeteor}`, quake: 0.38 }, // NPC_PULSESTRIKE
+  662: { selfBuiltin: "helljudgement", groundBuiltin: "helljudgement", hit: "devil", element: "ghost", sound: `${fx}ef_devil`, quake: 0.42 }, // NPC_HELLJUDGEMENT
+  663: { selfBuiltin: "wide_silence", target: "silence", element: "neutral", sound: `${fx}_silence` }, // NPC_WIDESILENCE
+  664: { selfBuiltin: "wide_freeze", self: "stormgust", target: "freeze", element: "water", sound: `${fx}wizard_stormgust`, quake: 0.25 }, // NPC_WIDEFREEZE
+  665: { selfBuiltin: "wide_bleed", self: "wideb", target: "cwound", element: "ghost", sound: `${fx}wideb`, quake: 0.22 }, // NPC_WIDEBLEEDING
+  666: { selfBuiltin: "wide_stone", target: "stonecurse", element: "earth", sound: `${fx}_stone` }, // NPC_WIDESTONE
+  667: { self: "dfear", target: "dfear", element: "ghost", sound: `${fx}dragonfear` }, // NPC_WIDECONFUSE
+  668: { selfBuiltin: "wide_sleep", target: "sleep", element: "ghost", sound: `${fx}widesleep` }, // NPC_WIDESLEEP
+  669: { selfBuiltin: "wide_curse", element: "fire", sound: `${fx}ef_sight` }, // NPC_WIDESIGHT
+  670: { ground: "devil", floor: "devil", element: "ghost", sound: `${fx}ef_devil`, area: true }, // NPC_EVILLAND
+  671: { self: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // NPC_MAGICMIRROR
+  672: { selfBuiltin: "wide_silence", target: "mentalbreak", element: "ghost", sound: `${fx}sage_spell breake` }, // NPC_SLOWCAST
+  673: { hit: "cwound", target: "cwound", element: "ghost", sound: `${fx}wideb` }, // NPC_CRITICALWOUND
+  675: { selfBuiltin: "steelbody", element: "earth", sound: `${fx}ef_endure` }, // NPC_STONESKIN
+  676: { self: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // NPC_ANTIMAGIC
+  677: { selfBuiltin: "wide_curse", target: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_WIDECURSE
+  678: { selfBuiltin: "wide_stun", target: "stun", element: "earth", sound: `${fx}_stun`, quake: 0.25 }, // NPC_WIDESTUN
+  679: { selfBuiltin: "blooddrain", hit: "cwound", element: "ghost", sound: `${fx}wideb` }, // NPC_VAMPIRE_GIFT
+  680: { selfBuiltin: "wide_drain", target: "mentalbreak", element: "ghost", sound: `${fx}ef_soulstrike` }, // NPC_WIDESOULDRAIN
+  683: { target: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_HELLPOWER
+  684: { selfBuiltin: "wide_curse", target: "devil", element: "ghost", sound: `${fx}ef_devil` }, // NPC_WIDEHELLDIGNITY
+  685: { selfBuiltin: "steelbody", element: "holy", sound: `${fx}ef_endure` }, // NPC_INVINCIBLE
+  686: { self: "invincibleoff2", element: "neutral", sound: `${fx}sage_spell breake` }, // NPC_INVINCIBLEOFF
+  687: { selfBuiltin: "heal", targetBuiltin: "heal", element: "holy", sound: "_heal_effect" }, // NPC_ALLHEAL (Full Heal)
+  689: { targetBuiltin: "blessing", element: "holy", sound: `${fx}ef_blessing` }, // CASH_BLESSING
+  690: { targetBuiltin: "incagi", element: "holy", sound: `${fx}ef_incagility` }, // CASH_INCAGI
+  691: { target: "asum", element: "holy", sound: `${fx}${hpAssumptio}` }, // CASH_ASSUMPTIO
+  706: { ground: "poisonzone", hit: "poison", element: "earth", sound: `${fx}ef_poisonattack`, area: true }, // NPC_VENOMFOG
+}
+
+// Special effects sent via ZC_NOTIFY_EFFECT2 (0x01f3), keyed by rAthena EF_* id.
+export const specialEffects = {
+  11: { effect: "concentration", sound: `${fx}ef_endure` }, // EF_ENDURE
+  14: { builtin: "heal", sound: `${fx}ef_healsp` }, // EF_HEALSP
+  17: { builtin: "magnum", sound: `${fx}ef_magnumbreak`, quake: 0.22 }, // EF_MAGNUMBREAK
+  22: { effect: "fire", sound: `${fx}ef_sight` }, // EF_SIGHT
+  23: { effect: "stonecurse", sound: `${fx}ef_stonecurse` }, // EF_STONECURSE
+  24: { effect: "firehit1", sound: `${fx}ef_fireball` }, // EF_FIREBALL
+  25: { effect: "firewall", sound: `${fx}ef_firewall` }, // EF_FIREWALL
+  30: { effect: "thunderstorm", sound: `${fx}magician_thunderstorm` }, // EF_THUNDERSTORM
+  34: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION
+  37: { builtin: "incagi", sound: `${fx}ef_incagility` }, // EF_INCAGILITY
+  38: { builtin: "decagi", sound: `${fx}ef_decagility` }, // EF_DECAGILITY
+  41: { effect: "angelus", sound: `${fx}ef_angelus` }, // EF_ANGELUS
+  42: { builtin: "blessing", sound: `${fx}ef_blessing` }, // EF_BLESSING
+  49: { effect: "firehit1", sound: `${fx}ef_firehit` }, // EF_FIREHIT
+  52: { effect: "windhit", sound: `${fx}ef_lightbolt` }, // EF_WINDHIT
+  53: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISONHIT
+  62: { builtin: "magnum", sound: `${fx}wizard_sightrasher` }, // EF_SIGHTRASHER
+  67: { effect: "provoke", sound: `${fx}swordman_provoke` }, // EF_PROVOKE
+  68: { effect: "mvp", sound: `${fx}st_mvp` }, // EF_MVP (MVP Banner & Fanfare)
+  75: { effect: "gloria", sound: `${fx}priest_gloria` }, // EF_GLORIA
+  76: { effect: "magnificat", sound: `${fx}priest_magnificat` }, // EF_MAGNIFICAT
+  77: { effect: "resurrection", sound: `${fx}priest_resurrection` }, // EF_RESURRECTION
+  78: { effect: "recovery", sound: `${fx}priest_recovery` }, // EF_RECOVERY
+  79: { effect: "earthhit", sound: `${fx}wizard_earthspike` }, // EF_EARTHSPIKE
+  81: { effect: "pierce", sound: `${fx}knight_brandish_spear` }, // EF_PIERCE
+  83: { effect: "sanctuary", sound: `${fx}priest_sanctuary` }, // EF_SANCTUARY
+  84: { effect: "impositio", sound: `${fx}priest_impositio` }, // EF_IMPOSITIO
+  85: { effect: "lexaeterna", sound: `${fx}priest_lexaeterna` }, // EF_LEXAETERNA
+  86: { effect: "aspersio", sound: `${fx}priest_aspersio` }, // EF_ASPERSIO
+  87: { effect: "lexdivina", sound: `${fx}priest_lexdivina` }, // EF_LEXDIVINA
+  89: { effect: "stormgust", sound: `${fx}wizard_stormgust`, quake: 0.22 }, // EF_STORMGUST
+  90: { effect: "lord", sound: `${fx}ef_thunderstorm`, quake: 0.28 }, // EF_LORD
+  92: { effect: "meteor1", sound: `${fx}wizard_meteor`, quake: 0.28 }, // EF_METEORSTORM
+  96: { effect: "firepillar", sound: `${fx}wizard_fire_pillar_a` }, // EF_FIREPILLAR
+  97: { effect: "firepillarbomb", sound: `${fx}wizard_fire_pillar_b` }, // EF_FIREPILLARBOMB
+  112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
+  116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
+  133: { effect: "freeze", sound: `${fx}ef_frostdiver` }, // EF_FREEZE
+  142: { effect: "earthhit", sound: `${fx}wizard_earthspike` }, // EF_HEAVENSDRIVE
+  147: { effect: "earthhit", sound: `${fx}wizard_earthspike` }, // EF_EARTHHIT
+  148: { effect: "pierce", sound: `${fx}knight_brandish_spear` }, // EF_PIERCESELF
+  152: { effect: "holyhit", sound: `${fx}ef_soulstrike` }, // EF_HOLYHIT
+  153: { effect: "concentration", sound: `${fx}ac_concentration` }, // EF_CONCENTRATION
+  154: { effect: "bs_refinesuccess", sound: `${fx}bs_refinesuccess` }, // EF_REFINEOK
+  155: { effect: "bs_refinefailed", sound: `${fx}bs_refinefailed` }, // EF_REFINEFAIL
+  169: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_ENERGYCOAT
+  172: { effect: "devil", sound: `${fx}ef_devil` }, // EF_CHANGEDARK
+  173: { effect: "enc_fire", sound: `${fx}ef_firehit` }, // EF_CHANGEFIRE
+  174: { effect: "enc_ice", sound: `${fx}ef_icearrow` }, // EF_CHANGECOLD
+  175: { effect: "enc_wind", sound: `${fx}ef_lightbolt` }, // EF_CHANGEWIND
+  177: { effect: "enc_earth", sound: `${fx}wizard_earthspike` }, // EF_CHANGEEARTH
+  179: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_CHANGEPOISON
+  181: { effect: "mentalbreak", sound: `${fx}sage_spell breake` }, // EF_MENTALBREAK
+  182: { effect: "magical", sound: `${fx}ef_soulstrike` }, // EF_MAGICALATTHIT
+  183: { effect: "sui_explosion", sound: `${fx}ef_fireball`, quake: 0.45 }, // EF_SUI_EXPLOSION
+  184: { effect: "devil", sound: `${fx}ef_devil` }, // EF_DARKATTACK
+  185: { effect: "suicide", sound: `${fx}ef_hit2` }, // EF_SUICIDE
+  191: { effect: "homing", sound: `${fx}ef_hit2` }, // EF_GUIDEDATTACK
+  192: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISONATTACK
+  193: { effect: "silence", sound: `${fx}_silence` }, // EF_SILENCEATTACK
+  194: { effect: "stun", sound: `${fx}_stun` }, // EF_STUNATTACK
+  195: { effect: "stonecurse", sound: `${fx}_stone` }, // EF_PETRIFYATTACK
+  196: { effect: "devil", sound: `${fx}ef_devil` }, // EF_CURSEATTACK
+  197: { effect: "sleep", sound: `${fx}widesleep` }, // EF_SLEEPATTACK
+  212: { builtin: "breath_dark", sound: `${fx}ef_devil` }, // EF_DARKBREATH
+  213: { effect: "deffender", sound: `${fx}ef_endure` }, // EF_DEFFENDER
+  214: { effect: "keeping", sound: `${fx}ef_endure` }, // EF_KEEPING
+  215: { builtin: "summon", sound: `${fx}ef_portal` }, // EF_SUMMONSLAVE
+  216: { builtin: "blooddrain", sound: `${fx}ef_hit4` }, // EF_BLOODDRAIN
+  217: { builtin: "energydrain", sound: `${fx}ef_soulstrike` }, // EF_ENERGYDRAIN
+  226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS
+  235: { effect: strDispell, sound: `${fx}sage_spell breake` }, // EF_DISPELL
+  251: { effect: "devotion", sound: `${fx}ef_blessing` }, // EF_DEVOTION
+  252: { effect: "defense", sound: `${fx}ef_endure` }, // EF_REFLECTSHIELD
+  261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
+  304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
+  312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL
+  313: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL2
+  320: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL3
+  325: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL4
+  375: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO
+  409: { builtin: "pulsestrike", sound: `${fx}${ascMeteor}`, quake: 0.38 }, // EF_SOULBREAKER2 (Pulse Strike)
+  440: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO2
+  450: { builtin: "granddarkness", sound: `${fx}cru_grand cross`, quake: 0.35 }, // EF_GRANDCROSS2 (Grand Darkness)
+  456: { builtin: "powerup", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_AGIUP (MVP Power Up)
+  666: { builtin: "earthquake", sound: `${fx}earth_quake`, quake: 0.55 }, // EF_NPC_EARTHQUAKE
+  668: { effect: "dragon_h", sound: `${fx}dragonfear`, quake: 0.35 }, // EF_DRAGONFEAR
+  669: { effect: "wideb", sound: `${fx}wideb`, quake: 0.22 }, // EF_BLEEDING (Wide Bleeding)
+  670: { effect: "dfear", sound: `${fx}dragonfear` }, // EF_WIDECONFUSE
+  677: { effect: "cwound", sound: `${fx}wideb` }, // EF_CRITICALWOUND
+  1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }
 
 // What the host found in the game files for the other skills, by their names (server/locale/skillfx.mjs).
@@ -127,6 +596,7 @@ export const unitEffects = {
   0x85: { loop: "pneuma1" },
   0x87: { circle: "fire" }, // Fire Pillar, waiting
   0x88: { once: "firepillar" },
+  0x8d: { loop: "freeze" }, // Ice Wall
   0x8e: { loop: "quagmire" },
   0x8f: { circle: "fire" }, // Blast Mine
   0x90: { circle: "neutral" }, // Skid Trap
@@ -138,4 +608,19 @@ export const unitEffects = {
   0x96: { circle: "holy" }, // Flasher
   0x97: { circle: "water" }, // Freezing Trap
   0x98: { circle: "fire" }, // Claymore Trap
+  0x9a: { circle: "fire", glow: true }, // Volcano
+  0x9b: { circle: "water", glow: true }, // Deluge
+  0x9c: { circle: "wind", glow: true }, // Violent Gale
+  0x9d: { circle: "holy", glow: true }, // Land Protector
+  0xb1: { loop: "firewall" }, // Demonstration
+  0xb3: { loop: "sanctuary" }, // Gospel
+  0xb4: { loop: "sanctuary" }, // Basilica
+  0xb6: { loop: "poison_mist" }, // Fog Wall
+  0xb7: { circle: "neutral" }, // Spider Web
+  0xb8: { circle: "ghost", glow: true }, // Gravitation Field
+  0xba: { loop: "firewall" }, // Crimson Fire Formation
+  0xbb: { loop: "quagmire" }, // Watery Evasion
+  0xc3: { circle: "ghost", glow: true }, // Death Wave
+  0xc6: { circle: "earth", glow: true }, // Earthquake
+  0xc7: { loop: "devil", circle: "ghost", glow: true }, // Evil Land
 }

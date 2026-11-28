@@ -3,13 +3,13 @@
 // image again reuses it, rebuilding the image refreshes it.
 //
 // Layout produced inside `cacheDir`:
-//   db/re/*.yml            Renewal databases (skills, items, mobs, quests, status, ...)
+//   db/pre-re/*.yml        Pre-Renewal databases (skills, items, mobs, quests, status, ...)
 //   db/map_index.txt       map names the server knows
 //   conf/msg_conf/*.conf   server message tables
 //   conf/maps_athena.conf  maps the server loads
-//   db/map_cache.dat       the server's walkable cells for every map (server/mapcache.mjs reads it, with the
-//                          renewal remakes in db/re/map_cache.dat)
-//   npc/warps, npc/re/warps and the two scripts_warps.conf lists: where every map's warp portals are
+//   db/map_cache.dat       the server's walkable cells for every map (server/mapcache.mjs reads it, with
+//                          pre-renewal overrides in db/pre-re/map_cache.dat)
+//   npc/warps, npc/pre-re/warps and the two scripts_warps.conf lists: where every map's warp portals are
 //                          (locale/warps.mjs reads them for the dots on the client's map)
 //   conf/bifrost.json      { storages } how the Compose game server was set up (compose.yml's environment)
 import { execFile } from "node:child_process"
@@ -20,15 +20,15 @@ import { promisify } from "node:util"
 const run = promisify(execFile)
 
 const copies = [
-  ["/rathena/db/re", "db/re"],
+  ["/rathena/db/pre-re", "db/pre-re"],
   ["/rathena/db/map_index.txt", "db/map_index.txt"],
   ["/rathena/db/map_cache.dat", "db/map_cache.dat"],
   ["/rathena/conf/msg_conf", "conf/msg_conf"],
   ["/rathena/conf/maps_athena.conf", "conf/maps_athena.conf"],
   ["/rathena/npc/warps", "npc/warps"],
-  ["/rathena/npc/re/warps", "npc/re/warps"],
+  ["/rathena/npc/pre-re/warps", "npc/pre-re/warps"],
   ["/rathena/npc/scripts_warps.conf", "npc/scripts_warps.conf"],
-  ["/rathena/npc/re/scripts_warps.conf", "npc/re/scripts_warps.conf"],
+  ["/rathena/npc/pre-re/scripts_warps.conf", "npc/pre-re/scripts_warps.conf"],
 ]
 
 const exists = file => access(file).then(() => true, () => false)
@@ -68,7 +68,7 @@ export async function fetchRathenaData({ cacheDir, projectDir = process.cwd(), s
   // What the container was started with also shapes the tables: how many storages an account has.
   const environment = await docker(["inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", id])
   const storages = storageCount(environment)
-  const stamp = `${image} storages=${storages}`
+  const stamp = `${image} storages=${storages} mode=pre-re`
   const marker = path.join(cacheDir, ".image")
   if ((await exists(marker)) && (await readFile(marker, "utf8")).trim() === stamp) {
     const complete = await Promise.all(copies.map(([, relative]) => exists(path.join(cacheDir, relative))))

@@ -136,9 +136,12 @@ test("real rAthena lets a player walk up to a monster and fight it to the death"
   // An administrator, so that the test can put a Poring next to the character.
   const fighter = await enter(t, token, name, { group: 99 })
   t.after(() => setAccountGroup(name, 0))
+  // In Pre-Renewal a level 1 Novice (40 HP, 1 DEX) can lose a fight to a Poring on unlucky misses;
+  // level up to 11 so the fight still takes multiple hits while reliably ending in the Poring's death.
+  await command(fighter, name, "@blvl 10", event => event.type === "parameter" && event.values.baseLevel >= 11)
   const self = fighter.map.accountId
   let cursor = fighter.count()
-  // The server ignores commands until the character has finished arriving, so ask until a Poring is there.
+  // Spawn a Poring right next to the character.
   let poring
   for (let attempt = 0; attempt < 8 && !poring; attempt++) {
     fighter.session.say(name, "@monster 1002 1")
@@ -166,7 +169,7 @@ test("real rAthena lets a player walk up to a monster and fight it to the death"
       // The server does not walk the character into range: the client does, then asks again.
       const cell = approachCell(event.position, event.targetPosition, event.range)
       fighter.session.move(cell.x, cell.y)
-      await new Promise(resolve => setTimeout(resolve, 900))
+      await new Promise(resolve => setTimeout(resolve, 600))
       fighter.session.attack(poring.id)
     }
   }
@@ -413,28 +416,28 @@ test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another
   step = await pick(rides.event, "A pushcart", "npcNext")
   assert.match(said(step.mark), /A cart goes with the Pushcart skill/)
 
-  // A job four steps up another road. The Trainer starts that road again from the Novice and walks it,
+  // A transcendent job up another road. The Trainer starts that road again from High Novice and walks it,
   // so the character has the points of every job on it.
   const late = await pick(await turn(), "Another job", "npcMenu")
-  const fourth = await pick(late.event, "Fourth jobs", "npcMenu")
-  step = await pick(fourth.event, /^Arch Mage$/, "npcNext")
-  assert.match(said(step.mark), /Your job is now Arch Mage/)
-  assert.equal(state.self.job, 4255)
+  const trans = await pick(late.event, "Transcendent jobs", "npcMenu")
+  step = await pick(trans.event, /^High Wizard$/, "npcNext")
+  assert.match(said(step.mark), /Your job is now High Wizard/)
+  assert.equal(state.self.job, 4010)
 
   // Leaving: the script says goodbye and closes, and the client answers the close.
   const goodbye = await pick(await turn(), "Nothing, thank you", "npcClose")
   assert.match(said(goodbye.mark), /Come back any time/)
   session.npcCancel(trainer.id)
 
-  // The server says when the tabs of the Skill Tree open: for an Arch Mage after the Novice's nine points,
-  // the Mage's 49, the Wizard's 49 and the Warlock's 69. The character has exactly those and its own job's.
+  // The server says when the tabs of the Skill Tree open: for a High Wizard after the Novice's nine points
+  // and the Mage's 49. The character has exactly those and its own job's.
   mark = novice.count()
   session.askSkillGates()
   await novice.until(event => event.type === "message" && event.text.startsWith("bifrost:gates"), "the answer about the skill tabs", mark)
-  assert.deepEqual(state.skillGates, { job: 4255, steps: [
-    { opens: "first", points: 9 }, { opens: "second", points: 49 }, { opens: "third", points: 49 }, { opens: "fourth", points: 69 },
+  assert.deepEqual(state.skillGates, { job: 4010, steps: [
+    { opens: "first", points: 9 }, { opens: "second", points: 49 },
   ] })
-  assert.equal(state.self.skillPoints, 9 + 49 + 49 + 69 + state.self.jobLevel - 1)
+  assert.equal(state.self.skillPoints, 9 + 49 + state.self.jobLevel - 1)
   // The line is for the client, not for the chat.
   assert.equal(state.chat.some(line => line.text.startsWith("bifrost:gates")), false)
 
@@ -446,7 +449,7 @@ test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another
   session.shopDeal(seller.id, false)
   const goods = await novice.until(event => event.type === "shopBuy", "the seller's goods", mark)
   const sold = new Set(goods.items.map(item => item.id))
-  for (const id of [13250, 13255, 13294, 7521, 6512]) assert.ok(sold.has(id), `the seller has item ${id}`)
+  for (const id of [13250, 13255, 7521]) assert.ok(sold.has(id), `the seller has item ${id}`)
   session.shopClose()
 })
 

@@ -13,7 +13,7 @@ const orderKey = "bifrost.storage.order"
 // How long to wait for the server to open the storage a tab asked for.
 const patience = 5000
 
-export function createStorage({ state, locale, assets, session, onTake, onStore, onTidy, onNotice = () => {} }) {
+export function createStorage({ state, locale, assets, session, onTake, onStore, onTidy, onInspect, onNotice = () => {} }) {
   let order = "stored"
   try {
     order = localStorage.getItem(orderKey) ?? order
@@ -107,12 +107,13 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
     win.setTitle(locale.storages > 1 ? ui.storage.number(number) : ui.windows.storage)
     count.textContent = ui.storage.count(storage.count, storage.max)
     const items = [...storage.items.values()]
-    await locale.prepareItems(items.map(item => item.id))
+    const ids = items.flatMap(item => [item.id, ...(item.cards ?? []).filter(id => id > 0 && id !== 254 && id !== 255)])
+    await locale.prepareItems(ids)
     if (token !== drawing) return
     const infoOf = id => locale.item(id)
     const visible = inOrder(items.filter(item => !query || infoOf(item.id).name.toLowerCase().includes(query)), order, infoOf)
     grid.replaceChildren(...(visible.length
-      ? visible.map(item => itemSlot({ item, info: infoOf(item.id), assets, drag: "stored", onActivate: stored => !busy && onTake(stored) }))
+      ? visible.map(item => itemSlot({ item, info: infoOf(item.id), assets, locale, drag: "stored", onActivate: stored => !busy && onTake(stored), onInspect }))
       : [el("p", { class: "empty-note", style: { gridColumn: "1 / -1" }, textContent: items.length ? ui.storage.noMatch : ui.storage.empty })]))
   }
 

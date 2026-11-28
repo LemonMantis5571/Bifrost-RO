@@ -178,7 +178,7 @@ test("a map names its music, and a weapon's kind is found from its item or view 
 
 test("a status has a name and, when the game has one, a picture; the server says how many storages there are", async t => {
   const { locale } = await load(t)
-  assert.deepEqual(locale.status(10), { id: 10, key: "EFST_BLESSING", name: "Blessing", description: ["Effect of the skill Blessing."], icon: "data/texture/effect/blessing.tga" })
+  assert.deepEqual(locale.status(10), { id: 10, key: "EFST_BLESSING", name: "Blessing", short: "Bless", debuff: false, description: ["Effect of the skill Blessing."], icon: "data/texture/effect/blessing.tga" })
   assert.equal(locale.status(35).icon, undefined)
   assert.equal(locale.status(4242).name, "Status 4242")
   assert.equal(locale.storages, 9)

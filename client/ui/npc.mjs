@@ -9,11 +9,13 @@
 // with the way out ("Cancel", "Nothing, thank you") apart from them at the bottom, and a box to type in
 // when the list is long (every town of the world): see npc-menu.mjs. The keyboard works throughout:
 // Enter or Space for Next and Close, the arrow keys and Enter (or a digit) to choose.
+import { imageToCanvas } from "../assets.mjs"
 import { filterChoices, layOut, moveMark } from "../npc-menu.mjs"
 import { drawCreature } from "../render/portrait.mjs"
 import { GameState } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { coloured, el, stripColours } from "./dom.mjs"
+import { interfaceFolder } from "./icons.mjs"
 import { createWindow } from "./window.mjs"
 
 // "[Name]" on a line of its own: who is speaking.
@@ -29,11 +31,49 @@ export function createNpcWindow({ state, session, locale, assets }) {
   const actions = el("div", { class: "npc-actions" })
   // The list that has been answered and waits for the server: it stays in view, switched off.
   let answered
+  // The list currently rendered (by reference), so consecutive menus reset filter and selection cleanly.
+  let lastMenu
   // The page whose Next has been pressed, until the server sends the page after it.
   let turned
   let marked = 0
   // Whose picture the canvas holds, by the NPC's id.
   let drawn
+
+  // NPC Cutin illustration overlay (ZC_SHOW_IMAGE2 / 0x01b3), drawn behind the dialog just like Ragexe.
+  const cutinLayer = el("div", { class: "npc-cutin", hidden: true, "aria-hidden": "true" })
+  const uiContainer = typeof document !== "undefined" ? document.getElementById("ui") : null
+  uiContainer?.append(cutinLayer)
+  let cutinToken = 0
+
+  async function renderCutin() {
+    const token = ++cutinToken
+    const info = state.cutin
+    if (!info?.name || info.position === 255 || !assets) {
+      cutinLayer.hidden = true
+      cutinLayer.replaceChildren()
+      return
+    }
+    const base = info.name.replace(/\\/g, "/").replace(/\.(bmp|png|tga)$/i, "")
+    let image
+    for (const ext of ["bmp", "png"]) {
+      try {
+        image = await assets.image(`data/texture/${interfaceFolder}/illust/${base}.${ext}`)
+        if (image) break
+      } catch { /* try next */ }
+    }
+    if (token !== cutinToken) return
+    if (!image) {
+      cutinLayer.hidden = true
+      cutinLayer.replaceChildren()
+      return
+    }
+    const canvas = imageToCanvas(image)
+    canvas.className = "npc-cutin-image"
+    const pos = info.position === 0 ? "left" : info.position === 2 ? "right" : info.position === 3 || info.position === 4 ? "modal" : "center"
+    cutinLayer.dataset.pos = pos
+    cutinLayer.replaceChildren(canvas)
+    cutinLayer.hidden = false
+  }
 
   // Tells the server the conversation is over. Even after the script has said "close", the server keeps
   // the player busy until the client answers with its close packet, so every way of ending sends it.
@@ -41,7 +81,13 @@ export function createNpcWindow({ state, session, locale, assets }) {
     const npc = state.npc
     if (npc) session.npcCancel(npc.id)
     state.npc = undefined
+    if (state.cutin) {
+      state.cutin = undefined
+      renderCutin()
+    }
     answered = undefined
+    turned = undefined
+    lastMenu = undefined
   }
 
   const win = createWindow({
@@ -63,11 +109,11 @@ export function createNpcWindow({ state, session, locale, assets }) {
     session.npcSelect(npc.id, 255)
     win.close()
   }
-  // The page stays "waiting" until the server sends what follows: the game state turns the page when the
-  // next words arrive (see GameState's npcSay), so the new page does not pile up under the old one.
+  // The page stays "waiting" until the server sends what follows: tracked by the server's `npcNext` page
+  // counter so consecutive `next -> input -> next` pauses can never lock the Next button.
   const next = npc => {
-    if (turned === npc.lines) return
-    turned = npc.lines
+    if (turned === npc.page) return
+    turned = npc.page
     session.npcContinue(npc.id)
     render()
   }
@@ -152,24 +198,38 @@ export function createNpcWindow({ state, session, locale, assets }) {
     filter.hidden = true
     const waitingForServer = Boolean(npc.menu && answered === npc.menu)
     if (npc.menu) {
-      if (filter.dataset.for !== String(npc.menu.length) + npc.menu[0]) {
+      if (lastMenu !== npc.menu) {
         // A new list starts with nothing typed and its first choice marked.
         filter.value = ""
-        filter.dataset.for = String(npc.menu.length) + npc.menu[0]
+        lastMenu = npc.menu
         marked = 0
       }
       showChoices(npc, waitingForServer)
     } else if (npc.input) {
       const numeric = npc.input === "number"
       const input = el("input", { class: "input", type: numeric ? "number" : "text", placeholder: numeric ? ui.npc.number : ui.npc.text, "aria-label": numeric ? ui.npc.number : ui.npc.text })
-      const submit = () => { session.npcInput(npc.id, npc.input, input.value); npc.input = undefined; render() }
-      input.addEventListener("keydown", event => { event.stopPropagation(); if (event.key === "Enter") submit() })
-      actions.append(input, el("button", { class: "btn small primary", type: "button", textContent: ui.npc.submit, onClick: submit }))
+      const submit = () => {
+        session.npcInput(npc.id, npc.input, input.value)
+        npc.input = undefined
+        npc.turnOnNextSay = true
+        turned = undefined
+        render()
+      }
+      input.addEventListener("keydown", event => {
+        event.stopPropagation()
+        if (event.key === "Enter") submit()
+        else if (event.key === "Escape") { event.preventDefault(); win.close() }
+      })
+      actions.append(
+        input,
+        el("button", { class: "btn small", type: "button", textContent: ui.npc.cancel, onClick: () => win.close() }),
+        el("button", { class: "btn small primary", type: "button", textContent: ui.npc.submit, onClick: submit }),
+      )
       queueMicrotask(() => input.focus())
     } else if (npc.closed) {
       actions.append(el("button", { class: "btn small primary", type: "button", textContent: ui.npc.close, onClick: () => win.close() }))
     } else if (npc.waiting) {
-      actions.append(el("button", { class: "btn small primary", type: "button", textContent: ui.npc.next, disabled: turned === npc.lines, onClick: () => next(npc) }))
+      actions.append(el("button", { class: "btn small primary", type: "button", textContent: ui.npc.next, disabled: turned === npc.page, onClick: () => next(npc) }))
     }
     menu.hidden = !npc.menu
     actions.hidden = !actions.childElementCount
@@ -217,5 +277,6 @@ export function createNpcWindow({ state, session, locale, assets }) {
   }, true)
 
   state.on("npc", render)
+  state.on("cutin", renderCutin)
   return Object.assign(win, { plainText: () => stripColours(state.npc?.lines.join(" ") ?? "") })
 }

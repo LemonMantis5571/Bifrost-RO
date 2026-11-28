@@ -1,6 +1,6 @@
-// Skills: names and numbers come from rAthena (db/re/skill_db.yml, skill_tree.yml); the flavour text comes
-// from the English client table data/skilldesctable.txt when it has an entry, and every skill also gets
-// generated lines (cost, cast time, range, ...) that describe what this server really does.
+// Skills: names and numbers come from rAthena (db/pre-re/skill_db.yml, skill_tree.yml); the flavour text
+// comes from the English client table data/skilldesctable.txt when it has an entry, and every skill also
+// gets generated lines (cost, cast time, range, ...) that describe what this server really does.
 import { jobRows } from "./jobs-data.mjs"
 import { describeLevels, listOf, perLevel, plainText, seconds, stripColors, titleCase } from "./util.mjs"
 
@@ -217,8 +217,9 @@ export function describeMechanics(skill, { itemNames, requirements, hasLabel }) 
 
   const cast = levelsOf(skill, "CastTime", "Time")
   const fixed = levelsOf(skill, "FixedCastTime", "Time")
-  if (cast && [...cast.values()].some(Boolean)) lines.push(`Variable Cast Time: ${describeLevels(cast, seconds)}`)
-  if (fixed && [...fixed.values()].some(Boolean)) lines.push(`Fixed Cast Time: ${describeLevels(fixed, seconds)}`)
+  const hasFixed = Boolean(fixed && [...fixed.values()].some(Boolean))
+  if (cast && [...cast.values()].some(Boolean)) lines.push(`${hasFixed ? "Variable " : ""}Cast Time: ${describeLevels(cast, seconds)}`)
+  if (hasFixed) lines.push(`Fixed Cast Time: ${describeLevels(fixed, seconds)}`)
   const delay = levelsOf(skill, "AfterCastActDelay", "Time")
   if (delay && [...delay.values()].some(Boolean)) lines.push(`After-cast Delay: ${describeLevels(delay, seconds)}`)
   const walk = levelsOf(skill, "AfterCastWalkDelay", "Time")

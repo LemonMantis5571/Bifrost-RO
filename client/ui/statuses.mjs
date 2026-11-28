@@ -24,13 +24,18 @@ export function createStatuses({ state, locale, assets, clock = () => Date.now()
   function build(status) {
     const info = locale.status(status.id)
     const time = el("span", { class: "time" })
-    // A status whose picture could not be found still shows, as a tile with its initials.
-    const picture = info.icon ? statusIcon(assets, info.icon) : el("span", { class: "letters", textContent: initials(info.name), "aria-hidden": "true" })
-    const node = el("div", { class: "status", role: "listitem", "aria-label": info.name }, picture, time)
+    const label = el("span", { class: "st-name", textContent: info.short || info.name })
+    // Always include a crisp initials fallback so missing or unreadable .tga icons never leave a blank box.
+    const letters = el("span", { class: "letters", textContent: initials(info.name), "aria-hidden": "true" })
+    const picture = info.icon ? statusIcon(assets, info.icon, letters) : null
+    const art = el("span", { class: "st-art" }, picture, letters)
+    const node = el("div", {
+      class: `status ${info.debuff ? "debuff" : "buff"}`, role: "listitem", "aria-label": info.name,
+    }, art, el("span", { class: "st-meta" }, label, time))
     attachTooltip(node, () => {
       const left = timeLeft(state.statuses.get(status.id)?.until, clock())
       return el("div", {},
-        el("h4", { textContent: info.name }),
+        el("h4", { class: info.debuff ? "tip-penalty" : "", textContent: info.name }),
         ...(info.description ?? []).map(line => el("p", { textContent: line })),
         left ? el("p", { class: "muted", textContent: ui.statuses.left(left) }) : null)
     })

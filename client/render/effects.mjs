@@ -34,10 +34,13 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uTexture;
 uniform vec4 uColor;
+uniform float uDiscardBlack;
 out vec4 outColor;
 void main() {
-  outColor = texture(uTexture, vUv) * uColor;
+  vec4 tex = texture(uTexture, vUv);
+  outColor = tex * uColor;
   if (outColor.a < 0.004) discard;
+  if (uDiscardBlack > 0.5 && tex.r < 0.008 && tex.g < 0.008 && tex.b < 0.008) discard;
 }`
 
 // Direct3D blend factors as STR files name them.
@@ -96,7 +99,8 @@ export class EffectRenderer {
     const length = Math.hypot(...towards) || 1
     gl.uniform3f(uniforms.uTowardsEye, towards[0] / length, towards[1] / length, towards[2] / length)
     const scratch = this.#scratch
-    const alike = (a, b) => a.flat && b.flat && a.texture === b.texture && a.blend[0] === b.blend[0] && a.blend[1] === b.blend[1]
+    const alike = (a, b) => a.flat && b.flat && Boolean(a.discardBlack) === Boolean(b.discardBlack)
+      && a.texture === b.texture && a.blend[0] === b.blend[0] && a.blend[1] === b.blend[1]
       && a.color[0] === b.color[0] && a.color[1] === b.color[1] && a.color[2] === b.color[2] && a.color[3] === b.color[3]
     for (let first = 0; first < quads.length;) {
       const quad = quads[first]
@@ -119,6 +123,7 @@ export class EffectRenderer {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, scratch.subarray(0, count * 30))
       gl.blendFunc(blendFactor(gl, quad.blend[0]), blendFactor(gl, quad.blend[1]))
       gl.uniform4fv(uniforms.uColor, quad.color)
+      gl.uniform1f(uniforms.uDiscardBlack, quad.discardBlack ? 1 : 0)
       gl.uniform3fv(uniforms.uAnchor, quad.anchor)
       let extent = 0
       if (!quad.flat) {
@@ -149,13 +154,15 @@ function strCorners(state, origin, camera, scale, flat = false) {
   const sin = Math.sin(angle)
   const px = state.position[0] - 320
   const py = state.position[1] - 320
+  // Classic RO STR files sit 0.5 cells lower along camera-up so (320, 320) anchors cleanly at the actor's feet.
+  const verticalBase = flat ? 0 : 0.5
   const corner = index => {
     const x = state.xy[index]
     const y = state.xy[index + 4]
     const sx = (px + x * cos - y * sin) * scale
     const sy = (py + x * sin + y * cos) * scale
     // A flat one is lifted a hair off the ground, so the ground does not show through it in stripes.
-    return origin.map((value, axis) => value + right[axis] * sx - up[axis] * sy + (flat && axis === 1 ? 0.04 : 0))
+    return origin.map((value, axis) => value + right[axis] * sx - up[axis] * (sy + verticalBase) + (flat && axis === 1 ? 0.04 : 0))
   }
   // The file goes clockwise from the top left; the strip wants top left, top right, bottom left, bottom right.
   return [...corner(0), ...corner(1), ...corner(3), ...corner(2)]
@@ -244,6 +251,75 @@ function paintGlow(context, size) {
   gradient.addColorStop(1, "rgba(255,255,255,0)")
   context.fillStyle = gradient
   context.fillRect(0, 0, size, size)
+}
+
+// A Monk/Champion Spirit Sphere: crisp 3D-shaded azure crystal orb with deep cobalt rim and white specular
+// highlight, rendered with standard alpha blending so it stays vivid blue even on bright Prontera stone.
+function paintSpiritSphere(context, size) {
+  const c = size / 2
+  // Subtle blue aura outside the orb.
+  const halo = context.createRadialGradient(c, c, c * 0.45, c, c, c * 0.96)
+  halo.addColorStop(0, "rgba(45, 135, 255, 0.55)")
+  halo.addColorStop(0.6, "rgba(65, 165, 255, 0.22)")
+  halo.addColorStop(1, "rgba(65, 165, 255, 0)")
+  context.fillStyle = halo
+  context.beginPath()
+  context.arc(c, c, c * 0.96, 0, Math.PI * 2)
+  context.fill()
+  // Shaded 3D glass sphere body (off-center highlight for spherical depth).
+  const r = c * 0.62
+  const body = context.createRadialGradient(c - r * 0.28, c - r * 0.28, r * 0.08, c, c, r)
+  body.addColorStop(0, "rgba(255, 255, 255, 0.98)")
+  body.addColorStop(0.28, "rgba(155, 232, 255, 0.95)")
+  body.addColorStop(0.68, "rgba(42, 134, 245, 0.94)")
+  body.addColorStop(1, "rgba(18, 66, 175, 0.96)")
+  context.fillStyle = body
+  context.beginPath()
+  context.arc(c, c, r, 0, Math.PI * 2)
+  context.fill()
+  // Crisp rim & bright specular glint.
+  context.strokeStyle = "rgba(180, 235, 255, 0.85)"
+  context.lineWidth = Math.max(1.5, size * 0.03)
+  context.stroke()
+  context.fillStyle = "rgba(255, 255, 255, 0.95)"
+  context.beginPath()
+  context.arc(c - r * 0.3, c - r * 0.32, r * 0.2, 0, Math.PI * 2)
+  context.fill()
+}
+
+// A Gunslinger golden coin: shaded metallic gold disc with specular shine.
+function paintCoinSphere(context, size) {
+  const c = size / 2
+  const r = c * 0.62
+  const body = context.createRadialGradient(c - r * 0.28, c - r * 0.28, r * 0.08, c, c, r)
+  body.addColorStop(0, "rgba(255, 252, 215, 0.98)")
+  body.addColorStop(0.35, "rgba(255, 212, 72, 0.96)")
+  body.addColorStop(0.75, "rgba(210, 138, 18, 0.96)")
+  body.addColorStop(1, "rgba(130, 74, 6, 0.98)")
+  context.fillStyle = body
+  context.beginPath()
+  context.arc(c, c, r, 0, Math.PI * 2)
+  context.fill()
+  context.strokeStyle = "rgba(255, 240, 160, 0.9)"
+  context.lineWidth = Math.max(1.5, size * 0.035)
+  context.stroke()
+}
+
+// Neutral grayscale 3D orb tinted per Ninja charm element.
+function paintCharmSphere(context, size) {
+  const c = size / 2
+  const r = c * 0.62
+  const body = context.createRadialGradient(c - r * 0.25, c - r * 0.25, r * 0.08, c, c, r)
+  body.addColorStop(0, "rgba(255, 255, 255, 0.98)")
+  body.addColorStop(0.4, "rgba(220, 220, 220, 0.94)")
+  body.addColorStop(1, "rgba(90, 90, 90, 0.96)")
+  context.fillStyle = body
+  context.beginPath()
+  context.arc(c, c, r, 0, Math.PI * 2)
+  context.fill()
+  context.strokeStyle = "rgba(255, 255, 255, 0.8)"
+  context.lineWidth = Math.max(1.5, size * 0.03)
+  context.stroke()
 }
 
 // The ring under what can be acted on: four arcs with gaps between them, like the marks of a target.
@@ -365,6 +441,9 @@ export class Effects {
     this.cell = makeTexture(gl, 64, paintCell)
     this.circle = makeTexture(gl, 256, paintCircle)
     this.glow = makeTexture(gl, 64, paintGlow)
+    this.spiritSphere = makeTexture(gl, 64, paintSpiritSphere)
+    this.coinSphere = makeTexture(gl, 64, paintCoinSphere)
+    this.charmSphere = makeTexture(gl, 64, paintCharmSphere)
     this.beam = makeTexture(gl, 64, paintBeam)
     this.shadow = makeTexture(gl, 64, paintShadow)
     this.swirl = makeTexture(gl, 128, paintSwirl)
@@ -411,6 +490,26 @@ export class Effects {
     return { stop: () => { effect.done = true } }
   }
 
+  // A built-in authentic RO 3D skill effect (Asura Strike horizontal kanji, EF_BEGINSPELL cast aura,
+  // Fury 4-wave golden cylinders, Steel Body, Blessing, Increase/Decrease AGI, Heal, Magnum Break, Bolts, Projectiles).
+  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral" } = {}) {
+    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, done: false }
+    this.playing.push(effect)
+    return { stop: () => { effect.done = true } }
+  }
+
+  // Loads an effect texture from data/texture/effect/<file> and returns it once ready (undefined while loading).
+  #effectTex(file) {
+    const path = `data/texture/effect/${file}`
+    const key = path.toLowerCase()
+    if (!this.readyTex) this.readyTex = new Map()
+    if (!this.readyTex.has(key)) {
+      this.readyTex.set(key, undefined)
+      this.#texture(path).then(tex => { this.readyTex.set(key, tex) })
+    }
+    return this.readyTex.get(key)
+  }
+
   // The glowing circle under a caster, in the colour of the spell's element, for `duration` milliseconds.
   castCircle(at, duration, element = "neutral", { start = performance.now(), size = 2.6 } = {}) {
     const effect = { kind: "circle", at, start, duration, color: elementColors[element] ?? elementColors.neutral, size, done: false }
@@ -421,7 +520,9 @@ export class Effects {
   // The cells a skill being cast on a spot will reach (the corners of each), marked on the ground in the
   // colour of the spell's element for as long as the cast lasts.
   zone(cells, duration, element = "neutral", { start = performance.now() } = {}) {
-    this.zones.push({ cells, start, duration, color: elementColors[element] ?? elementColors.neutral })
+    const entry = { cells, start, duration, color: elementColors[element] ?? elementColors.neutral }
+    this.zones.push(entry)
+    return { stop: () => { entry.duration = 0 } }
   }
 
   // Columns of light rising around a character: the base level up.
@@ -578,6 +679,7 @@ export class Effects {
       }
       if (now < effect.start) continue
       if (effect.kind === "str") this.#strQuads(effect, origin, camera, now, quads)
+      else if (effect.kind === "builtin") this.#builtinQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
       else if (effect.kind === "rise") this.#riseQuads(effect, origin, camera, now, quads)
     }
@@ -587,13 +689,14 @@ export class Effects {
   #strQuads(effect, origin, camera, now, quads) {
     if (!effect.loaded) return
     const { str, textures } = effect.loaded
-    let frame = Math.floor(((now - effect.start) * str.fps) / 1000)
+    // Continuous floating-point frame index for silky 60-144Hz interpolation instead of choppy integer steps.
+    let frame = ((now - effect.start) * str.fps) / 1000
     if (frame > str.maxKey) {
       if (!effect.loop) {
         effect.done = true
         return
       }
-      frame %= str.maxKey + 1
+      frame %= Math.max(1, str.maxKey)
     }
     const scale = spritePixelSize * effect.scale
     str.layers.forEach((layer, index) => {
@@ -602,9 +705,592 @@ export class Effects {
       if (!texture || state.color[3] <= 0) return
       quads.push({
         texture, corners: strCorners(state, origin, camera, scale, effect.flat), anchor: origin, flat: effect.flat,
+        discardBlack: true,
         color: state.color.map(value => Math.max(0, Math.min(255, value)) / 255), blend: [state.srcBlend, state.dstBlend],
       })
     })
+  }
+
+  // Helper: emits a 3D open cylinder / truncated cone (RO's classic Cylinder effect primitive).
+  #emitCylinder(quads, origin, texture, { bottomRadius, topRadius, height, yOffset = 0.04, spin = 0, sides = 16, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true }) {
+    if (!texture || color[3] <= 0.004) return
+    const point = (share, radius, y) => {
+      const angle = share * Math.PI * 2 + spin
+      return [origin[0] + Math.sin(angle) * radius, origin[1] + yOffset + y, origin[2] + Math.cos(angle) * radius]
+    }
+    for (let s = 0; s < sides; s++) {
+      const u0 = s / sides
+      const u1 = (s + 1) / sides
+      quads.push({
+        texture, anchor: origin, flat: true, blend, color, uv: [u0, u1], discardBlack,
+        corners: [...point(u0, topRadius, height), ...point(u1, topRadius, height), ...point(u0, bottomRadius, 0), ...point(u1, bottomRadius, 0)],
+      })
+    }
+  }
+
+  // Helper: emits a camera-facing billboard quad at `center` with half-size `(hw, hh)` and optional roll `angle`.
+  #emitBillboard(quads, center, camera, texture, { hw, hh = hw, angle = 0, color = [1, 1, 1, 1], blend = [5, 2], discardBlack = true, flat = false }) {
+    if (!texture || color[3] <= 0.004) return
+    const view = camera.view
+    const right = [view[0], view[4], view[8]]
+    const up = [view[1], view[5], view[9]]
+    const c = angle ? Math.cos(angle) : 1
+    const s = angle ? Math.sin(angle) : 0
+    const corner = (dx, dy) => {
+      const rx = dx * hw * c - dy * hh * s
+      const ry = dx * hw * s + dy * hh * c
+      return [center[0] + right[0] * rx + up[0] * ry, center[1] + right[1] * rx + up[1] * ry, center[2] + right[2] * rx + up[2] * ry]
+    }
+    quads.push({
+      texture, anchor: center, flat, blend, color, discardBlack,
+      corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)],
+    })
+  }
+
+  // Helper: emits a flat ground ring quad at `origin`.
+  #emitRing(quads, origin, texture, { radius, yOffset = 0.06, spin = 0, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true }) {
+    if (!texture || color[3] <= 0.004) return
+    const c = Math.cos(spin)
+    const s = Math.sin(spin)
+    const pt = (dx, dz) => [origin[0] + dx * c - dz * s, origin[1] + yOffset, origin[2] + dx * s + dz * c]
+    quads.push({
+      texture, anchor: origin, flat: true, blend, color, discardBlack,
+      corners: [...pt(-radius, -radius), ...pt(radius, -radius), ...pt(-radius, radius), ...pt(radius, radius)],
+    })
+  }
+
+  #builtinQuads(effect, origin, camera, now, quads) {
+    const age = now - effect.start
+    switch (effect.name) {
+      case "beginspell": {
+        // Official RO EF_BEGINSPELL (ID 12): tall golden-yellow ring_yellow flaring cylinder
+        // (bottomSize 1, topSize 0 -> 5 over min(duration, 1000)ms, height 4, alphaMax 0.8, fade in/out 25%).
+        const dur = Math.max(300, effect.duration || 1000)
+        if (age >= dur) { effect.done = true; return }
+        const grow = Math.min(1, age / Math.min(dur, 1000))
+        let alpha = 0.8
+        if (age < dur * 0.25) alpha = (age / (dur * 0.25)) * 0.8
+        else if (age > dur * 0.75) alpha = ((dur - age) / (dur * 0.25)) * 0.8
+        const ringYellow = this.#effectTex("ring_yellow.tga") ?? this.swirl
+        this.#emitCylinder(quads, origin, ringYellow, {
+          bottomRadius: 0.75, topRadius: 0.4 + grow * 3.1, height: 3.4, sides: 20,
+          color: [1, 0.94, 0.45, Math.max(0, alpha)], blend: [5, 2],
+        })
+        return
+      }
+      case "asura_champ":
+      case "asura_monk": {
+        // Official RO EF_BEGINASURA11 (Champion, ID 510) & EF_BEGINASURA (Monk, ID 328):
+        // 1) Twin white flaring ring_white cylinders (800ms, bottom 1, top 4.5 & 2.5)
+        // 2) Horizontal row of 6 dark-ink calligraphy kanji (asura11..16 or asura1..6), staggered 100ms apart,
+        //    each slamming in with 3 echoes (150ms apart, alpha 1 / 0.75 / 0.5) then expanding and fading out!
+        const dur = 2150
+        if (age >= dur) { effect.done = true; return }
+        const champ = effect.name === "asura_champ"
+        if (age < 800) {
+          const t = age / 800
+          const alpha = age < 200 ? age / 200 : age > 600 ? (800 - age) / 200 : 1
+          const ringWhite = this.#effectTex("ring_white.tga") ?? this.swirl
+          this.#emitCylinder(quads, origin, ringWhite, {
+            bottomRadius: 0.8, topRadius: 0.6 + t * 3.4, height: 2.6, sides: 20,
+            color: [1, 1, 1, alpha * 0.9], blend: [5, 2],
+          })
+          this.#emitCylinder(quads, origin, ringWhite, {
+            bottomRadius: 0.8, topRadius: 0.5 + t * 1.9, height: 3.2, sides: 20,
+            color: [1, 1, 1, alpha * 0.75], blend: [5, 2],
+          })
+        }
+        const view = camera.view
+        const right = [view[0], view[4], view[8]]
+        const baseIdx = champ ? 11 : 1
+        const offsets = champ ? [-4.2, -2.52, -0.84, 0.84, 2.52, 4.2] : [-3.3, -1.98, -0.66, 0.66, 1.98, 3.3]
+        const big = champ ? 1.55 : 1.3
+        const mid = champ ? 0.82 : 0.68
+        const endSize = champ ? 1.3 : 1.05
+        for (let i = 0; i < 6; i++) {
+          const tex = this.#effectTex(`asura${baseIdx + i}.tga`)
+          if (!tex) continue
+          const sx = offsets[i]
+          const center = [origin[0] + right[0] * sx, origin[1] + 2.6, origin[2] + right[2] * sx]
+          // Phase 1: 3 staggered slam-in echoes (0ms, 150ms, 300ms), 1200ms each, dark ink normal alpha blend.
+          for (let d = 0; d < 3; d++) {
+            const p1 = age - (i * 100 + d * 150)
+            if (p1 < 0 || p1 >= 1200) continue
+            const t = p1 / 1200
+            const ease = 1 - (1 - t) ** 3
+            const size = big + (mid - big) * ease
+            const alpha = Math.min(1, t * 5) * Math.max(0.2, 1 - d * 0.25)
+            this.#emitBillboard(quads, center, camera, tex, {
+              hw: size, hh: size, color: [0.08, 0.08, 0.1, alpha], blend: [5, 6], discardBlack: false,
+            })
+          }
+          // Phase 2: expand & fade out (1200..1600ms after kanji's delayStart).
+          const p2 = age - (1200 + i * 100)
+          if (p2 >= 0 && p2 < 400) {
+            const t = p2 / 400
+            const size = mid + (endSize - mid) * t
+            this.#emitBillboard(quads, center, camera, tex, {
+              hw: size, hh: size, color: [0.08, 0.08, 0.1, 1 - t], blend: [5, 6], discardBlack: false,
+            })
+          }
+        }
+        return
+      }
+      case "fury": {
+        // Official RO EF_GUMGANG2 (ID 261): 4 staggered rotating golden-yellow ring_yellow cylinders
+        // (100ms apart, duration 1500ms, bottom 0 -> 2, top 0 -> 5, height 2, alphaMax 0.5, fade in/out 25%).
+        const totalDur = 1800
+        if (age >= totalDur) { effect.done = true; return }
+        const ringYellow = this.#effectTex("ring_yellow.tga") ?? this.swirl
+        for (let i = 0; i < 4; i++) {
+          const lt = age - i * 100
+          if (lt < 0 || lt >= 1500) continue
+          const t = lt / 1500
+          let alpha = 0.52
+          if (lt < 375) alpha = (lt / 375) * 0.52
+          else if (lt > 1125) alpha = ((1500 - lt) / 375) * 0.52
+          this.#emitCylinder(quads, origin, ringYellow, {
+            bottomRadius: t * 1.45, topRadius: t * 3.5, height: 1.9, sides: 20,
+            spin: (now / 4) * (Math.PI / 180) + i * 0.4,
+            color: [1, 0.88, 0.38, Math.max(0, alpha)], blend: [5, 2],
+          })
+        }
+        return
+      }
+      case "steelbody": {
+        const dur = 950
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.78
+        const ringWhite = this.#effectTex("ring_white.tga") ?? this.swirl
+        const ringYellow = this.#effectTex("ring_yellow.tga") ?? this.swirl
+        this.#emitCylinder(quads, origin, ringWhite, {
+          bottomRadius: 0.4 + t * 2.2, topRadius: 0.6 + t * 2.8, height: 2.5 * (1 - t * 0.3),
+          spin: t * 2.5, color: [0.9, 0.95, 1, alpha],
+        })
+        this.#emitCylinder(quads, origin, ringYellow, {
+          bottomRadius: 0.5 + t * 1.6, topRadius: 1.1 + t * 2.2, height: 1.4,
+          spin: -t * 3.5, color: [1, 0.88, 0.5, alpha * 0.72],
+        })
+        return
+      }
+      case "zen":
+      case "absorb": {
+        // Absorb Spirit Spheres (EF_ABSORBSPIRITS, ID 253) / Zen completion sparkle burst.
+        const dur = 700
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.8
+        const ringYellow = this.#effectTex("ring_yellow.tga") ?? this.swirl
+        const spark = this.#effectTex("pok3.tga") ?? this.glow
+        this.#emitCylinder(quads, origin, ringYellow, {
+          bottomRadius: 1.8 * (1 - t) + 0.3, topRadius: 2.6 * (1 - t) + 0.4, height: 2.2 * (1 - t * 0.3),
+          spin: t * 3.5, color: [1, 0.92, 0.52, alpha * 0.7],
+        })
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2 + t * 4
+          const r = 1.2 * (1 - t) + 0.25
+          const c = [origin[0] + Math.cos(ang) * r, origin[1] + 0.5 + t * 1.4, origin[2] + Math.sin(ang) * r]
+          this.#emitBillboard(quads, c, camera, spark, { hw: 0.28, color: [1, 0.94, 0.65, alpha] })
+        }
+        return
+      }
+      case "blessing": {
+        const dur = 920
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.82
+        const ringYellow = this.#effectTex("ring_yellow.tga") ?? this.swirl
+        const spark = this.#effectTex("pok2.tga") ?? this.glow
+        // Soft descending golden halo pillar + rising golden sparkles (RO EF_BLESSING).
+        this.#emitCylinder(quads, origin, this.#effectTex("alpha_down.tga") ?? this.swirl, {
+          bottomRadius: 0.75, topRadius: 1.05, height: 2.9, spin: t * 2, color: [1, 0.92, 0.55, alpha * 0.62],
+        })
+        this.#emitCylinder(quads, origin, ringYellow, {
+          bottomRadius: 0.65 + t * 0.5, topRadius: 0.85 + t * 0.5, height: 0.9, yOffset: 2.2 * (1 - t) + 0.1,
+          spin: -t * 3, color: [1, 0.96, 0.72, alpha],
+        })
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + t * 2.5
+          const r = 0.45 + (i % 2) * 0.25
+          const c = [origin[0] + Math.cos(ang) * r, origin[1] + 0.2 + t * 2.2 + (i % 3) * 0.2, origin[2] + Math.sin(ang) * r]
+          this.#emitBillboard(quads, c, camera, spark, { hw: 0.28, color: [1, 0.95, 0.68, alpha] })
+        }
+        return
+      }
+      case "incagi":
+      case "decagi": {
+        const dur = 860
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const down = effect.name === "decagi"
+        const alpha = Math.sin(t * Math.PI) * 0.9
+        const ringTex = this.#effectTex("ac_center2.tga") ?? this.circle
+        const badgeTex = this.#effectTex(down ? "slow.bmp" : "agi_up.bmp")
+        const tint = down ? [0.55, 0.65, 1] : [0.55, 1, 0.72]
+        for (let i = 0; i < 3; i++) {
+          const lt = (age - i * 110) / 620
+          if (lt <= 0 || lt >= 1) continue
+          const y = down ? 2.1 * (1 - lt) + 0.1 : 0.1 + lt * 2.1
+          this.#emitRing(quads, origin, ringTex, {
+            radius: 0.95 + lt * 0.3, yOffset: y, spin: (down ? -1 : 1) * lt * 4,
+            color: [...tint, Math.sin(lt * Math.PI) * 0.75],
+          })
+        }
+        if (badgeTex) {
+          const y = down ? 2.1 - t * 0.7 : 1.55 + t * 0.85
+          this.#emitBillboard(quads, [origin[0], origin[1] + y, origin[2]], camera, badgeTex, {
+            hw: 0.82, hh: 0.36, color: [1, 1, 1, alpha], blend: [5, 2],
+          })
+        }
+        return
+      }
+      case "heal": {
+        const dur = 850
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.85
+        const pillar = this.#effectTex("alpha_down.tga") ?? this.swirl
+        const spark = this.#effectTex("pok3.tga") ?? this.glow
+        // Classic RO green rising Heal cylinders + emerald sparkles.
+        this.#emitCylinder(quads, origin, pillar, {
+          bottomRadius: 0.65, topRadius: 0.85, height: 2.6 * Math.min(1, t * 1.5),
+          spin: t * 3.2, color: [0.35, 1, 0.55, alpha * 0.78],
+        })
+        this.#emitCylinder(quads, origin, this.#effectTex("ring_white.tga") ?? this.swirl, {
+          bottomRadius: 0.45 + t * 0.55, topRadius: 0.55 + t * 0.65, height: 0.8, yOffset: 0.1 + t * 1.9,
+          spin: -t * 3, color: [0.65, 1, 0.8, alpha * 0.85],
+        })
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + t * 3.5
+          const c = [origin[0] + Math.cos(ang) * 0.65, origin[1] + 0.15 + t * 2.3 + (i % 2) * 0.35, origin[2] + Math.sin(ang) * 0.65]
+          this.#emitBillboard(quads, c, camera, spark, { hw: 0.25, color: [0.55, 1, 0.72, alpha] })
+        }
+        return
+      }
+      case "magnum": {
+        const dur = 540
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = (1 - t) * 0.92
+        const ringY = this.#effectTex("ring_yellow.tga") ?? this.swirl
+        const ringR = this.#effectTex("ring_red.tga") ?? this.swirl
+        this.#emitRing(quads, origin, ringY, { radius: 0.6 + t * 3.2, yOffset: 0.12, spin: t * 3, color: [1, 0.82, 0.28, alpha] })
+        this.#emitCylinder(quads, origin, ringR, {
+          bottomRadius: 0.5 + t * 2.8, topRadius: 1.0 + t * 3.4, height: 1.3 * (1 - t * 0.5),
+          spin: -t * 4, color: [1, 0.42, 0.15, alpha * 0.85],
+        })
+        return
+      }
+      case "bolt_fire":
+      case "bolt_cold":
+      case "bolt_soul": {
+        const bolts = Math.min(10, Math.max(1, effect.count))
+        const spacing = 115
+        const fallMs = 260
+        const totalMs = (bolts - 1) * spacing + fallMs + 180
+        if (age >= totalMs) { effect.done = true; return }
+        const isFire = effect.name === "bolt_fire"
+        const isCold = effect.name === "bolt_cold"
+        const boltTex = this.#effectTex(isCold ? "ice.tga" : isFire ? "pok3.tga" : "pok2.tga") ?? this.glow
+        const ringTex = this.#effectTex(isFire ? "ring_red.tga" : isCold ? "ring_blue.tga" : "ring_white.tga") ?? this.circle
+        const color = isFire ? [1, 0.5, 0.18] : isCold ? [0.55, 0.88, 1] : [0.85, 0.75, 1]
+        for (let i = 0; i < bolts; i++) {
+          const lt = age - i * spacing
+          if (lt < 0 || lt > fallMs + 180) continue
+          const ox = (scatter(i + 1, 7) - 0.5) * 0.9
+          const oz = (scatter(i + 1, 19) - 0.5) * 0.9
+          if (lt <= fallMs) {
+            const p = lt / fallMs
+            const startY = 7.5
+            const cur = [origin[0] + ox + (1 - p) * 1.4, origin[1] + 0.5 + startY * (1 - p), origin[2] + oz]
+            this.#emitBillboard(quads, cur, camera, boltTex, { hw: isCold ? 0.34 : 0.28, hh: isCold ? 0.78 : 0.72, angle: -0.22, color: [...color, 0.96] })
+          } else {
+            const rt = (lt - fallMs) / 180
+            this.#emitRing(quads, [origin[0] + ox, origin[1], origin[2] + oz], ringTex, {
+              radius: 0.35 + rt * 1.1, yOffset: 0.08, spin: rt * 2, color: [...color, (1 - rt) * 0.85],
+            })
+          }
+        }
+        return
+      }
+      case "projectile_spirit":
+      case "projectile_arrow":
+      case "projectile_fireball":
+      case "projectile_jupitel": {
+        const dur = effect.name === "projectile_jupitel" ? 320 : 240
+        const target = effect.to?.()
+        if (age >= dur || !target) { effect.done = true; return }
+        const t = age / dur
+        const x = origin[0] + (target[0] - origin[0]) * t
+        const y = origin[1] + 1.15 + (target[1] - origin[1]) * t + Math.sin(t * Math.PI) * (effect.name === "projectile_arrow" ? 0.35 : 0.15)
+        const z = origin[2] + (target[2] - origin[2]) * t
+        if (effect.name === "projectile_spirit") {
+          const tex = this.spiritSphere
+          this.#emitBillboard(quads, [x, y, z], camera, tex, { hw: 0.34, color: [1, 1, 1, 0.98], blend: [5, 6], discardBlack: false })
+          const trail = this.#effectTex("pok1.tga") ?? this.glow
+          const tx = origin[0] + (target[0] - origin[0]) * Math.max(0, t - 0.12)
+          const tz = origin[2] + (target[2] - origin[2]) * Math.max(0, t - 0.12)
+          this.#emitBillboard(quads, [tx, y, tz], camera, trail, { hw: 0.32, color: [0.45, 0.82, 1, 0.7] })
+        } else if (effect.name === "projectile_arrow") {
+          const tex = this.beam
+          this.#emitBillboard(quads, [x, y, z], camera, tex, { hw: 0.14, hh: 0.65, angle: Math.PI / 2, color: [1, 0.96, 0.78, 0.95] })
+        } else if (effect.name === "projectile_fireball") {
+          const tex = this.#effectTex("pok3.tga") ?? this.glow
+          this.#emitBillboard(quads, [x, y, z], camera, tex, { hw: 0.62, angle: t * 8, color: [1, 0.55, 0.18, 0.98] })
+        } else {
+          const tex = this.#effectTex("lens1.tga") ?? this.glow
+          this.#emitBillboard(quads, [x, y, z], camera, tex, { hw: 0.55, angle: t * 10, color: [0.65, 0.92, 1, 0.95] })
+        }
+        return
+      }
+      case "hit_cold":
+      case "hit_asura":
+      case "hit_normal": {
+        const dur = effect.name === "hit_asura" ? 380 : 260
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const tex = this.#effectTex(effect.name === "hit_cold" ? "ice.tga" : effect.name === "hit_asura" ? "lens1.tga" : "pok3.tga") ?? this.glow
+        const color = effect.name === "hit_cold" ? [0.6, 0.92, 1] : effect.name === "hit_asura" ? [1, 0.92, 0.65] : [1, 0.95, 0.82]
+        const baseSize = effect.name === "hit_asura" ? 1.55 : 0.72
+        this.#emitBillboard(quads, [origin[0], origin[1] + 1.05, origin[2]], camera, tex, {
+          hw: baseSize * (0.45 + t * 0.85), angle: t * 1.4, color: [...color, (1 - t) * 0.95],
+        })
+        return
+      }
+      case "earthquake": {
+        // Massive MVP Earthquake shockwaves: 3 staggered crimson-amber expanding ground rings + erupting fissures.
+        const dur = 1450
+        if (age >= dur) { effect.done = true; return }
+        const ringRed = this.#effectTex("ring_red.tga") ?? this.swirl
+        const ringYel = this.#effectTex("ring_yellow.tga") ?? this.circle
+        const spark = this.#effectTex("fire_blast.bmp") ?? this.#effectTex("pok3.tga") ?? this.glow
+        for (let wave = 0; wave < 3; wave++) {
+          const lt = (age - wave * 240) / 900
+          if (lt <= 0 || lt >= 1) continue
+          const alpha = Math.sin(lt * Math.PI) * 0.92
+          this.#emitRing(quads, origin, ringRed, {
+            radius: 1.0 + lt * 10.5, yOffset: 0.14 + wave * 0.04, spin: lt * (wave % 2 ? -2.2 : 2.2),
+            color: [1, 0.34, 0.14, alpha],
+          })
+          this.#emitCylinder(quads, origin, ringYel, {
+            bottomRadius: 0.9 + lt * 8.5, topRadius: 1.8 + lt * 10.2, height: 2.4 * (1 - lt * 0.45),
+            spin: -lt * 2.5, color: [1, 0.62, 0.2, alpha * 0.68],
+          })
+        }
+        const t = age / dur
+        const pillarAlpha = Math.sin(t * Math.PI) * 0.9
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + 0.3
+          const r = 1.6 + t * 6.8 + (i % 2) * 1.1
+          const p = [origin[0] + Math.cos(ang) * r, origin[1] + 0.8 + Math.sin(t * Math.PI) * 1.4, origin[2] + Math.sin(ang) * r]
+          this.#emitBillboard(quads, p, camera, spark, { hw: 0.95, hh: 1.45, color: [1, 0.48, 0.18, pillarAlpha] })
+        }
+        return
+      }
+      case "pulsestrike": {
+        // Official RO Pulse Strike (EF_SOULBREAKER2): radial purple-crimson slash shockwave exploding outward.
+        const dur = 760
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = (1 - t) * 0.95
+        const ringRed = this.#effectTex("ring_red.tga") ?? this.swirl
+        const slash = this.#effectTex("e9_sonic_wave.tga") ?? this.#effectTex("lens1.tga") ?? this.glow
+        this.#emitRing(quads, origin, ringRed, { radius: 0.8 + t * 7.8, yOffset: 0.16, spin: t * 3.5, color: [0.85, 0.28, 1, alpha] })
+        this.#emitCylinder(quads, origin, ringRed, {
+          bottomRadius: 0.6 + t * 6.5, topRadius: 1.2 + t * 7.6, height: 2.0 * (1 - t * 0.4),
+          spin: -t * 4, color: [1, 0.25, 0.55, alpha * 0.78],
+        })
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2
+          const dist = 0.7 + t * 5.8
+          const c = [origin[0] + Math.cos(ang) * dist, origin[1] + 1.1, origin[2] + Math.sin(ang) * dist]
+          this.#emitBillboard(quads, c, camera, slash, { hw: 0.85 + t * 0.55, angle: ang, color: [0.92, 0.35, 1, alpha] })
+        }
+        return
+      }
+      case "helljudgement": {
+        // Massive dark-crimson infernal shockwave & pillars (NPC_HELLJUDGEMENT).
+        const dur = 1150
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.94
+        const ringRed = this.#effectTex("ring_red.tga") ?? this.swirl
+        const cross = this.#effectTex("cross1.bmp") ?? this.#effectTex("curse.bmp") ?? this.glow
+        this.#emitRing(quads, origin, ringRed, { radius: 1.2 + t * 9.5, yOffset: 0.14, spin: t * 2.4, color: [0.95, 0.1, 0.25, alpha] })
+        this.#emitRing(quads, origin, this.circle, { radius: 1.0 + t * 7.2, yOffset: 0.18, spin: -t * 3.0, color: [0.65, 0.12, 0.9, alpha * 0.85] })
+        this.#emitCylinder(quads, origin, ringRed, {
+          bottomRadius: 1.0 + t * 6.2, topRadius: 2.0 + t * 8.4, height: 3.4 * (1 - t * 0.35),
+          spin: t * 3, color: [0.9, 0.12, 0.32, alpha * 0.72],
+        })
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + t * 1.4
+          const dist = 1.4 + t * 5.2
+          const c = [origin[0] + Math.cos(ang) * dist, origin[1] + 1.3 + t * 1.1, origin[2] + Math.sin(ang) * dist]
+          this.#emitBillboard(quads, c, camera, cross, { hw: 0.85, hh: 1.15, color: [1, 0.18, 0.32, alpha] })
+        }
+        return
+      }
+      case "grandcross":
+      case "granddarkness": {
+        // Authentic RO 4-arm cross of blazing vertical light pillars (Holy Grand Cross / Dark Grand Cross).
+        const dur = 1350
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const dark = effect.name === "granddarkness"
+        const alpha = Math.sin(t * Math.PI) * 0.88
+        const tex = this.#effectTex(dark ? "ring_red.tga" : "ring_yellow.tga") ?? this.swirl
+        const pillarCol = dark ? [0.78, 0.14, 0.92, alpha] : [1, 0.94, 0.65, alpha]
+        const ringCol = dark ? [0.95, 0.16, 0.3, alpha * 0.85] : [1, 0.88, 0.45, alpha * 0.85]
+        const arms = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [3, 0], [-3, 0], [0, 3], [0, -3]]
+        for (const [gx, gz] of arms) {
+          const spot = [origin[0] + gx * 1.05, origin[1], origin[2] + gz * 1.05]
+          this.#emitCylinder(quads, spot, tex, {
+            bottomRadius: 0.58, topRadius: 0.58, height: 4.4 * Math.min(1, t * 2.4), sides: 4, spin: Math.PI / 4,
+            color: pillarCol,
+          })
+        }
+        this.#emitRing(quads, origin, this.circle, { radius: 3.4, yOffset: 0.1, spin: t * 1.6, color: ringCol })
+        return
+      }
+      case "breath_fire":
+      case "breath_ice":
+      case "breath_thunder":
+      case "breath_acid":
+      case "breath_dark": {
+        // Sweeping elemental breath cone from boss toward target (or radiating outward if no target point).
+        const dur = 820
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const target = effect.to?.()
+        let dx = 0, dz = 1
+        if (target) {
+          const vx = target[0] - origin[0]
+          const vz = target[2] - origin[2]
+          const len = Math.hypot(vx, vz) || 1
+          dx = vx / len
+          dz = vz / len
+        }
+        const px = -dz, pz = dx
+        const palette = {
+          breath_fire: { tex: "fire_0001.bmp", color: [1, 0.48, 0.14], ring: "ring_red.tga" },
+          breath_ice: { tex: "ice.tga", color: [0.55, 0.9, 1], ring: "ring_blue.tga" },
+          breath_thunder: { tex: "lightning.bmp", color: [0.85, 0.92, 1], ring: "ring_white.tga" },
+          breath_acid: { tex: "gas_smoke.bmp", color: [0.52, 0.95, 0.28], ring: "ring_yellow.tga" },
+          breath_dark: { tex: "devil_fire01.bmp", color: [0.76, 0.22, 0.96], ring: "ring_red.tga" },
+        }[effect.name]
+        const puffTex = this.#effectTex(palette.tex) ?? this.glow
+        const ringTex = this.#effectTex(palette.ring) ?? this.swirl
+        for (let i = 0; i < 12; i++) {
+          const lt = (age - i * 38) / 480
+          if (lt <= 0 || lt >= 1) continue
+          const dist = 0.8 + lt * 7.2
+          const spread = (scatter(i + 1, 13) - 0.5) * (0.8 + lt * 3.4)
+          const c = [origin[0] + dx * dist + px * spread, origin[1] + 0.9 + (1 - lt) * 0.5, origin[2] + dz * dist + pz * spread]
+          const alpha = Math.sin(lt * Math.PI) * 0.92
+          this.#emitBillboard(quads, c, camera, puffTex, { hw: 0.55 + lt * 0.85, angle: lt * 3 + i, color: [...palette.color, alpha] })
+        }
+        this.#emitRing(quads, origin, ringTex, { radius: 0.9 + t * 2.8, yOffset: 0.1, spin: t * 3, color: [...palette.color, (1 - t) * 0.7] })
+        return
+      }
+      case "wide_freeze":
+      case "wide_curse":
+      case "wide_stone":
+      case "wide_stun":
+      case "wide_silence":
+      case "wide_sleep":
+      case "wide_bleed":
+      case "wide_drain": {
+        // Wide-area boss status pulse wave radiating outward so the player clearly sees MVP status AoEs.
+        const dur = 980
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.9
+        const styles = {
+          wide_freeze: { color: [0.45, 0.88, 1], ring: "ring_blue.tga" },
+          wide_curse: { color: [0.72, 0.16, 0.95], ring: "ring_red.tga" },
+          wide_stone: { color: [0.78, 0.68, 0.45], ring: "ring_yellow.tga" },
+          wide_stun: { color: [1, 0.85, 0.25], ring: "ring_yellow.tga" },
+          wide_silence: { color: [0.65, 0.78, 1], ring: "ring_white.tga" },
+          wide_sleep: { color: [0.74, 0.62, 1], ring: "ring_blue.tga" },
+          wide_bleed: { color: [0.95, 0.14, 0.2], ring: "ring_red.tga" },
+          wide_drain: { color: [0.45, 0.55, 1], ring: "ring_blue.tga" },
+        }[effect.name]
+        const ringTex = this.#effectTex(styles.ring) ?? this.circle
+        this.#emitRing(quads, origin, ringTex, { radius: 1.0 + t * 9.5, yOffset: 0.14, spin: t * 2.5, color: [...styles.color, alpha] })
+        this.#emitCylinder(quads, origin, ringTex, {
+          bottomRadius: 0.8 + t * 7.8, topRadius: 1.4 + t * 8.8, height: 1.8 * (1 - t * 0.4),
+          spin: -t * 3, color: [...styles.color, alpha * 0.62],
+        })
+        return
+      }
+      case "powerup": {
+        // Classic RO MVP Power Up / Rush (EF_AGIUP 456): surging crimson-gold flaring power cylinders.
+        const dur = 1200
+        if (age >= dur) { effect.done = true; return }
+        const ringRed = this.#effectTex("ring_red.tga") ?? this.swirl
+        const ringYel = this.#effectTex("ring_yellow.tga") ?? this.swirl
+        for (let i = 0; i < 3; i++) {
+          const lt = (age - i * 140) / 860
+          if (lt <= 0 || lt >= 1) continue
+          const alpha = Math.sin(lt * Math.PI) * 0.85
+          this.#emitCylinder(quads, origin, i % 2 === 0 ? ringRed : ringYel, {
+            bottomRadius: 0.4 + lt * 2.4, topRadius: 0.8 + lt * 3.8, height: 2.8,
+            spin: (i % 2 ? -1 : 1) * lt * 4, color: i % 2 === 0 ? [1, 0.25, 0.2, alpha] : [1, 0.82, 0.3, alpha * 0.8],
+          })
+        }
+        return
+      }
+      case "summon": {
+        // Summon Slave / Call Slave arcane summoning circle + rising light column.
+        const dur = 920
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.88
+        const ring = this.#effectTex("ring_white.tga") ?? this.swirl
+        this.#emitRing(quads, origin, this.circle, { radius: 1.1 + t * 3.2, yOffset: 0.12, spin: t * 3.2, color: [0.72, 0.86, 1, alpha] })
+        this.#emitCylinder(quads, origin, ring, {
+          bottomRadius: 0.7 + t * 1.8, topRadius: 1.2 + t * 2.4, height: 3.0 * (1 - t * 0.25),
+          spin: -t * 3, color: [0.85, 0.72, 1, alpha * 0.72],
+        })
+        return
+      }
+      case "blooddrain":
+      case "energydrain": {
+        // Official RO EF_BLOODDRAIN (216) / EF_ENERGYDRAIN (217): glowing orbs streaming from target into caster.
+        const dur = 680
+        if (age >= dur) { effect.done = true; return }
+        const target = effect.to?.() ?? [origin[0] + 1.8, origin[1], origin[2] + 1.8]
+        const blood = effect.name === "blooddrain"
+        const color = blood ? [1, 0.18, 0.24] : [0.42, 0.56, 1]
+        const spark = this.#effectTex("pok2.tga") ?? this.glow
+        for (let i = 0; i < 6; i++) {
+          const lt = (age - i * 55) / 420
+          if (lt <= 0 || lt >= 1) continue
+          const arc = Math.sin(lt * Math.PI) * 1.1
+          const x = target[0] + (origin[0] - target[0]) * lt
+          const y = target[1] + 1.0 + (origin[1] - target[1]) * lt + arc
+          const z = target[2] + (origin[2] - target[2]) * lt
+          this.#emitBillboard(quads, [x, y, z], camera, spark, { hw: 0.42, color: [...color, Math.sin(lt * Math.PI) * 0.95] })
+        }
+        return
+      }
+      case "teleport": {
+        // Classic RO bright white-cyan vertical teleportation light pillar.
+        const dur = 520
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.9
+        const tex = this.#effectTex("ring_white.tga") ?? this.swirl
+        this.#emitCylinder(quads, origin, tex, {
+          bottomRadius: 0.95 * (1 - t * 0.55), topRadius: 0.7 * (1 - t * 0.35), height: 4.5,
+          spin: t * 5, color: [0.82, 0.94, 1, alpha],
+        })
+        return
+      }
+      default:
+        effect.done = true
+    }
   }
 
   #circleQuads(effect, origin, now, quads) {
@@ -659,6 +1345,68 @@ export class Effects {
       texture: this.glow, anchor: origin, blend: [5, 2], color: [...effect.color, alpha * 0.8],
       corners: [...at(-glow, glow), ...at(glow, glow), ...at(-glow, -glow), ...at(glow, -glow)],
     })
+  }
+
+  // Orbiting Spirit Spheres (Monk/Champion), Coins (Gunslinger), and Charms (Ninja) around each actor.
+  // Split into `back` (drawn before actor sprites) and `front` (drawn after actor sprites) so spheres
+  // cleanly weave behind and in front of the character without clipping or washing out on bright terrain.
+  spiritQuads(actors, heightAt, camera, now) {
+    const back = []
+    const front = []
+    const view = camera.view
+    const right = [view[0], view[4], view[8]]
+    const up = [view[1], view[5], view[9]]
+    const towards = camera.eye.map((value, axis) => value - camera.target[axis])
+    const tLen = Math.hypot(...towards) || 1
+    const tx = towards[0] / tLen
+    const tz = towards[2] / tLen
+    const charmColors = { 1: [1, 0.45, 0.25], 2: [0.45, 0.78, 1], 3: [1, 0.92, 0.42], 4: [0.68, 0.95, 0.5] }
+    for (const actor of actors) {
+      if (actor.dead || !actor.sheets?.body) continue
+      const feet = actor.anchorPoint(heightAt, now)
+      // Pulsing fiery aura behind actors with Fury / Critical Explosion (86) or Berserk (107).
+      if (actor.buffs?.has(86) || actor.buffs?.has(107)) {
+        const rage = actor.buffs.has(107)
+        const pulse = 0.88 + 0.14 * Math.sin(now * 0.009)
+        const center = [feet[0], feet[1] + 1.15, feet[2]]
+        const w = (rage ? 1.15 : 1.0) * pulse
+        const h = (rage ? 1.45 : 1.25) * pulse
+        const corner = (dx, dy) => center.map((value, axis) => value + right[axis] * dx * w + up[axis] * dy * h)
+        back.push({
+          texture: this.glow, anchor: center, flat: true, blend: [5, 2],
+          color: rage ? [1, 0.25, 0.15, 0.58] : [1, 0.48, 0.18, 0.52],
+          corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)],
+        })
+      }
+      const count = actor.spirits?.count ?? 0
+      if (count <= 0) continue
+      const kind = actor.spirits.kind
+      const texture = kind === "coin" ? this.coinSphere : kind === "charm" ? this.charmSphere : this.spiritSphere
+      const color = kind === "charm" ? (charmColors[actor.spirits.element] ?? [0.85, 0.72, 1]) : [1, 1, 1]
+      const shown = Math.min(count, 15)
+      const radius = 0.76
+      const half = kind === "coin" ? 0.19 : 0.22
+      const baseAngle = now * 0.0026
+      for (let i = 0; i < shown; i++) {
+        const angle = baseAngle + (i / shown) * Math.PI * 2
+        const ox = Math.cos(angle) * radius
+        const oz = Math.sin(angle) * radius
+        const inFront = ox * tx + oz * tz >= 0
+        const bob = Math.sin(now * 0.0032 + i * 1.4) * 0.08
+        const center = [
+          feet[0] + ox,
+          feet[1] + 1.18 + bob + (inFront ? -0.06 : 0.08),
+          feet[2] + oz,
+        ]
+        const corner = (dx, dy) => center.map((value, axis) => value + right[axis] * dx * half + up[axis] * dy * half)
+        const quad = {
+          texture, anchor: center, flat: !inFront, blend: [5, 6], color: [...color, 0.96],
+          corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)],
+        }
+        ;(inFront ? front : back).push(quad)
+      }
+    }
+    return { back, front }
   }
 
 }

@@ -55,6 +55,7 @@ export function createAudio({
   // The track that should be playing, the element that plays it and the elements still fading out.
   let wanted
   let current
+  const leaving = new Set()
   let blocked = false
 
   const effectsLevel = () => (volumes.muted ? 0 : volumes.master * volumes.effects)
@@ -218,7 +219,9 @@ export function createAudio({
       if (old) {
         // The old track fades out, then the new one starts from silence.
         current = undefined
+        leaving.add(old)
         fade(old, 0, () => {
+          leaving.delete(old)
           old.element.pause()
           old.element.removeAttribute?.("src")
           if (!current) startMusic()
@@ -226,6 +229,24 @@ export function createAudio({
       } else {
         startMusic()
       }
+    },
+
+    /**
+     * Stops the music at once, the track that is fading out too. A fade runs on a timer, and the browser
+     * slows the timers of a page nobody is looking at; this is for such a page, which has nothing left to
+     * play for (its host has closed).
+     */
+    stopMusic() {
+      wanted = undefined
+      blocked = false
+      for (const entry of [current, ...leaving]) {
+        if (!entry) continue
+        clearInterval(entry.timer)
+        entry.element.pause()
+        entry.element.removeAttribute?.("src")
+      }
+      current = undefined
+      leaving.clear()
     },
   }
 }

@@ -7,6 +7,7 @@ import { createWindow } from "./window.mjs"
 
 export function createParty({ state, locale, session }) {
   const content = el("div")
+  let selfHealth
   const win = createWindow({
     name: "party", title: ui.windows.party, hint: ui.windows.shortcuts.party, x: Math.max(20, innerWidth - 560), y: 230, width: 320,
     content, onOpen: () => render(),
@@ -31,6 +32,7 @@ export function createParty({ state, locale, session }) {
     if (!win.isOpen) return
     const party = state.party
     if (!party) {
+      selfHealth = undefined
       content.replaceChildren(
         el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.party.none }),
         el("label", { class: "field" }, el("span", { textContent: ui.party.name })),
@@ -41,6 +43,7 @@ export function createParty({ state, locale, session }) {
     win.setTitle(`${ui.windows.party} · ${party.name}`)
     const me = party.members.get(state.accountId)
     const members = [...party.members.values()].sort((a, b) => Number(b.leader) - Number(a.leader) || a.name.localeCompare(b.name))
+    selfHealth = undefined
     content.replaceChildren(
       el("div", { class: "party-list" }, ...members.map(member => {
         const health = bar("hp", { thin: true })
@@ -48,6 +51,7 @@ export function createParty({ state, locale, session }) {
         const hp = self ? state.self.hp : member.hp
         const maxHp = self ? state.self.maxHp : member.maxHp
         if (maxHp) health.set(hp, maxHp)
+        if (self) selfHealth = health
         const node = el("div", { class: `member${member.online ? "" : " offline"}` },
           el("div", {},
             el("div", { class: "name" }, member.leader ? el("span", { class: "crown", title: ui.party.leader, textContent: "♛" }) : null, member.name),
@@ -69,6 +73,7 @@ export function createParty({ state, locale, session }) {
   }
 
   state.on("party", () => render())
-  state.on("self", () => { if (state.party) render() })
+  // Update own health bar in-place so HP/SP regen ticks never wipe the invite input field.
+  state.on("self", () => { if (win.isOpen && state.party && selfHealth && state.self.maxHp) selfHealth.set(state.self.hp, state.self.maxHp) })
   return win
 }

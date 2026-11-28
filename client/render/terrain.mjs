@@ -97,8 +97,13 @@ export class WorldMesh {
     const gl = this.#gl
     const { program } = this.#program
     const vertexArray = gl.createVertexArray()
+    const buffers = []
     gl.bindVertexArray(vertexArray)
-    const bind = (name, data, size) => attribute(gl, gl.getAttribLocation(program, name), buffer(gl, data), size)
+    const bind = (name, data, size) => {
+      const vbo = buffer(gl, data)
+      buffers.push(vbo)
+      attribute(gl, gl.getAttribLocation(program, name), vbo, size)
+    }
     bind("aPosition", group.positions, 3)
     bind("aNormal", group.normals, 3)
     bind("aUv", group.uvs, 2)
@@ -106,7 +111,7 @@ export class WorldMesh {
     bind("aLightUv", group.lightUvs ?? new Float32Array(count * 2), 2)
     bind("aColor", group.colors ?? new Float32Array(count * 4).fill(1), 4)
     gl.bindVertexArray(null)
-    const batch = { vertexArray, texture: texture ?? this.#fallback, count, lightmapped }
+    const batch = { vertexArray, buffers, texture: texture ?? this.#fallback, count, lightmapped }
     this.#batches.push(batch)
     return batch
   }
@@ -141,7 +146,10 @@ export class WorldMesh {
 
   dispose() {
     const gl = this.#gl
-    for (const batch of this.#batches) gl.deleteVertexArray(batch.vertexArray)
+    for (const batch of this.#batches) {
+      gl.deleteVertexArray(batch.vertexArray)
+      for (const vbo of batch.buffers ?? []) gl.deleteBuffer(vbo)
+    }
     this.#batches = []
   }
 }

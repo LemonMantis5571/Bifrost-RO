@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
+import { askHost } from "../../client/host-watch.mjs"
 import { startWeb } from "../web.mjs"
 
 const token = "0123456789abcdef0123456789abcdef"
@@ -17,6 +19,7 @@ async function start(t) {
   await writeFile(path.join(client, "main.mjs"), "export {}")
   await writeFile(path.join(client, "test", "secret.mjs"), "secret")
   await writeFile(path.join(locale, "en", "skills.json"), JSON.stringify({ 1: { name: "Basic Skill", pad: "x".repeat(2000) } }))
+  await writeFile(path.join(locale, "en", "manifest.json"), JSON.stringify({ generatedAt: "2026-01-01T00:00:00.000Z" }))
   const files = new Map([
     ["data/prontera.gat", Buffer.from("GRAT")],
     ["data/sprite/인간족/몸통/남/초보자_남.spr", Buffer.from("SP")],
@@ -61,6 +64,19 @@ test("locale tables are served as compressed JSON to token holders only", async 
   assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8")
   assert.equal(JSON.parse(await response.text())[1].name, "Basic Skill")
   assert.equal((await fetch(`${base}/locale/${token}/en/..%2f..%2fclient%2findex.json`)).status, 403)
+})
+
+// The page asks this of its host, to go quiet when the host has closed (client/host-watch.mjs).
+test("a page learns whether its host is still there and still takes its invite", async t => {
+  const base = await start(t)
+  assert.equal(await askHost(token, { fetcher: (url, options) => fetch(base + url, options) }), "here")
+  assert.equal(await askHost("f".repeat(32), { fetcher: (url, options) => fetch(base + url, options) }), "refused")
+  // A port where a host was and no longer is.
+  const closed = createServer()
+  await new Promise(resolve => closed.listen(0, "127.0.0.1", resolve))
+  const { port } = closed.address()
+  await new Promise(resolve => closed.close(resolve))
+  assert.equal(await askHost(token, { fetcher: (url, options) => fetch("http://127.0.0.1:" + port + url, options) }), "gone")
 })
 
 test("only GET and HEAD are accepted", async t => {

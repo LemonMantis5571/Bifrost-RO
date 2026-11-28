@@ -179,6 +179,30 @@ test("music loops one track at a time and changes with the map", () => {
   assert.equal(audio.playingMusic, undefined)
 })
 
+test("the music can be stopped at once, the track that is fading out too", () => {
+  const { audio, players } = setup({ fadeMs: 700 })
+  audio.unlock()
+  audio.music("bgm/08.mp3")
+  audio.music("bgm/01.mp3") // the map's track begins to fade out; the next one waits for it
+  assert.equal(players.length, 1)
+  assert.equal(players[0].paused, false)
+  audio.stopMusic()
+  assert.equal(players[0].paused, true)
+  assert.equal(players[0].src, undefined)
+  assert.equal(audio.playingMusic, undefined)
+  assert.equal(players.length, 1) // the track that waited is not wanted any more
+
+  audio.music("bgm/01.mp3")
+  assert.equal(players[1].paused, false)
+  audio.stopMusic()
+  assert.equal(players[1].paused, true)
+  audio.unlock() // a click after that starts nothing
+  assert.equal(players[1].plays, 1)
+  audio.music("bgm/01.mp3") // and the music can be asked for again
+  assert.equal(players[2].paused, false)
+  audio.stopMusic() // ends the fade's timer, so the test can end
+})
+
 test("music the browser refused starts once the player has clicked", async () => {
   const { audio, players } = setup({ refuse: true })
   audio.music("bgm/01.mp3")

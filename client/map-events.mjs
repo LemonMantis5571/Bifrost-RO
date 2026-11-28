@@ -28,8 +28,14 @@ function item(data, bytes, start, equip) {
     index: data.getUint16(start, true), id: data.getUint32(start + 2, true), kind: bytes[start + 6],
   }
   if (!equip) {
+    // In 0x0b09 (NORMALITEM_INFO), offset +9 is WearState: for ammunition (kind 10) it reports whether the
+    // ammo is equipped (0x8000), while for cards (kind 6) rAthena puts the compoundable equip location mask
+    // there. Cards and other stackables are never worn as equipment.
+    const wearState = data.getUint32(start + 9, true)
     return {
-      ...base, count: data.getInt16(start + 7, true), equipped: data.getUint32(start + 9, true),
+      ...base, count: data.getInt16(start + 7, true),
+      location: base.kind === 10 ? 0x8000 : base.kind === 6 ? wearState : 0,
+      equipped: base.kind === 10 ? wearState : 0,
       cards: [0, 1, 2, 3].map(slot => data.getUint32(start + 13 + slot * 4, true)),
       identified: Boolean(bytes[start + 33] & 1),
     }
@@ -37,7 +43,7 @@ function item(data, bytes, start, equip) {
   return {
     ...base, count: 1, location: data.getUint32(start + 7, true), equipped: data.getUint32(start + 11, true),
     cards: [0, 1, 2, 3].map(slot => data.getUint32(start + 15 + slot * 4, true)),
-    refine: bytes[start + 65], identified: Boolean(bytes[start + 67] & 1),
+    refine: bytes[start + 65], identified: Boolean(bytes[start + 67] & 1), damaged: Boolean(bytes[start + 67] & 2),
   }
 }
 
@@ -82,6 +88,8 @@ function entity(id, bytes) {
     kind: bytes[4],
     id: data.getUint32(5, true),
     speed: data.getUint16(13, true),
+    opt1: data.getInt16(15, true),
+    opt2: data.getInt16(17, true),
     effect: data.getInt32(19, true),
     job: data.getUint16(23, true),
     hair: data.getUint16(25, true),
@@ -121,6 +129,11 @@ export function decodeMapPacket(id, bytes) {
       return { type: "walk", id: data.getUint32(2, true), position: readDestination(bytes, 6), from: readPosition(bytes, 6) }
     case 0x0088:
       return { type: "stop", id: data.getUint32(2, true), position: { x: data.getUint16(6, true), y: data.getUint16(8, true) } }
+    // ZC_HIGHJUMP (0x01ff: High Jump / Back Slide) and ZC_FASTMOVE (0x08d2: Body Relocation / Snap)
+    case 0x01ff:
+      return { type: "jump", id: data.getUint32(2, true), position: { x: data.getInt16(6, true), y: data.getInt16(8, true) } }
+    case 0x08d2:
+      return { type: "fastMove", id: data.getUint32(2, true), position: { x: data.getInt16(6, true), y: data.getInt16(8, true) } }
     case 0x09fd:
     case 0x09fe:
     case 0x09ff:
@@ -139,9 +152,9 @@ export function decodeMapPacket(id, bytes) {
         type: "stats", statusPoints: data.getUint16(2, true),
         str: bytes[4], agi: bytes[6], vit: bytes[8], int: bytes[10], dex: bytes[12], luk: bytes[14],
         costs: { str: bytes[5], agi: bytes[7], vit: bytes[9], int: bytes[11], dex: bytes[13], luk: bytes[15] },
-        atk: data.getInt16(16, true), atkBonus: data.getInt16(18, true), matk: data.getInt16(20, true), matkBonus: data.getInt16(22, true),
-        def: data.getInt16(24, true), defBonus: data.getInt16(26, true), mdef: data.getInt16(28, true), mdefBonus: data.getInt16(30, true),
-        hit: data.getInt16(32, true), flee: data.getInt16(34, true), fleeBonus: data.getInt16(36, true),
+        atk: data.getInt16(16, true), atk2: data.getInt16(18, true), matk: data.getInt16(20, true), matk2: data.getInt16(22, true),
+        def: data.getInt16(24, true), def2: data.getInt16(26, true), mdef: data.getInt16(28, true), mdef2: data.getInt16(30, true),
+        hit: data.getInt16(32, true), flee: data.getInt16(34, true), flee2: data.getInt16(36, true),
         critical: data.getInt16(38, true), aspd: data.getInt16(40, true),
       }
     case 0x00b0:
@@ -185,7 +198,7 @@ export function decodeMapPacket(id, bytes) {
           type: "itemAdded",
           item: {
             index: data.getUint16(2, true), count: data.getUint16(4, true), id: data.getUint32(6, true), kind: bytes[32],
-            equipped: 0, location: data.getUint32(28, true), identified: bytes[10] === 1,
+            equipped: 0, location: data.getUint32(28, true), identified: bytes[10] === 1, damaged: bytes[11] === 1,
             cards: [0, 1, 2, 3].map(slot => data.getUint32(12 + slot * 4, true)), refine: bytes[68],
           },
         }
@@ -202,6 +215,53 @@ export function decodeMapPacket(id, bytes) {
       return { type: "equipResult", index: data.getUint16(2, true), location: data.getUint32(4, true), ok: bytes[10] === 0 }
     case 0x099a:
       return { type: "unequipResult", index: data.getUint16(2, true), location: data.getUint32(4, true), ok: bytes[8] === 0 }
+    case 0x013c:
+      return { type: "ammoEquipped", index: data.getUint16(2, true) }
+    // ZC_ITEMIDENTIFY_LIST: <length>.W <index>.W*
+    case 0x0177: {
+      const indices = []
+      for (let at = 4; at + 2 <= bytes.length; at += 2) indices.push(data.getUint16(at, true))
+      return { type: "identifyList", indices }
+    }
+    // ZC_ACK_ITEMIDENTIFY: <index>.W <result>.B (0 = ok)
+    case 0x0179:
+      return { type: "itemIdentified", index: data.getUint16(2, true), ok: bytes[4] === 0 }
+    // ZC_ITEMCOMPOSITION_LIST: <length>.W <equip index>.W*
+    case 0x017b: {
+      const indices = []
+      for (let at = 4; at + 2 <= bytes.length; at += 2) indices.push(data.getUint16(at, true))
+      return { type: "cardTargets", indices }
+    }
+    // ZC_ACK_ITEMCOMPOSITION: <equip index>.W <card index>.W <result>.B (0 = ok, 1 = failed)
+    case 0x017d:
+      return { type: "cardCompounded", equipIndex: data.getUint16(2, true), cardIndex: data.getUint16(4, true), ok: bytes[6] === 0 }
+    // ZC_WARPLIST (0x011c: 4 fixed 16-byte map names) and ZC_WARPLIST2 (0x0abe: variable length)
+    case 0x011c: {
+      const maps = []
+      for (let at = 4; at + 16 <= bytes.length; at += 16) {
+        const name = text(bytes, at, at + 16)
+        if (name) maps.push(name)
+      }
+      return { type: "warpList", skill: data.getUint16(2, true), maps }
+    }
+    case 0x0abe: {
+      const maps = []
+      for (let at = 6; at + 16 <= bytes.length; at += 16) {
+        const name = text(bytes, at, at + 16)
+        if (name) maps.push(name)
+      }
+      return { type: "warpList", skill: data.getUint16(4, true), maps }
+    }
+    // ZC_ACK_REMEMBER_WARPPOINT: 0 = saved, 1 = too close / blocked, 2 = map forbids memo
+    case 0x011e:
+      return { type: "memoResult", result: bytes[2] }
+    // ZC_SKILL_POSTDELAY: <skill>.W <duration ms>.L
+    case 0x043d:
+      return { type: "skillCooldown", skill: data.getUint16(2, true), duration: data.getUint32(4, true) }
+    case 0x013b:
+      return { type: "actionFailure", reason: data.getUint16(2, true) }
+    case 0x01b9:
+      return { type: "castCancel", id: data.getUint32(2, true) }
     case 0x010f: {
       const skills = []
       for (let start = 4; start + skillSize <= bytes.length; start += skillSize) skills.push(skill(data, bytes, start))
@@ -249,6 +309,20 @@ export function decodeMapPacket(id, bytes) {
       return { type: "npcInput", id: data.getUint32(2, true), kind: "number" }
     case 0x01d4:
       return { type: "npcInput", id: data.getUint32(2, true), kind: "text" }
+    case 0x01b3:
+      return { type: "cutin", name: text(bytes, 2, 66), position: bytes[66] }
+    case 0x01d0:
+      return { type: "spirits", id: data.getUint32(2, true), count: data.getUint16(6, true), kind: "spirit" }
+    case 0x01e1:
+      return { type: "spirits", id: data.getUint32(2, true), count: data.getUint16(6, true), kind: "coin" }
+    case 0x08cf:
+      return { type: "spirits", id: data.getUint32(2, true), count: data.getUint16(6, true), kind: "charm", element: data.getUint16(8, true) }
+    case 0x01f3:
+      return { type: "specialEffect", id: data.getUint32(2, true), effect: data.getUint32(6, true) }
+    case 0x0119:
+      return { type: "stateChange", id: data.getUint32(2, true), opt1: data.getInt16(6, true), opt2: data.getInt16(8, true), option: data.getInt16(10, true) }
+    case 0x0229:
+      return { type: "stateChange", id: data.getUint32(2, true), opt1: data.getInt16(6, true), opt2: data.getInt16(8, true), option: data.getInt32(10, true) }
     case 0x01d7:
       // Part 2 (weapon) carries the shield's view in the second value.
       return { type: "look", id: data.getUint32(2, true), part: bytes[6], value: data.getUint32(7, true), value2: data.getUint32(11, true) }
@@ -318,11 +392,32 @@ export function decodeMapPacket(id, bytes) {
       return { type: "attackRange", range: data.getUint16(2, true) }
     case 0x0148:
       return { type: "revive", id: data.getUint32(2, true) }
+    case 0x0144:
+      return {
+        type: "minimapMark", id: bytes[18], action: data.getInt32(6, true),
+        x: data.getInt32(10, true), y: data.getInt32(14, true), color: data.getUint32(19, true),
+      }
+    case 0x0293:
+      return {
+        type: "bossInfo", infoType: bytes[2], x: data.getInt32(3, true), y: data.getInt32(7, true),
+        minHour: data.getUint16(11, true), minMinute: data.getUint16(13, true),
+        maxHour: data.getUint16(15, true), maxMinute: data.getUint16(17, true),
+        name: text(bytes, 19, 70),
+      }
     case 0x009c:
       return { type: "turn", id: data.getUint32(2, true), direction: bytes[8] & 7 }
+    case 0x010a:
+      return { type: "mvpItem", itemId: data.getUint32(2, true) }
+    case 0x010b:
+      return { type: "mvpExp", exp: data.getUint32(2, true) }
+    case 0x010c:
+      return { type: "mvp", id: data.getUint32(2, true) }
     case 0x019b: {
       const effect = data.getUint32(6, true)
-      return effect <= 1 ? { type: "levelUp", id: data.getUint32(2, true), job: effect === 1 } : undefined
+      if (effect <= 1) return { type: "levelUp", id: data.getUint32(2, true), job: effect === 1 }
+      if (effect === 2) return { type: "specialEffect", id: data.getUint32(2, true), effect: 155 }
+      if (effect === 3) return { type: "specialEffect", id: data.getUint32(2, true), effect: 154 }
+      return undefined
     }
     case 0x009d:
       return groundItem(data, bytes, { countFirst: true })
@@ -441,6 +536,12 @@ export function decodeMapPacket(id, bytes) {
       return {
         type: "statusEffect", status: data.getUint16(2, true), id: data.getUint32(4, true), on: bytes[8] !== 0,
         total: data.getUint32(9, true), remaining: data.getUint32(13, true),
+      }
+    // ZC_MSG_STATE_CHANGE2: a status begins/ends with remaining time (no separate total).
+    case 0x043f:
+      return {
+        type: "statusEffect", status: data.getUint16(2, true), id: data.getUint32(4, true), on: bytes[8] !== 0,
+        total: data.getUint32(9, true), remaining: data.getUint32(9, true),
       }
     // ZC_MSG_STATE_CHANGE: a status ends (or begins on a server that sends no times).
     case 0x0196:

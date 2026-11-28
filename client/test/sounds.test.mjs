@@ -38,7 +38,8 @@ test("a job's voice and clothing follow the first job it grew from", () => {
 test("a skill names its sound file, and the files with Korean names are spelled without Korean text", () => {
   assert.equal(skillSound(19), "effect/ef_firearrow.wav")
   assert.equal(skillSound(28), "_heal_effect.wav")
-  assert.equal(skillSound(42), undefined)
+  assert.equal(skillSound(42), "effect/merch_maemor.wav")
+  assert.equal(skillSound(1), undefined)
   assert.equal(skillSound(99999), undefined)
   assert.equal([...uiSounds.click].length, 8)
   assert.equal(uiSounds.click.codePointAt(0), 0xbc84)

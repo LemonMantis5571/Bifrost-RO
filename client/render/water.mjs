@@ -99,6 +99,7 @@ export class WaterSurface {
   #gl
   #program
   #vertexArray
+  #buffers = []
   #count = 0
   #textures = new Array(waterFrames)
   #water
@@ -121,9 +122,10 @@ export class WaterSurface {
     const { program } = this.#program
     this.#water = water
     this.#vertexArray = gl.createVertexArray()
+    this.#buffers = [buffer(gl, mesh.positions), buffer(gl, mesh.uvs)]
     gl.bindVertexArray(this.#vertexArray)
-    attribute(gl, gl.getAttribLocation(program, "aPosition"), buffer(gl, mesh.positions), 3)
-    attribute(gl, gl.getAttribLocation(program, "aUv"), buffer(gl, mesh.uvs), 2)
+    attribute(gl, gl.getAttribLocation(program, "aPosition"), this.#buffers[0], 3)
+    attribute(gl, gl.getAttribLocation(program, "aUv"), this.#buffers[1], 2)
     gl.bindVertexArray(null)
     this.#count = mesh.positions.length / 3
     const textures = this.#textures
@@ -171,8 +173,10 @@ export class WaterSurface {
   dispose() {
     const gl = this.#gl
     if (this.#vertexArray) gl.deleteVertexArray(this.#vertexArray)
+    for (const vbo of this.#buffers ?? []) gl.deleteBuffer(vbo)
     for (const texture of this.#textures) if (texture) gl.deleteTexture(texture)
     this.#vertexArray = undefined
+    this.#buffers = []
     this.#textures = new Array(waterFrames)
     this.#count = 0
     this.#water = undefined

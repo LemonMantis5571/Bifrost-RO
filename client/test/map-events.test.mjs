@@ -91,3 +91,33 @@ test("the notice that an item was used says who used it", () => {
   assert.equal(lengths.map.get(0x01c8), bytes.length)
   assert.deepEqual(decodeMapPacket(0x01c8, bytes), { type: "itemUsed", index: 6, id: 501, user: 2000002, remaining: 3, ok: true })
 })
+
+test("ammo equip (0x013c), cast cancel (0x01b9), and action failure (0x013b) are decoded", () => {
+  assert.deepEqual(decodeMapPacket(0x013c, Uint8Array.of(0x3c, 0x01, 5, 0)), { type: "ammoEquipped", index: 5 })
+  assert.deepEqual(decodeMapPacket(0x01b9, Uint8Array.of(0xb9, 0x01, 0x01, 0x00, 0x02, 0x00)), { type: "castCancel", id: 0x00020001 })
+  assert.deepEqual(decodeMapPacket(0x013b, Uint8Array.of(0x3b, 0x01, 0, 0)), { type: "actionFailure", reason: 0 })
+})
+
+test("cutins (0x01b3), spirit spheres (0x01d0/0x01e1/0x08cf), and special effects (0x01f3) are decoded", () => {
+  const cutin = new Uint8Array(67)
+  cutin[0] = 0xb3; cutin[1] = 0x01
+  cutin.set(new TextEncoder().encode("kafra_01"), 2)
+  cutin[66] = 2
+  assert.equal(lengths.map.get(0x01b3), 67)
+  assert.deepEqual(decodeMapPacket(0x01b3, cutin), { type: "cutin", name: "kafra_01", position: 2 })
+
+  assert.equal(lengths.map.get(0x01d0), 8)
+  assert.deepEqual(decodeMapPacket(0x01d0, Uint8Array.of(0xd0, 0x01, 0x01, 0x00, 0x02, 0x00, 5, 0)), { type: "spirits", id: 0x00020001, count: 5, kind: "spirit" })
+
+  assert.equal(lengths.map.get(0x01e1), 8)
+  assert.deepEqual(decodeMapPacket(0x01e1, Uint8Array.of(0xe1, 0x01, 0x01, 0x00, 0x02, 0x00, 10, 0)), { type: "spirits", id: 0x00020001, count: 10, kind: "coin" })
+
+  assert.equal(lengths.map.get(0x08cf), 10)
+  assert.deepEqual(decodeMapPacket(0x08cf, Uint8Array.of(0xcf, 0x08, 0x01, 0x00, 0x02, 0x00, 4, 0, 1, 0)), { type: "spirits", id: 0x00020001, count: 4, kind: "charm", element: 1 })
+
+  assert.equal(lengths.map.get(0x01f3), 10)
+  assert.deepEqual(decodeMapPacket(0x01f3, Uint8Array.of(0xf3, 0x01, 0x01, 0x00, 0x02, 0x00, 0x38, 0x01, 0, 0)), { type: "specialEffect", id: 0x00020001, effect: 312 })
+
+  assert.equal(lengths.map.get(0x0229), 15)
+  assert.deepEqual(decodeMapPacket(0x0229, Uint8Array.of(0x29, 0x02, 0x01, 0x00, 0x02, 0x00, 2, 0, 1, 0, 4, 0, 0, 0, 0)), { type: "stateChange", id: 0x00020001, opt1: 2, opt2: 1, option: 4 })
+})

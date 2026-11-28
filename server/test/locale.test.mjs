@@ -10,6 +10,7 @@ import { decodeCp949 } from "../lua/cp949.mjs"
 import { auditFiles, findNonEnglish } from "../locale/audit.mjs"
 import { LocaleBuildError, buildLocale, localeIsCurrent, localeVersion } from "../locale/build.mjs"
 import { itemTranslations } from "../locale/item-translations.mjs"
+import { curatedMapNames } from "../locale/map-names.mjs"
 import { buildMaps, readInstanceNames, readMapInfo, titleFromMapName } from "../locale/maps.mjs"
 import { readMessageTable, readServerMessages } from "../locale/messages.mjs"
 import { sentMessageIds, serverMessages } from "../locale/server-messages.mjs"
@@ -159,8 +160,11 @@ test("map names come from the client first and are generated otherwise", () => {
   const client = readMapInfo(Buffer.from('mapTbl = { ["prontera.rsw"] = { displayName = "Prontera City" } }'))
   const instanceNames = readInstanceNames([{ Name: "Endless Tower", Enter: { Map: "1@tower" }, AdditionalMaps: { "2@tower": true } }, { Enter: { Map: "1@nameless" } }])
   assert.deepEqual([...instanceNames], [["1@tower", "Endless Tower"], ["2@tower", "Endless Tower"]])
-  const { maps, generated } = buildMaps({ names: ["prontera", "prt_fild08", "2@tower", "hero_out4"], clientNames: client, instanceNames })
-  assert.deepEqual(maps, { "2@tower": "Endless Tower", hero_out4: "Unnamed map (hero_out4)", prontera: "Prontera City", prt_fild08: "Prontera Field 08" })
+  const { maps, generated } = buildMaps({ names: ["prontera", "prt_fild08", "2@tower", "new_zone01", "hero_out4", "job4_bio"], clientNames: client, instanceNames })
+  assert.deepEqual(maps, {
+    "2@tower": "Endless Tower", new_zone01: "Unnamed map (new_zone01)", hero_out4: "Lavinarium", job4_bio: "Secret Garden",
+    prontera: "Prontera City", prt_fild08: "Prontera Field 08",
+  })
   assert.equal(generated, 2)
 })
 
@@ -326,7 +330,7 @@ test("buildLocale refuses an item line that has no English translation", async (
 test("buildLocale fails, and leaves no manifest, when Korean text leaks into the output", async () => {
   const rathena = await temp("rathena")
   await cp(fixtures, rathena, { recursive: true })
-  const itemFile = path.join(rathena, "db", "re", "item_db_etc.yml")
+  const itemFile = path.join(rathena, "db", "pre-re", "item_db_etc.yml")
   await writeFile(itemFile, (await readFile(itemFile, "utf8")).replace("Name: Jellopy", "Name: 젤로피"))
   const out = await temp("locale-fail")
   await assert.rejects(
@@ -390,4 +394,15 @@ test("buildLocale refuses to finish while a message the game server can send has
   assert.equal((await readdir(out)).includes("manifest.json"), false)
   // Ids that server-messages.mjs covers are never reported.
   assert.ok(sentMessageIds.every(id => serverMessages.has(id) || id < 1826), "ids from 1826 up must all have their own English")
+})
+
+test("the curated map names are plain English, lower case keys, and never repeat the generator's guesses", () => {
+  assert.equal(curatedMapNames.size, 162)
+  for (const [map, name] of curatedMapNames) {
+    assert.equal(map, map.toLowerCase(), `${map} is a lower case map name`)
+    assert.match(name, /^[ -~]+$/, `${map} must be plain ASCII English`)
+    assert.match(name, /^[A-Z0-9]/, `${map} starts with a capital letter or digit`)
+    assert.doesNotMatch(name, /^Unnamed/, `${map} must have a real name`)
+  }
+  assert.deepEqual(findNonEnglish(Object.fromEntries(curatedMapNames)), [])
 })

@@ -46,10 +46,38 @@ const pieces = {
   chatbar: [["dialog_bg", 0, 3], ["dialog_bg", 107, 3], ["dialog_bg", 300, 1], ["dialog_bg", 568, 2], ["dialog_bg", 596, 4]],
 }
 
+// The whole backgrounds of the Status, Equipment, Trade and Quest windows, drawn by the game with its labels
+// in English (Str, Agi, Atk, R-hand, "send yours", "get others", Zeny, "Summary", "Objective"...). They are
+// optional: without them those windows keep the look of the others. style.css lays the windows' numbers,
+// slots and buttons over them under :root[data-skin-full="on"]. A picture of another size means another
+// version of the game's interface, whose numbers and slots would no longer stand where the layout puts
+// them, so one that is missing or the wrong size takes all the whole windows back to the plain look.
+//
+// The quest window's picture has its title in Korean in the top 17 rows. They are never drawn: the window's
+// own title bar (a piece above) stands in their place, and the picture is laid from its row 17 down.
+const wholeWindows = {
+  statbg: ["statwin_bg"],
+  equipbg: ["equipwin_bg"],
+  tradebg: ["exchange_bg"],
+  questbg: ["quest_window"],
+  // The character's window, Basic Information: the picture without a gauge for the fourth jobs' AP (220 by
+  // 151, its title bar has no lettering), the panel of the menu under it (half black, with a white and a
+  // black line at its right and lower edge) and the two bars that close and open that panel.
+  basebg: ["basewin_bg3"],
+  menubg: ["menu_icon/bg_menu.tga"],
+  menuclosebg: ["menu_icon/bt_menu_close_normal"],
+  menuopenbg: ["menu_icon/bt_menu_normal"],
+}
+
 async function strip(assets, names) {
   const parts = await Promise.all(names.map(async part => {
     const [name, from, width] = Array.isArray(part) ? part : [part]
-    const image = await assets.image(`${folder}${name}.bmp`)
+    // A name with "@" is directly in the interface root (e.g. win_msgbox.bmp); one with a slash is in a
+    // subfolder under it; one with an extension is not a bitmap.
+    const rootFile = name.startsWith("@")
+    const bare = rootFile ? name.slice(1) : name
+    const file = /[.]\w+$/.test(bare) ? bare : `${bare}.bmp`
+    const image = await assets.image(rootFile || file.includes("/") ? `data/texture/${interfaceFolder}/${file}` : `${folder}${file}`)
     if (!image) return undefined
     // A cut that the picture is too narrow for: another picture than the one this was measured on.
     if (from !== undefined && from + width > image.width) return undefined
@@ -99,5 +127,28 @@ export async function loadSkin(assets, root = document.documentElement) {
     root.style.setProperty(`--skin-${name}-r`, String(piece.right))
     root.style.setProperty(`--skin-${name}-h`, String(piece.height))
   }
+  // The whole windows, each only when its picture could be read and is the size the layout was made for.
+  const sizes = {
+    statbg: [280, 103], equipbg: [280, 130], tradebg: [280, 103], questbg: [350, 375],
+    basebg: [220, 151], menubg: [220, 225], menuclosebg: [219, 9], menuopenbg: [219, 9],
+  }
+  let full = true
+  for (const [name, names] of Object.entries(wholeWindows)) {
+    let piece
+    try { piece = await strip(assets, names) } catch { piece = undefined }
+    const [width, height] = sizes[name]
+    if (!piece || piece.left !== width || piece.height !== height) {
+      if (piece) URL.revokeObjectURL(piece.url)
+      full = false
+      continue
+    }
+    root.style.setProperty(`--skin-${name}`, `url("${piece.url}")`)
+  }
+  // Optional NPC dialog frame from the interface root (win_msgbox.bmp, 280x120).
+  try {
+    const msgbox = await strip(assets, ["@win_msgbox"])
+    if (msgbox) root.style.setProperty("--skin-msgbox", `url("${msgbox.url}")`)
+  } catch { /* optional */ }
+  root.dataset.skinFull = full ? "on" : "off"
   return true
 }

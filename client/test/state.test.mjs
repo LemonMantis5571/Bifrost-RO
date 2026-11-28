@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { decodeMapPacket } from "../map-events.mjs"
+import { isMvpMob } from "../mvp.mjs"
 import { PacketStream, lengths } from "../protocol.mjs"
 import { GameState } from "../state.mjs"
 
@@ -70,4 +71,170 @@ test("an item someone else uses nearby leaves the player's own bag alone", () =>
   assert.equal(state.items.get(4).count, 4)
   state.apply({ ...used, user: 2000001 })
   assert.equal(state.items.has(4), false)
+})
+
+test("ammunition stacks properly, equips via 0x013c, and decrements without wiping the stack", () => {
+  const state = new GameState()
+  state.apply({ type: "itemAdded", item: { index: 5, id: 1750, count: 100, kind: 10, equipped: 0, location: 0x8000 } })
+  state.apply({ type: "itemAdded", item: { index: 5, id: 1750, count: 50, kind: 10, equipped: 0, location: 0x8000 } })
+  assert.equal(state.items.get(5).count, 150)
+  state.apply({ type: "ammoEquipped", index: 5 })
+  assert.equal(state.items.get(5).equipped, 0x8000)
+  // Firing one arrow decrements the stack instead of deleting all 150 arrows.
+  state.apply({ type: "itemRemoved", index: 5, count: 1 })
+  assert.equal(state.items.get(5).count, 149)
+  // Equipping another arrow type clears the old one.
+  state.apply({ type: "itemAdded", item: { index: 6, id: 1751, count: 20, kind: 10, equipped: 0, location: 0x8000 } })
+  state.apply({ type: "ammoEquipped", index: 6 })
+  assert.equal(state.items.get(5).equipped, 0)
+  assert.equal(state.items.get(6).equipped, 0x8000)
+})
+
+test("npcClose clears lingering menu and waiting flags so dialogs never stick", () => {
+  const state = new GameState()
+  state.apply({ type: "npcSay", id: 9, text: "Pick one" })
+  state.apply({ type: "npcMenu", id: 9, options: ["Stay", "Leave"] })
+  state.apply({ type: "npcClose", id: 9 })
+  assert.equal(state.npc.closed, true)
+  assert.equal(state.npc.waiting, false)
+  assert.equal(state.npc.menu, undefined)
+  assert.equal(state.npc.input, undefined)
+})
+
+test("npcSay after npcInput starts a fresh page and advances the Next page counter", () => {
+  const state = new GameState()
+  state.apply({ type: "npcSay", id: 12, text: "[Item Search]" })
+  state.apply({ type: "npcSay", id: 12, text: "Enter a name" })
+  state.apply({ type: "npcNext", id: 12 })
+  const firstPage = state.npc.page
+  state.apply({ type: "npcInput", id: 12, kind: "text" })
+  // Simulate client clearing npc.input right when submitting the text box.
+  state.npc.input = undefined
+  state.apply({ type: "npcSay", id: 12, text: "[Item Search]" })
+  state.apply({ type: "npcSay", id: 12, text: "Found 8 items." })
+  state.apply({ type: "npcNext", id: 12 })
+  assert.deepEqual(state.npc.lines, ["[Item Search]", "Found 8 items."])
+  assert.equal(state.npc.waiting, true)
+  assert.ok(state.npc.page > firstPage)
+})
+
+test("cutins and spirit sphere counts update state and clear cleanly", () => {
+  const state = new GameState()
+  state.reset(2000001)
+  state.apply({ type: "cutin", name: "kafra_04", position: 2 })
+  assert.deepEqual(state.cutin, { name: "kafra_04", position: 2 })
+  state.apply({ type: "cutin", name: "", position: 255 })
+  assert.equal(state.cutin, undefined)
+  state.apply({ type: "cutin", name: "kafra_01", position: 0 })
+  state.apply({ type: "changeMap", map: "prontera.gat" })
+  assert.equal(state.cutin, undefined)
+
+  state.apply({ type: "spirits", id: 2000001, count: 5, kind: "spirit" })
+  assert.equal(state.self.spirits, 5)
+  state.apply({ type: "spirits", id: 2000002, count: 3, kind: "spirit" })
+  assert.equal(state.self.spirits, 5)
+})
+
+test("death recap tracks killer, incoming hits, and damage dealt to MVPs and resets on revive", () => {
+  assert.equal(isMvpMob(1492), true, "Samurai Specter is a Pre-RE MVP")
+  assert.equal(isMvpMob(1039), true, "Baphomet is a Pre-RE MVP")
+  assert.equal(isMvpMob(1002, 50), false, "Poring is not an MVP")
+
+  const state = new GameState()
+  state.reset(2000001)
+  state.apply({ type: "entity", id: 9001, kind: 5, job: 1492, name: "Samurai Specter", maxHp: 218652, hp: 218652 })
+  state.apply({ type: "entity", id: 9002, kind: 5, job: 1401, name: "Shinobi", maxHp: 9420, hp: 9420 })
+
+  // Player hits Shinobi and Samurai Specter (including Guillotine Fist).
+  state.apply({ type: "attack", source: 2000001, target: 9002, skill: 0, damage: 1500, hits: 1 })
+  state.apply({ type: "attack", source: 2000001, target: 9001, skill: 271, damage: 197021, hits: 1 })
+  assert.equal(state.dealtTo(9001), 197021)
+
+  // Enemies hit player; Samurai Specter lands the killing blow.
+  state.apply({ type: "attack", source: 9002, target: 2000001, skill: 0, damage: 2100, hits: 1 })
+  state.apply({ type: "attack", source: 9001, target: 2000001, skill: 185, damage: 6400, hits: 1 })
+  state.apply({ type: "vanish", id: 2000001, reason: 1 })
+
+  const recap = state.deathRecap
+  assert.ok(recap)
+  assert.equal(recap.killer.sourceName, "Samurai Specter")
+  assert.equal(recap.killer.mvp, true)
+  assert.equal(recap.killer.skill, 185)
+  assert.equal(recap.killer.damage, 6400)
+  assert.equal(recap.totalTaken, 8500)
+  assert.equal(recap.hitsTaken, 2)
+  assert.equal(recap.totalDealt, 198521)
+  assert.equal(recap.biggestHit.damage, 197021)
+  // MVP is sorted first in targets list.
+  assert.equal(recap.targets[0].name, "Samurai Specter")
+  assert.equal(recap.targets[0].mvp, true)
+  assert.equal(recap.targets[0].damage, 197021)
+
+  // Reviving resets live combat counters for the next fight.
+  state.apply({ type: "revive", id: 2000001 })
+  assert.equal(state.dealtTo(9001), 0)
+  assert.equal(state.combat.totalTaken, 0)
+})
+
+test("ZC_BOSS_INFO (0x0293) Convex Mirror packet decodes boss coordinates and updates minimap bossMark", () => {
+  const pkt = new Uint8Array(70)
+  const v = new DataView(pkt.buffer)
+  v.setUint16(0, 0x0293, true)
+  pkt[2] = 1 // alive boss location
+  v.setInt32(3, 142, true)
+  v.setInt32(7, 88, true)
+  pkt.set(new TextEncoder().encode("Samurai Specter"), 19)
+  assert.equal(lengths.map.get(0x0293), 70)
+  const decoded = decodeMapPacket(0x0293, pkt)
+  assert.deepEqual(decoded, {
+    type: "bossInfo", infoType: 1, x: 142, y: 88, minHour: 0, minMinute: 0, maxHour: 0, maxMinute: 0, name: "Samurai Specter",
+  })
+
+  const state = new GameState()
+  state.apply(decoded)
+  assert.equal(state.bossMark.name, "Samurai Specter")
+  assert.equal(state.bossMark.x, 142)
+  assert.equal(state.bossMark.y, 88)
+  assert.ok(state.chat.some(c => /Samurai Specter.*\(142, 88\)/.test(c.text)))
+
+  // Respawn timer clears the live marker and logs the countdown.
+  state.apply({ type: "bossInfo", infoType: 2, x: 0, y: 0, minHour: 1, minMinute: 31, maxHour: 1, maxMinute: 41, name: "Samurai Specter" })
+  assert.equal(state.bossMark, undefined)
+  assert.ok(state.chat.some(c => /Respawns in 1h 31m ~ 1h 41m/.test(c.text)))
+})
+
+test("ZC_MVP (0x010c), ZC_MVP_GETTING_ITEM (0x010a), and ZC_MVP_GETTING_SPECIAL_EXP (0x010b) decode and update state", async () => {
+  const { skillLook, specialEffects } = await import("../skill-effects.mjs")
+  const make6 = (id, val) => {
+    const b = new Uint8Array(6)
+    const v = new DataView(b.buffer)
+    v.setUint16(0, id, true)
+    v.setUint32(2, val, true)
+    return b
+  }
+  assert.equal(lengths.map.get(0x010a), 6)
+  assert.equal(lengths.map.get(0x010b), 6)
+  assert.equal(lengths.map.get(0x010c), 6)
+  assert.deepEqual(decodeMapPacket(0x010c, make6(0x010c, 2000001)), { type: "mvp", id: 2000001 })
+  assert.deepEqual(decodeMapPacket(0x010a, make6(0x010a, 607)), { type: "mvpItem", itemId: 607 })
+  assert.deepEqual(decodeMapPacket(0x010b, make6(0x010b, 125000)), { type: "mvpExp", exp: 125000 })
+
+  const state = new GameState()
+  state.accountId = 2000001
+  state.self.name = "Turquita"
+  state.bossMark = { name: "Samurai Specter", x: 100, y: 100, updatedAt: Date.now() }
+  state.apply({ type: "mvp", id: 2000001 })
+  state.apply({ type: "mvpItem", itemId: 607 })
+  state.apply({ type: "mvpExp", exp: 125000 })
+  assert.equal(state.bossMark, undefined)
+  assert.ok(state.chat.some(c => /MVP! Turquita claimed the MVP!/.test(c.text)))
+  assert.ok(state.chat.some(c => /MVP Bonus EXP: \+125,000/.test(c.text)))
+
+  // Key MVP powers and EF_MVP special effect must have visual & audio definitions.
+  assert.equal(specialEffects[68].effect, "mvp")
+  assert.equal(specialEffects[68].sound, "effect/st_mvp")
+  for (const skillId of [653, 654, 655, 656, 658, 659, 661, 662, 664, 670, 677, 339, 349, 350, 91]) {
+    const fx = skillLook(skillId)
+    assert.ok(fx && (fx.self || fx.selfBuiltin || fx.ground || fx.groundBuiltin || fx.hit || fx.target), `MVP skill ${skillId} must have visual effect`)
+  }
 })

@@ -2,10 +2,10 @@ import { gatesQuestion } from "./skill-gates.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  PacketStream, act, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, lengths, mapLogin,
+  PacketStream, act, cardCompound, cardTargets, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, identifyItem, lengths, mapLogin,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
-  partyLeave, partyReply, pickUpItem, raiseSkill, raiseStat, readCharacters, readMapServer, requestAction, requestName, restart,
-  selectCharacter, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
+  partyLeave, partyReply, pickUpItem, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
+  selectCharacter, selectWarp, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
   tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
   storageClose, storagePut, storageTake, whisper,
 } from "./protocol.mjs"
@@ -79,6 +79,9 @@ export class GameSession {
 
   get accountId() { return this.#account?.accountId }
 
+  /** No connection is open or being opened: the player is at the sign-in screen. */
+  get idle() { return this.#phase === "idle" }
+
   // Requests only make sense once the character is standing in a map.
   #act(build) {
     if (this.#phase !== "playing") return false
@@ -99,6 +102,11 @@ export class GameSession {
   use(index) { return this.#act(() => useItem(index, this.#account.accountId)) }
   equip(index, location) { return this.#act(() => equipItem(index, location)) }
   unequip(index) { return this.#act(() => unequipItem(index)) }
+  cardTargets(cardIndex) { return this.#act(() => cardTargets(cardIndex)) }
+  cardCompound(cardIndex, equipIndex) { return this.#act(() => cardCompound(cardIndex, equipIndex)) }
+  identifyItem(index) { return this.#act(() => identifyItem(index)) }
+  selectWarp(skillId, mapName) { return this.#act(() => selectWarp(skillId, mapName)) }
+  rememberWarp() { return this.#act(() => rememberWarp()) }
   // Keeps attacking until the player walks away; the server walks the character into range.
   attack(id) { return this.#act(() => requestAction(id, act.attack)) }
   sit(sitting) { return this.#act(() => requestAction(0, sitting ? act.sit : act.stand)) }

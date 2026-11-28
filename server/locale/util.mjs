@@ -11,7 +11,7 @@ export async function readYaml(file) {
 
 /** Body entries of a rAthena database file. Missing files are treated as empty. */
 export async function readDatabase(rathenaDir, name) {
-  const candidates = [path.join(rathenaDir, "db", "re", name), path.join(rathenaDir, "db", name)]
+  const candidates = [path.join(rathenaDir, "db", "pre-re", name), path.join(rathenaDir, "db", name)]
   for (const file of candidates) {
     try {
       const doc = await readYaml(file)

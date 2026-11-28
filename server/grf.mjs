@@ -1,4 +1,4 @@
-// Reads GRF 2.0 archives from disk. File names inside a GRF are CP949 (Korean) byte strings, so
+// Reads GRF 2.0 and 3.0 archives from disk. File names inside a GRF are CP949 (Korean) byte strings, so
 // every name is decoded once here (with a complete CP949 table, which Node's euc-kr decoder is not) and the rest of Bifrost only sees ordinary Unicode paths.
 import { open } from "node:fs/promises"
 import { inflateSync } from "node:zlib"
@@ -51,32 +51,41 @@ export async function openGrf(path) {
     }
 
     const header = await readAt(0, headerSize)
-    if (header.toString("latin1", 0, 15) !== "Master of Magic" || header.readUInt32LE(42) !== 0x200) {
-      throw new Error("Only GRF version 2.0 archives are supported.")
+    const magic = header.toString("latin1", 0, 15)
+    const version = header.readUInt32LE(42)
+    const isV2 = version === 0x200 && magic === "Master of Magic"
+    const isV3 = version === 0x300 && (magic.startsWith("Event Horizon\0") || magic === "Master of Magic")
+    if (!isV2 && !isV3) {
+      throw new Error("Only GRF version 2.0 and 3.0 archives are supported.")
     }
-    const tableOffset = headerSize + header.readUInt32LE(30)
-    const count = header.readUInt32LE(38) - header.readUInt32LE(34) - 7
+    const tableOffset = headerSize + (isV3 ? Number(header.readBigUInt64LE(30)) : header.readUInt32LE(30))
+    const count = isV3 ? header.readUInt32LE(38) : header.readUInt32LE(38) - header.readUInt32LE(34) - 7
     if (count < 0) throw new Error("Invalid GRF file count.")
-    const tableHeader = await readAt(tableOffset, 8)
-    const table = inflateSync(await readAt(tableOffset + 8, tableHeader.readUInt32LE(0)))
-    if (table.length !== tableHeader.readUInt32LE(4)) throw new Error("GRF file table has an unexpected size.")
+    const tableHeaderSize = isV3 ? 12 : 8
+    const tableHeader = await readAt(tableOffset, tableHeaderSize)
+    const tablePacked = tableHeader.readUInt32LE(isV3 ? 4 : 0)
+    const tableUnpacked = tableHeader.readUInt32LE(isV3 ? 8 : 4)
+    const table = inflateSync(await readAt(tableOffset + tableHeaderSize, tablePacked))
+    if (table.length !== tableUnpacked) throw new Error("GRF file table has an unexpected size.")
 
+    const fieldSize = isV3 ? 21 : 17
     const entries = new Map()
     let start = 0
     for (let i = 0; i < count; i++) {
       const end = table.indexOf(0, start)
       const fields = end + 1
-      if (end === -1 || fields + 17 > table.length) throw new Error("GRF file table is truncated.")
+      if (end === -1 || fields + fieldSize > table.length) throw new Error("GRF file table is truncated.")
       const flags = table[fields + 12]
       if (flags & 1) {
+        const entryOffset = isV3 ? Number(table.readBigUInt64LE(fields + 13)) : table.readUInt32LE(fields + 13)
         entries.set(normalizeName(decodeCp949(table.subarray(start, end))), {
           packed: table.readUInt32LE(fields),
           size: table.readUInt32LE(fields + 8),
-          offset: headerSize + table.readUInt32LE(fields + 13),
+          offset: headerSize + entryOffset,
           encrypted: Boolean(flags & 6),
         })
       }
-      start = fields + 17
+      start = fields + fieldSize
     }
 
     return {

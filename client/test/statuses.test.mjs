@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { parseWhisper } from "../chat-commands.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
+import { Locale } from "../i18n.mjs"
 import { lengths, whisper } from "../protocol.mjs"
 import { GameState } from "../state.mjs"
 
@@ -84,6 +85,57 @@ test("only small pictures straight from the effect folder may be shown as status
   assert.equal(statusIconAllowed("data/texture/effect/whistle.bmp"), false)
   assert.equal(statusIconAllowed("data/texture/login/win.tga"), false)
   assert.equal(statusIconAllowed(undefined), false)
+})
+
+test("legacy stateChange (0x0119) and statusEffect2 (0x043f) packets are decoded", () => {
+  const state119 = Uint8Array.of(0x19, 0x01, ...le32(2000001), 2, 0, 0x03, 0x00, 0, 0, 1)
+  assert.equal(lengths.map.get(0x0119), state119.length)
+  assert.deepEqual(decodeMapPacket(0x0119, state119), {
+    type: "stateChange", id: 2000001, opt1: 2, opt2: 3, option: 0,
+  })
+
+  const efst43f = Uint8Array.of(0x3f, 0x04, 12, 0, ...le32(2000001), 1, ...le32(120000), ...le32(0), ...le32(0), ...le32(0))
+  assert.equal(lengths.map.get(0x043f), efst43f.length)
+  assert.deepEqual(decodeMapPacket(0x043f, efst43f), {
+    type: "statusEffect", status: 12, id: 2000001, on: true, total: 120000, remaining: 120000,
+  })
+})
+
+test("opt1 and opt2 ailments (Curse, Poison, Silence, Frozen, etc.) sync into character statuses", () => {
+  const state = new GameState()
+  state.reset(2000001)
+  // Curse (0x0002) + Poison (0x0001) + Frozen (opt1=2)
+  assert.equal(state.apply({ type: "stateChange", id: 2000001, opt1: 2, opt2: 0x0003, option: 0, on: true }), true)
+  assert.deepEqual([...state.statuses.keys()].sort((a, b) => a - b), [-102, -101, -2])
+  // Someone else's stateChange does not pollute the character's own statuses.
+  assert.equal(state.apply({ type: "stateChange", id: 2000002, opt1: 3, opt2: 0x0004, option: 0, on: true }), false)
+  assert.deepEqual([...state.statuses.keys()].sort((a, b) => a - b), [-102, -101, -2])
+  // Clearing back to 0 removes all synthetic ailment statuses.
+  assert.equal(state.apply({ type: "stateChange", id: 2000001, opt1: 0, opt2: 0, option: 0, on: true }), true)
+  assert.deepEqual([...state.statuses.keys()], [])
+})
+
+test("Locale.status reports names, short labels and debuff flags for opt ailments and EFST statuses", () => {
+  const locale = new Locale("/", {
+    status: {
+      10: { id: 10, key: "BLESSING", name: "Blessing", description: ["STR/INT/DEX up"] },
+      12: { id: 12, key: "INC_AGI", name: "Increase AGI", description: ["AGI and walk speed up"] },
+      13: { id: 13, key: "DEC_AGI", name: "Decrease AGI", description: ["AGI and walk speed down"] },
+    },
+  }, { chunkSize: 500, chunks: {} })
+  const curse = locale.status(-102)
+  assert.equal(curse.name, "Curse")
+  assert.equal(curse.short, "Curse")
+  assert.equal(curse.debuff, true)
+  const poison = locale.status(-101)
+  assert.equal(poison.name, "Poison")
+  assert.equal(poison.debuff, true)
+  const bless = locale.status(10)
+  assert.equal(bless.short, "Bless")
+  assert.equal(bless.debuff, false)
+  const decAgi = locale.status(13)
+  assert.equal(decAgi.short, "AGI Down")
+  assert.equal(decAgi.debuff, true)
 })
 
 // ---- whispers ----

@@ -283,13 +283,22 @@ export function layerQuad(sheet, layer, origin, camera, offset = [0, 0]) {
   const halfHeight = (rect.height * scaleY) / 2
   const cx = layer.x + offset[0]
   const cy = -(layer.y + offset[1])
-  const point = (px, py) => origin.map((value, axis) => (
-    value + (view[axis * 4] * (cx + px) + view[axis * 4 + 1] * (cy + py)) * spritePixelSize
-  ))
+  const rad = layer.rotation ? (layer.rotation * Math.PI) / 180 : 0
+  const cos = rad ? Math.cos(rad) : 1
+  const sin = rad ? Math.sin(rad) : 0
+  const point = (px, py) => {
+    const rx = rad ? px * cos + py * sin : px
+    const ry = rad ? -px * sin + py * cos : py
+    return origin.map((value, axis) => (
+      value + (view[axis * 4] * (cx + rx) + view[axis * 4 + 1] * (cy + ry)) * spritePixelSize
+    ))
+  }
   const color = (layer.color ?? [255, 255, 255, 255]).map(value => value / 255)
+  const extentY = rad ? Math.abs(halfWidth * sin) + Math.abs(halfHeight * cos) : halfHeight
+  const extentX = rad ? Math.abs(halfWidth * cos) + Math.abs(halfHeight * sin) : halfWidth
   return {
-    sheet, rect, color, anchor: origin, mirrored: Boolean(layer.mirrored), top: (cy + halfHeight) * spritePixelSize,
-    reach: (Math.abs(cx) + halfWidth) * spritePixelSize,
+    sheet, rect, color, anchor: origin, mirrored: Boolean(layer.mirrored), top: (cy + extentY) * spritePixelSize,
+    reach: (Math.abs(cx) + extentX) * spritePixelSize,
     corners: [...point(-halfWidth, -halfHeight), ...point(halfWidth, -halfHeight), ...point(-halfWidth, halfHeight), ...point(halfWidth, halfHeight)],
   }
 }
