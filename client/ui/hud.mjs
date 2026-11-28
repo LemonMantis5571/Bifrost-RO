@@ -2,7 +2,7 @@
 import { parseWhisper } from "../chat-commands.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
-import { menuIcon } from "./icons.mjs"
+import { menuIcon, menuPicture } from "./icons.mjs"
 import { createMinimap } from "./minimap.mjs"
 import { createStatuses } from "./statuses.mjs"
 
@@ -26,7 +26,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk }) {
+export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk, onSlash }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -45,14 +45,20 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const jobPct = el("span", { class: "pct" })
   const weight = el("span")
   const zeny = el("span", { class: "zeny" })
-  const card = el("section", { class: "character-card-hud panel", "aria-label": "Character" },
+  // The Original look writes the gauges' shares beside them and the purse in two lines, as the game's
+  // Basic Information window does; the other looks show neither.
+  const hpShare = el("span", { class: "share" })
+  const spShare = el("span", { class: "share" })
+  const weightLine = el("span", { class: "line weight-line" })
+  const zenyLine = el("span", { class: "line zeny-line-text" })
+  const card = el("section", { class: "character-card-hud panel", "aria-label": ui.hud.card },
     el("div", { class: "who" }, name, level), job,
-    el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.hp }), hp.root),
-    el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.sp }), sp.root),
+    el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.hp }), hp.root, hpShare),
+    el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.sp }), sp.root, spShare),
     el("div", { class: "exp-rows" },
       el("div", { class: "exp-row" }, el("span", {}, ui.hud.baseExp, baseLv), baseExp.root, basePct),
       el("div", { class: "exp-row" }, el("span", {}, ui.hud.jobExp, jobLv), jobExp.root, jobPct)),
-    el("div", { class: "purse" }, weight, zeny))
+    el("div", { class: "purse" }, weight, zeny, weightLine, zenyLine))
 
   // ---- the window buttons ----
   const dockButtons = {}
@@ -63,17 +69,34 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   ]
   // The game has no text-free button picture for these two, so they get a sign of their own.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
-  const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu },
-    ...dockEntries.map(([key, label, fallback]) => {
+  // The Original look shows the buttons in a panel under the character's window, which a bar between them
+  // opens and closes, as the game does. The other looks keep the buttons in a column and have no bar.
+  const menuState = () => { try { return localStorage.getItem("bifrost.menu") !== "closed" } catch { return true } }
+  const menuToggle = el("button", {
+    class: "dock-toggle", type: "button", "aria-expanded": String(menuState()),
+    "aria-label": menuState() ? ui.hud.menuClose : ui.hud.menuOpen, title: menuState() ? ui.hud.menuClose : ui.hud.menuOpen,
+    onClick: () => {
+      const open = dock.dataset.open !== "true"
+      dock.dataset.open = String(open)
+      menuToggle.setAttribute("aria-expanded", String(open))
+      menuToggle.setAttribute("aria-label", open ? ui.hud.menuClose : ui.hud.menuOpen)
+      menuToggle.title = open ? ui.hud.menuClose : ui.hud.menuOpen
+      try { localStorage.setItem("bifrost.menu", open ? "open" : "closed") } catch { /* private mode */ }
+    },
+  })
+  const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu, dataset: { open: String(menuState()) } },
+    menuToggle,
+    el("div", { class: "dock-grid" }, ...dockEntries.map(([key, label, fallback]) => {
       const shortcut = ui.windows.shortcuts[key]
-      const content = glyphs[key] ? [el("span", { class: `${key}-glyph`, textContent: glyphs[key], "aria-hidden": "true" })] : menuIcon(assets, key, fallback)
+      const picture = menuPicture(assets, key)
+      const content = glyphs[key] ? [el("span", { class: `${key}-glyph`, textContent: glyphs[key], "aria-hidden": "true" }), picture] : menuIcon(assets, key, fallback)
       const button = el("button", {
         type: "button", "aria-label": label, title: `${label} (${shortcut})`, "aria-pressed": "false",
         onClick: () => windows[key]?.toggle(),
-      }, ...content)
+      }, ...content.filter(Boolean))
       dockButtons[key] = button
       return button
-    }))
+    })))
   // The key of each window, said when the pointer rests on its button.
   function setShortcuts(bindings) {
     for (const [key, label] of dockEntries) {
@@ -89,7 +112,12 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const minimap = createMinimap({ state, locale, scene, onWalk })
   // Status effects sit right under the map, wherever its lower edge is.
   const statuses = createStatuses({ state, locale, assets })
-  const placeStatuses = () => { statuses.root.style.top = `${minimap.root.offsetTop + minimap.root.offsetHeight + 8}px` }
+  const placeStatuses = () => {
+    const h = minimap.root.offsetHeight
+    if (h >= 30) statuses.root.style.top = `${minimap.root.offsetTop + h + 8}px`
+    else statuses.root.style.top = ""
+  }
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(placeStatuses).observe(minimap.root)
 
   // ---- chat ----
   let channel = "say"
@@ -142,6 +170,8 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
           if (typed.text) onWhisper(typed.to, typed.text)
         } else if (/^[/]w(hisper)?\b/i.test(text)) {
           state.addChat({ channel: "system", text: ui.chat.whisperHelp })
+        } else if (text.startsWith("/") && onSlash?.(text)) {
+          // Handled as a local/protocol slash command (/sit, /stand, /memo, /where, /clear).
         } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
         else if (text && channel === "whisper") onWhisper(whisperTo, text)
         else if (text && channel === "party") onPartyChat(text)
@@ -187,20 +217,38 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   }
 
   // ---- the target: the monster being fought, or else the one under the pointer ----
+  const targetBadge = el("span", { class: "mvp-badge", textContent: "MVP", hidden: true })
   const targetName = el("span", { class: "name" })
   const targetLevel = el("span", { class: "level" })
   const targetHp = bar("hp")
+  const targetDmg = el("div", { class: "target-dmg", hidden: true })
   const target = el("section", { class: "target-frame", hidden: true, "aria-label": ui.hud.target },
-    el("div", { class: "who" }, targetName, targetLevel), targetHp.root)
+    el("div", { class: "who" }, el("span", { class: "title-wrap" }, targetBadge, targetName), targetLevel), targetHp.root, targetDmg)
   function renderTarget() {
     const focus = scene.focus
     target.hidden = !focus
     if (!focus) return
+    targetBadge.hidden = !focus.mvp
     targetName.textContent = focus.name
     targetLevel.textContent = focus.level ? ui.hud.level(focus.level) : ""
     target.classList.toggle("fought", focus.fought)
+    target.classList.toggle("mvp", Boolean(focus.mvp))
     targetHp.root.hidden = !(focus.maxHp > 0)
-    if (focus.maxHp > 0) targetHp.set(focus.hp, focus.maxHp)
+    if (focus.maxHp > 0) {
+      const pct = percent(focus.hp, focus.maxHp)
+      const label = focus.mvp
+        ? `${focus.hp.toLocaleString("en-US")} / ${focus.maxHp.toLocaleString("en-US")} (${pct.toFixed(1)}%)`
+        : undefined
+      targetHp.set(focus.hp, focus.maxHp, label)
+    }
+    const dealt = state.dealtTo(focus.id)
+    if (focus.mvp && dealt > 0) {
+      const share = focus.maxHp > 0 ? ` (${Math.min(100, (dealt / focus.maxHp) * 100).toFixed(1)}% HP)` : ""
+      targetDmg.textContent = `Your Damage: ${dealt.toLocaleString("en-US")}${share}`
+      targetDmg.hidden = false
+    } else {
+      targetDmg.hidden = true
+    }
   }
 
   const hint = el("p", { class: "hint", role: "status", hidden: true })
@@ -228,6 +276,11 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     weight.classList.toggle("heavy", limit > 0 && carried >= limit / 2)
     weight.title = limit > 0 && carried >= limit / 2 ? ui.hud.overweight : ""
     zeny.textContent = ui.inventory.zeny(self.zeny.toLocaleString("en-US"))
+    weightLine.textContent = ui.hud.weightLine(carried, limit)
+    weightLine.classList.toggle("heavy", limit > 0 && carried >= limit / 2)
+    zenyLine.textContent = ui.hud.zenyLine(self.zeny.toLocaleString("en-US"))
+    hpShare.textContent = self.maxHp > 0 ? `${Math.floor(percent(self.hp, self.maxHp))}%` : ""
+    spShare.textContent = self.maxSp > 0 ? `${Math.floor(percent(self.sp, self.maxSp))}%` : ""
   }
 
   state.on("self", renderSelf)
@@ -252,6 +305,10 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     hide() { hud.hidden = true },
     renderLocation: () => minimap.render(),
     renderSelf,
+    clearChat() {
+      state.chat.length = 0
+      log.replaceChildren()
+    },
     setShortcuts,
     setHint(text) {
       hint.textContent = text

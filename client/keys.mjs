@@ -9,6 +9,10 @@ const storageKey = "bifrost.keys"
 // Every action that has a key, in the order Options lists them, with the key it starts with.
 export const defaultKeys = Object.freeze({
   slot1: "F1", slot2: "F2", slot3: "F3", slot4: "F4", slot5: "F5", slot6: "F6", slot7: "F7", slot8: "F8", slot9: "F9",
+  slot10: "1", slot11: "2", slot12: "3", slot13: "4", slot14: "5", slot15: "6", slot16: "7", slot17: "8", slot18: "9",
+  slot19: "", slot20: "", slot21: "", slot22: "", slot23: "", slot24: "", slot25: "", slot26: "", slot27: "",
+  slot28: "", slot29: "", slot30: "", slot31: "", slot32: "", slot33: "", slot34: "", slot35: "", slot36: "",
+  toggleRows: "F12",
   nextRow: "",
   inventory: "Alt+E", equipment: "Alt+Q", status: "Alt+A", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", options: "Alt+O",
   sit: "Insert",

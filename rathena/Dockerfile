@@ -12,7 +12,7 @@ COPY --from=source /rathena/sql-files/logs.sql /docker-entrypoint-initdb.d/02-lo
 FROM source AS build
 RUN apk add --no-cache bash cmake gcc g++ make mariadb-dev zlib-dev linux-headers
 RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n' >> src/custom/defines_post.hpp \
-    && ./configure --enable-packetver=20220406 \
+    && ./configure --enable-prere=yes --enable-packetver=20220406 \
     && make -j"$(nproc)" server
 
 FROM alpine:3.23 AS game
@@ -28,9 +28,13 @@ COPY npc/bifrost_storage.txt /usr/local/share/bifrost/storage.txt
 COPY npc/bifrost_helper.txt /usr/local/share/bifrost/helper.txt
 COPY npc/bifrost_supplies.txt /usr/local/share/bifrost/supplies.txt
 COPY npc/bifrost_skills.txt /usr/local/share/bifrost/skills.txt
+COPY npc/bifrost_cards.txt /usr/local/share/bifrost/cards.txt
+COPY npc/bifrost_gear.txt /usr/local/share/bifrost/gear.txt
+COPY npc/bifrost_services.txt /usr/local/share/bifrost/services.txt
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
-        /usr/local/share/bifrost/supplies.txt \
+        /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt \
+        /usr/local/share/bifrost/cards.txt /usr/local/share/bifrost/gear.txt /usr/local/share/bifrost/services.txt \
     && chown -R rathena:rathena /rathena
 USER rathena
 CMD ["bash", "/usr/local/bin/start-rathena"]

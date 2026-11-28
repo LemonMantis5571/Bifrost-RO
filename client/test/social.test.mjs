@@ -55,15 +55,47 @@ test("a whole trade moves through the game state", () => {
   state.offerToTrade(7, 2)
   state.apply(packet(0x00ea, 5, data => data.setUint16(2, 7, true)))
   assert.deepEqual(state.trade.mine.items.map(item => [item.id, item.count]), [[512, 2]])
+  // The game never answers an offer of Zeny to the one who makes it, so it counts at once ...
   state.offerToTrade(0, 100)
-  state.apply(packet(0x00ea, 5, data => data.setUint16(2, 0, true)))
+  assert.equal(state.trade.mine.zeny, 100)
+  // ... and an item offered after it still lands in the offer when the game answers for that item.
+  state.items.set(8, { index: 8, id: 501, count: 3, kind: 0 })
+  state.offerToTrade(8, 3)
+  state.apply(packet(0x00ea, 5, data => data.setUint16(2, 8, true)))
+  assert.deepEqual(state.trade.mine.items.map(item => [item.id, item.count]), [[512, 2], [501, 3]])
   assert.equal(state.trade.mine.zeny, 100)
   state.apply(packet(0x00ec, 3, (data, bytes) => { bytes[2] = 1 }))
   state.apply(packet(0x00ec, 3))
   assert.deepEqual([state.trade.mine.locked, state.trade.theirs.locked], [true, true])
   assert.deepEqual(packet(0x00f0, 3), { type: "tradeDone", ok: true })
+  // The game announces what arrives (here 4 Red Potions, into the slot that held the 3 offered), not what leaves:
+  // the 2 Apples and the 3 Red Potions that were offered go from the bag when the trade is done.
+  state.apply({ type: "itemAdded", item: { index: 8, id: 501, count: 4, kind: 0 } })
+  assert.equal(state.items.get(8).count, 7)
   state.apply(packet(0x00f0, 3))
   assert.equal(state.trade, undefined)
+  assert.deepEqual([state.items.get(7).count, state.items.get(8).count], [3, 4])
+})
+
+test("a trade that was cancelled, or an offer whose slot holds another item, leaves the bag alone", () => {
+  const state = new GameState()
+  state.reset(1)
+  state.items.set(7, { index: 7, id: 512, count: 5, kind: 0 })
+  state.items.set(8, { index: 8, id: 501, count: 3, kind: 0 })
+  state.requestTrade({ name: "Bob", level: 3 })
+  state.apply(packet(0x01f5, 9, (data, bytes) => { bytes[2] = 3 }))
+  state.offerToTrade(7, 2)
+  state.apply(packet(0x00ea, 5, data => data.setUint16(2, 7, true)))
+  state.apply(packet(0x00ee, 2))
+  assert.deepEqual([state.items.get(7).count, state.items.get(8).count], [5, 3])
+  // Offered, then the slot was given to another item before the trade was done: nothing to remove.
+  state.requestTrade({ name: "Bob", level: 3 })
+  state.apply(packet(0x01f5, 9, (data, bytes) => { bytes[2] = 3 }))
+  state.offerToTrade(8, 3)
+  state.apply(packet(0x00ea, 5, data => data.setUint16(2, 8, true)))
+  state.apply({ type: "itemAdded", item: { index: 8, id: 503, count: 2, kind: 0 } })
+  state.apply(packet(0x00f0, 3))
+  assert.deepEqual([state.items.get(8).id, state.items.get(8).count], [503, 2])
 })
 
 test("a refused trade request ends the trade, with the reason", () => {

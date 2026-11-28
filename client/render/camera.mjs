@@ -18,6 +18,12 @@ export class Camera {
   viewProjection = new Float32Array(16)
   inverse = new Float32Array(16)
   eye = [0, 0, 0]
+  #shake = undefined
+
+  shake(intensity = 0.25, duration = 360, now = performance.now()) {
+    const next = { start: now, duration, intensity }
+    if (!this.#shake || intensity >= this.#shake.intensity) this.#shake = next
+  }
 
   resize(width, height) {
     this.aspect = width / Math.max(1, height)
@@ -32,14 +38,29 @@ export class Camera {
     this.pitch = Math.min(toRadians(75), Math.max(toRadians(25), this.pitch + deltaPitch))
   }
 
-  update() {
+  update(now = performance.now()) {
+    let sx = 0
+    let sy = 0
+    let sz = 0
+    if (this.#shake) {
+      const age = now - this.#shake.start
+      if (age >= this.#shake.duration) {
+        this.#shake = undefined
+      } else {
+        const amp = this.#shake.intensity * (1 - age / this.#shake.duration)
+        sx = Math.sin(age * 0.095) * amp
+        sy = Math.cos(age * 0.13) * amp * 0.7
+        sz = Math.sin(age * 0.11 + 1.3) * amp
+      }
+    }
+    const target = [this.target[0] + sx, this.target[1] + sy, this.target[2] + sz]
     const horizontal = Math.cos(this.pitch) * this.distance
     this.eye = [
-      this.target[0] + Math.sin(this.yaw) * horizontal,
-      this.target[1] + Math.sin(this.pitch) * this.distance,
-      this.target[2] + Math.cos(this.yaw) * horizontal,
+      target[0] + Math.sin(this.yaw) * horizontal,
+      target[1] + Math.sin(this.pitch) * this.distance,
+      target[2] + Math.cos(this.yaw) * horizontal,
     ]
-    mat4.lookAt(this.eye, this.target, [0, 1, 0], this.view)
+    mat4.lookAt(this.eye, target, [0, 1, 0], this.view)
     mat4.perspective(this.fov, this.aspect, this.near, this.far, this.projection)
     mat4.multiply(this.projection, this.view, this.viewProjection)
     mat4.invert(this.viewProjection, this.inverse)

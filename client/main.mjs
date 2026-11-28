@@ -3,6 +3,7 @@ import { loadSkin } from "./ui/skin.mjs"
 import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
 import { createDisplay } from "./display.mjs"
+import { askHost, createHostWatch } from "./host-watch.mjs"
 import { createKeys } from "./keys.mjs"
 import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
@@ -17,7 +18,7 @@ import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
 import { createDeathWindow } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
-import { createEquipment, createInventory, gear, usable, wearLocation } from "./ui/inventory.mjs"
+import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, usable, wearLocation } from "./ui/inventory.mjs"
 import { ask, askAmount, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createParty } from "./ui/party.mjs"
@@ -178,7 +179,38 @@ async function start() {
       }
       case "itemAdded":
         if (tidying) break // items only pass through the bag on their way between storages
-        locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(nameOf(event.item.id), event.item.count)))
+        locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(itemDisplayName(locale.item(event.item.id), event.item), event.item.count)))
+        break
+      case "cardCompounded": {
+        if (!event.ok) {
+          tell(ui.inventory.compoundFailed)
+          break
+        }
+        const equip = state.items.get(event.equipIndex)
+        const cardId = equip?.cards?.filter(id => id > 0).at(-1)
+        const ids = [equip?.id, cardId].filter(Boolean)
+        locale.prepareItems(ids).then(() => {
+          const cardName = cardId ? locale.item(cardId).name : "Card"
+          const equipName = equip ? itemDisplayName(locale.item(equip.id), equip) : "equipment"
+          tell(ui.inventory.compoundSuccess(cardName, equipName))
+        })
+        audio.play(uiSounds.equip, { volume: 0.9 })
+        break
+      }
+      case "itemIdentified": {
+        if (!event.ok) {
+          tell(ui.inventory.identifyFailed)
+          break
+        }
+        const item = state.items.get(event.index)
+        if (item) {
+          locale.prepareItems([item.id]).then(() => tell(ui.inventory.identified(itemDisplayName(locale.item(item.id), item))))
+        }
+        audio.play(uiSounds.equip, { volume: 0.7 })
+        break
+      }
+      case "memoResult":
+        tell(event.result === 0 ? ui.inventory.memoSaved : ui.inventory.memoFailed)
         break
       case "skillFailed": {
         const { basicNeeded, failures, failed } = ui.skills
@@ -264,8 +296,13 @@ async function start() {
   const session = new GameSession(loginCodec, event => {
     switch (event.type) {
       case "error":
-        leaveGame()
+        // Losing the game is the first sign of a host that has closed. The music stays as it is until the
+        // host has answered: the music of the sign-in screen is for a host that can be signed in to.
+        leaveGame({ music: false })
         screens.showLogin(event.message, true)
+        host.check({ sure: true }).then(answer => {
+          if (answer === "here" && entering === undefined) titleMusic()
+        })
         break
       case "status":
         screens.setStatus(event.message)
@@ -286,6 +323,27 @@ async function start() {
         if (event.type === "entity" && event.kind !== 0 && !event.name) session.askName(event.id)
     }
   })
+
+  // The host that served this page may close while the page stays open (client/host-watch.mjs). Then there
+  // is nothing to sign in to: the page says so and makes no sound, until the host answers again.
+  const host = createHostWatch({
+    ask: () => askHost(invite),
+    idle: () => session.idle,
+    onChange(answer) {
+      if (answer === "here") {
+        screens.showLogin(ui.host.back)
+        titleMusic()
+        return
+      }
+      session.close()
+      leaveGame()
+      screens.showClosed(answer)
+    },
+  })
+  function titleMusic() {
+    if (host.state === "here") audio.music(locale.titleMusic)
+    else audio.stopMusic()
+  }
 
   async function enterMap(event) {
     const token = (entering = Symbol())
@@ -339,7 +397,7 @@ async function start() {
     showVitals()
   }
 
-  function leaveGame() {
+  function leaveGame({ music = true } = {}) {
     entering = undefined
     scene.stop()
     scene.map = undefined
@@ -349,7 +407,7 @@ async function start() {
     state.reset()
     for (const window of Object.values(windows)) window.close()
     boot.hidden = true
-    audio.music(locale.titleMusic)
+    if (music) titleMusic()
   }
 
   screens = createScreens(uiRoot, {
@@ -390,6 +448,14 @@ async function start() {
       session.close()
       leaveGame()
       screens.showLogin()
+    },
+    onRetry() {
+      const before = host.state
+      screens.closedBusy(ui.host.checking)
+      host.check().then(answer => {
+        if (answer === "here") return
+        screens.showClosed(answer, answer !== before ? "" : answer === "refused" ? ui.host.stillRefused : ui.host.still)
+      })
     },
   })
 
@@ -454,12 +520,28 @@ async function start() {
     }
   }
 
+  function startCompound(card) {
+    if (!card || card.kind !== cardKind) return
+    state.startCardCompound(card.index)
+    session.cardTargets(card.index)
+  }
+
+  function compoundDirect(card, equip) {
+    if (!card || !equip || card.kind !== cardKind || equip.equipped) return
+    session.cardCompound(card.index, equip.index)
+  }
+
+  function inspectItem(info, item) {
+    windows.inspect?.show(info, item)
+  }
+
   function activateItem(item) {
     if (state.trade?.phase === "open") return offerItem(item)
     if (state.storage) return storeItem(item)
+    if (item.kind === cardKind) return startCompound(item)
     if (item.equipped) session.unequip(item.index)
     else if (usable.has(item.kind)) session.use(item.index)
-    else if (gear.has(item.kind) && item.location) session.equip(item.index, wearLocation(item))
+    else if (gear.has(item.kind) && wearLocation(item)) session.equip(item.index, wearLocation(item))
   }
 
   function firstEmptyHotkey() {
@@ -469,8 +551,9 @@ async function start() {
 
   function itemMenu(item, x, y) {
     const info = locale.item(item.id)
-    const action = item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : gear.has(item.kind) && item.location ? ui.inventory.equip : undefined
+    const action = item.kind === cardKind ? ui.inventory.compound : item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : gear.has(item.kind) && wearLocation(item) ? ui.inventory.equip : undefined
     openMenu(x, y, [
+      { label: ui.inventory.inspect, action: () => inspectItem(info, item) },
       action && { label: action, action: () => activateItem(item) },
       (usable.has(item.kind) || gear.has(item.kind)) && {
         label: ui.inventory.toBar, action: () => {
@@ -482,7 +565,7 @@ async function start() {
       state.trade?.phase === "open" && !item.equipped && { label: ui.inventory.offer, action: () => offerItem(item) },
       state.storage && !item.equipped && { label: ui.storage.store, action: () => storeItem(item) },
       !item.equipped && { label: ui.inventory.drop, danger: true, action: () => dropItem(item) },
-    ], info.name)
+    ], itemDisplayName(info, item))
   }
 
   // A skill bar slot: a skill is aimed (or used at once on oneself), an item used or worn.
@@ -531,12 +614,39 @@ async function start() {
     ], name)
   }
 
+  function handleSlashCommand(raw) {
+    const cmd = raw.trim().toLowerCase()
+    if (cmd === "/sit") {
+      if (!state.self.dead) session.sit(true)
+      return true
+    }
+    if (cmd === "/stand") {
+      if (!state.self.dead) session.sit(false)
+      return true
+    }
+    if (cmd === "/memo") {
+      session.rememberWarp()
+      return true
+    }
+    if (cmd === "/where") {
+      const pos = scene.selfCell ? { x: Math.round(scene.selfCell.x), y: Math.round(scene.selfCell.y) } : state.position
+      tell(`${locale.mapName(state.map)} (${state.map} ${pos.x}, ${pos.y})`)
+      return true
+    }
+    if (cmd === "/clear") {
+      hud.clearChat()
+      return true
+    }
+    return false
+  }
+
   hud = createHud(uiRoot, {
     state, locale, assets, windows, scene,
     onChat: text => session.say(state.self.name, text),
     onPartyChat: text => session.partySay(state.self.name, text),
     onWhisper: sendWhisper,
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
+    onSlash: handleSlashCommand,
   })
   const skillbar = createSkillbar({
     state, locale, assets, session, keys, onUse: key => useHotkey(key), onNotice: tell,
@@ -544,28 +654,35 @@ async function start() {
   })
   hud.root.append(skillbar.root)
   Object.assign(windows, {
-    inventory: createInventory({ state, locale, assets, onActivate: activateItem, onMenu: itemMenu }),
+    inventory: createInventory({
+      state, locale, assets, onActivate: activateItem, onMenu: itemMenu, onInspect: inspectItem,
+      onCompoundDrop: (cardIndex, equipIndex) => compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
+    }),
     equipment: createEquipment({
-      state, locale, assets, session,
+      state, locale, assets, session, onInspect: inspectItem,
       drawSelf: canvas => {
         const look = scene.selfLook ?? (character && lookOf(character, character.sex))
         if (look) drawPortrait(canvas, { assets, locale, look }).catch(error => console.warn(error))
       },
     }),
-    status: createStatus({ state, session }),
+    status: createStatus({ state, session, locale }),
     skills: createSkills({
       state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill), onAskGates: askSkillGates,
     }),
     quests: createQuests({ state, locale }),
     party: createParty({ state, locale, session }),
     npc: createNpcWindow({ state, session, locale, assets }),
-    shop: createShop({ state, locale, assets, session }),
-    trade: createTrade({ state, locale, assets, session, onOffer: offerItem }),
-    death: createDeathWindow({ state, session }),
+    shop: createShop({ state, locale, assets, session, onInspect: inspectItem }),
+    trade: createTrade({ state, locale, assets, session, onOffer: offerItem, onInspect: inspectItem }),
+    inspect: createInspectWindow({ state, locale, assets, onCompoundCard: startCompound, onCompoundDirect: compoundDirect }),
+    compound: createCardCompoundWindow({ state, locale, assets, session, onInspect: inspectItem }),
+    identify: createIdentifyWindow({ state, locale, assets, session }),
+    warp: createWarpWindow({ state, locale, session }),
+    death: createDeathWindow({ state, session, locale }),
     options: createOptions({ audio, display, keys }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
-      onTidy: tidyAll, onNotice: tell,
+      onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,
     }),
   })
   // An item dragged from the storage onto the bag is taken out.
@@ -605,12 +722,12 @@ async function start() {
   uiRoot.append(...Object.values(windows).map(window => window.root))
 
   addEventListener("keydown", event => {
-    if (hud.chatFocused || event.target instanceof HTMLInputElement) return
+    if (hud.chatFocused || hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
     const action = keys.actionFor(event)
     if (keyedWindows.includes(action)) {
       event.preventDefault()
       windows[action].toggle()
-    } else if (event.key === "Enter" && !hud.root.hidden) {
+    } else if (event.key === "Enter") {
       event.preventDefault()
       hud.focusChat()
     }
@@ -625,7 +742,7 @@ async function start() {
 
   // A read-only view for automated checks; it never changes game state.
   window.bifrost = {
-    state, scene, locale, controls, audio, display,
+    state, scene, locale, controls, audio, display, host,
     snapshot: () => ({
       map: state.map, position: state.position, self: state.self, skills: [...state.skills.values()],
       items: [...state.items.values()], actors: [...scene.actors.values()].map(actor => ({
@@ -644,6 +761,17 @@ async function start() {
 
   boot.hidden = true
   screens.showLogin()
+
+  // At the sign-in screen no connection is open that could tell of a host that has closed, so the host is
+  // asked now and then. A host that did not answer is asked again only when the player comes back to the
+  // page (or presses "Check again"): a page that was left behind stays quiet and does nothing.
+  host.start()
+  const comeBack = () => {
+    if (host.state !== "here" && document.visibilityState === "visible") host.check()
+  }
+  addEventListener("focus", comeBack)
+  addEventListener("online", comeBack)
+  document.addEventListener("visibilitychange", comeBack)
 }
 
 start().catch(error => {

@@ -260,6 +260,38 @@ export function unequipItem(index) {
   return bytes
 }
 
+// Card compounding: ask for eligible unequipped gear (0x017a), then insert the card into one (0x017c).
+export function cardTargets(cardIndex) {
+  const bytes = packet(0x017a, 4)
+  view(bytes).setUint16(2, cardIndex, true)
+  return bytes
+}
+
+export function cardCompound(cardIndex, equipIndex) {
+  const bytes = packet(0x017c, 6)
+  const data = view(bytes)
+  data.setUint16(2, cardIndex, true)
+  data.setUint16(4, equipIndex, true)
+  return bytes
+}
+
+// Item appraisal (Magnifier / MC_IDENTIFY): identify one unidentified inventory item.
+export function identifyItem(index) {
+  const bytes = packet(0x0178, 4)
+  view(bytes).setUint16(2, index, true)
+  return bytes
+}
+
+// Teleport / Warp Portal destination choice (0x011b) and /memo (0x011d).
+export function selectWarp(skillId, mapName) {
+  const bytes = packet(0x011b, 20)
+  view(bytes).setUint16(2, skillId, true)
+  bytes.set(latin1(mapName).subarray(0, 15), 4)
+  return bytes
+}
+
+export const rememberWarp = () => packet(0x011d, 2)
+
 // What a player can ask to do with CZ_REQUEST_ACT2. `attack` keeps hitting until the player walks away;
 // the server walks the character into range by itself.
 export const act = { attackOnce: 0, sit: 2, stand: 3, attack: 7 }

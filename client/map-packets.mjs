@@ -35,11 +35,17 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x00c4, 6], // BuyOrSellPacket
   [0x00c7, -1], // SellListPacket
   [0x00cb, 3], // SellItemsResultPacket
+  [0x010a, 6], // ZC_MVP_GETTING_ITEM
+  [0x010b, 6], // ZC_MVP_GETTING_SPECIAL_EXP
+  [0x010c, 6], // ZC_MVP (MVP banner effect & fanfare)
   [0x010e, 11], // UpdateSkillPacket
   [0x010f, -1], // ZC_SKILLINFO_LIST
   [0x0110, 14], // ZC_ACK_TOUSESKILL: why a skill could not be used
   [0x0111, 39], // ZC_ADD_SKILL: one skill list entry
   [0x0117, 18], // NotifyGroundSkillPacket
+  [0x0119, 13], // ZC_STATE_CHANGE (opt1 / opt2 / option ailments)
+  [0x011c, 68], // ZC_WARPLIST (Teleport / Warp Portal destinations)
+  [0x011e, 3], // ZC_ACK_REMEMBER_WARPPOINT (/memo result)
   [0x0120, 6], // SkillUnitDisappearPacket
   [0x0139, 16], // RequestPlayerAttackFailedPacket
   [0x013a, 4], // UpdateAttackRangePacket
@@ -48,16 +54,26 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0141, 14], // UpdateStatPacket1
   [0x0144, 23], // MarkMinimapPositionPacket
   [0x0148, 8], // ResurrectionPacket
+  [0x0177, -1], // ZC_ITEMIDENTIFY_LIST (Magnifier / Item Appraisal)
+  [0x0179, 5], // ZC_ACK_ITEMIDENTIFY (item identified result)
+  [0x017b, -1], // ZC_ITEMCOMPOSITION_LIST (eligible gear for a card)
+  [0x017d, 7], // ZC_ACK_ITEMCOMPOSITION (card compounding result)
   [0x018b, 4], // DisconnectResponsePacket
+  [0x01b9, 6], // ZC_DISPEL (cast cancelled)
   [0x0192, 24], // ChangeMapCellPacket
   [0x0195, 102], // ZC_ACK_REQNAMEALL: a name with party and guild (older servers)
   [0x0196, 9], // StatusChangeSequencePacket
   [0x019b, 10], // VisualEffectPacket
   [0x01b3, 67], // DisplayImagePacket
   [0x01c3, -1], // Broadcast2MessagePacket
+  [0x01d0, 8], // ZC_SPIRITS (Monk/Champion spirit spheres)
   [0x01d7, 15], // SpriteChangePacket
   [0x01de, 33], // DisplaySkillEffectAndDamagePacket
+  [0x01e1, 8], // ZC_SPIRITS2 (Gunslinger coins)
   [0x01f3, 10], // DisplaySpecialEffectPacket
+  [0x01ff, 10], // ZC_HIGHJUMP (High Jump, Back Slide, Shadow Leap)
+  [0x08cf, 10], // ZC_AMULET_SPIRITS (Ninja charms)
+  [0x08d2, 10], // ZC_FASTMOVE (Body Relocation / Snap)
   [0x0201, -1], // FriendListPacket
   [0x0206, 35], // FriendOnlineStatusPacket
   [0x0207, 34], // FriendRequestPacket
@@ -66,6 +82,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0229, 15], // StateChangePacket
   [0x0283, 6], // Packet8302
   [0x0291, 4], // MessageTablePacket
+  [0x0293, 70], // ZC_BOSS_INFO (Convex Mirror boss radar)
   [0x07e2, 8], // ZC_MSG_VALUE: message id, value for its %d
   [0x07e6, 8], // ZC_MSG_SKILL: skill id, message id
   [0x09cd, 8], // ZC_MSG_COLOR: message id, colour
@@ -77,6 +94,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x02da, 3], // UpdateShowEquipPacket
   [0x02eb, 13], // MapServerLoginSuccessPacket
   [0x043d, 8], // DisplaySkillCooldownPacket
+  [0x043f, 25], // ZC_MSG_STATE_CHANGE2 (status effect change)
   [0x0441, 4], // RemoveSkillPacket
   [0x0446, 14], // QuestEffectPacket
   [0x07e1, 15], // ZC_SKILLINFO_UPDATE2
@@ -108,6 +126,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0a27, 8], // DisplayPlayerHealEffect
   [0x0a30, 106], // RequestPlayerDetailsSuccessPacket
   [0x0a9b, -1], // EquippableSwitchItemListPacket
+  [0x0abe, -1], // ZC_WARPLIST2 (variable-length Teleport / Warp Portal list)
   [0x0acb, 12], // UpdateStatPacket2
   [0x0acc, 18], // DisplayGainedExperiencePacket
   [0x0add, 24], // GroundItemAppear4Packet

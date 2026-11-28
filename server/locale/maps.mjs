@@ -1,6 +1,6 @@
-// Map display names. The English client table (SystemEN/mapinfo_true.lub) names most maps; the rest get a
-// title generated from the map's file name through a table of the well known prefixes.
-import { parseLuaText, redecode, decoders } from "../lua/index.mjs"
+// Map display names. The English client table (mapinfo_true.lub or mapinfo.lub) names most maps; the
+// rest get a title generated from the map's file name through a table of the well known prefixes.
+import { loadLua, redecode, decoders } from "../lua/index.mjs"
 import { curatedMapNames } from "./map-names.mjs"
 import { plainText } from "./util.mjs"
 
@@ -98,9 +98,9 @@ export function readInstanceNames(entries) {
   return names
 }
 
-/** Reads SystemEN/mapinfo_true.lub into Map(map name -> display name). */
+/** Reads mapinfo_true.lub / mapinfo.lub (plain or compiled) into Map(map name -> display name). */
 export function readMapInfo(bytes) {
-  const { globals } = parseLuaText(bytes)
+  const globals = loadLua(bytes, { decode: raw => Buffer.from(raw).toString("latin1") })
   const table = globals.get("mapTbl")
   const names = new Map()
   if (!table) return names

@@ -37,9 +37,9 @@ test("without the lists every warp script counts, and a server without scripts h
   t.after(() => rm(directory, { recursive: true, force: true }))
   assert.deepEqual(await buildWarps({ rathenaDir: directory }), {})
   await mkdir(path.join(directory, "npc", "warps", "cities"), { recursive: true })
-  await mkdir(path.join(directory, "npc", "re", "warps"), { recursive: true })
+  await mkdir(path.join(directory, "npc", "pre-re", "warps"), { recursive: true })
   await writeFile(path.join(directory, "npc", "warps", "cities", "izlude.txt"), `${line("izlude,30,78,0", "warp", "izl001", "1,1,prt_fild08,367,212")}\n`)
-  await writeFile(path.join(directory, "npc", "re", "warps", "new.txt"), `${line("izlude,30,78,0", "warp", "again", "1,1,prt_fild08,367,212")}\n${line("izlude,100,100,0", "warp", "izl002", "1,1,izlude_in,10,10")}\n`)
+  await writeFile(path.join(directory, "npc", "pre-re", "warps", "new.txt"), `${line("izlude,30,78,0", "warp", "again", "1,1,prt_fild08,367,212")}\n${line("izlude,100,100,0", "warp", "izl002", "1,1,izlude_in,10,10")}\n`)
   await writeFile(path.join(directory, "npc", "warps", "readme.md"), line("izlude,1,1,0", "warp", "no", "1,1,prontera,1,1"))
   // The same spot named twice is one portal.
   assert.deepEqual(await buildWarps({ rathenaDir: directory }), { izlude: [[30, 78, "prt_fild08"], [100, 100, "izlude_in"]] })

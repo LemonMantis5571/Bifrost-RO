@@ -37,6 +37,33 @@ function archive({ flags = 1, packed, declaredSize = 54, filename = Buffer.from(
   return Buffer.concat([header, asset, tableHeader, compressed])
 }
 
+function archiveV3({ flags = 1, packed, declaredSize = 54, filename = Buffer.from(["data", "prontera.gat"].join(BS) + "\0") } = {}) {
+  const gat = Buffer.alloc(54)
+  gat.write("GRAT")
+  gat.set([1, 2], 4)
+  gat.writeUInt32LE(2, 6)
+  gat.writeUInt32LE(1, 10)
+  const asset = packed ?? deflateSync(gat)
+  const row = Buffer.alloc(21)
+  row.writeUInt32LE(asset.length, 0)
+  row.writeUInt32LE(asset.length, 4)
+  row.writeUInt32LE(declaredSize, 8)
+  row[12] = flags
+  row.writeBigUInt64LE(0n, 13)
+  const table = Buffer.concat([filename, row])
+  const compressed = deflateSync(table)
+  const tableHeader = Buffer.alloc(12)
+  tableHeader.writeUInt32LE(0, 0)
+  tableHeader.writeUInt32LE(compressed.length, 4)
+  tableHeader.writeUInt32LE(table.length, 8)
+  const header = Buffer.alloc(46)
+  header.write("Event Horizon\0c\0", 0, "latin1")
+  header.writeBigUInt64LE(BigInt(asset.length), 30)
+  header.writeUInt32LE(1, 38)
+  header.writeUInt32LE(0x300, 42)
+  return Buffer.concat([header, asset, tableHeader, compressed])
+}
+
 async function withFile(t, bytes, name = "test.grf") {
   const directory = await mkdtemp(path.join(tmpdir(), "bifrost-grf-"))
   t.after(() => rm(directory, { recursive: true, force: true }))
@@ -82,13 +109,27 @@ test("rejects truncated LZMA data, oversized dictionaries and wrong declared siz
   }
 })
 
-test("rejects encrypted entries and files that are not GRF 2.0 archives", async t => {
+test("reads GRF 3.0 (Event Horizon) archives with 64-bit offsets", async t => {
+  const { file } = await withFile(t, archiveV3())
+  const grf = await openGrf(file)
+  t.after(() => grf.close())
+  const bytes = await grf.read("data/prontera.gat")
+  assert.equal(bytes.length, 54)
+  assert.equal(bytes.toString("latin1", 0, 4), "GRAT")
+})
+
+test("rejects encrypted entries and files that are not GRF 2.0 or 3.0 archives", async t => {
   const { file } = await withFile(t, archive({ flags: 3 }))
   const grf = await openGrf(file)
   t.after(() => grf.close())
   await assert.rejects(grf.read("data/prontera.gat"), /encrypted/)
   const bad = await withFile(t, Buffer.from("GRF"), "bad.grf")
   await assert.rejects(openGrf(bad.file))
+})
+
+test("openAssets rejects a folder whose only GRF has scrambled entries", async t => {
+  const { directory } = await withFile(t, archive({ packed: Buffer.from("ab9c1362fa7a5a0309f5ca1d80c249ee", "hex") }), "data.grf")
+  await assert.rejects(openAssets(directory), /encrypted or scrambled/)
 })
 
 test("the asset view prefers loose files, then archives in DATA.INI order, and skips unreadable entries", async t => {

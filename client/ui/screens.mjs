@@ -8,7 +8,8 @@ const brand = () => el("div", { class: "brand" },
   el("div", {}, el("h1", { textContent: ui.appName }), el("p", { textContent: ui.tagline })))
 
 // `portrait(canvas, character)` draws the character's sprite into a card's canvas.
-export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, onDisconnect, jobName = () => "", mapName = map => map, portrait = () => {} }) {
+// `onRetry()` asks the host again from the screen that says it has closed.
+export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, onDisconnect, onRetry = () => {}, jobName = () => "", mapName = map => map, portrait = () => {} }) {
   let registering = false
 
   // ---- sign in ----
@@ -88,7 +89,15 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       list, createDivider, create, characterStatus,
       el("p", { class: "switch" }, el("button", { class: "link-button", type: "button", textContent: ui.characters.disconnect, onClick: onDisconnect }))))
 
-  root.append(login, characters)
+  // ---- the host has closed ----
+  const closedTitle = el("h2", { id: "closed-title" })
+  const closedText = el("p", { class: "closed-text" })
+  const closedStatus = el("p", { class: "status-line", role: "status" })
+  const retry = el("button", { class: "btn wide", type: "button", textContent: ui.host.retry, onClick: () => onRetry() })
+  const closed = el("section", { class: "screen", id: "screen-closed", hidden: true, "aria-labelledby": "closed-title" },
+    el("div", { class: "card panel" }, brand(), closedTitle, closedText, retry, closedStatus))
+
+  root.append(login, characters, closed)
   const setStatus = (message = "", error = false) => {
     for (const line of [loginStatus, characterStatus]) {
       line.textContent = message
@@ -101,6 +110,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
     showLogin(message = "", error = false) {
       login.hidden = false
       characters.hidden = true
+      closed.hidden = true
       submit.disabled = false
       registerSubmit.disabled = false
       setStatus(message, error)
@@ -111,8 +121,24 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       registerSubmit.disabled = true
       setStatus(message)
     },
+    // The host no longer answers ("gone") or no longer takes this invite ("refused"): there is nothing to
+    // sign in to, so this stands in place of the sign-in screen. `note` is a line under the button.
+    showClosed(answer, note = "") {
+      login.hidden = true
+      characters.hidden = true
+      closed.hidden = false
+      closedTitle.textContent = answer === "refused" ? ui.host.refusedTitle : ui.host.goneTitle
+      closedText.textContent = answer === "refused" ? ui.host.refused : ui.host.gone
+      closedStatus.textContent = note
+      retry.disabled = false
+    },
+    closedBusy(message) {
+      retry.disabled = true
+      closedStatus.textContent = message
+    },
     showCharacters(entries, canCreate, message = "") {
       login.hidden = true
+      closed.hidden = true
       characters.hidden = false
       create.hidden = !canCreate
       createDivider.hidden = !canCreate
@@ -146,6 +172,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
     hide() {
       login.hidden = true
       characters.hidden = true
+      closed.hidden = true
     },
   }
 }

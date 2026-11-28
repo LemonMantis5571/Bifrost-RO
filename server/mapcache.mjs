@@ -6,8 +6,8 @@
 // every walk on its cache, so the client has to plan on the same cells, or it asks for walks the server
 // refuses and draws routes the server does not take.
 //
-// A map cache file (db/import/map_cache.dat, db/re/map_cache.dat, db/map_cache.dat; the first that has a
-// map wins, as in rAthena's map.cpp) is, little-endian:
+// A map cache file (db/import/map_cache.dat, db/pre-re/map_cache.dat, db/map_cache.dat; the first that
+// has a map wins, as in rAthena's map.cpp) is, little-endian:
 //   u32 fileSize, u16 mapCount, 2 bytes of padding, then per map:
 //   name[12], i16 width, i16 height, i32 length, `length` bytes of zlib data
 // which unpack to width * height bytes, one per cell, row by row from the south-west corner. A cell's byte

@@ -24,6 +24,21 @@ function archiveOrder(ini) {
     .map(match => match[2].trim().toLowerCase())
 }
 
+async function archiveHasReadableEntry(archive, sampleLimit = 5) {
+  let checked = 0
+  for (const name of archive.names()) {
+    checked++
+    try {
+      const bytes = await archive.read(name)
+      if (bytes !== undefined) return true
+    } catch {
+      // Encrypted or scrambled entry; keep sampling a few more before ruling the archive out.
+    }
+    if (checked >= sampleLimit) return false
+  }
+  return checked === 0
+}
+
 export async function openAssets(root, { log = () => {} } = {}) {
   const names = new Map((await readdir(root, { withFileTypes: true }))
     .map(entry => [entry.name.toLowerCase(), entry.name]))
@@ -35,17 +50,28 @@ export async function openAssets(root, { log = () => {} } = {}) {
   // DATA.INI can be encrypted by launchers; fall back to the conventional archive name.
   const ini = names.has("data.ini") ? await readFile(path.join(root, names.get("data.ini")), "latin1") : ""
   const archives = []
+  let encryptedArchives = 0
   for (const key of new Set([...archiveOrder(ini), "data.grf"])) {
     if (!names.has(key)) continue
     try {
       const archive = await openGrf(path.join(root, names.get(key)))
+      if (!(await archiveHasReadableEntry(archive))) {
+        await archive.close()
+        encryptedArchives++
+        log(`Skipped ${names.get(key)}: archive entries are encrypted or scrambled (unencrypted GRF required)`)
+        continue
+      }
       archives.push(archive)
       log(`Indexed ${names.get(key)}`)
     } catch (error) {
       log(`Skipped ${names.get(key)}: ${error.message}`)
     }
   }
-  if (!archives.length && !loose.size) throw new Error(`No readable Ragnarok data found in ${root}.`)
+  if (!archives.length && !loose.size) {
+    throw new Error(encryptedArchives
+      ? `No readable Ragnarok data found in ${root}: its GRF archives are encrypted or scrambled. Point Bifrost at an unencrypted Ragnarok Online folder (npm start -- --assets <folder>).`
+      : `No readable Ragnarok data found in ${root}.`)
+  }
 
   return {
     root,

@@ -1,0 +1,187 @@
+// Admin dashboard backend, validation, security gates (loopback/proxy/token), and API endpoints.
+import assert from "node:assert/strict"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { test } from "node:test"
+import {
+  createAdminBackend, defaultRates, formatBattleConf, formatLoginConf, parseTsv,
+  readSavedRates, saveRates, startAdmin, validateRates,
+} from "../admin.mjs"
+
+async function tempDir(t) {
+  const dir = await mkdtemp(path.join(tmpdir(), "bifrost-admin-"))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  return dir
+}
+
+test("rate validation and rAthena battle_conf / login_conf formatting", () => {
+  const clean = validateRates({
+    baseExp: 5, jobExp: 5, questExp: 3, mvpExp: 5,
+    dropCommon: 5, dropEquip: 5, dropCard: 3, dropMvp: 2, dropHeal: 5, dropUse: 5,
+    maxAspd: 193, maxStat: 99, instantCastDex: 150, deathPenaltyBase: 0, deathPenaltyJob: 0,
+    partyShareGap: 30, partyEvenBonus: 20, multiLevelUp: true, unlimitedArrows: true,
+    noSkillItems: true, pkMode: false, allowRegister: false, helpers: false,
+    motd: "Welcome!", customBattleConf: "zeny_from_mobs: yes",
+  })
+  const conf = formatBattleConf(clean)
+  assert.match(conf, /base_exp_rate: 500/)
+  assert.match(conf, /item_rate_card: 300/)
+  assert.match(conf, /max_aspd: 193/)
+  assert.match(conf, /death_penalty_base: 0/)
+  assert.match(conf, /party_share_level: 30/)
+  assert.match(conf, /arrow_decrement: 0/)
+  assert.match(conf, /item_check: no/)
+  assert.match(conf, /zeny_from_mobs: yes/)
+  assert.equal(formatLoginConf(clean), "new_account: no\n")
+
+  assert.throws(() => validateRates({ baseExp: 0 }), /between 1 and 1000/)
+  assert.throws(() => validateRates({ maxAspd: 250 }), /between 150 and 199/)
+  assert.throws(() => validateRates({ customBattleConf: "bad; rm -rf /" }), /Invalid custom battle_conf/)
+})
+
+test("parseTsv parses MariaDB batch output including NULL and escaped tabs", () => {
+  const rows = parseTsv("account_id\tuserid\tlastlogin\n2000000\tAlice\t\\N\n2000001\tBob\\tGM\t2026-01-01 00:00:00\n")
+  assert.deepEqual(rows, [
+    { account_id: "2000000", userid: "Alice", lastlogin: null },
+    { account_id: "2000001", userid: "Bob\tGM", lastlogin: "2026-01-01 00:00:00" },
+  ])
+})
+
+test("saved rates round-trip in .bifrost/admin-rates.json", async t => {
+  const root = await tempDir(t)
+  assert.deepEqual(await readSavedRates(root), defaultRates)
+  await saveRates(root, { baseExp: 10, jobExp: 10, helpers: false })
+  const loaded = await readSavedRates(root)
+  assert.equal(loaded.baseExp, 10)
+  assert.equal(loaded.helpers, false)
+})
+
+test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles full API", async t => {
+  const root = await tempDir(t)
+  const queries = []
+  let written = null
+  let restarts = 0
+
+  const queryDb = sql => {
+    queries.push(sql)
+    if (sql.includes("SHOW TABLES LIKE")) return [{ Tables: "storage" }, { Tables: "storage_2" }]
+    if (sql.includes("SELECT COUNT(*) AS n FROM login")) return [{ n: "1" }]
+    if (sql.includes("SELECT COUNT(*) AS n, COALESCE(SUM(online")) return [{ n: "1", onl: "0" }]
+    if (sql.includes("SELECT COUNT(*) AS n FROM guild")) return [{ n: "1" }]
+    if (sql.includes("SELECT COUNT(*) AS n FROM party")) return [{ n: "1" }]
+    if (sql.includes("FROM login l")) {
+      return [{ account_id: "2000000", userid: "Alice", sex: "F", group_id: "99", state: "0", logincount: "3", lastlogin: null, char_count: "1" }]
+    }
+    if (sql.includes("SELECT account_id FROM login WHERE userid")) return []
+    if (sql.includes("FROM `char` c")) {
+      return [{
+        char_id: "150000", account_id: "2000000", userid: "Alice", name: "KnightA", class: "7",
+        base_level: "99", job_level: "50", zeny: "50000", str: "99", agi: "50", vit: "60", intel: "1", dex: "40", luk: "1",
+        status_point: "0", skill_point: "0", hp: "1000", max_hp: "5000", sp: "50", max_sp: "200",
+        last_map: "prontera", last_x: "155", last_y: "185", online: "0",
+      }]
+    }
+    if (sql.includes("SELECT char_id, online")) {
+      return [{ char_id: "150000", online: "0", base_level: "50", job_level: "30", class: "7", max_hp: "5000", max_sp: "200" }]
+    }
+    if (sql.includes("SELECT id, nameid, amount, equip")) {
+      return [{ id: "10", nameid: "501", amount: "5", equip: "0", refine: "0", card0: "0", card1: "0", card2: "0", card3: "0" }]
+    }
+    if (sql.includes("FROM guild g")) {
+      return [{ guild_id: "1", name: "Valkyries", master: "KnightA", guild_lv: "10", max_member: "36", member_count: "1" }]
+    }
+    if (sql.includes("FROM party p")) {
+      return [{ party_id: "1", name: "Squad", leader_name: "KnightA", member_count: "1" }]
+    }
+    return []
+  }
+
+  const backend = createAdminBackend({
+    root,
+    queryDb,
+    writeGameConfig: (ratesConf, helpers, loginConf, motd) => { written = { ratesConf, helpers, loginConf, motd } },
+    restartGame: () => { restarts++ },
+    getServerStatus: () => ({ running: true, status: "running (healthy)" }),
+    readLogs: () => "map-server ready",
+    dumpDatabase: () => "-- SQL DUMP\n",
+    searchItems: async q => (q.includes("red") ? [{ id: 501, name: "Red Potion", type: "Healing Item" }] : []),
+  })
+
+  const admin = await startAdmin({ root, token: "secret-admin-token", backend })
+  t.after(() => admin.close())
+  const base = `http://127.0.0.1:${admin.port}`
+  const auth = { Authorization: "Bearer secret-admin-token" }
+
+  // Unauthenticated API access is rejected.
+  assert.equal((await fetch(`${base}/api/overview`)).status, 401)
+  assert.equal((await fetch(`${base}/api/overview`, { headers: { Authorization: "Bearer wrong" } })).status, 401)
+
+  // Requests coming through Cloudflare Tunnel or any reverse proxy are refused even with the token.
+  assert.equal((await fetch(`${base}/api/overview`, { headers: { ...auth, "CF-Connecting-IP": "1.2.3.4" } })).status, 403)
+  assert.equal((await fetch(`${base}/`, { headers: { "X-Forwarded-For": "1.2.3.4" } })).status, 403)
+
+  // Dashboard HTML is served locally.
+  const page = await fetch(`${base}/`)
+  assert.equal(page.status, 200)
+  assert.match(await page.text(), /Bifrost Admin/)
+
+  // Overview and rates update.
+  const overview = await (await fetch(`${base}/api/overview`, { headers: auth })).json()
+  assert.equal(overview.counts.accounts, 1)
+  assert.equal(overview.server.running, true)
+
+  const rateRes = await fetch(`${base}/api/rates`, {
+    method: "PUT",
+    headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ baseExp: 10, jobExp: 10, dropCard: 5, helpers: false, allowRegister: false, motd: "Hi!" }),
+  })
+  assert.equal(rateRes.status, 200)
+  assert.equal(restarts, 1)
+  assert.match(written.ratesConf, /base_exp_rate: 1000/)
+  assert.equal(written.helpers, "off")
+  assert.equal(written.loginConf, "new_account: no\n")
+  assert.equal(written.motd, "Hi!")
+
+  // Account creation, character editing, quick actions, inventory, wipe safety, logs, backup.
+  assert.equal((await fetch(`${base}/api/accounts`, {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "NewUser", password: "Password1", sex: "M", groupId: 99 }),
+  })).status, 201)
+
+  assert.equal((await fetch(`${base}/api/characters/150000`, {
+    method: "PATCH", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ job: 4008, baseLevel: 99, jobLevel: 70, zeny: 1000000, map: "payon", x: 150, y: 200 }),
+  })).status, 200)
+
+  assert.equal((await fetch(`${base}/api/characters/150000/action`, {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "resetStats" }),
+  })).status, 200)
+
+  assert.equal((await fetch(`${base}/api/characters/150000/items`, {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ itemId: 1104, amount: 1, refine: 7, card0: 4035 }),
+  })).status, 201)
+
+  const inv = await (await fetch(`${base}/api/characters/150000/items`, { headers: auth })).json()
+  assert.equal(inv.items[0].itemId, 501)
+
+  // Wipe requires explicit confirmation string.
+  assert.equal((await fetch(`${base}/api/accounts/wipe`, {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: "nope" }),
+  })).status, 400)
+  assert.equal((await fetch(`${base}/api/accounts/wipe`, {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: "WIPE" }),
+  })).status, 200)
+  assert.ok(queries.at(-1).includes("DELETE FROM login WHERE account_id >= 2000000;"))
+
+  // Logs and SQL backup.
+  const logs = await (await fetch(`${base}/api/server/logs`, { headers: auth })).json()
+  assert.equal(logs.logs, "map-server ready")
+  const backup = await fetch(`${base}/api/server/backup`, { headers: auth })
+  assert.equal(backup.status, 200)
+  assert.equal(await backup.text(), "-- SQL DUMP\n")
+})

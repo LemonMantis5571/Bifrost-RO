@@ -1,6 +1,7 @@
 // Everything the player can see about their character and the world, kept up to date from map events.
 // The renderer and the windows subscribe to topics and read plain data; neither parses packets.
 
+import { isMvpMob } from "./mvp.mjs"
 import { parseGates } from "./skill-gates.mjs"
 
 export const equipSlots = {
@@ -10,13 +11,22 @@ export const equipSlots = {
 
 const chatLimit = 300
 export const hotkeyCount = 38
+// Equipment item kinds that never stack (armor, weapon, pet egg, pet armor, shadowgear). Ammo (10) stacks.
+const nonStackableKinds = new Set([4, 5, 7, 8, 12])
 
 const emptyOffer = () => ({ items: [], zeny: 0, locked: false })
+const blankCombat = () => ({
+  fightStart: 0, lastEventAt: 0, totalTaken: 0, hitsTaken: 0, recentTaken: [],
+  totalDealt: 0, hitsDealt: 0, biggestHit: undefined, dealtByTarget: new Map(),
+})
+// Idle gap (ms) after which a fresh engagement resets the live combat recap counters.
+const combatIdleResetMs = 20000
 
 const blankSelf = () => ({
   name: "", job: 0, hair: 0, hairColor: 0, clothesColor: 0, sex: "Male", level: 1, jobLevel: 1,
   hp: 0, maxHp: 0, sp: 0, maxSp: 0, baseExp: 0, nextBaseExp: 0, jobExp: 0, nextJobExp: 0,
   zeny: 0, weight: 0, maxWeight: 0, statusPoints: 0, skillPoints: 0, dead: false, sitting: false,
+  spirits: 0,
   stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   bonus: { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 },
   costs: { str: 2, agi: 2, vit: 2, int: 2, dex: 2, luk: 2 },
@@ -37,6 +47,7 @@ export class GameState {
   chat = []
   entities = new Map()
   npc = undefined
+  cutin = undefined
   inventoryReady = false
   // How many cells away the character can hit with what it is holding.
   attackRange = 1
@@ -54,6 +65,20 @@ export class GameState {
   statuses = new Map()
   // The storage that is open: { name, items: Map(index -> item), count, max, ready }.
   storage = undefined
+  // Active card compounding flow: { cardIndex, targets: number[] | undefined }.
+  cardCompound = undefined
+  // Unidentified item indices offered by Magnifier / Appraisal (0x0177).
+  identifyList = undefined
+  // Teleport / Warp Portal destinations offered by the server (0x011c / 0x0abe).
+  warpList = undefined
+  // Active skill cooldowns: Map(skillId -> { until, total }) in Date.now() milliseconds.
+  cooldowns = new Map()
+  // Live combat telemetry for the current engagement, and the snapshot taken upon death.
+  combat = blankCombat()
+  deathRecap = undefined
+  // Active Convex Mirror boss location ({ name, x, y, updatedAt }) and NPC guide minimap markers.
+  bossMark = undefined
+  minimapMarks = new Map()
   // Who the last whisper came from or went to, so it can be answered without typing the name again.
   whisperPartner = ""
 
@@ -68,6 +93,7 @@ export class GameState {
     this.chat = []
     this.entities = new Map()
     this.npc = undefined
+    this.cutin = undefined
     this.inventoryReady = false
     this.attackRange = 1
     this.shop = undefined
@@ -76,8 +102,16 @@ export class GameState {
     this.hotkeys = new Array(hotkeyCount).fill(null)
     this.statuses = new Map()
     this.storage = undefined
+    this.cardCompound = undefined
+    this.identifyList = undefined
+    this.warpList = undefined
+    this.cooldowns = new Map()
+    this.combat = blankCombat()
+    this.deathRecap = undefined
+    this.bossMark = undefined
+    this.minimapMarks = new Map()
     this.whisperPartner = ""
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -144,9 +178,18 @@ export class GameState {
       case "map":
         this.map = event.map.replace(/\.gat$/i, "")
         this.entities.clear()
+        this.bossMark = undefined
+        this.minimapMarks.clear()
         this.#emit("entities")
+        if (this.cutin) {
+          this.cutin = undefined
+          this.#emit("cutin")
+        }
         // Arriving somewhere means standing there; a character that is still dead is reported again.
-        if (this.self.dead || this.self.sitting) this.#setSelf({ dead: false, sitting: false })
+        if (this.self.dead || this.self.sitting) {
+          if (this.self.dead) this.combat = blankCombat()
+          this.#setSelf({ dead: false, sitting: false })
+        }
         return true
       // The server lists the character's own bag and a storage with the same packets; `inventory` tells
       // them apart (0 the bag, 2 a storage). A storage's list must never touch the bag.
@@ -214,11 +257,18 @@ export class GameState {
           // The server writes 9999 milliseconds for a status that does not end by itself.
           const timed = event.total > 0 && event.total !== 9999
           this.statuses.set(event.status, { id: event.status, since: now, total: timed ? event.total : undefined, until: timed ? now + event.remaining : undefined })
+          // Avoid duplicate opt2 badges if the server also sends the timed EFST for Bleeding (124) or Angelus (29).
+          if (event.status === 124) this.statuses.delete(-107)
+          if (event.status === 29) this.statuses.delete(-106)
         } else if (!this.statuses.delete(event.status)) {
           return false
         }
         this.#emit("statuses")
         return true
+      }
+      case "stateChange": {
+        if (event.id !== this.accountId) return false
+        return this.#syncOptStatuses(event.opt1 ?? 0, event.opt2 ?? 0)
       }
       case "whisper":
         this.whisperPartner = event.from
@@ -227,7 +277,8 @@ export class GameState {
       case "itemAdded": {
         const { item } = event
         const known = this.items.get(item.index)
-        this.items.set(item.index, known && known.id === item.id && !item.location ? { ...known, count: known.count + item.count } : item)
+        const stackable = !nonStackableKinds.has(item.kind)
+        this.items.set(item.index, known && known.id === item.id && stackable ? { ...known, count: known.count + item.count } : item)
         this.#emit("inventory", item)
         return true
       }
@@ -244,7 +295,8 @@ export class GameState {
       }
       case "itemRemoved": {
         const known = this.items.get(event.index)
-        if (known && !known.location && known.count > event.count) known.count -= event.count
+        const stackable = known && !nonStackableKinds.has(known.kind)
+        if (stackable && known.count > event.count) known.count -= event.count
         else this.items.delete(event.index)
         this.#emit("inventory")
         return true
@@ -254,6 +306,76 @@ export class GameState {
         const known = this.items.get(event.index)
         if (known && event.ok) known.equipped = event.type === "equipResult" ? event.location : 0
         this.#emit("inventory")
+        return true
+      }
+      case "ammoEquipped": {
+        for (const entry of this.items.values()) {
+          if (entry.equipped === equipSlots.ammo) entry.equipped = 0
+        }
+        if (event.index > 0) {
+          const ammo = this.items.get(event.index)
+          if (ammo) ammo.equipped = equipSlots.ammo
+        }
+        this.#emit("inventory")
+        return true
+      }
+      case "cardTargets": {
+        if (!this.cardCompound) return false
+        this.cardCompound = { ...this.cardCompound, targets: event.indices }
+        this.#emit("cardCompound")
+        return true
+      }
+      case "cardCompounded": {
+        if (event.ok) {
+          const card = this.items.get(event.cardIndex)
+          const equip = this.items.get(event.equipIndex)
+          if (equip && card) {
+            const cards = [...(equip.cards ?? [0, 0, 0, 0])]
+            while (cards.length < 4) cards.push(0)
+            const free = cards.findIndex(id => !id)
+            if (free >= 0) cards[free] = card.id
+            equip.cards = cards
+          }
+          if (card) {
+            if (card.count > 1) card.count--
+            else this.items.delete(event.cardIndex)
+          }
+          this.#emit("inventory")
+        }
+        this.cardCompound = undefined
+        this.#emit("cardCompound", event)
+        return true
+      }
+      case "identifyList": {
+        this.identifyList = event.indices
+        this.#emit("identify")
+        return true
+      }
+      case "itemIdentified": {
+        if (event.ok) {
+          const item = this.items.get(event.index)
+          if (item) {
+            item.identified = true
+            this.#emit("inventory")
+          }
+        }
+        this.identifyList = undefined
+        this.#emit("identify", event)
+        return true
+      }
+      case "warpList": {
+        this.warpList = { skill: event.skill, maps: event.maps }
+        this.#emit("warp")
+        return true
+      }
+      case "skillCooldown": {
+        if (event.duration > 0) this.cooldowns.set(event.skill, { until: Date.now() + event.duration, total: event.duration })
+        else this.cooldowns.delete(event.skill)
+        this.#emit("cooldowns")
+        return true
+      }
+      case "actionFailure": {
+        if (event.reason === 0) this.addChat({ channel: "system", text: "You need arrows or ammunition equipped to attack." })
         return true
       }
       case "skills":
@@ -298,8 +420,7 @@ export class GameState {
         const trade = this.trade
         const pending = trade?.pending?.shift()
         if (!trade || !pending) return false
-        if (event.result === 0 && pending.index === 0) trade.mine.zeny = pending.amount
-        else if (event.result === 0) {
+        if (event.result === 0) {
           const item = this.items.get(pending.index)
           if (item) trade.mine.items.push({ ...item, count: pending.amount })
         }
@@ -313,6 +434,18 @@ export class GameState {
         return true
       case "tradeCancelled":
       case "tradeDone":
+        // The game never tells the one who gave an item that it left the bag (the other player is told of what
+        // arrives); the client drops what was offered when the trade went through. A slot that now holds another
+        // item was already given a new one by the game, and is left alone.
+        if (event.type === "tradeDone" && event.ok) {
+          for (const offered of this.trade?.mine.items ?? []) {
+            const known = this.items.get(offered.index)
+            if (!known || known.id !== offered.id) continue
+            if (known.count > offered.count) known.count -= offered.count
+            else this.items.delete(offered.index)
+          }
+          this.#emit("inventory")
+        }
         this.trade = undefined
         this.#emit("trade", event)
         return true
@@ -382,11 +515,13 @@ export class GameState {
         return true
       }
       case "npcSay": {
-        const npc = this.npc?.id === event.id && !this.npc.closed ? this.npc : { id: event.id, lines: [], menu: undefined, waiting: false, closed: false }
-        if (npc.waiting || npc.menu) {
+        const npc = this.npc?.id === event.id && !this.npc.closed ? this.npc : { id: event.id, lines: [], menu: undefined, waiting: false, closed: false, page: 0 }
+        if (npc.waiting || npc.menu || npc.input || npc.turnOnNextSay) {
           npc.lines = []
           npc.waiting = false
           npc.menu = undefined
+          npc.input = undefined
+          npc.turnOnNextSay = false
         }
         npc.lines.push(event.text)
         this.npc = npc
@@ -394,21 +529,41 @@ export class GameState {
         return true
       }
       case "npcNext":
-        if (this.npc?.id === event.id) this.npc.waiting = true
-        else this.npc = { id: event.id, lines: [], waiting: true, closed: false }
+        if (this.npc?.id === event.id) {
+          this.npc.waiting = true
+          this.npc.menu = undefined
+          this.npc.input = undefined
+          this.npc.turnOnNextSay = false
+          this.npc.page = (this.npc.page ?? 0) + 1
+        } else {
+          this.npc = { id: event.id, lines: [], waiting: true, closed: false, page: 1 }
+        }
         this.#emit("npc")
         return true
       case "npcMenu":
-        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false }), menu: event.options, waiting: false }
+        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false, page: 0 }), menu: event.options, input: undefined, waiting: false, turnOnNextSay: false }
         this.#emit("npc")
         return true
       case "npcClose":
-        if (this.npc?.id === event.id) this.npc.closed = true
+        if (this.npc?.id === event.id) {
+          this.npc.closed = true
+          this.npc.waiting = false
+          this.npc.menu = undefined
+          this.npc.input = undefined
+          this.npc.turnOnNextSay = false
+        }
         this.#emit("npc")
         return true
       case "npcInput":
-        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false }), input: event.kind, waiting: false }
+        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false, page: 0 }), input: event.kind, waiting: false, turnOnNextSay: true }
         this.#emit("npc")
+        return true
+      case "cutin":
+        this.cutin = event.position === 255 || !event.name ? undefined : { name: event.name, position: event.position }
+        this.#emit("cutin")
+        return true
+      case "spirits":
+        if (event.id === this.accountId) this.#setSelf({ spirits: event.count })
         return true
       case "name": {
         const entity = this.entities.get(event.id)
@@ -424,19 +579,78 @@ export class GameState {
         const entity = { ...old, ...event, name: event.name || old?.name || "" }
         this.entities.set(event.id, entity)
         this.#emit("entities", entity)
+        if (event.id === this.accountId && (event.opt1 !== undefined || event.opt2 !== undefined)) {
+          this.#syncOptStatuses(event.opt1 ?? 0, event.opt2 ?? 0)
+        }
         return true
       }
       case "vanish":
         if (event.id === this.accountId) {
-          if (event.reason === 1) this.#setSelf({ dead: true, sitting: false })
+          if (event.reason === 1) {
+            this.deathRecap = this.#buildDeathRecap(Date.now())
+            this.#setSelf({ dead: true, sitting: false })
+          }
           return true
         }
         this.entities.delete(event.id)
         this.#emit("entities", { id: event.id, vanished: true })
         return true
       case "revive":
-        if (event.id === this.accountId) this.#setSelf({ dead: false })
+        if (event.id === this.accountId) {
+          this.combat = blankCombat()
+          this.#setSelf({ dead: false })
+        }
         return true
+      case "attack":
+        return this.#recordAttack(event, Date.now())
+      case "bossInfo": {
+        const now = Date.now()
+        const name = event.name || "Boss"
+        if (event.infoType === 1) {
+          const fresh = !this.bossMark || this.bossMark.name !== name || now - this.bossMark.updatedAt > 15000
+          this.bossMark = { name, x: event.x, y: event.y, updatedAt: now }
+          if (fresh) this.addChat({ channel: "system", text: `[Convex Mirror] ${name} detected at (${event.x}, ${event.y}) — marked on minimap!` })
+        } else if (event.infoType === 2) {
+          this.bossMark = undefined
+          const fmt = (h, m) => (h > 0 ? `${h}h ${m}m` : `${m}m`)
+          const windowText = (event.minHour !== event.maxHour || event.minMinute !== event.maxMinute)
+            ? `${fmt(event.minHour, event.minMinute)} ~ ${fmt(event.maxHour, event.maxMinute)}`
+            : fmt(event.minHour, event.minMinute)
+          this.addChat({ channel: "system", text: `[Convex Mirror] ${name} is defeated. Respawns in ${windowText}.` })
+        } else if (event.infoType === 3) {
+          this.addChat({ channel: "system", text: `[Convex Mirror] ${name} has spawned on this map!` })
+        } else {
+          this.bossMark = undefined
+          this.addChat({ channel: "system", text: "[Convex Mirror] No boss monster found on this map." })
+        }
+        return true
+      }
+      case "minimapMark": {
+        if (event.action === 2) this.minimapMarks.delete(event.id)
+        else {
+          const until = event.action === 0 ? Date.now() + 15000 : Infinity
+          const hex = `#${(event.color & 0xffffff).toString(16).padStart(6, "0")}`
+          this.minimapMarks.set(event.id, { id: event.id, x: event.x, y: event.y, color: hex, until })
+        }
+        return true
+      }
+      case "mvp": {
+        this.bossMark = undefined
+        const winner = event.id === this.accountId
+          ? (this.self?.name || "You")
+          : (this.entities.get(event.id)?.name || "A player")
+        this.addChat({ channel: "system", text: `MVP! ${winner} claimed the MVP!` })
+        return true
+      }
+      case "mvpItem": {
+        const name = this.locale?.item?.(event.itemId)?.name || `Item #${event.itemId}`
+        this.addChat({ channel: "system", text: `Congratulations! You are the MVP! Reward item: ${name}` })
+        return true
+      }
+      case "mvpExp": {
+        if (event.exp > 0) this.addChat({ channel: "system", text: `MVP Bonus EXP: +${event.exp.toLocaleString("en-US")}` })
+        return true
+      }
       case "recovery": {
         // A potion or a heal is reported as an amount gained; the server sends no new total with it.
         const self = this.self
@@ -444,10 +658,16 @@ export class GameState {
         this.#setSelf({ [event.stat]: Math.min(limit || Infinity, self[event.stat] + Math.max(0, event.amount)) })
         return true
       }
-      case "look":
-        // Part 0 of a character's look is its body, which changes with its job.
-        if (event.id === this.accountId && event.part === 0) this.#setSelf({ job: event.value })
+      case "look": {
+        if (event.id !== this.accountId) return false
+        const lookKeys = { 0: "job", 1: "hair", 2: "weapon", 3: "headBottom", 4: "headTop", 5: "headMid", 6: "hairColor", 7: "clothesColor", 8: "shield", 12: "robe" }
+        const key = lookKeys[event.part]
+        if (!key) return false
+        const changes = { [key]: event.value }
+        if (key === "weapon" && event.value2 !== undefined) changes.shield = event.value2
+        this.#setSelf(changes)
         return true
+      }
       case "posture":
         if (event.id === this.accountId) this.#setSelf({ sitting: event.sitting })
         return true
@@ -470,6 +690,13 @@ export class GameState {
   // Records an offer sent to the trade so the server's answer can be matched to it.
   offerToTrade(index, amount) {
     if (!this.trade) return
+    // The game tells only the other player about an offer of Zeny and never answers the one who makes it, so
+    // it counts at once. An item counts when the game answers (a refusal never reaches the offer).
+    if (index === 0) {
+      this.trade.mine.zeny = amount
+      this.#emit("trade")
+      return
+    }
     ;(this.trade.pending ??= []).push({ index, amount })
   }
 
@@ -483,6 +710,29 @@ export class GameState {
   closeShop() {
     this.shop = undefined
     this.#emit("shop")
+  }
+
+  startCardCompound(cardIndex) {
+    this.cardCompound = { cardIndex, targets: undefined }
+    this.#emit("cardCompound")
+  }
+
+  closeCardCompound() {
+    if (!this.cardCompound) return
+    this.cardCompound = undefined
+    this.#emit("cardCompound")
+  }
+
+  closeIdentify() {
+    if (!this.identifyList) return
+    this.identifyList = undefined
+    this.#emit("identify")
+  }
+
+  closeWarpList() {
+    if (!this.warpList) return
+    this.warpList = undefined
+    this.#emit("warp")
   }
 
   // Drops statuses whose time ran out a while ago. The server says when a status ends; this is for the
@@ -514,9 +764,133 @@ export class GameState {
     this.#emit("trade")
   }
 
+  // Total damage the player has dealt to `entityId` during the current engagement.
+  dealtTo(entityId) {
+    return this.combat.dealtByTarget.get(entityId)?.damage ?? 0
+  }
+
+  #recordAttack(event, now) {
+    if (!this.accountId || !(event.damage > 0)) return false
+    const incoming = event.target === this.accountId
+    const outgoing = event.source === this.accountId
+    if (!incoming && !outgoing) return false
+    if (this.combat.lastEventAt && now - this.combat.lastEventAt > combatIdleResetMs && !this.self.dead) {
+      this.combat = blankCombat()
+    }
+    if (!this.combat.fightStart) this.combat.fightStart = now
+    this.combat.lastEventAt = now
+    if (incoming) {
+      const attacker = this.entities.get(event.source)
+      const name = attacker?.name ? GameState.displayName(attacker.name) : `Enemy #${event.source}`
+      const job = attacker?.job ?? 0
+      const maxHp = attacker?.maxHp ?? 0
+      const hit = {
+        time: now, sourceId: event.source, sourceName: name, sourceJob: job, mvp: isMvpMob(job, maxHp),
+        skill: event.skill || 0, damage: event.damage, hits: Math.max(1, event.hits || 1), critical: Boolean(event.critical),
+      }
+      this.combat.totalTaken += event.damage
+      this.combat.hitsTaken++
+      this.combat.recentTaken.push(hit)
+      if (this.combat.recentTaken.length > 10) this.combat.recentTaken.shift()
+    }
+    if (outgoing && event.target !== this.accountId) {
+      const target = this.entities.get(event.target)
+      const name = target?.name ? GameState.displayName(target.name) : `Target #${event.target}`
+      const job = target?.job ?? 0
+      const maxHp = target?.maxHp ?? 0
+      const mvp = isMvpMob(job, maxHp)
+      let row = this.combat.dealtByTarget.get(event.target)
+      if (!row) {
+        row = { id: event.target, name, job, mvp, damage: 0, hits: 0, maxHit: 0, maxSkill: 0, maxHp }
+        this.combat.dealtByTarget.set(event.target, row)
+      } else {
+        if (target?.name) row.name = name
+        if (maxHp > row.maxHp) row.maxHp = maxHp
+        if (mvp) row.mvp = true
+      }
+      row.damage += event.damage
+      row.hits++
+      if (event.damage > row.maxHit) {
+        row.maxHit = event.damage
+        row.maxSkill = event.skill || 0
+      }
+      this.combat.totalDealt += event.damage
+      this.combat.hitsDealt++
+      if (!this.combat.biggestHit || event.damage > this.combat.biggestHit.damage) {
+        this.combat.biggestHit = { damage: event.damage, skill: event.skill || 0, targetName: row.name, mvp: row.mvp }
+      }
+    }
+    return false
+  }
+
+  #buildDeathRecap(now) {
+    const c = this.combat
+    const recent = c.recentTaken.slice(-5).map(hit => ({ ...hit, agoMs: Math.max(0, now - hit.time) }))
+    const killer = recent.at(-1)
+    const durationMs = c.fightStart ? Math.max(0, (c.lastEventAt || now) - c.fightStart) : 0
+    const targets = [...c.dealtByTarget.values()]
+      .map(row => {
+        const live = this.entities.get(row.id)
+        const maxHp = Math.max(row.maxHp, live?.maxHp ?? 0)
+        const hp = live?.hp
+        return { ...row, maxHp, hp, mvp: row.mvp || isMvpMob(row.job, maxHp) }
+      })
+      .sort((a, b) => Number(b.mvp) - Number(a.mvp) || b.damage - a.damage)
+    return {
+      at: now,
+      durationMs,
+      killer,
+      totalTaken: c.totalTaken,
+      hitsTaken: c.hitsTaken,
+      recentTaken: recent,
+      totalDealt: c.totalDealt,
+      hitsDealt: c.hitsDealt,
+      biggestHit: c.biggestHit ? { ...c.biggestHit } : undefined,
+      targets,
+    }
+  }
+
   #setSelf(changes) {
     Object.assign(this.self, changes)
     this.#emit("self")
+  }
+
+  // Maps rAthena's opt1 / opt2 ailment bitfields (which carry Stone, Freeze, Stun, Sleep, Poison, Curse,
+  // Silence, Blind, Bleeding, and Deadly Poison without sending 0x0983 EFST icons) into negative status IDs.
+  #syncOptStatuses(opt1, opt2) {
+    const active = new Set()
+    if (opt1 === 1) active.add(-1) // Stone Curse
+    else if (opt1 === 2) active.add(-2) // Frozen
+    else if (opt1 === 3) active.add(-3) // Stun
+    else if (opt1 === 4) active.add(-4) // Sleep
+    else if (opt1 === 6) active.add(-6) // Petrifying
+    else if (opt1 === 7) active.add(-7) // Burning
+    else if (opt1 === 8) active.add(-8) // White Imprison
+    if (opt2 & 0x0001) active.add(-101) // Poison
+    if (opt2 & 0x0002) active.add(-102) // Curse
+    if (opt2 & 0x0004) active.add(-103) // Silence
+    if (opt2 & 0x0008) active.add(-104) // Signum Crucis
+    if (opt2 & 0x0010) active.add(-105) // Blind
+    if ((opt2 & 0x0020) && !this.statuses.has(29)) active.add(-106) // Angelus
+    if ((opt2 & 0x0040) && !this.statuses.has(124)) active.add(-107) // Bleeding
+    if (opt2 & 0x0080) active.add(-108) // Deadly Poison
+
+    let changed = false
+    for (const id of [...this.statuses.keys()]) {
+      if (id < 0 && !active.has(id)) {
+        this.statuses.delete(id)
+        changed = true
+      }
+    }
+    const now = Date.now()
+    for (const id of active) {
+      if (!this.statuses.has(id)) {
+        this.statuses.set(id, { id, since: now, total: undefined, until: undefined })
+        changed = true
+      }
+    }
+    if (changed) this.#emit("statuses")
+    return changed
   }
 
   // Display name for NPCs, which the server sends as "Name#identifier".

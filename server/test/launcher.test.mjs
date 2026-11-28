@@ -6,9 +6,10 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { Readable } from "node:stream"
 import { test } from "node:test"
+import { deflateSync } from "node:zlib"
 import {
-  askForGameFolder, checkGameFolder, configPath, describeProblems, ensureDocker, findFreePort, nodeVersionOk,
-  openBrowser, readConfig, saveConfig,
+  askForGameFolder, checkGameFolder, configPath, describeProblems, ensureDocker, findFreePort, findGameFolders,
+  nodeVersionOk, openBrowser, readConfig, saveConfig,
 } from "../launcher.mjs"
 
 async function folder(t) {
@@ -46,6 +47,38 @@ test("a Ragnarok folder is recognised by its archives, whatever the capitalisati
   await mkdir(path.join(loose, "data"))
   assert.equal((await checkGameFolder(loose)).ok, true)
   assert.match((await checkGameFolder(path.join(root, "Data.GRF"))).problem, /not a folder/)
+})
+
+test("encrypted data.grf folders are rejected and findGameFolders only returns readable installs", async t => {
+  const makeGrf = packed => {
+    const asset = packed ?? deflateSync(Buffer.from("hello"))
+    const row = Buffer.alloc(17)
+    row.writeUInt32LE(asset.length, 0)
+    row.writeUInt32LE(asset.length, 4)
+    row.writeUInt32LE(5, 8)
+    row[12] = 1
+    const table = Buffer.concat([Buffer.from("data\\a.txt\0"), row])
+    const compressed = deflateSync(table)
+    const tableHeader = Buffer.alloc(8)
+    tableHeader.writeUInt32LE(compressed.length, 0)
+    tableHeader.writeUInt32LE(table.length, 4)
+    const header = Buffer.alloc(46)
+    header.write("Master of Magic")
+    header.writeUInt32LE(asset.length, 30)
+    header.writeUInt32LE(8, 38)
+    header.writeUInt32LE(0x200, 42)
+    return Buffer.concat([header, asset, tableHeader, compressed])
+  }
+  const base = await folder(t)
+  const good = path.join(base, "GoodRO")
+  const locked = path.join(base, "LockedRO")
+  await mkdir(good)
+  await mkdir(locked)
+  await writeFile(path.join(good, "data.grf"), makeGrf())
+  await writeFile(path.join(locked, "data.grf"), makeGrf(Buffer.from("ab9c1362fa7a5a03", "hex")))
+  assert.equal((await checkGameFolder(good)).ok, true)
+  assert.match((await checkGameFolder(locked)).problem, /encrypted or unreadable/)
+  assert.deepEqual(await findGameFolders([base]), [path.resolve(good)])
 })
 
 test("nobody is asked for the folder when there is no terminal", async () => {

@@ -1,0 +1,367 @@
+// Bifrost: Pre-Renewal Prontera Plaza Services (Healer & Buffer, Refiner +10, Card Remover,
+// Stylist, and Platinum Skills). Toggled by BIFROST_HELPERS (on by default; see rathena/start.sh).
+
+// ---- Healer & Buffer ----
+prontera,146,193,5	script	Healer & Buffer	909,{
+	specialeffect2 EF_HEAL2;
+	percentheal 100, 100;
+	specialeffect2 EF_INCAGILITY;
+	sc_start SC_INCREASEAGI, 240000, 10;
+	specialeffect2 EF_BLESSING;
+	sc_start SC_BLESSING, 240000, 10;
+	sc_end SC_STONE;
+	sc_end SC_FREEZE;
+	sc_end SC_STUN;
+	sc_end SC_SLEEP;
+	sc_end SC_POISON;
+	sc_end SC_CURSE;
+	sc_end SC_SILENCE;
+	sc_end SC_CONFUSION;
+	sc_end SC_BLIND;
+	sc_end SC_BLEEDING;
+	repairall;
+	atcommand "@identify";
+	message strcharinfo(0), "Healed, buffed (Blessing & Increase AGI Lv.10), repaired and identified.";
+	end;
+}
+
+// ---- Refine Master (100% Safe +1 to +10) ----
+prontera,161,193,3	script	Refine Master	85,{
+	cutin "kafra_05", 2;
+	mes "[Refine Master]";
+	mes "Welcome! I refine any equipped gear up to ^0055FF+10^000000 with a ^009900100% success rate^000000, free of charge and zero break risk.";
+	next;
+	.@mode = select("Refine ALL equipped gear to +10 (100%):Refine ALL equipped gear to +7 (100%):Refine a specific slot (+1 to +10, 100%):Cancel");
+	if (.@mode == 4) {
+		cutin "", 255;
+		close;
+	}
+	repairall;
+	setarray .@slots[1], EQI_HEAD_TOP, EQI_ARMOR, EQI_HAND_L, EQI_HAND_R, EQI_GARMENT, EQI_SHOES;
+	setarray .@labels$[1], "Upper Headgear", "Armor", "Left Hand", "Right Hand", "Garment", "Footgear";
+	if (.@mode == 1 || .@mode == 2) {
+		.@goal = (.@mode == 1) ? 10 : 7;
+		.@done = 0;
+		for (.@i = 1; .@i <= 6; .@i++) {
+			.@p = .@slots[.@i];
+			if (!getequipisequiped(.@p) || !getequipisenableref(.@p)) continue;
+			.@cur = getequiprefinerycnt(.@p);
+			if (.@cur >= .@goal) continue;
+			successrefitem .@p, (.@goal - .@cur);
+			.@done++;
+		}
+		if (.@done > 0) {
+			specialeffect2 EF_REFINEOK;
+			mes "[Refine Master]";
+			mes "Refined " + .@done + " piece(s) of equipment to ^0055FF+" + .@goal + "^000000 (100% success)!";
+		} else {
+			mes "[Refine Master]";
+			mes "You have no refineable gear below +" + .@goal + " equipped.";
+		}
+		cutin "", 255;
+		close;
+	}
+	.@menu$ = "";
+	for (.@i = 1; .@i <= 6; .@i++) {
+		.@p = .@slots[.@i];
+		if (getequipisequiped(.@p))
+			.@menu$ += .@labels$[.@i] + " - [" + getequipname(.@p) + " +" + getequiprefinerycnt(.@p) + "]:";
+		else
+			.@menu$ += "^777777" + .@labels$[.@i] + " (empty)^000000:";
+	}
+	.@pick = select(.@menu$ + "Cancel");
+	if (.@pick > 6) {
+		cutin "", 255;
+		close;
+	}
+	.@part = .@slots[.@pick];
+	if (!getequipisequiped(.@part)) {
+		mes "[Refine Master]";
+		mes "Nothing is equipped in that slot.";
+		cutin "", 255;
+		close;
+	}
+	if (!getequipisenableref(.@part)) {
+		mes "[Refine Master]";
+		mes "That item cannot be refined.";
+		cutin "", 255;
+		close;
+	}
+	.@cur = getequiprefinerycnt(.@part);
+	if (.@cur >= 10) {
+		mes "[Refine Master]";
+		mes "That item is already at +10 or higher.";
+		cutin "", 255;
+		close;
+	}
+	mes "[Refine Master]";
+	mes "Choose the target refine level for ^0055FF" + getequipname(.@part) + "^000000 (currently +" + .@cur + ").";
+	mes "Success rate is ^009900100%^000000.";
+	next;
+	.@targetPick = select("+4:+7:+8:+9:+10:Enter a number (+1 to +10):Cancel");
+	if (.@targetPick == 7) {
+		cutin "", 255;
+		close;
+	}
+	if (.@targetPick == 1) .@target = 4;
+	else if (.@targetPick == 2) .@target = 7;
+	else if (.@targetPick == 3) .@target = 8;
+	else if (.@targetPick == 4) .@target = 9;
+	else if (.@targetPick == 5) .@target = 10;
+	else {
+		input .@target, 1, 10;
+	}
+	if (.@target <= .@cur) {
+		mes "[Refine Master]";
+		mes "Your equipment is already at +" + .@cur + ".";
+		cutin "", 255;
+		close;
+	}
+	successrefitem .@part, (.@target - .@cur);
+	specialeffect2 EF_REFINEOK;
+	mes "[Refine Master]";
+	mes "Done! Your ^0055FF" + getequipname(.@part) + "^000000 is now ^0055FF+" + .@target + "^000000!";
+	cutin "", 255;
+	close;
+}
+
+// ---- Universal Item Search (by ID or Name across ALL Pre-Renewal categories) ----
+function	script	F_BifrostItemSearch	{
+	while (1) {
+		mes "[Item Search]";
+		mes "Enter an ^0055FFItem ID^000000 (e.g. 4035, 2202) or any part of an ^0055FFItem Name^000000 (e.g. Hydra, Sunglasses, Valkyrie).";
+		mes "Searches across ALL categories (Weapons, Armor, Headgears, Cards, Supplies).";
+		next;
+		input .@q$;
+		if (.@q$ == "") return;
+		.@esc$ = escape_sql(.@q$);
+		.@num = atoi(.@q$);
+		deletearray .@ids[0], getarraysize(.@ids);
+		deletearray .@names$[0], getarraysize(.@names$);
+		deletearray .@cats$[0], getarraysize(.@cats$);
+		deletearray .@slots[0], getarraysize(.@slots);
+		deletearray .@prices[0], getarraysize(.@prices);
+		if (.@num > 0) {
+			.@count = query_sql("SELECT id, name, category, slots, price FROM bifrost_items WHERE id = " + .@num + " OR LOWER(name) LIKE CONCAT('%', LOWER('" + .@esc$ + "'), '%') ORDER BY (id = " + .@num + ") DESC, name ASC, slots DESC LIMIT 25", .@ids, .@names$, .@cats$, .@slots, .@prices);
+		} else {
+			.@count = query_sql("SELECT id, name, category, slots, price FROM bifrost_items WHERE LOWER(name) LIKE CONCAT('%', LOWER('" + .@esc$ + "'), '%') ORDER BY name ASC, slots DESC LIMIT 25", .@ids, .@names$, .@cats$, .@slots, .@prices);
+		}
+		if (.@count == 0) {
+			mes "[Item Search]";
+			mes "No Pre-Renewal items matched ^FF3333" + .@q$ + "^000000.";
+			next;
+			if (select("Search again:Close") == 2) return;
+			continue;
+		}
+		.@menu$ = "";
+		for (.@i = 0; .@i < .@count; .@i++) {
+			.@s$ = (.@slots[.@i] > 0) ? (" [" + .@slots[.@i] + "]") : "";
+			.@menu$ += .@names$[.@i] + .@s$ + " (#" + .@ids[.@i] + " - " + .@prices[.@i] + "z):";
+		}
+		.@menu$ += "Search again:Close";
+		mes "[Item Search]";
+		mes "Found ^0055FF" + .@count + "^000000 item(s) for \"" + .@q$ + "\". Select one to buy:";
+		next;
+		.@pick = select(.@menu$);
+		if (.@pick == .@count + 1) continue;
+		if (.@pick > .@count + 1) return;
+		.@idx = .@pick - 1;
+		.@id = .@ids[.@idx];
+		.@name$ = .@names$[.@idx] + ((.@slots[.@idx] > 0) ? (" [" + .@slots[.@idx] + "]") : "");
+		.@price = .@prices[.@idx];
+		.@cat$ = .@cats$[.@idx];
+		.@qty = 1;
+		if (.@cat$ != "Weapon" && .@cat$ != "Armor") {
+			mes "[Item Search]";
+			mes "^0055FF" + .@name$ + "^000000 (#" + .@id + ")";
+			mes "Price: ^0055FF" + .@price + " Zeny^000000 each.";
+			mes "How many would you like to buy? (1 - 100, 0 to cancel)";
+			next;
+			input .@qty, 0, 100;
+			if (.@qty <= 0) continue;
+		} else {
+			mes "[Item Search]";
+			mes "Buy ^0055FF" + .@name$ + "^000000 (#" + .@id + ") for ^0055FF" + .@price + " Zeny^000000?";
+			next;
+			if (select("Buy 1:Search again:Cancel") != 1) continue;
+		}
+		.@cost = .@price * .@qty;
+		if (Zeny < .@cost) {
+			mes "[Item Search]";
+			mes "You need ^FF3333" + .@cost + " Zeny^000000 (you have " + Zeny + " Zeny).";
+			next;
+			continue;
+		}
+		if (!checkweight(.@id, .@qty)) {
+			mes "[Item Search]";
+			mes "You are carrying too much weight or your inventory is full.";
+			next;
+			continue;
+		}
+		Zeny -= .@cost;
+		getitem .@id, .@qty;
+		mes "[Item Search]";
+		mes "Purchased ^0055FF" + .@qty + "x " + .@name$ + "^000000!";
+		next;
+		if (select("Search another item:Close") == 2) return;
+	}
+}
+
+prontera,155,193,4	script	Item Search	721,{
+	cutin "kafra_04", 2;
+	callfunc "F_BifrostItemSearch";
+	cutin "", 255;
+	close;
+}
+
+// ---- Free Safe Card Remover ----
+prontera,164,193,3	script	Card Remover	78,{
+	cutin "kafra_07", 2;
+	mes "[Card Remover]";
+	mes "I can safely remove compounded cards from any equipped item for free, with no risk to your gear or cards.";
+	next;
+	setarray .@slots[1], EQI_HEAD_TOP, EQI_ARMOR, EQI_HAND_L, EQI_HAND_R, EQI_GARMENT, EQI_SHOES, EQI_ACC_L, EQI_ACC_R, EQI_HEAD_MID, EQI_HEAD_LOW;
+	setarray .@labels$[1], "Upper Head", "Armor", "Left Hand", "Right Hand", "Garment", "Footgear", "Left Accessory", "Right Accessory", "Mid Head", "Lower Head";
+	.@menu$ = "";
+	for (.@i = 1; .@i <= 10; .@i++) {
+		.@p = .@slots[.@i];
+		if (getequipisequiped(.@p) && getequipcardcnt(.@p) > 0)
+			.@menu$ += .@labels$[.@i] + " - [" + getequipname(.@p) + "] (" + getequipcardcnt(.@p) + " card):";
+		else
+			.@menu$ += "^777777" + .@labels$[.@i] + " (no cards)^000000:";
+	}
+	.@pick = select(.@menu$ + "Cancel");
+	if (.@pick > 10) {
+		cutin "", 255;
+		close;
+	}
+	.@part = .@slots[.@pick];
+	if (!getequipisequiped(.@part) || getequipcardcnt(.@part) == 0) {
+		mes "[Card Remover]";
+		mes "There are no cards compounded in that slot.";
+		cutin "", 255;
+		close;
+	}
+	successremovecards .@part;
+	specialeffect2 EF_BLESSING;
+	mes "[Card Remover]";
+	mes "All cards have been safely returned to your inventory!";
+	cutin "", 255;
+	close;
+}
+
+// ---- Stylist ----
+prontera,167,193,3	script	Stylist	122,{
+	cutin "kafra_02", 2;
+	setarray .@max[1],
+		getbattleflag("max_cloth_color"),
+		getbattleflag("max_hair_style"),
+		getbattleflag("max_hair_color");
+	setarray .@look[1], LOOK_CLOTHES_COLOR, LOOK_HAIR, LOOK_HAIR_COLOR;
+	mes "[Stylist]";
+	mes "Welcome! What would you like to customize today?";
+	next;
+	.@s = select("Cloth Color:Hair Style:Hair Color:Cancel");
+	if (.@s == 4) {
+		cutin "", 255;
+		close;
+	}
+	.@revert = getlook(.@look[.@s]);
+	.@style = .@revert;
+	if (.@style < 1) .@style = 1;
+	while (1) {
+		setlook .@look[.@s], .@style;
+		.@next = (.@style < .@max[.@s]) ? .@style + 1 : 1;
+		.@prev = (.@style > 1) ? .@style - 1 : .@max[.@s];
+		.@pick = select("Next (#" + .@next + "):Previous (#" + .@prev + "):Jump to number (1-" + .@max[.@s] + "):Revert to original (#" + .@revert + "):Keep this look");
+		if (.@pick == 1) {
+			.@style = .@next;
+		} else if (.@pick == 2) {
+			.@style = .@prev;
+		} else if (.@pick == 3) {
+			input .@style, 0, .@max[.@s];
+			if (.@style < 1) .@style = rand(1, .@max[.@s]);
+		} else if (.@pick == 4) {
+			.@style = .@revert;
+			setlook .@look[.@s], .@revert;
+		} else {
+			cutin "", 255;
+			close;
+		}
+	}
+}
+
+// ---- Platinum / Quest Skills ----
+prontera,152,193,5	script	Platinum Skills	94,{
+	cutin "kafra_01", 2;
+	mes "[Platinum Skills]";
+	mes "I can teach you every Pre-Renewal quest (Platinum) skill available to your job!";
+	next;
+	if (select("Learn all Platinum Skills:Cancel") == 2) {
+		cutin "", 255;
+		close;
+	}
+	skill "NV_FIRSTAID", 1, SKILL_PERM;
+	if (BaseClass == Job_Novice) {
+		if (JobLevel >= 4) skill "NV_TRICKDEAD", 1, SKILL_PERM;
+	} else if (BaseClass == Job_Swordman) {
+		skill "SM_MOVINGRECOVERY", 1, SKILL_PERM;
+		skill "SM_FATALBLOW", 1, SKILL_PERM;
+		skill "SM_AUTOBERSERK", 1, SKILL_PERM;
+	} else if (BaseClass == Job_Mage) {
+		skill "MG_ENERGYCOAT", 1, SKILL_PERM;
+	} else if (BaseClass == Job_Archer) {
+		skill "AC_MAKINGARROW", 1, SKILL_PERM;
+		skill "AC_CHARGEARROW", 1, SKILL_PERM;
+	} else if (BaseClass == Job_Acolyte) {
+		skill "AL_HOLYLIGHT", 1, SKILL_PERM;
+	} else if (BaseClass == Job_Merchant) {
+		skill "MC_CARTREVOLUTION", 1, SKILL_PERM;
+		skill "MC_CHANGECART", 1, SKILL_PERM;
+		skill "MC_LOUD", 1, SKILL_PERM;
+	} else if (BaseClass == Job_Thief) {
+		skill "TF_SPRINKLESAND", 1, SKILL_PERM;
+		skill "TF_BACKSLIDING", 1, SKILL_PERM;
+		skill "TF_PICKSTONE", 1, SKILL_PERM;
+		skill "TF_THROWSTONE", 1, SKILL_PERM;
+	}
+	if (BaseJob == Job_Knight) {
+		skill "KN_CHARGEATK", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Priest) {
+		skill "PR_REDEMPTIO", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Wizard) {
+		skill "WZ_SIGHTBLASTER", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Blacksmith) {
+		skill "BS_UNFAIRLYTRICK", 1, SKILL_PERM;
+		skill "BS_GREED", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Hunter) {
+		skill "HT_PHANTASMIC", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Assassin) {
+		skill "AS_SONICACCEL", 1, SKILL_PERM;
+		skill "AS_VENOMKNIFE", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Crusader) {
+		skill "CR_SHRINK", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Monk) {
+		skill "MO_KITRANSLATION", 1, SKILL_PERM;
+		skill "MO_BALKYOUNG", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Sage) {
+		skill "SA_CREATECON", 1, SKILL_PERM;
+		skill "SA_ELEMENTWATER", 1, SKILL_PERM;
+		skill "SA_ELEMENTGROUND", 1, SKILL_PERM;
+		skill "SA_ELEMENTFIRE", 1, SKILL_PERM;
+		skill "SA_ELEMENTWIND", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Rogue) {
+		skill "RG_CLOSECONFINE", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Alchemist) {
+		skill "AM_BIOETHICS", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Bard) {
+		skill "BA_PANGVOICE", 1, SKILL_PERM;
+	} else if (BaseJob == Job_Dancer) {
+		skill "DC_WINKCHARM", 1, SKILL_PERM;
+	}
+	specialeffect2 EF_BLESSING;
+	mes "[Platinum Skills]";
+	mes "All available Platinum Skills have been learned!";
+	cutin "", 255;
+	close;
+}

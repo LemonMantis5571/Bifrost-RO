@@ -9,10 +9,11 @@ import { randomBytes } from "node:crypto"
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
+import { startAdmin, syncRatesToContainer } from "../server/admin.mjs"
 import { hdFolder, openHd } from "../server/hd.mjs"
 import {
-  askForGameFolder, checkGameFolder, describeProblems, ensureDocker, findFreePort, hasCommand, minimumNode,
-  nodeVersionOk, openBrowser, readConfig, saveConfig,
+  askForGameFolder, checkGameFolder, describeProblems, ensureDocker, findFreePort, findGameFolders, hasCommand,
+  minimumNode, nodeVersionOk, openBrowser, readConfig, saveConfig,
 } from "../server/launcher.mjs"
 import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
@@ -29,10 +30,11 @@ const preferredPort = 8099
 if (args.includes("--help") || args.includes("-h")) {
   console.log(`Usage: npm start -- [options]
 
-  --assets <folder>  your Ragnarok Online folder (asked once, then remembered)
-  --port <number>    local port (default: 8099, or the next free one)
-  --share            also open a public link for friends (needs cloudflared)
-  --no-open          do not open the browser`)
+  --assets <folder>      your Ragnarok Online folder (asked once, then remembered)
+  --port <number>        local port (default: 8099, or the next free one)
+  --admin-port <number>  local-only admin dashboard port (default: 8100, or next free)
+  --share                also open a public link for friends (needs cloudflared)
+  --no-open              do not open the browser`)
   process.exit(0)
 }
 
@@ -57,13 +59,21 @@ function readLine(stream, pattern, onMatch) {
 
 const step = (number, text) => console.log(`\n[${number}/5] ${text}`)
 
-// Folder from --assets, the environment, the saved settings, or (on a terminal) a question.
+// Folder from --assets, the environment, the saved settings, auto-detection, or (on a terminal) a question.
 async function chooseGameFolder(problems) {
   const saved = (await readConfig(root)).assets
   let folder = flag("--assets") ?? process.env.BIFROST_GAME_ASSETS ?? saved
-  if (!folder || folder.startsWith("--")) folder = await askForGameFolder()
+  if (!folder || folder.startsWith("--")) {
+    const detected = await findGameFolders()
+    if (detected.length === 1) {
+      folder = detected[0]
+      console.log(`  Found Ragnarok Online automatically: ${folder}`)
+    } else {
+      folder = await askForGameFolder({ suggestions: detected })
+    }
+  }
   if (!folder) {
-    problems.push("Tell Bifrost where Ragnarok Online is: npm start -- --assets <folder>. The folder is the one that contains data.grf, and it is remembered after the first time.")
+    problems.push("Tell Bifrost where Ragnarok Online is: npm start -- --assets <folder>. The folder is the one that contains an unencrypted data.grf, and it is remembered after the first time.")
     return undefined
   }
   folder = path.resolve(folder)
@@ -105,6 +115,11 @@ async function start() {
   const built = spawnSync("docker", ["image", "inspect", "bifrost-game"], { stdio: "ignore" }).status === 0
   if (!built) console.log("  First start: building the game server from source. This takes about 5 to 10 minutes and only happens once.")
   run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "up", "-d", "--build", "--wait", "--wait-timeout", "180"])
+  const synced = await syncRatesToContainer({ root, projectDir: root })
+  if (synced.changed) {
+    console.log("  Applied saved server rates and restarted the game server.")
+    run("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", "120"])
+  }
 
   step(4, "Reading the game files and preparing the English text")
   const assets = await openAssets(game, { log: message => message.startsWith("Skipped") && console.log(`  ${message}`) })
@@ -125,13 +140,16 @@ async function start() {
 
   const token = randomBytes(16).toString("hex")
   // The game server's own walkable cells, so that the client plans walks on the map the server walks on.
-  const mapCache = await openMapCache(["db/import/map_cache.dat", "db/re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
+  const mapCache = await openMapCache(["db/import/map_cache.dat", "db/pre-re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
   // Sharper map textures, where the host has made some (npm run upscale).
   const hd = await openHd(hdFolder(root))
   if (hd.count) console.log(`  Sharper map textures: ${hd.count}`)
   const web = await startWeb({
     assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), hd, log: console.warn,
   })
+  const requestedAdmin = flag("--admin-port")
+  const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
+  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn })
   const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-web-upstream", `127.0.0.1:${web.address().port}`], {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
   })
@@ -142,6 +160,7 @@ async function start() {
     stopping = true
     tunnel?.kill()
     bridge.kill()
+    admin.close()
     web.close()
     assets.close()
     console.log("\nBifrost stopped. The game server keeps running in Docker; stop it with: docker compose down")
@@ -164,6 +183,7 @@ async function start() {
 Bifrost is ready.
 
   Play here:   ${local}
+  Admin panel: ${admin.url}  (local host only — never shared)
 
 Everyone signs up on the sign-in screen by choosing "Create an account". Press Ctrl+C here to stop.`)
     if (!args.includes("--no-open") && openBrowser(local)) console.log("\nOpening your browser…")

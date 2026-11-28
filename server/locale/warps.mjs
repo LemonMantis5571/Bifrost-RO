@@ -6,7 +6,7 @@
 //   alberta,35,241,0	warp	alb001	1,1,pay_fild03,388,63
 //   <map>,<x>,<y>,<facing>   warp or warp2   <name>   <width>,<height>,<map it leads to>,<x>,<y>
 //
-// npc/scripts_warps.conf and npc/re/scripts_warps.conf list the script files the server loads; a line
+// npc/scripts_warps.conf and npc/pre-re/scripts_warps.conf list the script files the server loads; a line
 // that starts with // is switched off. Portals that other scripts make (a quest's, an instance's) are not
 // in these files and get no dot.
 import { readFile, readdir } from "node:fs/promises"
@@ -47,11 +47,11 @@ async function scriptsUnder(directory) {
  */
 export async function buildWarps({ rathenaDir }) {
   const read = file => readFile(file, "utf8").catch(() => undefined)
-  const lists = (await Promise.all(["npc/scripts_warps.conf", "npc/re/scripts_warps.conf"].map(file => read(path.join(rathenaDir, file))))).filter(text => text !== undefined)
+  const lists = (await Promise.all(["npc/scripts_warps.conf", "npc/pre-re/scripts_warps.conf"].map(file => read(path.join(rathenaDir, file))))).filter(text => text !== undefined)
   // Without the lists, every script in the two folders counts.
   const files = lists.length
     ? lists.flatMap(listedScripts).map(file => path.join(rathenaDir, file))
-    : [...await scriptsUnder(path.join(rathenaDir, "npc", "warps")), ...await scriptsUnder(path.join(rathenaDir, "npc", "re", "warps"))]
+    : [...await scriptsUnder(path.join(rathenaDir, "npc", "warps")), ...await scriptsUnder(path.join(rathenaDir, "npc", "pre-re", "warps"))]
   const warps = {}
   const seen = new Set()
   for (const file of files) {

@@ -1,6 +1,7 @@
 // The map card in the top right corner: the map's name, the character's cell and a small map drawn from
 // the map's own walkability data, with the character, party members, NPCs and monsters on it, and a red
 // dot on every warp portal: the ways out of the map.
+import { isMvpMob } from "../mvp.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 
@@ -81,12 +82,65 @@ export function createMinimap({ state, locale, scene, onWalk }) {
       if (actor.portal) portal(actor.position(now))
       else if (actor.unseen) continue
       else if (actor.kind === "npc") dot(actor.position(now), "#7fe0ff", 2.6)
-      else if (actor.kind === "monster") dot(actor.position(now), "#ff6f61", 2.2)
+      else if (actor.kind === "monster") {
+        if (isMvpMob(actor.job, actor.maxHp || actor.fullHp || 0)) {
+          dot(actor.position(now), "#ffe15c", 6.2)
+          dot(actor.position(now), "#d81b28", 4.0)
+        } else {
+          dot(actor.position(now), "#ff6f61", 2.2)
+        }
+      }
       else if (actor.kind === "player" && !partyIds.has(actor.id)) dot(actor.position(now), "#e9edf5", 2.4)
     }
     for (const member of state.party?.members.values() ?? []) {
       if (member.accountId === state.accountId || !member.online || member.map !== state.map || member.x === undefined) continue
       dot(member, "#8fd0ff", 4)
+    }
+    // NPC Guide compass markers (0x0144).
+    const wallNow = Date.now()
+    for (const [id, mark] of state.minimapMarks ?? []) {
+      if (wallNow > mark.until) { state.minimapMarks.delete(id); continue }
+      const [mx, my] = point(mark)
+      const pulse = 5 + Math.sin(now / 160) * 2
+      context.strokeStyle = mark.color || "#ffe066"
+      context.lineWidth = 2.5
+      context.beginPath()
+      context.arc(mx, my, pulse, 0, Math.PI * 2)
+      context.stroke()
+    }
+    // Convex Mirror boss tracker (0x0293 ZC_BOSS_INFO): pulsing golden-red radar beacon + "MVP" label.
+    if (state.bossMark) {
+      const [bx, by] = point(state.bossMark)
+      const phase = (now % 1100) / 1100
+      context.save()
+      // Expanding radar pulse ring
+      context.strokeStyle = `rgba(255, 220, 80, ${Math.max(0, 1 - phase)})`
+      context.lineWidth = 3
+      context.beginPath()
+      context.arc(bx, by, 6 + phase * 18, 0, Math.PI * 2)
+      context.stroke()
+      // Bold gold-rimmed crimson crosshair diamond
+      context.fillStyle = "#ff2b3a"
+      context.strokeStyle = "#ffe56b"
+      context.lineWidth = 2.5
+      context.beginPath()
+      context.moveTo(bx, by - 8)
+      context.lineTo(bx + 8, by)
+      context.lineTo(bx, by + 8)
+      context.lineTo(bx - 8, by)
+      context.closePath()
+      context.fill()
+      context.stroke()
+      // Crisp "MVP" tag beside the beacon
+      context.font = "900 13px sans-serif"
+      context.textAlign = "center"
+      context.lineWidth = 3.5
+      context.strokeStyle = "rgba(10, 10, 16, 0.92)"
+      const labelY = by > 24 ? by - 12 : by + 22
+      context.strokeText("MVP", bx, labelY)
+      context.fillStyle = "#ffe56b"
+      context.fillText("MVP", bx, labelY)
+      context.restore()
     }
     // The character: a gold arrow pointing where the camera looks.
     const self = scene.selfCell

@@ -2,6 +2,7 @@
 // everything every frame: actors, fallen monsters, dropped items and the numbers that float up from a hit.
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
+import { isMvpMob } from "../mvp.mjs"
 import { areaCells, areaRadius } from "../skill-area.mjs"
 import { ui } from "../strings.mjs"
 import { defaultDisplay } from "../display.mjs"
@@ -20,7 +21,7 @@ import { WaterSurface } from "./water.mjs"
 import { Effects } from "./effects.mjs"
 import { Glow } from "./glow.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
-import { skillLook, skillSound, unitEffects } from "../skill-effects.mjs"
+import { skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
 
@@ -41,7 +42,7 @@ const floaterMs = 1100
 const corpseRestMs = 500
 const corpseFadeMs = 700
 // Skills whose "no damage" notice carries an amount of HP restored.
-const healingSkills = new Set([28, 70, 231])
+const healingSkills = new Set([28, 70, 231, 687])
 // How far a sound carries, in cells, and how far to one side it can sit between the two ears.
 const earshot = 24
 const widestPan = 0.7
@@ -98,6 +99,9 @@ export class Scene {
     // The world's batches by the texture they are drawn with, so the textures can be changed for others.
     this.worldTextures = []
     this.units = new Map()
+    this.casts = new Map()
+    this.spirits = new Map()
+    this.recentFx = new Map()
     this.actors = new Map()
     this.sheets = new Map()
     this.textures = new Map()
@@ -150,6 +154,8 @@ export class Scene {
     canvas.addEventListener("pointerup", event => {
       if (event.button === 2) dragging = undefined
     })
+    canvas.addEventListener("pointercancel", () => { dragging = undefined })
+    canvas.addEventListener("lostpointercapture", () => { dragging = undefined })
   }
 
   // A texture of the map: the host's sharper one when the player wants those and it has one.
@@ -166,6 +172,16 @@ export class Scene {
       }).catch(() => undefined))
     }
     return this.textures.get(path)
+  }
+
+  #clearCast(id, now = performance.now()) {
+    const active = this.casts.get(id)
+    if (active) {
+      for (const handle of active.handles) handle?.stop?.()
+      active.bar?.remove()
+      this.casts.delete(id)
+    }
+    this.actors.get(id)?.cancelCast?.(now)
   }
 
   // Lets go of the map textures held so far. `keep` are ones still drawn with.
@@ -376,6 +392,7 @@ export class Scene {
     const self = this.actors.get(this.selfId)
     this.actors.clear()
     if (self) this.actors.set(self.id, self)
+    for (const key of this.spirits.keys()) if (key !== this.selfId) this.spirits.delete(key)
     this.corpses = []
     this.groundItems.clear()
     for (const floater of this.floaters) floater.element.remove()
@@ -450,7 +467,10 @@ export class Scene {
     const look = { ...actor.look }
     const token = (actor.dressing = Symbol())
     this.#lookSheets(look).then(sheets => {
-      if (sheets.body && actor.dressing === token) actor.sheets = sheets
+      if (sheets.body && actor.dressing === token) {
+        actor.sheets = sheets
+        actor.weaponKind = this.locale.weaponKind(look.weapon ?? 0)
+      }
     })
   }
 
@@ -459,6 +479,8 @@ export class Scene {
       id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex, speed: this.selfSpeed,
     })
     actor.look = look ? { ...look } : lookOf(character, character.sex)
+    const keptSpirits = this.spirits.get(accountId)
+    if (keptSpirits) actor.spirits = { ...keptSpirits }
     this.actors.set(accountId, actor)
     if (this.selfDead) actor.die(-Infinity)
     this.#tag(actor)
@@ -491,6 +513,8 @@ export class Scene {
         const fresh = !actor
         if (fresh) {
           actor = new Actor({ id: event.id, kind, name: event.name, cell: event.from, speed: event.speed, sex: event.sex })
+          const keptSpirits = this.spirits.get(event.id)
+          if (keptSpirits) actor.spirits = { ...keptSpirits }
           this.actors.set(event.id, actor)
           if (kind === "player") {
             actor.look = lookOf(event, event.sex === 1 ? "Male" : "Female")
@@ -498,6 +522,7 @@ export class Scene {
           } else {
             // What the server's database says of this kind of monster: its level and full health.
             const kindOfIt = this.locale.entity(event.job)
+            actor.job = event.job
             actor.level = kindOfIt?.level
             actor.fullHp = kindOfIt?.hp
             this.#creatureSheets(event).then(sheets => { actor.sheets = sheets })
@@ -519,6 +544,9 @@ export class Scene {
         }
         actor.name = event.name || actor.name
         actor.speed = event.speed || actor.speed
+        actor.opt1 = event.opt1 ?? actor.opt1
+        actor.opt2 = event.opt2 ?? actor.opt2
+        actor.option = event.effect ?? actor.option
         if (event.direction !== undefined) actor.direction = spriteDirection(event.direction)
         if (event.maxHp > 0) this.#setHealth(actor, event.hp, event.maxHp)
         if (event.dead && !actor.dead) actor.die(-Infinity)
@@ -572,17 +600,33 @@ export class Scene {
       case "attack": {
         const source = this.actors.get(event.source)
         const target = this.actors.get(event.target)
-        source?.attack(target?.position(now), now, event.attackMotion)
+        if (this.casts.has(event.source)) this.#clearCast(event.source, now)
+        source?.attack(target?.position(now), now, event.attackMotion, event.skill)
         const effect = skillLook(event.skill)
-        if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
+        const hits = Math.max(1, event.hits || 1)
+        const isChamp = source?.look?.job === 4016
+        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, extra)
+        const casterOnce = event.skill ? this.#onceFx(`c:${event.source}:${event.skill}`, now, 240) : true
+        if (casterOnce) {
+          if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) {
+            this.effects.play(effect.self, this.#follow(source), { start: now })
+          }
+          if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
+            playBuiltin(effect.selfBuiltin, this.#follow(source), { start: now, count: hits, to: target ? this.#follow(target) : undefined })
+          }
+          if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now)
+        }
+        if (effect?.targetBuiltin && target) playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits })
+        if (effect?.projectile && source && target) this.effects.playBuiltin(effect.projectile, this.#follow(source), { start: now, to: this.#follow(target) })
         // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
         const cast = event.skill ? skillSound(event.skill) : undefined
         const weapon = source?.kind === "player" ? this.locale.weaponKind(source.look?.weapon ?? 0) : undefined
-        if (cast && !effect.area) this.#sound(cast, target ?? source, now)
+        if (cast && !effect?.area && casterOnce) this.#sound(cast, target ?? source, now)
         else if (!event.skill && weapon !== undefined) this.#sound(swingSound(weapon), source, now)
         if (!target) break
+        const delay = effect?.projectile ? 210 : hitDelay(event.attackMotion)
         this.later.push({
-          at: now + hitDelay(event.attackMotion),
+          at: now + delay,
           run: time => {
             if (event.damage > 0) {
               // Spells and skills with a sound of their own do not also clang like the weapon.
@@ -593,10 +637,27 @@ export class Scene {
               }
             }
             if (event.damage > 0) target.hurt(time, event.damageMotion)
-            const spark = effect?.hit ?? (event.critical || (event.skill && event.damage > 0) ? "hit" : undefined)
+            if (effect?.hitBuiltin) playBuiltin(effect.hitBuiltin, this.#follow(target), { start: time })
+            const spark = effect?.hit ?? (!effect?.hitBuiltin && (event.critical || (event.skill && event.damage > 0)) ? "hit" : undefined)
             if (spark) this.effects.play(spark, this.#follow(target), { start: time })
             const tone = event.target === this.selfId ? "taken" : event.critical ? "critical" : event.source === this.selfId ? "dealt" : "other"
-            this.#float(target, event.damage > 0 ? String(event.damage) : event.lucky ? "Lucky" : "Miss", event.damage > 0 ? tone : "miss", time)
+            if (event.damage > 0 && hits > 1) {
+              // Classic RO cascading multi-hit numbers followed by a bold yellow total.
+              const shownHits = Math.min(hits, 10)
+              const perHit = Math.max(1, Math.floor(event.damage / hits))
+              const spacing = Math.min(130, Math.max(70, Math.floor(420 / shownHits)))
+              for (let i = 0; i < shownHits; i++) {
+                const when = time + i * spacing
+                if (i === 0) this.#float(target, String(perHit), tone, time)
+                else this.later.push({ at: when, run: t => {
+                  this.#float(target, String(perHit), tone, t)
+                  if (effect?.hitBuiltin && i < 5) playBuiltin(effect.hitBuiltin, this.#follow(target), { start: t })
+                } })
+              }
+              this.later.push({ at: time + shownHits * spacing + 40, run: t => this.#float(target, String(event.damage), "total", t) })
+            } else {
+              this.#float(target, event.damage > 0 ? String(event.damage) : event.lucky ? "Lucky" : "Miss", event.damage > 0 ? tone : "miss", time)
+            }
           },
         })
         break
@@ -627,18 +688,96 @@ export class Scene {
       case "skillEffect": {
         const target = this.actors.get(event.target)
         const source = this.actors.get(event.source)
+        const wasCasting = this.casts.has(event.source)
+        if (wasCasting) this.#clearCast(event.source, now)
+        source?.skillMotion(now, { skill: event.skill, towards: target && target !== source ? target.position(now) : undefined })
         if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#float(target, `+${event.amount}`, "heal", now)
         const effect = skillLook(event.skill)
-        if (effect?.target && target) this.effects.play(effect.target, this.#follow(target), { start: now })
-        if (effect?.self && source) this.effects.play(effect.self, this.#follow(source), { start: now })
+        const isChamp = source?.look?.job === 4016
+        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, { start: now, ...extra })
+        if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now })
+        if (effect?.targetBuiltin && target && (!effect.selfBuiltin || target !== source)) playBuiltin(effect.targetBuiltin, this.#follow(target))
+        if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) this.effects.play(effect.self, this.#follow(source), { start: now })
+        if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
+          playBuiltin(effect.selfBuiltin, this.#follow(source), { to: target && target !== source ? this.#follow(target) : undefined })
+        }
+        if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now)
         this.#sound(skillSound(event.skill), target ?? source, now)
         break
       }
       case "groundSkill": {
+        const source = this.actors.get(event.source)
+        if (this.casts.has(event.source)) this.#clearCast(event.source, now)
+        source?.skillMotion(now, { skill: event.skill, towards: event })
         const effect = skillLook(event.skill)
         if (effect?.ground) this.effects.play(effect.ground, this.#spot(event), { start: now })
+        if (effect?.groundBuiltin) this.effects.playBuiltin(effect.groundBuiltin, this.#spot(event), { start: now })
+        else if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
+          this.effects.playBuiltin(effect.selfBuiltin, this.#follow(source), { start: now })
+        }
         if (effect?.floor) this.effects.play(effect.floor, this.#spot(event), { start: now, flat: true })
+        if (effect?.quake) this.camera.shake(effect.quake, 380, now)
         this.#sound(skillSound(event.skill), this.#worldOf(event), now)
+        break
+      }
+      case "spirits": {
+        const next = { count: event.count, kind: event.kind, element: event.element ?? 0 }
+        if (event.count > 0) this.spirits.set(event.id, next)
+        else this.spirits.delete(event.id)
+        const actor = this.actors.get(event.id)
+        if (actor) actor.spirits = next
+        break
+      }
+      case "specialEffect": {
+        const actor = this.actors.get(event.id)
+        const look = specialEffects[event.effect]
+        if (!actor || !look) break
+        const fxKey = look.builtin ?? look.effect
+        if (fxKey && !this.#onceFx(`fx:${event.id}:${fxKey}`, now, 240)) break
+        if (look.builtin) this.effects.playBuiltin(look.builtin, this.#follow(actor), { start: now })
+        else if (look.effect) this.effects.play(look.effect, this.#follow(actor), { start: now })
+        if (look.quake) this.camera.shake(look.quake, 380, now)
+        if (look.sound) this.#sound(`${look.sound}.wav`, actor, now)
+        break
+      }
+      case "mvp": {
+        const winner = this.actors.get(event.id) ?? this.actors.get(this.selfId)
+        if (winner && this.#onceFx(`fx:${winner.id}:mvp`, now, 500)) {
+          this.effects.play("mvp", this.#follow(winner), { start: now })
+          this.#sound("effect/st_mvp.wav", winner, now, 1.0)
+        }
+        break
+      }
+      case "stateChange": {
+        const actor = this.actors.get(event.id)
+        if (!actor) break
+        const prev1 = actor.opt1
+        const prev2 = actor.opt2
+        actor.opt1 = event.opt1
+        actor.opt2 = event.opt2
+        actor.option = event.option
+        // Pop a clear overhead callout whenever a new status ailment hits an actor.
+        const gained = []
+        if (event.opt1 !== prev1) {
+          const opt1Names = { 1: "Stone Curse!", 2: "Frozen!", 3: "Stunned!", 4: "Sleep!", 7: "Burning!" }
+          if (opt1Names[event.opt1]) gained.push(opt1Names[event.opt1])
+        }
+        const new2 = event.opt2 & ~prev2
+        if (new2 & 0x0001) gained.push("Poisoned!")
+        if (new2 & 0x0002) gained.push("Cursed!")
+        if (new2 & 0x0004) gained.push("Silenced!")
+        if (new2 & 0x0010) gained.push("Blinded!")
+        if (new2 & 0x0040) gained.push("Bleeding!")
+        if (new2 & 0x0080) gained.push("Deadly Poison!")
+        for (const text of gained) this.#float(actor, text, "taken", now)
+        this.#updateAilmentTag(actor)
+        break
+      }
+      case "statusEffect": {
+        const actor = this.actors.get(event.id)
+        if (!actor) break
+        if (event.on) actor.buffs.add(event.status)
+        else actor.buffs.delete(event.status)
         break
       }
       case "skillUnit": {
@@ -655,36 +794,62 @@ export class Scene {
         this.units.delete(event.id)
         break
       case "cast": {
+        this.#clearCast(event.source, now)
         const caster = this.actors.get(event.source)
         const target = this.actors.get(event.target)
         if (caster && target && target !== caster) caster.direction = spriteFacing(caster.position(now), target.position(now)) ?? caster.direction
         caster?.cast(now, event.duration)
+        const handles = []
         if (caster && event.duration > 0) {
           const look = skillLook(event.skill)
-          // A skill used on a spot shows where it will land and how wide: the circle is drawn there, as in
-          // the game, and the cells it reaches are marked. Any other has its circle under the caster.
+          const magic = Boolean(look?.element)
+          // Classic RO skill-name shout above the caster's head ("Zen !!", "Guillotine Fist !!", etc.).
+          const skillName = this.locale.skill(event.skill)?.name
+          if (skillName && !/^Skill \d+$/.test(skillName) && event.skill !== 51 && event.skill !== 135) {
+            caster.speech = { text: `${skillName} !!`, until: now + Math.max(1200, event.duration + 400) }
+          }
+          // Official RO EF_PORTAL5 (Zen body golden flash) and EF_BEGINSPELL (golden flaring cylinder).
+          if (look?.castFlash) caster.flashBody(now)
+          if (look?.castAura) {
+            handles.push(this.effects.playBuiltin(look.castAura, this.#follow(caster), { start: now, duration: event.duration }))
+            this.#sound(uiSounds.cast, caster, now)
+          }
+          // Ground-targeted AoE skills mark their target area on the floor; single-cell ground spells show
+          // a compact ring only when magical. Non-ground spells draw a compact casting halo under the caster
+          // only for magical/elemental skills.
           const spot = this.gat && event.target === 0 && (event.x || event.y) ? { x: event.x, y: event.y } : undefined
           if (spot) {
             const mine = event.source === this.selfId && this.ownCast?.id === event.skill
             const radius = areaRadius(this.locale.skill(event.skill).area, mine ? this.ownCast.level : undefined)
             const middle = [spot.x + 0.5, this.heightAt(spot.x, spot.y), -(spot.y + 0.5)]
-            this.effects.castCircle(() => middle, event.duration, look?.element, { start: now, size: Math.max(1.3, radius + 0.5) })
-            this.effects.zone(this.#areaCorners(spot, radius), event.duration, look?.element, { start: now })
-          } else {
-            this.effects.castCircle(this.#follow(caster), event.duration, look?.element, { start: now })
+            if (radius > 0) {
+              handles.push(this.effects.castCircle(() => middle, event.duration, look?.element, { start: now, size: radius + 0.5 }))
+              handles.push(this.effects.zone(this.#areaCorners(spot, radius), event.duration, look?.element, { start: now }))
+            } else if (magic) {
+              handles.push(this.effects.castCircle(() => middle, event.duration, look.element, { start: now, size: 0.95 }))
+            }
+          } else if (magic && !look?.castAura) {
+            handles.push(this.effects.castCircle(this.#follow(caster), event.duration, look.element, { start: now, size: 1.05 }))
           }
-          if (look?.cast) this.effects.play(look.cast, this.#follow(caster), { start: now })
-          this.#sound(uiSounds.cast, caster, now)
+          if (look?.cast) handles.push(this.effects.play(look.cast, this.#follow(caster), { start: now }))
+          if ((magic || spot) && !look?.castAura) this.#sound(uiSounds.cast, caster, now)
         }
         const tag = this.tags.get(event.source)
-        if (!tag || !event.duration) break
-        tag.querySelector(".cast")?.remove()
-        const bar = document.createElement("span")
-        bar.className = "cast"
-        bar.style.setProperty("--cast", `${event.duration}ms`)
-        bar.append(document.createElement("i"))
-        tag.append(bar)
-        this.later.push({ at: now + event.duration, run: () => bar.remove() })
+        let bar
+        if (tag && event.duration) {
+          tag.querySelector(".cast")?.remove()
+          bar = document.createElement("span")
+          bar.className = "cast"
+          bar.style.setProperty("--cast", `${event.duration}ms`)
+          bar.append(document.createElement("i"))
+          tag.append(bar)
+          this.later.push({ at: now + event.duration, run: () => bar.remove() })
+        }
+        if (handles.length || bar) this.casts.set(event.source, { handles, bar })
+        break
+      }
+      case "castCancel": {
+        this.#clearCast(event.id, now)
         break
       }
       case "levelUp": {
@@ -736,6 +901,16 @@ export class Scene {
       case "stop": {
         const actor = this.actors.get(event.id)
         if (actor) actor.stopAt(event.position, now)
+        break
+      }
+      case "jump": {
+        const actor = this.actors.get(event.id)
+        if (actor) actor.teleport(event.position, now)
+        break
+      }
+      case "fastMove": {
+        const actor = this.actors.get(event.id)
+        if (actor) actor.dashTo(event.position, now)
         break
       }
       case "name": {
@@ -812,6 +987,17 @@ export class Scene {
       this.audio.play(source.file, { volume: source.volume * (1 - (distance / source.range) ** 2) * ambientShare, pan })
       source.next = now + source.cycle
     }
+  }
+
+  // Deduplicates multi-target AoE / overlapping special-effect bursts within `windowMs`.
+  #onceFx(key, now, windowMs = 240) {
+    const prev = this.recentFx.get(key)
+    if (prev !== undefined && now - prev < windowMs) return false
+    this.recentFx.set(key, now)
+    if (this.recentFx.size > 128) {
+      for (const [k, t] of this.recentFx) if (now - t > 2000) this.recentFx.delete(k)
+    }
+    return true
   }
 
   // An effect anchor that follows an actor's feet, and one fixed on a cell.
@@ -974,8 +1160,8 @@ export class Scene {
     const known = actor.maxHp > 0
     const maxHp = known ? actor.maxHp : actor.fullHp ?? 0
     return {
-      id: actor.id, name: GameState.displayName(actor.name), level: actor.level, fought: actor === fought,
-      hp: known ? Math.max(0, actor.hp) : maxHp, maxHp, known,
+      id: actor.id, job: actor.job, name: GameState.displayName(actor.name), level: actor.level, fought: actor === fought,
+      hp: known ? Math.max(0, actor.hp) : maxHp, maxHp, known, mvp: isMvpMob(actor.job, maxHp),
     }
   }
 
@@ -1090,7 +1276,7 @@ export class Scene {
       const weight = 1 - Math.exp(-elapsed / 84)
       for (let axis = 0; axis < 3; axis++) follow[axis] += (target[axis] - follow[axis]) * weight
     }
-    this.camera.update()
+    this.camera.update(now)
     if (this.later.length) {
       const due = this.later.filter(entry => entry.at <= now)
       this.later = this.later.filter(entry => entry.at > now)
@@ -1138,13 +1324,17 @@ export class Scene {
     }
     drawn.sort((a, b) => a.depth - b.depth)
     for (const entry of drawn) quads.push(...entry.quads())
+    // Spirit spheres orbit behind and in front of actors with standard alpha blending so they stay crisp blue.
+    const spheres = this.effects.spiritQuads(this.actors.values(), this.heightAt, this.camera, now)
+    if (spheres.back.length) this.effects.renderer.draw(this.camera, spheres.back)
     this.sprites.draw(this.camera, quads)
+    if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)
     // Skill effects, and with the glow on the light they throw on what is around them.
     const lights = this.effects.quads(this.camera, now)
     const glowing = this.display.glow && lights.length > 0
     if (glowing) this.glow.begin(this.canvas.width, this.canvas.height)
     this.effects.renderer.draw(this.camera, lights)
-    if (glowing) this.glow.end()
+    if (glowing) this.glow.end(0.22)
     // Working out the frames to draw also found the sounds that go with them.
     for (const actor of this.corpses) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
     for (const actor of this.actors.values()) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
@@ -1171,6 +1361,37 @@ export class Scene {
       tag.prepend(label)
     }
     label.textContent = GameState.displayName(actor.name)
+    this.#updateAilmentTag(actor)
+  }
+
+  // Shows active debuff badges (CURSE, POISON, SILENCE, STUN, etc.) directly above an afflicted actor's name.
+  #updateAilmentTag(actor) {
+    const tag = this.tags.get(actor.id)
+    if (!tag) return
+    const badges = []
+    if (actor.opt1 === 1 || actor.opt1 === 6) badges.push("STONE")
+    else if (actor.opt1 === 2) badges.push("FROZEN")
+    else if (actor.opt1 === 3) badges.push("STUN")
+    else if (actor.opt1 === 4) badges.push("SLEEP")
+    else if (actor.opt1 === 7) badges.push("BURN")
+    if (actor.opt2 & 0x0002) badges.push("CURSE")
+    if (actor.opt2 & 0x0080) badges.push("D.POISON")
+    else if (actor.opt2 & 0x0001) badges.push("POISON")
+    if (actor.opt2 & 0x0004) badges.push("SILENCE")
+    if (actor.opt2 & 0x0010) badges.push("BLIND")
+    if (actor.opt2 & 0x0040) badges.push("BLEED")
+    let row = tag.querySelector(".ailments")
+    if (!badges.length) {
+      row?.remove()
+      return
+    }
+    if (!row) {
+      row = document.createElement("span")
+      row.className = "ailments"
+      tag.prepend(row)
+    }
+    const text = badges.join(" · ")
+    if (row.textContent !== text) row.textContent = text
   }
 
   // A thin bar under a name: `kind` is "health" or "mana". It is taken away when `shown` is false.

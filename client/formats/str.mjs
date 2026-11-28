@@ -66,40 +66,49 @@ export function parseStr(bytes) {
 }
 
 /**
- * What one layer shows at frame `frame`, or undefined when it shows nothing then. The last "state" key at
- * or before the frame sets the quad; a later "change" key adds its values once per frame since that state.
+ * What one layer shows at frame `frame` (may be fractional for smooth 60–144Hz interpolation), or undefined
+ * when the layer is inactive. Mirrors the official RO client / StrEffect keyframe rules: a `type 0` key
+ * starts a segment and an immediately following `type 1` key at the same frame supplies its per-frame delta.
  */
 export function layerState(layer, frame) {
   let from = -1
   let to = -1
-  let last = 0
-  layer.keys.forEach((key, index) => {
-    if (frame >= key.frame) {
+  let lastFrame = 0
+  let lastSource = 0
+  for (let index = 0; index < layer.keys.length; index++) {
+    const key = layer.keys[index]
+    if (key.frame <= frame) {
       if (key.type === 0) from = index
       else if (key.type === 1) to = index
     }
-    last = Math.max(last, key.frame)
-  })
-  if (from < 0 || frame > last) return undefined
+    lastFrame = Math.max(lastFrame, key.frame)
+    if (key.type === 0) lastSource = Math.max(lastSource, key.frame)
+  }
+  if (from < 0 || (to < 0 && lastFrame < frame)) return undefined
   const base = layer.keys[from]
+  const change = to >= 0 ? layer.keys[to] : undefined
   const out = {
     position: [...base.position], xy: [...base.xy], color: [...base.color], angle: base.angle, aniframe: base.aniframe,
     srcBlend: base.srcBlend, dstBlend: base.dstBlend,
   }
-  if (to < 0 || to < from) return out
-  const change = layer.keys[to]
+  const count = Math.max(1, layer.textures.length)
+  if (!change || to !== from + 1 || change.frame !== base.frame) {
+    // Past the last state key with no paired morph: layer finished earlier in the effect.
+    if (change && lastSource <= base.frame) return undefined
+    out.aniframe = Math.max(0, Math.min(count - 1, Math.floor(out.aniframe)))
+    return out
+  }
   const steps = frame - base.frame
   for (let i = 0; i < 2; i++) out.position[i] += change.position[i] * steps
   for (let i = 0; i < 8; i++) out.xy[i] += change.xy[i] * steps
   for (let i = 0; i < 4; i++) out.color[i] += change.color[i] * steps
   out.angle += change.angle * steps
-  const count = Math.max(1, layer.textures.length)
   switch (change.anitype) {
     case 1: out.aniframe = base.aniframe + change.aniframe * steps; break
     case 2: out.aniframe = Math.min(base.aniframe + change.delay * steps, count - 1); break
     case 3: out.aniframe = (base.aniframe + change.delay * steps) % count; break
     case 4: out.aniframe = (((base.aniframe - change.delay * steps) % count) + count) % count; break
-    default: break
+    default: out.aniframe = 0; break
   }
   out.aniframe = Math.max(0, Math.min(count - 1, Math.floor(out.aniframe)))
   return out

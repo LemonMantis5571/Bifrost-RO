@@ -1,7 +1,7 @@
 // Builds the English locale data the Bifrost client reads: clear, correct English for every piece of
 // built-in game text, drawn from rAthena's databases and from the English parts of the installed client.
 //
-//   node server/locale/build.mjs --assets <game dir> --rathena <dir with db/re and conf> --out <dir>
+//   node server/locale/build.mjs --assets <game dir> --rathena <dir with db/pre-re and conf> --out <dir>
 //
 // Without --rathena the data is copied out of the running game container (see rathena-data.mjs). All files
 // are UTF-8 JSON. Every string is ASCII English, except the fields named in audit.mjs (`resourceKeys`),
@@ -55,7 +55,7 @@ import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { LuaTable, SymbolTable, decoders, loadLua, toJS } from "../lua/index.mjs"
-import { auditFiles } from "./audit.mjs"
+import { auditFiles, findNonEnglish } from "./audit.mjs"
 import { buildEquipment } from "./equipment.mjs"
 import { buildAppearance, buildEntities, buildJobs, readEntityNames } from "./jobs.mjs"
 import { buildItems, itemNameIndex, loadItemDatabase, readIdTable, readItemInfo } from "./items.mjs"
@@ -71,7 +71,7 @@ import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 import { buildWarps } from "./warps.mjs"
 
-export const localeVersion = 9
+export const localeVersion = 10
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -98,7 +98,7 @@ export async function inputFingerprint({ assets, rathenaDir }) {
   if (marker !== null) parts.push(`image:${marker.trim()}`)
   else {
     for (const name of ["skill_db.yml", "skill_tree.yml", "item_db_usable.yml", "item_db_equip.yml", "item_db_etc.yml", "mob_db.yml", "quest_db.yml", "status.yml"]) {
-      parts.push(await describeFile(path.join(rathenaDir, "db", "re", name)))
+      parts.push(await describeFile(path.join(rathenaDir, "db", "pre-re", name)))
     }
   }
   for (const archive of assets.archives ?? []) parts.push(await describeFile(archive.path))
@@ -107,19 +107,20 @@ export async function inputFingerprint({ assets, rathenaDir }) {
     const find = (directory, name) => directory.find(entry => entry.toLowerCase() === name)
     const ini = find(top, "data.ini")
     if (ini) parts.push(await describeFile(path.join(assets.root, ini)))
-    // The English tables live in SystemEN; look the folder up by its case-insensitive name.
-    const english = find(top, "systemen")
-    if (english) {
-      const names = await readdir(path.join(assets.root, english)).catch(() => [])
-      for (const wanted of ["mapinfo_true.lub", "ongoingquests.lub", "iteminfo.lua"]) {
+    // English tables live in SystemEN (patch packs) or System (official English clients such as iRO).
+    for (const folderName of ["systemen", "system"]) {
+      const folder = find(top, folderName)
+      if (!folder) continue
+      const names = await readdir(path.join(assets.root, folder)).catch(() => [])
+      for (const wanted of ["mapinfo_true.lub", "mapinfo.lub", "ongoingquests.lub", "ongoingquestinfolist_true.lub", "iteminfo.lua", "iteminfo.lub"]) {
         const entry = find(names, wanted)
-        if (entry) parts.push(await describeFile(path.join(assets.root, english, entry)))
+        if (entry) parts.push(await describeFile(path.join(assets.root, folder, entry)))
       }
       const nested = find(names, "luafiles514")
       if (nested) {
-        const inner = await readdir(path.join(assets.root, english, nested)).catch(() => [])
+        const inner = await readdir(path.join(assets.root, folder, nested)).catch(() => [])
         const entry = find(inner, "iteminfo.lua")
-        if (entry) parts.push(await describeFile(path.join(assets.root, english, nested, entry)))
+        if (entry) parts.push(await describeFile(path.join(assets.root, folder, nested, entry)))
       }
     }
   }
@@ -200,7 +201,7 @@ async function readTreeSlots(assets) {
  * Builds the locale into `outDir` and resolves to the manifest.
  * @param {object} options
  * @param {{ read(name: string): Promise<Buffer|undefined>, names(): Iterable<string> }} options.assets  an opened game install (server/assets.mjs)
- * @param {string} options.rathenaDir  folder with db/re/*.yml and conf/ (see rathena-data.mjs)
+ * @param {string} options.rathenaDir  folder with db/pre-re/*.yml and conf/ (see rathena-data.mjs)
  * @param {string} options.outDir  where to write the JSON files
  * @param {(message: string) => void} [options.log]
  */
@@ -225,7 +226,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
     readDatabase(rathenaDir, "status.yml"),
   ])
   if (!skillDb.length || !itemEntries.length) {
-    throw new LocaleBuildError(`No rAthena data found under ${rathenaDir}; expected db/re/skill_db.yml and item_db_*.yml.`)
+    throw new LocaleBuildError(`No rAthena data found under ${rathenaDir}; expected db/pre-re/skill_db.yml and item_db_*.yml.`)
   }
   const itemNames = itemNameIndex(itemEntries)
   const mobById = new Map()
@@ -237,7 +238,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   }
 
   // --- items -----------------------------------------------------------------------------------
-  const itemInfoFile = await readFirst(assets, ["systemen/luafiles514/iteminfo.lua", "systemen/iteminfo.lua"])
+  const itemInfoFile = await readFirst(assets, ["systemen/luafiles514/iteminfo.lua", "systemen/iteminfo.lua", "system/iteminfo.lub", "system/iteminfo_pro.lub"])
   const itemInfo = itemInfoFile ? readItemInfo(itemInfoFile.bytes) : new Map()
   if (itemInfo.dropped?.lines) {
     // A player must never silently lose part of an item description, so an untranslated line stops the build.
@@ -275,8 +276,16 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const skillTreeJson = buildSkillTreeJson(skillTree, { slots })
 
   // --- messages --------------------------------------------------------------------------------
-  const messageBytes = await tryRead(assets, "data/msgstringtable_.txt")
-  const messageTable = messageBytes ? readMessageTable(messageBytes) : []
+  let messageBytes = await tryRead(assets, "data/msgstringtable_.txt")
+  let messageTable = messageBytes ? readMessageTable(messageBytes) : []
+  if (!messageTable.length) {
+    // Official English clients (such as iRO) ship an English data/msgstringtable.txt without the trailing underscore.
+    const fallback = await tryRead(assets, "data/msgstringtable.txt")
+    if (fallback) {
+      const candidate = readMessageTable(fallback)
+      if (!findNonEnglish(candidate).length) messageTable = candidate
+    }
+  }
   if (!messageTable.length) log("The English client message table (data/msgstringtable_.txt) is missing.")
   // Every number the game server can send must read as English, whichever table it comes from.
   const lacking = requiredMessageIds.filter(id => !sentMessages.has(id) && !messageTable[id]?.trim())
@@ -306,7 +315,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   }
   const mapsConf = await readFile(path.join(rathenaDir, "conf", "maps_athena.conf"), "utf8").catch(() => "")
   for (const match of mapsConf.matchAll(/^map:\s*([A-Za-z0-9_@-]+)/gm)) mapNames.add(match[1])
-  const mapInfoFile = await readFirst(assets, ["systemen/mapinfo_true.lub", "systemen/mapinfo_sak.lub"])
+  const mapInfoFile = await readFirst(assets, ["systemen/mapinfo_true.lub", "systemen/mapinfo_sak.lub", "system/mapinfo_true.lub", "system/mapinfo.lub"])
   const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: mapInfoFile ? readMapInfo(mapInfoFile.bytes) : new Map(), instanceNames: readInstanceNames(await readDatabase(rathenaDir, "instance_db.yml")), log })
 
   const sound = await buildSound({ read: name => tryRead(assets, name), catalog, log })
@@ -317,7 +326,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const warps = await buildWarps({ rathenaDir })
 
   // --- quests ----------------------------------------------------------------------------------
-  const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub"])
+  const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub", "system/ongoingquestinfolist_true_en.lub", "system/ongoingquestinfolist_true.lub", "system/ongoingquests.lub"])
   const clientQuests = questInfoFile ? readQuestInfo(questInfoFile.bytes) : new Map()
   if (untranslated.length) {
     throw new LocaleBuildError(`The English quest table holds untranslated text in quests ${[...new Set(untranslated.map(line => line.id))].join(", ")}; add them to quest-translations.mjs.`)

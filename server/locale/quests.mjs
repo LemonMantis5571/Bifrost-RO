@@ -1,6 +1,7 @@
-// Quests: ids, targets and drops come from rAthena (db/re/quest_db.yml); titles and the written log text
-// come from the English client table (SystemEN/ongoingquests.lub) when it has the quest.
-import { parseLuaText } from "../lua/index.mjs"
+// Quests: ids, targets and drops come from rAthena (db/pre-re/quest_db.yml); titles and the written log
+// text come from the English client table (ongoingquests.lub / ongoingquestinfolist_true.lub) when it has
+// the quest.
+import { loadLua } from "../lua/index.mjs"
 import { questTranslations } from "./quest-translations.mjs"
 import { clientLine, plainText, titleCase } from "./util.mjs"
 
@@ -24,9 +25,9 @@ const cleanLine = raw => {
   return line.replace(/[ ]+/g, " ").trim()
 }
 
-/** Reads QuestInfoList into Map(id -> { title, description: string[], brief }). */
+/** Reads QuestInfoList (plain or compiled .lub) into Map(id -> { title, description: string[], brief }). */
 export function readQuestInfo(bytes) {
-  const { globals } = parseLuaText(bytes)
+  const globals = loadLua(bytes, { decode: raw => Buffer.from(raw).toString("latin1") })
   const table = globals.get("QuestInfoList")
   const quests = new Map()
   if (!table) return quests

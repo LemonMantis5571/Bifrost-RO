@@ -23,22 +23,58 @@ export function directionOf(dx, dy) {
 // ACT files number their actions differently for player sprites and for everything else. A player's
 // "ready" stance (weapon drawn, after a fight) and the armed attacks are the only actions in which weapon
 // and shield sprites have pictures; an unarmed player punches with "attack".
-const playerActions = { idle: 0, walk: 1, sit: 2, pick: 3, ready: 4, attack: 5, hurt: 6, die: 8, attack2: 10, attack3: 11, cast: 12 }
+const playerActions = { idle: 0, walk: 1, sit: 2, pick: 3, ready: 4, attack: 5, hurt: 6, die: 8, attack2: 10, attack3: 11, cast: 12, skill: 12 }
 const creatureActions = { idle: 0, walk: 1, attack: 2, hurt: 3, die: 4 }
 export const actionsFor = kind => (kind === "player" ? playerActions : kind === "npc" ? { idle: 0 } : creatureActions)
 
+// Official RO client walk cadence: floor(distCells * 170.2 / actDelayMs) % frameCount.
+// Keeps stride continuously synced to ground distance without resetting legs on repeated clicks.
+const walkDistToMotion = 170.2
+const spriteLift = 0.2
+
+// Monk / Champion jobs share a 15-frame ATTACK2 sheet packing Normal (0..4), Triple Attack (5..8),
+// Chain Combo / Tiger Fist (9..12), and Combo Finish / Palm Push / Asura (13..14).
+const monkJobs = new Set([15, 4016, 4038])
+const monkSkillSlices = {
+  263: { frame: 5, length: 4 }, // Triple Attack
+  271: { frame: 13, length: 2 }, // Guillotine Fist / Asura Strike
+  272: { frame: 9, length: 4 }, // Chain Combo
+  273: { frame: 13, length: 2 }, // Combo Finish
+  370: { frame: 13, length: 2 }, // Palm Push Strike
+  371: { frame: 9, length: 4 }, // Tiger Knuckle Fist
+  372: { frame: 5, length: 8 }, // Chain Crush Combo
+}
+
+// Skills that keep IDLE stance on release (no awkward cast pose for Snap / passive toggles).
+export const idleActionSkills = new Set([29, 264])
+// Trap skills that play the PICKUP crouch gesture.
+export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 131])
+// Physical attack skills that play an attack swing rather than the spell-cast gesture.
+export const attackActionSkills = new Set([
+  5, 7, 42, 46, 47, 52, 56, 57, 58, 59, 62, 110, 136, 153, 212, 219, 229, 230, 250, 251, 253,
+  263, 266, 267, 271, 272, 273, 316, 368, 370, 371, 372, 379, 382, 394, 397, 398, 399, 406,
+  412, 413, 414, 415, 421, 490, 502, 503, 504, 512, 514, 515, 516, 518, 519, 520, 525, 526, 527, 528, 530, 531, 532,
+])
+
+export function attackSliceFor(job, weaponKind, skill) {
+  if (!monkJobs.has(job)) return undefined
+  if (weaponKind !== 0 && weaponKind !== 12) return undefined
+  return (skill && monkSkillSlices[skill]) || { frame: 0, length: 5 }
+}
+
 // The order a player's sprites are drawn in, back to front, for the direction the sprite shows (0 = facing
-// the camera, 4 = facing away). A garment hangs behind a character seen from the front and covers it seen
-// from the back; the shield is carried on the side away from the camera when the character faces away.
+// the camera, 4 = facing away). Matches RO EntityRender: shield goes behind on directions 2..5, robe goes
+// behind when facing front (0..2, 6..7) and over the back when facing away (3..5), headgear is Mid -> Top -> Bottom.
 const facingAway = shown => shown >= 3 && shown <= 5
+const shieldBehind = shown => shown >= 2 && shown <= 5
 export function layerOrder(shown) {
-  return facingAway(shown)
-    ? ["shield", "body", "robe", "head", "headBottom", "headTop", "headMid", "weapon"]
-    : ["robe", "body", "head", "headBottom", "headTop", "headMid", "weapon", "shield"]
+  const headParts = ["head", "headMid", "headTop", "headBottom"]
+  const bodyBlock = facingAway(shown) ? ["body", ...headParts, "robe"] : ["robe", "body", ...headParts]
+  return shieldBehind(shown) ? ["shield", ...bodyBlock, "weapon"] : [...bodyBlock, "weapon", "shield"]
 }
 
 // States that play once, fitted into their duration. Dying also plays once, but holds its last frame.
-const passing = new Set(["attack", "hurt", "pick"])
+const passing = new Set(["attack", "hurt", "pick", "skill"])
 // How long a player keeps the weapon drawn after a swing or a hit.
 const readyMs = 3500
 
@@ -62,13 +98,22 @@ export class Actor {
     this.cell = { ...cell }
     this.path = undefined
     this.pathStart = 0
+    this.walkDist = 0
     this.state = "idle"
     this.stateSince = 0
     this.stateUntil = undefined
+    this.attackSlice = undefined
+    this.weaponKind = 0
     this.sitting = false
     this.dead = false
     this.fade = undefined
     this.speech = undefined
+    this.spirits = { count: 0, kind: "spirit", element: 0 }
+    this.opt1 = 0
+    this.opt2 = 0
+    this.option = 0
+    this.buffs = new Set()
+    this.bodyFlash = undefined
     this.sounds = []
     this.heard = undefined
   }
@@ -94,7 +139,13 @@ export class Actor {
     this.stateUntil = now + Math.max(120, duration)
   }
 
-  // Shows the casting pose for a spell with a cast time.
+  // Official RO EF_PORTAL5 (Zen / Dangerous Soul Collect) golden-yellow translucent body flash:
+  // 0..200ms at [1, 1, 0, 0.15], then smoothly fades back to [1, 1, 1, 1] over 200..800ms.
+  flashBody(now = performance.now()) {
+    this.bodyFlash = { start: now, hold: 200, duration: 800 }
+  }
+
+  // Shows the casting stance (ACTION.SKILL frame 0, hands raised channeling — exact RO onEntityCastSkill).
   cast(now, duration) {
     if (this.dead || this.kind !== "player" || !duration) return
     this.path = undefined
@@ -102,9 +153,33 @@ export class Actor {
     this.#play("cast", now, duration)
   }
 
-  // What follows a finished action: players stay ready for a while after fighting, then stand.
+  // Ends an interrupted cast immediately instead of holding the casting pose.
+  cancelCast(now) {
+    if (this.state === "cast") this.setState("idle", now)
+  }
+
+  // Plays the release motion when a skill fires (ACTION.SKILL frames 0..N, then settles into READYFIGHT).
+  skillMotion(now, { skill, towards, duration = 560 } = {}) {
+    if (this.dead || this.kind !== "player") return
+    if (towards) {
+      const here = this.position(now)
+      const facing = directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
+      if (facing !== undefined) this.direction = facing
+    }
+    if (skill && idleActionSkills.has(skill)) return
+    if (this.path || this.state === "attack") return
+    this.sitting = false
+    if (skill && pickupActionSkills.has(skill)) {
+      this.#play("pick", now, duration)
+      return
+    }
+    this.#play("skill", now, duration)
+  }
+
+  // What follows a finished action: players stay ready (lively 6-frame fighting stance) for a while after fighting/casting.
   #settle(now) {
-    if (this.kind === "player" && (this.state === "attack" || this.state === "hurt" || this.state === "cast")) {
+    this.attackSlice = undefined
+    if (this.kind === "player" && (this.state === "attack" || this.state === "hurt" || this.state === "cast" || this.state === "skill")) {
       this.state = "ready"
       this.stateSince = now
       this.stateUntil = now + readyMs
@@ -113,14 +188,21 @@ export class Actor {
     }
   }
 
-  // Swings at the cell `towards`. The whole animation is fitted into the server's attack motion.
-  attack(towards, now, motion) {
+  // Swings at the cell `towards`. Applies Monk/Champion combo frame slices when applicable and plays at crisp
+  // RO swing timing rather than stretching every frame linearly across a slow attackMotion.
+  attack(towards, now, motion, skill) {
     if (this.dead) return
     const here = this.position(now)
     this.path = undefined
     const facing = towards && directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
     if (facing !== undefined) this.direction = facing
     this.sitting = false
+    if (this.kind === "player" && skill && !attackActionSkills.has(skill)) {
+      this.attackSlice = undefined
+      if (!idleActionSkills.has(skill)) this.#play(pickupActionSkills.has(skill) ? "pick" : "skill", now, Math.min(motion || 520, 580))
+      return
+    }
+    this.attackSlice = this.kind === "player" ? attackSliceFor(this.look?.job, this.weaponKind, skill) : undefined
     this.#play("attack", now, motion || 480)
   }
 
@@ -200,6 +282,23 @@ export class Actor {
     else this.teleport(cell, now)
   }
 
+  // Rapid straight-line dash for Body Relocation (Snap) and similar instant-relocation skills.
+  dashTo(cell, now, duration = 110) {
+    if (this.dead) return
+    const current = this.position(now)
+    const dx = cell.x - current.x
+    const dy = cell.y - current.y
+    const facing = directionOf(dx, dy)
+    if (facing !== undefined) this.direction = facing
+    if (Math.hypot(dx, dy) < 0.05) return this.teleport(cell, now)
+    this.sitting = false
+    this.cell = { ...current }
+    this.path = [{ ...current }, { x: cell.x, y: cell.y }]
+    this.pathStart = now
+    this.segments = [duration]
+    this.setState("walk", now)
+  }
+
   // Current fractional cell position; finishes the walk when the path is used up.
   position(now) {
     if (this.stateUntil !== undefined && now >= this.stateUntil && this.state !== "die") this.#settle(now)
@@ -219,7 +318,12 @@ export class Actor {
     const to = this.path[index + 1]
     const facing = directionOf(to.x - from.x, to.y - from.y)
     if (facing !== undefined) this.direction = facing
-    this.cell = { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio }
+    const prevX = this.cell.x
+    const prevY = this.cell.y
+    const nextX = from.x + (to.x - from.x) * ratio
+    const nextY = from.y + (to.y - from.y) * ratio
+    this.walkDist += Math.hypot(nextX - prevX, nextY - prevY)
+    this.cell = { x: nextX, y: nextY }
     return this.cell
   }
 
@@ -239,20 +343,61 @@ export class Actor {
   #frameAt(act, now) {
     const count = act.frames.length
     const elapsed = Math.max(0, now - this.stateSince)
-    if (this.dead) return { index: Math.min(count - 1, Math.floor(elapsed / (act.interval || 150))), lap: 0 }
+    const baseInterval = act.interval || 150
+    if (this.dead) {
+      return { index: Math.min(count - 1, Math.floor(elapsed / baseInterval)), lap: 0 }
+    }
+    if (this.state === "cast") {
+      // Official RO casting holds frame 0 of ACTION.SKILL (hands-raised channeling pose) until release.
+      return { index: 0, lap: 0 }
+    }
     if (passing.has(this.state) && this.stateUntil !== undefined) {
-      return { index: Math.min(count - 1, Math.floor((elapsed / (this.stateUntil - this.stateSince)) * count)), lap: 0 }
+      const duration = Math.max(1, this.stateUntil - this.stateSince)
+      const start = this.state === "attack" && this.attackSlice && this.attackSlice.frame < count ? this.attackSlice.frame : 0
+      const span = this.state === "attack" && this.attackSlice
+        ? Math.max(1, Math.min(this.attackSlice.length, count - start))
+        : count
+      // Play at authentic ACT cadence (sped up for high ASPD when duration < span * baseInterval), holding the
+      // follow-through frame rather than dragging a slow swing into sluggish slow-motion.
+      const frameStep = Math.max(24, Math.min(baseInterval, duration / span))
+      const offset = Math.min(span - 1, Math.floor(elapsed / frameStep))
+      return { index: start + offset, lap: 0 }
     }
     // The few frames of standing still and of sitting are head poses, not an animation.
     if ((this.state === "idle" && count <= 3) || this.action === "sit") return { index: 0, lap: 0 }
-    const frames = Math.floor(elapsed / (act.interval || 150))
+    if (this.state === "walk") {
+      // Continuous distance-driven walk cycle (matches RO client): feet stay locked to ground distance
+      // and never reset to frame 0 on repeated clicks or path updates.
+      const phase = (this.walkDist * walkDistToMotion) / Math.max(24, baseInterval)
+      const frames = Math.floor(phase)
+      return { index: frames % count, lap: Math.floor(frames / count) }
+    }
+    const frames = Math.floor(elapsed / baseInterval)
     return { index: frames % count, lap: Math.floor(frames / count) }
   }
 
-  #frame(sheet, actionIndex, now) {
-    const act = sheet.act.actions[actionIndex] ?? sheet.act.actions[0]
+  // Picks the frame of an attached sprite part (`head`, headgear, `weapon`, `shield`, `robe`). Animated
+  // headgears and robes (>3 frames) keep playing smoothly on their own ACT cadence even while standing or
+  // sitting; static parts and weapon/shield/head stay synchronized to the body's frame and facing direction.
+  #partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyCount, now, frozen) {
+    const exact = sheet.act.actions[actionIndex]
+    const act = exact ?? sheet.act.actions[shown] ?? sheet.act.actions[0]
     if (!act?.frames.length) return undefined
-    return act.frames[this.#frameAt(act, now).index]
+    if (frozen) return act.frames[0]
+    const count = act.frames.length
+    const isAttachment = part === "headTop" || part === "headMid" || part === "headBottom" || part === "robe"
+    if (isAttachment && !this.dead && count > 3 && (this.state === "idle" || this.action === "sit" || count !== bodyCount || !exact)) {
+      const interval = act.interval || 150
+      return act.frames[Math.floor(Math.max(0, now) / interval) % count]
+    }
+    // An 8-action static headgear sprite falling back to its idle directional pose uses frame 0 (facing straight).
+    if (!exact && count <= 3) return act.frames[0]
+    if (count === bodyCount) return act.frames[bodyFrameIndex]
+    if (this.action === "sit" || (this.state === "idle" && count <= 3)) return act.frames[0]
+    if (this.dead || this.state === "cast" || passing.has(this.state)) {
+      return act.frames[Math.min(count - 1, Math.floor((bodyFrameIndex * count) / Math.max(1, bodyCount)))]
+    }
+    return act.frames[bodyFrameIndex % count]
   }
 
   // Animation frames name the sounds that go with them (a Poring's bounce, a wolf's howl). Collects the
@@ -283,26 +428,31 @@ export class Actor {
     if (!body) return []
     const position = this.position(now)
     const ground = heightAt(position.x, position.y)
-    const origin = [position.x + 0.5, ground, -(position.y + 0.5)]
+    // Lift sprites +0.2 cells above the tile floor (matches RO SPRITE_LIFT) so feet sit cleanly on their shadow.
+    const origin = [position.x + 0.5, ground + spriteLift, -(position.y + 0.5)]
     const turn = Math.round((camera.yaw * 4) / Math.PI)
     const shown = (this.direction + turn + 16) % 8
     const set = actionsFor(this.kind)
-    let action = set[this.action] ?? set.idle
-    if (this.action === "attack" && this.sheets.weapon) {
+    const frozen = this.opt1 === 1 || this.opt1 === 2
+    let action = frozen && this.kind === "player" ? 7 : set[this.action] ?? set.idle
+    if (!frozen && this.action === "attack" && this.sheets.weapon) {
       if (this.armedFor !== this.sheets.weapon) this.armedAttack = armedAttack(this.armedFor = this.sheets.weapon)
       action = this.armedAttack
     }
     const actionIndex = action * 8 + shown
-    const bodyFrame = this.#frame(body, actionIndex, now)
+    const bodyAct = body.act.actions[actionIndex] ?? body.act.actions[shown] ?? body.act.actions[0]
+    if (!bodyAct?.frames.length) return []
+    const bodyFrameIndex = frozen ? 0 : this.#frameAt(bodyAct, now).index
+    const bodyFrame = bodyAct.frames[bodyFrameIndex]
     if (!bodyFrame) return []
-    if (body.act.events.length) this.#noteSounds(body, body.act.actions[actionIndex] ?? body.act.actions[0], action, now)
+    if (body.act.events.length) this.#noteSounds(body, bodyAct, action, now)
     const bodyAnchor = bodyFrame.anchors?.[0]
     const quads = []
     let figure = 0 // the body's and head's quads, which the name tag and hit box are measured from
     for (const part of layerOrder(shown)) {
       const sheet = this.sheets[part]
       if (!sheet) continue
-      const frame = part === "body" ? bodyFrame : this.#frame(sheet, actionIndex, now)
+      const frame = part === "body" ? bodyFrame : this.#partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)
       if (!frame) continue
       // Everything worn hangs off the body's attachment point, the head and headgear in particular.
       const anchor = frame.anchors?.[0]
@@ -322,15 +472,59 @@ export class Actor {
       this.spriteReach = Math.max(0, ...measured.map(quad => quad.reach))
       this.measuredSheets = this.sheets
     }
-    const opacity = this.opacity(now)
-    if (opacity < 1) for (const quad of quads) quad.color[3] *= opacity
+    let opacity = this.opacity(now)
+    let tint = this.#statusTint(now)
+    if (this.bodyFlash) {
+      const age = now - this.bodyFlash.start
+      if (age >= this.bodyFlash.duration) {
+        this.bodyFlash = undefined
+      } else if (age >= 0) {
+        const p = age < this.bodyFlash.hold ? 0 : (age - this.bodyFlash.hold) / (this.bodyFlash.duration - this.bodyFlash.hold)
+        const flashTint = [1, 1, p]
+        const flashAlpha = 0.15 + 0.85 * p
+        tint = tint ? [tint[0] * flashTint[0], tint[1] * flashTint[1], tint[2] * flashTint[2]] : flashTint
+        opacity *= flashAlpha
+      }
+    }
+    if (opacity < 1 || tint) {
+      for (const quad of quads) {
+        if (tint) {
+          quad.color[0] *= tint[0]
+          quad.color[1] *= tint[1]
+          quad.color[2] *= tint[2]
+        }
+        if (opacity < 1) quad.color[3] *= opacity
+      }
+    }
     return quads
   }
 
-  // 1 while solid; a body that is fading out goes down to 0.
+  // Visual colour tint for active status conditions (Frozen, Stone Curse, Poison, Curse, Blind, Bleeding, Fury, Berserk, Steel Body).
+  #statusTint(now) {
+    if (this.opt1 === 2) return [0.58, 0.86, 1.3] // Frozen
+    if (this.opt1 === 1 || this.opt1 === 6) return [0.58, 0.58, 0.62] // Stone Curse / Petrifying
+    if (this.opt1 === 7) return [1.28, 0.72, 0.52] // Burning
+    if (this.opt2 & 0x0002) return [0.68, 0.36, 0.42] // Curse (OPT2_CURSE = 0x0002)
+    if (this.opt2 & 0x0081) return [0.76, 0.54, 1.04] // Poison / Deadly Poison (0x0001 | 0x0080)
+    if (this.opt2 & 0x0040) return [1.14, 0.62, 0.62] // Bleeding (0x0040)
+    if (this.buffs.has(107)) {
+      const pulse = 0.08 * Math.sin(now * 0.008)
+      return [1.32 + pulse, 0.65, 0.62] // Berserk / Frenzy
+    }
+    if (this.buffs.has(86)) {
+      const pulse = 0.08 * Math.sin(now * 0.007)
+      return [1.26 + pulse, 0.82, 0.68] // Critical Explosion / Fury
+    }
+    if (this.buffs.has(87)) return [1.1, 1.12, 1.24] // Steel Body
+    if (this.opt2 & 0x0010) return [0.72, 0.74, 0.82] // Blind (0x0010)
+    return undefined
+  }
+
+  // 1 while solid; hidden/cloaked characters become translucent, and a fading body goes down to 0.
   opacity(now) {
-    if (!this.fade) return 1
-    return Math.min(1, Math.max(0, 1 - (now - this.fade.start) / this.fade.duration))
+    const cloaked = (this.option & (0x0002 | 0x0004 | 0x400000)) !== 0 ? 0.42 : 1
+    if (!this.fade) return cloaked
+    return cloaked * Math.min(1, Math.max(0, 1 - (now - this.fade.start) / this.fade.duration))
   }
 
   anchorPoint(heightAt, now) {

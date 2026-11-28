@@ -3,8 +3,10 @@
 import { spawn, spawnSync } from "node:child_process"
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises"
 import net from "node:net"
+import os from "node:os"
 import path from "node:path"
 import readline from "node:readline/promises"
+import { openGrf } from "./grf.mjs"
 
 export const minimumNode = [22, 12]
 
@@ -35,26 +37,128 @@ export async function saveConfig(root, patch) {
 
 // ---- the Ragnarok folder ----
 
+async function probeGrfReadable(file) {
+  try {
+    const info = await stat(file)
+    // Tiny/empty placeholder files (used by tests) are not treated as encrypted archives.
+    if (info.size < 46) return { checked: false, readable: true }
+    const grf = await openGrf(file)
+    try {
+      let tested = 0
+      for (const name of grf.names()) {
+        tested++
+        try {
+          if ((await grf.read(name)) !== undefined) return { checked: true, readable: true }
+        } catch {
+          // keep trying a few entries
+        }
+        if (tested >= 5) return { checked: true, readable: false }
+      }
+      return { checked: true, readable: tested === 0 }
+    } finally {
+      await grf.close()
+    }
+  } catch {
+    return { checked: true, readable: false }
+  }
+}
+
 // A usable folder holds the client's archives (data.grf, listed in DATA.INI) or an extracted data folder.
 export async function checkGameFolder(folder) {
-  let entries
+  let rawEntries
   try {
     if (!(await stat(folder)).isDirectory()) return { ok: false, problem: `${folder} is not a folder.` }
-    entries = (await readdir(folder)).map(name => name.toLowerCase())
+    rawEntries = await readdir(folder)
   } catch {
     return { ok: false, problem: `${folder} does not exist or cannot be read.` }
   }
-  if (entries.includes("data.grf") || entries.includes("data.ini") || entries.includes("data")) return { ok: true }
-  return { ok: false, problem: `${folder} does not look like a Ragnarok Online folder: it has no data.grf, DATA.INI or data folder.` }
+  const byLower = new Map(rawEntries.map(name => [name.toLowerCase(), name]))
+  const hasDataGrf = byLower.has("data.grf")
+  const hasIni = byLower.has("data.ini")
+  const hasDataDir = byLower.has("data")
+  if (!hasDataGrf && !hasIni && !hasDataDir) {
+    return { ok: false, problem: `${folder} does not look like a Ragnarok Online folder: it has no data.grf, DATA.INI or data folder.` }
+  }
+  if (hasDataGrf) {
+    const probe = await probeGrfReadable(path.join(folder, byLower.get("data.grf")))
+    if (probe.checked && !probe.readable && !hasIni) {
+      return {
+        ok: false,
+        problem: `${folder} has an encrypted or unreadable data.grf (for example Gepard-protected). Bifrost needs an unencrypted Ragnarok Online installation.`,
+      }
+    }
+  }
+  return { ok: true }
+}
+
+function defaultSearchRoots(platform = process.platform) {
+  if (platform === "win32") {
+    return [
+      "C:\\Gravity",
+      "C:\\Program Files (x86)\\Gravity",
+      "C:\\Program Files\\Gravity",
+      "C:\\RO",
+      "D:\\Ro",
+      "D:\\RO",
+      "D:\\Games",
+      "C:\\Games",
+    ]
+  }
+  const home = os.homedir()
+  return [path.join(home, "Games"), path.join(home, "Ragnarok"), path.join(home, "RO")]
+}
+
+// Scans common install locations (up to 2 levels deep) for folders with a readable unencrypted data.grf.
+export async function findGameFolders(roots = defaultSearchRoots()) {
+  const found = []
+  const seen = new Set()
+  async function scan(dir, depth) {
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    const grf = entries.find(entry => entry.isFile() && entry.name.toLowerCase() === "data.grf")
+    if (grf) {
+      const resolved = path.resolve(dir)
+      if (!seen.has(resolved.toLowerCase())) {
+        const probe = await probeGrfReadable(path.join(dir, grf.name))
+        if (probe.checked && probe.readable) {
+          seen.add(resolved.toLowerCase())
+          found.push(resolved)
+        }
+      }
+      return
+    }
+    if (depth <= 0) return
+    for (const entry of entries) {
+      if (entry.isDirectory() && !entry.name.startsWith(".")) {
+        await scan(path.join(dir, entry.name), depth - 1)
+      }
+    }
+  }
+  for (const root of roots) await scan(root, 2)
+  return found
 }
 
 // Asks for the folder once, on a terminal. Returns undefined when there is nobody to ask.
-export async function askForGameFolder({ input = process.stdin, output = process.stdout, check = checkGameFolder } = {}) {
+export async function askForGameFolder({ input = process.stdin, output = process.stdout, check = checkGameFolder, suggestions = [] } = {}) {
   if (!input.isTTY) return undefined
   const rl = readline.createInterface({ input, output })
   try {
+    if (suggestions.length) {
+      output.write("Found readable Ragnarok Online folder(s):\n")
+      suggestions.forEach((folder, index) => output.write(`  ${index + 1}. ${folder}\n`))
+    }
+    const prompt = suggestions.length
+      ? `Choose a number (1-${suggestions.length}), press Enter for 1, or paste another folder: `
+      : "Where is your Ragnarok Online folder (the one with data.grf)? "
     for (let attempt = 0; attempt < 3; attempt++) {
-      const answer = (await rl.question("Where is your Ragnarok Online folder (the one with data.grf)? ")).trim().replace(/^"|"$/g, "")
+      const raw = (await rl.question(prompt)).trim().replace(/^"|"$/g, "")
+      let answer = raw
+      if (!answer && suggestions.length) answer = suggestions[0]
+      else if (/^\d+$/.test(answer) && Number(answer) >= 1 && Number(answer) <= suggestions.length) answer = suggestions[Number(answer) - 1]
       if (!answer) continue
       const result = await check(path.resolve(answer))
       if (result.ok) return path.resolve(answer)

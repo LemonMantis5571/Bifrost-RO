@@ -3,20 +3,37 @@
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { icon } from "./icons.mjs"
-import { itemTooltip } from "./inventory.mjs"
-import { attachTooltip } from "./tooltip.mjs"
+import { itemDisplayName, itemTooltip } from "./inventory.mjs"
+import { attachTooltip, hideTooltip } from "./tooltip.mjs"
 import { createWindow } from "./window.mjs"
 
 const money = zeny => ui.shop.price(zeny)
 
-export function createShop({ state, locale, assets, session }) {
+function shopSubtitle(info) {
+  if (info.locations?.length) return info.locations.join(" / ")
+  return info.subType || info.type || ""
+}
+
+export function createShop({ state, locale, assets, session, onInspect }) {
   // Basket: item id (buying) or inventory index (selling) -> amount.
   let basket = new Map()
   let mode
+  let lastZeny
+  let query = ""
+  const search = el("input", {
+    class: "inv-search shop-search", type: "search", placeholder: "Filter by name or ID…",
+    "aria-label": "Filter shop items by name or ID", autocomplete: "off",
+  })
+  search.addEventListener("input", () => {
+    query = search.value.trim().toLowerCase()
+    render()
+  })
+  search.addEventListener("keydown", event => event.stopPropagation())
   const content = el("div")
   const confirm = el("button", { class: "btn primary", type: "button" })
   const leave = el("button", { class: "btn", type: "button", textContent: ui.shop.close, onClick: () => win.close() })
-  const footer = el("div", { style: { display: "flex", width: "100%", justifyContent: "flex-end", gap: "8px" } }, leave, confirm)
+  const shopHint = el("span", { class: "faint", style: { marginRight: "auto", fontSize: "11.5px", alignSelf: "center" }, textContent: "Right-click any item to inspect." })
+  const footer = el("div", { style: { display: "flex", width: "100%", justifyContent: "flex-end", gap: "8px" } }, shopHint, leave, confirm)
   const win = createWindow({
     name: "shop", title: ui.windows.shop, x: Math.max(20, Math.round(innerWidth / 2 - 280)), y: 110, width: 560, content, footer,
     onClose: () => {
@@ -37,15 +54,26 @@ export function createShop({ state, locale, assets, session }) {
       el("button", { class: "icon-btn", type: "button", textContent: "×", title: ui.shop.remove, "aria-label": ui.shop.remove, onClick: () => { basket.delete(key); onChange() } }))
   }
 
-  const ware = (info, sub, price, extra, onClick) => {
+  const ware = (info, sub, price, extra, onClick, item) => {
+    const label = itemDisplayName(info, item)
     const row = el("div", { class: "ware", role: "button", tabIndex: 0 },
-      icon(assets, info.icon), el("div", { style: { minWidth: 0 } }, el("div", { class: "name", textContent: info.name }), sub ? el("div", { class: "sub", textContent: sub }) : null),
+      icon(assets, info.icon), el("div", { style: { minWidth: 0 } }, el("div", { class: "name", textContent: label }), sub ? el("div", { class: "sub", textContent: sub }) : null),
       extra ?? el("span", { class: "price", textContent: money(price) }))
     if (onClick) {
       row.addEventListener("click", event => { if (!event.target.closest("input, button")) onClick() })
-      row.addEventListener("keydown", event => { if (event.key === "Enter") onClick() })
+      row.addEventListener("keydown", event => {
+        if (event.key !== "Enter") return
+        event.preventDefault()
+        event.stopPropagation()
+        onClick()
+      })
     }
-    attachTooltip(row, () => itemTooltip(info))
+    row.addEventListener("contextmenu", event => {
+      if (!onInspect) return
+      event.preventDefault()
+      onInspect(info, item)
+    })
+    attachTooltip(row, () => itemTooltip(info, item, locale, assets))
     return row
   }
 
@@ -59,8 +87,14 @@ export function createShop({ state, locale, assets, session }) {
   async function render() {
     const shop = state.shop
     if (!shop) return win.close()
-    if (shop.mode !== mode) basket = new Map()
+    if (shop.mode !== mode) {
+      basket = new Map()
+      query = ""
+      search.value = ""
+    }
     mode = shop.mode
+    lastZeny = state.self.zeny
+    hideTooltip()
     confirm.hidden = mode === "choose"
     if (mode === "choose") {
       content.replaceChildren(el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.shop.choose }),
@@ -79,14 +113,24 @@ export function createShop({ state, locale, assets, session }) {
       }
       const total = [...basket].reduce((sum, [id, amount]) => sum + priceOf(id) * amount, 0)
       const redraw = () => render()
+      const filtered = query
+        ? shop.items.filter(item => String(item.id).includes(query) || locale.item(item.id).name.toLowerCase().includes(query))
+        : shop.items
+      const hadFocus = document.activeElement === search
       content.replaceChildren(el("div", { class: "shop" },
-        el("div", {}, el("h4", { textContent: ui.shop.goods }), el("div", { class: "list" },
-          ...shop.items.map(item => ware(locale.item(item.id), locale.item(item.id).type, item.discount || item.price, undefined,
-            () => { basket.set(item.id, (basket.get(item.id) ?? 0) + 1); redraw() })))),
+        el("div", {}, el("h4", { textContent: ui.shop.goods }), search, el("div", { class: "list" },
+          ...(filtered.length
+            ? filtered.map(item => {
+              const info = locale.item(item.id)
+              return ware(info, shopSubtitle(info), item.discount || item.price, undefined,
+                () => { basket.set(item.id, (basket.get(item.id) ?? 0) + 1); redraw() })
+            })
+            : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
         el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
           ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, 30000, redraw)))
             : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
         totals(total, { selling: false }))))
+      if (hadFocus) search.focus()
       confirm.textContent = ui.shop.confirmBuy
       confirm.disabled = !basket.size || total > state.self.zeny
       confirm.onclick = () => {
@@ -96,9 +140,14 @@ export function createShop({ state, locale, assets, session }) {
       }
       return win.open()
     }
-    // Selling: the shop names what it would buy by inventory index.
+    // Selling: prune any basketed items that already left the bag or shrunk.
+    for (const [index, amount] of [...basket]) {
+      const live = state.items.get(index)
+      if (!live || live.equipped) basket.delete(index)
+      else if (amount > live.count) basket.set(index, live.count)
+    }
     const sellable = shop.items.map(entry => ({ ...entry, item: state.items.get(entry.index) })).filter(entry => entry.item && !entry.item.equipped)
-    await locale.prepareItems(sellable.map(entry => entry.item.id))
+    await locale.prepareItems(sellable.flatMap(entry => [entry.item.id, ...(entry.item.cards ?? []).filter(id => id > 0 && id !== 254 && id !== 255)]))
     if (state.shop !== shop) return
     const priceOf = index => sellable.find(entry => entry.index === index)?.overcharge || sellable.find(entry => entry.index === index)?.price || 0
     const total = [...basket].reduce((sum, [index, amount]) => sum + priceOf(index) * amount, 0)
@@ -106,25 +155,27 @@ export function createShop({ state, locale, assets, session }) {
     content.replaceChildren(el("div", { class: "shop" },
       el("div", {}, el("h4", { textContent: ui.shop.sellable }), el("div", { class: "list" },
         ...sellable.filter(entry => !basket.has(entry.index)).map(entry => ware(locale.item(entry.item.id), entry.item.count > 1 ? ui.inventory.quantity(entry.item.count) : "",
-          entry.overcharge || entry.price, undefined, () => { basket.set(entry.index, entry.item.count); redraw() })),
+          entry.overcharge || entry.price, undefined, () => { basket.set(entry.index, entry.item.count); redraw() }, entry.item)),
         sellable.length ? null : el("p", { class: "empty-note", textContent: ui.inventory.empty }))),
       el("div", {}, el("h4", { textContent: ui.shop.selling }), el("div", { class: "list" },
         ...(basket.size ? [...basket].map(([index]) => {
           const item = state.items.get(index)
-          return ware(locale.item(item.id), money(priceOf(index)), 0, stepper(index, item.count, redraw))
-        }) : [el("p", { class: "empty-note", textContent: ui.shop.emptySell })])),
+          return item ? ware(locale.item(item.id), money(priceOf(index)), 0, stepper(index, item.count, redraw), undefined, item) : null
+        }).filter(Boolean) : [el("p", { class: "empty-note", textContent: ui.shop.emptySell })])),
       totals(total, { selling: true }))))
     confirm.textContent = ui.shop.confirmSell
     confirm.disabled = !basket.size
     confirm.onclick = () => {
       session.shopSell([...basket].map(([index, amount]) => ({ index, amount })))
       basket = new Map()
+      render()
     }
     win.open()
   }
 
   state.on("shop", () => render())
   state.on("inventory", () => { if (state.shop?.mode === "sell") render() })
-  state.on("self", () => { if (state.shop?.mode === "buy") render() })
+  // Only redraw buy totals when Zeny actually changes, so HP/SP regen never wipes quantity inputs.
+  state.on("self", () => { if (state.shop?.mode === "buy" && state.self.zeny !== lastZeny) render() })
   return win
 }

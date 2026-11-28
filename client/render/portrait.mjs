@@ -89,7 +89,8 @@ function layerDraws(sheet, frame, offset) {
     if (!image?.width) continue
     const width = image.width * Math.abs(layer.scaleX || 1)
     const height = image.height * Math.abs(layer.scaleY || 1)
-    draws.push({ image, x: layer.x + offset[0], y: layer.y + offset[1], width, height, mirrored: layer.mirrored, alpha: (layer.color?.[3] ?? 255) / 255 })
+    const rotation = ((layer.rotation || 0) * Math.PI) / 180
+    draws.push({ image, x: layer.x + offset[0], y: layer.y + offset[1], width, height, rotation, mirrored: layer.mirrored, alpha: (layer.color?.[3] ?? 255) / 255 })
   }
   return draws
 }
@@ -98,11 +99,22 @@ function layerDraws(sheet, frame, offset) {
 // nothing to paint.
 function paint(canvas, draws) {
   if (!draws.length) return false
-  // The feet are at (0, 0); fit everything drawn into the canvas.
-  const left = Math.min(...draws.map(draw => draw.x - draw.width / 2))
-  const right = Math.max(...draws.map(draw => draw.x + draw.width / 2))
-  const top = Math.min(...draws.map(draw => draw.y - draw.height / 2))
-  const bottom = Math.max(...draws.map(draw => draw.y + draw.height / 2))
+  // The feet are at (0, 0); fit everything drawn (including rotated headgear/wing layers) into the canvas.
+  const bounds = draw => {
+    const hw = draw.width / 2
+    const hh = draw.height / 2
+    if (!draw.rotation) return { left: draw.x - hw, right: draw.x + hw, top: draw.y - hh, bottom: draw.y + hh }
+    const cos = Math.abs(Math.cos(draw.rotation))
+    const sin = Math.abs(Math.sin(draw.rotation))
+    const rx = hw * cos + hh * sin
+    const ry = hw * sin + hh * cos
+    return { left: draw.x - rx, right: draw.x + rx, top: draw.y - ry, bottom: draw.y + ry }
+  }
+  const boxes = draws.map(bounds)
+  const left = Math.min(...boxes.map(box => box.left))
+  const right = Math.max(...boxes.map(box => box.right))
+  const top = Math.min(...boxes.map(box => box.top))
+  const bottom = Math.max(...boxes.map(box => box.bottom))
   const scale = Math.min((canvas.width * 0.92) / (right - left), (canvas.height * 0.92) / (bottom - top), 3)
   const context = canvas.getContext("2d")
   context.clearRect(0, 0, canvas.width, canvas.height)
@@ -114,6 +126,7 @@ function paint(canvas, draws) {
     context.save()
     context.globalAlpha = draw.alpha
     context.translate(draw.x, draw.y)
+    if (draw.rotation) context.rotate(draw.rotation)
     if (draw.mirrored) context.scale(-1, 1)
     context.drawImage(picture(draw.image), -draw.width / 2, -draw.height / 2, draw.width, draw.height)
     context.restore()

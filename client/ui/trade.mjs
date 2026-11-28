@@ -6,7 +6,7 @@ import { readDrag } from "./drag.mjs"
 import { itemSlot } from "./inventory.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createTrade({ state, locale, assets, session, onOffer }) {
+export function createTrade({ state, locale, assets, session, onOffer, onInspect }) {
   const theirs = el("div", { class: "side" })
   const mine = el("div", { class: "side" })
   const note = el("p", { class: "trade-note", textContent: ui.trade.hint })
@@ -41,7 +41,8 @@ export function createTrade({ state, locale, assets, session, onOffer }) {
   })
 
   async function offer(side, title, { editable }) {
-    await locale.prepareItems(side.items.map(item => item.id))
+    const ids = side.items.flatMap(item => [item.id, ...(item.cards ?? []).filter(id => id > 0 && id !== 254 && id !== 255)])
+    await locale.prepareItems(ids)
     const zeny = editable && !side.locked
       ? el("input", { class: "input num", type: "number", min: 0, max: state.self.zeny, value: side.zeny || "", placeholder: "0", "aria-label": ui.trade.offerZeny })
       : el("strong", { textContent: side.zeny.toLocaleString("en-US") })
@@ -55,7 +56,7 @@ export function createTrade({ state, locale, assets, session, onOffer }) {
     }
     return [
       el("h4", {}, el("span", { textContent: title }), side.locked ? el("span", { class: "ready", textContent: `✓ ${ui.trade.locked}` }) : null),
-      el("div", { class: "offer" }, ...side.items.map(item => itemSlot({ item, info: locale.item(item.id), assets }))),
+      el("div", { class: "offer" }, ...side.items.map(item => itemSlot({ item, info: locale.item(item.id), assets, locale, onInspect }))),
       el("div", { class: "zeny-line" }, el("span", { textContent: ui.trade.zeny }), zeny),
     ]
   }
@@ -63,9 +64,14 @@ export function createTrade({ state, locale, assets, session, onOffer }) {
   async function render() {
     const trade = state.trade
     if (!trade || trade.phase === "incoming") return win.close()
+    // The other player's name is in the title bar, where the game puts it.
+    win.setTitle(`${ui.windows.trade}: ${trade.partner.name}`)
     if (trade.phase === "waiting") {
       theirs.replaceChildren(el("p", { class: "muted", textContent: ui.trade.waiting(trade.partner.name) }))
       mine.replaceChildren()
+      // A trade that was locked before this one ended leaves its green frame behind otherwise.
+      theirs.classList.remove("locked")
+      mine.classList.remove("locked")
       for (const button of [lock, commit]) button.disabled = true
       note.hidden = true
       return win.open()

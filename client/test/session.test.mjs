@@ -30,7 +30,9 @@ test("the client moves through login, character selection and a split map respon
     globalThis.WebSocket = previous
     delete globalThis.location
   })
+  assert.equal(session.idle, true)
   session.connect("invite-token", "test", "password")
+  assert.equal(session.idle, false)
   const [login] = sockets
   login.onopen()
   assert.equal(login.url.searchParams.get("token"), "invite-token")

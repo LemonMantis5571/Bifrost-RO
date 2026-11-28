@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { findPath } from "../pathfinding.mjs"
-import { Actor } from "../render/actor.mjs"
+import { layerState } from "../formats/str.mjs"
+import { Actor, attackSliceFor, layerOrder } from "../render/actor.mjs"
 import { Camera } from "../render/camera.mjs"
 import { layerQuad } from "../render/sprites.mjs"
 
@@ -74,4 +75,211 @@ test("a sprite uses the classic scale and keeps its origin when the camera rotat
     }
     assert.ok(Math.abs(Math.hypot(...corners.slice(0, 3).map((point, axis) => corners[axis + 3] - point)) - 1) < 1e-6)
   }
+})
+
+test("a sprite layer rotates around its center when ACT rotation is set", () => {
+  const camera = new Camera()
+  camera.yaw = 0
+  camera.update()
+  const rect = { width: 35, height: 70, u0: 0, v0: 0, u1: 1, v1: 1 }
+  const sheet = { frameRect: () => rect }
+  const upright = layerQuad(sheet, { x: 0, y: 0, rotation: 0 }, [0, 0, 0], camera)
+  const rotated = layerQuad(sheet, { x: 0, y: 0, rotation: 90 }, [0, 0, 0], camera)
+  // Upright height is 2 (width 1); rotated 90 degrees clockwise swaps visual width and height.
+  assert.ok(Math.abs(upright.top - 1) < 1e-6)
+  assert.ok(Math.abs(rotated.top - 0.5) < 1e-6)
+  assert.ok(Math.abs(rotated.reach - 1) < 1e-6)
+})
+
+test("casting holds its final frame instead of looping, and attached parts sync to body frames", () => {
+  const mkFrames = (count, tag) => Array.from({ length: count }, (_, i) => ({
+    layers: [{ x: 0, y: 0, sprIndex: i, sprType: 0 }],
+    anchors: [{ x: 0, y: 0 }],
+    eventId: -1,
+    tag: `${tag}-${i}`,
+  }))
+  const bodyActions = Array.from({ length: 104 }, () => ({ frames: mkFrames(6, "b"), interval: 100 }))
+  // Head has a mismatched interval (72ms vs body's 100ms) just like real RO head ACT files.
+  const headActions = Array.from({ length: 104 }, () => ({ frames: mkFrames(6, "h"), interval: 72 }))
+  // Headgear only has 8 directional idle actions (0..7).
+  const hatActions = Array.from({ length: 8 }, (_, d) => ({ frames: mkFrames(3, `hat-${d}`), interval: 100 }))
+  const makeSheet = actions => ({
+    act: { actions, events: [] },
+    frameRect: layer => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1, idx: layer.sprIndex }),
+  })
+  const camera = new Camera()
+  camera.yaw = 0
+  camera.update()
+  const actor = new Actor({
+    id: 1, kind: "player", cell: { x: 0, y: 0 }, direction: 2, speed: 150,
+    sheets: { body: makeSheet(bodyActions), head: makeSheet(headActions), headTop: makeSheet(hatActions) },
+  })
+  actor.cast(0, 2000)
+  // Official RO casting holds ACTION.SKILL frame 0 (channeling pose) until release, then skillMotion plays 0..5.
+  const castQuads = actor.quads(camera, () => 0, 1500)
+  const bodyQuad = castQuads.find(q => q.sheet === actor.sheets.body)
+  const headQuad = castQuads.find(q => q.sheet === actor.sheets.head)
+  const hatQuad = castQuads.find(q => q.sheet === actor.sheets.headTop)
+  assert.equal(bodyQuad.rect.idx, 0)
+  assert.equal(headQuad.rect.idx, 0)
+  // 8-action headgear stays on frame 0 (front-facing angle) instead of spinning.
+  assert.equal(hatQuad.rect.idx, 0)
+  // Upon release, skillMotion plays through frames 0..5 with body & head synchronized.
+  actor.skillMotion(2000, { duration: 600 })
+  const relQuads = actor.quads(camera, () => 0, 2550)
+  assert.equal(relQuads.find(q => q.sheet === actor.sheets.body).rect.idx, 5)
+  assert.equal(relQuads.find(q => q.sheet === actor.sheets.head).rect.idx, 5)
+})
+
+test("cloaking reduces opacity and frozen/fury states tint and freeze the actor sprite", () => {
+  const mkFrames = count => Array.from({ length: count }, (_, i) => ({
+    layers: [{ x: 0, y: 0, sprIndex: i, sprType: 0 }],
+    anchors: [{ x: 0, y: 0 }],
+    eventId: -1,
+  }))
+  const body = {
+    act: { actions: Array.from({ length: 104 }, () => ({ frames: mkFrames(4), interval: 100 })), events: [] },
+    frameRect: layer => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1, idx: layer.sprIndex }),
+  }
+  const camera = new Camera()
+  camera.yaw = 0
+  camera.update()
+  const actor = new Actor({ id: 1, kind: "player", cell: { x: 0, y: 0 }, sheets: { body } })
+  actor.option = 0x0004 // Cloaking
+  assert.ok(actor.opacity(0) < 0.5)
+  actor.option = 0
+  actor.opt1 = 2 // Frozen
+  const frozenQuads = actor.quads(camera, () => 0, 350)
+  assert.equal(frozenQuads[0].rect.idx, 0)
+  assert.ok(frozenQuads[0].color[2] > frozenQuads[0].color[0], "frozen tint is icy blue")
+  actor.opt1 = 0
+  actor.buffs.add(86) // Fury / Critical Explosion
+  const furyQuads = actor.quads(camera, () => 0, 0)
+  assert.ok(furyQuads[0].color[0] > furyQuads[0].color[2], "fury tint is warm red-orange")
+  actor.buffs.clear()
+  actor.opt2 = 0x0002 // Curse (opt2 bit 0x0002, not Blind 0x0010)
+  const curseQuads = actor.quads(camera, () => 0, 0)
+  assert.ok(curseQuads[0].color[0] > curseQuads[0].color[1], "curse tint is crimson")
+  actor.opt2 = 0x0001 // Poison
+  const poisonQuads = actor.quads(camera, () => 0, 0)
+  assert.ok(poisonQuads[0].color[2] > poisonQuads[0].color[1], "poison tint is purple")
+})
+
+test("animated headgears and robes keep playing while idle or sitting, while static headgears stay on frame 0", () => {
+  const mkFrames = count => Array.from({ length: count }, (_, i) => ({
+    layers: [{ x: 0, y: 0, sprIndex: i, sprType: 0 }],
+    anchors: [{ x: 0, y: 0 }],
+    eventId: -1,
+  }))
+  const makeSheet = actions => ({
+    act: { actions, events: [] },
+    frameRect: layer => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1, idx: layer.sprIndex }),
+  })
+  // Real RO body has 3 static head-turn frames in idle (action 0..7) and sit (action 16..23).
+  const body = makeSheet(Array.from({ length: 104 }, () => ({ frames: mkFrames(3), interval: 150 })))
+  // Animated headgear (e.g. 24-frame headgear with 96ms interval) and animated robe (12 frames, 100ms).
+  const animatedHat = makeSheet(Array.from({ length: 8 }, () => ({ frames: mkFrames(24), interval: 96 })))
+  const staticMid = makeSheet(Array.from({ length: 8 }, () => ({ frames: mkFrames(3), interval: 150 })))
+  const animatedRobe = makeSheet(Array.from({ length: 104 }, () => ({ frames: mkFrames(12), interval: 100 })))
+  const camera = new Camera()
+  camera.yaw = 0
+  camera.update()
+  const actor = new Actor({
+    id: 1, kind: "player", cell: { x: 0, y: 0 }, direction: 0,
+    sheets: { body, headTop: animatedHat, headMid: staticMid, robe: animatedRobe },
+  })
+  const idxOf = (quads, sheet) => quads.find(q => q.sheet === sheet).rect.idx
+  // Standing idle: body and static headgear hold frame 0, while animated headgear and robe advance over time.
+  const idle0 = actor.quads(camera, () => 0, 0)
+  const idle500 = actor.quads(camera, () => 0, 500)
+  assert.equal(idxOf(idle500, body), 0)
+  assert.equal(idxOf(idle500, staticMid), 0)
+  assert.equal(idxOf(idle0, animatedHat), 0)
+  assert.equal(idxOf(idle500, animatedHat), Math.floor(500 / 96) % 24)
+  assert.equal(idxOf(idle500, animatedRobe), Math.floor(500 / 100) % 12)
+  // Sitting: animated headgear and robe still advance smoothly.
+  actor.sitting = true
+  const sit900 = actor.quads(camera, () => 0, 900)
+  assert.equal(idxOf(sit900, body), 0)
+  assert.equal(idxOf(sit900, animatedHat), Math.floor(900 / 96) % 24)
+  assert.equal(idxOf(sit900, animatedRobe), Math.floor(900 / 100) % 12)
+  // Frozen status freezes animated attachments on frame 0 too.
+  actor.opt1 = 2
+  const frozen = actor.quads(camera, () => 0, 900)
+  assert.equal(idxOf(frozen, animatedHat), 0)
+  assert.equal(idxOf(frozen, animatedRobe), 0)
+})
+
+test("dashTo rapidly relocates an actor for Body Relocation (Snap) and settles at the destination", () => {
+  const actor = actorAt(10)
+  actor.dashTo({ x: 20, y: 1 }, 0, 100)
+  assert.deepEqual(actor.position(50), { x: 15, y: 1 })
+  assert.deepEqual(actor.position(100), { x: 20, y: 1 })
+  assert.equal(actor.state, "idle")
+})
+
+test("Monk/Champion normal attacks slice frames 0..4 instead of playing all 15 combo frames, and Zen keeps idle stance", () => {
+  const mkFrames = count => Array.from({ length: count }, (_, i) => ({
+    layers: [{ x: 0, y: 0, sprIndex: i, sprType: 0 }],
+    anchors: [{ x: 0, y: 0 }],
+    eventId: -1,
+  }))
+  const body = {
+    act: { actions: Array.from({ length: 104 }, () => ({ frames: mkFrames(15), interval: 60 })), events: [] },
+    frameRect: layer => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1, idx: layer.sprIndex }),
+  }
+  const camera = new Camera()
+  camera.yaw = 0
+  camera.update()
+  const champ = new Actor({ id: 1, kind: "player", cell: { x: 0, y: 0 }, sheets: { body } })
+  champ.look = { job: 4016 }
+  champ.weaponKind = 12 // Knuckle
+  assert.deepEqual(attackSliceFor(4016, 12, undefined), { frame: 0, length: 5 })
+  assert.deepEqual(attackSliceFor(4016, 12, 263), { frame: 5, length: 4 }) // Triple Attack
+  assert.deepEqual(attackSliceFor(4016, 12, 272), { frame: 9, length: 4 }) // Chain Combo
+  assert.deepEqual(attackSliceFor(4016, 12, 271), { frame: 13, length: 2 }) // Asura Strike
+
+  // Normal punch stays within frames 0..4 and never bleeds into Triple Attack / Combo Finish frames 5..14.
+  champ.attack({ x: 1, y: 0 }, 0, 480)
+  const latePunch = champ.quads(camera, () => 0, 450)
+  assert.equal(latePunch[0].rect.idx, 4)
+
+  // Chain Combo plays frames 9..12.
+  champ.attack({ x: 1, y: 0 }, 500, 400, 272)
+  assert.equal(champ.quads(camera, () => 0, 500)[0].rect.idx, 9)
+  assert.equal(champ.quads(camera, () => 0, 880)[0].rect.idx, 12)
+
+  // Casting Zen (401) enters ACTION.SKILL channeling pose, triggers EF_PORTAL5 golden body flash, and plays release on completion.
+  champ.setState("idle", 1000)
+  champ.cast(1000, 1200)
+  champ.flashBody(1000)
+  assert.equal(champ.action, "cast")
+  const flashQuads = champ.quads(camera, () => 0, 1100)
+  assert.equal(flashQuads[0].rect.idx, 0)
+  assert.ok(flashQuads[0].color[2] < 0.1 && flashQuads[0].color[3] < 0.3, "Zen EF_PORTAL5 flashes golden translucent")
+  champ.skillMotion(2200, { skill: 401, duration: 560 })
+  assert.equal(champ.action, "skill")
+
+  // Shield draws behind on directions 2..5, and headgear renders Mid -> Top -> Bottom.
+  assert.equal(layerOrder(2)[0], "shield")
+  assert.equal(layerOrder(0).at(-1), "shield")
+  const headIdx = layerOrder(0)
+  assert.ok(headIdx.indexOf("headMid") < headIdx.indexOf("headTop"))
+  assert.ok(headIdx.indexOf("headTop") < headIdx.indexOf("headBottom"))
+})
+
+test("STR layerState interpolates smoothly on fractional frames and stops finished layers cleanly", () => {
+  const layer = {
+    textures: ["a.bmp", "b.bmp"],
+    keys: [
+      { frame: 0, type: 0, position: [320, 320], xy: [0, 0, 0, 0, 0, 0, 0, 0], color: [255, 255, 255, 255], angle: 0, aniframe: 0, anitype: 0, delay: 0, srcBlend: 5, dstBlend: 2 },
+      { frame: 0, type: 1, position: [10, 0], xy: [0, 0, 0, 0, 0, 0, 0, 0], color: [0, 0, 0, -25], angle: 10, aniframe: 0, anitype: 1, delay: 0, srcBlend: 5, dstBlend: 2 },
+      { frame: 10, type: 0, position: [420, 320], xy: [0, 0, 0, 0, 0, 0, 0, 0], color: [255, 255, 255, 0], angle: 100, aniframe: 0, anitype: 0, delay: 0, srcBlend: 5, dstBlend: 2 },
+    ],
+  }
+  const mid = layerState(layer, 2.5)
+  assert.equal(mid.position[0], 345)
+  assert.equal(mid.angle, 25)
+  // After frame 10 (the last source key with no paired morph key), the layer stops rendering instead of freezing.
+  assert.equal(layerState(layer, 12), undefined)
 })

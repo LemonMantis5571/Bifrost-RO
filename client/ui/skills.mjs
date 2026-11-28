@@ -208,6 +208,8 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
     node.addEventListener("dblclick", () => use(entry))
     node.addEventListener("keydown", event => {
       if (event.key !== "Enter") return
+      event.preventDefault()
+      event.stopPropagation()
       if (selected === entry.id) use(entry)
       else select(entry)
     })
