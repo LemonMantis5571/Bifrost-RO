@@ -5,7 +5,7 @@ import { isMvpMob } from "../mvp.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 
-const size = 176
+const size = 220
 
 export function createMinimap({ state, locale, scene, onWalk }) {
   const place = el("div", { class: "place" })

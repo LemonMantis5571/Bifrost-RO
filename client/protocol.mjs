@@ -167,6 +167,7 @@ export function mapLogin(account, characterId, tick) {
 }
 
 export function mapReady() { return packet(0x007d, 2) }
+export function progressDone() { return packet(0x02f1, 2) }
 
 export function mapTick(tick) {
   const bytes = packet(0x0360, 6)
@@ -310,6 +311,9 @@ export function restart(kind) {
   bytes[2] = kind
   return bytes
 }
+
+// CZ_STANDING_RESURRECTION (0x0292): consumes a Token of Siegfried to revive on the spot.
+export function autoRevive() { return packet(0x0292, 2) }
 
 export function useSkillOn(skillId, level, targetId) {
   const bytes = packet(0x0438, 10)

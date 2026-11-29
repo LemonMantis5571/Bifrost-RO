@@ -67,10 +67,101 @@ function escapeHtml(text) {
 const numericRateFields = [
   "baseExp", "jobExp", "questExp", "mvpExp",
   "dropCommon", "dropEquip", "dropCard", "dropMvp", "dropHeal", "dropUse",
-  "maxAspd", "maxStat", "instantCastDex", "deathPenaltyBase", "deathPenaltyJob",
+  "mvpHpRate", "maxAspd", "maxStat", "instantCastDex", "deathPenaltyBase", "deathPenaltyJob",
   "partyShareGap", "partyEvenBonus",
 ]
-const boolRateFields = ["helpers", "allowRegister", "multiLevelUp", "unlimitedArrows", "noSkillItems", "pkMode"]
+const boolRateFields = ["allowRegister", "multiLevelUp", "unlimitedArrows", "noSkillItems", "pkMode"]
+
+const npcGroupMeta = [
+  { id: "progression", title: "Progression & Earnable Cash Shop", subtitle: "Balanced co-op progression systems and earnable #KAFRAPOINTS Boutique." },
+  { id: "qol", title: "Quality of Life NPCs", subtitle: "Convenience NPCs in Prontera (turn off individually for stricter kRO play)." },
+  { id: "sandbox", title: "Sandbox & Build Testing NPCs", subtitle: "Instant max-level / free gear / 100% refine NPCs. Turn off for real progression." },
+]
+
+function collectRatesPayload() {
+  const ratesForm = $("#rates-form")
+  const npcsForm = $("#npcs-form")
+  const npcs = {}
+  for (const item of state.overview?.npcCatalog ?? []) {
+    const input = npcsForm.querySelector(`input[name="npc_${item.key}"]`)
+    npcs[item.key] = input ? input.checked : Boolean(state.overview?.rates?.npcs?.[item.key])
+  }
+  const body = {
+    apply: true,
+    motd: ratesForm.elements.motd.value,
+    customBattleConf: ratesForm.elements.customBattleConf.value,
+    startPoint: npcsForm.elements.startPoint.value,
+    warperMode: npcsForm.elements.warperMode.value,
+    npcs,
+  }
+  for (const key of numericRateFields) body[key] = Number(ratesForm.elements[key].value)
+  for (const key of boolRateFields) body[key] = ratesForm.elements[key].checked
+  return body
+}
+
+function renderNpcs() {
+  const { rates, serverPresets = [], npcCatalog = [] } = state.overview
+  const npcsForm = $("#npcs-form")
+  npcsForm.elements.startPoint.value = rates.startPoint || "prontera"
+  npcsForm.elements.warperMode.value = rates.warperMode || "all"
+
+  const presetHost = $("#server-presets")
+  presetHost.replaceChildren(...serverPresets.map(preset => {
+    const card = document.createElement("button")
+    card.type = "button"
+    card.className = "preset-card"
+    card.innerHTML = `<strong>${escapeHtml(preset.name)}</strong><span>${escapeHtml(preset.summary)}</span>`
+    card.addEventListener("click", () => {
+      const ratesForm = $("#rates-form")
+      for (const [key, value] of Object.entries(preset.patch)) {
+        if (key === "npcs") {
+          for (const [npcKey, enabled] of Object.entries(value)) {
+            const box = npcsForm.querySelector(`input[name="npc_${npcKey}"]`)
+            if (box) box.checked = Boolean(enabled)
+          }
+        } else if (key === "startPoint" || key === "warperMode") {
+          npcsForm.elements[key].value = String(value)
+        } else if (ratesForm.elements[key]) {
+          if (ratesForm.elements[key].type === "checkbox") ratesForm.elements[key].checked = Boolean(value)
+          else ratesForm.elements[key].value = String(value)
+        }
+      }
+      showToast(`Loaded "${preset.name}". Click Save & Apply to restart the server.`)
+    })
+    return card
+  }))
+
+  const groupsHost = $("#npc-groups")
+  groupsHost.replaceChildren(...npcGroupMeta.map(group => {
+    const items = npcCatalog.filter(item => item.group === group.id)
+    const card = document.createElement("div")
+    card.className = "card"
+    card.innerHTML = `
+      <div class="card-head">
+        <div>
+          <h2>${escapeHtml(group.title)}</h2>
+          <p class="muted small">${escapeHtml(group.subtitle)}</p>
+        </div>
+        <div class="group-actions">
+          <button type="button" class="btn small" data-group-toggle="${group.id}" data-val="1">All On</button>
+          <button type="button" class="btn small" data-group-toggle="${group.id}" data-val="0">All Off</button>
+        </div>
+      </div>
+      <div class="npc-list">
+        ${items.map(item => `
+          <label class="npc-item">
+            <input type="checkbox" name="npc_${escapeHtml(item.key)}" data-npc-group="${group.id}" ${rates.npcs?.[item.key] ? "checked" : ""}>
+            <div class="npc-meta">
+              <strong>${escapeHtml(item.name)}</strong>
+              <span>${escapeHtml(item.detail)}</span>
+            </div>
+          </label>
+        `).join("")}
+      </div>
+    `
+    return card
+  }))
+}
 
 function renderOverview() {
   const { server, counts, rates, presets, jobs, towns } = state.overview
@@ -145,7 +236,7 @@ function renderAccounts() {
   const rows = state.accounts.filter(acc => !filter || acc.username.toLowerCase().includes(filter) || String(acc.accountId).includes(filter))
   const body = $("#accounts-body")
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="8" class="empty-row">No player accounts found.</td></tr>'
+    body.innerHTML = '<tr><td colspan="9" class="empty-row">No player accounts found.</td></tr>'
     return
   }
   body.innerHTML = rows.map(acc => `
@@ -156,8 +247,10 @@ function renderAccounts() {
       <td><span class="pill ${acc.groupId >= 99 ? "accent" : acc.groupId > 0 ? "warn" : ""}">${acc.groupId >= 99 ? `Admin (${acc.groupId})` : acc.groupId > 0 ? `GM (${acc.groupId})` : "Player (0)"}</span></td>
       <td><span class="pill ${acc.banned ? "danger" : "ok"}">${acc.banned ? "Banned" : "Active"}</span></td>
       <td>${acc.charCount}</td>
+      <td><strong>${Number(acc.kafraPoints ?? 0).toLocaleString("en-US")}</strong></td>
       <td class="muted">${escapeHtml(acc.lastLogin || "Never")}</td>
       <td class="actions">
+        <button class="btn small" data-acc-kp="${acc.accountId}" data-cur="${acc.kafraPoints ?? 0}" data-name="${escapeHtml(acc.username)}">Kafra Pts</button>
         <button class="btn small" data-acc-group="${acc.accountId}" data-cur="${acc.groupId}" data-name="${escapeHtml(acc.username)}">GM Level</button>
         <button class="btn small" data-acc-storage="${acc.accountId}" data-name="${escapeHtml(acc.username)}">Storage</button>
         <button class="btn small" data-acc-pass="${acc.accountId}" data-name="${escapeHtml(acc.username)}">Password</button>
@@ -247,6 +340,7 @@ async function refreshAll() {
   gate.hidden = true
   app.hidden = false
   renderOverview()
+  renderNpcs()
   renderAccounts()
   renderCharacters()
   renderSocial()
@@ -383,17 +477,14 @@ $("#btn-restart").addEventListener("click", async () => {
 
 $("#btn-load-logs").addEventListener("click", loadLogs)
 
-// Save rates & rules
-$("#rates-form").addEventListener("submit", async event => {
+// Save rates, rules, and NPCs
+async function submitSettings(event) {
   event.preventDefault()
   const form = event.currentTarget
   const submit = form.querySelector("button[type=submit]")
   submit.disabled = true
   try {
-    const body = { apply: true, motd: form.elements.motd.value, customBattleConf: form.elements.customBattleConf.value }
-    for (const key of numericRateFields) body[key] = Number(form.elements[key].value)
-    for (const key of boolRateFields) body[key] = form.elements[key].checked
-    await api("/api/rates", { method: "PUT", body })
+    await api("/api/rates", { method: "PUT", body: collectRatesPayload() })
     showToast("Settings saved and game server restarted.")
     await refreshAll()
   } catch (error) {
@@ -401,6 +492,18 @@ $("#rates-form").addEventListener("submit", async event => {
   } finally {
     submit.disabled = false
   }
+}
+
+$("#rates-form").addEventListener("submit", submitSettings)
+$("#npcs-form").addEventListener("submit", submitSettings)
+
+$("#npc-groups").addEventListener("click", event => {
+  const btn = event.target.closest("button[data-group-toggle]")
+  if (!btn) return
+  const checked = btn.dataset.val === "1"
+  $("#npc-groups").querySelectorAll(`input[data-npc-group="${btn.dataset.groupToggle}"]`).forEach(box => {
+    box.checked = checked
+  })
 })
 
 // Create account
@@ -431,7 +534,15 @@ $("#accounts-body").addEventListener("click", async event => {
   const button = event.target.closest("button")
   if (!button) return
   try {
-    if (button.dataset.accGroup) {
+    if (button.dataset.accKp) {
+      const next = prompt(`Set Kafra Points (#KAFRAPOINTS) for ${button.dataset.name} (prefix with + or - to add/subtract):`, button.dataset.cur)
+      if (next === null || !next.trim()) return
+      const trimmed = next.trim()
+      const mode = /^[+-]/.test(trimmed) ? "add" : "set"
+      await api(`/api/accounts/${button.dataset.accKp}/kafra-points`, { method: "POST", body: { points: Number(trimmed), mode } })
+      showToast("Kafra Points updated. Player may need to relog if online.")
+      await refreshAll()
+    } else if (button.dataset.accGroup) {
       const next = prompt(`Set GM group ID for ${button.dataset.name} (0 = Player, 99 = Admin):`, button.dataset.cur)
       if (next === null) return
       await api(`/api/accounts/${button.dataset.accGroup}`, { method: "PATCH", body: { groupId: Number(next) } })

@@ -16,6 +16,37 @@ import { fileURLToPath } from "node:url"
 const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin-ui")
 const ratesFile = root => path.join(root, ".bifrost", "admin-rates.json")
 
+export const npcCatalog = Object.freeze([
+  // Progression systems
+  { key: "huntingBoard", group: "progression", name: "Bounty Board & Leveling Guide", detail: "Bracketed Lv 1-99 Pre-RE hunting quests awarding EXP, Zeny & Kafra Points (prontera 151,185)" },
+  { key: "milestones", group: "progression", name: "Milestone Rewards Manager", detail: "One-time Lv 10/30/50/70/90/99 & Rebirth packs (prontera 148,185)" },
+  { key: "mvpBounty", group: "progression", name: "MVP & Mini-Boss KP Bounties", detail: "Awards Kafra Points on every Pre-RE MVP (40 KP + 20 KP party) & Mini-Boss (10 KP) kill" },
+  { key: "cashBoutique", group: "progression", name: "Kafra Reward Boutique", detail: "Earnable Cash Shop replacement using #KAFRAPOINTS (Manuals, Bubble Gum, Gym Pass, Enriched Ores, Headgears; prontera 158,185)" },
+  { key: "jobMaster", group: "progression", name: "Progressive Job Master", detail: "Changes job at authentic Job 10 / 40-50 / Lv 99 Rebirth milestones without free levels (prontera 153,193)" },
+  // Quality of Life
+  { key: "warper", group: "qol", name: "Warper NPC", detail: "Town (or Town + Field + Dungeon) warper in Prontera & towns" },
+  { key: "healer", group: "qol", name: "Healer & Buffer", detail: "Full HP/SP restore plus Blessing & Increase AGI (prontera 146,193)" },
+  { key: "stylist", group: "qol", name: "Stylist", detail: "Hair style, hair dye, and clothes palette changer (prontera 167,193)" },
+  { key: "cardRemover", group: "qol", name: "Card Remover", detail: "Safely unslots compounded cards from gear (prontera 164,193)" },
+  { key: "platinumSkills", group: "qol", name: "Platinum Skills NPC", detail: "Instant quest/platinum skills without doing the fetch quests (prontera 152,193)" },
+  { key: "classSupplies", group: "qol", name: "Class Supply Sellers", detail: "Arrows, traps, gemstones, bullets, kunai, bottles, and standard potions (prontera 143-170,180)" },
+  { key: "consumablesShop", group: "qol", name: "Consumables & MVP Shop", detail: "Yggdrasil Berries/Seeds, Convex Mirrors, Token of Siegfried, +10 Foods, Scrolls (prontera 155,180)" },
+  // Sandbox / Build Testing
+  { key: "trainer", group: "sandbox", name: "Sandbox Trainer", detail: "Instant max levels, any job with full skill points, max stats, free Zeny (prontera 149,193)" },
+  { key: "refineMaster", group: "sandbox", name: "100% Safe Refine Master", detail: "Guaranteed +1 to +10 weapon/armor refining with zero break chance (prontera 161,193)" },
+  { key: "itemSearch", group: "sandbox", name: "Global Item Search", detail: "Search and buy any Pre-RE item by ID or partial name across all categories (prontera 155,193)" },
+  { key: "gearShops", group: "sandbox", name: "Weapons / Armor / Headgear Shops", detail: "Direct Zeny shops for all Pre-RE equipment (prontera 159-165,188)" },
+  { key: "cardShops", group: "sandbox", name: "Normal Cards A-Z Shops", detail: "Alphabetical shops selling regular monster cards (prontera 140-149,188)" },
+  { key: "mvpCardShop", group: "sandbox", name: "MVP Cards Shop", detail: "Direct shop selling Pre-RE MVP boss cards (prontera 152,188)" },
+])
+
+export const defaultNpcs = Object.freeze(Object.fromEntries(npcCatalog.map(item => [item.key, true])))
+
+const npcsWith = enabledKeys => {
+  const on = new Set(enabledKeys)
+  return Object.freeze(Object.fromEntries(npcCatalog.map(item => [item.key, on.has(item.key)])))
+}
+
 export const defaultRates = Object.freeze({
   baseExp: 1,
   jobExp: 1,
@@ -27,6 +58,7 @@ export const defaultRates = Object.freeze({
   dropMvp: 1,
   dropHeal: 1,
   dropUse: 1,
+  mvpHpRate: 100,
   maxAspd: 190,
   maxStat: 99,
   instantCastDex: 150,
@@ -40,6 +72,9 @@ export const defaultRates = Object.freeze({
   pkMode: false,
   allowRegister: true,
   helpers: true,
+  startPoint: "prontera",
+  warperMode: "all",
+  npcs: defaultNpcs,
   motd: "",
   customBattleConf: "",
 })
@@ -50,6 +85,57 @@ export const ratePresets = Object.freeze([
   { id: "mid", name: "10x Mid-Rate", rates: { baseExp: 10, jobExp: 10, questExp: 10, mvpExp: 10, dropCommon: 10, dropEquip: 10, dropCard: 5, dropMvp: 5, dropHeal: 10, dropUse: 10 } },
   { id: "high", name: "50x High-Rate", rates: { baseExp: 50, jobExp: 50, questExp: 50, mvpExp: 50, dropCommon: 25, dropEquip: 25, dropCard: 15, dropMvp: 10, dropHeal: 25, dropUse: 25 } },
   { id: "fun", name: "100x Fun", rates: { baseExp: 100, jobExp: 100, questExp: 100, mvpExp: 100, dropCommon: 50, dropEquip: 50, dropCard: 25, dropMvp: 20, dropHeal: 50, dropUse: 50 } },
+])
+
+export const serverPresets = Object.freeze([
+  {
+    id: "kro",
+    name: "Pure kRO (1x Authentic)",
+    summary: "Authentic 1x Pre-RE starting in Novice Training Grounds. All custom NPCs off.",
+    patch: {
+      baseExp: 1, jobExp: 1, questExp: 1, mvpExp: 1,
+      dropCommon: 1, dropEquip: 1, dropCard: 1, dropMvp: 1, dropHeal: 1, dropUse: 1,
+      mvpHpRate: 100, deathPenaltyBase: 1, deathPenaltyJob: 1, partyShareGap: 15, partyEvenBonus: 0,
+      startPoint: "novice_grounds", warperMode: "towns_only", helpers: false,
+      npcs: npcsWith([]),
+    },
+  },
+  {
+    id: "smooth",
+    name: "Smooth Progression (5x Co-op)",
+    summary: "5x EXP/Drops, 3x Cards/MVPs, +20% party bonus. Bounty Board, Milestones, Kafra Boutique & QoL ON; cheat shops OFF.",
+    patch: {
+      baseExp: 5, jobExp: 5, questExp: 5, mvpExp: 5,
+      dropCommon: 5, dropEquip: 5, dropCard: 3, dropMvp: 3, dropHeal: 5, dropUse: 5,
+      mvpHpRate: 100, deathPenaltyBase: 1, deathPenaltyJob: 1, partyShareGap: 15, partyEvenBonus: 20,
+      startPoint: "prontera", warperMode: "towns_only", helpers: true,
+      npcs: npcsWith(["huntingBoard", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "classSupplies"]),
+    },
+  },
+  {
+    id: "midrate",
+    name: "Mid-Rate Friends (10x)",
+    summary: "10x EXP/Drops, 5x Cards/MVPs, full Warper + all Progression & QoL NPCs ON; cheat gear/card shops OFF.",
+    patch: {
+      baseExp: 10, jobExp: 10, questExp: 10, mvpExp: 10,
+      dropCommon: 10, dropEquip: 10, dropCard: 5, dropMvp: 5, dropHeal: 10, dropUse: 10,
+      mvpHpRate: 100, deathPenaltyBase: 0, deathPenaltyJob: 0, partyShareGap: 20, partyEvenBonus: 25,
+      startPoint: "prontera", warperMode: "all", helpers: true,
+      npcs: npcsWith(["huntingBoard", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "platinumSkills", "classSupplies", "consumablesShop"]),
+    },
+  },
+  {
+    id: "sandbox",
+    name: "Sandbox / Build Tester",
+    summary: "All Prontera NPCs ON including Trainer, 100% Refine Master, Item Search, Gear/Card/MVP Card shops.",
+    patch: {
+      baseExp: 50, jobExp: 50, questExp: 50, mvpExp: 50,
+      dropCommon: 25, dropEquip: 25, dropCard: 15, dropMvp: 10, dropHeal: 25, dropUse: 25,
+      mvpHpRate: 100, deathPenaltyBase: 0, deathPenaltyJob: 0, partyShareGap: 99, partyEvenBonus: 20,
+      startPoint: "prontera", warperMode: "all", helpers: true,
+      npcs: defaultNpcs,
+    },
+  },
 ])
 
 export const preRenewalJobs = Object.freeze([
@@ -154,6 +240,15 @@ export function validateRates(input = {}) {
       throw new AdminError(400, `Invalid custom battle_conf line: ${line.trim().slice(0, 60)}`)
     }
   }
+  const startPoint = input.startPoint === "novice_grounds" ? "novice_grounds" : "prontera"
+  const warperMode = input.warperMode === "towns_only" ? "towns_only" : "all"
+  const legacyHelpers = input.helpers === undefined ? defaultRates.helpers : Boolean(input.helpers)
+  const rawNpcs = input.npcs && typeof input.npcs === "object" ? input.npcs : undefined
+  const npcs = Object.fromEntries(npcCatalog.map(({ key }) => [
+    key,
+    rawNpcs && rawNpcs[key] !== undefined ? Boolean(rawNpcs[key]) : (rawNpcs ? defaultNpcs[key] : legacyHelpers),
+  ]))
+  const anyNpcEnabled = Object.values(npcs).some(Boolean)
   return {
     baseExp: rate("baseExp", "Base EXP rate"),
     jobExp: rate("jobExp", "Job EXP rate"),
@@ -165,6 +260,7 @@ export function validateRates(input = {}) {
     dropMvp: rate("dropMvp", "MVP drop rate"),
     dropHeal: rate("dropHeal", "Heal item drop rate"),
     dropUse: rate("dropUse", "Usable item drop rate"),
+    mvpHpRate: rate("mvpHpRate", "MVP HP Rate (%)", 10, 500),
     maxAspd: rate("maxAspd", "Max ASPD", 150, 199),
     maxStat: rate("maxStat", "Max Stat", 99, 255),
     instantCastDex: rate("instantCastDex", "Instant Cast DEX", 50, 500),
@@ -177,7 +273,10 @@ export function validateRates(input = {}) {
     noSkillItems: bool("noSkillItems"),
     pkMode: bool("pkMode"),
     allowRegister: bool("allowRegister"),
-    helpers: bool("helpers"),
+    helpers: anyNpcEnabled,
+    startPoint,
+    warperMode,
+    npcs,
     motd,
     customBattleConf,
   }
@@ -204,6 +303,7 @@ export function formatBattleConf(rates) {
     `item_rate_mvp: ${pct(rates.dropMvp)}`,
     `item_rate_adddrop: ${pct(rates.dropCommon)}`,
     `item_rate_treasure: ${pct(rates.dropEquip)}`,
+    `mvp_hp_rate: ${rates.mvpHpRate ?? 100}`,
     `max_aspd: ${rates.maxAspd}`,
     `max_parameter: ${rates.maxStat}`,
     `castrate_dex_scale: ${rates.instantCastDex}`,
@@ -225,6 +325,20 @@ export function formatBattleConf(rates) {
 
 export function formatLoginConf(rates) {
   return `new_account: ${rates.allowRegister ? "yes" : "no"}\n`
+}
+
+export function formatCharConf(rates) {
+  if (rates.startPoint === "novice_grounds") {
+    return "start_point: new_1-1,53,111\nstart_point_pre: new_1-1,53,111\n"
+  }
+  return "start_point: prontera,155,185\nstart_point_pre: prontera,155,185\n"
+}
+
+export function formatNpcsConf(rates) {
+  const npcs = rates.npcs ?? defaultNpcs
+  const lines = npcCatalog.map(({ key }) => `${key}=${npcs[key] ? 1 : 0}`)
+  lines.push(`warperMode=${rates.warperMode === "towns_only" ? "towns_only" : "all"}`)
+  return `${lines.join("\n")}\n`
 }
 
 export async function readSavedRates(root) {
@@ -276,7 +390,7 @@ function defaultQueryDb(projectDir) {
 }
 
 function defaultWriteGameConfig(projectDir) {
-  return (ratesConf, helpersValue, loginConf = "", motd = "") => {
+  return (ratesConf, helpersValue, loginConf = "", motd = "", npcsConf = "", charConf = "") => {
     const write = (target, content) => {
       const result = spawnSync("docker", [
         "compose", "exec", "-T", "game", "sh", "-c", `mkdir -p /rathena/conf/import && cat > ${target}`,
@@ -287,6 +401,8 @@ function defaultWriteGameConfig(projectDir) {
     write("/rathena/conf/import/bifrost_rates.txt", ratesConf)
     write("/rathena/conf/import/bifrost_helpers", `${helpersValue}\n`)
     write("/rathena/conf/import/bifrost_login.txt", loginConf)
+    if (npcsConf) write("/rathena/conf/import/bifrost_npcs.conf", npcsConf)
+    if (charConf) write("/rathena/conf/import/bifrost_char.txt", charConf)
     if (motd.trim()) {
       write("/rathena/conf/import/bifrost_motd.txt", `${motd.trim()}\n`)
     } else {
@@ -353,14 +469,16 @@ export async function syncRatesToContainer({
   const desiredHelpers = rates.helpers ? "on" : "off"
   const desiredLogin = formatLoginConf(rates)
   const desiredMotd = rates.motd.trim() ? `${rates.motd.trim()}\n` : ""
+  const desiredNpcs = formatNpcsConf(rates)
+  const desiredChar = formatCharConf(rates)
   const check = spawnSync("docker", [
     "compose", "exec", "-T", "game", "sh", "-c",
-    "cat /rathena/conf/import/bifrost_rates.txt 2>/dev/null; printf '---H---\\n'; cat /rathena/conf/import/bifrost_helpers 2>/dev/null; printf '---L---\\n'; cat /rathena/conf/import/bifrost_login.txt 2>/dev/null; printf '---M---\\n'; cat /rathena/conf/import/bifrost_motd.txt 2>/dev/null",
+    "cat /rathena/conf/import/bifrost_rates.txt 2>/dev/null; printf '---H---\\n'; cat /rathena/conf/import/bifrost_helpers 2>/dev/null; printf '---L---\\n'; cat /rathena/conf/import/bifrost_login.txt 2>/dev/null; printf '---M---\\n'; cat /rathena/conf/import/bifrost_motd.txt 2>/dev/null; printf '---N---\\n'; cat /rathena/conf/import/bifrost_npcs.conf 2>/dev/null; printf '---C---\\n'; cat /rathena/conf/import/bifrost_char.txt 2>/dev/null",
   ], { cwd: projectDir, encoding: "utf8", windowsHide: true })
   const current = check.status === 0 ? check.stdout : ""
-  const expected = `${desiredConf}---H---\n${desiredHelpers}\n---L---\n${desiredLogin}---M---\n${desiredMotd}`
+  const expected = `${desiredConf}---H---\n${desiredHelpers}\n---L---\n${desiredLogin}---M---\n${desiredMotd}---N---\n${desiredNpcs}---C---\n${desiredChar}`
   if (current === expected && !restart) return { rates, changed: false }
-  writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd)
+  writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd, desiredNpcs, desiredChar)
   restartGame()
   return { rates, changed: true }
 }
@@ -458,14 +576,14 @@ export function createAdminBackend({
       } catch {
         // database may still be starting
       }
-      return { server, counts, rates, presets: ratePresets, jobs: preRenewalJobs, towns }
+      return { server, counts, rates, presets: ratePresets, serverPresets, npcCatalog, jobs: preRenewalJobs, towns }
     },
 
     async updateRates(body) {
       const saved = await saveRates(root, body)
       const apply = body?.apply !== false
       if (apply) {
-        writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd)
+        writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved))
         restartGame()
       }
       return { rates: saved, applied: apply }
@@ -487,9 +605,11 @@ export function createAdminBackend({
     listAccounts() {
       const rows = queryDb(`
         SELECT l.account_id, l.userid, l.sex, l.group_id, l.state, l.logincount, l.lastlogin,
-               COUNT(c.char_id) AS char_count
+               COUNT(c.char_id) AS char_count,
+               COALESCE(MAX(kp.value), 0) AS kafra_points
         FROM login l
         LEFT JOIN \`char\` c ON c.account_id = l.account_id
+        LEFT JOIN acc_reg_num kp ON kp.account_id = l.account_id AND kp.\`key\` = '#KAFRAPOINTS' AND kp.\`index\` = 0
         WHERE l.account_id >= 2000000
         GROUP BY l.account_id
         ORDER BY l.account_id ASC;
@@ -504,7 +624,28 @@ export function createAdminBackend({
         loginCount: Number(row.logincount),
         lastLogin: row.lastlogin,
         charCount: Number(row.char_count),
+        kafraPoints: Number(row.kafra_points ?? 0),
       }))
+    },
+
+    setKafraPoints(accountId, body = {}) {
+      const id = parseIntInRange(accountId, 2000000, 2147483647, "Account ID")
+      const mode = body.mode === "add" ? "add" : "set"
+      const amount = parseIntInRange(body.points ?? 0, mode === "add" ? -1000000 : 0, 10000000, "Kafra Points")
+      if (mode === "add") {
+        queryDb(`
+          INSERT INTO acc_reg_num (account_id, \`key\`, \`index\`, value)
+          VALUES (${id}, '#KAFRAPOINTS', 0, GREATEST(0, ${amount}))
+          ON DUPLICATE KEY UPDATE value = GREATEST(0, value + (${amount}));
+        `)
+      } else {
+        queryDb(`
+          INSERT INTO acc_reg_num (account_id, \`key\`, \`index\`, value)
+          VALUES (${id}, '#KAFRAPOINTS', 0, ${amount})
+          ON DUPLICATE KEY UPDATE value = ${amount};
+        `)
+      }
+      return { ok: true, accountId: id }
     },
 
     createAccount(body = {}) {
@@ -955,6 +1096,10 @@ export async function startAdmin({
         }
         if (request.method === "POST" && pathname === "/api/accounts/wipe") {
           return sendJson(response, 200, await backend.wipeAllAccounts(await readJsonBody(request)))
+        }
+        const kpMatch = /^\/api\/accounts\/(\d+)\/kafra-points$/.exec(pathname)
+        if (kpMatch && request.method === "POST") {
+          return sendJson(response, 200, await backend.setKafraPoints(kpMatch[1], await readJsonBody(request)))
         }
         const storageDelMatch = /^\/api\/accounts\/(\d+)\/storage\/(storage(?:_\d+)?)\/(\d+)$/.exec(pathname)
         if (storageDelMatch && request.method === "DELETE") {

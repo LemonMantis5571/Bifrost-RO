@@ -22,16 +22,16 @@ const optStatuses = {
   [-108]: { id: -108, name: "Deadly Poison", short: "D.Poison", debuff: true, description: ["Rapidly losing HP; DEF reduced and SP recovery stopped."] },
 }
 
-// Well-known EFST debuff IDs (from rAthena EFST_* constants) and compact display names for status pills.
-const debuffEfst = new Set([
-  8, 13, 14, 15, 16, 17, 20, 35, 36, 50, 51, 52, 53, 62, 65, 67, 68, 70, 74, 75, 76, 88, 92, 93, 94, 95,
-  96, 124, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 152, 153,
-  154, 155, 156, 157, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185,
-  201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220,
-])
+// Status icon ids (rAthena's EFST_* numbers) that are debuffs though their names do not say so: Quagmire,
+// Decrease AGI, the two overweight marks, the four strips, Ankle Snare, Bleeding, slowed, no Asura Strike,
+// Close Confine, unable to move. Others are known by their names (`debuffNames`).
+const debuffEfst = new Set([8, 13, 35, 36, 50, 51, 52, 53, 95, 124, 180, 183, 201, 202])
+const debuffNames = /CURSE|POISON|SILENCE|BLIND|STUN|FREEZE|STONE|SLEEP|BLOOD|BLEED|SLOW|DEC_AGI|STRIP|QUAGMIRE|WEIGHT|WOUND|HALLUC|CHAOS|CONFUS|FEAR|BURN|DEEP_SLEEP/i
+// Buffs whose names match a debuff word: Enchant Poison, Poison React, Slow Poison.
+const buffEfst = new Set([6, 7, 14])
 const shortStatusNames = {
-  10: "Bless", 12: "AGI Up", 13: "AGI Down", 19: "Kyrie", 20: "Lex Aet.", 29: "Angelus", 35: "50% Wt", 36: "90% Wt",
-  86: "Fury", 87: "Steel", 107: "Berserk", 110: "Assumptio", 124: "Bleed",
+  9: "Angelus", 10: "Bless", 12: "AGI Up", 13: "AGI Down", 19: "Kyrie", 20: "Magnificat", 21: "Gloria", 22: "Lex Aet.",
+  35: "50% Wt", 36: "90% Wt", 86: "Fury", 87: "Steel", 107: "Berserk", 110: "Assumptio", 124: "Bleed",
 }
 
 export class Locale {
@@ -230,9 +230,9 @@ export class Locale {
   status(id) {
     if (optStatuses[id]) return { ...optStatuses[id], icon: undefined }
     const entry = this.#t.status?.[id]
-    if (!entry) return { id, name: `Status ${id}`, short: shortStatusNames[id], debuff: debuffEfst.has(id), description: [], icon: undefined }
+    if (!entry) return { id, name: `Status ${id}`, short: shortStatusNames[id], debuff: !buffEfst.has(id) && debuffEfst.has(id), description: [], icon: undefined }
     const key = entry.key ?? ""
-    const debuff = debuffEfst.has(id) || /CURSE|POISON|SILENCE|BLIND|STUN|FREEZE|STONE|SLEEP|BLOOD|BLEED|SLOW|DEC_AGI|STRIP|QUAGMIRE|WEIGHT|WOUND|HALLUC|CHAOS|CONFUS|FEAR|BURN|DEEP_SLEEP/i.test(key)
+    const debuff = !buffEfst.has(id) && (debuffEfst.has(id) || debuffNames.test(key))
     const short = shortStatusNames[id] ?? (entry.name.length <= 10 ? entry.name : entry.name.split(/\s+/).slice(0, 2).join(" ").slice(0, 10))
     return { ...entry, short, debuff, icon: entry.icon ? `data/texture/${entry.icon}` : undefined }
   }

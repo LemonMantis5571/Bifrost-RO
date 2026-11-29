@@ -189,19 +189,22 @@ test("animated headgears and robes keep playing while idle or sitting, while sta
     sheets: { body, headTop: animatedHat, headMid: staticMid, robe: animatedRobe },
   })
   const idxOf = (quads, sheet) => quads.find(q => q.sheet === sheet).rect.idx
-  // Standing idle: body and static headgear hold frame 0, while animated headgear and robe advance over time.
+  // Standing idle: body and static headgear hold frame 0, while animated headgear loops only its
+  // straight-facing doridori segment (24 / 3 = 8 frames, 0..7) so it never shifts sideways into head-turn frames.
   const idle0 = actor.quads(camera, () => 0, 0)
   const idle500 = actor.quads(camera, () => 0, 500)
+  const idle1200 = actor.quads(camera, () => 0, 1200)
   assert.equal(idxOf(idle500, body), 0)
   assert.equal(idxOf(idle500, staticMid), 0)
   assert.equal(idxOf(idle0, animatedHat), 0)
-  assert.equal(idxOf(idle500, animatedHat), Math.floor(500 / 96) % 24)
+  assert.equal(idxOf(idle500, animatedHat), Math.floor(500 / 96) % 8)
+  assert.ok(idxOf(idle1200, animatedHat) < 8, "animated headgear stays in straight headDir segment 0..7")
   assert.equal(idxOf(idle500, animatedRobe), Math.floor(500 / 100) % 12)
-  // Sitting: animated headgear and robe still advance smoothly.
+  // Sitting: animated headgear stays in 0..7 and robe advances smoothly.
   actor.sitting = true
   const sit900 = actor.quads(camera, () => 0, 900)
   assert.equal(idxOf(sit900, body), 0)
-  assert.equal(idxOf(sit900, animatedHat), Math.floor(900 / 96) % 24)
+  assert.equal(idxOf(sit900, animatedHat), Math.floor(900 / 96) % 8)
   assert.equal(idxOf(sit900, animatedRobe), Math.floor(900 / 100) % 12)
   // Frozen status freezes animated attachments on frame 0 too.
   actor.opt1 = 2

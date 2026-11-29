@@ -16,7 +16,7 @@ import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
-import { createDeathWindow } from "./ui/death.mjs"
+import { createDeathWindow, reviveTokenIds } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
 import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, usable, wearLocation } from "./ui/inventory.mjs"
 import { ask, askAmount, openMenu } from "./ui/menu.mjs"
@@ -538,6 +538,10 @@ async function start() {
   function activateItem(item) {
     if (state.trade?.phase === "open") return offerItem(item)
     if (state.storage) return storeItem(item)
+    if (reviveTokenIds.has(item.id)) {
+      if (state.self.dead) session.autoRevive()
+      return
+    }
     if (item.kind === cardKind) return startCompound(item)
     if (item.equipped) session.unequip(item.index)
     else if (usable.has(item.kind)) session.use(item.index)
@@ -551,7 +555,9 @@ async function start() {
 
   function itemMenu(item, x, y) {
     const info = locale.item(item.id)
-    const action = item.kind === cardKind ? ui.inventory.compound : item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : gear.has(item.kind) && wearLocation(item) ? ui.inventory.equip : undefined
+    const action = reviveTokenIds.has(item.id)
+      ? (state.self.dead ? ui.inventory.use : undefined)
+      : item.kind === cardKind ? ui.inventory.compound : item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : gear.has(item.kind) && wearLocation(item) ? ui.inventory.equip : undefined
     openMenu(x, y, [
       { label: ui.inventory.inspect, action: () => inspectItem(info, item) },
       action && { label: action, action: () => activateItem(item) },
@@ -647,6 +653,7 @@ async function start() {
     onWhisper: sendWhisper,
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
     onSlash: handleSlashCommand,
+    onProgressDone: () => session.progressDone(),
   })
   const skillbar = createSkillbar({
     state, locale, assets, session, keys, onUse: key => useHotkey(key), onNotice: tell,

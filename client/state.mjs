@@ -79,6 +79,9 @@ export class GameState {
   // Active Convex Mirror boss location ({ name, x, y, updatedAt }) and NPC guide minimap markers.
   bossMark = undefined
   minimapMarks = new Map()
+  // Active quest/NPC progress bar (0x02f0) and official memorial dungeon / instance state (0x02cb-0x02ce).
+  progress = undefined
+  instance = undefined
   // Who the last whisper came from or went to, so it can be answered without typing the name again.
   whisperPartner = ""
 
@@ -110,8 +113,10 @@ export class GameState {
     this.deathRecap = undefined
     this.bossMark = undefined
     this.minimapMarks = new Map()
+    this.progress = undefined
+    this.instance = undefined
     this.whisperPartner = ""
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -649,6 +654,50 @@ export class GameState {
       }
       case "mvpExp": {
         if (event.exp > 0) this.addChat({ channel: "system", text: `MVP Bonus EXP: +${event.exp.toLocaleString("en-US")}` })
+        return true
+      }
+      case "progressStart": {
+        const ms = Math.max(100, event.duration || 1000)
+        const hex = `#${(event.color & 0xffffff).toString(16).padStart(6, "0")}`
+        this.progress = { start: Date.now(), duration: ms, color: hex }
+        this.#emit("progress")
+        return true
+      }
+      case "progressCancel": {
+        if (this.progress) {
+          this.progress = undefined
+          this.#emit("progress")
+        }
+        return true
+      }
+      case "instanceQueue": {
+        const name = event.name || this.instance?.name || "Instance"
+        this.instance = { ...this.instance, name, queue: event.queue }
+        this.addChat({ channel: "system", text: `[Instance] ${name} reserved (queue position: #${event.queue}).` })
+        this.#emit("instance")
+        return true
+      }
+      case "instanceInfo": {
+        const nowSec = Math.floor(Date.now() / 1000)
+        const destroyAt = event.destroyTime > nowSec ? event.destroyTime * 1000 : Date.now() + Math.max(0, event.destroyTime) * 1000
+        const enterUntil = event.enterTimeout > nowSec ? event.enterTimeout * 1000 : (event.enterTimeout > 0 ? Date.now() + event.enterTimeout * 1000 : 0)
+        this.instance = { name: event.name || "Instance", destroyAt, enterUntil, queue: 0 }
+        this.addChat({ channel: "system", text: `[Instance] ${this.instance.name} is open and ready!` })
+        this.#emit("instance")
+        return true
+      }
+      case "instanceNotify": {
+        const msgs = {
+          1: "Memorial Dungeon has been destroyed.",
+          2: "Memorial Dungeon will close soon.",
+          3: "You have been removed from the Memorial Dungeon.",
+          4: "Memorial Dungeon creation cancelled.",
+        }
+        if (event.kind === 1 || event.kind === 3 || event.kind === 4) {
+          this.instance = undefined
+          this.#emit("instance")
+        }
+        this.addChat({ channel: "system", text: `[Instance] ${msgs[event.kind] ?? `Status update (${event.kind}).`}` })
         return true
       }
       case "recovery": {

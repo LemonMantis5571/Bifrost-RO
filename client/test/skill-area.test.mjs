@@ -1,7 +1,7 @@
 // How wide a skill used on a spot reaches (client/skill-area.mjs).
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { areaCells, areaRadius } from "../skill-area.mjs"
+import { areaCells, areaRadius, castTargetSize } from "../skill-area.mjs"
 
 test("a skill's reach is one number for every level, or one for each", () => {
   assert.equal(areaRadius(undefined, 3), 0)
@@ -25,4 +25,12 @@ test("the cells in reach are a square about the spot, cut off at the edge of the
   const corner = areaCells({ x: 0, y: 9 }, 2, 10, 10)
   assert.equal(corner.length, 9)
   assert.ok(corner.every(cell => cell.x >= 0 && cell.x <= 2 && cell.y >= 7 && cell.y <= 9))
+})
+
+test("the cast circle on a spot has the game's fixed size for the skill", () => {
+  assert.equal(castTargetSize(89), 11) // Storm Gust
+  assert.equal(castTargetSize(83), 11) // Meteor Storm
+  assert.equal(castTargetSize(85), 13) // Lord of Vermilion
+  assert.equal(castTargetSize(18), 2) // Fire Wall: not listed, a 2 x 2 square
+  assert.equal(castTargetSize(2447), 0) // Diamond Dust: none
 })

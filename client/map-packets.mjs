@@ -90,9 +90,15 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x02c1, -1], // EntityMessagePacket
   [0x02c6, 30], // PartyInvitePacket
   [0x02c9, 3], // UpdatePartyInvitationStatePacket
+  [0x02cb, 65], // ZC_MEMORIALDUNGEON_SUBSCRIPTION_INFO (Instance queue)
+  [0x02cc, 4], // ZC_MEMORIALDUNGEON_SUBSCRIPTION_NOTIFY
+  [0x02cd, 71], // ZC_MEMORIALDUNGEON_INFO (Active instance timer)
+  [0x02ce, 10], // ZC_MEMORIALDUNGEON_NOTIFY
   [0x02d9, 10], // UpdateConfigurationPacket
   [0x02da, 3], // UpdateShowEquipPacket
   [0x02eb, 13], // MapServerLoginSuccessPacket
+  [0x02f0, 10], // ZC_PROGRESS (Quest/NPC progress bar)
+  [0x02f2, 2], // ZC_PROGRESS_CANCEL
   [0x043d, 8], // DisplaySkillCooldownPacket
   [0x043f, 25], // ZC_MSG_STATE_CHANGE2 (status effect change)
   [0x0441, 4], // RemoveSkillPacket

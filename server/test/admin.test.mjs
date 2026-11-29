@@ -5,8 +5,8 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
 import {
-  createAdminBackend, defaultRates, formatBattleConf, formatLoginConf, parseTsv,
-  readSavedRates, saveRates, startAdmin, validateRates,
+  createAdminBackend, defaultRates, formatBattleConf, formatCharConf, formatLoginConf, formatNpcsConf, parseTsv,
+  readSavedRates, saveRates, serverPresets, startAdmin, validateRates,
 } from "../admin.mjs"
 
 async function tempDir(t) {
@@ -38,6 +38,19 @@ test("rate validation and rAthena battle_conf / login_conf formatting", () => {
   assert.throws(() => validateRates({ baseExp: 0 }), /between 1 and 1000/)
   assert.throws(() => validateRates({ maxAspd: 250 }), /between 150 and 199/)
   assert.throws(() => validateRates({ customBattleConf: "bad; rm -rf /" }), /Invalid custom battle_conf/)
+
+  // Granular NPCs, starting map, warper mode, and MVP HP rate formatting.
+  const smooth = serverPresets.find(p => p.id === "smooth")
+  const validatedSmooth = validateRates(smooth.patch)
+  assert.equal(validatedSmooth.npcs.huntingBoard, true)
+  assert.equal(validatedSmooth.npcs.cashBoutique, true)
+  assert.equal(validatedSmooth.npcs.trainer, false)
+  assert.equal(validatedSmooth.npcs.mvpCardShop, false)
+  assert.match(formatNpcsConf(validatedSmooth), /huntingBoard=1/)
+  assert.match(formatNpcsConf(validatedSmooth), /trainer=0/)
+  assert.match(formatNpcsConf(validatedSmooth), /warperMode=towns_only/)
+  assert.match(formatCharConf(validateRates({ startPoint: "novice_grounds" })), /new_1-1,53,111/)
+  assert.match(formatBattleConf(validateRates({ mvpHpRate: 50 })), /mvp_hp_rate: 50/)
 })
 
 test("parseTsv parses MariaDB batch output including NULL and escaped tabs", () => {
@@ -143,11 +156,17 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
   assert.equal(written.loginConf, "new_account: no\n")
   assert.equal(written.motd, "Hi!")
 
-  // Account creation, character editing, quick actions, inventory, wipe safety, logs, backup.
+  // Account creation, Kafra Points grant, character editing, quick actions, inventory, wipe safety, logs, backup.
   assert.equal((await fetch(`${base}/api/accounts`, {
     method: "POST", headers: { ...auth, "Content-Type": "application/json" },
     body: JSON.stringify({ username: "NewUser", password: "Password1", sex: "M", groupId: 99 }),
   })).status, 201)
+
+  assert.equal((await fetch(`${base}/api/accounts/2000000/kafra-points`, {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ points: 250, mode: "add" }),
+  })).status, 200)
+  assert.ok(queries.at(-1).includes("#KAFRAPOINTS"))
 
   assert.equal((await fetch(`${base}/api/characters/150000`, {
     method: "PATCH", headers: { ...auth, "Content-Type": "application/json" },

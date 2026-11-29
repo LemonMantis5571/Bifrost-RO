@@ -4,9 +4,11 @@
 //   npm start                          the first time it asks where Ragnarok Online is, then remembers
 //   npm start -- --share               also opens a public link for friends (needs cloudflared)
 //   npm start -- --port 8200 --no-open
+//   npm start -- --bots 8              also signs in eight bot players (scripts/bots.mjs)
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync } from "node:fs"
+import { existsSync, rmSync } from "node:fs"
+import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
 import { startAdmin, syncRatesToContainer } from "../server/admin.mjs"
@@ -26,6 +28,8 @@ const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undef
 const share = args.includes("--share")
 const binary = path.join(root, "host", "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
 const preferredPort = 8099
+// While the host runs, where it is and its invite, for the bots and the director (scripts/director.mjs).
+const hostFile = path.join(root, ".bifrost", "host.json")
 
 if (args.includes("--help") || args.includes("-h")) {
   console.log(`Usage: npm start -- [options]
@@ -33,9 +37,18 @@ if (args.includes("--help") || args.includes("-h")) {
   --assets <folder>      your Ragnarok Online folder (asked once, then remembered)
   --port <number>        local port (default: 8099, or the next free one)
   --admin-port <number>  local-only admin dashboard port (default: 8100, or next free)
+  --bots <number>        bot players that walk, sit, buff and hunt (1 to 48; none by default)
   --share                also open a public link for friends (needs cloudflared)
   --no-open              do not open the browser`)
   process.exit(0)
+}
+
+// "--bots" alone means six.
+const botArg = flag("--bots")
+const botCount = !args.includes("--bots") ? 0 : botArg && !botArg.startsWith("--") ? Number(botArg) : 6
+if (!Number.isInteger(botCount) || botCount < 0 || botCount > 48) {
+  console.error("--bots takes a number of bot players from 1 to 48, for example: npm start -- --bots 8")
+  process.exit(1)
 }
 
 function run(command, commandArgs, cwd = root) {
@@ -154,10 +167,13 @@ async function start() {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
   })
   let tunnel
+  let bots
   let stopping = false
   const stop = () => {
     if (stopping) return
     stopping = true
+    rmSync(hostFile, { force: true })
+    bots?.kill()
     tunnel?.kill()
     bridge.kill()
     admin.close()
@@ -186,6 +202,20 @@ Bifrost is ready.
   Admin panel: ${admin.url}  (local host only — never shared)
 
 Everyone signs up on the sign-in screen by choosing "Create an account". Press Ctrl+C here to stop.`)
+    const url = `http://${address}/`
+    mkdir(path.dirname(hostFile), { recursive: true })
+      .then(() => writeFile(hostFile, `${JSON.stringify({ url, token: bridgeToken, invite: local, pid: process.pid }, null, 2)}\n`))
+      .catch(error => console.warn(`Could not write ${hostFile}: ${error.message}`))
+    if (botCount > 0) {
+      console.log(`\nSigning in ${botCount} bot players. The first start makes their characters, which takes a little longer.`)
+      bots = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs")], {
+        cwd: root, stdio: ["ignore", "inherit", "inherit"],
+        env: { ...process.env, BIFROST_URL: url, BIFROST_TOKEN: bridgeToken, BIFROST_BOTS: String(botCount), BIFROST_PARENT: String(process.pid) },
+      })
+      bots.on("exit", code => {
+        if (!stopping && code) console.warn(`The bot players stopped (status ${code}).`)
+      })
+    }
     if (!args.includes("--no-open") && openBrowser(local)) console.log("\nOpening your browser…")
     if (!share) {
       console.log("\nTo let friends join from their own computers, stop and run again with: npm start -- --share")

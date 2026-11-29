@@ -85,8 +85,9 @@ test("casting, skill damage, healing and recovery are decoded", () => {
     data.setUint32(2, 7, true)
     data.setUint32(6, 9, true)
     data.setUint16(14, 19, true)
+    data.setUint32(16, 4, true)
     data.setUint32(20, 1400, true)
-  }), { type: "cast", source: 7, target: 9, x: 0, y: 0, skill: 19, duration: 1400 })
+  }), { type: "cast", source: 7, target: 9, x: 0, y: 0, skill: 19, element: 4, duration: 1400 })
   const bolt = packet(0x01de, 33, data => {
     data.setUint16(2, 19, true)
     data.setUint32(4, 7, true)

@@ -121,6 +121,9 @@ test("Locale.status reports names, short labels and debuff flags for opt ailment
       10: { id: 10, key: "BLESSING", name: "Blessing", description: ["STR/INT/DEX up"] },
       12: { id: 12, key: "INC_AGI", name: "Increase AGI", description: ["AGI and walk speed up"] },
       13: { id: 13, key: "DEC_AGI", name: "Decrease AGI", description: ["AGI and walk speed down"] },
+      14: { id: 14, key: "SLOWPOISON", name: "Slow Poison", description: ["Poison held back"] },
+      15: { id: 15, key: "IMPOSITIO", name: "Impositio Manus", description: ["ATK up"] },
+      20: { id: 20, key: "MAGNIFICAT", name: "Magnificat", description: ["SP regeneration up"] },
     },
   }, { chunkSize: 500, chunks: {} })
   const curse = locale.status(-102)
@@ -136,6 +139,11 @@ test("Locale.status reports names, short labels and debuff flags for opt ailment
   const decAgi = locale.status(13)
   assert.equal(decAgi.short, "AGI Down")
   assert.equal(decAgi.debuff, true)
+  // Buffs that were once marked as debuffs, or named like one.
+  assert.equal(locale.status(20).short, "Magnificat")
+  assert.equal(locale.status(20).debuff, false)
+  assert.equal(locale.status(15).debuff, false)
+  assert.equal(locale.status(14).debuff, false)
 })
 
 // ---- whispers ----
