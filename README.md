@@ -376,6 +376,8 @@ All generated host files live in `.bifrost/` (git-ignored): `config.json`, `loca
 
 ## Credits & Legal
 
+Bifrost is free software under the [GNU General Public License v3.0](LICENSE). Its walking code (`client/pathfinding.mjs`) is a port of rAthena's `path_search`, which is GPL-3.0 as well.
+
 - **[rAthena](https://github.com/rathena/rathena)** — Pre-Renewal server emulator, built from source at a pinned commit.
 - **[Korangar](https://github.com/vE5li/korangar)** — Reference for `ragnarok-packets` and RSM 2 binary layouts.
 - **js-lzma** (`server/vendor/js-lzma.mjs`) — LZMA decoder by Juan Mellado (MIT License).

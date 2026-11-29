@@ -1,6 +1,7 @@
 {
   "name": "bifrost",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "description": "Play Ragnarok Online in the browser with friends: a WebSocket bridge and Bifrost's own browser client, in plain JavaScript and Go.",
   "scripts": {
