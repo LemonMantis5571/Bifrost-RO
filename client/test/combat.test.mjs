@@ -5,6 +5,7 @@ import { aimOf, approachCell, cellDistance, createControls } from "../controls.m
 import { decodeMapPacket } from "../map-events.mjs"
 import { PacketStream, act, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillOn } from "../protocol.mjs"
 import { Actor, actionsFor } from "../render/actor.mjs"
+import { Scene } from "../render/scene.mjs"
 import { GameState } from "../state.mjs"
 
 // A real fight recorded from rAthena (PACKETVER 20220406): a Novice kills two Porings, the second one
@@ -64,6 +65,86 @@ const packet = (id, size, fill) => {
   fill(data, bytes)
   return decodeMapPacket(id, bytes)
 }
+
+test("poison creation reports separate success and failure effects", () => {
+  for (const [result, effect] of [[5, 305], [6, 306]]) {
+    assert.deepEqual(packet(0x019b, 10, data => {
+      data.setUint32(2, 42, true)
+      data.setUint32(6, result, true)
+    }), { type: "specialEffect", id: 42, effect })
+  }
+})
+
+// Use the real Scene and Effects, with the browser surfaces replaced by no-op drawing targets.
+function skillScene(t) {
+  const noOp = () => {}
+  const gradient = { addColorStop: noOp }
+  const context = new Proxy({
+    createRadialGradient: () => gradient, createLinearGradient: () => gradient,
+    getImageData: () => ({ data: new Uint8Array(4) }),
+  }, { get: (target, key) => target[key] ?? noOp })
+  globalThis.OffscreenCanvas = class {
+    getContext() { return context }
+  }
+  globalThis.document = {
+    createElement: () => ({ append: noOp, prepend: noOp, remove: noOp, querySelector: () => undefined }),
+  }
+  t.after(() => {
+    delete globalThis.OffscreenCanvas
+    delete globalThis.document
+  })
+  const gl = new Proxy({
+    getShaderParameter: () => true,
+    getProgramParameter: (_, flag) => flag === 1,
+    LINK_STATUS: 1,
+    ACTIVE_UNIFORMS: 2,
+    createTexture: () => ({}),
+  }, { get: (target, key) => target[key] ?? noOp })
+  const assets = { image: async () => ({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }), bytes: async () => undefined }
+  const scene = new Scene({ getContext: () => gl, addEventListener: noOp }, assets, { weaponKind: () => 0 }, document.createElement("div"))
+  scene.map = "skills"
+  scene.selfId = 1
+  for (const id of [1, 2]) scene.actors.set(id, new Actor({ id, kind: "player", self: id === 1, cell: { x: id, y: 1 } }))
+  const sounds = []
+  scene.audio = { unlocked: true, play: filename => sounds.push(filename) }
+  return { scene, sounds }
+}
+
+test("performance and reveal effects follow server unit and option lifetimes", t => {
+  const { scene, sounds } = skillScene(t)
+  const performer = scene.actors.get(1)
+  for (const id of [11, 12]) scene.handle({ type: "skillUnit", id, creator: 1, unit: 0xaf, x: id - 10, y: 1, visible: true }, 100)
+  assert.equal(performer.action, "perform")
+  assert.equal(sounds.length, 0, "the cells do not play music")
+  scene.handle({ type: "skillEffect", skill: 330, source: 1, target: 1, ok: true }, 101)
+  scene.handle({ type: "groundSkill", skill: 330, source: 1, x: 1, y: 1 }, 102)
+  assert.equal(sounds.length, 1, "one cast plays one track even with both packet forms")
+  scene.handle({ type: "skillUnitGone", id: 11 }, 900)
+  assert.equal(performer.action, "perform")
+  scene.handle({ type: "skillUnitGone", id: 12 }, 1000)
+  assert.equal(performer.action, "idle")
+  assert.equal(scene.effects.quads(scene.camera, 1001).length, 0)
+
+  scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0x2001 }, 2000)
+  scene.handle({ type: "specialEffect", id: 1, effect: 22 }, 2001)
+  scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 1, option: 0x2001 }, 3000)
+  assert.deepEqual(sounds.slice(1), ["effect/ef_sight.wav", "effect/ef_ruwach.wav"])
+  assert.ok(scene.effects.quads(scene.camera, 3001).length > 0)
+  scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0 }, 3100)
+  assert.equal(scene.effects.quads(scene.camera, 3101).length, 0)
+})
+
+test("Sanctuary uses one cast effect and keeps its field until the unit goes away", async t => {
+  const { scene, sounds } = skillScene(t)
+  scene.handle({ type: "groundSkill", skill: 70, source: 1, x: 1, y: 1 }, 100)
+  scene.handle({ type: "skillUnit", id: 11, creator: 1, unit: 0x83, x: 1, y: 1, visible: true }, 101)
+  assert.deepEqual(sounds, ["effect/priest_sanctuary.wav"])
+  scene.effects.quads(scene.camera, 102)
+  await new Promise(resolve => setImmediate(resolve)) // loaded field texture
+  assert.equal(scene.effects.quads(scene.camera, 8000).length, 4)
+  scene.handle({ type: "skillUnitGone", id: 11 }, 8001)
+  assert.equal(scene.effects.quads(scene.camera, 8002).length, 0)
+})
 
 test("the action packet also reports critical hits, lucky dodges, sitting and standing", () => {
   const blow = kind => packet(0x08c8, 34, (data, bytes) => {

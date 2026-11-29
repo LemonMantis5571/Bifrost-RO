@@ -433,6 +433,7 @@ export function decodeMapPacket(id, bytes) {
       if (effect <= 1) return { type: "levelUp", id: data.getUint32(2, true), job: effect === 1 }
       if (effect === 2) return { type: "specialEffect", id: data.getUint32(2, true), effect: 155 }
       if (effect === 3) return { type: "specialEffect", id: data.getUint32(2, true), effect: 154 }
+      if (effect === 5 || effect === 6) return { type: "specialEffect", id: data.getUint32(2, true), effect: 300 + effect }
       return undefined
     }
     case 0x009d:

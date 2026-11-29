@@ -1037,7 +1037,9 @@ export async function runBots({
       }
       try {
         this.session.talkToNpc(npcId)
-        for (let step = 0; step < 24 && !stopping; step++) {
+        // Only answers count towards the limit: a long story (Captain Janssen's runs to a dozen pages of
+        // several lines each) sends far more lines of text than it asks for clicks.
+        for (let step = 0, events = 0; step < 40 && events < 400 && !stopping; events++) {
           const event = await nextEvent(3500)
           if (!event) {
             this.session.npcCancel(npcId)
@@ -1047,6 +1049,7 @@ export async function runBots({
             transcript += ` ${event.text}`
             continue
           }
+          step++
           if (event.type === "map" || event.type === "changeMap") return { ok: true, warped: true, text: transcript }
           if (event.type === "npcNext") {
             this.session.npcContinue(event.id)
@@ -1066,6 +1069,8 @@ export async function runBots({
             this.session.npcSelect(event.id, choice + 1)
           }
         }
+        // Given up part way: close the dialogue, or the server keeps the bot in it.
+        this.session.npcCancel(npcId)
         return { ok: false, text: transcript }
       } finally {
         this.busyDialog = false
@@ -1226,7 +1231,9 @@ export async function runBots({
       if (now < this.nextNpcAttemptAt) return true
       this.nextNpcAttemptAt = now + 4000
       const result = await this.#talkNpc(npc.id, step.matchers, { repeatLast: Boolean(step.multiTalk) })
-      if (!result.warped && ++route.tries >= 3) return giveUp()
+      // Captain Janssen's first trip takes four talks in a row (donation, story, the question, the boat), each
+      // a full conversation that ends without a warp; only a talk that fails part way is a failure.
+      if (!result.warped && ++route.tries >= (step.multiTalk ? 6 : 3)) return giveUp()
       return true
     }
 
