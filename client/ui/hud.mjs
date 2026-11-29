@@ -26,7 +26,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk, onSlash, onProgressDone }) {
+export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -223,10 +223,15 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const targetLevel = el("span", { class: "level" })
   const targetHp = bar("hp")
   const targetDmg = el("div", { class: "target-dmg", hidden: true })
-  const target = el("section", { class: "target-frame", hidden: true, "aria-label": ui.hud.target },
+  let focusId
+  const target = el("section", {
+    class: "target-frame", hidden: true, "aria-label": ui.hud.target,
+    onClick: () => { if (focusId !== undefined) onTargetClick?.(focusId) },
+  },
     el("div", { class: "who" }, el("span", { class: "title-wrap" }, targetBadge, targetName), targetLevel), targetHp.root, targetDmg)
   function renderTarget() {
     const focus = scene.focus
+    focusId = focus?.id
     target.hidden = !focus
     if (!focus) return
     targetBadge.hidden = !focus.mvp
@@ -234,6 +239,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     targetLevel.textContent = focus.level ? ui.hud.level(focus.level) : ""
     target.classList.toggle("fought", focus.fought)
     target.classList.toggle("mvp", Boolean(focus.mvp))
+    target.title = focus.mvp ? "Click to target or cast aimed skill on this MVP" : ""
     targetHp.root.hidden = !(focus.maxHp > 0)
     if (focus.maxHp > 0) {
       const pct = percent(focus.hp, focus.maxHp)

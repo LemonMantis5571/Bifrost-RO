@@ -808,7 +808,7 @@ export class Scene {
           // Classic RO skill-name shout above the caster's head ("Zen !!", "Guillotine Fist !!", etc.).
           const skillName = this.locale.skill(event.skill)?.name
           if (skillName && !/^Skill \d+$/.test(skillName) && event.skill !== 51 && event.skill !== 135) {
-            caster.speech = { text: `${skillName} !!`, until: now + Math.max(1200, event.duration + 400) }
+            caster.speech = { text: `${skillName} !!`, until: now + Math.max(1200, event.duration + 400), shout: true }
           }
           // Official RO EF_PORTAL5 (Zen body golden flash) and EF_BEGINSPELL (golden flaring cylinder).
           if (look?.castFlash) caster.flashBody(now)
@@ -1026,12 +1026,18 @@ export class Scene {
       const head = this.camera.project(actor.headPoint(this.camera, this.heightAt, now), rect.width, rect.height)
       if (!feet || !head) continue
       const height = Math.max(22, feet.y - head.y)
+      const isMvp = actor.kind === "monster" && !actor.dead && isMvpMob(actor.job, actor.maxHp || actor.fullHp || 0)
       // Wide, low sprites (a Poring) need a box as wide as they are drawn, not as wide as a person.
-      const half = Math.max(12, height * 0.35, actor.spriteTop > 0 ? (actor.spriteReach / actor.spriteTop) * (feet.y - head.y) : 0)
+      const baseHalf = Math.max(12, height * 0.35, actor.spriteTop > 0 ? (actor.spriteReach / actor.spriteTop) * (feet.y - head.y) : 0)
+      const half = isMvp ? baseHalf * 1.15 : baseHalf
       const x = clientX - rect.left
       const y = clientY - rect.top
       if (Math.abs(x - feet.x) < half && y < feet.y + 8 && y > feet.y - height * 1.2) {
-        if (!best || feet.y > best.depth) best = { kind: "actor", actor, depth: feet.y }
+        // Living MVPs win over overlapping slaves, and living targets win over dead corpses.
+        const priority = isMvp ? 3 : actor.dead ? 1 : 2
+        if (!best || priority > best.priority || (priority === best.priority && feet.y > best.depth)) {
+          best = { kind: "actor", actor, depth: feet.y, priority }
+        }
       }
     }
     if (best) return best
@@ -1142,7 +1148,22 @@ export class Scene {
   get focus() {
     const fought = this.targetId === undefined ? undefined : this.actors.get(this.targetId)
     const pointed = this.hovered?.actor
-    const actor = fought && !fought.dead ? fought : pointed?.kind === "monster" && !pointed.dead ? pointed : undefined
+    let actor = fought && !fought.dead ? fought : pointed?.kind === "monster" && !pointed.dead ? pointed : undefined
+    // Keep any visible living MVP pinned to the top Boss Bar so you can always see its HP and click it to target/cast.
+    if (!actor) {
+      const self = this.actors.get(this.selfId)
+      let bestDist = Infinity
+      for (const candidate of this.actors.values()) {
+        if (candidate.kind !== "monster" || candidate.dead) continue
+        const hpCap = candidate.maxHp > 0 ? candidate.maxHp : candidate.fullHp ?? 0
+        if (!isMvpMob(candidate.job, hpCap)) continue
+        const d = self ? Math.hypot(candidate.cell.x - self.cell.x, candidate.cell.y - self.cell.y) : 0
+        if (d < bestDist) {
+          bestDist = d
+          actor = candidate
+        }
+      }
+    }
     if (!actor) return undefined
     const known = actor.maxHp > 0
     const maxHp = known ? actor.maxHp : actor.fullHp ?? 0
@@ -1466,6 +1487,7 @@ export class Scene {
           tag.prepend(bubble)
         }
         if (bubble.textContent !== actor.speech.text) bubble.textContent = actor.speech.text
+        bubble.classList.toggle("shout", Boolean(actor.speech.shout))
       } else if (actor.speech) {
         tag.querySelector(".bubble")?.remove()
         actor.speech = undefined

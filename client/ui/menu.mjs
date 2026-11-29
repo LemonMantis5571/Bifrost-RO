@@ -26,7 +26,7 @@ export function openMenu(x, y, entries, title) {
   closeMenu()
   const items = entries.filter(Boolean)
   if (!items.length) return
-  menu = el("div", { class: "context-menu", role: "menu" },
+  menu = el("div", { class: "context-menu", role: "menu", onContextmenu: event => event.preventDefault() },
     title ? el("div", { class: "title", textContent: title }) : null,
     ...items.map(entry => el("button", {
       type: "button", role: "menuitem", class: entry.danger ? "danger" : "", textContent: entry.label,

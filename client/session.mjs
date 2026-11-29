@@ -2,10 +2,10 @@ import { gatesQuestion } from "./skill-gates.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  PacketStream, act, autoRevive, cardCompound, cardTargets, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, identifyItem, lengths, mapLogin,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, identifyItem, lengths, mapLogin,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
-  selectCharacter, selectWarp, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
+  selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
   tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
   storageClose, storagePut, storageTake, whisper,
 } from "./protocol.mjs"
@@ -111,6 +111,8 @@ export class GameSession {
   // Keeps attacking until the player walks away; the server walks the character into range.
   attack(id) { return this.#act(() => requestAction(id, act.attack)) }
   sit(sitting) { return this.#act(() => requestAction(0, sitting ? act.sit : act.stand)) }
+  turn(direction, headDirection = 0) { return this.#act(() => changeDirection(direction, headDirection)) }
+  emote(id) { return this.#act(() => sendEmote(id)) }
   pickUp(id) { return this.#act(() => pickUpItem(id)) }
   // Sends a dead character back to its save point, or revives them in place with a Token of Siegfried.
   respawn() { return this.#act(() => restart(0)) }

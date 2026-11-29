@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { aimOf, approachCell, cellDistance } from "../controls.mjs"
+import { aimOf, approachCell, cellDistance, createControls } from "../controls.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
 import { PacketStream, act, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillOn } from "../protocol.mjs"
 import { Actor, actionsFor } from "../render/actor.mjs"
@@ -254,4 +254,127 @@ test("the walk towards a target stops within range, on a cell that can be stood 
 
 test("the skill list says how a skill is aimed", () => {
   assert.deepEqual([0, 1, 2, 4, 16, 32].map(aimOf), [undefined, "actor", "ground", "self", "actor", "ground"])
+})
+
+test("skill pursuit intercepts a moving MVP and keeps retrying until server confirms cast or hard failure", async () => {
+  const prevDoc = globalThis.document
+  const prevAdd = globalThis.addEventListener
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  try {
+    const moves = []
+    const casts = []
+    let selfPos = { x: 10, y: 10 }
+    let bossPos = { x: 16, y: 10 }
+    let bossPath = [{ x: 16, y: 10 }, { x: 18, y: 10 }]
+    const boss = {
+      id: 999, kind: "monster", dead: false,
+      get path() { return bossPath },
+      position: () => bossPos,
+    }
+    const scene = {
+      map: "tur_dun04",
+      actors: new Map([[999, boss]]),
+      groundItems: new Map(),
+      get selfCell() { return selfPos },
+      get selfStanding() { return selfPos },
+      isWalkable: () => true,
+      destinationFor: c => c,
+      pick: () => undefined,
+      setHover: () => {},
+      setCursorCell: () => {},
+      setAim: () => {},
+      setTarget: () => {},
+      markCell: () => {},
+    }
+    const canvas = { dataset: {}, addEventListener: () => {} }
+    const session = {
+      move: (x, y) => moves.push({ x, y }),
+      useSkill: (id, lv, target) => casts.push({ id, lv, target }),
+      attack: () => {},
+    }
+    const state = { accountId: 42, self: { dead: false, sitting: false }, attackRange: 1, items: new Map() }
+    const controls = createControls({ canvas, scene, session, state })
+
+    // Aim Asura Strike (271, range 2) and click the MVP Boss Bar -> selectActor(999).
+    controls.aim({ id: 271, level: 5, kind: 1, range: 2, name: "Asura Strike" })
+    assert.equal(controls.aiming, true)
+    controls.selectActor(999)
+    assert.equal(controls.aiming, false)
+    assert.equal(controls.pursuing, true)
+    // Walks to intercept the boss's destination (18, 10) -> cell (17, 10), not its old cell (16, 10)!
+    assert.deepEqual(moves.at(-1), { x: 17, y: 10 })
+
+    // Boss moves south to (18, 15); after brief walk throttle, handle("walk") redirects immediately.
+    bossPos = { x: 18, y: 12 }
+    bossPath = [{ x: 18, y: 12 }, { x: 18, y: 15 }]
+    await new Promise(r => setTimeout(r, 220))
+    controls.handle({ type: "walk", id: 999 })
+    assert.equal(moves.at(-1).y > 12, true, "redirects toward boss's new destination")
+
+    // Character catches up within range 2 -> fires Asura Strike, and keeps pursuing until server confirms!
+    selfPos = { x: 18, y: 13 }
+    bossPos = { x: 18, y: 15 }
+    bossPath = undefined
+    controls.handle({ type: "stop", id: 999 })
+    assert.equal(casts.length, 1)
+    assert.deepEqual(casts[0], { id: 271, lv: 5, target: 999 })
+    assert.equal(controls.pursuing, true, "does not forget Asura Strike before server confirms cast")
+
+    // Server confirms cast started -> pursuit ends cleanly!
+    controls.handle({ type: "cast", source: 42, skill: 271 })
+    assert.equal(controls.pursuing, false)
+
+    // Hard skill failure (cause 1 = insufficient SP) stops pursuit immediately.
+    controls.aim({ id: 271, level: 5, kind: 1, range: 2, name: "Asura Strike" })
+    controls.selectActor(999)
+    assert.equal(controls.pursuing, true)
+    controls.handle({ type: "skillFailed", skill: 271, cause: 1 })
+    assert.equal(controls.pursuing, false)
+  } finally {
+    globalThis.document = prevDoc
+    globalThis.addEventListener = prevAdd
+  }
+})
+
+test("0x0147 itemSkill decodes Butterfly Wing / scrolls and controls auto-casts self item skills", () => {
+  const raw = new Uint8Array(39)
+  const data = new DataView(raw.buffer)
+  data.setUint16(0, 0x0147, true)
+  data.setUint16(2, 26, true) // AL_TELEPORT
+  data.setUint32(4, 4, true)  // INF_SELF_SKILL
+  data.setUint16(8, 3, true)  // level 3 (Butterfly Wing)
+  data.setUint16(10, 8, true)
+  data.setInt16(12, 0, true)
+  raw.set(new TextEncoder().encode("AL_TELEPORT"), 14)
+
+  const event = decodeMapPacket(0x0147, raw)
+  assert.deepEqual(event, {
+    type: "itemSkill",
+    skill: { id: 26, kind: 4, level: 3, sp: 8, range: 0, name: "AL_TELEPORT", upgradable: false },
+  })
+
+  const prevDoc = globalThis.document
+  const prevAdd = globalThis.addEventListener
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  try {
+    const casts = []
+    const controls = createControls({
+      canvas: { dataset: {}, addEventListener: () => {} },
+      scene: { actors: new Map(), groundItems: new Map(), setAim: () => {}, setHover: () => {}, setCursorCell: () => {}, setTarget: () => {}, markCell: () => {}, pick: () => undefined },
+      session: { useSkill: (id, lv, target) => casts.push({ id, lv, target }) },
+      state: { accountId: 42, self: { dead: false, sitting: false }, attackRange: 1, items: new Map() },
+    })
+    controls.handle(event)
+    assert.deepEqual(casts, [{ id: 26, lv: 3, target: 42 }])
+
+    // Targeted item skill (e.g. Yggdrasil Leaf -> ALL_RESURRECTION, kind 16) enters aiming mode instead of self-casting.
+    controls.handle({ type: "itemSkill", skill: { id: 54, kind: 16, level: 1, sp: 0, range: 9, name: "ALL_RESURRECTION" } })
+    assert.equal(controls.aiming, true)
+    assert.equal(casts.length, 1)
+  } finally {
+    globalThis.document = prevDoc
+    globalThis.addEventListener = prevAdd
+  }
 })

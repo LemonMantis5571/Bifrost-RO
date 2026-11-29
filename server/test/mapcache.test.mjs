@@ -50,12 +50,13 @@ test("the first cache that has a map wins, as on the server, and the cells reach
   const base = path.join(folder, "base.dat")
   // The renewal file has the remade Prontera; the base file the old one, and every other map.
   await writeFile(renewal, cacheFile({ prontera: { width: 3, height: 2, types: [0, 0, 1, 0, 5, 0] } }))
-  await writeFile(base, cacheFile({ prontera: { width: 1, height: 1, types: [1] }, geffen: { width: 2, height: 1, types: [3, 1] } }))
+  await writeFile(base, cacheFile({ prontera: { width: 1, height: 1, types: [1] }, geffen: { width: 2, height: 1, types: [3, 1] }, "1@tower": { width: 2, height: 1, types: [0, 1] } }))
   const cache = await openMapCache([path.join(folder, "import-is-missing.dat"), renewal, base])
-  assert.equal(cache.maps, 2)
+  assert.equal(cache.maps, 3)
   const prontera = await cache.cells("Prontera.gat")
   assert.deepEqual({ width: prontera.width, height: prontera.height, cells: [...prontera.cells] }, { width: 3, height: 2, cells: [1, 1, 0, 1, 0, 1] })
   assert.deepEqual([...(await cache.cells("geffen")).cells], [1, 0])
+  assert.deepEqual([...(await cache.cells("0011@tower.gat")).cells], [1, 0])
   assert.equal(await cache.cells("nowhere"), undefined)
 
   // Over the web: only with the invite, and as width, height and a byte per cell.

@@ -268,14 +268,17 @@ export function decodeMapPacket(id, bytes) {
       return { type: "skills", replace: true, skills }
     }
     case 0x010e:
-      return { type: "skills", replace: false, skills: [{ id: data.getUint16(2, true), level: data.getUint16(4, true), sp: data.getUint16(6, true), range: data.getUint16(8, true), upgradable: bytes[10] === 1 }] }
+      return { type: "skills", replace: false, skills: [{ id: data.getUint16(2, true), level: data.getUint16(4, true), sp: data.getUint16(6, true), range: data.getInt16(8, true), upgradable: bytes[10] === 1 }] }
     case 0x0111:
       return { type: "skills", replace: false, skills: [skill(data, bytes, 2)] }
+    // ZC_AUTORUN_SKILL: one-shot skill granted by a Delayconsume item (Butterfly Wing, Fly Wing, Magnifier, scrolls).
+    case 0x0147:
+      return { type: "itemSkill", skill: skill(data, bytes, 2) }
     case 0x07e1:
       return {
         type: "skills", replace: false, skills: [{
           id: data.getUint16(2, true), kind: data.getUint32(4, true), level: data.getUint16(8, true), sp: data.getUint16(10, true),
-          range: data.getUint16(12, true), upgradable: bytes[14] === 1,
+          range: data.getInt16(12, true), upgradable: bytes[14] === 1,
         }],
       }
     case 0x0441:
@@ -600,7 +603,7 @@ export function decodeMapPacket(id, bytes) {
 function skill(data, bytes, start) {
   return {
     id: data.getUint16(start, true), kind: data.getUint32(start + 2, true), level: data.getUint16(start + 6, true),
-    sp: data.getUint16(start + 8, true), range: data.getUint16(start + 10, true), name: text(bytes, start + 12, start + 36),
+    sp: data.getUint16(start + 8, true), range: data.getInt16(start + 10, true), name: text(bytes, start + 12, start + 36),
     upgradable: bytes[start + 36] === 1,
   }
 }

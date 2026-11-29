@@ -17,7 +17,7 @@ function loadSprite(assets, path, palette) {
       assets.bytes(`data/sprite/${path}.spr`), assets.bytes(`data/sprite/${path}.act`),
       palette ? assets.bytes(palette).catch(() => undefined) : undefined,
     ])
-      .then(([spr, act, colours]) => (spr && act ? { spr: parseSpr(spr, colours), act: parseAct(act) } : undefined))
+      .then(([spr, act, colours]) => (spr && act ? { spr: parseSpr(spr, colours, { fallbackOnMismatch: true }), act: parseAct(act) } : undefined))
       .catch(() => undefined))
   }
   return sprites.get(key)

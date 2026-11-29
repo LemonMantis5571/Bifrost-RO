@@ -17,7 +17,7 @@ const log = message => console.log(`[bots] ${message}`)
 
 async function main() {
   const count = Number(flag("--count") ?? process.env.BIFROST_BOTS ?? 6)
-  if (!Number.isInteger(count) || count < 1 || count > 48) throw new Error("Give a number of bots from 1 to 48: --count 8")
+  if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("Give a number of bots from 1 to 500: --count 500")
   let url = process.env.BIFROST_URL
   let token = process.env.BIFROST_TOKEN
   if (!url || !token) {

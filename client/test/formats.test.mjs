@@ -517,6 +517,12 @@ describe("SPR", () => {
     const recoloured = applyPalette(parseSpr(sprFile()), rgbaPal)
     assert.deepEqual([...recoloured[0].rgba], [...parseSpr(sprFile(), rgbaPal).frames[0].rgba])
     assert.equal(recoloured[2].indices, null, "true-colour frames are left alone")
+
+    // With fallbackOnMismatch, an external palette that maps opaque used indices to magenta falls back cleanly.
+    const mismatched = sprPalette({ 1: [255, 0, 255, 0], 2: [255, 0, 255, 0], 4: [255, 0, 255, 0] })
+    const safe = parseSpr(sprFile(), mismatched, { fallbackOnMismatch: true })
+    assert.deepEqual([...safe.frames[0].rgba.slice(0, 4)], [10, 20, 30, 255])
+    assert.deepEqual([...safe.frames[1].rgba], [1, 2, 3, 255])
   })
 
   test("tolerates sprites that omit the trailing palette when they have no indexed frames", () => {

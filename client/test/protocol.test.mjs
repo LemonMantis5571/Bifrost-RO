@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { PacketStream, autoRevive, createCharacter, lengths, mapLogin, readCharacters, readDestination, walkTo } from "../protocol.mjs"
+import { PacketStream, autoRevive, changeDirection, createCharacter, lengths, mapLogin, readCharacters, readDestination, sendEmote, walkTo } from "../protocol.mjs"
 
 test("separates split and coalesced packets, including a split account preamble", () => {
   const stream = new PacketStream(lengths.char, 0x12345678)
@@ -27,6 +27,8 @@ test("uses the rAthena 20220406 map login, character creation and walk layouts",
   assert.deepEqual([...created.subarray(26)], [2, 0, 0, 1, 0, 0, 0, 0, 0, 1])
   assert.deepEqual([...walkTo(155, 185)], [0x5f, 0x03, 0x26, 0xcb, 0x90])
   assert.deepEqual([...autoRevive()], [0x92, 0x02])
+  assert.deepEqual([...changeDirection(4, 1)], [0x61, 0x03, 1, 0, 4])
+  assert.deepEqual([...sendEmote(21)], [0xbf, 0x00, 21])
   assert.deepEqual(readDestination(Uint8Array.of(0, 0, 2, 0x6c, 185, 0), 0), { x: 155, y: 185 })
 })
 

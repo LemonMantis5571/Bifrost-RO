@@ -1,0 +1,165 @@
+// Social pacing, human-like event dialogue, and natural party / whisper command parsing.
+
+export const lines = {
+  wanderer: [
+    "Anyone up for the Orc Dungeon later?",
+    "Looking for a party, I can help clear.",
+    "Which way is Geffen from here?",
+    "Has anyone seen a Poring Card drop lately?",
+    "Heading to Payon after this, anyone coming?",
+    "The fountain is busy today.",
+    "Good luck with your refines, everyone!",
+    "Anyone putting together an Endless Tower party? Invite me!",
+    "Just topped off my pots, ready to head out.",
+  ],
+  sitter: [
+    "Selling Red Potions, cheap. Ask me!",
+    "Buying Jellopy, three Zeny each.",
+    "Resting for a moment, too many Porings out there.",
+    "Selling a spare Katana, make me an offer.",
+    "Anyone need Fly Wings? I have plenty.",
+    "Taking a quick SP break before the next run.",
+    "Invite me if you need another body for ET!",
+  ],
+  buffer: [
+    "Free Blessing and Increase AGI by the fountain!",
+    "Stand still for a second and I will bless you.",
+    "Need a heal? Come over here.",
+    "Stay safe out there, adventurers!",
+    "Got Blue Gems stocked if anyone is running Endless Tower.",
+  ],
+  hunter: [
+    "So many Porings today.",
+    "Another Jellopy. Still no card.",
+    "Anyone else hunting down here?",
+    "Lunatics are cute until they bite.",
+    "Warming up my aim before an MVP run.",
+  ],
+  greetings: ["Hi, %s!", "Hello, %s!", "Welcome to Prontera, %s!", "Hey %s, nice to see you."],
+  partyJoin: [
+    "Count me in! Ready whenever you are.",
+    "On my way! Just say the word for Endless Tower or hunting.",
+    "Joined! Tell me 'follow', 'stay', 'buff', 'go', or 'et' anytime.",
+    "Got your invite, let's do this!",
+  ],
+  partyLeave: [
+    "Good run everyone, see you in Prontera!",
+    "Heading back to town for a breather. gg!",
+  ],
+  mvpSpotted: [
+    "Careful, MVP ahead! Tightening formation.",
+    "Boss spotted! Buffs up and focus fire!",
+    "Watch out, MVP incoming!",
+  ],
+  mvpDown: [
+    "MVP down! Nice work team!",
+    "gg! Clean boss kill!",
+    "We got it! Check the drops!",
+  ],
+  resurrecting: [
+    "Hang in there %s, res incoming!",
+    "Bringing you back up, %s!",
+    "Got you %s, stay behind the tank!",
+  ],
+  floorClear: [
+    "Floor clear! Heading to the portal.",
+    "All clear, moving up!",
+    "Nice and clean. Next floor!",
+  ],
+  enteringTower: [
+    "Heading into Endless Tower now!",
+    "Right behind you, entering the tower!",
+  ],
+  lowSp: [
+    "Running low on SP, drinking a Blue Pot.",
+    "SP getting low, give me a second.",
+  ],
+  lowHp: [
+    "Whoa, that hit hard!",
+    "Popping a pot, careful!",
+  ],
+  cooldownBlocked: [
+    "My Endless Tower cooldown is still active, I can't enter yet!",
+  ],
+  helpReply: "Party commands: follow, stay, aggressive/push, passive/defensive, buff, heal, res, go/portal, et/tower, reset, status, leave.",
+}
+
+/**
+ * Keeps the bots from talking over each other: one public line every `gap` milliseconds across all bots, and
+ * one every `own` milliseconds per bot.
+ */
+export class ChatPacer {
+  #last = -Infinity
+  #byBot = new Map()
+  constructor({ gap = 9000, own = 60000 } = {}) {
+    this.gap = gap
+    this.own = own
+  }
+
+  take(bot, now = Date.now()) {
+    if (now - this.#last < this.gap || now - (this.#byBot.get(bot) ?? -Infinity) < this.own) return false
+    this.#last = now
+    this.#byBot.set(bot, now)
+    return true
+  }
+}
+
+/**
+ * Parses a natural party chat line or whisper from a player into a structured bot command.
+ * Supports addressing a specific bot (`"Galen buff"` or `"@Galen stay"`) or the whole squad (`"go"`, `"follow"`).
+ * Returns `{ action, targetBot?, raw }` or `undefined` when the message is ordinary conversation.
+ */
+export function parseCommand(text, knownNames = []) {
+  if (!text) return undefined
+  // Party chat packets arrive formatted as "PlayerName : message text".
+  const stripped = text.includes(" : ") ? text.slice(text.indexOf(" : ") + 3).trim() : text.trim()
+  if (!stripped) return undefined
+
+  let body = stripped
+  let targetBot
+  const lowerNames = new Map(knownNames.map(name => [name.toLowerCase(), name]))
+  const address = /^@?([a-z0-9_]+)[:,]?\s+(.+)$/i.exec(body)
+  if (address && lowerNames.has(address[1].toLowerCase())) {
+    targetBot = lowerNames.get(address[1].toLowerCase())
+    body = address[2].trim()
+  }
+
+  const msg = body.toLowerCase()
+  const match = pattern => pattern.test(msg)
+
+  if (match(/^(?:follow|come|regroup|with me|on me|stack)\b/)) return { action: "follow", targetBot, raw: body }
+  if (match(/^(?:stay|hold|wait|stop|brb|sit)\b/)) return { action: "stay", targetBot, raw: body }
+  if (match(/^(?:go|portal|next|up|warp|enter|advance)\b/)) return { action: "portal", targetBot, raw: body }
+  if (match(/^(?:et|endless|tower)\b/)) return { action: "tower", targetBot, raw: body }
+  if (match(/^(?:buff|buffs|bless|agi|assumptio|kyrie|magni)\b/)) return { action: "buff", targetBot, raw: body }
+  if (match(/^(?:heal|heals|hp|sanc|sanctuary)\b/)) return { action: "heal", targetBot, raw: body }
+  if (match(/^(?:res|rez|revive|resurrect)\b/)) return { action: "res", targetBot, raw: body }
+  if (match(/^(?:sp|soul|exhale|mana)\b/)) return { action: "sp", targetBot, raw: body }
+  if (match(/^(?:push|attack|kill|clear|aggro|aggressive|mvp|all in|burst)\b/)) return { action: "aggressive", targetBot, raw: body }
+  if (match(/^(?:defensive|passive|safe|careful|back)\b/)) return { action: "defensive", targetBot, raw: body }
+  if (match(/^(?:reset|respawn|town|bwing|abort|wipe)\b/)) return { action: "reset", targetBot, raw: body }
+  if (match(/^(?:leave|dismiss|bye|disband)\b/)) return { action: "leave", targetBot, raw: body }
+  if (match(/^(?:status|report|ready|check)\b/)) return { action: "status", targetBot, raw: body }
+  if (match(/^(?:help|commands|\?)$/)) return { action: "help", targetBot, raw: body }
+  return undefined
+}
+
+/** Picks a human-like reply when someone talks directly to a bot in public or whisper chat. */
+export function socialReply(text, botName, jobName, random = Math.random) {
+  const msg = (text.includes(" : ") ? text.slice(text.indexOf(" : ") + 3) : text).trim().toLowerCase()
+  if (/\b(?:party|et|tower|mvp|boss|hunt|join)\b/.test(msg)) {
+    return `Send me a party invite and I'm in! (${botName} the ${jobName})`
+  }
+  if (/\b(?:buff|bless|agi|heal)\b/.test(msg)) {
+    return /priest/i.test(jobName) ? "Coming right up!" : "You'll want one of our Priests for that—I'm a " + jobName + "!"
+  }
+  if (/\b(?:thanks|thx|ty)\b/.test(msg)) {
+    const replies = ["No problem!", "Anytime!", "Glad to help!"]
+    return replies[Math.floor(random() * replies.length)]
+  }
+  if (/\b(?:hi|hello|hey|yo|sup|greetings)\b/.test(msg)) {
+    const replies = ["Hey there!", "Hi! Need a hand with anything?", "Hello! Good to see you around."]
+    return replies[Math.floor(random() * replies.length)]
+  }
+  return undefined
+}

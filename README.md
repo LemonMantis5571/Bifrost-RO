@@ -42,14 +42,15 @@ All maps, sprites, animations, effects, music, and sounds are streamed directly 
 
 ### Combat, MVP Hunting & Quality of Life
 - **Server-Exact Movement**: Uses rAthena's own walk grid (`map_cache.dat`) and exact pathfinding limits so characters never rubber-band.
+- **Casting as the Original Client Shows It**: The light of the spell's element rises round the caster, a skill cast at someone puts the lock-on mark on them, and a skill cast on the ground lays the game's turning `magic_target` circle at that skill's fixed size. Ground marks and shadows follow the slope instead of being cut by it.
 - **Full Pre-Renewal Skill & MVP Effects**: Authentic class skill animations and effects (including Monk/Champion combo frames, Zen, Fury, Asura Strike kanji wall, instant Snap/Body Relocation), full Pre-Renewal MVP/monster skill visuals (Earthquake, Pulse Strike, Hell's Judgement, Elemental Breaths, Grand Cross/Darkness, Wide Status AoEs, Power Up), and the classic **MVP kill banner (`mvp.str`) + fanfare (`st_mvp.wav`)**.
 - **MVP Boss HUD & Radar**:
   - Wide **MVP Boss Health Bar** at the top of the screen with live **Your Damage** tracking across all 51 Pre-Renewal MVPs.
   - **Convex Mirror Minimap Radar** (`ZC_BOSS_INFO`) with a pulsing golden-crimson beacon, coordinates, and respawn window countdowns in System chat.
-  - **Death & Combat Recap** modal + chat log showing who killed you, recent lethal hits, total damage taken, and damage dealt to the MVP.
+  - **Death recap**: a plain window (and a line in System chat) with who killed you and with what, the last hits taken, and the damage you dealt.
 - **Status Effects & Ailments**: Live buff/debuff icons with remaining timers, sprite tints/freeze states, and overhead callouts for Curse, Poison, Silence, Blind, Stun, Freeze, Stone Curse, Sleep, Bleeding, and Deadly Poison.
 - **Pre-Renewal Refine Transparency**: Exact weapon ATK + over-upgrade random range and armor DEF refine bonuses shown in tooltips, Equipment, Inspect, and Status windows.
-- **Modern UI with Classic Skins**: Switch between **Classic**, **Original** (built pixel-for-pixel from your RO installation's interface skin), and **Night** themes; customizable keybindings; 4×9 movable skill bar; 9 Kafra storages with **Tidy All** auto-packing; interactive Skill Tree planner; card compounding & inspection.
+- **Modern UI with Classic Skins**: Switch between **Classic**, **Original** (built pixel-for-pixel from your RO installation's interface skin), and **Night** themes; customizable keybindings; 4×9 movable skill bar; a compact Party window like the game's (leader first, each member's job, map and HP); 9 Kafra storages with **Tidy All** auto-packing; interactive Skill Tree planner; card compounding & inspection.
 
 ---
 
@@ -162,11 +163,12 @@ Friends **do not install anything** — they only need Chrome, Edge, Firefox, or
 
 ## Host Admin Dashboard
 
-Whenever Bifrost is running, the host has a local-only management UI at `http://127.0.0.1:8100/` (or launch it standalone with `npm run admin`):
+Whenever Bifrost is running, the host has a local-only admin page at `http://127.0.0.1:8100/` (or launch it standalone with `npm run admin`). It uses Bifrost's own look, the dark navy and gold of the sign-in screen, and a status line shows who is online, the accounts and characters, and the current rates.
 
-- **Server Rates & Rules:** Adjust Base/Job EXP, normal/MVP/card drop rates, and gameplay rules with live container sync.
-- **Accounts & Characters:** Inspect players, online status, stats, Zeny, inventories, and Kafra storages.
-- **Parties, Guilds & Logs:** View server state, inspect live rAthena logs, and export MariaDB SQL backups.
+- **Rates and rules:** Base/Job/Quest/MVP EXP and every kind of drop (with 1x to 100x presets), MVP HP, ASPD and stat caps, death penalties, party sharing, sign-up on the sign-in screen, PK outside towns, the login message, and extra `battle_conf` lines. Saving restarts the game server.
+- **NPCs:** Server profiles (Official 1x, 5x with friends, 10x, Sandbox), where new characters start, where the Warper goes, and a switch for each helper, progression and sandbox NPC.
+- **Accounts and characters:** Make accounts, edit characters (job, levels, stats, Zeny, position), give items, and look into inventories and Kafra storage.
+- **Guilds, parties and the server log**, plus a database backup to download.
 
 ---
 
@@ -192,14 +194,16 @@ To let small friend groups jump straight into testing builds and hunting MVPs, P
 npm start -- --bots 8
 ```
 
-`--bots <number>` (1 to 48) signs in that many bot players next to everyone else, so Prontera is never empty. They are ordinary accounts that join through the same bridge as a browser, each with a second or transcendent job, a weapon of that job, a hairstyle and often a hat, and a role:
+`--bots <number>` (1 to 500) signs in that many bot players across Rune-Midgarts — keeping Prontera bustling while spreading larger counts across **80 classic Pre-Renewal maps** (22 towns, 16 fields, and 42 dungeons) — and you can recruit them into a real party to hunt MVPs or clear **Endless Tower (1F–102F)** together. They are ordinary accounts that join through the same bridge as a browser, each equipped with a full Pre-Renewal +7 gear set, authentic class skills, potions, Blue Gemstones/arrows, Tokens of Siegfried, hairstyle/dyes, and a role:
 
-- **Wanderers** walk around the square and chat now and then ("Anyone up for the Orc Dungeon later?").
-- **Sitters** pick a spot, sit down and talk about trades.
-- **Buffers** (Priests and High Priests) cast Blessing, Increase AGI and Heal on the players around them.
-- **Hunters** fight the monsters in the field south of Prontera (`prt_fild08`).
+- **Wanderers** walk smoothly between Prontera landmarks (fountain, Healer, Warper, squares), turn and emote toward players, and chat now and then.
+- **Sitters** pick a spot around the square, turn toward the plaza, sit down, emote, and talk about trades.
+- **Buffers** (Priests and High Priests) cast Blessing, Increase AGI, and Heal on nearby players in town.
+- **Hunters** fight monsters in `prt_fild08` with class skills, kiting, potions, and loot pickup.
 
-Bots greet players who walk up to them, take turns to speak so the chat stays readable, and come back after a fall. The first start makes their accounts and characters, which takes a few seconds per bot; after that they are kept in `.bifrost/bots.json` and simply sign in again. To add bots to a host that is already running, use `npm run bots -- --count 8`.
+**Party & Endless Tower co-op:** Invite any bot to your party in-game and they will auto-accept, switch into tactical **Party Mode**, follow you across maps (using Prontera's Warper → `e_tower` → Tower Protection Stone → `1@tower`–`6@tower`), advance through cleared Endless Tower floor portals, and fight with class-specific Pre-Renewal AI (High Priest Resurrection/Heal/Status Recovery/Assumptio/Safety Wall/Lex Aeterna, Knight/Paladin Provoke peeling & Devotion, High Wizard AoE clusters, Sniper kiting & Silver Arrows, Professor Spell Breaker & Soul Change SP battery, Champion Zen→Fury→Asura). Direct them in party chat with commands like `follow`, `stay`, `buff`, `heal`, `res`, `go`/`portal`, `et`, `push`/`aggressive`, `safe`/`passive`, `status`, `reset`, or `leave` (or target one bot, e.g. `Galen buff`).
+
+Bots greet players who walk up to them, take turns to speak so the chat stays readable, and wait for Resurrection (or use a Token of Siegfried) inside instances instead of respawning out to town. The first start makes their accounts and characters, which takes a few seconds per bot; after that they are kept in `.bifrost/bots.json` (and older saved bots auto-upgrade to full builds on sign-in). To add bots to a host that is already running, use `npm run bots -- --count 8`.
 
 ### The director: AI-driven showcase videos
 
@@ -327,7 +331,7 @@ docker compose down
 | `--assets <folder>` | Set and remember your Ragnarok Online installation folder |
 | `--port <number>` | Local port for the game bridge (default `8099`, auto-increments if busy) |
 | `--admin-port <number>` | Local-only Admin Dashboard port (default `8100`) |
-| `--bots <number>` | Sign in bot players that walk, sit, buff and hunt (1–48; `--bots` alone means 6) |
+| `--bots <number>` | Sign in bot players across up to 80 world maps (1–500; `--bots` alone means 6) |
 | `--no-open` | Start without automatically opening a browser tab |
 | `--help` | Show CLI usage |
 

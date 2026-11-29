@@ -29,8 +29,9 @@ EOF
 # shuts everyone out as soon as a few players (or the bot players, npm start -- --bots) sign in together. Each
 # sign-in opens three connections (login, characters, map). The bridge itself only lets invite holders in.
 cat > conf/import/packet_conf.txt <<'EOF'
-ddos_count: 200
-ddos_autoreset: 60000
+ddos_interval: 1000
+ddos_count: 5000
+ddos_autoreset: 10000
 EOF
 # rAthena says its version in the chat of everyone who signs in; a build without Git history says "Cannot
 # determine SVN/Git version.", which means nothing to a player and reads like an error.
@@ -143,6 +144,9 @@ grep -q 'bifrost_storage' npc/scripts_custom.conf || echo 'npc: npc/custom/bifro
 # The Skill Tree asks when its tabs open, and npc/custom/bifrost_skills.txt answers.
 cp /usr/local/share/bifrost/skills.txt npc/custom/bifrost_skills.txt
 grep -q 'bifrost_skills' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_skills.txt' >> npc/scripts_custom.conf
+# A server restart must not cost a party its Endless Tower week (npc/custom/bifrost_tower.txt).
+cp /usr/local/share/bifrost/tower.txt npc/custom/bifrost_tower.txt
+grep -q 'bifrost_tower' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_tower.txt' >> npc/scripts_custom.conf
 
 # Modular Prontera NPCs & Progression systems. Controlled individually by Admin UI (conf/import/bifrost_npcs.conf)
 # or globally via BIFROST_HELPERS=off.

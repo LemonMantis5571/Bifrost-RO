@@ -73,9 +73,9 @@ const numericRateFields = [
 const boolRateFields = ["allowRegister", "multiLevelUp", "unlimitedArrows", "noSkillItems", "pkMode"]
 
 const npcGroupMeta = [
-  { id: "progression", title: "Progression & Earnable Cash Shop", subtitle: "Balanced co-op progression systems and earnable #KAFRAPOINTS Boutique." },
-  { id: "qol", title: "Quality of Life NPCs", subtitle: "Convenience NPCs in Prontera (turn off individually for stricter kRO play)." },
-  { id: "sandbox", title: "Sandbox & Build Testing NPCs", subtitle: "Instant max-level / free gear / 100% refine NPCs. Turn off for real progression." },
+  { id: "progression", title: "Progression", subtitle: "Quests, milestone rewards and the Kafra Boutique, paid for in Kafra points earned in play." },
+  { id: "qol", title: "Helpers", subtitle: "Conveniences in Prontera. Turn them off for play closer to the official game." },
+  { id: "sandbox", title: "Sandbox", subtitle: "Free levels, gear and safe refining, for trying out builds. Turn them off for normal play." },
 ]
 
 function collectRatesPayload() {
@@ -126,7 +126,7 @@ function renderNpcs() {
           else ratesForm.elements[key].value = String(value)
         }
       }
-      showToast(`Loaded "${preset.name}". Click Save & Apply to restart the server.`)
+      showToast(`Filled in "${preset.name}". Save to restart the server with it.`)
     })
     return card
   }))
@@ -138,15 +138,13 @@ function renderNpcs() {
     card.className = "card"
     card.innerHTML = `
       <div class="card-head">
-        <div>
-          <h2>${escapeHtml(group.title)}</h2>
-          <p class="muted small">${escapeHtml(group.subtitle)}</p>
-        </div>
+        <h2>${escapeHtml(group.title)}</h2>
         <div class="group-actions">
-          <button type="button" class="btn small" data-group-toggle="${group.id}" data-val="1">All On</button>
-          <button type="button" class="btn small" data-group-toggle="${group.id}" data-val="0">All Off</button>
+          <button type="button" class="btn small" data-group-toggle="${group.id}" data-val="1">All on</button>
+          <button type="button" class="btn small" data-group-toggle="${group.id}" data-val="0">All off</button>
         </div>
       </div>
+      <p class="hint">${escapeHtml(group.subtitle)}</p>
       <div class="npc-list">
         ${items.map(item => `
           <label class="npc-item">
@@ -166,7 +164,7 @@ function renderNpcs() {
 function renderOverview() {
   const { server, counts, rates, presets, jobs, towns } = state.overview
   const pill = $("#server-pill")
-  pill.textContent = `Game: ${server.status}`
+  pill.textContent = `Game server ${server.status}`
   pill.className = `pill ${server.running ? "ok" : "danger"}`
   $("#stat-online").textContent = String(counts.online)
   $("#stat-accounts").textContent = String(counts.accounts)
@@ -190,7 +188,7 @@ function renderOverview() {
       for (const [key, value] of Object.entries(preset.rates)) {
         if (form.elements[key]) form.elements[key].value = String(value)
       }
-      showToast(`Loaded "${preset.name}" preset. Click Save & Apply to restart the server.`)
+      showToast(`Filled in the ${preset.name} rates. Save to restart the server with them.`)
     })
     return btn
   }))

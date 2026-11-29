@@ -1,225 +1,41 @@
-// Bot players: ordinary accounts that sign in through the same bridge as a browser and live in the world, so a
-// host can show a town that is not empty. Each bot is a GameSession (client/session.mjs) run in Node, with a
-// role that decides what it does: walk about Prontera, sit and talk about trades, bless and speed up the
-// players around the fountain, or hunt in the field south of the town.
-//
-// A bot's account and character are made once and kept (.bifrost/bots.json). On the first start its character
-// is made like any other (a Novice) and then, while it is still offline, given its job, level, look and
-// equipment in the database. The server checks that equipment when the character signs in and takes off
-// whatever the job cannot wear, so every bot carries a weapon of its own job.
+// Bot players: ordinary accounts that sign in through the same bridge as a browser and live in the world.
+// Each bot runs a real GameSession (client/session.mjs) in Node with:
+//   - Full Pre-Renewal builds (+7 gear, class skills, Basic Skill Lv.9, weight-safe potions/gemstones/arrows)
+//   - Server-exact multi-leg A* movement (client/pathfinding.mjs), facing turns, emotes, and town routines
+//   - Party Mode: auto-accepts player party invites, follows the leader across maps & Endless Tower (1F-102F),
+//     obeys natural party/whisper commands, and runs tactical Pre-Renewal class AI (High Priest res/heals/buffs,
+//     Tank aggro peeling & Devotion, High Wizard AoE clusters, Sniper kiting, Professor SP battery & Spell Breaker,
+//     Champion Zen->Fury->Asura, and emergency potions / Token of Siegfried).
 import { spawnSync } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { isMvpMob } from "../client/mvp.mjs"
+import {
+  accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames, buffs,
+  buildInventory, buildSkills, buildVersion, consumables, efst, emotes, huntZones, jobOf, jobs, places, planRoster,
+  quote, roles, seeded, setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
+} from "./bots/builds.mjs"
+import { decideAction, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
+import {
+  canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
+  hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, portalSprites,
+  stepToward, towerGateFor, wanderTarget,
+} from "./bots/navigation.mjs"
+import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
+import {
+  buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadWorldWarps, nearestSpot,
+  edgeKey, officialTransitNpcs, planWorldRoute, warperTownPatterns,
+} from "./bots/travel.mjs"
 
-// Names of the bots, in the order they are taken. A name a real player already has gets a number after it.
-export const botNames = [
-  "Aldric", "Brynn", "Cassia", "Darian", "Elowen", "Fenwick", "Galen", "Hestia", "Isolde", "Jareth", "Kaelin", "Lyra",
-  "Marek", "Nerys", "Orin", "Perrin", "Quilla", "Rowan", "Sabine", "Tobin", "Una", "Vesper", "Wren", "Yara",
-]
-
-// Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
-const wear = { headLow: 1, rightHand: 2, bothHands: 34, headTop: 256, headMid: 512, arrow: 32768 }
-
-// The jobs bots take, with a weapon each job can wear in the Pre-Renewal item database. `top` are headgear
-// any job wears. Job levels: 50 for second jobs, 70 for transcendent ones.
-const jobs = [
-  { name: "Knight", id: 7, jobLevel: 50, weapon: [1163, wear.bothHands], stats: [90, 60, 70, 1, 50, 20] },
-  { name: "Priest", id: 8, jobLevel: 50, weapon: [1522, wear.rightHand], stats: [20, 30, 60, 90, 60, 30], buffer: true },
-  { name: "Wizard", id: 9, jobLevel: 50, weapon: [1617, wear.rightHand], stats: [1, 30, 50, 99, 80, 20] },
-  { name: "Hunter", id: 11, jobLevel: 50, weapon: [1718, wear.bothHands], arrows: true, stats: [20, 80, 40, 1, 99, 30] },
-  { name: "Assassin", id: 12, jobLevel: 50, weapon: [1254, wear.bothHands], stats: [80, 99, 40, 1, 50, 30] },
-  { name: "Blacksmith", id: 10, jobLevel: 50, weapon: [1351, wear.bothHands], stats: [90, 50, 60, 1, 60, 30] },
-  { name: "High Priest", id: 4009, jobLevel: 70, weapon: [1522, wear.rightHand], stats: [20, 30, 70, 99, 70, 30], buffer: true },
-  { name: "Lord Knight", id: 4008, jobLevel: 70, weapon: [1163, wear.bothHands], stats: [99, 70, 80, 1, 60, 20] },
-  { name: "Monk", id: 15, jobLevel: 50, weapon: [1810, wear.rightHand], stats: [80, 80, 60, 30, 50, 20] },
-  { name: "Sage", id: 16, jobLevel: 50, weapon: [1550, wear.rightHand], stats: [1, 40, 50, 90, 80, 20] },
-  { name: "Crusader", id: 14, jobLevel: 50, weapon: [1401, wear.rightHand], stats: [80, 40, 90, 30, 50, 20] },
-  { name: "Sniper", id: 4012, jobLevel: 70, weapon: [1718, wear.bothHands], arrows: true, stats: [20, 90, 40, 1, 99, 30] },
-  { name: "Rogue", id: 17, jobLevel: 50, weapon: [1220, wear.rightHand], stats: [70, 90, 50, 1, 60, 30] },
-  { name: "Alchemist", id: 18, jobLevel: 50, weapon: [1301, wear.rightHand], stats: [70, 40, 60, 50, 60, 20] },
-  { name: "Bard", id: 19, jobLevel: 50, weapon: [1901, wear.rightHand], sex: "M", stats: [20, 60, 40, 40, 90, 30] },
-  { name: "Dancer", id: 20, jobLevel: 50, weapon: [1950, wear.rightHand], sex: "F", stats: [20, 60, 40, 40, 90, 30] },
-  { name: "Assassin Cross", id: 4013, jobLevel: 70, weapon: [1254, wear.bothHands], stats: [90, 99, 40, 1, 50, 30] },
-  { name: "High Wizard", id: 4010, jobLevel: 70, weapon: [1617, wear.rightHand], stats: [1, 30, 50, 99, 90, 20] },
-]
-const headgear = [[2214, wear.headTop], [2220, wear.headTop], [2208, wear.headTop], [2211, wear.headTop], [5010, wear.headTop], [2254, wear.headTop], [2213, wear.headTop], [5016, wear.headTop], [2244, wear.headTop], [2206, wear.headTop]]
-const glasses = [[2201, wear.headMid], [2203, wear.headMid], [2205, wear.headMid]]
-
-// What each role does, and the places they do it. Hunters stand in the field south of Prontera.
-export const roles = ["wanderer", "buffer", "sitter", "hunter"]
-export const places = {
-  town: { map: "prontera", home: { x: 156, y: 185 }, radius: 16 },
-  field: { map: "prt_fild08", home: { x: 200, y: 200 }, radius: 30 },
-}
-
-// The Acolyte skills a buffer casts: Heal, Increase AGI and Blessing, each at level 10.
-export const buffs = { heal: 28, agility: 29, blessing: 34 }
-
-export const lines = {
-  wanderer: [
-    "Anyone up for the Orc Dungeon later?",
-    "Looking for a party, I can tank.",
-    "Which way is Geffen from here?",
-    "Has anyone seen a Poring Card drop lately?",
-    "Heading to Payon after this, anyone coming?",
-    "The fountain is busy today.",
-    "Good luck with your refines, everyone!",
-  ],
-  sitter: [
-    "Selling Red Potions, cheap. Ask me!",
-    "Buying Jellopy, three Zeny each.",
-    "Resting for a moment, too many Porings out there.",
-    "Selling a spare Katana, make me an offer.",
-    "Anyone need Fly Wings? I have plenty.",
-  ],
-  buffer: [
-    "Free Blessing and Increase AGI by the fountain!",
-    "Stand still for a second and I will bless you.",
-    "Need a heal? Come over here.",
-    "Stay safe out there, adventurers!",
-  ],
-  hunter: [
-    "So many Porings today.",
-    "Another Jellopy. Still no card.",
-    "Anyone else hunting down here?",
-    "Lunatics are cute until they bite.",
-  ],
-  greetings: ["Hi, %s!", "Hello, %s!", "Welcome to Prontera, %s!", "Hey %s, nice to see you."],
-}
-
-/** A random number generator with a seed, so tests and a bot's look are the same every time. */
-export function seeded(seed) {
-  let value = seed >>> 0 || 1
-  return () => {
-    value ^= value << 13
-    value ^= value >>> 17
-    value ^= value << 5
-    return (value >>> 0) / 4294967296
-  }
-}
-
-const pick = (list, random) => list[Math.floor(random() * list.length)]
-
-/**
- * The plan for `count` bots: who they are and what they do. Bots already saved keep their account, character
- * and job; new ones are added after them.
- */
-export function planRoster(count, saved = []) {
-  const roster = saved.slice(0, count).map(bot => ({ ...bot }))
-  for (let index = roster.length; index < count; index++) {
-    const name = botNames[index % botNames.length] + (index >= botNames.length ? String(Math.floor(index / botNames.length) + 1) : "")
-    const random = seeded(index * 7919 + 17)
-    const job = jobs[index % jobs.length]
-    // Buffers are priests; a quarter of the others hunt; the rest walk or sit in town.
-    const role = job.buffer ? "buffer" : index % 4 === 3 ? "hunter" : index % 3 === 0 ? "sitter" : "wanderer"
-    roster.push({
-      name,
-      username: `bot${name.toLowerCase()}`,
-      password: randomBytes(10).toString("hex"),
-      job: job.name,
-      role,
-      sex: job.sex ?? (random() < 0.5 ? "M" : "F"),
-      hair: 1 + Math.floor(random() * 17),
-      hairColor: Math.floor(random() * 9),
-      headTop: random() < 0.7 ? pick(headgear, random)[0] : 0,
-      headMid: random() < 0.3 ? pick(glasses, random)[0] : 0,
-      ready: false,
-    })
-  }
-  return roster
-}
-
-export const jobOf = name => jobs.find(job => job.name === name)
-
-/**
- * A random cell within `radius` of `home` that can be stood on and that `avoid` does not turn down (bots keep
- * away from portals), or undefined after a few tries.
- */
-export function wanderTarget(grid, home, radius, random = Math.random, tries = 40, avoid = () => false) {
-  for (let attempt = 0; attempt < tries; attempt++) {
-    const x = Math.round(home.x + (random() * 2 - 1) * radius)
-    const y = Math.round(home.y + (random() * 2 - 1) * radius)
-    if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) continue
-    if (grid.cells[y * grid.width + x] && !avoid({ x, y })) return { x, y }
-  }
-  return undefined
-}
-
-// Sprites of the portals that move whoever steps on them to another map (rAthena's WARPNPC, HIDDEN_WARP_NPC).
-export const portalSprites = new Set([45, 139])
-
-export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-
-/** The closest unit that passes `filter` within `range` cells of `from`. */
-export function nearest(units, from, filter, range = Infinity) {
-  let best
-  let bestDistance = range
-  for (const unit of units) {
-    if (!filter(unit) || !unit.position) continue
-    const away = distance(from, unit.position)
-    if (away <= bestDistance) {
-      best = unit
-      bestDistance = away
-    }
-  }
-  return best
-}
-
-/**
- * Keeps the bots from talking over each other: one public line every `gap` milliseconds across all bots, and
- * one every `own` milliseconds per bot.
- */
-export class ChatPacer {
-  #last = -Infinity
-  #byBot = new Map()
-  constructor({ gap = 9000, own = 60000 } = {}) {
-    this.gap = gap
-    this.own = own
-  }
-
-  take(bot, now = Date.now()) {
-    if (now - this.#last < this.gap || now - (this.#byBot.get(bot) ?? -Infinity) < this.own) return false
-    this.#last = now
-    this.#byBot.set(bot, now)
-    return true
-  }
-}
-
-const quote = value => `'${String(value).replaceAll("\\", "\\\\").replaceAll("'", "''")}'`
-
-/**
- * The SQL that makes (or repairs) a bot's account: rAthena's login table has no unique key on the name, so the
- * row is changed when it is there and added when it is not.
- */
-export function accountStatements(bot) {
-  return [
-    `UPDATE login SET user_pass=${quote(bot.password)}, sex=${quote(bot.sex)} WHERE userid=${quote(bot.username)};`,
-    `INSERT INTO login (userid, user_pass, sex, group_id) SELECT ${quote(bot.username)}, ${quote(bot.password)}, ${quote(bot.sex)}, 0`
-      + ` FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM login WHERE userid=${quote(bot.username)});`,
-  ].join("\n")
-}
-
-/** The SQL that turns a freshly made Novice into the bot's character. The character must be offline. */
-export function setupStatements(bot, charId, spawn) {
-  const job = jobOf(bot.job)
-  const [str, agi, vit, int, dex, luk] = job.stats
-  const items = [[job.weapon[0], 1, job.weapon[1]]]
-  if (job.arrows) items.push([1750, 2000, wear.arrow])
-  if (bot.headTop) items.push([bot.headTop, 1, wear.headTop])
-  if (bot.headMid) items.push([bot.headMid, 1, wear.headMid])
-  const statements = [
-    `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
-      + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=0, zeny=50000, hp=99999, sp=99999,`
-      + ` last_map=${quote(spawn.map)}, last_x=${spawn.x}, last_y=${spawn.y}, save_map='prontera', save_x=156, save_y=185 WHERE char_id=${charId};`,
-    `DELETE FROM inventory WHERE char_id=${charId};`,
-    `INSERT INTO inventory (char_id, nameid, amount, equip, identify) VALUES ${items.map(([id, amount, equip]) => `(${charId}, ${id}, ${amount}, ${equip}, 1)`).join(", ")};`,
-  ]
-  if (job.buffer) {
-    statements.push(`DELETE FROM skill WHERE char_id=${charId};`)
-    statements.push(`INSERT INTO skill (char_id, id, lv, flag) VALUES ${Object.values(buffs).map(id => `(${charId}, ${id}, 10, 0)`).join(", ")};`)
-  }
-  return statements.join("\n")
+export {
+  ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
+  buffs, buildInventory, buildSkills, buildTravelGraph, buildVersion, canReach, consumables, decideAction,
+  decideSurvival, distance, efst, emotes, facingDirection, findDenseCluster, findItem, findNamedNpc,
+  findReachablePortal, formationSpot, hasLineOfSight, huntZones, isInstanceMap, isTowerMap, isTransitBlocked,
+  isWalkable, jobOf, jobs, kafraSprites, kafraTeleports, kiteCell, lines, loadWorldWarps, nearest, nearestSpot,
+  normalizeMapName, officialTransitNpcs, parseCommand, places, planRoster, planWorldRoute, portalSprites, roles,
+  seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townSpots, townZones, visibleMonsters,
+  wanderTarget, warperTownPatterns, wear, worldZoneFor,
 }
 
 /** Runs SQL in the Compose database and gives back its rows (tab-separated, no header). */
@@ -234,117 +50,644 @@ export function database(statement, root) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const between = (low, high, random = Math.random) => low + random() * (high - low)
+const pick = (list, random) => list[Math.floor(random() * list.length)]
+
+// Landmark NPC sprites in Prontera / Alberta / Endless Tower.
+const npcSprites = {
+  warper: 811,
+  townWarper: 721,
+  healer: 909,
+  towerStone: 406,
+  invisibleNpc: 844,
+}
 
 /**
  * Signs `count` bots in through the bridge at `url` (with the host's invite `token`) and keeps them busy until
  * `stop()` is called. `GameSession` reads the bridge's address from `globalThis.location`, so this runs in a
  * process of its own (scripts/bots.mjs).
  */
-export async function runBots({ url, token, count, root, log = console.log, cells }) {
+export async function runBots({
+  url, token, count, root, log = console.log, cells, roster: customRoster, warps, allowWarper = true,
+}) {
   const { GameSession } = await import("../client/session.mjs")
   const loginCodec = await import("../client/login-codec.mjs")
   const { approachCell } = await import("../client/controls.mjs")
   globalThis.location = new URL(url)
 
+  const worldWarps = warps ?? await loadWorldWarps(root)
+  const travelGraph = buildTravelGraph(worldWarps)
+
   const file = path.join(root, ".bifrost", "bots.json")
-  const saved = JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
-  const roster = planRoster(count, saved)
-  const save = async () => {
+  const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
+  const roster = customRoster ?? planRoster(count, saved)
+  const save = customRoster ? async () => {} : async () => {
     const all = [...roster, ...saved.slice(roster.length)]
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, `${JSON.stringify(all, null, 2)}\n`)
   }
   await save()
 
-  const pacer = new ChatPacer()
+  const mapPacers = new Map()
+  const pacerFor = map => {
+    const key = map || "prontera"
+    let p = mapPacers.get(key)
+    if (!p) {
+      p = new ChatPacer({ gap: 11000, own: 70000 })
+      mapPacers.set(key, p)
+    }
+    return p
+  }
+  const partyPacer = new ChatPacer({ gap: 3500, own: 12000 })
   const greeted = new Set()
+  const announcedMvps = new Set()
   const bots = []
   let stopping = false
   const names = new Set(roster.map(bot => bot.name))
 
+  // Batch-provision all new, outdated, or DB-missing bots in MariaDB in ~1 second.
+  const existingLogins = new Set(database("SELECT LOWER(userid) FROM login WHERE userid LIKE 'bot%';", root).map(([u]) => u))
+  const toProvision = roster.filter(plan => !plan.ready || (plan.version ?? 1) < buildVersion || !existingLogins.has(plan.username.toLowerCase()))
+  if (toProvision.length) {
+    log(`Preparing ${toProvision.length} bot account(s) and character(s) across Rune-Midgarts…`)
+    database(batchAccountStatements(toProvision), root)
+    const userList = toProvision.map(p => quote(p.username)).join(", ")
+    const accountRows = database(`SELECT userid, account_id FROM login WHERE userid IN (${userList});`, root)
+    const accountByUser = new Map(accountRows.map(([u, id]) => [u.toLowerCase(), Number(id)]))
+    const existingChars = database("SELECT char_id, account_id, name FROM `char`;", root)
+    const charByAccount = new Map()
+    const takenNames = new Set()
+    for (const [cid, aid, cname] of existingChars) {
+      const accountId = Number(aid)
+      if (!charByAccount.has(accountId)) charByAccount.set(accountId, { charId: Number(cid), name: cname })
+      takenNames.add(cname.toLowerCase())
+    }
+
+    const creates = []
+    const updates = []
+    const gridCache = new Map()
+    for (const plan of toProvision) {
+      const accountId = accountByUser.get(plan.username.toLowerCase())
+      if (!accountId) continue
+      if (!Number.isInteger(plan.clothesColor)) plan.clothesColor = Math.floor(Math.random() * 4)
+      const existing = charByAccount.get(accountId)
+      if (existing) {
+        if (existing.name !== plan.name) {
+          names.delete(plan.name)
+          plan.name = existing.name
+          names.add(plan.name)
+        }
+        updates.push({ bot: plan, charId: existing.charId })
+      } else {
+        // Avoid colliding with any existing player or bot character name.
+        if (takenNames.has(plan.name.toLowerCase())) {
+          const base = plan.name.replace(/[0-9]+$/, "")
+          names.delete(plan.name)
+          for (let suffix = 2; suffix <= 999; suffix++) {
+            const candidate = `${base}${suffix}`
+            if (!takenNames.has(candidate.toLowerCase())) {
+              plan.name = candidate
+              break
+            }
+          }
+          names.add(plan.name)
+        }
+        takenNames.add(plan.name.toLowerCase())
+        const home = plan.home ?? places.town.home
+        const mapName = plan.home?.map ?? (plan.role === "hunter" ? places.field.map : places.town.map)
+        if (!gridCache.has(mapName)) gridCache.set(mapName, await cells(mapName).catch(() => undefined))
+        const grid = gridCache.get(mapName)
+        const anchor = { x: home.x ?? 156, y: home.y ?? 185 }
+        const cell = (grid ? wanderTarget(grid, anchor, 8) : undefined) ?? anchor
+        creates.push({ bot: plan, accountId, spawn: { map: mapName, x: cell.x, y: cell.y } })
+      }
+    }
+
+    const charSql = batchCharacterStatements(creates, updates)
+    if (charSql) database(charSql, root)
+
+    const accountIds = toProvision.map(p => accountByUser.get(p.username.toLowerCase())).filter(Boolean)
+    if (accountIds.length) {
+      const idRows = database(`SELECT account_id, char_id FROM \`char\` WHERE account_id IN (${accountIds.join(", ")}) AND char_num = 0;`, root)
+      const charIdByAccount = new Map(idRows.map(([aid, cid]) => [Number(aid), Number(cid)]))
+      const loadouts = []
+      for (const plan of toProvision) {
+        const accountId = accountByUser.get(plan.username.toLowerCase())
+        const charId = accountId ? charIdByAccount.get(accountId) : undefined
+        if (charId) {
+          loadouts.push({ bot: plan, charId })
+          plan.ready = true
+          plan.version = buildVersion
+        }
+      }
+      const loadoutSql = batchLoadoutStatements(loadouts)
+      if (loadoutSql) database(loadoutSql, root)
+      await save()
+      log(`Prepared ${loadouts.length} bot(s) (${creates.length} created, ${updates.length} upgraded).`)
+    }
+  }
+
   class Bot {
     plan
+    job
     session
     accountId
-    map
+    map = ""
     position
+    grid
+    speed = 150
+    walkFrom
+    walkTo
+    walkStart = 0
+    walkEnd = 0
+    walkConfirmed = false
+    hp = 0
+    maxHp = 0
+    sp = 0
+    maxSp = 0
+    spirits = 0
+    opt1 = 0
+    opt2 = 0
     sitting = false
     dead = false
+    deadSince = 0
     target
     units = new Map()
+    groundItems = new Map()
+    inventory = new Map()
+    learnedSkills = new Map()
+    statuses = new Map()
+    cooldowns = new Map()
+    aggroTargets = new Map()
     waiters = []
+
+    // Party & Endless Tower state.
+    party
+    partyOrder = "follow" // "follow" | "stay"
+    stance = "balanced"   // "balanced" | "aggressive" | "passive"
+    wantTower = false
+    portalRequested = false
+    floorCleared = false
+    towerCooldownUntil = 0
+    nextNpcAttemptAt = 0
+    busyDialog = false
+    npcQueue = []
+    npcWake
+    sleepWake
+    blockedShortcuts = new Set()
+    blockedEdges = new Set()
+    homeUnreachableUntil = 0
+    route
+    unreachableWarnedMap = ""
+
+    // Pacing & combat timestamps.
+    castingUntil = 0
+    lastActionAt = 0
+    lastMoveAt = 0
+    lastItemAt = 0
     lastAttack = 0
+    lastSafetyWallAt = 0
+    lastSanctuaryAt = 0
+    lastMagniAt = 0
+    lastLexAt = 0
+    lastExhaleAt = 0
+    lastLpAt = 0
+    lastSongAt = 0
+    aoeCycle = 0
+    forceBuffUntil = 0
+    forceHealUntil = 0
+    forceResUntil = 0
+    forceSpUntil = 0
+    nextTownPauseUntil = 0
+    townGoal
 
     constructor(plan) {
       this.plan = plan
+      this.job = jobOf(plan.job)
       // Seeded from the whole name, so no two bots move in step.
       this.random = seeded([...plan.name].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619), 2166136261) ^ Date.now())
       this.session = new GameSession(loginCodec, event => this.#event(event))
     }
 
+    #setStatus(id, statusId, on, remaining) {
+      let table = this.statuses.get(id)
+      if (!table) {
+        table = new Map()
+        this.statuses.set(id, table)
+      }
+      if (!on) {
+        table.delete(statusId)
+      } else {
+        const until = remaining && remaining > 0 && remaining !== 9999 ? Date.now() + remaining : Infinity
+        table.set(statusId, until)
+      }
+    }
+
+    #pause(ms) {
+      return new Promise(resolve => {
+        const timer = setTimeout(() => {
+          this.sleepWake = undefined
+          resolve()
+        }, ms)
+        this.sleepWake = () => {
+          clearTimeout(timer)
+          this.sleepWake = undefined
+          resolve()
+        }
+      })
+    }
+
+    #wake() {
+      this.sleepWake?.()
+    }
+
+    #onMapEntered(rawMap, position) {
+      const map = normalizeMapName(rawMap)
+      const prevMap = this.map
+      this.map = map
+      this.position = position
+      this.units.clear()
+      this.groundItems.clear()
+      this.aggroTargets.clear()
+      this.dead = false
+      this.deadSince = 0
+      this.sitting = false
+      this.target = undefined
+      this.castingUntil = 0
+      this.floorCleared = false
+      this.portalRequested = false
+      this.townGoal = undefined
+      this.nextNpcAttemptAt = 0
+      if (isTowerMap(map)) this.wantTower = false
+      if (prevMap !== map) {
+        if (this.party) {
+          for (const member of this.party.members.values()) {
+            if (member.accountId !== this.accountId) {
+              member.x = 0
+              member.y = 0
+            }
+          }
+        }
+        this.grid = undefined
+        cells(map).then(grid => {
+          if (this.map === map) {
+            this.grid = grid
+            this.#wake()
+          }
+        }).catch(() => {})
+      }
+      this.#wake()
+    }
+
     #event(event) {
+      const now = Date.now()
       switch (event.type) {
         case "map":
           this.accountId = event.accountId
-          this.map = event.map.replace(/[.]gat$/, "")
-          this.position = event.position
-          this.units.clear()
-          this.dead = false
+          this.#onMapEntered(event.map, event.position)
           break
-        case "changeMap": {
-          const map = event.map.replace(/[.]gat$/, "")
-          this.map = map
-          this.position = { x: event.x, y: event.y }
-          this.units.clear()
-          this.dead = false
-          this.sitting = false
-          // The new map's cells; until they come the bot stands still.
-          this.grid = undefined
-          cells(map).then(grid => { if (this.map === map) this.grid = grid }).catch(() => {})
+        case "changeMap":
+          this.#onMapEntered(event.map, { x: event.x, y: event.y })
           break
-        }
         case "selfWalk":
           this.position = event.position
           this.sitting = false
+          this.lastMoveAt = now
+          break
+        case "parameter":
+          if (event.values.hp !== undefined) this.hp = event.values.hp
+          if (event.values.maxHp !== undefined) this.maxHp = event.values.maxHp
+          if (event.values.sp !== undefined) this.sp = event.values.sp
+          if (event.values.maxSp !== undefined) this.maxSp = event.values.maxSp
+          break
+        case "spirits":
+          if (event.id === this.accountId) this.spirits = event.count
+          break
+        case "inventoryStart":
+          if (event.inventory === 0) this.inventory.clear()
+          break
+        case "inventoryItems":
+          if (event.inventory === 0) {
+            for (const item of event.items) this.inventory.set(item.index, { ...item })
+          }
+          break
+        case "itemAdded":
+          this.inventory.set(event.item.index, { ...event.item })
+          break
+        case "itemUsed":
+          if (event.user === this.accountId && event.ok) {
+            const entry = this.inventory.get(event.index)
+            if (entry) {
+              entry.count = event.remaining
+              if (entry.count <= 0) this.inventory.delete(event.index)
+            }
+          }
+          break
+        case "itemRemoved": {
+          const entry = this.inventory.get(event.index)
+          if (entry) {
+            entry.count -= event.count
+            if (entry.count <= 0) this.inventory.delete(event.index)
+          }
+          break
+        }
+        case "equipResult":
+          if (event.ok) {
+            const entry = this.inventory.get(event.index)
+            if (entry) entry.equipped = event.location
+          }
+          break
+        case "unequipResult":
+          if (event.ok) {
+            const entry = this.inventory.get(event.index)
+            if (entry) entry.equipped = 0
+          }
+          break
+        case "ammoEquipped":
+          for (const item of this.inventory.values()) {
+            if (item.location === 0x8000) item.equipped = item.index === event.index ? 0x8000 : 0
+          }
+          break
+        case "skills":
+          if (event.replace) this.learnedSkills.clear()
+          for (const sk of event.skills) {
+            if (sk.level > 0) this.learnedSkills.set(sk.id, sk.level)
+          }
+          break
+        case "skillRemoved":
+          this.learnedSkills.delete(event.id)
+          break
+        case "itemSkill":
+          // Delayconsume items (Butterfly Wing -> AL_TELEPORT Lv.3) grant a one-shot self skill to cast immediately.
+          if (event.skill && (event.skill.kind & 4)) {
+            this.session.useSkill(event.skill.id, event.skill.level, this.accountId)
+          }
+          break
+        case "warpList":
+          if (event.maps?.includes("SavePoint")) {
+            this.session.selectWarp(event.skill, "SavePoint")
+          }
+          break
+        case "skillCooldown":
+          this.cooldowns.set(event.skill, now + event.duration)
+          break
+        case "statusEffect":
+          this.#setStatus(event.id, event.status, event.on, event.remaining)
+          break
+        case "stateChange":
+          if (event.id === this.accountId) {
+            this.opt1 = event.opt1
+            this.opt2 = event.opt2
+          } else {
+            const unit = this.units.get(event.id)
+            if (unit) {
+              unit.opt1 = event.opt1
+              unit.opt2 = event.opt2
+            }
+          }
           break
         case "entity":
           if (event.id === this.accountId) break
-          this.units.set(event.id, { id: event.id, kind: event.kind, job: event.job, name: event.name || this.units.get(event.id)?.name || "", position: event.to ?? event.from, hp: event.hp, dead: event.dead })
+          this.units.set(event.id, {
+            id: event.id, kind: event.kind, job: event.job,
+            name: event.name || this.units.get(event.id)?.name || "",
+            position: event.to ?? event.from,
+            hp: event.hp, maxHp: event.maxHp, dead: event.dead, sitting: event.sitting,
+            opt1: event.opt1, opt2: event.opt2,
+          })
           if (event.kind === 0 && event.name) this.#greet(event)
+          if (event.kind === 5 && !event.dead && isMvpMob(event.job, event.maxHp) && this.party && !announcedMvps.has(event.id)) {
+            announcedMvps.add(event.id)
+            if (partyPacer.take(this.plan.name)) {
+              this.session.emote(emotes.surprise)
+              this.partySay(pick(lines.mvpSpotted, this.random))
+            }
+          }
           break
         case "name": {
           const unit = this.units.get(event.id)
           if (unit) unit.name = event.name
           break
         }
-        case "walk":
-        case "stop": {
+        case "health": {
           const unit = this.units.get(event.id)
-          if (unit) unit.position = event.position
+          if (unit) {
+            unit.hp = event.hp
+            unit.maxHp = event.maxHp
+          }
+          break
+        }
+        case "walk":
+        case "stop":
+        case "jump":
+        case "fastMove": {
+          if (event.id === this.accountId) {
+            this.position = event.position
+          } else {
+            const unit = this.units.get(event.id)
+            if (unit) unit.position = event.position
+          }
+          break
+        }
+        case "cast": {
+          const until = now + Math.max(400, event.duration || 800)
+          if (event.source === this.accountId) {
+            this.castingUntil = until
+          } else {
+            const unit = this.units.get(event.source)
+            if (unit) unit.castingUntil = until
+          }
+          break
+        }
+        case "castCancel":
+          if (event.id === this.accountId) this.castingUntil = 0
+          else {
+            const unit = this.units.get(event.id)
+            if (unit) unit.castingUntil = 0
+          }
+          break
+        case "skillEffect":
+        case "groundSkill":
+          if (event.source === this.accountId) this.castingUntil = 0
+          else {
+            const unit = this.units.get(event.source)
+            if (unit) unit.castingUntil = 0
+          }
+          break
+        case "attack": {
+          const attacker = this.units.get(event.source)
+          if (attacker?.kind === 5 && event.target) this.aggroTargets.set(event.source, event.target)
           break
         }
         case "vanish":
           if (event.id === this.accountId) {
-            if (event.reason === 1) this.dead = true
+            if (event.reason === 1) {
+              this.dead = true
+              this.deadSince = now
+            }
           } else {
-            this.units.delete(event.id)
-            if (this.target === event.id) this.target = undefined
+            const unit = this.units.get(event.id)
+            if (event.reason === 1 && unit?.kind === 0) {
+              // Keep dead player/party units so Priests know where to Resurrect them!
+              unit.dead = true
+              unit.hp = 0
+            } else {
+              this.units.delete(event.id)
+              this.aggroTargets.delete(event.id)
+              if (this.target === event.id) this.target = undefined
+            }
+          }
+          break
+        case "revive":
+          if (event.id === this.accountId) {
+            this.dead = false
+            this.deadSince = 0
+          } else {
+            const unit = this.units.get(event.id)
+            if (unit) unit.dead = false
           }
           break
         case "posture":
           if (event.id === this.accountId) this.sitting = event.sitting
+          else {
+            const unit = this.units.get(event.id)
+            if (unit) unit.sitting = event.sitting
+          }
+          break
+        case "groundItem":
+          this.groundItems.set(event.id, event)
+          break
+        case "groundItemGone":
+          this.groundItems.delete(event.id)
+          break
+        case "mvp":
+          if (this.party && partyPacer.take(this.plan.name)) {
+            this.session.emote(emotes.gg)
+            this.partySay(pick(lines.mvpDown, this.random))
+          }
+          break
+        case "party": {
+          const prevLeader = this.#partyLeader()
+          const prev = this.party?.members ?? new Map()
+          const members = new Map()
+          for (const m of event.members) {
+            const old = prev.get(m.accountId)
+            const nextMap = normalizeMapName(m.map)
+            const sameMap = old && old.map === nextMap
+            members.set(m.accountId, {
+              ...old,
+              ...m,
+              map: nextMap,
+              x: m.x ?? (sameMap ? old.x : 0),
+              y: m.y ?? (sameMap ? old.y : 0),
+            })
+          }
+          const wasInParty = Boolean(this.party)
+          this.party = { name: event.name, members }
+          const nextLeader = this.#partyLeader()
+          if (!wasInParty || prevLeader?.map !== nextLeader?.map) this.#wake()
+          break
+        }
+        case "partyMember": {
+          const prevLeader = this.#partyLeader()
+          if (!this.party) this.party = { name: event.name, members: new Map() }
+          const m = event.member
+          const old = this.party.members.get(m.accountId)
+          const nextMap = normalizeMapName(m.map)
+          const sameMap = old && old.map === nextMap
+          this.party.members.set(m.accountId, {
+            ...old,
+            ...m,
+            map: nextMap,
+            x: m.x || m.y ? m.x : (sameMap ? (old.x ?? 0) : 0),
+            y: m.x || m.y ? m.y : (sameMap ? (old.y ?? 0) : 0),
+          })
+          const nextLeader = this.#partyLeader()
+          if (prevLeader?.map !== nextLeader?.map) this.#wake()
+          break
+        }
+        case "instanceQueue":
+          if (this.party && /Endless Tower/i.test(event.name || "")) {
+            this.wantTower = true
+            this.#wake()
+          }
+          break
+        case "instanceInfo":
+          if (this.party && /Endless Tower/i.test(event.name || "")) {
+            this.wantTower = true
+            this.portalRequested = true
+            this.#wake()
+          }
+          break
+        case "instanceNotify":
+          if (event.kind === 1 || event.kind === 2) {
+            this.wantTower = false
+            this.portalRequested = false
+          }
+          break
+        case "partyHealth": {
+          const member = this.party?.members.get(event.accountId)
+          if (member) {
+            member.hp = event.hp
+            member.maxHp = event.maxHp
+          }
+          break
+        }
+        case "partyPosition": {
+          const member = this.party?.members.get(event.accountId)
+          if (member) {
+            member.x = event.x
+            member.y = event.y
+          }
+          break
+        }
+        case "partyLeave":
+          if (event.accountId === this.accountId) {
+            this.party = undefined
+            this.partyOrder = "follow"
+            this.stance = "balanced"
+            this.wantTower = false
+            this.portalRequested = false
+          } else {
+            this.party?.members.delete(event.accountId)
+          }
+          break
+        case "partyInvite":
+          this.#onPartyInvite(event)
+          break
+        case "partyChat":
+          this.#onPartyChat(event)
+          break
+        case "whisper":
+          this.#onWhisper(event)
+          break
+        case "chat":
+          if (!event.self && !this.#withParty()) this.#onPublicChat(event)
+          break
+        case "message":
+          if (isTowerMap(this.map) && /All Monsters on the .* Level have been defeated/i.test(event.text)) {
+            this.floorCleared = true
+            this.#wake()
+            if (this.party && partyPacer.take(this.plan.name)) {
+              this.session.emote(emotes.ok)
+              this.partySay(pick(lines.floorClear, this.random))
+            }
+          }
           break
         case "attackOutOfRange":
           // The server does not walk a character into range: the client does, then asks again.
           if (this.target) {
-            const cell = approachCell(event.position, event.targetPosition, event.range, (x, y) => this.#walkable(x, y))
+            const cell = approachCell(event.position, event.targetPosition, event.range, (x, y) => isWalkable(this.grid, x, y))
             this.session.move(cell.x, cell.y)
-            setTimeout(() => this.target && this.session.attack(this.target), 700)
+            setTimeout(() => this.target && this.session.attack(this.target), 650)
           }
           break
         case "error":
           if (!stopping) log(`${this.plan.name}: ${event.message}`)
           break
+      }
+      if (this.busyDialog && (event.type === "npcSay" || event.type === "npcNext" || event.type === "npcMenu" || event.type === "npcClose" || event.type === "map" || event.type === "changeMap")) {
+        this.npcQueue.push(event)
+        this.npcWake?.()
       }
       for (const waiter of [...this.waiters]) waiter(event)
     }
@@ -366,25 +709,211 @@ export async function runBots({ url, token, count, root, log = console.log, cell
       })
     }
 
-    #walkable(x, y) {
-      const grid = this.grid
-      return Boolean(grid && x >= 0 && y >= 0 && x < grid.width && y < grid.height && grid.cells[y * grid.width + x])
-    }
-
-    #greet(unit) {
-      if (names.has(unit.name) || greeted.has(unit.name) || this.plan.role === "hunter") return
-      if (!this.position || !unit.to || distance(this.position, unit.to) > 10 || this.random() > 0.5) return
-      if (!pacer.take(this.plan.name)) return
-      greeted.add(unit.name)
-      setTimeout(() => this.say(pick(lines.greetings, this.random).replace("%s", unit.name)), between(1500, 4000, this.random))
-    }
-
     say(text) {
       this.session.say(this.plan.name, text)
     }
 
+    partySay(text) {
+      this.session.partySay(this.plan.name, text)
+    }
+
+    #face(targetPos) {
+      if (!this.position || !targetPos) return
+      if (this.position.x === targetPos.x && this.position.y === targetPos.y) return
+      this.session.turn(facingDirection(this.position, targetPos))
+    }
+
+    #greet(unit) {
+      if (names.has(unit.name) || greeted.has(unit.name) || this.plan.role === "hunter" || this.#withParty()) return
+      if (!this.position || !unit.to || distance(this.position, unit.to) > 10 || this.random() > 0.55) return
+      if (!pacerFor(this.map).take(this.plan.name)) return
+      greeted.add(unit.name)
+      setTimeout(() => {
+        if (stopping || this.#withParty()) return
+        this.#face(unit.to)
+        this.session.emote(emotes.music)
+        this.say(pick(lines.greetings, this.random).replace("%s", unit.name))
+      }, between(1200, 3500, this.random))
+    }
+
+    #onPartyInvite(event) {
+      // Accept party invites from players! If already in a party, leave the old one only if leader is offline.
+      if (this.party) {
+        const leader = this.#partyLeader()
+        if (leader && leader.online && !names.has(leader.name)) {
+          this.session.partyReply(event.partyId, false)
+          return
+        }
+        this.session.partyLeave()
+      }
+      this.session.partyReply(event.partyId, true)
+      this.partyOrder = "follow"
+      this.stance = "balanced"
+      this.#wake()
+      setTimeout(() => {
+        if (stopping || !this.party) return
+        this.session.emote(emotes.ok)
+        if (partyPacer.take(this.plan.name)) this.partySay(pick(lines.partyJoin, this.random))
+      }, between(700, 1800, this.random))
+    }
+
+    #onPartyChat(event) {
+      if (event.accountId === this.accountId) return
+      const sender = this.party?.members.get(event.accountId)
+      if (sender && names.has(sender.name)) return
+      const cmd = parseCommand(event.text, [...names])
+      if (!cmd) return
+      if (cmd.targetBot && cmd.targetBot.toLowerCase() !== this.plan.name.toLowerCase()) return
+      this.#handleCommand(cmd, sender?.name)
+    }
+
+    #onWhisper(event) {
+      if (names.has(event.from)) return
+      const cmd = parseCommand(event.text, [...names])
+      if (cmd && this.party) {
+        this.#handleCommand(cmd, event.from, true)
+        return
+      }
+      if (cmd?.action === "help") {
+        this.session.whisper(event.from, lines.helpReply)
+        return
+      }
+      const reply = socialReply(event.text, this.plan.name, this.plan.job, this.random)
+      if (reply) {
+        setTimeout(() => !stopping && this.session.whisper(event.from, reply), between(800, 2000, this.random))
+      }
+    }
+
+    #onPublicChat(event) {
+      const speaker = this.units.get(event.id)
+      if (!speaker || speaker.kind !== 0 || names.has(speaker.name)) return
+      if (!this.position || !speaker.position || distance(this.position, speaker.position) > 7) return
+      const mentionsMe = event.text.toLowerCase().includes(this.plan.name.toLowerCase())
+      if (!mentionsMe && this.random() > 0.35) return
+      const reply = socialReply(event.text, this.plan.name, this.plan.job, this.random)
+      if (!reply || !pacerFor(this.map).take(this.plan.name)) return
+      setTimeout(() => {
+        if (stopping || this.#withParty()) return
+        this.#face(speaker.position)
+        this.say(reply)
+      }, between(1000, 2600, this.random))
+    }
+
+    #handleCommand(cmd, fromName, viaWhisper = false) {
+      const now = Date.now()
+      const reply = text => {
+        if (viaWhisper && fromName) this.session.whisper(fromName, text)
+        else if (partyPacer.take(this.plan.name) || cmd.targetBot) this.partySay(text)
+      }
+      switch (cmd.action) {
+        case "follow":
+          this.partyOrder = "follow"
+          this.portalRequested = false
+          if (this.sitting) this.session.sit(false)
+          this.session.emote(emotes.ok)
+          reply("Following!")
+          break
+        case "stay":
+          this.partyOrder = "stay"
+          this.portalRequested = false
+          this.session.emote(emotes.nod)
+          reply("Holding position here.")
+          break
+        case "portal":
+          this.partyOrder = "follow"
+          this.portalRequested = true
+          if (this.map === "prontera" || this.map === "e_tower") this.wantTower = true
+          this.session.emote(emotes.go)
+          reply("Heading through the portal!")
+          break
+        case "tower":
+          this.partyOrder = "follow"
+          this.wantTower = true
+          this.portalRequested = true
+          this.session.emote(emotes.go)
+          reply("On my way to Endless Tower!")
+          break
+        case "buff":
+          this.forceBuffUntil = now + 8000
+          if (this.job.archetype === "support") reply("Buffs coming right up!")
+          break
+        case "heal":
+          this.forceHealUntil = now + 8000
+          if (this.job.archetype === "support" || this.job.name === "Monk" || this.job.name === "Champion") reply("Healing now!")
+          break
+        case "res":
+          this.forceResUntil = now + 10000
+          if (this.job.archetype === "support") reply("Looking for fallen teammates!")
+          break
+        case "sp":
+          this.forceSpUntil = now + 8000
+          if (this.job.name === "Professor") reply("Sending SP your way!")
+          break
+        case "aggressive":
+          this.stance = "aggressive"
+          this.partyOrder = "follow"
+          this.session.emote(emotes.go)
+          reply("Going all in!")
+          break
+        case "defensive":
+          this.stance = "passive"
+          reply("Playing it safe, holding fire.")
+          break
+        case "reset":
+          this.wantTower = false
+          this.portalRequested = false
+          if (this.dead) {
+            this.session.respawn()
+          } else {
+            const bwing = findItem(this.inventory, consumables.butterflyWing)
+            if (bwing) this.session.use(bwing.index)
+          }
+          reply("Heading back to Prontera.")
+          break
+        case "leave":
+          reply(pick(lines.partyLeave, this.random))
+          setTimeout(() => !stopping && this.session.partyLeave(), 600)
+          break
+        case "status": {
+          const hpP = this.maxHp ? Math.round((this.hp / this.maxHp) * 100) : 100
+          const spP = this.maxSp ? Math.round((this.sp / this.maxSp) * 100) : 100
+          const pots = findItem(this.inventory, consumables.whitePot)?.count ?? 0
+          const gems = findItem(this.inventory, consumables.blueGem)?.count
+          const extra = gems !== undefined ? `, ${gems} gems` : ""
+          const msg = `${this.plan.job} | ${this.map} | HP ${hpP}% SP ${spP}% | ${pots} pots${extra} (${this.partyOrder}/${this.stance})`
+          if (viaWhisper && fromName) this.session.whisper(fromName, msg)
+          else this.partySay(msg)
+          break
+        }
+        case "help":
+          reply(lines.helpReply)
+          break
+      }
+      this.#wake()
+    }
+
+    /**
+     * Whether this bot plays as part of its party right now: a player (not another bot) of the party is online.
+     * A party whose players have all signed off leaves its bots to carry on alone until one comes back.
+     */
+    #withParty() {
+      if (!this.party) return false
+      for (const member of this.party.members.values()) {
+        if (member.online && member.accountId !== this.accountId && !names.has(member.name)) return true
+      }
+      return false
+    }
+
+    #partyLeader() {
+      if (!this.party) return undefined
+      const members = [...this.party.members.values()]
+      return members.find(m => m.leader && !names.has(m.name))
+        ?? members.find(m => !names.has(m.name) && m.online)
+        ?? members.find(m => m.leader)
+    }
+
     #chat(chance = 0.25) {
-      if (this.random() < chance && pacer.take(this.plan.name)) this.say(pick(lines[this.plan.role], this.random))
+      if (this.random() < chance && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines[this.plan.role], this.random))
     }
 
     // The login server remembers an account for a few seconds after it leaves, and refuses it meanwhile.
@@ -401,153 +930,735 @@ export async function runBots({ url, token, count, root, log = console.log, cell
       }
     }
 
-    async signIn() {
+    async signIn({ quiet = false } = {}) {
       const { plan } = this
-      if (!plan.ready) database(accountStatements(plan), root)
-      let roster = await this.#characters()
-      let mine = roster.characters.find(character => character.name === plan.name)
-      if (!mine && !plan.ready) {
-        // A name a real player already has gets a number after it.
-        for (let suffix = 2; !mine && suffix <= 6; suffix++) {
-          this.session.create(plan.name)
-          roster = await this.until(event => event.type === "characters", "the new character")
-          mine = roster.characters.find(character => character.name === plan.name)
-          if (!mine) {
-            names.delete(plan.name)
-            plan.name = `${plan.name.replace(/[0-9]+$/, "")}${suffix}`
-            names.add(plan.name)
-          }
-        }
-        if (!mine) throw new Error(`${plan.name} could not be made: ${roster.message ?? "the server said no"}`)
-        // Signed out again, so the database can make the Novice into the bot while it is offline.
-        this.session.close()
-        await sleep(3500)
-        const [[charId] = []] = database(`SELECT char_id FROM \`char\` WHERE name=${quote(plan.name)};`, root)
-        const place = plan.role === "hunter" ? places.field : places.town
-        const grid = await cells(place.map)
-        const spawn = { map: place.map, ...(wanderTarget(grid, place.home, 6) ?? place.home) }
-        database(setupStatements(plan, Number(charId), spawn), root)
-        plan.ready = true
-        await save()
-        roster = await this.#characters()
-        mine = roster.characters.find(character => character.name === plan.name)
-      }
+      const list = await this.#characters()
+      const mine = list.characters.find(character => character.name === plan.name) ?? list.characters[0]
       if (!mine) throw new Error(`${plan.name} has no character on this account.`)
       this.session.select(mine.slot)
       await this.until(event => event.type === "map", "the map")
       this.grid = await cells(this.map)
-      log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}).`)
+      if (!quiet) log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}/${this.job.archetype}).`)
     }
 
-    async live() {
-      await sleep(between(1000, 5000, this.random))
-      while (!stopping) {
-        try {
-          if (this.session.idle) {
-            await sleep(15000)
-            if (!stopping) await this.signIn()
-            continue
+    /** Executes a single tactical action produced by `decideAction()`. */
+    #executeAction(action, now) {
+      if (!action) return false
+      switch (action.type) {
+        case "waitDead":
+          return true
+        case "autoRevive":
+          this.session.autoRevive()
+          if (action.emote !== undefined) setTimeout(() => !stopping && this.session.emote(action.emote), 400)
+          this.lastActionAt = now
+          return true
+        case "respawn":
+          this.session.respawn()
+          this.lastActionAt = now
+          return true
+        case "useItem":
+          this.session.use(action.index)
+          this.lastItemAt = now
+          if (action.urgent && this.party && partyPacer.take(this.plan.name)) {
+            this.session.emote(emotes.sweat)
+            this.partySay(pick(lines.lowHp, this.random))
           }
-          if (this.dead) {
-            await sleep(4000)
-            this.session.respawn()
-            await this.until(event => event.type === "changeMap" || event.type === "map", "the save point", 10000).catch(() => {})
-            continue
+          return true
+        case "equip":
+          this.session.equip(action.index, action.location)
+          this.lastActionAt = now
+          return true
+        case "move":
+          if (this.sitting) this.session.sit(false)
+          this.session.move(action.x, action.y)
+          this.lastMoveAt = now
+          return true
+        case "useSkill": {
+          if (this.sitting) this.session.sit(false)
+          const unit = this.units.get(action.targetId)
+          if (unit?.position) this.#face(unit.position)
+          this.session.useSkill(action.skill, action.level, action.targetId)
+          this.lastActionAt = now
+          if (action.tracksStatus !== undefined) this.#setStatus(action.targetId, action.tracksStatus, true, action.statusMs)
+          if (action.tag === "magnificat") this.lastMagniAt = now
+          if (action.tag === "lex") this.lastLexAt = now
+          if (action.tag === "exhale") this.lastExhaleAt = now
+          if (action.tag === "song") this.lastSongAt = now
+          if (action.tag === "aoe") this.aoeCycle++
+          if (action.callout === "resurrecting" && this.party && partyPacer.take(this.plan.name)) {
+            this.partySay(pick(lines.resurrecting, this.random).replace("%s", action.targetName || "teammate"))
           }
-          const role = this.plan.role === "hunter" && this.map !== places.field.map ? "wanderer" : this.plan.role
-          await this[role]()
-        } catch (error) {
-          if (!stopping) log(`${this.plan.name}: ${error.message}`)
-          await sleep(5000)
+          return true
         }
+        case "useSkillAt": {
+          if (this.sitting) this.session.sit(false)
+          this.#face(action)
+          this.session.useSkillAt(action.skill, action.level, action.x, action.y)
+          this.lastActionAt = now
+          if (action.tag === "safetyWall") this.lastSafetyWallAt = now
+          if (action.tag === "sanctuary") this.lastSanctuaryAt = now
+          if (action.tag === "lp") this.lastLpAt = now
+          if (action.tag === "aoe") this.aoeCycle++
+          return true
+        }
+        case "attack":
+          if (this.sitting) this.session.sit(false)
+          this.target = action.targetId
+          if (now - this.lastAttack > 1800) {
+            this.session.attack(action.targetId)
+            this.lastAttack = now
+          }
+          this.lastActionAt = now
+          return true
+      }
+      return false
+    }
+
+    /** Talks to an NPC through Next/Menu/Close steps using regex matchers on menu options (coalesce-safe queue). */
+    async #talkNpc(npcId, matchers = [], { repeatLast = false } = {}) {
+      if (this.busyDialog) return { ok: false, text: "" }
+      this.busyDialog = true
+      this.npcQueue = []
+      let transcript = ""
+      let matcherIdx = 0
+      const nextEvent = (ms = 3500) => {
+        if (this.npcQueue.length) return Promise.resolve(this.npcQueue.shift())
+        return new Promise(resolve => {
+          const timer = setTimeout(() => {
+            this.npcWake = undefined
+            resolve(undefined)
+          }, ms)
+          this.npcWake = () => {
+            clearTimeout(timer)
+            this.npcWake = undefined
+            resolve(this.npcQueue.shift())
+          }
+        })
+      }
+      try {
+        this.session.talkToNpc(npcId)
+        for (let step = 0; step < 24 && !stopping; step++) {
+          const event = await nextEvent(3500)
+          if (!event) {
+            this.session.npcCancel(npcId)
+            return { ok: false, text: transcript }
+          }
+          if (event.type === "npcSay") {
+            transcript += ` ${event.text}`
+            continue
+          }
+          if (event.type === "map" || event.type === "changeMap") return { ok: true, warped: true, text: transcript }
+          if (event.type === "npcNext") {
+            this.session.npcContinue(event.id)
+            continue
+          }
+          if (event.type === "npcClose") {
+            this.session.npcCancel(event.id)
+            return { ok: true, warped: false, text: transcript }
+          }
+          if (event.type === "npcMenu") {
+            const pattern = matchers[repeatLast ? Math.min(matcherIdx++, matchers.length - 1) : matcherIdx++]
+            const choice = pattern ? event.options.findIndex(opt => pattern.test(opt)) : -1
+            if (choice < 0) {
+              this.session.npcSelect(event.id, 255)
+              return { ok: false, text: transcript }
+            }
+            this.session.npcSelect(event.id, choice + 1)
+          }
+        }
+        return { ok: false, text: transcript }
+      } finally {
+        this.busyDialog = false
+        this.npcWake = undefined
+        this.npcQueue = []
       }
     }
 
-    async #walk(radius) {
-      if (!this.grid || !this.position) return
-      // Back towards its place now and then, so it does not drift away; on another map, from where it stands.
-      const place = this.plan.role === "hunter" ? places.field : places.town
-      const home = this.map === place.map && this.random() >= 0.6 ? place.home : this.position
+    /** Walks smoothly toward `target` using multi-leg server-exact A* pathfinding (`nextLeg`). */
+    #walkToward(target, { exact = false } = {}) {
+      if (!this.grid || !this.position || !target) return false
+      if (distance(this.position, target) <= (exact ? 0.5 : 1.2)) return false
+      const leg = stepToward(this.grid, this.position, target)
+      if (!leg) return false
+      if (this.sitting) this.session.sit(false)
+      this.session.move(leg.x, leg.y)
+      this.lastMoveAt = Date.now()
+      return true
+    }
+
+    /** Picks a random walkable cell away from warp portals using multi-leg pathfinding. */
+    #walkRandom(home, radius) {
+      if (!this.grid || !this.position) return false
       const portals = [...this.units.values()].filter(unit => portalSprites.has(unit.job) && unit.kind !== 0 && unit.kind !== 5)
       const nearPortal = cell => portals.some(portal => distance(cell, portal.position) <= 4)
       const cell = wanderTarget(this.grid, home, radius, this.random, 40, nearPortal)
-      if (cell) this.session.move(cell.x, cell.y)
+      return cell ? this.#walkToward(cell) : false
     }
 
-    async wanderer() {
-      if (this.random() < 0.75) await this.#walk(9)
-      this.#chat(0.2)
-      await sleep(between(4000, 12000, this.random))
-    }
-
-    async sitter() {
-      await this.#walk(6)
-      await sleep(between(3000, 6000, this.random))
-      this.session.sit(true)
-      const end = Date.now() + between(30000, 90000, this.random)
-      while (!stopping && Date.now() < end && !this.session.idle) {
-        this.#chat(0.35)
-        await sleep(between(8000, 16000, this.random))
+    /** Builds the pure snapshot context for `decideAction()`. */
+    #combatContext(now, anchor) {
+      return {
+        now,
+        map: this.map,
+        grid: this.grid,
+        job: this.job,
+        anchor: anchor ?? this.position,
+        stance: this.stance,
+        self: {
+          accountId: this.accountId,
+          name: this.plan.name,
+          jobId: this.job.id,
+          position: this.position,
+          hp: this.hp,
+          maxHp: this.maxHp,
+          sp: this.sp,
+          maxSp: this.maxSp,
+          spirits: this.spirits,
+          dead: this.dead,
+          opt1: this.opt1,
+          opt2: this.opt2,
+        },
+        party: this.party,
+        units: this.units,
+        inventory: this.inventory,
+        learnedSkills: this.learnedSkills,
+        statuses: this.statuses,
+        cooldowns: this.cooldowns,
+        aggroTargets: this.aggroTargets,
+        deadSince: this.deadSince,
+        lastItemAt: this.lastItemAt,
+        lastSafetyWallAt: this.lastSafetyWallAt,
+        lastSanctuaryAt: this.lastSanctuaryAt,
+        lastMagniAt: this.lastMagniAt,
+        lastLexAt: this.lastLexAt,
+        lastExhaleAt: this.lastExhaleAt,
+        lastLpAt: this.lastLpAt,
+        lastSongAt: this.lastSongAt,
+        aoeCycle: this.aoeCycle,
+        forceBuff: now < this.forceBuffUntil,
+        forceHeal: now < this.forceHealUntil,
+        forceRes: now < this.forceResUntil,
+        forceSp: now < this.forceSpUntil,
       }
-      this.session.sit(false)
-      await sleep(1500)
     }
 
-    async buffer() {
-      if (this.random() < 0.3) await this.#walk(3)
-      const players = [...this.units.values()].filter(unit => unit.kind === 0 && unit.position && distance(unit.position, this.position) <= 8)
-      const target = players.length && this.random() < 0.85 ? pick(players, this.random) : { id: this.accountId }
-      const skill = this.random() < 0.15 ? buffs.heal : this.random() < 0.5 ? buffs.agility : buffs.blessing
-      this.session.useSkill(skill, 10, target.id)
-      this.#chat(0.15)
-      await sleep(between(9000, 20000, this.random))
+    /** A Warper NPC standing in view right now, as `planWorldRoute` takes it (only when the host allows them). */
+    #visibleWarper() {
+      if (!allowWarper) return undefined
+      const npc = findNamedNpc(this.units.values(), { sprites: [npcSprites.warper, npcSprites.townWarper], namePattern: /warper/i })
+      if (!npc?.position) return undefined
+      return { id: npc.id, job: npc.job, position: npc.position, mode: npc.job === npcSprites.warper ? "all" : "towns_only" }
     }
 
-    async hunter() {
-      const alive = this.target && this.units.get(this.target)
-      if (!alive) {
-        const prey = nearest(this.units.values(), this.position, unit => unit.kind === 5 && !unit.dead, 15)
-        this.target = prey?.id
-        if (prey) {
-          this.session.attack(prey.id)
-          this.lastAttack = Date.now()
+    /**
+     * Takes the next step toward `goal` the way a player would: through the map's own warp portals, Kafra
+     * teleports, ships and ferries, a Butterfly Wing home, or a Warper only when one happens to be in view. A step
+     * that does not work (a portal that cannot be reached, an NPC that will not send this character) is ruled out
+     * and the route is planned again. Returns false when no route is known, so the caller can do something else.
+     */
+    async #followRoute(goal, now) {
+      goal = normalizeMapName(goal)
+      if (!goal || goal === this.map || !this.position || this.dead) return false
+      if (!this.grid) return true // the map is still loading
+      let route = this.route
+      if (!route || route.goal !== goal || route.map !== this.map || now >= route.replanAt) {
+        const plan = planWorldRoute(travelGraph, this.map, goal, {
+          hasButterflyWing: Boolean(findItem(this.inventory, consumables.butterflyWing)),
+          position: this.position,
+          visibleWarper: this.#visibleWarper(),
+          blockedShortcuts: this.blockedShortcuts,
+          blockedEdges: this.blockedEdges,
+          towerCooldownBlocked: now < this.towerCooldownUntil,
+          maxCost: 30,
+        })
+        route = this.route = { goal, map: this.map, step: plan?.steps[0], replanAt: now + (plan ? 45000 : 60000), tries: 0, since: now }
+        if (!plan && this.unreachableWarnedMap !== `${this.map}>${goal}`) {
+          this.unreachableWarnedMap = `${this.map}>${goal}`
+          if (roster.length <= 16) log(`${this.plan.name} knows no way from ${this.map} to ${goal}.`)
+        }
+      }
+      const step = route.step
+      if (!step) return false
+      const giveUp = () => {
+        if (step.kind === "warper") this.blockedShortcuts.add(step.shortcutKey)
+        else this.blockedEdges.add(edgeKey(step, this.map))
+        this.route = undefined
+        return true
+      }
+      // Three minutes on one step means it is not working (blocked path, a door that stays shut).
+      if (now - route.since > 180000) return giveUp()
+
+      if (step.kind === "butterflyWing") {
+        const wing = findItem(this.inventory, consumables.butterflyWing)
+        if (!wing) return giveUp()
+        if (now - this.lastItemAt > 2500) {
+          this.session.use(wing.index)
+          this.lastItemAt = now
+        }
+        return true
+      }
+
+      if (step.kind === "portal") {
+        // The portal's own unit sits on the same cell when it is in view; walk right onto it.
+        const portal = [...this.units.values()].find(unit => portalSprites.has(unit.job) && unit.position && distance(unit.position, step.spot) <= 2)
+        const spot = portal?.position ?? step.spot
+        if (this.#walkToward(spot, { exact: true })) return true
+        if (distance(this.position, spot) > 1.5 && ++route.tries > 6) return giveUp()
+        // Standing on it: the server sends the change of map; nudge once in case the step landed beside it.
+        if (distance(this.position, spot) <= 1.5 && now - this.lastMoveAt > 3000) {
+          this.session.move(spot.x, spot.y)
+          this.lastMoveAt = now
+          if (++route.tries > 8) return giveUp()
+        }
+        return true
+      }
+
+      // An NPC: a Kafra, a ship's captain, the Tower Protection Stone, or a Warper in view.
+      const npc = step.kind === "warper"
+        ? this.units.get(step.npcId)
+        : findNamedNpc(this.units.values(), { sprites: step.sprites, namePattern: step.namePattern, near: step.spot, maxDist: 6 })
+      const spot = npc?.position ?? step.spot
+      if (distance(this.position, spot) > 5) {
+        if (this.#walkToward(spot)) return true
+        return ++route.tries > 6 ? giveUp() : true
+      }
+      if (!npc) return ++route.tries > 6 ? giveUp() : true
+      if (now < this.nextNpcAttemptAt) return true
+      this.nextNpcAttemptAt = now + 4000
+      const result = await this.#talkNpc(npc.id, step.matchers, { repeatLast: Boolean(step.multiTalk) })
+      if (!result.warped && ++route.tries >= 3) return giveUp()
+      return true
+    }
+
+    /** A hunting ground (or, for town roles, a town) this bot can walk, sail or teleport to from here, near ones first. */
+    #reachableHome() {
+      const zones = this.plan.role === "hunter" ? huntZones : townZones
+      const options = []
+      for (const zone of zones) {
+        if (zone.map === this.map) {
+          options.push({ zone, cost: 0 })
+          continue
+        }
+        const plan = planWorldRoute(travelGraph, this.map, zone.map, { position: this.position, maxCost: 12, blockedEdges: this.blockedEdges })
+        if (plan) options.push({ zone, cost: plan.cost })
+      }
+      if (!options.length) return undefined
+      options.sort((a, b) => a.cost - b.cost)
+      const { zone } = pick(options.slice(0, 6), this.random)
+      return { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius }
+    }
+
+    /** Whether this bot needs to travel to another map (or enter ET from `e_tower`) to rejoin its party leader. */
+    #needsMapTravel(leader, now) {
+      const targetMap = leader?.map || (this.wantTower ? "e_tower" : "")
+      const headingToTower = isTowerMap(targetMap) || targetMap === "e_tower" || this.wantTower
+      if (headingToTower && !isTowerMap(this.map) && now < this.towerCooldownUntil) return false
+      if (this.map === "e_tower" && (isTowerMap(targetMap) || this.portalRequested)) return true
+      if (!targetMap || targetMap === this.map) return false
+      return true
+    }
+
+    /** Handles travel between Prontera, Alberta, `e_tower`, and `1@tower`..`6@tower` to stay with the party leader. */
+    async #travelToLeader(leader, now) {
+      const targetMap = leader?.map || (this.wantTower ? "e_tower" : "")
+      const leaderInTower = isTowerMap(targetMap)
+      const leaderAtLobby = targetMap === "e_tower"
+      const enterFromLobby = this.map === "e_tower" && (leaderInTower || this.portalRequested)
+      if (!enterFromLobby && (!targetMap || targetMap === this.map)) return false
+      if (this.dead) return false
+      if ((leaderInTower || leaderAtLobby || this.wantTower) && !isTowerMap(this.map) && now < this.towerCooldownUntil) {
+        return false
+      }
+
+      // 1. Anywhere outside the tower: go where the leader is (or to the tower lobby when the party heads into
+      //    Endless Tower) by portals, Kafras, ships, a Butterfly Wing, or a Warper only if one is in view.
+      if (!isTowerMap(this.map) && !enterFromLobby) {
+        const goal = leaderInTower || ((leaderAtLobby || this.wantTower) && this.map !== "e_tower") ? "e_tower" : targetMap
+        if (goal && goal !== this.map) return this.#followRoute(goal, now)
+      }
+
+      // 4. In `e_tower` while leader is inside `1@tower`..`6@tower` (or instance ready) -> Tower Protection Stone!
+      if (enterFromLobby) {
+        const stone = findNamedNpc(this.units.values(), {
+          sprites: [npcSprites.towerStone],
+          namePattern: /tower protection stone/i,
+          near: places.towerLobby.stone,
+          maxDist: 4,
+        })
+        const spot = stone?.position ?? places.towerLobby.stone
+        if (distance(this.position, spot) > 6) {
+          this.#walkToward(spot)
+          return true
+        }
+        if (stone && now >= this.nextNpcAttemptAt) {
+          this.nextNpcAttemptAt = now + 4500
+          const res = await this.#talkNpc(stone.id, [/Enter the/i])
+          if (/aftereffects/i.test(res.text)) {
+            this.towerCooldownUntil = now + 600000
+            this.wantTower = false
+            this.portalRequested = false
+            this.partySay(pick(lines.cooldownBlocked, this.random))
+          } else if (/have been removed/i.test(res.text)) {
+            this.nextNpcAttemptAt = now + 1000
+          } else if (res.warped && partyPacer.take(this.plan.name)) {
+            this.partySay(pick(lines.enteringTower, this.random))
+          }
+          return true
+        }
+        return true
+      }
+
+      // 5. Inside Endless Tower (`1@tower`..`5@tower`) and leader already climbed to the next map!
+      if (isTowerMap(this.map) && leaderInTower) {
+        if (this.map === "5@tower" && targetMap === "6@tower") {
+          const crystalSpot = { x: 106, y: 109 }
+          const crystal = findNamedNpc(this.units.values(), {
+            sprites: [npcSprites.invisibleNpc],
+            namePattern: /lucid crystal/i,
+            near: crystalSpot,
+            maxDist: 4,
+          })
+          if (distance(this.position, crystalSpot) > 5) {
+            this.#walkToward(crystalSpot)
+            return true
+          }
+          if (crystal && now >= this.nextNpcAttemptAt) {
+            this.nextNpcAttemptAt = now + 4000
+            await this.#talkNpc(crystal.id, [])
+            return true
+          }
+          return true
+        }
+        const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
+        const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
+        if (gatePos) {
+          this.#walkToward(gatePos, { exact: true })
+          return true
+        }
+      }
+
+      return false
+    }
+
+    /** One responsive tick (~400ms) while in Party Mode (Endless Tower, MVP hunting, or dungeon co-op). */
+    async #partyTick() {
+      const now = Date.now()
+      if (!this.position) return this.#pause(500)
+
+      const leader = this.#partyLeader()
+      const leaderUnit = leader ? this.units.get(leader.accountId) : undefined
+      const leaderPos = leader && leader.map === this.map
+        ? (leaderUnit?.position ?? (leader.x || leader.y ? { x: leader.x, y: leader.y } : undefined))
+        : undefined
+
+      // Priority 1: Rejoin the party leader when on another map (or entering Endless Tower from `e_tower`).
+      // Run survival checks (potions / respawn if dead) first, then travel immediately instead of stalling on local mobs/buffs.
+      if (this.#needsMapTravel(leader, now)) {
+        const survival = decideSurvival({ ...this.#combatContext(now, this.position), traveling: true })
+        if (survival) {
+          this.#executeAction(survival, now)
+          return this.#pause(survival.type === "useItem" ? 300 : 750)
+        }
+        if (this.dead) return this.#pause(900)
+        if (await this.#travelToLeader(leader, now)) return this.#pause(650)
+      }
+
+      // Priority 2: Inside Endless Tower when the leader already crossed into the next room/floor, head straight
+      // through this room's exit gate (even if the gate is outside the 14-cell client view radius!).
+      const leaderFarRoom = Boolean(isTowerMap(this.map) && leaderPos && this.grid && !canReach(this.grid, this.position, leaderPos, 3500))
+      if (leaderFarRoom) {
+        const survival = decideSurvival(this.#combatContext(now, this.position))
+        if (survival) {
+          this.#executeAction(survival, now)
+          return this.#pause(survival.type === "useItem" ? 300 : 750)
+        }
+        if (this.dead) return this.#pause(900)
+        const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
+        const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
+        if (gatePos && this.#walkToward(gatePos, { exact: true })) return this.#pause(600)
+      }
+
+      // Priority 3: Survival & class tactical AI (healing, res, buffs, kiting, spells, tanking).
+      if (now >= this.castingUntil) {
+        const ctx = this.#combatContext(now, leaderPos ?? this.position)
+        const action = decideAction(ctx)
+        if (action) {
+          this.#executeAction(action, now)
+          return this.#pause(action.type === "useItem" ? 300 : 450)
+        }
+      } else {
+        return this.#pause(250)
+      }
+
+      if (this.dead) return this.#pause(1000)
+
+      // Inside Endless Tower: step through the unlocked floor gate once the room is cleared or commanded.
+      if (isTowerMap(this.map)) {
+        const roomMobs = visibleMonsters(this.#combatContext(now, this.position), 22)
+        if ((this.floorCleared || this.portalRequested) && roomMobs.length === 0) {
+          if (this.map === "5@tower" && this.portalRequested) {
+            const crystalSpot = { x: 106, y: 109 }
+            const crystal = findNamedNpc(this.units.values(), {
+              sprites: [npcSprites.invisibleNpc],
+              namePattern: /lucid crystal/i,
+              near: crystalSpot,
+              maxDist: 4,
+            })
+            if (distance(this.position, crystalSpot) > 5) {
+              this.#walkToward(crystalSpot)
+              return this.#pause(650)
+            }
+            if (crystal && now >= this.nextNpcAttemptAt) {
+              this.nextNpcAttemptAt = now + 4000
+              await this.#talkNpc(crystal.id, [])
+              this.portalRequested = false
+              return this.#pause(800)
+            }
+          }
+          const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
+          const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
+          if (gatePos && this.#walkToward(gatePos, { exact: true })) return this.#pause(600)
+        }
+      }
+
+      // If told to stay/hold: sit down to recover SP when safe and resting.
+      if (this.partyOrder === "stay") {
+        if (!this.sitting && this.maxSp > 0 && this.sp / this.maxSp < 0.85) this.session.sit(true)
+        return this.#pause(1000)
+      }
+
+      // Follow the leader in a natural non-overlapping formation when on the same map & room.
+      if (leaderPos && now - this.lastMoveAt > 900) {
+        const away = distance(this.position, leaderPos)
+        const leash = this.job.archetype === "tank" ? 4.5 : this.job.archetype === "support" ? 5 : 6.5
+        if (away > leash) {
+          const occupied = [...this.party.members.values()]
+            .filter(m => m.accountId !== this.accountId && m.map === this.map)
+            .map(m => this.units.get(m.accountId)?.position ?? { x: m.x, y: m.y })
+          const spot = formationSpot(this.grid, leaderPos, this.job.archetype, occupied, this.random) ?? leaderPos
+          this.#walkToward(spot)
+          return this.#pause(650)
+        }
+        // When standing quietly beside the leader with low SP, sit for a moment like a real player.
+        if (this.maxSp > 0 && this.sp / this.maxSp < 0.65 && !this.sitting && visibleMonsters(this.#combatContext(now, this.position), 14).length === 0) {
+          this.session.sit(true)
+          return this.#pause(1200)
+        }
+      }
+
+      return this.#pause(450)
+    }
+
+    /** Picks up a nearby ground item when safe and not in combat. */
+    #maybeLoot() {
+      if (!this.position || this.groundItems.size === 0) return false
+      let best
+      let bestDist = 7
+      for (const drop of this.groundItems.values()) {
+        const d = distance(this.position, drop)
+        if (d < bestDist) {
+          best = drop
+          bestDist = d
+        }
+      }
+      if (!best) return false
+      if (bestDist <= 2) {
+        this.session.pickUp(best.id)
+        this.groundItems.delete(best.id)
+        return true
+      }
+      this.#walkToward(best)
+      return true
+    }
+
+    /** Human-like solo routines when not in a party (world-wide towns, fountain buffs, and dungeon/field hunting). */
+    async #soloTick() {
+      const now = Date.now()
+      const homeZone = this.plan.home ?? (this.plan.role === "hunter" ? { map: places.field.map, ...places.field.home, radius: 28 } : { map: places.town.map, ...places.town.home, radius: 14 })
+      const homeAnchor = this.map === homeZone.map ? { x: homeZone.x, y: homeZone.y } : (this.position ?? places.town.home)
+
+      // Away from home (after a respawn at the save point, say): head back on foot, by Kafra or by ship, and fight
+      // back on the way when something picks on this bot. Without a known way home it lives where it is.
+      if (this.position && !this.dead && this.map !== normalizeMapName(homeZone.map) && now >= this.homeUnreachableUntil) {
+        const attacker = [...this.aggroTargets].some(([mob, victim]) => victim === this.accountId && this.units.has(mob))
+        if (attacker && now >= this.castingUntil) {
+          const action = decideAction(this.#combatContext(now, this.position))
+          if (action) {
+            this.#executeAction(action, now)
+            return this.#pause(action.type === "useItem" ? 350 : 700)
+          }
+        }
+        const survival = decideSurvival({ ...this.#combatContext(now, this.position), traveling: true })
+        if (survival && survival.type !== "waitDead" && survival.type !== "respawn") {
+          this.#executeAction(survival, now)
+          return this.#pause(400)
+        }
+        if (await this.#followRoute(homeZone.map, now)) return this.#pause(between(600, 900, this.random))
+        // Home sits behind a door this character has not opened (a quest-locked dungeon): settle somewhere it can reach.
+        const nextHome = this.#reachableHome()
+        if (nextHome) {
+          this.plan.home = nextHome
+          this.route = undefined
+          return this.#pause(500)
+        }
+        this.homeUnreachableUntil = now + 300000
+      }
+      const role = this.plan.role === "hunter" && this.map !== homeZone.map ? "wanderer" : this.plan.role
+
+      if (role === "hunter") {
+        // Real tactical combat across all 58 Pre-Renewal fields & dungeons (calm pacing scales smoothly to 500 bots).
+        if (now >= this.castingUntil) {
+          const action = decideAction(this.#combatContext(now, homeAnchor))
+          if (action) {
+            this.#executeAction(action, now)
+            return this.#pause(action.type === "useItem" ? 350 : between(700, 1150, this.random))
+          }
         } else {
-          await this.#walk(10)
-          this.#chat(0.1)
-          await sleep(between(4000, 8000, this.random))
+          return this.#pause(350)
+        }
+        if (this.#maybeLoot()) return this.#pause(850)
+        // Sit briefly if low on SP between fights.
+        if (this.maxSp > 0 && this.sp / this.maxSp < 0.45 && !this.sitting) {
+          this.session.sit(true)
+          await this.#pause(between(4500, 9000, this.random))
+          if (!this.#withParty() && !stopping) this.session.sit(false)
           return
         }
-      } else if (Date.now() - this.lastAttack > 6000) {
-        // Asked again now and then, in case the first order was lost while walking.
-        this.session.attack(this.target)
-        this.lastAttack = Date.now()
+        const anchor = this.random() >= 0.55 ? homeAnchor : this.position
+        this.#walkRandom(anchor, Math.min(18, homeZone.radius ?? 16))
+        this.#chat(0.08)
+        return this.#pause(between(4000, 9000, this.random))
       }
-      await sleep(1500)
+
+      if (role === "buffer") {
+        // Town Priest: heal & buff nearby players, face them, occasionally step around the town square.
+        if (this.random() < 0.25) this.#walkRandom(homeAnchor, 6)
+        const players = [...this.units.values()].filter(u => u.kind === 0 && !u.dead && u.position && distance(u.position, this.position) <= 9)
+        const target = players.length && this.random() < 0.85 ? pick(players, this.random) : { id: this.accountId, position: this.position }
+        const skill = this.random() < 0.15 ? buffs.heal : this.random() < 0.5 ? buffs.agility : buffs.blessing
+        if (target.id !== this.accountId) this.#face(target.position)
+        this.session.useSkill(skill, 10, target.id)
+        this.#chat(0.12)
+        return this.#pause(between(9000, 20000, this.random))
+      }
+
+      if (role === "sitter") {
+        // Pick a spot near the town square (or Prontera landmark), face the plaza, sit & chat!
+        const spot = this.map === "prontera" && this.random() < 0.5 ? pick(townSpots, this.random) : homeAnchor
+        this.#walkRandom(spot, 7)
+        await this.#pause(between(2500, 5500, this.random))
+        if (this.#withParty() || stopping) return
+        this.#face(homeAnchor)
+        this.session.sit(true)
+        const end = Date.now() + between(30000, 85000, this.random)
+        while (!stopping && !this.#withParty() && Date.now() < end && !this.session.idle) {
+          this.#chat(0.25)
+          if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.think, emotes.music], this.random))
+          await this.#pause(between(8000, 15000, this.random))
+        }
+        if (!this.#withParty()) this.session.sit(false)
+        return this.#pause(1500)
+      }
+
+      // Wanderer: stroll around Prontera landmarks or the bot's assigned town plaza naturally!
+      if (!this.townGoal || (this.position && distance(this.position, this.townGoal) <= 4)) {
+        if (this.map === "prontera") {
+          const landmark = pick(townSpots, this.random)
+          this.townGoal = wanderTarget(this.grid, landmark, landmark.radius, this.random, 30) ?? landmark
+          if (this.random() < 0.2 && landmark.name === "healer" && now >= this.nextNpcAttemptAt) {
+            const healer = findNamedNpc(this.units.values(), { sprites: [npcSprites.healer], namePattern: /healer/i })
+            if (healer && distance(this.position, healer.position) <= 6) {
+              this.nextNpcAttemptAt = now + 30000
+              this.session.talkToNpc(healer.id)
+            }
+          }
+        } else {
+          this.townGoal = wanderTarget(this.grid, homeAnchor, homeZone.radius ?? 14, this.random, 30) ?? homeAnchor
+        }
+        this.#chat(0.18)
+        if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.music, emotes.nod], this.random))
+        return this.#pause(between(5000, 14000, this.random))
+      }
+      this.#walkToward(this.townGoal)
+      return this.#pause(between(2200, 4500, this.random))
+    }
+
+    stop() {
+      this.#wake()
+      this.session.close()
+    }
+
+    async live() {
+      await this.#pause(between(1000, 5000, this.random))
+      while (!stopping) {
+        try {
+          if (this.session.idle) {
+            await this.#pause(between(12000, 22000, this.random))
+            if (!stopping) await this.signIn({ quiet: roster.length > 16 })
+            continue
+          }
+          if (this.#withParty()) {
+            await this.#partyTick()
+          } else {
+            if (this.dead) {
+              await this.#pause(4000)
+              if (stopping) break
+              this.session.respawn()
+              await this.until(event => event.type === "changeMap" || event.type === "map", "the save point", 10000).catch(() => {})
+              continue
+            }
+            await this.#soloTick()
+          }
+        } catch (error) {
+          if (!stopping) log(`${this.plan.name}: ${error.message}`)
+          await this.#pause(5000)
+        }
+      }
     }
   }
 
-  // One at a time and a few seconds apart: all players share the bridge's address, and a game server that has
-  // not been given rathena/start.sh's flood-guard settings takes quick connections from one address for an attack.
-  for (const plan of roster) {
-    if (stopping) break
-    const bot = new Bot(plan)
-    try {
-      await bot.signIn()
-      bots.push(bot)
-      bot.live()
-    } catch (error) {
-      log(`${plan.name} could not join: ${error.message}`)
-      bot.session.close()
+  // Concurrent staggered login waves: fast enough to bring 500 bots online across Rune-Midgarts smoothly
+  // without overwhelming rAthena's login/char handshake.
+  const quiet = roster.length > 16
+  const concurrency = roster.length <= 8 ? 3 : 8
+  const staggerMs = roster.length <= 8 ? 300 : 140
+  let nextIndex = 0
+  let failed = 0
+  let nextReport = 25
+
+  const worker = async slot => {
+    await sleep(slot * staggerMs)
+    while (!stopping) {
+      const idx = nextIndex++
+      if (idx >= roster.length) break
+      const plan = roster[idx]
+      const bot = new Bot(plan)
+      try {
+        await bot.signIn({ quiet })
+        bots.push(bot)
+        bot.live()
+        if (quiet && bots.length >= nextReport) {
+          log(`${bots.length} / ${roster.length} bots online…`)
+          nextReport += 25
+        }
+      } catch (error) {
+        failed++
+        if (failed <= 10 || !quiet) log(`${plan.name} could not join: ${error.message}`)
+        bot.session.close()
+      }
+      await sleep(staggerMs)
     }
-    await sleep(4000)
   }
-  log(`${bots.length} of ${roster.length} bots are playing.`)
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, roster.length) }, (_, i) => worker(i)))
+  const mapsPopulated = new Set(bots.map(b => b.map).filter(Boolean)).size
+  log(`${bots.length} of ${roster.length} bots are playing across ${mapsPopulated} map${mapsPopulated === 1 ? "" : "s"}${failed ? ` (${failed} failed)` : ""}.`)
 
   return {
     bots,
     stop() {
       stopping = true
-      for (const bot of bots) bot.session.close()
+      for (const bot of bots) bot.stop()
     },
   }
 }

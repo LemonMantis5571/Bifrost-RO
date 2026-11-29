@@ -80,18 +80,18 @@ export const defaultRates = Object.freeze({
 })
 
 export const ratePresets = Object.freeze([
-  { id: "classic", name: "1x Classic", rates: { baseExp: 1, jobExp: 1, questExp: 1, mvpExp: 1, dropCommon: 1, dropEquip: 1, dropCard: 1, dropMvp: 1, dropHeal: 1, dropUse: 1 } },
-  { id: "low", name: "5x Low-Rate", rates: { baseExp: 5, jobExp: 5, questExp: 5, mvpExp: 5, dropCommon: 5, dropEquip: 5, dropCard: 3, dropMvp: 3, dropHeal: 5, dropUse: 5 } },
-  { id: "mid", name: "10x Mid-Rate", rates: { baseExp: 10, jobExp: 10, questExp: 10, mvpExp: 10, dropCommon: 10, dropEquip: 10, dropCard: 5, dropMvp: 5, dropHeal: 10, dropUse: 10 } },
-  { id: "high", name: "50x High-Rate", rates: { baseExp: 50, jobExp: 50, questExp: 50, mvpExp: 50, dropCommon: 25, dropEquip: 25, dropCard: 15, dropMvp: 10, dropHeal: 25, dropUse: 25 } },
-  { id: "fun", name: "100x Fun", rates: { baseExp: 100, jobExp: 100, questExp: 100, mvpExp: 100, dropCommon: 50, dropEquip: 50, dropCard: 25, dropMvp: 20, dropHeal: 50, dropUse: 50 } },
+  { id: "classic", name: "1x", rates: { baseExp: 1, jobExp: 1, questExp: 1, mvpExp: 1, dropCommon: 1, dropEquip: 1, dropCard: 1, dropMvp: 1, dropHeal: 1, dropUse: 1 } },
+  { id: "low", name: "5x", rates: { baseExp: 5, jobExp: 5, questExp: 5, mvpExp: 5, dropCommon: 5, dropEquip: 5, dropCard: 3, dropMvp: 3, dropHeal: 5, dropUse: 5 } },
+  { id: "mid", name: "10x", rates: { baseExp: 10, jobExp: 10, questExp: 10, mvpExp: 10, dropCommon: 10, dropEquip: 10, dropCard: 5, dropMvp: 5, dropHeal: 10, dropUse: 10 } },
+  { id: "high", name: "50x", rates: { baseExp: 50, jobExp: 50, questExp: 50, mvpExp: 50, dropCommon: 25, dropEquip: 25, dropCard: 15, dropMvp: 10, dropHeal: 25, dropUse: 25 } },
+  { id: "fun", name: "100x", rates: { baseExp: 100, jobExp: 100, questExp: 100, mvpExp: 100, dropCommon: 50, dropEquip: 50, dropCard: 25, dropMvp: 20, dropHeal: 50, dropUse: 50 } },
 ])
 
 export const serverPresets = Object.freeze([
   {
     id: "kro",
-    name: "Pure kRO (1x Authentic)",
-    summary: "Authentic 1x Pre-RE starting in Novice Training Grounds. All custom NPCs off.",
+    name: "Official 1x",
+    summary: "1x rates, new characters start on the Novice training grounds, no helper NPCs.",
     patch: {
       baseExp: 1, jobExp: 1, questExp: 1, mvpExp: 1,
       dropCommon: 1, dropEquip: 1, dropCard: 1, dropMvp: 1, dropHeal: 1, dropUse: 1,
@@ -102,8 +102,8 @@ export const serverPresets = Object.freeze([
   },
   {
     id: "smooth",
-    name: "Smooth Progression (5x Co-op)",
-    summary: "5x EXP/Drops, 3x Cards/MVPs, +20% party bonus. Bounty Board, Milestones, Kafra Boutique & QoL ON; cheat shops OFF.",
+    name: "5x with friends",
+    summary: "5x EXP and drops, 3x cards and MVP drops, 20% more EXP for even-share parties. Bounty Board, milestones, Kafra Boutique and helper NPCs; no gear or card shops.",
     patch: {
       baseExp: 5, jobExp: 5, questExp: 5, mvpExp: 5,
       dropCommon: 5, dropEquip: 5, dropCard: 3, dropMvp: 3, dropHeal: 5, dropUse: 5,
@@ -114,8 +114,8 @@ export const serverPresets = Object.freeze([
   },
   {
     id: "midrate",
-    name: "Mid-Rate Friends (10x)",
-    summary: "10x EXP/Drops, 5x Cards/MVPs, full Warper + all Progression & QoL NPCs ON; cheat gear/card shops OFF.",
+    name: "10x",
+    summary: "10x EXP and drops, 5x cards and MVP drops, a Warper to every map, all progression and helper NPCs; no gear or card shops.",
     patch: {
       baseExp: 10, jobExp: 10, questExp: 10, mvpExp: 10,
       dropCommon: 10, dropEquip: 10, dropCard: 5, dropMvp: 5, dropHeal: 10, dropUse: 10,
@@ -126,8 +126,8 @@ export const serverPresets = Object.freeze([
   },
   {
     id: "sandbox",
-    name: "Sandbox / Build Tester",
-    summary: "All Prontera NPCs ON including Trainer, 100% Refine Master, Item Search, Gear/Card/MVP Card shops.",
+    name: "Sandbox",
+    summary: "50x rates and every Prontera NPC: the Trainer, safe refining, item search, gear and card shops. For trying out builds.",
     patch: {
       baseExp: 50, jobExp: 50, questExp: 50, mvpExp: 50,
       dropCommon: 25, dropEquip: 25, dropCard: 15, dropMvp: 10, dropHeal: 25, dropUse: 25,

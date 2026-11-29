@@ -303,6 +303,21 @@ export function requestAction(id, action) {
   return bytes
 }
 
+// CZ_CHANGE_DIRECTION2 (0x0361): turns the character to face protocol direction 0..7 (N, NW, W, SW, S, SE, E, NE).
+export function changeDirection(direction, headDirection = 0) {
+  const bytes = packet(0x0361, 5)
+  view(bytes).setUint16(2, headDirection & 3, true)
+  bytes[4] = direction & 7
+  return bytes
+}
+
+// CZ_REQ_EMOTION (0x00bf): displays an overhead emotion icon (requires Basic Skill level 2).
+export function sendEmote(emote) {
+  const bytes = packet(0x00bf, 3)
+  bytes[2] = emote & 0xff
+  return bytes
+}
+
 export const pickUpItem = id => withId(0x0362, id)
 
 // 0 returns a dead character to its save point, 1 goes back to the character list.

@@ -1,0 +1,257 @@
+// Navigation, server-exact multi-leg movement, room-aware portal detection, AoE clustering, and kiting.
+import { clearLine, findPath, nearestWalkable, nextLeg, planRoute } from "../../client/pathfinding.mjs"
+import { isMvpMob } from "../../client/mvp.mjs"
+
+// Sprites of the portals that move whoever steps on them to another map (rAthena's WARPNPC, HIDDEN_WARP_NPC).
+export const portalSprites = new Set([45, 139])
+
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+
+export function isWalkable(grid, x, y) {
+  return Boolean(grid && x >= 0 && y >= 0 && x < grid.width && y < grid.height && grid.cells[y * grid.width + x])
+}
+
+/** Strips `.gat`/`.rsw`/`.gnd` and any 3-digit rAthena instance prefix (`0011@tower` -> `1@tower`). */
+export function normalizeMapName(name) {
+  if (!name) return ""
+  const clean = name.toLowerCase().replace(/[.](gat|rsw|gnd)$/, "")
+  return clean.replace(/^\d{3}(\d@)/, "$1")
+}
+
+export const isTowerMap = map => /^[1-6]@tower$/i.test(normalizeMapName(map))
+export const isInstanceMap = map => /^\d@/i.test(normalizeMapName(map))
+
+/**
+ * Protocol facing direction (0..7: N, NW, W, SW, S, SE, E, NE) looking from `from` towards `to`.
+ * Matches `client/render/actor.mjs` and rAthena's `CZ_CHANGE_DIRECTION2` (0x0361).
+ */
+export function facingDirection(from, to) {
+  const dx = Math.round(to.x - from.x)
+  const dy = Math.round(to.y - from.y)
+  if (!dx && !dy) return 4 // default south
+  return ((Math.round(Math.atan2(-dx, dy) / (Math.PI / 4)) % 8) + 8) % 8
+}
+
+/**
+ * A random cell within `radius` of `home` that can be stood on and that `avoid` does not turn down (bots keep
+ * away from portals when idling), or undefined after a few tries.
+ */
+export function wanderTarget(grid, home, radius, random = Math.random, tries = 40, avoid = () => false) {
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const x = Math.round(home.x + (random() * 2 - 1) * radius)
+    const y = Math.round(home.y + (random() * 2 - 1) * radius)
+    if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) continue
+    if (grid.cells[y * grid.width + x] && !avoid({ x, y })) return { x, y }
+  }
+  return undefined
+}
+
+/** The closest unit that passes `filter` within `range` cells of `from`. */
+export function nearest(units, from, filter, range = Infinity) {
+  let best
+  let bestDistance = range
+  for (const unit of units) {
+    if (!filter(unit) || !unit.position) continue
+    const away = distance(from, unit.position)
+    if (away <= bestDistance) {
+      best = unit
+      bestDistance = away
+    }
+  }
+  return best
+}
+
+/** Whether `from` has line of sight to `to` (rAthena's path_search_long for spells/arrows). */
+export function hasLineOfSight(grid, from, to) {
+  if (!grid || !from || !to) return true
+  return clearLine((x, y) => isWalkable(grid, x, y), from, to)
+}
+
+/**
+ * Next rAthena-valid walk step towards `to` using exact multi-leg A* routing (`client/pathfinding.mjs`).
+ * Returns a cell the map server is guaranteed to accept in a single walk packet, or undefined if unreachable.
+ */
+export function stepToward(grid, from, to) {
+  if (!grid || !from || !to) return undefined
+  if (from.x === to.x && from.y === to.y) return undefined
+  const walk = (x, y) => isWalkable(grid, x, y)
+  return nextLeg(walk, grid.width, grid.height, from, to)
+}
+
+/** Whether `to` (or an adjacent cell) is reachable on foot within `limit` expanded cells (e.g., same ET room). */
+export function canReach(grid, from, to, limit = 4000) {
+  if (!grid || !from || !to) return false
+  if (from.x === to.x && from.y === to.y) return true
+  const walk = (x, y) => isWalkable(grid, x, y)
+  if (findPath(walk, grid.width, grid.height, from, to)) return true
+  const goal = walk(to.x, to.y) ? to : nearestWalkable(walk, grid.width, grid.height, to, 3)
+  if (!goal) return false
+  return Boolean(planRoute(walk, grid.width, grid.height, from, goal, limit))
+}
+
+/** Finds the closest visible warp portal reachable in the current room/area (used for ET floor gates). */
+export function findReachablePortal(grid, from, units, maxRange = 50) {
+  if (!from) return undefined
+  const portals = [...units]
+    .filter(unit => portalSprites.has(unit.job) && unit.kind !== 0 && unit.kind !== 5 && unit.position && distance(from, unit.position) <= maxRange)
+    .sort((a, b) => distance(from, a.position) - distance(b.position, from))
+  for (const portal of portals) {
+    if (!grid || canReach(grid, from, portal.position)) return portal
+  }
+  return undefined
+}
+
+/**
+ * Finds a specific NPC by sprite + name (preventing sprite-ID collisions such as Prontera's `MVP Cards` vs
+ * `Warper#prt` both using sprite 811, or `e_tower`'s `Purification Stone#et1` vs `Tower Protection Stone` on 406).
+ * When an NPC's name is non-empty it must match `namePattern`; when empty (before a name packet arrives) it must
+ * stand within `maxDist` cells of `near`.
+ */
+export function findNamedNpc(units, { sprites, namePattern, near, maxDist = 4 } = {}) {
+  const spriteSet = sprites ? new Set(sprites) : undefined
+  let best
+  let bestScore = Infinity
+  for (const unit of units) {
+    if (unit.kind === 0 || unit.kind === 5) continue
+    if (spriteSet && !spriteSet.has(unit.job)) continue
+    const name = unit.name || ""
+    if (namePattern) {
+      if (name) {
+        if (!namePattern.test(name)) continue
+      } else if (!near || !unit.position || distance(unit.position, near) > maxDist) {
+        continue
+      }
+    }
+    const dist = near && unit.position ? distance(unit.position, near) : 0
+    // Prefer units whose name already matches, then closest to the expected landmark coordinate.
+    const score = (namePattern && !name ? 1000 : 0) + dist
+    if (score < bestScore) {
+      best = unit
+      bestScore = score
+    }
+  }
+  return best
+}
+
+// Known Endless Tower room exit gates across 1@tower..4@tower (5x5 room grid), 5@tower (Lucid Crystal), and 6@tower.
+const towerGateCols = [12, 96, 184, 270, 355]
+const towerGateRows = [393, 309, 222, 138, 51]
+
+/**
+ * Returns the Endless Tower exit gate coordinate for the room containing `position`, even when the gate sits
+ * beyond rAthena's 14-cell client view radius (`1F` spawn is ~54 cells from `1FGate102tower`).
+ */
+export function towerGateFor(map, grid, position) {
+  if (!position) return undefined
+  const clean = normalizeMapName(map)
+  if (clean === "5@tower") return { x: 106, y: 109 }
+  if (clean === "6@tower") {
+    const gate = { x: 32, y: 100 }
+    return !grid || canReach(grid, position, gate, 5000) ? gate : undefined
+  }
+  if (!/^[1-4]@tower$/.test(clean)) return undefined
+
+  const col = position.x < 85 ? 0 : position.x < 171 ? 1 : position.x < 257 ? 2 : position.x < 342 ? 3 : 4
+  const row = position.y >= 345 ? 0 : position.y >= 260 ? 1 : position.y >= 175 ? 2 : position.y >= 90 ? 3 : 4
+  const gateForCell = (c, r) => {
+    if (clean === "4@tower" && c === 4 && r === 4) return undefined // 4@tower ends at 99F
+    return { x: clean === "4@tower" && c === 3 && r === 4 ? 271 : towerGateCols[c], y: towerGateRows[r] }
+  }
+
+  const primary = gateForCell(col, row)
+  if (primary && (!grid || canReach(grid, position, primary, 5000))) return primary
+  if (!grid) return primary
+
+  // Fallback: check remaining gates sorted by distance in case a room boundary shifted slightly.
+  const candidates = []
+  for (let r = 0; r < towerGateRows.length; r++) {
+    for (let c = 0; c < towerGateCols.length; c++) {
+      if (c === col && r === row) continue
+      const g = gateForCell(c, r)
+      if (g) candidates.push(g)
+    }
+  }
+  candidates.sort((a, b) => distance(position, a) - distance(position, b))
+  for (const gate of candidates) {
+    if (canReach(grid, position, gate, 5000)) return gate
+  }
+  return undefined
+}
+
+/**
+ * Picks the best ground cell within `maxRange` for an AoE spell (`splashRadius`), maximizing total enemies hit
+ * (with MVPs weighted heavily). Returns `{ x, y, count, target }` or undefined if none are in range.
+ */
+export function findDenseCluster(monsters, from, maxRange = 9, splashRadius = 4) {
+  if (!from) return undefined
+  const inRange = monsters.filter(mob => mob.position && !mob.dead && distance(from, mob.position) <= maxRange)
+  if (!inRange.length) return undefined
+  let best
+  let bestScore = -1
+  for (const center of inRange) {
+    let count = 0
+    let score = 0
+    for (const mob of monsters) {
+      if (!mob.position || mob.dead) continue
+      if (distance(center.position, mob.position) <= splashRadius) {
+        count++
+        score += isMvpMob(mob.job, mob.maxHp) ? 3.5 : 1
+      }
+    }
+    // Slight preference for closer clusters when tied so casts land reliably.
+    score -= distance(from, center.position) * 0.02
+    if (score > bestScore) {
+      bestScore = score
+      best = { x: center.position.x, y: center.position.y, count, target: center }
+    }
+  }
+  return best
+}
+
+/**
+ * Finds a safe kiting cell for ranged DPS / casters when monsters close in: maximizes distance from the nearest
+ * threat while keeping close enough to `anchor` (party leader or current area) and avoiding portals.
+ */
+export function kiteCell(grid, from, threats, { anchor = from, avoid = () => false, desired = 7 } = {}) {
+  if (!grid || !from || !threats.length) return undefined
+  const walk = (x, y) => isWalkable(grid, x, y)
+  let best
+  let bestScore = -Infinity
+  for (let angle = 0; angle < 16; angle++) {
+    const theta = (angle * Math.PI * 2) / 16
+    for (const step of [4, 6, 8]) {
+      const cell = { x: Math.round(from.x + Math.cos(theta) * step), y: Math.round(from.y + Math.sin(theta) * step) }
+      if (!walk(cell.x, cell.y) || avoid(cell)) continue
+      if (!findPath(walk, grid.width, grid.height, from, cell)) continue
+      let closestThreat = Infinity
+      for (const mob of threats) {
+        if (mob.position) closestThreat = Math.min(closestThreat, distance(cell, mob.position))
+      }
+      const anchorDist = anchor ? distance(cell, anchor) : 0
+      // Prefer staying at `desired` range from threats and within ~10 cells of the party anchor.
+      const score = Math.min(closestThreat, desired + 2) * 3 - Math.max(0, anchorDist - 10) * 1.5
+      if (score > bestScore) {
+        bestScore = score
+        best = cell
+      }
+    }
+  }
+  return best
+}
+
+/** Picks a natural non-overlapping formation cell near `anchor` based on the bot's combat archetype. */
+export function formationSpot(grid, anchor, archetype, occupied = [], random = Math.random) {
+  if (!grid || !anchor) return undefined
+  const [minR, maxR] = archetype === "tank" ? [1, 3]
+    : archetype === "melee" ? [2, 4]
+    : archetype === "support" ? [2, 4]
+    : [4, 6]
+  const busy = cell => occupied.some(pos => pos && pos.x === cell.x && pos.y === cell.y)
+  for (let tries = 0; tries < 24; tries++) {
+    const angle = random() * Math.PI * 2
+    const radius = minR + random() * (maxR - minR)
+    const cell = { x: Math.round(anchor.x + Math.cos(angle) * radius), y: Math.round(anchor.y + Math.sin(angle) * radius) }
+    if (isWalkable(grid, cell.x, cell.y) && !busy(cell)) return cell
+  }
+  return wanderTarget(grid, anchor, maxR, random, 20, busy)
+}
