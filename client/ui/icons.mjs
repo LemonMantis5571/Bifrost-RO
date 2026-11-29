@@ -18,7 +18,10 @@ export const iconAllowed = path => typeof path === "string" && path.toLowerCase(
 export const pictureAllowed = path => typeof path === "string" && !path.includes("..")
   && (path.toLowerCase().startsWith(cardArtPrefix) || path.toLowerCase().startsWith(collectionPrefix))
 
-const menuIcons = { status: "status", equipment: "equip", inventory: "item", skills: "skill", quests: "quest" }
+const menuIcons = {
+  status: "status", equipment: "equip", inventory: "item", skills: "skill", quests: "quest",
+  party: "party", options: "option",
+}
 
 // An item's or a skill's picture is 24 pixels square and is shown larger than that. Stretched by the
 // browser it comes out blurred, or with pixels of uneven size. So it is first made twice as large by the
@@ -99,21 +102,8 @@ export function statusIcon(assets, path, fallback) {
   return canvas
 }
 
-// The other looks mark the windows of the party and of the options with a sign, since the game has no picture
-// for them in the five-button menu they draw. The Original look has the game's whole menu, and its buttons
-// for those two windows are pictures too. They are made for every look and only that one shows them.
-const fullMenuIcons = { party: "party", options: "option" }
-
-export function menuPicture(assets, key) {
-  const stem = fullMenuIcons[key]
-  if (!stem) return undefined
-  const canvas = el("canvas", { class: "menu-icon full-only", width: 32, height: 34, hidden: true, "aria-hidden": "true" })
-  paint(assets, `data/texture/${interfaceFolder}/menu_icon/bt_${stem}.bmp`, canvas, { smooth: false }).then(ready => { canvas.hidden = !ready })
-  return canvas
-}
-
-export function menuIcon(assets, key, fallback) {
-  const label = el("span", { class: "menu-icon-fallback", textContent: fallback, "aria-hidden": "true" })
+export function menuIcon(assets, key, fallback, fallbackClass = "menu-icon-fallback") {
+  const label = el("span", { class: fallbackClass, textContent: fallback, "aria-hidden": "true" })
   const canvas = el("canvas", { class: "menu-icon", width: 32, height: 34, hidden: true, "aria-hidden": "true" })
   const stem = menuIcons[key]
   if (stem) paint(assets, `data/texture/${interfaceFolder}/menu_icon/bt_${stem}.bmp`, canvas, { smooth: false }).then(ready => {

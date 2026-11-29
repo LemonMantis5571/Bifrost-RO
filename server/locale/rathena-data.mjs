@@ -21,6 +21,7 @@ const run = promisify(execFile)
 
 const copies = [
   ["/rathena/db/pre-re", "db/pre-re"],
+  ["/rathena/db/import/item_db.yml", "db/import/item_db.yml"],
   ["/rathena/db/map_index.txt", "db/map_index.txt"],
   ["/rathena/db/map_cache.dat", "db/map_cache.dat"],
   ["/rathena/conf/msg_conf", "conf/msg_conf"],

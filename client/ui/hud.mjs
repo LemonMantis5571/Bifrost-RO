@@ -2,7 +2,7 @@
 import { parseWhisper } from "../chat-commands.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
-import { menuIcon, menuPicture } from "./icons.mjs"
+import { menuIcon } from "./icons.mjs"
 import { createMinimap } from "./minimap.mjs"
 import { createStatuses } from "./statuses.mjs"
 
@@ -26,7 +26,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk, onSlash }) {
+export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk, onSlash, onProgressDone }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -67,7 +67,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""],
     ["options", ui.windows.options, ""],
   ]
-  // The game has no text-free button picture for these two, so they get a sign of their own.
+  // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
   // The Original look shows the buttons in a panel under the character's window, which a bar between them
   // opens and closes, as the game does. The other looks keep the buttons in a column and have no bar.
@@ -88,8 +88,9 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     menuToggle,
     el("div", { class: "dock-grid" }, ...dockEntries.map(([key, label, fallback]) => {
       const shortcut = ui.windows.shortcuts[key]
-      const picture = menuPicture(assets, key)
-      const content = glyphs[key] ? [el("span", { class: `${key}-glyph`, textContent: glyphs[key], "aria-hidden": "true" }), picture] : menuIcon(assets, key, fallback)
+      const content = glyphs[key]
+        ? menuIcon(assets, key, glyphs[key], `${key}-glyph`)
+        : menuIcon(assets, key, fallback)
       const button = el("button", {
         type: "button", "aria-label": label, title: `${label} (${shortcut})`, "aria-pressed": "false",
         onClick: () => windows[key]?.toggle(),
@@ -251,10 +252,74 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     }
   }
 
+  // ---- Official kRO Quest Progress Bar (0x02f0 / 0x02f1 / 0x02f2) & Instance Timer Pill (0x02cb-0x02ce) ----
+  const progFill = el("div", { class: "quest-progress-fill" })
+  const progLabel = el("span", { class: "quest-progress-label" })
+  const progBox = el("div", { class: "quest-progress panel", hidden: true },
+    el("div", { class: "quest-progress-track" }, progFill), progLabel)
+  let progTimer
+  function renderProgress() {
+    clearTimeout(progTimer)
+    const prog = state.progress
+    if (!prog) {
+      progBox.hidden = true
+      return
+    }
+    const elapsed = Date.now() - prog.start
+    const left = Math.max(0, prog.duration - elapsed)
+    if (left <= 0) {
+      progBox.hidden = true
+      return
+    }
+    progBox.hidden = false
+    progFill.style.transition = "none"
+    progFill.style.width = `${Math.min(100, (elapsed / prog.duration) * 100)}%`
+    progFill.style.background = prog.color && prog.color !== "#000000" ? prog.color : ""
+    void progFill.offsetWidth
+    progFill.style.transition = `width ${left}ms linear`
+    progFill.style.width = "100%"
+    progLabel.textContent = `${(left / 1000).toFixed(1)}s`
+    progTimer = setTimeout(() => {
+      if (state.progress === prog) {
+        state.progress = undefined
+        progBox.hidden = true
+        onProgressDone?.()
+      }
+    }, left)
+  }
+
+  const instPill = el("div", { class: "instance-pill panel", hidden: true })
+  function renderInstance() {
+    const inst = state.instance
+    if (!inst) { instPill.hidden = true; return }
+    if (inst.queue > 0) {
+      instPill.hidden = false
+      instPill.textContent = `${inst.name} · Queue #${inst.queue}`
+      return
+    }
+    const remSec = Math.max(0, Math.floor(((inst.destroyAt || 0) - Date.now()) / 1000))
+    if (remSec <= 0) { instPill.hidden = true; return }
+    const h = Math.floor(remSec / 3600)
+    const m = Math.floor((remSec % 3600) / 60)
+    const s = remSec % 60
+    const clock = h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}:${String(s).padStart(2, "0")}`
+    instPill.hidden = false
+    instPill.textContent = `${inst.name} · ${clock}`
+  }
+
   const hint = el("p", { class: "hint", role: "status", hidden: true })
-  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, target, hint, chat)
+  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, target, instPill, progBox, hint, chat)
   root.append(hud)
-  setInterval(() => { if (!hud.hidden) renderTarget() }, 120)
+  setInterval(() => {
+    if (!hud.hidden) {
+      renderTarget()
+      renderInstance()
+      if (state.progress && !progBox.hidden) {
+        const left = Math.max(0, state.progress.duration - (Date.now() - state.progress.start))
+        progLabel.textContent = `${(left / 1000).toFixed(1)}s`
+      }
+    }
+  }, 120)
 
   function renderSelf() {
     const { self } = state
@@ -286,6 +351,8 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   state.on("self", renderSelf)
   state.on("chat", entry => entry && addLine(entry))
   state.on("party", () => { if (!state.party && channel === "party") setChannel("say") })
+  state.on("progress", renderProgress)
+  state.on("instance", renderInstance)
 
   return {
     root: hud,

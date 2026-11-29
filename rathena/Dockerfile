@@ -31,10 +31,16 @@ COPY npc/bifrost_skills.txt /usr/local/share/bifrost/skills.txt
 COPY npc/bifrost_cards.txt /usr/local/share/bifrost/cards.txt
 COPY npc/bifrost_gear.txt /usr/local/share/bifrost/gear.txt
 COPY npc/bifrost_services.txt /usr/local/share/bifrost/services.txt
+COPY npc/bifrost_progression.txt /usr/local/share/bifrost/progression.txt
+COPY npc/bifrost_cashshop.txt /usr/local/share/bifrost/cashshop.txt
+COPY npc/bifrost_warper_towns.txt /usr/local/share/bifrost/warper_towns.txt
+COPY db/bifrost_item_db.yml /rathena/db/import/item_db.yml
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
         /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt \
         /usr/local/share/bifrost/cards.txt /usr/local/share/bifrost/gear.txt /usr/local/share/bifrost/services.txt \
+        /usr/local/share/bifrost/progression.txt /usr/local/share/bifrost/cashshop.txt /usr/local/share/bifrost/warper_towns.txt \
+        /rathena/db/import/item_db.yml \
     && chown -R rathena:rathena /rathena
 USER rathena
 CMD ["bash", "/usr/local/bin/start-rathena"]

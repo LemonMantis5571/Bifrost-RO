@@ -50,6 +50,7 @@
 
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="rates" role="tab" aria-selected="true" type="button">Rates &amp; Rules</button>
+      <button class="tab" data-tab="npcs" role="tab" aria-selected="false" type="button">NPCs &amp; Progression</button>
       <button class="tab" data-tab="accounts" role="tab" aria-selected="false" type="button">Accounts</button>
       <button class="tab" data-tab="characters" role="tab" aria-selected="false" type="button">Characters</button>
       <button class="tab" data-tab="social" role="tab" aria-selected="false" type="button">Guilds &amp; Parties</button>
@@ -108,6 +109,7 @@
           <div class="card">
             <h2>Gameplay &amp; Battle Rules</h2>
             <div class="form-grid">
+              <label class="field"><span>MVP HP Rate (10-500%, 100=kRO)</span><input name="mvpHpRate" type="number" min="10" max="500" required></label>
               <label class="field"><span>Max ASPD (150-199)</span><input name="maxAspd" type="number" min="150" max="199" required></label>
               <label class="field"><span>Max Stat Cap (99-255)</span><input name="maxStat" type="number" min="99" max="255" required></label>
               <label class="field"><span>Instant Cast DEX (50-500)</span><input name="instantCastDex" type="number" min="50" max="500" required></label>
@@ -117,7 +119,6 @@
               <label class="field"><span>Party Even-Share Bonus (%)</span><input name="partyEvenBonus" type="number" min="0" max="100" required></label>
             </div>
             <div class="checks-grid">
-              <label class="check-row"><input name="helpers" type="checkbox"><span>Prontera Helpers (Trainer, Supply Sellers, Warper)</span></label>
               <label class="check-row"><input name="allowRegister" type="checkbox"><span>Allow self-registration on sign-in screen</span></label>
               <label class="check-row"><input name="multiLevelUp" type="checkbox"><span>Allow multi-level ups from single kill</span></label>
               <label class="check-row"><input name="unlimitedArrows" type="checkbox"><span>Unlimited arrows / ammo (no consumption)</span></label>
@@ -140,6 +141,49 @@
             </div>
             <div class="form-actions">
               <button class="btn primary" type="submit">Save &amp; Apply All Settings</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- NPCS & PROGRESSION TAB -->
+      <section id="panel-npcs" class="panel-view" hidden>
+        <form id="npcs-form" class="stack">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Server Mode Presets</h2>
+                <p class="muted small">One-click profiles that configure EXP/drop rates, starting map, and Prontera NPCs together. Click Save &amp; Apply below to restart the server with your changes.</p>
+              </div>
+            </div>
+            <div id="server-presets" class="server-presets"></div>
+          </div>
+
+          <div class="card">
+            <h2>World &amp; Starting Rules</h2>
+            <div class="form-grid two-col">
+              <label class="field">
+                <span>New Character Starting Map</span>
+                <select name="startPoint">
+                  <option value="prontera">Prontera Square (155, 185) — Instant Hub</option>
+                  <option value="novice_grounds">Novice Training Grounds (new_1-1) — Authentic kRO</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Warper Destinations</span>
+                <select name="warperMode">
+                  <option value="towns_only">Towns Only — Explore Fields &amp; Dungeons Naturally</option>
+                  <option value="all">All Towns, Fields &amp; Dungeons</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div id="npc-groups" class="stack"></div>
+
+          <div class="card">
+            <div class="form-actions">
+              <button class="btn primary" type="submit">Save &amp; Apply NPC &amp; Progression Settings</button>
             </div>
           </div>
         </form>
@@ -188,6 +232,7 @@
                   <th>Group</th>
                   <th>Status</th>
                   <th>Chars</th>
+                  <th>Kafra Pts</th>
                   <th>Last Login</th>
                   <th>Actions</th>
                 </tr>

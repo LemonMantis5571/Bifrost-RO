@@ -44,8 +44,25 @@ const locationNames = {
 
 const jobLabel = key => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/Bard Dancer/, "Bard/Dancer").replace(/Kagerou Oboro/, "Kagerou/Oboro")
 
+// Custom Bifrost items (defined in db/import/item_db.yml) reuse verified client icons and carry
+// plain English descriptions because they are not in the upstream Korean iteminfo tables.
+const customItems = new Map([
+  [32001, {
+    iconFromId: 12215,
+    description: [
+      "A mystical scroll that steadies your focus while chanting spells.",
+      "Prevents spell casting from being interrupted by attacks for 5 minutes.",
+      "The effect disappears upon death.",
+      "",
+      "Type: Magic scroll",
+      "Duration: 5 minutes (clears on death)",
+      "Weight: 1",
+    ],
+  }],
+])
+
 export async function loadItemDatabase(rathenaDir) {
-  const files = ["item_db_usable.yml", "item_db_equip.yml", "item_db_etc.yml"]
+  const files = ["item_db_usable.yml", "item_db_equip.yml", "item_db_etc.yml", "import/item_db.yml"]
   const entries = []
   for (const file of files) entries.push(...(await readDatabase(rathenaDir, file)))
   // Later files win, as they do in rAthena when ids repeat.
@@ -239,9 +256,13 @@ export function buildItems({ entries, itemInfo, resources, cardArt, catalog, log
       armorLevel: type === "armor" ? entry.ArmorLevel ?? 1 : 0,
       requiredLevel: entry.EquipLevelMin ?? 0,
     }
+    const custom = customItems.get(entry.Id)
     const client = itemInfo.get(entry.Id)
     let description
-    if (client && client.description.length && client.description.some(Boolean)) {
+    if (custom?.description?.length) {
+      description = custom.description
+      stats.described++
+    } else if (client && client.description.length && client.description.some(Boolean)) {
       description = client.description
       stats.described++
     } else {
@@ -250,8 +271,10 @@ export function buildItems({ entries, itemInfo, resources, cardArt, catalog, log
     }
 
     // The resource name decides the icon; the client's id table beats the English table because it is
-    // what the Korean client itself uses.
-    const variants = resources.get(entry.Id) ?? client?.resource ?? null
+    // what the Korean client itself uses. Custom Bifrost items explicitly pick their own icon source so
+    // an unrelated Renewal/private-server entry at the same id never overrides it.
+    const variants = (custom?.iconFromId ? (resources.get(custom.iconFromId) ?? itemInfo.get(custom.iconFromId)?.resource) : null)
+      ?? resources.get(entry.Id) ?? client?.resource ?? null
     let resource = variants?.[0] ?? null
     let icon = null
     let collection = null

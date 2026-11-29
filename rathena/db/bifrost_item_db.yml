@@ -1,0 +1,15 @@
+Header:
+  Type: ITEM_DB
+  Version: 3
+
+Body:
+  - Id: 32001
+    AegisName: Uninterruptible_Cast_Scroll
+    Name: Uninterruptible Cast Scroll
+    Type: Usable
+    Buy: 5000
+    Weight: 10
+    Script: |
+      specialeffect2 EF_ENDURE;
+      bonus_script "{ bonus bNoCastCancel; bonus bNoCastCancel2; }", 300, BSF_REM_ON_DEAD|BSF_FORCE_REPLACE, 0, EFST_2011RWC_SCROLL;
+      dispbottom "Uninterruptible Cast active for 5 minutes (clears on death).";

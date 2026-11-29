@@ -1,0 +1,493 @@
+// Bifrost Smooth Pre-Renewal Progression Suite
+// Independently controllable via Admin UI -> NPCs & Progression:
+//   - Bounty Board (prontera 151,185)     : Bracketed Lv 1-99 Pre-RE hunting missions + leveling guide
+//   - Milestone Manager (prontera 148,185): One-time Lv 10/30/50/70/90/99 & Rebirth packs
+//   - Job Master (prontera 153,193)       : Progressive Job Changer (respects real Job 10/40-50/99 Rebirth)
+//   - BifrostBountyCore                   : Kill tracker + MVP (40 KP + 20 KP party) & Mini-Boss (10 KP) bounties
+
+prontera,151,185,4	script	Bounty Board	837,{
+	mes "[Pre-Renewal Bounty Board]";
+	mes "Account Kafra Points: ^007722" + #KAFRAPOINTS + " KP^000000";
+	if (bifrost_hunt_mob > 0) {
+		mes "Active Hunt: ^0055FF" + getmonsterinfo(bifrost_hunt_mob, MOB_NAME) + "^000000 (" + bifrost_hunt_cur + " / " + bifrost_hunt_goal + ")";
+	} else {
+		mes "Take on classic Pre-Renewal hunting missions for EXP, Zeny, and Kafra Points.";
+	}
+	next;
+
+	.@choice = select(
+		(bifrost_hunt_mob > 0 && bifrost_hunt_cur >= bifrost_hunt_goal ? "^008800Turn in Completed Hunt^000000" : ""),
+		"Browse Hunting Missions (Lv 1 - 99)",
+		"Where Should I Level? (Guide)",
+		(bifrost_hunt_mob > 0 ? "^CC3333Abandon Active Hunt^000000" : ""),
+		"Close"
+	);
+
+	if (.@choice == 1) {
+		.@tier = bifrost_hunt_tier;
+		.@bexp = .@tier == 1 ? 6000 : .@tier == 2 ? 32000 : .@tier == 3 ? 110000 : .@tier == 4 ? 320000 : .@tier == 5 ? 780000 : 1850000;
+		.@jexp = .@tier == 1 ? 4500 : .@tier == 2 ? 22000 : .@tier == 3 ? 75000  : .@tier == 4 ? 220000 : .@tier == 5 ? 520000 : 1250000;
+		.@zeny = .@tier == 1 ? 5000 : .@tier == 2 ? 18000 : .@tier == 3 ? 45000  : .@tier == 4 ? 95000  : .@tier == 5 ? 160000 : 280000;
+		.@kp   = .@tier == 1 ? 15   : .@tier == 2 ? 20    : .@tier == 3 ? 25     : .@tier == 4 ? 30     : .@tier == 5 ? 38     : 50;
+
+		bifrost_hunt_mob = 0;
+		bifrost_hunt_cur = 0;
+		bifrost_hunt_goal = 0;
+		bifrost_hunt_tier = 0;
+
+		getexp .@bexp, .@jexp;
+		Zeny += .@zeny;
+		#KAFRAPOINTS += .@kp;
+		specialeffect2 313;
+
+		mes "[Pre-Renewal Bounty Board]";
+		mes "Excellent work, adventurer!";
+		mes "Rewards received:";
+		mes "- Base EXP: ^0055FF+" + .@bexp + "^000000";
+		mes "- Job EXP: ^0055FF+" + .@jexp + "^000000";
+		mes "- Zeny: ^AA7700+" + .@zeny + "z^000000";
+		mes "- Kafra Points: ^007722+" + .@kp + " KP^000000 (Total: " + #KAFRAPOINTS + " KP)";
+		close;
+	}
+
+	if (.@choice == 2) {
+		if (bifrost_hunt_mob > 0) {
+			mes "[Pre-Renewal Bounty Board]";
+			mes "You already have an active hunt: ^0055FF" + getmonsterinfo(bifrost_hunt_mob, MOB_NAME) + "^000000 (" + bifrost_hunt_cur + "/" + bifrost_hunt_goal + ").";
+			mes "Finish or abandon it before taking another.";
+			close;
+		}
+		mes "[Pre-Renewal Bounty Board]";
+		mes "Select a level bracket (your level: ^0055FF" + BaseLevel + "^000000):";
+		next;
+		.@tier = select(
+			"Lv 1 - 20  (15 KP · Prontera/Payon)",
+			"Lv 21 - 40 (20 KP · Ant Hell/Orcs/Byalan)",
+			"Lv 41 - 60 (25 KP · Sandman/Toy/Payon Dun)",
+			"Lv 61 - 75 (30 KP · High Orcs/Clock/Geo)",
+			"Lv 76 - 88 (38 KP · Glast Heim/Niflheim)",
+			"Lv 89 - 99 (50 KP · Anubis/Abbey/Thor/Bio)",
+			"Back"
+		);
+		if (.@tier == 7) close;
+
+		deletearray .@mobs[0], getarraysize(.@mobs);
+		deletearray .@maps$[0], getarraysize(.@maps$);
+		.@goal = 30;
+		if (.@tier == 1) {
+			setarray .@mobs[0], 1002, 1052, 1014, 1076;
+			setarray .@maps$[0], "prt_fild08", "prt_fild07", "pay_fild01", "pay_dun00";
+			.@goal = 25;
+		} else if (.@tier == 2) {
+			setarray .@mobs[0], 1095, 1153, 1066, 1055;
+			setarray .@maps$[0], "anthell01", "orcsdun01", "iz_dun01", "moc_fild01";
+			.@goal = 30;
+		} else if (.@tier == 3) {
+			setarray .@mobs[0], 1165, 1026, 1155, 1197;
+			setarray .@maps$[0], "moc_fild16", "pay_dun02", "gef_fild06", "gl_prison";
+			.@goal = 35;
+		} else if (.@tier == 4) {
+			setarray .@mobs[0], 1213, 1102, 1193, 1368;
+			setarray .@maps$[0], "gef_fild14", "alde_dun04", "c_tower3", "ein_fild04";
+			.@goal = 40;
+		} else if (.@tier == 5) {
+			setarray .@mobs[0], 1163, 1132, 1198, 1505;
+			setarray .@maps$[0], "gl_knt01", "gl_knt02", "gl_church", "nif_fild02";
+			.@goal = 40;
+		} else {
+			setarray .@mobs[0], 1098, 1870, 1831, 1869;
+			setarray .@maps$[0], "in_sphinx4", "abbey02", "thor_v01", "abbey01";
+			.@goal = 45;
+		}
+
+		.@menu$ = "";
+		for (.@i = 0; .@i < getarraysize(.@mobs); .@i++) {
+			.@menu$ += getmonsterinfo(.@mobs[.@i], MOB_NAME) + " x" + .@goal + " (" + .@maps$[.@i] + "):";
+		}
+		.@menu$ += "Cancel";
+		.@pick = select(.@menu$) - 1;
+		if (.@pick >= getarraysize(.@mobs)) close;
+
+		bifrost_hunt_mob = .@mobs[.@pick];
+		bifrost_hunt_goal = .@goal;
+		bifrost_hunt_cur = 0;
+		bifrost_hunt_tier = .@tier;
+
+		mes "[Pre-Renewal Bounty Board]";
+		mes "Hunt accepted: defeat ^0055FF" + .@goal + "x " + getmonsterinfo(bifrost_hunt_mob, MOB_NAME) + "^000000.";
+		mes "Suggested map: ^007722" + .@maps$[.@pick] + "^000000.";
+		mes "Return here when done to claim your EXP, Zeny, and Kafra Points!";
+		close;
+	}
+
+	if (.@choice == 3) {
+		mes "[Pre-Renewal Leveling Guide]";
+		if (BaseLevel <= 20) {
+			mes "^0055FFLv 1 - 20 Recommendations:^000000";
+			mes "- prt_fild08 / prt_fild07 (Porings, Rockers)";
+			mes "- pay_fild01 / pay_dun00 (Spores, Skeletons)";
+			mes "- Finish Job 10 to unlock your 1st Job!";
+		} else if (BaseLevel <= 40) {
+			mes "^0055FFLv 21 - 40 Recommendations:^000000";
+			mes "- anthell01 (Andre / Ant Eggs)";
+			mes "- orcsdun01 (Orc Zombies & Skeletons)";
+			mes "- iz_dun01 / iz_dun02 (Vadon, Marina, Cornutus)";
+		} else if (BaseLevel <= 60) {
+			mes "^0055FFLv 41 - 60 Recommendations:^000000";
+			mes "- moc_fild16 (Sandman — great with Fire)";
+			mes "- gef_fild06 (Ground Petites)";
+			mes "- pay_dun02 / orcsdun02 (Munak, Zenorc)";
+		} else if (BaseLevel <= 75) {
+			mes "^0055FFLv 61 - 75 Recommendations:^000000";
+			mes "- gef_fild14 (High Orcs — top solo/party spot)";
+			mes "- c_tower3 (Alarms) / ein_fild04 (Geographers)";
+			mes "- alde_dun04 (Bathory — great for Star Crumb & Witches)";
+		} else if (BaseLevel <= 88) {
+			mes "^0055FFLv 76 - 88 Recommendations:^000000";
+			mes "- gl_knt01 / gl_knt02 (Raydrics & Khalitzburg)";
+			mes "- gl_church (Dark Priests — amazing for Priests/TU)";
+			mes "- nif_fild02 (Loli Ruri / Dullahan)";
+		} else {
+			mes "^0055FFLv 89 - 99 & Endgame Recommendations:^000000";
+			mes "- in_sphinx4 (Anubis — fast Lv 99 & Transcendent)";
+			mes "- abbey02 (Necromancers & Banshees)";
+			mes "- thor_v01 / lhz_dun02-03 (Party endgame)";
+			mes "- Instances: Endless Tower, Sealed Shrine, Nydhogg's Nest";
+		}
+		close;
+	}
+
+	if (.@choice == 4) {
+		bifrost_hunt_mob = 0;
+		bifrost_hunt_cur = 0;
+		bifrost_hunt_goal = 0;
+		bifrost_hunt_tier = 0;
+		mes "[Pre-Renewal Bounty Board]";
+		mes "Active hunt abandoned.";
+		close;
+	}
+	close;
+}
+
+prontera,148,185,4	script	Milestone Manager	857,{
+	mes "[Milestone Rewards Manager]";
+	mes "Claim one-time rewards as your character reaches Pre-Renewal milestones!";
+	mes "Current Level: ^0055FF" + BaseLevel + "^000000 | Kafra Points: ^007722" + #KAFRAPOINTS + " KP^000000";
+	next;
+
+	.@m = bifrost_milestones;
+	.@pick = select(
+		((.@m & 1)  ? "^888888[Claimed] Lv 10 Starter Pack^000000"    : (BaseLevel >= 10 ? "^008800[Claim] Lv 10 Starter Pack (+50 KP)^000000"    : "Lv 10 Starter Pack (Req Lv 10)")),
+		((.@m & 2)  ? "^888888[Claimed] Lv 30 Adventurer Pack^000000" : (BaseLevel >= 30 ? "^008800[Claim] Lv 30 Adventurer Pack (+100 KP)^000000" : "Lv 30 Adventurer Pack (Req Lv 30)")),
+		((.@m & 4)  ? "^888888[Claimed] Lv 50 Veteran Pack^000000"    : (BaseLevel >= 50 ? "^008800[Claim] Lv 50 Veteran Pack (+200 KP)^000000"    : "Lv 50 Veteran Pack (Req Lv 50)")),
+		((.@m & 8)  ? "^888888[Claimed] Lv 70 Elite Pack^000000"      : (BaseLevel >= 70 ? "^008800[Claim] Lv 70 Elite Pack (+300 KP)^000000"      : "Lv 70 Elite Pack (Req Lv 70)")),
+		((.@m & 16) ? "^888888[Claimed] Lv 90 Master Pack^000000"     : (BaseLevel >= 90 ? "^008800[Claim] Lv 90 Master Pack (+500 KP)^000000"     : "Lv 90 Master Pack (Req Lv 90)")),
+		((.@m & 32) ? "^888888[Claimed] Lv 99 Legend Pack^000000"     : (BaseLevel >= 99 ? "^008800[Claim] Lv 99 Legend Pack (+1000 KP)^000000"    : "Lv 99 Legend Pack (Req Lv 99)")),
+		((.@m & 64) ? "^888888[Claimed] Transcendent Bonus^000000"    : (Upper == 1      ? "^008800[Claim] Transcendent Bonus (+500 KP)^000000"    : "Transcendent Bonus (Req Rebirth)")),
+		"Close"
+	);
+	if (.@pick == 8) close;
+
+	.@bit = 1 << (.@pick - 1);
+	if (.@m & .@bit) {
+		mes "[Milestone Rewards Manager]";
+		mes "You have already claimed this milestone on this character.";
+		close;
+	}
+	if ((.@pick == 1 && BaseLevel < 10) || (.@pick == 2 && BaseLevel < 30) || (.@pick == 3 && BaseLevel < 50)
+		|| (.@pick == 4 && BaseLevel < 70) || (.@pick == 5 && BaseLevel < 90) || (.@pick == 6 && BaseLevel < 99)
+		|| (.@pick == 7 && Upper != 1)) {
+		mes "[Milestone Rewards Manager]";
+		mes "You have not reached that milestone yet. Keep adventuring!";
+		close;
+	}
+
+	bifrost_milestones |= .@bit;
+	specialeffect2 313;
+
+	if (.@pick == 1) {
+		#KAFRAPOINTS += 50;
+		getitem 501, 50;   // Red Potion
+		getitem 601, 30;   // Fly Wing
+		getitem 602, 10;   // Butterfly Wing
+		Zeny += 10000;
+		mes "[Milestone Rewards Manager]";
+		mes "Claimed ^0055FFLv 10 Starter Pack^000000: 50x Red Potion, 30x Fly Wing, 10x Butterfly Wing, 10,000z, and ^007722+50 KP^000000!";
+	} else if (.@pick == 2) {
+		#KAFRAPOINTS += 100;
+		getitem 504, 30;   // White Potion
+		getitem 12208, 1;  // Battle Manual
+		getitem 12210, 1;  // Bubble Gum
+		Zeny += 50000;
+		mes "[Milestone Rewards Manager]";
+		mes "Claimed ^0055FFLv 30 Adventurer Pack^000000: 30x White Potion, 1x Battle Manual, 1x Bubble Gum, 50,000z, and ^007722+100 KP^000000!";
+	} else if (.@pick == 3) {
+		#KAFRAPOINTS += 200;
+		getitem 12208, 2;  // Battle Manual
+		getitem 12210, 2;  // Bubble Gum
+		getitem 7776, 1;   // Gym Pass
+		Zeny += 150000;
+		mes "[Milestone Rewards Manager]";
+		mes "Claimed ^0055FFLv 50 Veteran Pack^000000: 2x Battle Manual, 2x Bubble Gum, 1x Gym Pass, 150,000z, and ^007722+200 KP^000000!";
+	} else if (.@pick == 4) {
+		#KAFRAPOINTS += 300;
+		getitem 12214, 3;  // Convex Mirror
+		getitem 7621, 2;   // Token of Siegfried
+		getitem 7620, 1;   // Enriched Oridecon
+		getitem 7619, 1;   // Enriched Elunium
+		mes "[Milestone Rewards Manager]";
+		mes "Claimed ^0055FFLv 70 Elite Pack^000000: 3x Convex Mirror, 2x Token of Siegfried, 1x Enriched Ori & Elu, and ^007722+300 KP^000000!";
+	} else if (.@pick == 5) {
+		#KAFRAPOINTS += 500;
+		getitem 12213, 1;  // Neuralizer
+		getitem 7620, 2;   // Enriched Oridecon
+		getitem 7619, 2;   // Enriched Elunium
+		getitem 12214, 5;  // Convex Mirror
+		mes "[Milestone Rewards Manager]";
+		mes "Claimed ^0055FFLv 90 Master Pack^000000: 1x Neuralizer, 2x Enriched Ori & Elu, 5x Convex Mirror, and ^007722+500 KP^000000!";
+	} else if (.@pick == 6) {
+		#KAFRAPOINTS += 1000;
+		getitem 12411, 3;  // HE Battle Manual
+		getitem 12412, 3;  // HE Bubble Gum
+		getitem 12214, 5;  // Convex Mirror
+		getitem 7621, 5;   // Token of Siegfried
+		mes "[Milestone Rewards Manager]";
+		mes "Congratulations on Level 99! Claimed ^0055FFLv 99 Legend Pack^000000: 3x HE Manual, 3x HE Gum, 5x Convex Mirror, 5x Token of Siegfried, and ^007722+1000 KP^000000!";
+	} else if (.@pick == 7) {
+		#KAFRAPOINTS += 500;
+		getitem 12208, 3;  // Battle Manual
+		getitem 7776, 1;   // Gym Pass
+		mes "[Milestone Rewards Manager]";
+		mes "Welcome back, Transcendent hero! Claimed ^0055FFTranscendent Bonus^000000: 3x Battle Manual, 1x Gym Pass, and ^007722+500 KP^000000!";
+	}
+	close;
+}
+
+prontera,153,193,5	script	Job Master	123,{
+	mes "[Job Master]";
+	mes "I guide adventurers through their Pre-Renewal job advancements once they earn the required levels.";
+	next;
+
+	if (SkillPoint > 0) {
+		mes "[Job Master]";
+		mes "Please spend all of your remaining ^CC3333" + SkillPoint + " Skill Point(s)^000000 before advancing your job.";
+		close;
+	}
+
+	// Novice -> 1st Job / Extended
+	if (Class == Job_Novice) {
+		if (JobLevel < 10) {
+			mes "[Job Master]";
+			mes "Reach ^0055FFJob Level 10^000000 as a Novice to choose your 1st Job (current: Job Lv " + JobLevel + ").";
+			close;
+		}
+		mes "[Job Master]";
+		mes "Choose your 1st Job path:";
+		next;
+		.@pick = select(
+			"Swordman", "Mage", "Archer", "Acolyte", "Merchant", "Thief",
+			"Taekwon", "Gunslinger", "Ninja",
+			(BaseLevel >= 45 ? "Super Novice" : ""),
+			"Not yet"
+		);
+		setarray .@jobs[1], Job_Swordman, Job_Mage, Job_Archer, Job_Acolyte, Job_Merchant, Job_Thief, Job_Taekwon, Job_Gunslinger, Job_Ninja, Job_Super_Novice;
+		if (.@pick == 11 || .@jobs[.@pick] == 0) close;
+		jobchange .@jobs[.@pick];
+		specialeffect2 313;
+		mes "[Job Master]";
+		mes "Congratulations! You are now a ^0055FF" + jobname(Class) + "^000000.";
+		close;
+	}
+
+	// High Novice -> High 1st Job
+	if (Class == Job_Novice_High) {
+		if (JobLevel < 10) {
+			mes "[Job Master]";
+			mes "Reach ^0055FFJob Level 10^000000 as a High Novice to resume your Transcendent path.";
+			close;
+		}
+		.@prev = bifrost_rebirth_first;
+		if (.@prev > 0) {
+			mes "[Job Master]";
+			mes "Ready to become a ^0055FF" + jobname(.@prev) + "^000000?";
+			if (select("Yes, advance now", "Not yet") == 2) close;
+			jobchange .@prev;
+			specialeffect2 313;
+			mes "[Job Master]";
+			mes "Welcome back, ^0055FF" + jobname(Class) + "^000000!";
+			close;
+		}
+		mes "[Job Master]";
+		mes "Choose your Transcendent 1st Job:";
+		next;
+		.@pick = select("High Swordman", "High Mage", "High Archer", "High Acolyte", "High Merchant", "High Thief", "Cancel");
+		setarray .@hjobs[1], Job_Swordman_High, Job_Mage_High, Job_Archer_High, Job_Acolyte_High, Job_Merchant_High, Job_Thief_High;
+		if (.@pick == 7) close;
+		jobchange .@hjobs[.@pick];
+		specialeffect2 313;
+		mes "[Job Master]";
+		mes "You are now a ^0055FF" + jobname(Class) + "^000000!";
+		close;
+	}
+
+	// Taekwon -> Star Gladiator / Soul Linker
+	if (Class == Job_Taekwon) {
+		if (JobLevel < 40) {
+			mes "[Job Master]";
+			mes "Reach at least ^0055FFJob Level 40^000000 (Job 50 recommended for maximum skill points).";
+			close;
+		}
+		mes "[Job Master]";
+		if (JobLevel < 50) mes "^AA6600Note: Changing before Job 50 means fewer skill points.^000000";
+		mes "Choose your advancement:";
+		next;
+		.@pick = select("Star Gladiator", "Soul Linker", "Wait until Job 50");
+		if (.@pick == 3) close;
+		jobchange (.@pick == 1 ? Job_Star_Gladiator : Job_Soul_Linker);
+		specialeffect2 313;
+		mes "[Job Master]";
+		mes "Congratulations, ^0055FF" + jobname(Class) + "^000000!";
+		close;
+	}
+
+	// Standard 1st Job -> 2nd Job
+	if (Class >= Job_Swordman && Class <= Job_Thief) {
+		if (JobLevel < 40) {
+			mes "[Job Master]";
+			mes "Reach at least ^0055FFJob Level 40^000000 (Job 50 recommended) to advance to 2nd Job.";
+			close;
+		}
+		if (Class == Job_Swordman) { .@j1 = Job_Knight; .@j2 = Job_Crusader; }
+		else if (Class == Job_Mage) { .@j1 = Job_Wizard; .@j2 = Job_Sage; }
+		else if (Class == Job_Archer) { .@j1 = Job_Hunter; .@j2 = (Sex == SEX_MALE ? Job_Bard : Job_Dancer); }
+		else if (Class == Job_Acolyte) { .@j1 = Job_Priest; .@j2 = Job_Monk; }
+		else if (Class == Job_Merchant) { .@j1 = Job_Blacksmith; .@j2 = Job_Alchemist; }
+		else { .@j1 = Job_Assassin; .@j2 = Job_Rogue; }
+
+		mes "[Job Master]";
+		if (JobLevel < 50) mes "^AA6600Tip: Waiting until Job 50 grants up to 10 extra skill points.^000000";
+		mes "Choose your 2nd Job:";
+		next;
+		.@pick = select(jobname(.@j1), jobname(.@j2), "Wait");
+		if (.@pick == 3) close;
+		jobchange (.@pick == 1 ? .@j1 : .@j2);
+		specialeffect2 313;
+		mes "[Job Master]";
+		mes "Congratulations! You are now a ^0055FF" + jobname(Class) + "^000000.";
+		close;
+	}
+
+	// High 1st Job -> Transcendent 2nd Job
+	if (Class >= Job_Swordman_High && Class <= Job_Thief_High) {
+		if (JobLevel < 40) {
+			mes "[Job Master]";
+			mes "Reach at least ^0055FFJob Level 40^000000 (Job 50 strongly recommended) to become a Transcendent 2nd Job.";
+			close;
+		}
+		if (Class == Job_Swordman_High) { .@j1 = Job_Lord_Knight; .@j2 = Job_Paladin; }
+		else if (Class == Job_Mage_High) { .@j1 = Job_High_Wizard; .@j2 = Job_Professor; }
+		else if (Class == Job_Archer_High) { .@j1 = Job_Sniper; .@j2 = (Sex == SEX_MALE ? Job_Clown : Job_Gypsy); }
+		else if (Class == Job_Acolyte_High) { .@j1 = Job_High_Priest; .@j2 = Job_Champion; }
+		else if (Class == Job_Merchant_High) { .@j1 = Job_Whitesmith; .@j2 = Job_Creator; }
+		else { .@j1 = Job_Assassin_Cross; .@j2 = Job_Stalker; }
+
+		mes "[Job Master]";
+		if (JobLevel < 50) mes "^AA6600Tip: Waiting until Job 50 grants up to 10 extra skill points.^000000";
+		mes "Choose your Transcendent Job:";
+		next;
+		.@pick = select(jobname(.@j1), jobname(.@j2), "Wait");
+		if (.@pick == 3) close;
+		jobchange (.@pick == 1 ? .@j1 : .@j2);
+		specialeffect2 313;
+		mes "[Job Master]";
+		mes "Congratulations! You are now a ^0055FF" + jobname(Class) + "^000000.";
+		close;
+	}
+
+	// Normal 2nd Job -> Rebirth (Base 99 / Job 50)
+	if (Upper == 0 && ((Class >= Job_Knight && Class <= Job_Assassin) || (Class >= Job_Crusader && Class <= Job_Dancer))) {
+		if (BaseLevel < 99 || JobLevel < 50) {
+			mes "[Job Master]";
+			mes "Reach ^0055FFBase Level 99 and Job Level 50^000000 to Rebirth into a Transcendent High Novice (or visit the Valkyrie in Juno!).";
+			close;
+		}
+		mes "[Job Master]";
+		mes "You have mastered ^0055FF" + jobname(Class) + "^000000 at Lv 99/50!";
+		mes "Rebirthing turns you into a ^007722High Novice^000000 with +100 bonus stat points, +25% HP/SP, and Transcendent skills.";
+		next;
+		if (select("Rebirth into High Novice now", "Not yet") == 2) close;
+
+		if (Class == Job_Knight || Class == Job_Crusader) bifrost_rebirth_first = Job_Swordman_High;
+		else if (Class == Job_Wizard || Class == Job_Sage) bifrost_rebirth_first = Job_Mage_High;
+		else if (Class == Job_Hunter || Class == Job_Bard || Class == Job_Dancer) bifrost_rebirth_first = Job_Archer_High;
+		else if (Class == Job_Priest || Class == Job_Monk) bifrost_rebirth_first = Job_Acolyte_High;
+		else if (Class == Job_Blacksmith || Class == Job_Alchemist) bifrost_rebirth_first = Job_Merchant_High;
+		else bifrost_rebirth_first = Job_Thief_High;
+
+		jobchange Job_Novice_High;
+		resetlvl(1);
+		StatusPoint = 100;
+		specialeffect2 313;
+		mes "[Job Master]";
+		mes "You have been reborn as a ^0055FFHigh Novice^000000! Visit the Milestone Manager for your Transcendent bonus.";
+		close;
+	}
+
+	mes "[Job Master]";
+	mes "You have already reached the pinnacle of your Pre-Renewal job (^0055FF" + jobname(Class) + "^000000)!";
+	close;
+}
+
+-	script	BifrostBountyCore	-1,{
+OnNPCKillEvent:
+	// 1) Bounty Board kill tracking
+	if (bifrost_hunt_mob > 0 && killedrid == bifrost_hunt_mob && bifrost_hunt_cur < bifrost_hunt_goal) {
+		bifrost_hunt_cur++;
+		if (bifrost_hunt_cur >= bifrost_hunt_goal) {
+			dispbottom "[Bounty Board] Hunt complete! (" + bifrost_hunt_cur + "/" + bifrost_hunt_goal + " " + getmonsterinfo(bifrost_hunt_mob, MOB_NAME) + ") Return to Prontera to claim your reward!";
+			specialeffect2 313;
+		} else if (bifrost_hunt_cur % 5 == 0 || bifrost_hunt_cur == 1) {
+			dispbottom "[Bounty Board] " + getmonsterinfo(bifrost_hunt_mob, MOB_NAME) + ": " + bifrost_hunt_cur + " / " + bifrost_hunt_goal;
+		}
+	}
+
+	// 2) MVP & Mini-Boss Kafra Point Bounties
+	if (!$BIFROST_NPC_MVPBOUNTY) end;
+
+	.@is_mvp = getmonsterinfo(killedrid, MOB_MVPEXP) > 0;
+	if (.@is_mvp) {
+		.@boss$ = getmonsterinfo(killedrid, MOB_NAME);
+		#KAFRAPOINTS += 40;
+		dispbottom "[MVP Bounty] Defeated " + .@boss$ + "! Earned +40 Kafra Points (Total: " + #KAFRAPOINTS + " KP).";
+		.@pid = getcharid(1);
+		if (.@pid > 0) {
+			.@killer = getcharid(3);
+			.@map$ = strcharinfo(3);
+			getpartymember .@pid, 2;
+			.@count = $@partymembercount;
+			copyarray .@aids[0], $@partymemberaid[0], .@count;
+			for (.@i = 0; .@i < .@count; .@i++) {
+				if (.@aids[.@i] != .@killer && isloggedin(.@aids[.@i])) {
+					if (attachrid(.@aids[.@i])) {
+						if (strcharinfo(3) == .@map$) {
+							#KAFRAPOINTS += 20;
+							dispbottom "[MVP Bounty] Party defeated " + .@boss$ + "! Earned +20 Kafra Points (Total: " + #KAFRAPOINTS + " KP).";
+						}
+					}
+				}
+			}
+			attachrid(.@killer);
+		}
+		end;
+	}
+
+	// Pre-Renewal Mini-Bosses
+	switch (killedrid) {
+		case 1088: case 1089: case 1090: case 1091: case 1092: case 1093:
+		case 1096: case 1120: case 1283: case 1289: case 1307: case 1388: case 1582:
+			#KAFRAPOINTS += 10;
+			dispbottom "[Mini-Boss Bounty] Defeated " + getmonsterinfo(killedrid, MOB_NAME) + "! Earned +10 Kafra Points (Total: " + #KAFRAPOINTS + " KP).";
+			break;
+	}
+	end;
+}

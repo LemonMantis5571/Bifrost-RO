@@ -2,9 +2,9 @@ import { gatesQuestion } from "./skill-gates.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  PacketStream, act, cardCompound, cardTargets, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, identifyItem, lengths, mapLogin,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, identifyItem, lengths, mapLogin,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
-  partyLeave, partyReply, pickUpItem, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
+  partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
   tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
   storageClose, storagePut, storageTake, whisper,
@@ -97,6 +97,7 @@ export class GameSession {
   npcCancel(id) { return this.#act(() => npcClose(id)) }
   npcSelect(id, choice) { return this.#act(() => npcChoose(id, choice)) }
   npcInput(id, kind, value) { return this.#act(() => (kind === "number" ? npcNumber(id, Number.parseInt(value, 10) || 0) : npcText(id, String(value)))) }
+  progressDone() { return this.#act(() => progressDone()) }
   addStat(stat) { return this.#act(() => raiseStat(stat)) }
   addSkillPoint(skillId) { return this.#act(() => raiseSkill(skillId)) }
   use(index) { return this.#act(() => useItem(index, this.#account.accountId)) }
@@ -111,8 +112,9 @@ export class GameSession {
   attack(id) { return this.#act(() => requestAction(id, act.attack)) }
   sit(sitting) { return this.#act(() => requestAction(0, sitting ? act.sit : act.stand)) }
   pickUp(id) { return this.#act(() => pickUpItem(id)) }
-  // Sends a dead character back to its save point.
+  // Sends a dead character back to its save point, or revives them in place with a Token of Siegfried.
   respawn() { return this.#act(() => restart(0)) }
+  autoRevive() { return this.#act(() => autoRevive()) }
   useSkill(skillId, level, targetId) { return this.#act(() => useSkillOn(skillId, level, targetId)) }
   useSkillAt(skillId, level, x, y) { return this.#act(() => useSkillAt(skillId, level, x, y)) }
   drop(index, count) { return this.#act(() => dropItem(index, count)) }

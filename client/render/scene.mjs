@@ -3,7 +3,7 @@
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
 import { isMvpMob } from "../mvp.mjs"
-import { areaCells, areaRadius } from "../skill-area.mjs"
+import { areaCells, areaRadius, castTargetSize } from "../skill-area.mjs"
 import { ui } from "../strings.mjs"
 import { defaultDisplay } from "../display.mjs"
 import { spreadEdgeColour } from "../formats/edges.mjs"
@@ -18,7 +18,7 @@ import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet } from "./sprites.m
 import { lookOf, lookPalettes, lookSprites } from "./look.mjs"
 import { WorldMesh } from "./terrain.mjs"
 import { WaterSurface } from "./water.mjs"
-import { Effects } from "./effects.mjs"
+import { Effects, elementNames } from "./effects.mjs"
 import { Glow } from "./glow.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
@@ -418,6 +418,9 @@ export class Scene {
 
   heightAt = (x, y) => (this.gat ? sampleAltitude(this.gat, x + 0.5, y + 0.5) : 0)
 
+  // The height of the ground at a world point (x, z), a hair above it so a mark lying there shows.
+  #groundAt = (x, z) => (this.gat ? sampleAltitude(this.gat, x, -z) : 0) + 0.05
+
   #worldOf(cell) {
     return [cell.x + 0.5, this.heightAt(cell.x, cell.y), -(cell.y + 0.5)]
   }
@@ -802,7 +805,6 @@ export class Scene {
         const handles = []
         if (caster && event.duration > 0) {
           const look = skillLook(event.skill)
-          const magic = Boolean(look?.element)
           // Classic RO skill-name shout above the caster's head ("Zen !!", "Guillotine Fist !!", etc.).
           const skillName = this.locale.skill(event.skill)?.name
           if (skillName && !/^Skill \d+$/.test(skillName) && event.skill !== 51 && event.skill !== 135) {
@@ -810,29 +812,20 @@ export class Scene {
           }
           // Official RO EF_PORTAL5 (Zen body golden flash) and EF_BEGINSPELL (golden flaring cylinder).
           if (look?.castFlash) caster.flashBody(now)
-          if (look?.castAura) {
-            handles.push(this.effects.playBuiltin(look.castAura, this.#follow(caster), { start: now, duration: event.duration }))
-            this.#sound(uiSounds.cast, caster, now)
-          }
-          // Ground-targeted AoE skills mark their target area on the floor; single-cell ground spells show
-          // a compact ring only when magical. Non-ground spells draw a compact casting halo under the caster
-          // only for magical/elemental skills.
+          // As the game does it: the light of the cast's element rises round the caster (or the skill's own
+          // aura where it has one), whoever the skill is cast at is marked with the lock-on, and a spot it is
+          // cast at gets the turning cast circle, its size fixed by the skill.
+          if (look?.castAura) handles.push(this.effects.playBuiltin(look.castAura, this.#follow(caster), { start: now, duration: event.duration }))
+          else handles.push(this.effects.castAura(this.#follow(caster), event.duration, elementNames[event.element] ?? "neutral", { start: now }))
+          this.#sound(uiSounds.cast, caster, now)
           const spot = this.gat && event.target === 0 && (event.x || event.y) ? { x: event.x, y: event.y } : undefined
-          if (spot) {
-            const mine = event.source === this.selfId && this.ownCast?.id === event.skill
-            const radius = areaRadius(this.locale.skill(event.skill).area, mine ? this.ownCast.level : undefined)
-            const middle = [spot.x + 0.5, this.heightAt(spot.x, spot.y), -(spot.y + 0.5)]
-            if (radius > 0) {
-              handles.push(this.effects.castCircle(() => middle, event.duration, look?.element, { start: now, size: radius + 0.5 }))
-              handles.push(this.effects.zone(this.#areaCorners(spot, radius), event.duration, look?.element, { start: now }))
-            } else if (magic) {
-              handles.push(this.effects.castCircle(() => middle, event.duration, look.element, { start: now, size: 0.95 }))
-            }
-          } else if (magic && !look?.castAura) {
-            handles.push(this.effects.castCircle(this.#follow(caster), event.duration, look.element, { start: now, size: 1.05 }))
+          if (target && target !== caster) {
+            handles.push(this.effects.lockOn(this.#follow(target), event.duration, { start: now, ground: this.#groundAt }))
+          } else if (spot) {
+            const ground = (x, y) => [x, sampleAltitude(this.gat, x, y) + 0.05, -y]
+            handles.push(this.effects.castTarget(ground, spot, castTargetSize(event.skill), event.duration, { start: now }))
           }
           if (look?.cast) handles.push(this.effects.play(look.cast, this.#follow(caster), { start: now }))
-          if ((magic || spot) && !look?.castAura) this.#sound(uiSounds.cast, caster, now)
         }
         const tag = this.tags.get(event.source)
         let bar
@@ -1133,12 +1126,6 @@ export class Scene {
     if (!this.aim) this.effects.area = undefined
   }
 
-  // The skill and the level the player has just used on a spot, so that its cast is drawn as wide as that
-  // level reaches (the server's word of a cast names the skill, not its level).
-  expectCast(id, level) {
-    this.ownCast = { id, level }
-  }
-
   // The actor the character is fighting (or none): it keeps a ring under it and its health in view.
   setTarget(id) {
     if (id === this.targetId) return
@@ -1255,12 +1242,8 @@ export class Scene {
       if (opacity <= 0) continue
       const feet = actor.anchorPoint(this.heightAt, now)
       const radius = Math.min(shadowRadius.most, Math.max(shadowRadius.least, (actor.spriteReach || 0.6) * shadowShare))
-      // The corners follow the ground, a little above it so that it does not show through.
-      const corner = (dx, dz) => [feet[0] + dx, sampleAltitude(this.gat, feet[0] + dx, -(feet[2] + dz)) + 0.04, feet[2] + dz]
-      quads.push(this.effects.shadowQuad(
-        [...corner(-radius, -radius), ...corner(radius, -radius), ...corner(-radius, radius), ...corner(radius, radius)],
-        feet, shadowStrength * opacity,
-      ))
+      // It follows the ground, a little above it so that the ground does not show through.
+      quads.push(...this.effects.shadowQuads(feet, radius, shadowStrength * opacity, (x, z) => sampleAltitude(this.gat, x, -z) + 0.04))
     }
     return quads
   }
@@ -1330,7 +1313,10 @@ export class Scene {
     this.sprites.draw(this.camera, quads)
     if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)
     // Skill effects, and with the glow on the light they throw on what is around them.
-    const lights = this.effects.quads(this.camera, now)
+    const effects = this.effects.quads(this.camera, now)
+    const signs = effects.filter(quad => quad.glow === false)
+    const lights = signs.length ? effects.filter(quad => quad.glow !== false) : effects
+    if (signs.length) this.effects.renderer.draw(this.camera, signs)
     const glowing = this.display.glow && lights.length > 0
     if (glowing) this.glow.begin(this.canvas.width, this.canvas.height)
     this.effects.renderer.draw(this.camera, lights)
@@ -1450,7 +1436,9 @@ export class Scene {
     element.className = `floater ${tone}`
     element.textContent = text
     this.labels.append(element)
-    this.floaters.push({ element, start: now, point: actor.headPoint(this.camera, this.heightAt, now, 0.1), drift: (Math.random() - 0.5) * 24 })
+    const lift = tone === "total" ? 0.55 : 0.12
+    const spread = tone === "total" ? 0 : (Math.random() - 0.5) * 34
+    this.floaters.push({ element, start: now, point: actor.headPoint(this.camera, this.heightAt, now, lift), drift: spread })
   }
 
   #removeTag(id) {
@@ -1502,8 +1490,8 @@ export class Scene {
         return false
       }
       // Rises quickly, then slows; holds, then fades over the last third.
-      const rise = 44 * (1 - (1 - age) ** 2)
-      const scale = age < 0.12 ? 1.5 - (age / 0.12) * 0.5 : 1
+      const rise = 62 * (1 - (1 - age) ** 2)
+      const scale = age < 0.12 ? 1.45 - (age / 0.12) * 0.45 : 1
       floater.element.style.transform = `translate(${point.x + floater.drift * age}px, ${point.y - rise}px) translate(-50%, -100%) scale(${scale})`
       floater.element.style.opacity = age < 0.66 ? "1" : String(Math.max(0, 1 - (age - 0.66) / 0.34))
       return true

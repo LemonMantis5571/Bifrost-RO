@@ -19,8 +19,28 @@ export function formatDuration(ms) {
 const skillLabel = (locale, skillId) => (skillId > 0 ? (locale?.skill(skillId)?.name ?? `Skill #${skillId}`) : "Basic Attack")
 const mobLabel = (locale, name, job) => (name && !/^(Enemy|Target) #\d+$/.test(name) ? name : (locale?.entity(job)?.name ?? name))
 
+// rAthena IG_TOKEN_OF_SIEGFRIED item IDs (Token_Of_Siegfried, F_Token_Of_Siegfried, E_Token_Of_Siegfried).
+export const reviveTokenIds = new Set([7621, 6293, 6316])
+
+export function tokenCount(state) {
+  let total = 0
+  for (const item of state.items?.values?.() ?? []) {
+    if (reviveTokenIds.has(item.id)) total += item.count ?? 1
+  }
+  return total
+}
+
 export function createDeathWindow({ state, session, locale }) {
   const recapBox = el("div", { class: "death-recap" })
+  const tokenButton = el("button", {
+    type: "button", class: "btn revive-token wide", hidden: true,
+    onClick: () => {
+      tokenButton.disabled = true
+      session.autoRevive()
+      // Re-enable quickly in case the map forbids Token of Siegfried (notoken mapflag).
+      setTimeout(() => { tokenButton.disabled = false }, 1500)
+    },
+  })
   const button = el("button", {
     type: "button", class: "btn primary wide", textContent: ui.death.respawn,
     onClick: () => {
@@ -30,88 +50,64 @@ export function createDeathWindow({ state, session, locale }) {
       setTimeout(() => { button.disabled = false }, 4000)
     },
   })
+  const actions = el("div", { class: "death-actions" }, tokenButton, button)
   const win = createWindow({
-    name: "death", title: ui.death.title, x: Math.max(20, Math.round(innerWidth / 2 - 210)), y: 110, width: 420,
-    content: el("div", { class: "death-window" }, recapBox, button),
+    name: "death", title: ui.death.title, x: Math.max(20, Math.round(innerWidth / 2 - 180)), y: 110, width: 360,
+    content: el("div", { class: "death-window" }, recapBox, actions),
     canClose: () => !state.self.dead,
   })
   win.closeButton.hidden = true
+
+  function updateTokenButton() {
+    const count = tokenCount(state)
+    tokenButton.hidden = count <= 0
+    if (count > 0) tokenButton.textContent = ui.death.reviveToken(count)
+  }
 
   let lastLoggedAt = 0
 
   function renderRecap() {
     const recap = state.deathRecap
     if (!recap || (!recap.killer && !recap.totalDealt && !recap.totalTaken)) {
-      recapBox.replaceChildren(el("p", { class: "death-fallback", textContent: ui.death.message }))
+      recapBox.replaceChildren(el("p", { class: "death-cause", textContent: ui.death.message }))
       return
     }
+    // Plain lines in the window's own look, as the game writes its messages: who killed the character
+    // and with what, a few figures, and the last hits taken.
     const parts = []
+    const who = (name, mvp) => `${name}${mvp ? " (MVP)" : ""}`
     if (recap.killer) {
       const k = recap.killer
-      const killerName = mobLabel(locale, k.sourceName, k.sourceJob)
-      const move = skillLabel(locale, k.skill)
-      const extra = [k.critical ? "CRIT" : "", k.hits > 1 ? `${k.hits} hits` : ""].filter(Boolean).join(", ")
-      parts.push(el("div", { class: "death-killer" },
-        el("div", { class: "death-killer-head" },
-          el("span", { class: "death-tag", textContent: "KILLED BY" }),
-          k.mvp ? el("span", { class: "mvp-pill", textContent: "MVP" }) : null,
-          el("strong", { textContent: killerName })),
-        el("div", { class: "death-killer-blow" },
-          el("span", { textContent: move }),
-          el("strong", { textContent: `-${fmtNum(k.damage)} HP${extra ? ` (${extra})` : ""}` }))))
+      const extra = [k.critical ? "critical" : "", k.hits > 1 ? `${k.hits} hits` : ""].filter(Boolean).join(", ")
+      parts.push(el("p", { class: "death-cause" },
+        "Killed by ", el("b", { textContent: who(mobLabel(locale, k.sourceName, k.sourceJob), k.mvp) }),
+        ` with ${skillLabel(locale, k.skill)} for ${fmtNum(k.damage)} damage${extra ? ` (${extra})` : ""}.`))
     } else {
-      parts.push(el("p", { class: "death-fallback", textContent: ui.death.message }))
+      parts.push(el("p", { class: "death-cause", textContent: ui.death.message }))
     }
 
-    // 3-card summary: Fight Duration, Damage Taken, Damage Dealt.
+    const facts = [["Fight", formatDuration(recap.durationMs)], ["Damage taken", `${fmtNum(recap.totalTaken)} in ${recap.hitsTaken} hit${recap.hitsTaken === 1 ? "" : "s"}`]]
+    const top = recap.targets[0]
+    if (top) {
+      const maxHp = top.maxHp || locale?.entity(top.job)?.hp || 0
+      const share = maxHp > 0 ? ` (${Math.min(100, (top.damage / maxHp) * 100).toFixed(1)}% of its HP)` : ""
+      facts.push(["Damage dealt", `${fmtNum(top.damage)} to ${who(mobLabel(locale, top.name, top.job), top.mvp)}${share}`])
+    }
     const best = recap.biggestHit
-    parts.push(el("div", { class: "death-stats" },
-      el("div", { class: "death-stat" },
-        el("span", { class: "k", textContent: "Fight Time" }),
-        el("strong", { textContent: formatDuration(recap.durationMs) })),
-      el("div", { class: "death-stat taken" },
-        el("span", { class: "k", textContent: "Damage Taken" }),
-        el("strong", { textContent: fmtNum(recap.totalTaken) }),
-        el("small", { textContent: `${recap.hitsTaken} hit${recap.hitsTaken === 1 ? "" : "s"}` })),
-      el("div", { class: "death-stat dealt" },
-        el("span", { class: "k", textContent: "Damage Dealt" }),
-        el("strong", { textContent: fmtNum(recap.totalDealt) }),
-        el("small", { textContent: best ? `Best: ${fmtNum(best.damage)}` : `${recap.hitsDealt} hits` }))))
+    if (best?.damage > 0) facts.push(["Best hit", `${fmtNum(best.damage)}${best.skill > 0 ? ` with ${skillLabel(locale, best.skill)}` : ""}`])
+    parts.push(el("table", { class: "death-facts" },
+      el("tbody", {}, ...facts.map(([label, value]) => el("tr", {}, el("th", { textContent: label }), el("td", { textContent: value }))))))
 
-    // Damage dealt by target (MVPs pinned first with % of Boss HP dealt!).
-    if (recap.targets.length) {
-      const rows = recap.targets.slice(0, 4).map(t => {
-        const name = mobLabel(locale, t.name, t.job)
-        const maxHp = t.maxHp || locale?.entity(t.job)?.hp || 0
-        const share = maxHp > 0 ? ` (${Math.min(100, (t.damage / maxHp) * 100).toFixed(1)}% HP)` : ""
-        const topMove = t.maxSkill > 0 ? skillLabel(locale, t.maxSkill) : ""
-        const detail = t.maxHit > 0 ? `Best ${fmtNum(t.maxHit)}${topMove ? ` · ${topMove}` : ""}` : `${t.hits} hits`
-        return el("div", { class: `death-row${t.mvp ? " is-mvp" : ""}` },
-          el("span", { class: "who" }, t.mvp ? el("span", { class: "mvp-pill", textContent: "MVP" }) : null, el("span", { textContent: name })),
-          el("span", { class: "amt" }, el("strong", { textContent: `${fmtNum(t.damage)}${share}` }), el("small", { textContent: detail })))
-      })
-      parts.push(el("div", { class: "death-section" },
-        el("h5", { textContent: "Damage Dealt" }),
-        ...rows))
-    }
-
-    // Final incoming hits timeline (newest / lethal hit at bottom).
+    // The last hits taken, the one that killed last.
     if (recap.recentTaken.length) {
       const lastIdx = recap.recentTaken.length - 1
-      const rows = recap.recentTaken.map((h, idx) => {
-        const lethal = idx === lastIdx
-        const when = lethal ? "LETHAL" : `-${(h.agoMs / 1000).toFixed(1)}s`
-        const srcName = mobLabel(locale, h.sourceName, h.sourceJob)
-        return el("div", { class: `death-row hit${lethal ? " lethal" : ""}` },
-          el("span", { class: "when", textContent: when }),
-          el("span", { class: "who" },
-            h.mvp ? el("span", { class: "mvp-pill", textContent: "MVP" }) : null,
-            el("span", { textContent: `${srcName} · ${skillLabel(locale, h.skill)}` })),
-          el("strong", { class: "dmg-neg", textContent: `-${fmtNum(h.damage)}` }))
-      })
-      parts.push(el("div", { class: "death-section" },
-        el("h5", { textContent: "Final Hits Taken" }),
-        ...rows))
+      const rows = recap.recentTaken.map((h, idx) => el("tr", { class: idx === lastIdx ? "last" : "" },
+        el("td", { class: "when", textContent: idx === lastIdx ? "Last" : `${(h.agoMs / 1000).toFixed(1)}s before` }),
+        el("td", { textContent: `${who(mobLabel(locale, h.sourceName, h.sourceJob), h.mvp)}, ${skillLabel(locale, h.skill)}` }),
+        el("td", { class: "amount", textContent: fmtNum(h.damage) })))
+      parts.push(el("div", { class: "death-hits" },
+        el("p", { textContent: "Last hits taken" }),
+        el("table", {}, el("tbody", {}, ...rows))))
     }
 
     recapBox.replaceChildren(...parts)
@@ -138,12 +134,19 @@ export function createDeathWindow({ state, session, locale }) {
 
   state.on("self", () => {
     if (state.self.dead) {
-      if (!win.isOpen) button.disabled = false
+      if (!win.isOpen) {
+        button.disabled = false
+        tokenButton.disabled = false
+      }
+      updateTokenButton()
       renderRecap()
       win.open()
     } else {
       win.close()
     }
+  })
+  state.on("inventory", () => {
+    if (state.self.dead) updateTokenButton()
   })
   return win
 }

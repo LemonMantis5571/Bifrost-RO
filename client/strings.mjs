@@ -500,6 +500,7 @@ export const ui = {
     title: "You have fallen",
     message: "Your character is lying on the ground. Return to your save point to carry on.",
     respawn: "Return to the save point",
+    reviveToken: count => `Use Token of Siegfried (${count})`,
   },
   npc: {
     next: "Next",

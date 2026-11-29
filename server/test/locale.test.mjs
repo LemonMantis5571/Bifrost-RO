@@ -397,7 +397,7 @@ test("buildLocale refuses to finish while a message the game server can send has
 })
 
 test("the curated map names are plain English, lower case keys, and never repeat the generator's guesses", () => {
-  assert.equal(curatedMapNames.size, 162)
+  assert.equal(curatedMapNames.size, 165)
   for (const [map, name] of curatedMapNames) {
     assert.equal(map, map.toLowerCase(), `${map} is a lower case map name`)
     assert.match(name, /^[ -~]+$/, `${map} must be plain ASCII English`)

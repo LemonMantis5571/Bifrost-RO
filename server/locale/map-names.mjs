@@ -85,6 +85,12 @@ const entries = [
   // The PvP room behind the inn arenas; its registration staff in rAthena's script (npc/other/pvp.txt, translated
   // from the official 2011 text) are titled "PVP Combat Square Register Staff".
   ["pvp_room", "PVP Combat Square"],
+  // Maps that no client table or database names, which the Pre-Renewal scripts send players to. Each is named
+  // for what the script that uses it calls it: the Swordman job quest (npc/pre-re/jobs/1-1/swordman.txt) warps
+  // to job_sword1 with "This place is for the Swordman Test", where its "Test Hall Staff" stand; every warp to
+  // que_ba is in "The Crow of the Fate" (npc/quests/quests_morocc.txt); que_sign01 holds Serin, the Witch and
+  // the Queen of the Dead of "The Sign Quest" (npc/quests/the_sign_quest.txt).
+  ["job_sword1", "Swordman Test Hall"], ["que_ba", "The Crow of the Fate Quest"], ["que_sign01", "The Sign Quest"],
   // Korean headings from the database, translated the same way.
   ["1@ba_go", "Hall of Life"], ["1@dime", "Beyond the Wall of Dimensions"], ["1@f_lake", "Lake of Fire"],
   ["1@gl_he2", "Incomplete Dimension"], ["1@twbs2", "Separated Sanctuary"], ["1@wtgs", "Unidentified Ghost Ship"],

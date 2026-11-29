@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "bifrost-director": {
+      "command": "node",
+      "args": ["scripts/director.mjs"]
+    }
+  }
+}

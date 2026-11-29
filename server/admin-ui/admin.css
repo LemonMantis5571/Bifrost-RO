@@ -31,6 +31,10 @@ p { margin: 0; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 
+/* The lock screen and the dashboard swap with the hidden attribute, which their own display rules would
+   otherwise override (the lock card stayed on screen over the unlocked dashboard). */
+[hidden] { display: none !important; }
+
 .gate {
   min-height: 100vh;
   display: grid;
@@ -251,3 +255,46 @@ tr:last-child td { border-bottom: none; }
   z-index: 100;
 }
 .toast.error { border-color: var(--danger); color: var(--danger); }
+
+.server-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+.preset-card {
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.preset-card:hover { border-color: var(--accent); background: var(--surface-2); }
+.preset-card strong { font-size: 0.92rem; color: var(--text); }
+.preset-card span { font-size: 0.79rem; color: var(--muted); line-height: 1.38; }
+
+.npc-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 0.65rem;
+}
+.npc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.npc-item:hover { border-color: var(--accent); }
+.npc-item input[type="checkbox"] { margin-top: 0.2rem; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.npc-item .npc-meta { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.npc-item .npc-meta strong { font-size: 0.88rem; }
+.npc-item .npc-meta span { font-size: 0.78rem; color: var(--muted); line-height: 1.35; }
+.group-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }

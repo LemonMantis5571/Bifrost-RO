@@ -300,20 +300,28 @@ export function createInventory({ state, locale, assets, onActivate, onMenu, onI
   return win
 }
 
-const leftSlots = ["headTop", "headMid", "headBottom", "armor", "accessoryLeft"]
-const rightSlots = ["weapon", "shield", "garment", "shoes", "accessoryRight", "ammo"]
+// Original Ragnarok Online equipment paper-doll layout (matching equipwin_bg.bmp):
+//   Row 1: Upper head    | Middle head
+//   Row 2: Lower head    | Armor
+//   Row 3: Right hand    | Left hand
+//   Row 4: Garment       | Shoes
+//   Row 5: Accessory (L) | Accessory (R)
+//   Ammo sits centered in its own slot (above the portrait in Original skin, below the figure otherwise).
+const leftSlots = ["headTop", "headBottom", "weapon", "garment", "accessoryLeft"]
+const rightSlots = ["headMid", "armor", "shield", "shoes", "accessoryRight"]
 
 // `drawSelf(canvas)` draws the character as they look now.
 export function createEquipment({ state, locale, assets, session, onInspect, drawSelf = () => {} }) {
   const left = el("div", { class: "column" })
   const right = el("div", { class: "column" })
+  const ammoHost = el("div", { class: "column ammo-host" })
   const figure = el("div", { class: "figure" })
   const picture = el("canvas", { class: "portrait", width: 200, height: 240, "aria-hidden": "true" })
   let renderSeq = 0
   let drawnSelf = ""
   const win = createWindow({
-    name: "equipment", title: ui.windows.equipment, hint: ui.windows.shortcuts.equipment, x: 660, y: 120, width: 470,
-    content: el("div", { class: "paper-doll" }, left, figure, right),
+    name: "equipment", title: ui.windows.equipment, hint: ui.windows.shortcuts.equipment, x: 660, y: 120, width: 496,
+    content: el("div", { class: "paper-doll" }, left, figure, right, ammoHost),
     footer: el("span", { textContent: ui.equipment.hint }), onOpen: () => render(),
   })
 
@@ -355,6 +363,7 @@ export function createEquipment({ state, locale, assets, session, onInspect, dra
     hideTooltip()
     left.replaceChildren(...leftSlots.map(slot => slotRow(slot, "left", worn)))
     right.replaceChildren(...rightSlots.map(slot => slotRow(slot, "right", worn)))
+    ammoHost.replaceChildren(slotRow("ammo", "ammo", worn))
     const { self } = state
     const d = self.derived
     const atk2 = d.atk2 ?? d.atkBonus ?? 0

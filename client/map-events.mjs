@@ -377,7 +377,8 @@ export function decodeMapPacket(id, bytes) {
     case 0x07fb:
       return {
         type: "cast", source: data.getUint32(2, true), target: data.getUint32(6, true),
-        x: data.getUint16(10, true), y: data.getUint16(12, true), skill: data.getUint16(14, true), duration: data.getUint32(20, true),
+        x: data.getUint16(10, true), y: data.getUint16(12, true), skill: data.getUint16(14, true),
+        element: data.getUint32(16, true), duration: data.getUint32(20, true),
       }
     case 0x0110:
       return bytes[12] === 0 ? { type: "skillFailed", skill: data.getUint16(2, true), detail: data.getInt32(4, true), cause: bytes[13] } : undefined
@@ -406,6 +407,18 @@ export function decodeMapPacket(id, bytes) {
       }
     case 0x009c:
       return { type: "turn", id: data.getUint32(2, true), direction: bytes[8] & 7 }
+    case 0x02cb:
+      return { type: "instanceQueue", name: text(bytes, 2, 63), queue: data.getInt16(63, true) }
+    case 0x02cc:
+      return { type: "instanceQueue", queue: data.getInt16(2, true) }
+    case 0x02cd:
+      return { type: "instanceInfo", name: text(bytes, 2, 63), destroyTime: data.getUint32(63, true), enterTimeout: data.getUint32(67, true) }
+    case 0x02ce:
+      return { type: "instanceNotify", kind: data.getInt32(2, true), limit: data.getUint32(6, true) }
+    case 0x02f0:
+      return { type: "progressStart", color: data.getUint32(2, true), duration: data.getUint32(6, true) }
+    case 0x02f2:
+      return { type: "progressCancel" }
     case 0x010a:
       return { type: "mvpItem", itemId: data.getUint32(2, true) }
     case 0x010b:

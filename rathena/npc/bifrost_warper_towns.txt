@@ -1,0 +1,33 @@
+// Bifrost Towns-Only Warper (used when Admin UI sets Warper Mode = "Towns Only")
+// Keeps travel between Pre-Renewal towns effortless while preserving natural field & dungeon exploration.
+
+prontera,159,193,4	script	Town Warper	721,{
+	mes "[Town Warper]";
+	mes "I can send you to any Pre-Renewal town. Fields and dungeons must be explored on foot!";
+	next;
+	.@pick = select(
+		"Prontera", "Izlude", "Payon", "Geffen", "Morocc", "Alberta",
+		"Al De Baran", "Juno", "Comodo", "Umbala", "Lutie",
+		"Amatsu", "Gonryun", "Louyang", "Ayothaya", "Moscovia",
+		"Einbroch", "Einbech", "Lighthalzen", "Hugel", "Rachel", "Veins", "Niflheim",
+		"Cancel"
+	);
+	if (.@pick == 24) close;
+	setarray .@maps$[1],
+		"prontera", "izlude", "payon", "geffen", "morocc", "alberta",
+		"aldebaran", "yuno", "comodo", "umbala", "xmas",
+		"amatsu", "gonryun", "louyang", "ayothaya", "moscovia",
+		"einbroch", "einbech", "lighthalzen", "hugel", "rachel", "veins", "niflheim";
+	setarray .@x[1],
+		155, 128, 152, 119, 156, 117,
+		140, 157, 209, 97, 147,
+		198, 160, 217, 150, 223,
+		64, 63, 158, 96, 130, 216, 202;
+	setarray .@y[1],
+		185, 114, 230, 59, 93, 56,
+		131, 182, 143, 153, 134,
+		84, 120, 100, 163, 184,
+		200, 35, 92, 145, 110, 123, 174;
+	warp .@maps$[.@pick], .@x[.@pick], .@y[.@pick];
+	end;
+}

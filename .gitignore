@@ -16,3 +16,6 @@ node_modules/
 
 # generated English text tables and the copied rAthena data
 .bifrost/
+
+# videos made with the director (scripts/director.mjs)
+recordings/

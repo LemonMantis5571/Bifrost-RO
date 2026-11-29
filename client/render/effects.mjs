@@ -37,6 +37,8 @@ uniform vec4 uColor;
 uniform float uDiscardBlack;
 out vec4 outColor;
 void main() {
+  // A picture turned inside its square (the ground cast circle) reaches past its edges at the corners.
+  if (vUv.x < 0.0 || vUv.x > 1.0 || vUv.y < 0.0 || vUv.y > 1.0) discard;
   vec4 tex = texture(uTexture, vUv);
   outColor = tex * uColor;
   if (outColor.a < 0.004) discard;
@@ -80,7 +82,8 @@ export class EffectRenderer {
 
   // `quads`: { texture, corners: [x,y,z]*4 (top left, top right, bottom left, bottom right), color: rgba 0..1,
   // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies in the world as it is (no pull
-  // towards the camera), uv: [left, right] the part of the texture's width it shows (all of it unless given) }.
+  // towards the camera), uv: [left, right] the part of the texture's width it shows (all of it unless given),
+  // uvs: [u, v] for each corner in the same order as `corners`, in place of `uv` }.
   // Flat quads that follow each other with the same texture, colour and blending go to the graphics card
   // together: a ring of forty pieces is one call, not forty.
   draw(camera, quads) {
@@ -107,7 +110,7 @@ export class EffectRenderer {
       let count = 0
       // Two triangles a quad: top left, top right, bottom left; bottom left, top right, bottom right.
       while (first + count < quads.length && count < quadsPerCall && (count === 0 || alike(quad, quads[first + count]))) {
-        const { corners, uv } = quads[first + count]
+        const { corners, uv, uvs } = quads[first + count]
         const left = uv ? uv[0] : 0
         const right = uv ? uv[1] : 1
         let at = count * 30
@@ -115,8 +118,8 @@ export class EffectRenderer {
           scratch[at++] = corners[corner * 3]
           scratch[at++] = corners[corner * 3 + 1]
           scratch[at++] = corners[corner * 3 + 2]
-          scratch[at++] = corner % 2 ? right : left
-          scratch[at++] = corner < 2 ? 0 : 1
+          scratch[at++] = uvs ? uvs[corner * 2] : corner % 2 ? right : left
+          scratch[at++] = uvs ? uvs[corner * 2 + 1] : corner < 2 ? 0 : 1
         }
         count++
       }
@@ -424,6 +427,36 @@ export const elementColors = {
   holy: [1, 1, 0.85], shadow: [0.7, 0.4, 1], ghost: [0.75, 0.55, 1], poison: [0.55, 1, 0.45], undead: [0.6, 0.45, 0.7],
 }
 
+// The elements in the order the game numbers them (a cast packet's `property`).
+export const elementNames = ["neutral", "water", "earth", "fire", "wind", "poison", "holy", "shadow", "ghost", "undead"]
+
+// The light that rises round a caster for as long as a cast lasts, by the spell's element: the game's
+// EF_BEGINSPELL, EF_BEGINSPELL2 to 7 and EF_DARKCASTING. Each layer is an open cylinder from one of the
+// game's ring pictures. Sizes are in cells (a radius at the foot and at the top, and a height); `grow` is
+// what opens up during the first second: the height ("height") or the top ("top"). `add` blends by adding
+// light. Every layer fades in over the first quarter of the cast and out over the last.
+const auraLayer = (texture, color, alpha, grow, height, bottom, top, { spin = true, add = true } = {}) => ({ texture, color, alpha, grow, height, bottom, top, spin, add })
+const flaring = (texture, color) => [auraLayer(texture, color, 0.8, "top", 4, 1, 5)]
+const columned = (texture, color, alphas, heights, bottoms = [1, 1, 1], tops = [1, 1.3, 4], options) => [
+  auraLayer(texture, color, alphas[0], "height", heights[0], bottoms[0], tops[0], options),
+  auraLayer(texture, color, alphas[1], "height", heights[1], bottoms[1], tops[1], options),
+  auraLayer(texture, color, alphas[2], "top", heights[2], bottoms[2], tops[2], options),
+]
+export const castAuras = {
+  neutral: [auraLayer("ring_yellow.tga", [1, 1, 1], 0.8, "top", 4, 1, 5, { spin: false })],
+  water: columned("ring_blue.tga", [0.5, 0.5, 1], [0.2, 0.2, 0.6], [30, 1, 3]),
+  // The game lays the earth aura over the scene rather than adding light, but at full strength under
+  // Bifrost's glow that turns into a white blob, so it adds light like the others.
+  earth: columned("ring_yellow.tga", [1, 1, 1], [0.5, 1, 1], [30, 3, 3], [1, 1.1, 1], [1, 1.2, 4]),
+  fire: columned("ring_red.tga", [1, 0.4, 0.4], [0.3, 0.7, 0.7], [30, 2, 3]),
+  wind: columned("ring_white.tga", [0.6, 1, 0.6], [0.3, 0.6, 0.6], [30, 2, 3]),
+  poison: columned("ring_purple.tga", [0.8, 0.8, 0.8], [0.3, 0.7, 0.7], [30, 3, 3]),
+  holy: flaring("ring_white.tga", [1, 1, 1]),
+  shadow: flaring("ring_black.tga", [1, 1, 1]),
+  ghost: flaring("ring_white.tga", [1, 1, 1]),
+  undead: flaring("ring_black.tga", [1, 1, 1]),
+}
+
 export class Effects {
   constructor(gl, assets) {
     this.gl = gl
@@ -437,7 +470,6 @@ export class Effects {
     // The cells a skill aimed at the ground would reach (their corners), and the cells that skills being
     // cast on a spot will reach.
     this.area = undefined
-    this.zones = []
     this.cell = makeTexture(gl, 64, paintCell)
     this.circle = makeTexture(gl, 256, paintCircle)
     this.glow = makeTexture(gl, 64, paintGlow)
@@ -517,12 +549,34 @@ export class Effects {
     return { stop: () => { effect.done = true } }
   }
 
-  // The cells a skill being cast on a spot will reach (the corners of each), marked on the ground in the
-  // colour of the spell's element for as long as the cast lasts.
-  zone(cells, duration, element = "neutral", { start = performance.now() } = {}) {
-    const entry = { cells, start, duration, color: elementColors[element] ?? elementColors.neutral }
-    this.zones.push(entry)
-    return { stop: () => { entry.duration = 0 } }
+  // The light round a caster while a cast lasts, in the spell's element (`castAuras`).
+  castAura(at, duration, element = "neutral", { start = performance.now() } = {}) {
+    const effect = { kind: "aura", at, start, duration: Math.max(1, duration), layers: castAuras[element] ?? castAuras.neutral, done: false }
+    this.playing.push(effect)
+    return { stop: () => { effect.done = true } }
+  }
+
+  // The game's ground cast circle (magic_target.tga) on the spot a skill is being cast at: a square
+  // `size` cells across that lies on the ground's slope, centred on `cell` when `size` is odd and on the
+  // cell's south-west corner when it is even. The picture turns inside the square, slower the bigger it is,
+  // and its strength pulses with the turn. `ground(x, y)` gives the world point of a cell corner.
+  castTarget(ground, cell, size, duration, { start = performance.now() } = {}) {
+    if (!(size > 0)) return { stop() {} }
+    const first = { x: cell.x - Math.floor(size / 2), y: cell.y - Math.floor(size / 2) }
+    const points = []
+    for (let y = 0; y <= size; y++) for (let x = 0; x <= size; x++) points.push(ground(first.x + x, first.y + y))
+    const effect = { kind: "target", at: () => points[0], points, size, start, duration, done: false }
+    this.playing.push(effect)
+    return { stop: () => { effect.done = true } }
+  }
+
+  // The game's lock-on mark (lockon128.tga) at the feet of whoever a skill is being cast at: it closes in
+  // from fifteen cells across to three, turns, and flashes red. `ground(x, z)` gives the height of the
+  // ground at a world point.
+  lockOn(at, duration, { start = performance.now(), ground } = {}) {
+    const effect = { kind: "lockon", at, start, duration, ground, done: false }
+    this.playing.push(effect)
+    return { stop: () => { effect.done = true } }
   }
 
   // Columns of light rising around a character: the base level up.
@@ -615,7 +669,6 @@ export class Effects {
     this.pings = []
     this.cursor = undefined
     this.area = undefined
-    this.zones = []
   }
 
   // The outline of the cell under the pointer and the flashes of clicked cells, flat on the ground. They
@@ -642,15 +695,6 @@ export class Effects {
         quads.push({ texture: this.cell, anchor: centre(corners), flat: true, blend: [5, 6], corners, color: [1, 0.86, 0.32, glow] })
       }
     }
-    // Where the skills being cast will land.
-    this.zones = this.zones.filter(zone => now - zone.start < zone.duration + 300)
-    for (const zone of this.zones) {
-      const age = now - zone.start
-      const strength = 0.5 * Math.min(1, age / 200) * (age > zone.duration ? 1 - (age - zone.duration) / 300 : 1)
-      for (const corners of zone.cells) {
-        quads.push({ texture: this.cell, anchor: centre(corners), flat: true, blend: [5, 6], corners, color: [...zone.color, strength] })
-      }
-    }
     this.pings = this.pings.filter(ping => now - ping.start < ping.duration)
     for (const ping of this.pings) {
       const age = Math.max(0, now - ping.start) / ping.duration
@@ -662,12 +706,32 @@ export class Effects {
     return quads
   }
 
-  // The shadow on the ground under whoever stands at `corners` (a square of ground round their feet).
-  shadowQuad(corners, anchor, strength) {
-    return { texture: this.shadow, anchor, flat: true, blend: [5, 6], corners, color: [0, 0, 0, strength] }
+  // The shadow on the ground under whoever stands at `anchor`, `radius` cells out from their feet.
+  // It is laid in pieces that each follow the ground: one square as wide as a big monster bends across
+  // uneven ground and half of it sinks below, leaving a dark wedge. `ground(x, z)` gives the height of the
+  // ground at a world point.
+  shadowQuads(anchor, radius, strength, ground) {
+    const pieces = Math.max(2, Math.ceil(radius * 2))
+    const at = (i, j) => {
+      const x = anchor[0] + (i / pieces - 0.5) * 2 * radius
+      const z = anchor[2] + (j / pieces - 0.5) * 2 * radius
+      return [x, ground(x, z), z]
+    }
+    const quads = []
+    for (let j = 0; j < pieces; j++) {
+      for (let i = 0; i < pieces; i++) {
+        const order = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
+        quads.push({
+          texture: this.shadow, anchor, flat: true, blend: [5, 6], color: [0, 0, 0, strength],
+          corners: order.flatMap(([a, b]) => at(a, b)), uvs: order.flatMap(([a, b]) => [a / pieces, b / pieces]),
+        })
+      }
+    }
+    return quads
   }
 
-  // Everything the playing effects draw this frame.
+  // Everything the playing effects draw this frame. Quads with `glow: false` are signs (a cast, its
+  // target) rather than light, and are kept out of the glow.
   quads(camera, now) {
     const quads = []
     this.playing = this.playing.filter(effect => !effect.done)
@@ -681,6 +745,9 @@ export class Effects {
       if (effect.kind === "str") this.#strQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "builtin") this.#builtinQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
+      else if (effect.kind === "aura") this.#auraQuads(effect, origin, now, quads)
+      else if (effect.kind === "target") this.#targetQuads(effect, now, quads)
+      else if (effect.kind === "lockon") this.#lockOnQuads(effect, origin, now, quads)
       else if (effect.kind === "rise") this.#riseQuads(effect, origin, camera, now, quads)
     }
     return quads
@@ -1314,6 +1381,102 @@ export class Effects {
         corners: [...corner(-radius, -radius), ...corner(radius, -radius), ...corner(-radius, radius), ...corner(radius, radius)],
         color: [...effect.color, strength],
       })
+    }
+  }
+
+  #auraQuads(effect, origin, now, quads) {
+    const age = now - effect.start
+    const { duration } = effect
+    if (age >= duration) {
+      effect.done = true
+      return
+    }
+    // What opens up does so over the first second, or over the whole cast when it is shorter.
+    const opening = Math.min(1, age / Math.min(duration, 1000))
+    const fade = age < duration / 4 ? age / (duration / 4) : age > duration * 0.75 ? (duration - age) / (duration / 4) : 1
+    const first = quads.length
+    for (const layer of effect.layers) {
+      const texture = this.#effectTex(layer.texture)
+      this.#emitCylinder(quads, origin, texture, {
+        bottomRadius: layer.bottom,
+        topRadius: layer.grow === "top" ? layer.top * opening : layer.top,
+        height: layer.grow === "height" ? layer.height * opening : layer.height,
+        spin: layer.spin ? (now / 4 / 180) * Math.PI : 0,
+        sides: 24,
+        color: [...layer.color, layer.alpha * fade],
+        blend: layer.add ? [5, 2] : [5, 6],
+      })
+    }
+    // A sign that someone is casting, not light the spell throws: it stays out of the glow, or a party
+    // casting together lights up the whole screen.
+    for (let index = first; index < quads.length; index++) quads[index].glow = false
+  }
+
+  #targetQuads(effect, now, quads) {
+    const age = now - effect.start
+    if (age >= effect.duration) {
+      effect.done = true
+      return
+    }
+    const texture = this.#effectTex("magic_target.tga")
+    if (!texture) return
+    // The game turns the picture 0.5 / size radians each tick of 60 a second.
+    const angle = (0.5 / effect.size) * Math.floor(age / (1000 / 60))
+    const alpha = (128 + Math.trunc(40 * Math.sin(angle))) / 255
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const { size, points } = effect
+    // The picture's place at a corner of the square (0..1 across it, north up), turned about the middle.
+    const uvAt = (x, y) => {
+      const u = x / size - 0.5
+      const v = 0.5 - y / size
+      return [cos * u - sin * v + 0.5, sin * u + cos * v + 0.5]
+    }
+    const point = (x, y) => points[y * (size + 1) + x]
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        // Top left, top right, bottom left, bottom right, as seen from the south.
+        const order = [[x, y + 1], [x + 1, y + 1], [x, y], [x + 1, y]]
+        quads.push({
+          texture, anchor: point(x, y), flat: true, blend: [5, 6], color: [1, 1, 1, alpha], glow: false,
+          corners: order.flatMap(([cx, cy]) => point(cx, cy)), uvs: order.flatMap(([cx, cy]) => uvAt(cx, cy)),
+        })
+      }
+    }
+  }
+
+  #lockOnQuads(effect, origin, now, quads) {
+    const age = now - effect.start
+    if (age >= effect.duration) {
+      effect.done = true
+      return
+    }
+    const texture = this.#effectTex("lockon128.tga")
+    if (!texture) return
+    const closing = Math.min(5, Math.max(1, age / 50))
+    const half = ((6 - closing) * 3) / 2
+    const flash = (20 - (Math.floor(age / 20) % 20)) / 20
+    // The game turns its picture by an eighth of a turn before use, and then turns it 250 degrees a second.
+    const spin = Math.PI / 4 + (now / 4 / 180) * Math.PI
+    const cos = Math.cos(spin)
+    const sin = Math.sin(spin)
+    // In pieces that each follow the ground, so a slope does not cut the mark.
+    const pieces = 6
+    const at = (i, j) => {
+      const dx = (i / pieces - 0.5) * 2 * half
+      const dz = (j / pieces - 0.5) * 2 * half
+      const x = origin[0] + dx * cos - dz * sin
+      const z = origin[2] + dx * sin + dz * cos
+      return [x, effect.ground ? effect.ground(x, z) : origin[1] + 0.06, z]
+    }
+    for (let j = 0; j < pieces; j++) {
+      for (let i = 0; i < pieces; i++) {
+        const order = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
+        quads.push({
+          texture, anchor: origin, flat: true, blend: [5, 6], color: [1, flash, flash, 1], glow: false,
+          corners: order.flatMap(([a, b]) => at(a, b)), uvs: order.flatMap(([a, b]) => [a / pieces, b / pieces]),
+        })
+      }
     }
   }
 

@@ -376,28 +376,37 @@ export class Actor {
     return { index: frames % count, lap: Math.floor(frames / count) }
   }
 
-  // Picks the frame of an attached sprite part (`head`, headgear, `weapon`, `shield`, `robe`). Animated
-  // headgears and robes (>3 frames) keep playing smoothly on their own ACT cadence even while standing or
-  // sitting; static parts and weapon/shield/head stay synchronized to the body's frame and facing direction.
+  // Picks the frame of an attached sprite part (`head`, headgear, `weapon`, `shield`, `robe`).
+  // In RO, IDLE and SIT actions on head/headgear ACT files pack 3 head-direction (doridori: straight,
+  // right, left) segments back-to-back (e.g. 24 frames = 8 straight + 8 right + 8 left, 3 frames = 1 each).
+  // Slicing to `floor(count / 3)` keeps animated headgears flapping in place without turning sideways.
   #partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyCount, now, frozen) {
     const exact = sheet.act.actions[actionIndex]
     const act = exact ?? sheet.act.actions[shown] ?? sheet.act.actions[0]
     if (!act?.frames.length) return undefined
     if (frozen) return act.frames[0]
     const count = act.frames.length
-    const isAttachment = part === "headTop" || part === "headMid" || part === "headBottom" || part === "robe"
-    if (isAttachment && !this.dead && count > 3 && (this.state === "idle" || this.action === "sit" || count !== bodyCount || !exact)) {
+    const isHeadgear = part === "headTop" || part === "headMid" || part === "headBottom"
+    const isRobe = part === "robe"
+    const hasDoridori = (isHeadgear || part === "head") && (!exact || this.action === "idle" || this.action === "sit")
+    const usableCount = hasDoridori && count >= 3 ? Math.floor(count / 3) : count
+    if (isHeadgear && !this.dead && usableCount > 1 && (this.action === "idle" || this.action === "sit" || usableCount !== bodyCount || !exact)) {
+      const interval = act.interval || 150
+      return act.frames[Math.floor(Math.max(0, now) / interval) % usableCount]
+    }
+    if (isRobe && !this.dead && count > 3 && (this.action === "idle" || this.action === "sit" || count !== bodyCount || !exact)) {
       const interval = act.interval || 150
       return act.frames[Math.floor(Math.max(0, now) / interval) % count]
     }
-    // An 8-action static headgear sprite falling back to its idle directional pose uses frame 0 (facing straight).
+    if (hasDoridori && usableCount <= 1) return act.frames[0]
+    // An 8-action static attachment falling back to its idle directional pose uses frame 0 (facing straight).
     if (!exact && count <= 3) return act.frames[0]
-    if (count === bodyCount) return act.frames[bodyFrameIndex]
-    if (this.action === "sit" || (this.state === "idle" && count <= 3)) return act.frames[0]
+    if (usableCount === bodyCount) return act.frames[bodyFrameIndex]
+    if (this.action === "sit" || (this.state === "idle" && usableCount <= 3)) return act.frames[0]
     if (this.dead || this.state === "cast" || passing.has(this.state)) {
-      return act.frames[Math.min(count - 1, Math.floor((bodyFrameIndex * count) / Math.max(1, bodyCount)))]
+      return act.frames[Math.min(usableCount - 1, Math.floor((bodyFrameIndex * usableCount) / Math.max(1, bodyCount)))]
     }
-    return act.frames[bodyFrameIndex % count]
+    return act.frames[bodyFrameIndex % usableCount]
   }
 
   // Animation frames name the sounds that go with them (a Poring's bounce, a wolf's howl). Collects the

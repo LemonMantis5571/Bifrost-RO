@@ -17,9 +17,20 @@ pincode_enabled: no
 start_point: prontera,155,185
 start_point_pre: prontera,155,185
 EOF
+if [ -f conf/import/bifrost_char.txt ]; then
+    cat conf/import/bifrost_char.txt >> conf/import/char_conf.txt
+fi
 cat > conf/import/map_conf.txt <<'EOF'
 char_ip: 127.0.0.1
 map_ip: 127.0.0.1
+EOF
+# Every player reaches the servers from the bridge's one address. rAthena's flood guard takes five connections
+# from one address within three seconds for an attack and then refuses that address for ten minutes, which
+# shuts everyone out as soon as a few players (or the bot players, npm start -- --bots) sign in together. Each
+# sign-in opens three connections (login, characters, map). The bridge itself only lets invite holders in.
+cat > conf/import/packet_conf.txt <<'EOF'
+ddos_count: 200
+ddos_autoreset: 60000
 EOF
 # rAthena says its version in the chat of everyone who signs in; a build without Git history says "Cannot
 # determine SVN/Git version.", which means nothing to a player and reads like an error.
@@ -124,7 +135,7 @@ SQL
         flush()
         if (batch > 0) printf ";\n"
     }
-    ' db/pre-re/item_db_usable.yml db/pre-re/item_db_equip.yml db/pre-re/item_db_etc.yml
+    ' db/pre-re/item_db_usable.yml db/pre-re/item_db_equip.yml db/pre-re/item_db_etc.yml db/import/item_db.yml
 } | MYSQL_PWD=ragnarok mariadb --host=db --user=ragnarok --skip-ssl ragnarok
 mkdir -p npc/custom
 sed "s/__STORAGES__/$storages/g" /usr/local/share/bifrost/storage.txt > npc/custom/bifrost_storage.txt
@@ -133,34 +144,120 @@ grep -q 'bifrost_storage' npc/scripts_custom.conf || echo 'npc: npc/custom/bifro
 cp /usr/local/share/bifrost/skills.txt npc/custom/bifrost_skills.txt
 grep -q 'bifrost_skills' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_skills.txt' >> npc/scripts_custom.conf
 
-# Helpers for trying the game out: the Trainer in Prontera (the highest levels, any job, every skill, Zeny;
-# npc/custom/bifrost_helper.txt), the supply sellers beside it (what each kind of job uses up;
-# npc/custom/bifrost_supplies.txt) and rAthena's own Warper, who stands in every town and sends a player
-# to any town, field or dungeon. They are there unless the host switches them off with BIFROST_HELPERS=off.
-# The container keeps its files from one start to the next, so their lines are taken out first.
-sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_helper.txt$/d' \
-    -e '/^npc: npc.custom.bifrost_supplies.txt$/d' -e '/^npc: npc.custom.bifrost_cards.txt$/d' \
-    -e '/^npc: npc.custom.bifrost_gear.txt$/d' -e '/^npc: npc.custom.bifrost_services.txt$/d' npc/scripts_custom.conf
+# Modular Prontera NPCs & Progression systems. Controlled individually by Admin UI (conf/import/bifrost_npcs.conf)
+# or globally via BIFROST_HELPERS=off.
+sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_warper_towns.txt$/d' \
+    -e '/^npc: npc.custom.bifrost_helper.txt$/d' -e '/^npc: npc.custom.bifrost_supplies.txt$/d' \
+    -e '/^npc: npc.custom.bifrost_cards.txt$/d' -e '/^npc: npc.custom.bifrost_gear.txt$/d' \
+    -e '/^npc: npc.custom.bifrost_services.txt$/d' -e '/^npc: npc.custom.bifrost_progression.txt$/d' \
+    -e '/^npc: npc.custom.bifrost_cashshop.txt$/d' -e '/^npc: npc.custom.bifrost_npc_control.txt$/d' npc/scripts_custom.conf
+rm -f npc/custom/bifrost_helper.txt npc/custom/bifrost_supplies.txt npc/custom/bifrost_cards.txt \
+    npc/custom/bifrost_gear.txt npc/custom/bifrost_services.txt npc/custom/bifrost_progression.txt \
+    npc/custom/bifrost_cashshop.txt npc/custom/bifrost_warper_towns.txt npc/custom/bifrost_npc_control.txt
+
 helpers="${BIFROST_HELPERS:-on}"
 if [ -f conf/import/bifrost_helpers ]; then
     helpers="$(tr -d '\r\n' < conf/import/bifrost_helpers)"
 fi
+default_npc=1
 case "${helpers,,}" in
-    off | no | false | 0) rm -f npc/custom/bifrost_helper.txt npc/custom/bifrost_supplies.txt npc/custom/bifrost_cards.txt npc/custom/bifrost_gear.txt npc/custom/bifrost_services.txt ;;
-    *)
-        cp /usr/local/share/bifrost/helper.txt npc/custom/bifrost_helper.txt
-        cp /usr/local/share/bifrost/supplies.txt npc/custom/bifrost_supplies.txt
-        cp /usr/local/share/bifrost/cards.txt npc/custom/bifrost_cards.txt
-        cp /usr/local/share/bifrost/gear.txt npc/custom/bifrost_gear.txt
-        cp /usr/local/share/bifrost/services.txt npc/custom/bifrost_services.txt
-        echo 'npc: npc/custom/warper.txt' >> npc/scripts_custom.conf
-        echo 'npc: npc/custom/bifrost_helper.txt' >> npc/scripts_custom.conf
-        echo 'npc: npc/custom/bifrost_supplies.txt' >> npc/scripts_custom.conf
-        echo 'npc: npc/custom/bifrost_cards.txt' >> npc/scripts_custom.conf
-        echo 'npc: npc/custom/bifrost_gear.txt' >> npc/scripts_custom.conf
-        echo 'npc: npc/custom/bifrost_services.txt' >> npc/scripts_custom.conf
-        ;;
+    off | no | false | 0) default_npc=0 ;;
 esac
+
+declare -A NPC=(
+    [huntingBoard]=$default_npc [milestones]=$default_npc [mvpBounty]=$default_npc
+    [cashBoutique]=$default_npc [jobMaster]=$default_npc
+    [warper]=$default_npc [healer]=$default_npc [stylist]=$default_npc
+    [cardRemover]=$default_npc [platinumSkills]=$default_npc [classSupplies]=$default_npc
+    [consumablesShop]=$default_npc
+    [trainer]=$default_npc [refineMaster]=$default_npc [itemSearch]=$default_npc
+    [gearShops]=$default_npc [cardShops]=$default_npc [mvpCardShop]=$default_npc
+)
+warper_mode="all"
+
+if [ -f conf/import/bifrost_npcs.conf ]; then
+    while IFS='=' read -r k v; do
+        k="$(printf '%s' "$k" | tr -d '\r[:space:]')"
+        v="$(printf '%s' "$v" | tr -d '\r[:space:]')"
+        [ -z "$k" ] && continue
+        if [ "$k" = "warperMode" ]; then
+            warper_mode="$v"
+        elif [ -n "${NPC[$k]+x}" ]; then
+            NPC[$k]="$v"
+        fi
+    done < conf/import/bifrost_npcs.conf
+fi
+
+if [ "${NPC[warper]}" = "1" ]; then
+    if [ "$warper_mode" = "towns_only" ]; then
+        cp /usr/local/share/bifrost/warper_towns.txt npc/custom/bifrost_warper_towns.txt
+        echo 'npc: npc/custom/bifrost_warper_towns.txt' >> npc/scripts_custom.conf
+    else
+        echo 'npc: npc/custom/warper.txt' >> npc/scripts_custom.conf
+    fi
+fi
+if [ "${NPC[trainer]}" = "1" ]; then
+    cp /usr/local/share/bifrost/helper.txt npc/custom/bifrost_helper.txt
+    echo 'npc: npc/custom/bifrost_helper.txt' >> npc/scripts_custom.conf
+fi
+if [ "${NPC[gearShops]}" = "1" ]; then
+    cp /usr/local/share/bifrost/gear.txt npc/custom/bifrost_gear.txt
+    echo 'npc: npc/custom/bifrost_gear.txt' >> npc/scripts_custom.conf
+fi
+if [ "${NPC[cashBoutique]}" = "1" ]; then
+    cp /usr/local/share/bifrost/cashshop.txt npc/custom/bifrost_cashshop.txt
+    echo 'npc: npc/custom/bifrost_cashshop.txt' >> npc/scripts_custom.conf
+fi
+
+# Shared multi-NPC files: load file if any member is enabled, then disable unchecked sub-NPCs via OnInit.
+disables=()
+if [ "${NPC[classSupplies]}" = "1" ] || [ "${NPC[consumablesShop]}" = "1" ]; then
+    cp /usr/local/share/bifrost/supplies.txt npc/custom/bifrost_supplies.txt
+    echo 'npc: npc/custom/bifrost_supplies.txt' >> npc/scripts_custom.conf
+    if [ "${NPC[classSupplies]}" != "1" ]; then
+        disables+=("Adventurer Supplies" "Alchemist Supplies" "Archer Supplies" "Assassin Supplies" "Blacksmith Supplies" "Gunslinger Supplies" "Mage Supplies" "Ninja Supplies" "Priest Supplies")
+    fi
+    if [ "${NPC[consumablesShop]}" != "1" ]; then
+        disables+=("Consumables & MVP Shop")
+    fi
+fi
+if [ "${NPC[cardShops]}" = "1" ] || [ "${NPC[mvpCardShop]}" = "1" ]; then
+    cp /usr/local/share/bifrost/cards.txt npc/custom/bifrost_cards.txt
+    echo 'npc: npc/custom/bifrost_cards.txt' >> npc/scripts_custom.conf
+    if [ "${NPC[cardShops]}" != "1" ]; then
+        disables+=("Cards A-F" "Cards G-M" "Cards N-S" "Cards T-Z")
+    fi
+    if [ "${NPC[mvpCardShop]}" != "1" ]; then
+        disables+=("MVP Cards")
+    fi
+fi
+if [ "${NPC[healer]}" = "1" ] || [ "${NPC[refineMaster]}" = "1" ] || [ "${NPC[itemSearch]}" = "1" ] || [ "${NPC[cardRemover]}" = "1" ] || [ "${NPC[stylist]}" = "1" ] || [ "${NPC[platinumSkills]}" = "1" ]; then
+    cp /usr/local/share/bifrost/services.txt npc/custom/bifrost_services.txt
+    echo 'npc: npc/custom/bifrost_services.txt' >> npc/scripts_custom.conf
+    [ "${NPC[healer]}" != "1" ] && disables+=("Healer & Buffer")
+    [ "${NPC[refineMaster]}" != "1" ] && disables+=("Refine Master")
+    [ "${NPC[itemSearch]}" != "1" ] && disables+=("Item Search")
+    [ "${NPC[cardRemover]}" != "1" ] && disables+=("Card Remover")
+    [ "${NPC[stylist]}" != "1" ] && disables+=("Stylist")
+    [ "${NPC[platinumSkills]}" != "1" ] && disables+=("Platinum Skills")
+fi
+if [ "${NPC[huntingBoard]}" = "1" ] || [ "${NPC[milestones]}" = "1" ] || [ "${NPC[mvpBounty]}" = "1" ] || [ "${NPC[jobMaster]}" = "1" ]; then
+    cp /usr/local/share/bifrost/progression.txt npc/custom/bifrost_progression.txt
+    echo 'npc: npc/custom/bifrost_progression.txt' >> npc/scripts_custom.conf
+    [ "${NPC[huntingBoard]}" != "1" ] && disables+=("Bounty Board")
+    [ "${NPC[milestones]}" != "1" ] && disables+=("Milestone Manager")
+    [ "${NPC[jobMaster]}" != "1" ] && disables+=("Job Master")
+fi
+
+{
+    printf -- '-\tscript\tBifrostNpcControl\t-1,{\nOnInit:\n'
+    printf -- '\t$BIFROST_NPC_MVPBOUNTY = %s;\n' "${NPC[mvpBounty]}"
+    for npc_name in "${disables[@]}"; do
+        printf -- '\tdisablenpc "%s";\n' "$npc_name"
+    done
+    printf -- '\tend;\n}\n'
+} > npc/custom/bifrost_npc_control.txt
+echo 'npc: npc/custom/bifrost_npc_control.txt' >> npc/scripts_custom.conf
 
 children=()
 cleanup() {

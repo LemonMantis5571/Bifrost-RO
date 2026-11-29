@@ -100,6 +100,7 @@ export async function inputFingerprint({ assets, rathenaDir }) {
     for (const name of ["skill_db.yml", "skill_tree.yml", "item_db_usable.yml", "item_db_equip.yml", "item_db_etc.yml", "mob_db.yml", "quest_db.yml", "status.yml"]) {
       parts.push(await describeFile(path.join(rathenaDir, "db", "pre-re", name)))
     }
+    parts.push(await describeFile(path.join(rathenaDir, "db", "import", "item_db.yml")))
   }
   for (const archive of assets.archives ?? []) parts.push(await describeFile(archive.path))
   if (assets.root) {

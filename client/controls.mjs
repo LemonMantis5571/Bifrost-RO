@@ -192,7 +192,6 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (skill.how === "ground") {
       const cell = cellOf(target)
       if (!cell) return
-      scene.expectCast(skill.id, skill.level)
       stopAiming()
       const here = selfCell()
       if (here && cellDistance(here, cell) <= range()) {

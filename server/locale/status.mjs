@@ -31,6 +31,17 @@ const stateNames = {
 
 const clientPrefix = /^EFST_/
 
+// Custom Bifrost status overrides for otherwise unused client EFST icons.
+const customStatuses = new Map([
+  ["EFST_2011RWC_SCROLL", {
+    name: "Uninterruptible Cast",
+    description: [
+      "Spell casting cannot be interrupted by attacks.",
+      "Effect disappears upon death.",
+    ],
+  }],
+])
+
 /** Reads the EFST id table and the client's state icon text. */
 export function readStatusIds({ efstBytes, iconBytes }) {
   const globals = new LuaTable()
@@ -74,11 +85,12 @@ export function buildStatus({ ids, english, database, skillsByAegis, log }) {
   let described = 0
   for (const [key, id] of Object.entries(ids)) {
     if (typeof id !== "number" || !clientPrefix.test(key)) continue
+    const custom = customStatuses.get(key)
     const entry = byIcon.get(key)
     const skill = entry?.DurationLookup ? skillsByAegis.get(entry.DurationLookup) : null
-    const label = english.get(id) || skill?.name || titleCase(key.replace(clientPrefix, ""))
-    if (english.get(id) || skill) named++
-    const description = describeStatus(entry, skill?.name)
+    const label = custom?.name || english.get(id) || skill?.name || titleCase(key.replace(clientPrefix, ""))
+    if (custom || english.get(id) || skill) named++
+    const description = custom?.description ? [...custom.description] : describeStatus(entry, skill?.name)
     if (!description.length) description.push(`Status effect: ${label}.`)
     else described++
     const record = { id, key, name: plainText(label).trim(), description: description.map(line => plainText(line)) }

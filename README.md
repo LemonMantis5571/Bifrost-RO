@@ -21,6 +21,7 @@ All maps, sprites, animations, effects, music, and sounds are streamed directly 
 - [Sharing with Friends](#sharing--playing-with-friends)
 - [Host Admin Dashboard](#host-admin-dashboard)
 - [Pre-Renewal Prontera Hub (Helpers)](#pre-renewal-prontera-hub)
+- [Bot Players & Showcase Videos](#bot-players--showcase-videos)
 - [Controls & Gameplay Guide](#controls--gameplay-guide)
 - [Display, Audio & HD Upscaling](#display-audio--hd-upscaling)
 - [Architecture](#architecture)
@@ -183,6 +184,36 @@ To let small friend groups jump straight into testing builds and hunting MVPs, P
 
 ---
 
+## Bot Players & Showcase Videos
+
+### Bot players
+
+```bash
+npm start -- --bots 8
+```
+
+`--bots <number>` (1 to 48) signs in that many bot players next to everyone else, so Prontera is never empty. They are ordinary accounts that join through the same bridge as a browser, each with a second or transcendent job, a weapon of that job, a hairstyle and often a hat, and a role:
+
+- **Wanderers** walk around the square and chat now and then ("Anyone up for the Orc Dungeon later?").
+- **Sitters** pick a spot, sit down and talk about trades.
+- **Buffers** (Priests and High Priests) cast Blessing, Increase AGI and Heal on the players around them.
+- **Hunters** fight the monsters in the field south of Prontera (`prt_fild08`).
+
+Bots greet players who walk up to them, take turns to speak so the chat stays readable, and come back after a fall. The first start makes their accounts and characters, which takes a few seconds per bot; after that they are kept in `.bifrost/bots.json` and simply sign in again. To add bots to a host that is already running, use `npm run bots -- --count 8`.
+
+### The director: AI-driven showcase videos
+
+`scripts/director.mjs` is an [MCP](https://modelcontextprotocol.io) server that lets an AI assistant play Bifrost and film it. Claude Code finds it through `.mcp.json` in this folder (approve the `bifrost-director` server when asked). With Bifrost running, the assistant can:
+
+- **open** the game in a browser window of its own (Chrome or Edge), sized so the picture is exactly 1920 by 1080, and sign in a director character (`Heimdall`) that may use @commands such as `@warp` and `@monster`;
+- **walk**, **say**, **attack**, **cast** skills (on a monster, a player or a spot on the ground, such as `Storm Gust`) and press **keys** and **clicks** as a player does, and take **screenshots** to see the shot;
+- move the **camera** smoothly (yaw, pitch, distance), **orbit** round the character and hide the **interface** for clean shots;
+- **record** the window with its sound (`record_start`, `record_stop`). Recordings land in `recordings/` as WebM, and as MP4 (H.264, 60 frames a second) when [ffmpeg](https://ffmpeg.org) is installed.
+
+The page side of these actions is `client/director.mjs` (`window.bifrostDirector`). A browser that supports [WebMCP](https://github.com/webmachinelearning/webmcp) (`navigator.modelContext`) also offers them to its own assistant as tools.
+
+---
+
 ## Controls & Gameplay Guide
 
 | Action | Control |
@@ -296,6 +327,7 @@ docker compose down
 | `--assets <folder>` | Set and remember your Ragnarok Online installation folder |
 | `--port <number>` | Local port for the game bridge (default `8099`, auto-increments if busy) |
 | `--admin-port <number>` | Local-only Admin Dashboard port (default `8100`) |
+| `--bots <number>` | Sign in bot players that walk, sit, buff and hunt (1–48; `--bots` alone means 6) |
 | `--no-open` | Start without automatically opening a browser tab |
 | `--help` | Show CLI usage |
 
@@ -306,6 +338,7 @@ docker compose down
 | `npm start` / `npm run host` | Start the full stack (Docker, locale, web server, bridge, admin UI) |
 | `npm run admin` | Run only the local Admin Dashboard |
 | `npm run account -- <name>` | Create a player account from the CLI |
+| `npm run bots -- --count <n>` | Add bot players to a host that is already running |
 | `npm run upscale -- --maps <list>` | Upscale map textures with Real-ESRGAN |
 | `npm run build` | Compile the Go bridge (`host/bin/bifrost-host`) |
 | `npm run locale` | Manually rebuild `.bifrost/locale/en/` |
@@ -320,10 +353,12 @@ docker compose down
 | `BIFROST_STORAGES` | Account storage count, `1`–`50` (default `9`) |
 | `BIFROST_HELPERS` | Set to `off` to disable Prontera helper NPCs and play vanilla Pre-RE (default `on`) |
 | `BIFROST_UPSCALER` | Path to `realesrgan-ncnn-vulkan` executable |
+| `BIFROST_BROWSER` | Browser the director opens (default: Chrome, then Edge) |
+| `BIFROST_FFMPEG` | `ffmpeg` the director uses to make MP4s (default: the one on the `PATH`) |
 
 ### Local Data (`.bifrost/`)
 
-All generated host files live in `.bifrost/` (git-ignored): `config.json`, `locale/`, `rathena/`, and `hd/`. Player accounts, characters, items, and storages persist in the Docker MariaDB volume.
+All generated host files live in `.bifrost/` (git-ignored): `config.json`, `locale/`, `rathena/`, and `hd/`; also `host.json` (where the running host is and its invite, for the bots and the director), `bots.json` (the bot players' accounts), `director.json` and `director-browser/` (the director's account and browser profile). Player accounts, characters, items, and storages persist in the Docker MariaDB volume. Director recordings go to `recordings/` (git-ignored).
 
 ---
 
