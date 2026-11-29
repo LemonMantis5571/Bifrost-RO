@@ -34,6 +34,9 @@ const shortStatusNames = {
   35: "50% Wt", 36: "90% Wt", 86: "Fury", 87: "Steel", 107: "Berserk", 110: "Assumptio", 124: "Bleed",
 }
 
+// A map's name for a narrow list: "Prontera City, Capital of Rune-Midgard" is "Prontera City".
+export const shortMap = name => String(name ?? "").split(",")[0].trim()
+
 export class Locale {
   #base
   // What is put after a table's address so that tables built since the browser last kept them are fetched.

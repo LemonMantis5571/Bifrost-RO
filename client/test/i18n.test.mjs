@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { Locale } from "../i18n.mjs"
+import { Locale, shortMap } from "../i18n.mjs"
 
 const files = {
   skills: { 1: { id: 1, name: "Basic Skill", maxLevel: 9, description: ["Enables basic skills."], icon: "ui/item/nv_basic.bmp" } },
@@ -183,4 +183,10 @@ test("a status has a name and, when the game has one, a picture; the server says
   assert.equal(locale.status(4242).name, "Status 4242")
   assert.equal(locale.storages, 9)
   assert.deepEqual(locale.skillEffects[5372], { ground: "conflagration/conflagration", sound: "effect/em_conflagration", element: "fire" })
+})
+
+test("a map's short name drops what follows the comma", () => {
+  assert.equal(shortMap("Prontera City, Capital of Rune-Midgard"), "Prontera City")
+  assert.equal(shortMap("Payon Cave"), "Payon Cave")
+  assert.equal(shortMap(undefined), "")
 })

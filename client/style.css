@@ -1369,15 +1369,28 @@ button, input, select { font: inherit; color: inherit; }
 .trade .zeny-line input { width: 110px; min-height: 26px; padding: 2px 8px; text-align: right; }
 .trade-note { margin: 10px 0 0; color: var(--faint); font-size: 11.5px; }
 
-.party-list { display: grid; gap: 6px; }
-.member { display: grid; grid-template-columns: 1fr; gap: 4px 10px; padding: 7px 10px; border-radius: var(--radius-sm); background: var(--raised); border: 1px solid var(--line); }
+.party-list { display: grid; margin: -2px 0 0; }
+.member {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px;
+  padding: 4px 4px 5px; border-bottom: 1px solid var(--line); font-size: 12px;
+}
+.member:last-child { border-bottom: 0; }
+.member.self { background: color-mix(in srgb, var(--party) 9%, transparent); }
 .member.offline { opacity: 0.5; }
-.member .name { font-weight: 700; display: flex; align-items: center; gap: 6px; }
-.member .crown { color: var(--gold); font-size: 12px; }
-.member .sub { color: var(--muted); font-size: 11.5px; }
-.member .bar { grid-column: 1 / -1; }
-.member .map { grid-column: 1 / -1; color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.party-actions { display: grid; gap: 8px; margin-top: 10px; }
+.member .name { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 700; }
+.member .name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member .crown { color: var(--gold); font-size: 11px; }
+.member .map { color: var(--faint); font-size: 10.5px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.member .sub { grid-column: 1 / -1; color: var(--muted); font-size: 10.5px; }
+.member .bar { grid-column: 1 / -1; height: 4px; margin-top: 3px; border-radius: 2px; }
+.member .bar > .fill { border-radius: 2px; }
+.member .bar > .value { display: none; }
+.member .bar > .fill { background: #3cb85a; }
+.member .bar[data-level="mid"] > .fill { background: #e0a526; }
+.member .bar[data-level="low"] > .fill { background: #d9463c; }
+.party-actions { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.party-actions .row-form .input { min-height: 23px; padding: 2px 6px; font-size: 12px; }
+.party-actions .leave { justify-self: end; }
 
 /* ---- name tags, floating numbers ---- */
 .name-tags { position: fixed; inset: 0; pointer-events: none !important; overflow: hidden; font-family: var(--font); }

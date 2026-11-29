@@ -31,6 +31,10 @@ p { margin: 0; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 
+/* The lock screen and the dashboard swap with the hidden attribute, which their own display rules would
+   otherwise override (the lock card stayed on screen over the unlocked dashboard). */
+[hidden] { display: none !important; }
+
 .gate {
   min-height: 100vh;
   display: grid;
