@@ -30,7 +30,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 1. Open the host's **Friends** link in a modern browser. You do not need to install Ragnarok Online or pick a GRF file.
 2. Select **Create an account**. Use 6â€“21 letters or digits for your username and at least six characters for your password. Sign in, select an empty character slot, and create a character.
 3. Meet in game. Press **Alt+Z** to open **Party**, create a party and invite your friends by **character name**. They accept the invitation in game. If the host has turned on Bifrost's helper NPCs, the Healer, Trainer and Warper in Prontera can help you get started.
-4. If the host runs bots, invite them the same way. A bot accepts, follows you from map to map, and fights, heals and buffs the way its class does, Endless Tower included. Talk to them in party chat: `follow`, `stay`, `buff`, `heal`, `res`, `go`, `et`, `status` or `leave`, or one bot by name (`Galen buff`). `help` lists every command.
+4. If the host runs bots, invite them the same way: they join your party, follow you and fight for it. See [Bot players](#bot-players) for what they can do and the commands they answer in party chat.
 
 | To do this | Control |
 |---|---|
@@ -46,8 +46,8 @@ Windows are dark by default. For the game's own interface art, open **Options â†
 
 - Open the local **Admin panel** link to change rates, helper NPCs and sign-up settings or manage accounts and characters. Some settings restart the game server. The admin page is accessible only from the host.
 - Bifrost's helper NPCs in Prontera (Trainer, Warper, Healer, shops and progression boards) are off by default, so the game plays like the original. Turn them all on with `./start.sh --helpers on` (or `npm start -- --helpers on`), and off again with `--helpers off`; the choice is remembered. To pick them one by one, use the admin panel's **NPCs** tab.
-- Battlegrounds: players open the **Battlegrounds** window (`Alt+B`, or the Battle button) to queue for KVM, Tierra Gorge or Flavius from anywhere, and accept when the match is ready. Teams are the official sizes (KVM 5 vs 5, Tierra Gorge and Flavius 10 vs 10). To have bot players fill KVM (Level 80 and up), turn on **Battleground bots** in the admin panel's **NPCs** tab, or launch with `./start.sh --bg-bots standard`; nine bots wait in the queue, so a match starts as soon as one player joins. Their gear is `budget` (+4, no cards), `standard` (+7 PvP cards) or `bis` (+10, best in slot). The admin panel can also put Bifrost's Battleground Recruiter beside the Kafra of 14 more towns.
-- To add bot players, use `npm start -- --share --bots 8` when launching, or `npm run bots -- --count 8` when the host is already running. Up to 500 bots can play; the first ones keep Prontera busy and larger numbers spread over the towns, fields and dungeons, travelling by portals, Kafra and ships as players do.
+- Battlegrounds: players open the **Battlegrounds** window (`Alt+B`, or the Battle button) to queue for KVM, Tierra Gorge or Flavius from anywhere, and accept when the match is ready. Teams keep the official sizes: KVM 5 vs 5, Tierra Gorge and Flavius 10 vs 10.
+- To add bot players, to the world or to the battlegrounds, see [Bot players](#bot-players).
 - Press **Ctrl+C** in the launch terminal to stop Bifrost and close the invite. Stop the database and game containers with `docker compose down`. This keeps the account and character data; `down -v` also deletes the data volumes.
 
 | Problem | What to check |
@@ -57,6 +57,66 @@ Windows are dark by default. For the game's own interface art, open **Options â†
 | Bifrost will not start | Run `./start.sh --check` (or `npm start -- --check`) and fix each âœ— it lists. |
 | Bifrost cannot load game files | Pass the installation folder to `--assets`. Encrypted GRFs are unsupported. |
 | Sign-up is disabled | The host can enable it in Admin or create an account with `npm run account -- PlayerName`. |
+
+## Bot players
+
+Bifrost can fill the world with bot players: scripted characters that sign in through the bridge like a browser and play Pre-Renewal the way a person would. They are Bifrost's own addition, not part of the original game, and are off unless the host starts them. Every bot is an ordinary account (its name starts with `bot`), made and geared by Bifrost the first time it is needed.
+
+### In the world
+
+| To do this | Run |
+|---|---|
+| Start bots with the host | `./start.sh --bots 8` (or `npm start -- --bots 8`) |
+| Add bots to a host that is already running | `npm run bots -- --count 8` |
+| Stop them | They stop with the host (**Ctrl+C**). |
+
+Up to 500 bots can play. They are level 99 characters of 22 jobs, from Knights and Priests to High Wizards, Snipers and Creators, with full Pre-Renewal builds: their class skills, +7 to +10 carded gear and a weight-safe bag of potions, gemstones and arrows. The first dozen keep Prontera lively; larger numbers spread over the towns, fields and dungeons and travel between them on foot, by Kafra and by ship, as players do. Each bot has a part to play:
+
+- **Hunters** fight monsters in the fields and dungeons with their class's skills, loot, and rest when their SP runs low.
+- **Buffers** (Priests) heal and bless the players around them in town.
+- **Wanderers** and **sitters** walk the town squares, sit and chat, and greet the players who pass by.
+
+### In your party
+
+Invite a bot by character name (`Alt+Z`) and it joins your party, follows you from map to map, and fights, heals, buffs and resurrects the way its class does: High Priests heal and revive, Paladins tank and use Devotion, High Wizards cast on packs of monsters, Snipers keep their distance. Bots go through the Endless Tower with you. Talk to them in party chat, to all of them or to one by name (`Galen buff`):
+
+| Say | The bots |
+|---|---|
+| `follow` / `stay` | follow you, or hold where they are |
+| `buff`, `heal`, `res`, `sp` | buff the party, heal it, resurrect the fallen, give SP |
+| `attack` / `defensive` | fight everything in reach, or only defend and support |
+| `go`, `et` | take the portal ahead, or head into the Endless Tower |
+| `status` | report their job, map, HP, SP, potions and orders |
+| `reset` | go back to their save point with a Butterfly Wing (or respawn when dead) |
+| `leave` | leave the party |
+| `help` | list every command |
+
+### In battlegrounds
+
+Battleground bots fill **KVM (Level 80 and up)**: nine of them wait in the battleground queue, so a 5 against 5 starts as soon as one player joins from the **Battlegrounds** window (`Alt+B`). The queue puts them on either side. In the match they fight the other team with their class AI and look after their own, and when it ends they return to the lobby (`bat_room`) and queue again. They are a roster of their own (`botbgâ€¦` accounts), apart from the world's bots, and never join parties.
+
+| To do this | How |
+|---|---|
+| Turn them on or off | The admin panel's **NPCs** tab, **Battleground bots** (applies at once, without a restart), or `./start.sh --bg-bots standard` / `--bg-bots off` (remembered) |
+| Choose their gear | The same setting: `budget`, `standard` or `bis` |
+| Run them by hand on a running host | `npm run bots -- --battleground standard` |
+
+All three gear tiers are PvP gear: their weapons carry Hydra (against Demi-Human, which players are) instead of the monster builds' boss cards, and their shields Thara Frog.
+
+| Tier | Gear |
+|---|---|
+| `budget` | +4, no cards |
+| `standard` | +7 weapons and armor with Hydra, Thara Frog, Marc, Raydric and Verit cards; plain headgear |
+| `bis` | +10 weapons and +9 gear with the full build's cards |
+
+The admin panel can also put Bifrost's **Battleground Recruiter** beside the Kafra of 14 towns that do not have Maroll's own recruiter. It sends players to the battleground lobby and explains the Battlegrounds window.
+
+### Good to know
+
+- Bots take part in the game like players: they count as online characters, share maps and monsters, and can be seen in the admin panel's account and character lists.
+- Their accounts and plans are kept in `.bifrost/bots.json` and `.bifrost/bg-bots.json`; their passwords are random and only Bifrost uses them.
+- A host that stops during a battleground match takes its bots out of it. rAthena would count that as deserting, so Bifrost lifts that penalty when the bots sign in again.
+- To see where every bot is and what it is doing, send the bots' process the `USR2` signal (`kill -USR2 <pid>`); each bot prints one line.
 
 ## How it works
 
