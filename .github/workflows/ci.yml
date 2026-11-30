@@ -30,6 +30,9 @@ jobs:
         run: npm test
 
       - name: Start rAthena integration stack
+        # The live test talks to the Trainer, one of Bifrost's helper NPCs, which are off by default.
+        env:
+          BIFROST_HELPERS: "on"
         run: docker compose up -d --build --wait --wait-timeout 180
 
       - name: Verify two players against rAthena

@@ -369,7 +369,8 @@ test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another
   globalThis.location = url
   t.after(() => { delete globalThis.location })
   const name = `BifrostH${randomBytes(4).toString("hex")}`
-  // An ordinary player: the Trainer asks for no rights, and the helpers are on unless the host says no.
+  // An ordinary player: the Trainer asks for no rights. Helpers are off by default, so CI starts the stack with
+  // BIFROST_HELPERS=on (.github/workflows/ci.yml).
   const novice = await enter(t, token, name)
   const state = novice.follow()
   const { session } = novice

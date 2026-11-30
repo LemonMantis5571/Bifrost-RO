@@ -61,6 +61,20 @@ test("parseTsv parses MariaDB batch output including NULL and escaped tabs", () 
   ])
 })
 
+test("Bifrost's helper NPCs are off on a new server and every one is on in the Sandbox profile", () => {
+  assert.equal(defaultRates.helpers, false)
+  assert.ok(Object.values(defaultRates.npcs).every(on => !on))
+  const fresh = validateRates({})
+  assert.equal(fresh.helpers, false)
+  assert.match(formatNpcsConf(fresh), /trainer=0/)
+  assert.doesNotMatch(formatNpcsConf(fresh), /=1/)
+  // Saved settings from before a new NPC existed leave that NPC off.
+  assert.equal(validateRates({ npcs: { warper: true } }).npcs.trainer, false)
+  const sandbox = validateRates(serverPresets.find(p => p.id === "sandbox").patch)
+  assert.ok(Object.values(sandbox.npcs).every(Boolean))
+  assert.equal(sandbox.helpers, true)
+})
+
 test("saved rates round-trip in .bifrost/admin-rates.json", async t => {
   const root = await tempDir(t)
   assert.deepEqual(await readSavedRates(root), defaultRates)

@@ -74,7 +74,7 @@ const boolRateFields = ["allowRegister", "multiLevelUp", "unlimitedArrows", "noS
 
 const npcGroupMeta = [
   { id: "progression", title: "Progression", subtitle: "Quests, milestone rewards and the Kafra Boutique, paid for in Kafra points earned in play." },
-  { id: "qol", title: "Helpers", subtitle: "Conveniences in Prontera. Turn them off for play closer to the official game." },
+  { id: "qol", title: "Helpers", subtitle: "Bifrost's conveniences in Prontera. Off by default, so the game plays like the original." },
   { id: "sandbox", title: "Sandbox", subtitle: "Free levels, gear and safe refining, for trying out builds. Turn them off for normal play." },
 ]
 

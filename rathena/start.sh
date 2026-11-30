@@ -152,7 +152,7 @@ cp /usr/local/share/bifrost/tower.txt npc/custom/bifrost_tower.txt
 grep -q 'bifrost_tower' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_tower.txt' >> npc/scripts_custom.conf
 
 # Modular Prontera NPCs & Progression systems. Controlled individually by Admin UI (conf/import/bifrost_npcs.conf)
-# or globally via BIFROST_HELPERS=off.
+# or globally via BIFROST_HELPERS=on. They are Bifrost's additions, so they are off unless the host asks for them.
 sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_warper_towns.txt$/d' \
     -e '/^npc: npc.custom.bifrost_helper.txt$/d' -e '/^npc: npc.custom.bifrost_supplies.txt$/d' \
     -e '/^npc: npc.custom.bifrost_cards.txt$/d' -e '/^npc: npc.custom.bifrost_gear.txt$/d' \
@@ -162,13 +162,13 @@ rm -f npc/custom/bifrost_helper.txt npc/custom/bifrost_supplies.txt npc/custom/b
     npc/custom/bifrost_gear.txt npc/custom/bifrost_services.txt npc/custom/bifrost_progression.txt \
     npc/custom/bifrost_cashshop.txt npc/custom/bifrost_warper_towns.txt npc/custom/bifrost_npc_control.txt
 
-helpers="${BIFROST_HELPERS:-on}"
+helpers="${BIFROST_HELPERS:-off}"
 if [ -f conf/import/bifrost_helpers ]; then
     helpers="$(tr -d '\r\n' < conf/import/bifrost_helpers)"
 fi
-default_npc=1
+default_npc=0
 case "${helpers,,}" in
-    off | no | false | 0) default_npc=0 ;;
+    on | yes | true | 1) default_npc=1 ;;
 esac
 
 declare -A NPC=(

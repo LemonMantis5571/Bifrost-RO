@@ -11,7 +11,7 @@ import { existsSync, rmSync } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
-import { startAdmin, syncRatesToContainer } from "../server/admin.mjs"
+import { allNpcs, defaultNpcs, readSavedRates, saveRates, startAdmin, syncRatesToContainer } from "../server/admin.mjs"
 import { hdFolder, openHd } from "../server/hd.mjs"
 import {
   askForGameFolder, checkGameFolder, describeProblems, ensureDocker, findFreePort, findGameFolders, hasCommand,
@@ -38,6 +38,8 @@ if (args.includes("--help") || args.includes("-h")) {
   --port <number>        local port (default: 8099, or the next free one)
   --admin-port <number>  local-only admin dashboard port (default: 8100, or next free)
   --bots <number>        bot players across Rune-Midgarts (1 to 500; none by default)
+  --helpers <on|off>     turn every Bifrost helper NPC in Prontera on or off (off by default; remembered,
+                         and the admin page's NPCs tab picks them one by one)
   --share                also open a public link for friends (needs cloudflared)
   --no-open              do not open the browser`)
   process.exit(0)
@@ -48,6 +50,14 @@ const botArg = flag("--bots")
 const botCount = !args.includes("--bots") ? 0 : botArg && !botArg.startsWith("--") ? Number(botArg) : 6
 if (!Number.isInteger(botCount) || botCount < 0 || botCount > 500) {
   console.error("--bots takes a number of bot players from 1 to 500, for example: npm start -- --bots 500")
+  process.exit(1)
+}
+
+// "--helpers" alone means on. The choice is saved with the admin page's settings, so it lasts until changed.
+const helpersArg = flag("--helpers")
+const helpers = !args.includes("--helpers") ? undefined : !helpersArg || helpersArg.startsWith("--") ? "on" : helpersArg.toLowerCase()
+if (helpers !== undefined && helpers !== "on" && helpers !== "off") {
+  console.error("--helpers takes on or off, for example: npm start -- --helpers on")
   process.exit(1)
 }
 
@@ -129,6 +139,10 @@ async function start() {
   const built = spawnSync("docker", ["image", "inspect", "bifrost-game"], { stdio: "ignore" }).status === 0
   if (!built) console.log("  First start: building the game server from source. This takes about 5 to 10 minutes and only happens once.")
   run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "up", "-d", "--build", "--wait", "--wait-timeout", "180"])
+  if (helpers) {
+    await saveRates(root, { ...(await readSavedRates(root)), npcs: helpers === "on" ? allNpcs : defaultNpcs })
+    console.log(`  Helper NPCs: ${helpers}. Pick them one by one in the admin page's NPCs tab.`)
+  }
   const synced = await syncRatesToContainer({ root, projectDir: root })
   if (synced.changed) {
     console.log("  Applied saved server rates and restarted the game server.")

@@ -22,12 +22,12 @@ services:
       context: ./rathena
       target: game
     init: true
-    # How many storages every account has, and whether the helpers for trying the game out stand in the
-    # world: the Trainer, the supply sellers and the Warper (see rathena/start.sh). Set them before starting
-    # to change them.
+    # How many storages every account has, and whether Bifrost's helper NPCs (the Trainer, the supply
+    # sellers, the Warper and the rest; see rathena/start.sh) stand in the world. Helpers are off unless
+    # BIFROST_HELPERS=on. When Bifrost is started with npm start, the admin page's NPC settings replace this.
     environment:
       BIFROST_STORAGES: "${BIFROST_STORAGES:-9}"
-      BIFROST_HELPERS: "${BIFROST_HELPERS:-on}"
+      BIFROST_HELPERS: "${BIFROST_HELPERS:-off}"
     depends_on:
       db:
         condition: service_healthy

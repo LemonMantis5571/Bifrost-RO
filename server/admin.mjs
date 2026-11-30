@@ -40,7 +40,10 @@ export const npcCatalog = Object.freeze([
   { key: "mvpCardShop", group: "sandbox", name: "MVP Cards Shop", detail: "Direct shop selling Pre-RE MVP boss cards (prontera 152,188)" },
 ])
 
-export const defaultNpcs = Object.freeze(Object.fromEntries(npcCatalog.map(item => [item.key, true])))
+// Bifrost's own NPCs are off until the host turns them on, so a new server plays like the original game.
+// The admin page and `npm start -- --helpers on` turn them on.
+export const defaultNpcs = Object.freeze(Object.fromEntries(npcCatalog.map(item => [item.key, false])))
+export const allNpcs = Object.freeze(Object.fromEntries(npcCatalog.map(item => [item.key, true])))
 
 const npcsWith = enabledKeys => {
   const on = new Set(enabledKeys)
@@ -71,7 +74,7 @@ export const defaultRates = Object.freeze({
   noSkillItems: false,
   pkMode: false,
   allowRegister: true,
-  helpers: true,
+  helpers: false,
   startPoint: "prontera",
   warperMode: "all",
   npcs: defaultNpcs,
@@ -133,7 +136,7 @@ export const serverPresets = Object.freeze([
       dropCommon: 25, dropEquip: 25, dropCard: 15, dropMvp: 10, dropHeal: 25, dropUse: 25,
       mvpHpRate: 100, deathPenaltyBase: 0, deathPenaltyJob: 0, partyShareGap: 99, partyEvenBonus: 20,
       startPoint: "prontera", warperMode: "all", helpers: true,
-      npcs: defaultNpcs,
+      npcs: allNpcs,
     },
   },
 ])

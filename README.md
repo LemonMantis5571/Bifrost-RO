@@ -29,7 +29,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 
 1. Open the host's **Friends** link in a modern browser. You do not need to install Ragnarok Online or pick a GRF file.
 2. Select **Create an account**. Use 6â€“21 letters or digits for your username and at least six characters for your password. Sign in, select an empty character slot, and create a character.
-3. Meet in game. Press **Alt+Z** to open **Party**, create a party and invite your friends by **character name**. They accept the invitation in game. If the host has kept the default Prontera helpers, the Healer, Trainer and Warper can help you get started.
+3. Meet in game. Press **Alt+Z** to open **Party**, create a party and invite your friends by **character name**. They accept the invitation in game. If the host has turned on Bifrost's helper NPCs, the Healer, Trainer and Warper in Prontera can help you get started.
 4. If the host runs bots, invite them the same way. A bot accepts, follows you from map to map, and fights, heals and buffs the way its class does, Endless Tower included. Talk to them in party chat: `follow`, `stay`, `buff`, `heal`, `res`, `go`, `et`, `status` or `leave`, or one bot by name (`Galen buff`). `help` lists every command.
 
 | To do this | Control |
@@ -45,6 +45,7 @@ Windows are dark by default. For the game's own interface art, open **Options â†
 ## Manage or stop the host
 
 - Open the local **Admin panel** link to change rates, helper NPCs and sign-up settings or manage accounts and characters. Some settings restart the game server. The admin page is accessible only from the host.
+- Bifrost's helper NPCs in Prontera (Trainer, Warper, Healer, shops and progression boards) are off by default, so the game plays like the original. Turn them all on with `./start.sh --helpers on` (or `npm start -- --helpers on`), and off again with `--helpers off`; the choice is remembered. To pick them one by one, use the admin panel's **NPCs** tab.
 - To add bot players, use `npm start -- --share --bots 8` when launching, or `npm run bots -- --count 8` when the host is already running. Up to 500 bots can play; the first ones keep Prontera busy and larger numbers spread over the towns, fields and dungeons, travelling by portals, Kafra and ships as players do.
 - Press **Ctrl+C** in the launch terminal to stop Bifrost and close the invite. Stop the database and game containers with `docker compose down`. This keeps the account and character data; `down -v` also deletes the data volumes.
 
