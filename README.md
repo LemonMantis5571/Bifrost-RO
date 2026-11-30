@@ -1,6 +1,6 @@
 # Bifrost
 
-[![CI](https://github.com/LemonMantis5571/Bifrost/actions/workflows/ci.yml/badge.svg)](https://github.com/LemonMantis5571/Bifrost/actions/workflows/ci.yml)
+[![CI](https://github.com/LemonMantis5571/Bifrost-RO/actions/workflows/ci.yml/badge.svg)](https://github.com/LemonMantis5571/Bifrost-RO/actions/workflows/ci.yml)
 
 Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost and sends the invite link. Everyone else just needs a browser.
 
@@ -12,8 +12,8 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
 2. Clone and launch Bifrost:
 
    ```sh
-   git clone https://github.com/LemonMantis5571/Bifrost.git
-   cd Bifrost
+   git clone https://github.com/LemonMantis5571/Bifrost-RO.git
+   cd Bifrost-RO
    npm start -- --share
    ```
 

@@ -1,3 +1,5 @@
+# A fixed project name, so containers, volumes and the bifrost-game image keep their names whatever the folder is called.
+name: bifrost
 services:
   db:
     build:
