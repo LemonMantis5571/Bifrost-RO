@@ -8,16 +8,18 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
 
 ## Host a game for friends
 
-1. On the host computer, install [Node.js 22.12+](https://nodejs.org/), [Go 1.24+](https://go.dev/dl/), [Docker with Compose](https://docs.docker.com/get-docker/), and [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). Start Docker. Ensure `cloudflared --version` works in your terminal.
+1. On the host computer, install [Node.js 22.12+](https://nodejs.org/), [Go 1.24+](https://go.dev/dl/), and [Docker Engine with Compose v2](https://docs.docker.com/get-docker/). Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) only if you plan to use `--share`.
+
+   On Linux with systemd, start Docker with `sudo systemctl start docker` and make sure your user can access the Docker socket. On Arch Linux or CachyOS, the packages are `nodejs npm go docker docker-compose`; after installing them, run `sudo systemctl enable --now docker` and sign out and back in if you add your user to the `docker` group.
 2. Clone and launch Bifrost:
 
    ```sh
    git clone https://github.com/LemonMantis5571/Bifrost-RO.git
    cd Bifrost-RO
-   npm start -- --share
+   ./start.sh --share
    ```
 
-   On Windows PowerShell, use `npm.cmd start -- --share` if PowerShell blocks `npm.ps1`. You can also run `start.cmd --share` from the project folder.
+   On Linux, `./start.sh` starts a local game and `./start.sh --share` also creates a friends link. You can also use `npm start -- --share`. On Windows PowerShell, use `npm.cmd start -- --share` if PowerShell blocks `npm.ps1`; `start.cmd --share` is available from the project folder.
 3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. Bifrost remembers the folder. The first launch installs dependencies and builds the bridge and rAthena, so give it several minutes.
 4. Use the terminal's **Play here** link to join from the host. Send friends the complete **Friends** link, including `#invite=...`. That link is for people you trust and changes each time you launch Bifrost. Keep the launch terminal open while everyone plays.
 

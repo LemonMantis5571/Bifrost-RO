@@ -103,7 +103,8 @@ async function start() {
   step(1, "Checking this computer")
   const problems = []
   if (!nodeVersionOk()) problems.push(`Node ${minimumNode.join(".")} or newer is required and this is ${process.versions.node}. Install a current version from https://nodejs.org.`)
-  if (!hasCommand("docker")) problems.push("Docker is not installed. Install Docker Desktop from https://www.docker.com/products/docker-desktop, then run npm start again.")
+  if (!hasCommand("docker")) problems.push("Docker is not installed. Install Docker Engine or Docker Desktop, then run npm start again.")
+  else if (!hasCommand("docker", ["compose", "version"])) problems.push("Docker Compose v2 is not installed. Install the Docker Compose plugin, then run npm start again.")
   if (!hasCommand("go", ["version"]) && !existsSync(binary)) problems.push("Go 1.24 or newer is needed once, to build the game bridge. Install it from https://go.dev/dl, then run npm start again.")
   if (share && !hasCommand("cloudflared")) problems.push("--share needs cloudflared. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ or leave --share out.")
   const game = await chooseGameFolder(problems)
