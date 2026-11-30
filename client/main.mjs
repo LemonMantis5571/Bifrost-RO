@@ -19,7 +19,7 @@ import { ui } from "./strings.mjs"
 import { createDeathWindow, reviveTokenIds } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
 import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, usable, wearLocation } from "./ui/inventory.mjs"
-import { ask, askAmount, openMenu } from "./ui/menu.mjs"
+import { ask, askAmount, chooseOption, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createParty } from "./ui/party.mjs"
 import { createScreens } from "./ui/screens.mjs"
@@ -162,11 +162,52 @@ async function start() {
       // Not in the game just now: the Skill Tree asks again when the points change.
     }
   }
+  // Bifrost's own server also reports live party members' HP and SP (client/party-vitals.mjs).
+  let partyVitalsAskedAt = -Infinity
+  let noPartyVitals = false
+  let lastPartyMemberCount = 0
+  function askPartyVitals() {
+    if (noPartyVitals || !state.party || hud?.root.hidden) return
+    try {
+      session.askPartyVitals()
+      partyVitalsAskedAt = performance.now()
+    } catch {
+      // Not in the game just now; the periodic poll retries once on a map.
+    }
+  }
+  // Gently asks for nearby players' full details (0x0a30) once per map so other parties' names appear too.
+  const askedPlayerNames = new Set()
+  const playerNameQueue = []
+  let playerNameTimer = 0
+  function drainPlayerNames() {
+    if (!playerNameQueue.length || hud?.root.hidden) {
+      clearInterval(playerNameTimer)
+      playerNameTimer = 0
+      return
+    }
+    const id = playerNameQueue.shift()
+    if (!state.entities.has(id)) return
+    try {
+      session.askName(id)
+    } catch {
+      playerNameQueue.length = 0
+      clearInterval(playerNameTimer)
+      playerNameTimer = 0
+    }
+  }
+  function queuePlayerName(id) {
+    if (id === state.accountId || askedPlayerNames.has(id)) return
+    askedPlayerNames.add(id)
+    playerNameQueue.push(id)
+    if (!playerNameTimer) playerNameTimer = setInterval(drainPlayerNames, 50)
+  }
   // The server answers a whisper without saying whom it was for, so the last one is remembered.
   let lastWhisper = ""
+  let lastWhisperAt = -Infinity
   function sendWhisper(name, text) {
     if (name.toLowerCase() === state.self.name.toLowerCase()) return tell(ui.chat.whisperSelf)
     lastWhisper = name
+    lastWhisperAt = performance.now()
     try {
       session.whisper(name, text)
       state.sentWhisper(name, text)
@@ -175,10 +216,26 @@ async function start() {
     }
   }
   const nameOf = id => locale.item(id).name
+  let choosingArrowMaterial = false
 
   // Things that happen to the player and deserve a line in the chat log, or a question.
   function narrate(event) {
     switch (event.type) {
+      case "arrowMaterials": {
+        if (!event.items.length || choosingArrowMaterial) break
+        choosingArrowMaterial = true
+        const map = state.map
+        locale.prepareItems(event.items).catch(() => {}).then(async () => {
+          if (state.map !== map) return
+          const value = await chooseOption("Arrow Crafting: choose a material",
+            event.items.map(id => ({ value: id, label: nameOf(id) })))
+          if (value && state.map === map) session.craftArrows(value)
+        }).catch(error => tell(error.message)).finally(() => { choosingArrowMaterial = false })
+        break
+      }
+      case "talkieBox":
+        if (event.text) tell(event.text)
+        break
       case "clientMessage": {
         const text = locale.message(event.id, event.value)
         tell(event.skill ? `${locale.skill(event.skill).name}: ${text}` : text)
@@ -284,9 +341,15 @@ async function start() {
       }
       case "whisperResult":
         // Nobody answers to the name the Skill Tree's question went to: this server has no such script.
-        if (event.result !== 0 && !state.skillGates && performance.now() - gatesAskedAt < gatesAnswerMs) {
+        if (event.result !== 0 && !state.skillGates && gatesAskedAt > lastWhisperAt && performance.now() - gatesAskedAt < gatesAnswerMs) {
           noGates = true
           gatesAskedAt = -Infinity
+          break
+        }
+        // Likewise when a non-Bifrost server has no BifrostParty script for live party SP.
+        if (event.result !== 0 && !noPartyVitals && partyVitalsAskedAt > lastWhisperAt && performance.now() - partyVitalsAskedAt < gatesAnswerMs) {
+          noPartyVitals = true
+          partyVitalsAskedAt = -Infinity
           break
         }
         if (event.result !== 0 && lastWhisper) tell((ui.chat.whisperFailed[event.result] ?? ui.chat.whisperFailed[1])(lastWhisper))
@@ -327,7 +390,10 @@ async function start() {
         narrate(event)
         if (event.type === "equipResult" && event.ok) audio.play(uiSounds.equip, { volume: 0.8 })
         if (event.type === "unequipResult" && event.ok) audio.play(uiSounds.unequip, { volume: 0.8 })
-        if (event.type === "entity" && event.kind !== 0 && !event.name) session.askName(event.id)
+        if (event.type === "entity") {
+          if (event.kind !== 0 && !event.name) session.askName(event.id)
+          else if (event.kind === 0 && event.id !== state.accountId) queuePlayerName(event.id)
+        }
     }
   })
 
@@ -402,6 +468,13 @@ async function start() {
     canvas.focus()
     showOwnGear()
     showVitals()
+    askedPlayerNames.clear()
+    playerNameQueue.length = 0
+    for (const entity of state.entities.values()) {
+      if (entity.kind === 0 && entity.id !== state.accountId) queuePlayerName(entity.id)
+    }
+    scene.setParty(state.party)
+    askPartyVitals()
   }
 
   function leaveGame({ music = true } = {}) {
@@ -410,6 +483,13 @@ async function start() {
     scene.map = undefined
     controls?.reset()
     hud?.hide()
+    askedPlayerNames.clear()
+    playerNameQueue.length = 0
+    clearInterval(playerNameTimer)
+    playerNameTimer = 0
+    noPartyVitals = false
+    partyVitalsAskedAt = -Infinity
+    lastPartyMemberCount = 0
     for (const request of requests.splice(0)) request.dismiss()
     state.reset()
     for (const window of Object.values(windows)) window.close()
@@ -733,7 +813,12 @@ async function start() {
     scene.setSelfGear({ weapon: weapon?.id ?? 0, shield: shield?.id ?? 0 })
   }
   state.on("inventory", showOwnGear)
-  state.on("party", () => scene.setParty(state.party ? new Set(state.party.members.keys()) : new Set()))
+  state.on("party", () => {
+    scene.setParty(state.party)
+    const count = state.party?.members.size ?? 0
+    if (count > 0 && count !== lastPartyMemberCount) askPartyVitals()
+    lastPartyMemberCount = count
+  })
   uiRoot.append(...Object.values(windows).map(window => window.root))
 
   addEventListener("keydown", event => {
@@ -754,6 +839,7 @@ async function start() {
     const next = { x: Math.round(cell.x), y: Math.round(cell.y) }
     if (next.x !== state.position.x || next.y !== state.position.y) state.position = next
   }, 250)
+  setInterval(() => askPartyVitals(), 1000)
 
   // A read-only view for automated checks; it never changes game state.
   window.bifrost = {
@@ -761,8 +847,8 @@ async function start() {
     snapshot: () => ({
       map: state.map, position: state.position, self: state.self, skills: [...state.skills.values()],
       items: [...state.items.values()], actors: [...scene.actors.values()].map(actor => ({
-        id: actor.id, name: actor.name, kind: actor.kind, cell: actor.position(performance.now()),
-        action: actor.action, hp: actor.hp, maxHp: actor.maxHp,
+        id: actor.id, name: actor.name, partyName: actor.partyName || "", kind: actor.kind, cell: actor.position(performance.now()),
+        action: actor.action, hp: actor.hp, maxHp: actor.maxHp, sp: actor.sp, maxSp: actor.maxSp,
       })),
       groundItems: [...scene.groundItems.values()].map(item => ({ id: item.id, name: item.name, count: item.count, x: item.x, y: item.y })),
       floaters: scene.floaters.map(floater => floater.element.textContent),

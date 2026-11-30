@@ -6,7 +6,7 @@
 import { isMvpMob } from "../../client/mvp.mjs"
 import { approachCell } from "../../client/controls.mjs"
 import { consumables, efst, emotes, skills } from "./builds.mjs"
-import { canReach, distance, findDenseCluster, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
+import { canReach, distance, findDenseCluster, hasLineOfSight, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
 
 // opt1 values in rAthena (entity / stateChange): 1=Stone, 2=Freeze, 3=Stun, 4=Sleep, 6=Petrifying.
 const hardControlOpt1 = new Set([1, 2, 3, 4, 6])
@@ -97,7 +97,7 @@ export function partyAllies(ctx) {
     if (!position) continue
     const hp = member.hp ?? unit?.hp ?? 0
     const maxHp = member.maxHp ?? unit?.maxHp ?? 0
-    const dead = Boolean(unit?.dead || (maxHp > 0 && hp === 0))
+    const dead = Boolean(unit?.dead || member.dead || (maxHp > 0 && hp === 0))
     list.push({
       id: member.accountId,
       name: member.name || unit?.name || "",
@@ -120,13 +120,20 @@ const isSupportJob = jobId => jobId === 8 || jobId === 4009
 const isTankJob = jobId => jobId === 7 || jobId === 4008 || jobId === 14 || jobId === 4015
 const isCasterJob = jobId => jobId === 9 || jobId === 4010 || jobId === 16 || jobId === 4017
 
-/** Moves closer to `targetPos` so it comes within `range` cells, or returns undefined if already in range. */
-function moveIntoRange(ctx, targetPos, range) {
+/** Moves closer to `targetPos` so it comes within `range` cells (and clear LOS if requested), or returns undefined if ready. */
+function moveIntoRange(ctx, targetPos, range, { requireLos = false } = {}) {
   const { self, grid } = ctx
   if (!self.position || !targetPos) return undefined
-  if (distance(self.position, targetPos) <= range) return undefined
+  const inRange = distance(self.position, targetPos) <= range
+  const clearLos = !requireLos || !grid || hasLineOfSight(grid, self.position, targetPos)
+  if (inRange && clearLos) return undefined
   const walk = (x, y) => isWalkable(grid, x, y)
-  const cell = grid ? stepToward(grid, self.position, approachCell(self.position, targetPos, range, walk)) : targetPos
+  let goal = targetPos
+  if (!inRange) {
+    const candidate = approachCell(self.position, targetPos, range, walk)
+    if (!requireLos || !grid || hasLineOfSight(grid, candidate, targetPos)) goal = candidate
+  }
+  const cell = grid ? stepToward(grid, self.position, goal) : goal
   return cell ? { type: "move", x: cell.x, y: cell.y } : undefined
 }
 
@@ -138,7 +145,7 @@ export function decideSurvival(ctx) {
     const inInstance = isInstanceMap(map)
     const hasLivingPriest = party && [...party.members.values()].some(m =>
       m.accountId !== self.accountId && m.online && (!m.map || !map || m.map === map) && isSupportJob(m.job)
-      && !(units.get(m.accountId)?.dead || (m.maxHp > 0 && m.hp === 0)))
+      && !(units.get(m.accountId)?.dead || m.dead || (m.maxHp > 0 && m.hp === 0)))
     // Inside Endless Tower (or when a living Priest is on the same map), wait for Resurrection instead of leaving.
     if (inInstance) {
       if (!hasLivingPriest && elapsed > 16000 && findItem(inventory, consumables.token)) {
@@ -188,40 +195,63 @@ export function decideSurvival(ctx) {
 /** Support (Priest / High Priest) tactical AI: Res > Emergency Heal > Status Recovery > Safety Wall > Buffs > Lex Aeterna. */
 function decideSupport(ctx, allies, mobs) {
   const { self, inventory, statuses, now, forceBuff, forceHeal, forceRes } = ctx
-  const hasGem = Boolean(findItem(inventory, consumables.blueGem))
+  const blueGem = findItem(inventory, consumables.blueGem)
+  const gemCount = blueGem?.count ?? 0
+  const hasGem = gemCount > 0
+  // Reserve the last 15 Blue Gemstones strictly for Resurrection so Safety Wall / Sanctuary never drain them dry.
+  const spareGems = gemCount > 15
+  const yggLeaf = findItem(inventory, consumables.yggLeaf)
   const mvp = mobs.find(m => isMvpMob(m.job, m.maxHp))
   const inCombat = mobs.length > 0
+  const inInstance = isInstanceMap(ctx.map)
 
-  // 1. Resurrection on dead party members (requires Blue Gemstone).
-  if (hasGem && canCast(ctx, skills.resurrection, 60)) {
+  // 1. Resurrection on dead party members (Blue Gemstone, or Yggdrasil Leaf backup when out of gems).
+  //    Walks down stairs / around obstacles into clear line of sight and rotates past any blocked corpse.
+  const canSkillRes = hasGem && canCast(ctx, skills.resurrection, 60)
+  const canLeafRes = !hasGem && Boolean(yggLeaf) && now - (ctx.lastItemAt ?? 0) >= 600
+  if (canSkillRes || canLeafRes) {
+    const failedRes = ctx.failedResTargets
     const fallen = allies
-      .filter(a => !a.isSelf && a.dead && distance(self.position, a.position) <= 18)
-      .sort((a, b) => (b.leader ? 1 : 0) - (a.leader ? 1 : 0) || distance(self.position, a.position) - distance(self.position, b.position))[0]
+      .filter(a =>
+        !a.isSelf && a.dead && distance(self.position, a.position) <= 45
+        && (!inInstance || !ctx.grid || canReach(ctx.grid, self.position, a.position, 4500)))
+      .sort((a, b) => {
+        const aFail = (failedRes?.get(a.id) ?? 0) > now ? 1 : 0
+        const bFail = (failedRes?.get(b.id) ?? 0) > now ? 1 : 0
+        return aFail - bFail || (b.leader ? 1 : 0) - (a.leader ? 1 : 0)
+          || distance(self.position, a.position) - distance(self.position, b.position)
+      })[0]
     if (fallen) {
-      return moveIntoRange(ctx, fallen.position, 8)
-        ?? { type: "useSkill", skill: skills.resurrection, level: 4, targetId: fallen.id, callout: "resurrecting", targetName: fallen.name }
+      const recentlyFailed = (failedRes?.get(fallen.id) ?? 0) > now
+      const resRange = (!fallen.visible || recentlyFailed) ? 2 : 8
+      const step = moveIntoRange(ctx, fallen.position, resRange, { requireLos: true })
+      if (step) return step
+      if (canSkillRes) {
+        return { type: "useSkill", skill: skills.resurrection, level: 4, targetId: fallen.id, callout: "resurrecting", targetName: fallen.name }
+      }
+      return { type: "useItemOn", index: yggLeaf.index, itemId: yggLeaf.id, targetId: fallen.id, callout: "resurrecting", targetName: fallen.name }
     }
   }
-  if (forceRes && !hasGem) return undefined
+  if (forceRes && !hasGem && !yggLeaf) return undefined
 
   // 2. Emergency Heal on anyone below 68% HP (lowest HP% first).
   const urgentHeal = allies
     .filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < 0.68 && distance(self.position, a.position) <= 14)
     .sort((a, b) => pct(a.hp, a.maxHp) - pct(b.hp, b.maxHp))[0]
   if (urgentHeal && canCast(ctx, skills.heal, 40)) {
-    return moveIntoRange(ctx, urgentHeal.position, 8)
+    return moveIntoRange(ctx, urgentHeal.position, 8, { requireLos: true })
       ?? { type: "useSkill", skill: skills.heal, level: 10, targetId: urgentHeal.id }
   }
 
   // 3. Status Recovery on Frozen / Stunned / Stone Cursed / Asleep allies.
   const ccAlly = allies.find(a => !a.isSelf && !a.dead && hasHardAilment(a, statuses, now) && distance(self.position, a.position) <= 12)
   if (ccAlly && canCast(ctx, skills.statusRecovery, 5)) {
-    return moveIntoRange(ctx, ccAlly.position, 8)
+    return moveIntoRange(ctx, ccAlly.position, 8, { requireLos: true })
       ?? { type: "useSkill", skill: skills.statusRecovery, level: 1, targetId: ccAlly.id }
   }
 
   // 4. Safety Wall under self or tank during an MVP fight when melee danger is right on top.
-  if (mvp && hasGem && canCast(ctx, skills.safetyWall, 40) && now - (ctx.lastSafetyWallAt ?? 0) > 10000) {
+  if (mvp && spareGems && canCast(ctx, skills.safetyWall, 40) && now - (ctx.lastSafetyWallAt ?? 0) > 10000) {
     const tankOrSelf = allies.find(a => !a.dead && isTankJob(a.job) && distance(a.position, mvp.position) <= 3 && distance(self.position, a.position) <= 9)
       ?? (distance(self.position, mvp.position) <= 3 ? allies[0] : undefined)
     if (tankOrSelf) {
@@ -231,13 +261,13 @@ function decideSupport(ctx, allies, mobs) {
 
   // 5. Top-off Heal (< 86% HP) or Sanctuary when multiple allies are injured.
   const injured = allies.filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < (forceHeal ? 0.96 : 0.86) && distance(self.position, a.position) <= 12)
-  if (injured.length >= 2 && hasGem && canCast(ctx, skills.sanctuary, 45) && now - (ctx.lastSanctuaryAt ?? 0) > 12000) {
+  if (injured.length >= 2 && spareGems && canCast(ctx, skills.sanctuary, 45) && now - (ctx.lastSanctuaryAt ?? 0) > 12000) {
     const spot = injured[0].position
     return { type: "useSkillAt", skill: skills.sanctuary, level: 7, x: spot.x, y: spot.y, tag: "sanctuary" }
   }
   if (injured.length && canCast(ctx, skills.heal, 40)) {
     injured.sort((a, b) => pct(a.hp, a.maxHp) - pct(b.hp, b.maxHp))
-    return moveIntoRange(ctx, injured[0].position, 8)
+    return moveIntoRange(ctx, injured[0].position, 8, { requireLos: true })
       ?? { type: "useSkill", skill: skills.heal, level: 10, targetId: injured[0].id }
   }
 
@@ -279,6 +309,18 @@ function decideSupport(ctx, allies, mobs) {
     }
   }
 
+  // 8. Secondary party buffs: Impositio Manus (+25 ATK) on melee/tank/leader and Gloria (+30 LUK) in combat.
+  if (inCombat) {
+    for (const ally of inRangeAllies.filter(a => a.leader || isTankJob(a.job))) {
+      if (!hasStatus(statuses, ally.id, efst.impositio, now) && canCast(ctx, skills.impositio, 25)) {
+        return { type: "useSkill", skill: skills.impositio, level: 5, targetId: ally.id, tracksStatus: efst.impositio, statusMs: 55000 }
+      }
+    }
+    if (!hasStatus(statuses, self.accountId, efst.gloria, now) && canCast(ctx, skills.gloria, 20) && now - (ctx.lastGloriaAt ?? 0) > 32000) {
+      return { type: "useSkill", skill: skills.gloria, level: 5, targetId: self.accountId, tracksStatus: efst.gloria, statusMs: 28000, tag: "gloria" }
+    }
+  }
+
   // 8. Kite away if monsters crowd the Priest directly.
   const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5)
   if (closeThreats.length && ctx.grid) {
@@ -310,9 +352,19 @@ function pickTarget(ctx, mobs, allies) {
 
 /** Tank (Knight / Lord Knight / Crusader / Paladin) tactical AI. */
 function decideTank(ctx, allies, mobs) {
-  const { self, statuses, now } = ctx
+  const { self, statuses, now, aggroTargets } = ctx
   const target = pickTarget(ctx, mobs, allies)
   const mvp = mobs.find(m => isMvpMob(m.job, m.maxHp))
+
+  // Peel non-MVP monsters immediately when they are attacking a squishy ally.
+  if (target && aggroTargets?.size && !isMvpMob(target.job, target.maxHp)) {
+    const victimId = aggroTargets.get(target.id)
+    const victim = victimId && victimId !== self.accountId ? allies.find(a => a.id === victimId) : undefined
+    const d = distance(self.position, target.position)
+    if (victim && !isTankJob(victim.job) && d <= 9 && !hasStatus(statuses, target.id, efst.provoke, now) && canCast(ctx, skills.provoke, 13)) {
+      return { type: "useSkill", skill: skills.provoke, level: 10, targetId: target.id, tracksStatus: efst.provoke, statusMs: 25000 }
+    }
+  }
 
   // Maintain defensive & combat self-buffs when fighting or preparing.
   if (mobs.length) {
@@ -325,14 +377,17 @@ function decideTank(ctx, allies, mobs) {
     if (!hasStatus(statuses, self.accountId, efst.twoHandQuicken, now) && canCast(ctx, skills.twoHandQuicken, 50)) {
       return { type: "useSkill", skill: skills.twoHandQuicken, level: 10, targetId: self.accountId, tracksStatus: efst.twoHandQuicken, statusMs: 240000 }
     }
+    if (!hasStatus(statuses, self.accountId, efst.parrying, now) && canCast(ctx, skills.parrying, 50)) {
+      return { type: "useSkill", skill: skills.parrying, level: 10, targetId: self.accountId, tracksStatus: efst.parrying, statusMs: 55000 }
+    }
     if (!hasStatus(statuses, self.accountId, efst.auraBlade, now) && canCast(ctx, skills.auraBlade, 50)) {
       return { type: "useSkill", skill: skills.auraBlade, level: 5, targetId: self.accountId, tracksStatus: efst.auraBlade, statusMs: 110000 }
     }
     if (!hasStatus(statuses, self.accountId, efst.lkConcentration, now) && canCast(ctx, skills.lkConcentration, 30)) {
       return { type: "useSkill", skill: skills.lkConcentration, level: 5, targetId: self.accountId, tracksStatus: efst.lkConcentration, statusMs: 42000 }
     }
-    // Paladin / Crusader Devotion on Priest or Human Leader during MVP battles.
-    if (mvp && canCast(ctx, skills.devotion, 25)) {
+    // Paladin / Crusader Devotion on Priest or Human Leader during tough fights.
+    if ((mvp || mobs.length >= 3) && canCast(ctx, skills.devotion, 25)) {
       const ward = allies.find(a => !a.isSelf && !a.dead && (isSupportJob(a.job) || a.leader) && distance(self.position, a.position) <= 8 && !hasStatus(statuses, a.id, efst.devotion, now))
       if (ward) return { type: "useSkill", skill: skills.devotion, level: 5, targetId: ward.id, tracksStatus: efst.devotion, statusMs: 75000 }
     }
@@ -340,30 +395,43 @@ function decideTank(ctx, allies, mobs) {
   if (!target) return undefined
 
   const dist = distance(self.position, target.position)
+  const isBoss = isMvpMob(target.job, target.maxHp)
+  const tough = isBoss || (target.maxHp ?? 0) >= 6000
   // Provoke non-MVP mobs that are chasing allies (or at range to pull aggro).
-  if (!isMvpMob(target.job, target.maxHp) && dist > 2 && dist <= 9 && !hasStatus(statuses, target.id, efst.provoke, now) && canCast(ctx, skills.provoke, 13)) {
+  if (!isBoss && dist > 2 && dist <= 9 && !hasStatus(statuses, target.id, efst.provoke, now) && canCast(ctx, skills.provoke, 13)) {
     return { type: "useSkill", skill: skills.provoke, level: 10, targetId: target.id, tracksStatus: efst.provoke, statusMs: 25000 }
   }
-  // Spiral Pierce (LK) or Shield Boomerang (Crusader/Paladin) when closing in or bursting MVP.
-  if (dist <= 4 && canCast(ctx, skills.spiralPierce, 30) && (isMvpMob(target.job, target.maxHp) || pct(self.sp, self.maxSp) > 0.4)) {
-    return { type: "useSkill", skill: skills.spiralPierce, level: 5, targetId: target.id }
+  // Paladin High-Class skills: Pressure (DEF-ignoring), Shield Chain (5-hit burst), Grand Cross, Holy Cross.
+  if (dist <= 9 && tough && canCast(ctx, skills.pressure, 40) && now - (ctx.lastPressureAt ?? 0) > 6500) {
+    return { type: "useSkill", skill: skills.pressure, level: 5, targetId: target.id, tag: "pressure" }
+  }
+  if (dist <= 4 && canCast(ctx, skills.shieldChain, 40) && (tough || pct(self.sp, self.maxSp) > 0.35)) {
+    return { type: "useSkill", skill: skills.shieldChain, level: 5, targetId: target.id }
+  }
+  const adjacentMobs = mobs.filter(m => distance(self.position, m.position) <= 3)
+  if (adjacentMobs.length >= 2 && pct(self.hp, self.maxHp) > 0.7 && canCast(ctx, skills.grandCross, 100) && now - (ctx.lastGrandCrossAt ?? 0) > 8000) {
+    return { type: "useSkill", skill: skills.grandCross, level: 10, targetId: self.accountId, tag: "grandCross" }
   }
   if (dist > 2 && dist <= 9 && canCast(ctx, skills.shieldBoomerang, 12)) {
     return { type: "useSkill", skill: skills.shieldBoomerang, level: 5, targetId: target.id }
   }
-  // Bowling Bash when 2+ monsters are nearby in melee.
-  const adjacentMobs = mobs.filter(m => distance(self.position, m.position) <= 3)
-  if (adjacentMobs.length >= 2 && dist <= 2.5 && canCast(ctx, skills.bowlingBash, 22)) {
+  // Lord Knight / Knight: Bowling Bash on packs or tough targets, Head Crush (bleeding), Magnum Break / Bash.
+  if (dist <= 2.5 && canCast(ctx, skills.bowlingBash, 22) && (adjacentMobs.length >= 2 || tough || pct(self.sp, self.maxSp) > 0.35)) {
     return { type: "useSkill", skill: skills.bowlingBash, level: 10, targetId: target.id }
   }
-  // Bash when SP is comfortable, otherwise step in and auto-attack.
+  if (dist <= 4 && tough && canCast(ctx, skills.headCrush, 23) && now - (ctx.lastHeadCrushAt ?? 0) > 9000) {
+    return { type: "useSkill", skill: skills.headCrush, level: 5, targetId: target.id, tag: "headCrush" }
+  }
+  if (dist <= 2 && canCast(ctx, skills.holyCross, 20) && pct(self.sp, self.maxSp) > 0.3) {
+    return { type: "useSkill", skill: skills.holyCross, level: 10, targetId: target.id }
+  }
   if (dist <= 2 && pct(self.sp, self.maxSp) > 0.45 && canCast(ctx, skills.bash, 15)) {
     return { type: "useSkill", skill: skills.bash, level: 10, targetId: target.id }
   }
   return moveIntoRange(ctx, target.position, 2) ?? { type: "attack", targetId: target.id }
 }
 
-/** Caster (Wizard / High Wizard) tactical AI: Energy Coat, Safety Wall, Kite, Amplify Magic Power, AoE Clusters. */
+/** Caster (Wizard / High Wizard) tactical AI: Energy Coat, Safety Wall, Quagmire, Amplify Magic Power, High-Class AoE & Burst. */
 function decideCaster(ctx, allies, mobs) {
   const { self, inventory, statuses, now, grid } = ctx
   // Keep Energy Coat up.
@@ -382,26 +450,40 @@ function decideCaster(ctx, allies, mobs) {
     if (safe) return { type: "move", x: safe.x, y: safe.y }
   }
 
-  // Amplify Magic Power (High Wizard) before big AoE casts.
+  // Amplify Magic Power (High Wizard) before big spells!
   if (!hasStatus(statuses, self.accountId, efst.magicPower, now) && canCast(ctx, skills.magicPower, 50)) {
-    return { type: "useSkill", skill: skills.magicPower, level: 10, targetId: self.accountId, tracksStatus: efst.magicPower, statusMs: 25000 }
+    return { type: "useSkill", skill: skills.magicPower, level: 10, targetId: self.accountId, tracksStatus: efst.magicPower, statusMs: 20000 }
   }
 
   const cluster = findDenseCluster(mobs, self.position, 9, 4)
   if (cluster) {
     const isBoss = isMvpMob(cluster.target.job, cluster.target.maxHp)
-    if (cluster.count >= 2 || isBoss) {
-      // Rotate Storm Gust / Meteor Storm / Lord of Vermilion so elemental immunities never stall a floor!
+    const tough = isBoss || (cluster.target.maxHp ?? 0) >= 8000
+    // Quagmire on dangerous packs or MVPs to cut enemy AGI/DEX.
+    if ((cluster.count >= 3 || isBoss) && canCast(ctx, skills.quagmire, 25) && now - (ctx.lastQuagAt ?? 0) > 18000) {
+      return { type: "useSkillAt", skill: skills.quagmire, level: 5, x: cluster.x, y: cluster.y, tag: "quagmire" }
+    }
+    if (cluster.count >= 2 || tough) {
+      // Rotate Storm Gust / Meteor Storm / Lord of Vermilion (+ Gravitation Field on High Wizard with Blue Gem).
       const rotation = [skills.stormGust, skills.meteorStorm, skills.lordOfVermilion]
+      if (findItem(inventory, consumables.blueGem) && canCast(ctx, skills.gravitationField, 100)) {
+        rotation.push(skills.gravitationField)
+      }
       const pickIndex = (ctx.aoeCycle ?? 0) % rotation.length
       const chosen = rotation.slice(pickIndex).concat(rotation.slice(0, pickIndex)).find(id => canCast(ctx, id, 78))
       if (chosen) {
-        return { type: "useSkillAt", skill: chosen, level: 10, x: cluster.x, y: cluster.y, tag: "aoe" }
+        return { type: "useSkillAt", skill: chosen, level: chosen === skills.gravitationField ? 5 : 10, x: cluster.x, y: cluster.y, tag: "aoe" }
       }
     }
-    // Single-target burst: Jupitel Thunder or Elemental Bolt.
+    // High Wizard signature fast burst (Napalm Vulcan — no knockback!) or Jupitel Thunder / Heaven's Drive.
+    if (canCast(ctx, skills.napalmVulcan, 70) && (ctx.aoeCycle ?? 0) % 2 === 0) {
+      return { type: "useSkill", skill: skills.napalmVulcan, level: 5, targetId: cluster.target.id, tag: "aoe" }
+    }
     if (canCast(ctx, skills.jupitelThunder, 47)) {
-      return { type: "useSkill", skill: skills.jupitelThunder, level: 10, targetId: cluster.target.id }
+      return { type: "useSkill", skill: skills.jupitelThunder, level: 10, targetId: cluster.target.id, tag: "aoe" }
+    }
+    if (canCast(ctx, skills.heavensDrive, 28)) {
+      return { type: "useSkillAt", skill: skills.heavensDrive, level: 5, x: cluster.x, y: cluster.y, tag: "aoe" }
     }
     const bolt = [skills.coldBolt, skills.fireBolt, skills.lightningBolt][(ctx.aoeCycle ?? 0) % 3]
     if (canCast(ctx, bolt, 30)) {
@@ -449,9 +531,9 @@ function decideRanged(ctx, allies, mobs) {
   const dist = distance(self.position, target.position)
   if (dist > 9) return moveIntoRange(ctx, target.position, 8)
 
-  // Sharp Shooting (Sniper) on MVPs or clustered targets.
+  // Sharp Shooting (Sniper Focused Arrow Strike) on MVPs, packs, or tough monsters!
   const cluster = findDenseCluster(mobs, self.position, 9, 3)
-  if (canCast(ctx, skills.sharpShooting, 30) && (isMvpMob(target.job, target.maxHp) || (cluster?.count ?? 0) >= 2)) {
+  if (canCast(ctx, skills.sharpShooting, 30) && (isMvpMob(target.job, target.maxHp) || (cluster?.count ?? 0) >= 2 || ((target.maxHp ?? 0) >= 6000 && pct(self.sp, self.maxSp) > 0.35))) {
     return { type: "useSkill", skill: skills.sharpShooting, level: 5, targetId: target.id }
   }
   // Arrow Shower on 3+ tightly packed mobs.
@@ -465,24 +547,29 @@ function decideRanged(ctx, allies, mobs) {
   return { type: "attack", targetId: target.id }
 }
 
-/** Utility (Sage / Professor / Bard / Dancer) tactical AI: Spell Breaker, SP Battery, Land Protector, Bragi/Service. */
+/** Utility (Sage / Professor / Bard / Dancer) tactical AI: Spell Breaker, Dispell, Fog Wall, SP Battery, Land Protector, Bragi/Service. */
 function decideUtility(ctx, allies, mobs) {
   const { self, inventory, statuses, now, grid, forceSp } = ctx
   const isBard = ctx.job.name === "Bard"
   const isDancer = ctx.job.name === "Dancer"
 
-  // Bard / Dancer: keep Poem of Bragi or Service For You playing near party casters during fights!
+  // Bard / Dancer: keep Poem of Bragi or Service For You playing, stun/freeze crowds, and attack with Instrument/Whip skills!
   if (isBard || isDancer) {
     if (mobs.length && now - (ctx.lastSongAt ?? 0) > 25000) {
       const song = isBard ? skills.poemOfBragi : skills.serviceForYou
       if (canCast(ctx, song, 85)) return { type: "useSkill", skill: song, level: 10, targetId: self.accountId, tag: "song" }
     }
+    if (mobs.length >= 3 && now - (ctx.lastJokeAt ?? 0) > 16000) {
+      const cc = isBard ? skills.frostJoke : skills.scream
+      if (canCast(ctx, cc, 20)) return { type: "useSkill", skill: cc, level: 5, targetId: self.accountId, tag: "joke" }
+    }
     const target = pickTarget(ctx, mobs, allies)
     if (!target) return undefined
     const dist = distance(self.position, target.position)
     if (dist > 8) return moveIntoRange(ctx, target.position, 7)
-    if (pct(self.sp, self.maxSp) > 0.45 && canCast(ctx, skills.doubleStrafe, 12)) {
-      return { type: "useSkill", skill: skills.doubleStrafe, level: 10, targetId: target.id }
+    const strike = isBard ? skills.musicalStrike : skills.throwArrow
+    if (pct(self.sp, self.maxSp) > 0.30 && findItem(inventory, consumables.arrow) && canCast(ctx, strike, 10)) {
+      return { type: "useSkill", skill: strike, level: 5, targetId: target.id }
     }
     return { type: "attack", targetId: target.id }
   }
@@ -494,22 +581,30 @@ function decideUtility(ctx, allies, mobs) {
     return { type: "useSkill", skill: skills.spellBreaker, level: 5, targetId: castingMob.id }
   }
 
-  // 2. SP Battery (Professor): Indulge when own SP < 55% & HP > 55%; Soul Change to Priests/Wizards/Leader!
-  if (canCast(ctx, skills.hpConversion, 1) && pct(self.sp, self.maxSp) < 0.55 && pct(self.hp, self.maxHp) > 0.55) {
+  // 2. SP Battery (Professor): Indulge when own SP < 60% & HP > 55%; Soul Change to Priests/Wizards/Leader!
+  if (canCast(ctx, skills.hpConversion, 1) && pct(self.sp, self.maxSp) < 0.60 && pct(self.hp, self.maxHp) > 0.55) {
     return { type: "useSkill", skill: skills.hpConversion, level: 5, targetId: self.accountId }
   }
-  if ((forceSp || now - (ctx.lastExhaleAt ?? 0) > 14000) && pct(self.sp, self.maxSp) > 0.55 && canCast(ctx, skills.soulChange, 5)) {
+  if ((forceSp || now - (ctx.lastExhaleAt ?? 0) > 12000) && pct(self.sp, self.maxSp) > 0.55 && canCast(ctx, skills.soulChange, 5)) {
     const thirsty = allies.find(a => !a.isSelf && !a.dead && (isSupportJob(a.job) || isCasterJob(a.job) || a.leader) && distance(self.position, a.position) <= 9)
     if (thirsty) return { type: "useSkill", skill: skills.soulChange, level: 1, targetId: thirsty.id, tag: "exhale" }
   }
 
-  // 3. Land Protector on MVP fights (requires Blue Gemstone).
+  // 3. Land Protector & Dispell & Fog Wall on MVP fights (requires Blue + Yellow Gemstones for LP, Yellow Gem for Dispell).
   const mvp = mobs.find(m => isMvpMob(m.job, m.maxHp))
-  if (mvp && findItem(inventory, consumables.blueGem) && canCast(ctx, skills.landProtector, 60) && now - (ctx.lastLpAt ?? 0) > 40000) {
+  const hasBlueGem = Boolean(findItem(inventory, consumables.blueGem))
+  const hasYellowGem = Boolean(findItem(inventory, consumables.yellowGem))
+  if (mvp && hasBlueGem && hasYellowGem && canCast(ctx, skills.landProtector, 60) && now - (ctx.lastLpAt ?? 0) > 40000) {
     return { type: "useSkillAt", skill: skills.landProtector, level: 5, x: self.position.x, y: self.position.y, tag: "lp" }
   }
+  if (mvp && hasYellowGem && distance(self.position, mvp.position) <= 9 && canCast(ctx, skills.dispell, 15) && now - (ctx.lastDispellAt ?? 0) > 25000) {
+    return { type: "useSkill", skill: skills.dispell, level: 5, targetId: mvp.id, tag: "dispell" }
+  }
+  if ((mvp || mobs.length >= 3) && canCast(ctx, skills.fogWall, 25) && now - (ctx.lastFogAt ?? 0) > 22000) {
+    return { type: "useSkillAt", skill: skills.fogWall, level: 1, x: self.position.x, y: self.position.y, tag: "fogWall" }
+  }
 
-  // 4. Kite if crowded, then Bolt support.
+  // 4. Kite if crowded, keep Energy Coat / Double Casting / Memorize active, then Heaven's Drive / Earth Spike / Double-Cast Bolts.
   const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5)
   if (closeThreats.length && grid) {
     const safe = kiteCell(grid, self.position, closeThreats, { anchor: ctx.anchor, desired: 6 })
@@ -521,13 +616,15 @@ function decideUtility(ctx, allies, mobs) {
   if (mobs.length && !hasStatus(statuses, self.accountId, efst.doubleCasting, now) && canCast(ctx, skills.doubleCasting, 60)) {
     return { type: "useSkill", skill: skills.doubleCasting, level: 5, targetId: self.accountId, tracksStatus: efst.doubleCasting, statusMs: 85000 }
   }
+  if (mobs.length && canCast(ctx, skills.memorize, 1) && now - (ctx.lastMemorizeAt ?? 0) > 35000) {
+    return { type: "useSkill", skill: skills.memorize, level: 1, targetId: self.accountId, tag: "memorize" }
+  }
   const target = pickTarget(ctx, mobs, allies)
   if (!target) return undefined
   const dist = distance(self.position, target.position)
   if (dist > 9) return moveIntoRange(ctx, target.position, 8)
-  // Heaven's Drive on a pack (5x5 around the spot), Earth Spike in turn with the bolts on a single monster.
-  const pack = findDenseCluster(mobs, self.position, 9, 2)
-  if (pack && pack.count >= 3 && canCast(ctx, skills.heavensDrive, 28)) {
+  const pack = findDenseCluster(mobs, self.position, 9, 3)
+  if (pack && pack.count >= 2 && canCast(ctx, skills.heavensDrive, 28)) {
     return { type: "useSkillAt", skill: skills.heavensDrive, level: 5, x: pack.x, y: pack.y, tag: "aoe" }
   }
   if ((ctx.aoeCycle ?? 0) % 2 === 0 && canCast(ctx, skills.earthSpike, 22)) {
@@ -538,9 +635,113 @@ function decideUtility(ctx, allies, mobs) {
   return { type: "attack", targetId: target.id }
 }
 
-/** Melee / Burst DPS (Monk/Champion, Assassin/SinX, Blacksmith, Rogue, Alchemist) tactical AI. */
+/** Alchemist / Creator tactical AI: Homunculus upkeep, Potion/Slim Pitcher, Chemical Protection, Acid Demo, Acid Terror, Bomb. */
+function decideAlchemist(ctx, allies, mobs) {
+  const { self, inventory, statuses, now, homun, forceHeal, forceBuff } = ctx
+  const mvp = mobs.find(m => isMvpMob(m.job, m.maxHp))
+
+  // 1. Homunculus upkeep: resurrect a dead Homunculus, recall a vaporized one, or hatch one from an Embryo if none exists.
+  if (homun && !homun.alive && canCast(ctx, skills.resurrectHomun, 50)) {
+    return { type: "useSkill", skill: skills.resurrectHomun, level: 5, targetId: self.accountId, tag: "resHomun" }
+  }
+  if (homun && homun.vaporized && canCast(ctx, skills.callHomun, 10)) {
+    return { type: "useSkill", skill: skills.callHomun, level: 1, targetId: self.accountId, tag: "callHomun" }
+  }
+  if (!homun && ctx.homunReady && findItem(inventory, consumables.embryo) && canCast(ctx, skills.callHomun, 10)) {
+    return { type: "useSkill", skill: skills.callHomun, level: 1, targetId: self.accountId, tag: "callHomun" }
+  }
+
+  // 2. Party Healing via Slim Potion Pitcher (Creator, Lv.10 Condensed White, 7x7 AoE, range 3) or Potion Pitcher (Lv.4 White Potion, range 9).
+  if (now - (ctx.lastPitcherAt ?? 0) >= 1500) {
+    const threshold = forceHeal ? 0.85 : 0.62
+    const injured = allies
+      .filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < threshold && distance(self.position, a.position) <= 12)
+      .sort((a, b) => pct(a.hp, a.maxHp) - pct(b.hp, b.maxHp))[0]
+    if (injured) {
+      const slimPots = findItem(inventory, consumables.whitePot)
+      if (slimPots && slimPots.count > 10 && canCast(ctx, skills.slimPitcher, 30)) {
+        return moveIntoRange(ctx, injured.position, 3, { requireLos: true })
+          ?? { type: "useSkillAt", skill: skills.slimPitcher, level: 10, x: injured.position.x, y: injured.position.y, tag: "pitcher" }
+      }
+      if (!injured.isSelf && findItem(inventory, consumables.regWhitePot) && canCast(ctx, skills.potionPitcher, 1)) {
+        return moveIntoRange(ctx, injured.position, 8, { requireLos: true })
+          ?? { type: "useSkill", skill: skills.potionPitcher, level: 4, targetId: injured.id, tag: "pitcher" }
+      }
+    }
+  }
+
+  // 3. Chemical Protection (Full Protection on Creator; CP Weapon & Armor on Alchemist) during MVP fights or when asked to buff.
+  if ((mvp || forceBuff) && findItem(inventory, consumables.coatingBottle)) {
+    const coatCandidates = allies
+      .filter(a => !a.dead && (a.leader || isTankJob(a.job) || a.isSelf) && distance(self.position, a.position) <= 9)
+      .sort((a, b) => (b.leader ? 1 : 0) - (a.leader ? 1 : 0) || (isTankJob(b.job) ? 1 : 0) - (isTankJob(a.job) ? 1 : 0))
+    if (canCast(ctx, skills.fullProtection, 40)) {
+      const need = coatCandidates.find(a => !hasStatus(statuses, a.id, efst.cpWeapon, now))
+      if (need) {
+        return moveIntoRange(ctx, need.position, 1.5)
+          ?? { type: "useSkill", skill: skills.fullProtection, level: 5, targetId: need.id, tracksStatus: efst.cpWeapon, statusMs: 540000, tag: "coat" }
+      }
+    } else {
+      if (canCast(ctx, skills.cpWeapon, 30)) {
+        const need = coatCandidates.find(a => !hasStatus(statuses, a.id, efst.cpWeapon, now))
+        if (need) {
+          return moveIntoRange(ctx, need.position, 1.5)
+            ?? { type: "useSkill", skill: skills.cpWeapon, level: 5, targetId: need.id, tracksStatus: efst.cpWeapon, statusMs: 540000, tag: "coat" }
+        }
+      }
+      if (canCast(ctx, skills.cpArmor, 25)) {
+        const need = coatCandidates.find(a => !hasStatus(statuses, a.id, efst.cpArmor, now))
+        if (need) {
+          return moveIntoRange(ctx, need.position, 1.5)
+            ?? { type: "useSkill", skill: skills.cpArmor, level: 5, targetId: need.id, tracksStatus: efst.cpArmor, statusMs: 540000, tag: "coat" }
+        }
+      }
+    }
+  }
+
+  if (!mobs.length) return undefined
+  const target = pickTarget(ctx, mobs, allies)
+  if (!target) return undefined
+
+  const isBoss = isMvpMob(target.job, target.maxHp)
+  const tough = isBoss || (target.maxHp ?? 0) >= 6000
+  const dist = distance(self.position, target.position)
+  const hasFire = Boolean(findItem(inventory, consumables.fireBottle))
+  const hasAcid = Boolean(findItem(inventory, consumables.acidBottle))
+
+  // 4. Creator signature burst: Acid Demonstration (Lv.10, range 9, Fire + Acid Bottle) on MVPs, tough mobs, or healthy SP!
+  if (hasFire && hasAcid && canCast(ctx, skills.acidDemo, 30) && (tough || pct(self.sp, self.maxSp) > 0.30)) {
+    return moveIntoRange(ctx, target.position, 8, { requireLos: true })
+      ?? { type: "useSkill", skill: skills.acidDemo, level: 10, targetId: target.id }
+  }
+
+  // 5. Demonstration (Bomb) on clustered packs or tough/MVP targets.
+  const cluster = findDenseCluster(mobs, self.position, 9, 3)
+  if (hasFire && canCast(ctx, skills.demonstration, 10) && now - (ctx.lastDemoAt ?? 0) > 6500 && ((cluster?.count ?? 0) >= 2 || tough)) {
+    const spot = cluster && cluster.count >= 2 ? { x: cluster.x, y: cluster.y } : target.position
+    return moveIntoRange(ctx, spot, 8, { requireLos: true })
+      ?? { type: "useSkillAt", skill: skills.demonstration, level: 5, x: spot.x, y: spot.y, tag: "demo" }
+  }
+
+  // 6. Acid Terror (Lv.5, range 9, DEF/Flee-ignoring ranged throw) on MVPs, tough targets, or normal targets while SP is healthy.
+  if (hasAcid && canCast(ctx, skills.acidTerror, 15) && (tough || pct(self.sp, self.maxSp) > 0.25)) {
+    return moveIntoRange(ctx, target.position, 8, { requireLos: true })
+      ?? { type: "useSkill", skill: skills.acidTerror, level: 5, targetId: target.id }
+  }
+
+  // 7. Melee fallback (Mammonite or weapon swings when out of bottles or conserving SP).
+  if (dist <= 1.5 && pct(self.sp, self.maxSp) > 0.30 && canCast(ctx, skills.mammonite, 5)) {
+    return { type: "useSkill", skill: skills.mammonite, level: 10, targetId: target.id }
+  }
+  return moveIntoRange(ctx, target.position, 1.5) ?? { type: "attack", targetId: target.id }
+}
+
+/** Melee / Burst DPS (Monk/Champion, Assassin/SinX, Blacksmith, Rogue, Alchemist/Creator) tactical AI. */
 function decideMelee(ctx, allies, mobs) {
   const { self, inventory, statuses, now, job } = ctx
+  if (job.name === "Alchemist" || job.name === "Creator") {
+    return decideAlchemist(ctx, allies, mobs)
+  }
   const target = pickTarget(ctx, mobs, allies)
   const isMonk = job.name === "Monk" || job.name === "Champion"
 
@@ -565,58 +766,154 @@ function decideMelee(ctx, allies, mobs) {
 
   if (!target) return undefined
   const isBoss = isMvpMob(target.job, target.maxHp)
+  const tough = isBoss || (target.maxHp ?? 0) >= 6000
   const dist = distance(self.position, target.position)
 
-  // Monk / Champion: Zen -> Fury -> Asura Strike on MVPs, Investigate / Finger Offensive on regular mobs!
+  // Monk / Champion: Zen -> Fury -> Asura Strike on MVPs, Body Relocation (Snap) to close gaps, Palm Push Strike / Investigate in melee!
   if (isMonk) {
     const spheres = self.spirits ?? 0
     if (spheres < 5) {
       if (canCast(ctx, skills.zen, 20)) return { type: "useSkill", skill: skills.zen, level: 1, targetId: self.accountId }
       if (canCast(ctx, skills.callSpirits, 8)) return { type: "useSkill", skill: skills.callSpirits, level: 5, targetId: self.accountId }
     }
-    if (isBoss && !hasStatus(statuses, self.accountId, efst.explosionSpirits, now) && spheres >= 5 && canCast(ctx, skills.explosionSpirits, 15)) {
+    if ((isBoss || tough || mobs.length >= 2) && !hasStatus(statuses, self.accountId, efst.explosionSpirits, now) && spheres >= 5 && canCast(ctx, skills.explosionSpirits, 15)) {
       return { type: "useSkill", skill: skills.explosionSpirits, level: 5, targetId: self.accountId, tracksStatus: efst.explosionSpirits, statusMs: 170000 }
     }
     if (isBoss && hasStatus(statuses, self.accountId, efst.explosionSpirits, now) && spheres >= 5 && pct(self.sp, self.maxSp) >= 0.45 && canCast(ctx, skills.asuraStrike, 1)) {
       return moveIntoRange(ctx, target.position, 2)
         ?? { type: "useSkill", skill: skills.asuraStrike, level: 5, targetId: target.id }
     }
-    if (dist <= 9 && spheres >= 3 && canCast(ctx, skills.fingerOffensive, 10)) {
-      return { type: "useSkill", skill: skills.fingerOffensive, level: 5, targetId: target.id }
+    if (dist > 5 && dist <= 14 && spheres >= 3 && canCast(ctx, skills.bodyRelocation, 14) && (isBoss || mobs.length >= 2)) {
+      return { type: "useSkillAt", skill: skills.bodyRelocation, level: 1, x: target.position.x, y: target.position.y }
+    }
+    if (dist <= 2 && hasStatus(statuses, self.accountId, efst.explosionSpirits, now) && canCast(ctx, skills.palmStrike, 10)) {
+      return { type: "useSkill", skill: skills.palmStrike, level: 5, targetId: target.id }
     }
     if (dist <= 2 && spheres >= 1 && canCast(ctx, skills.investigate, 20)) {
       return { type: "useSkill", skill: skills.investigate, level: 5, targetId: target.id }
     }
+    if (dist > 2 && dist <= 9 && spheres >= 3 && canCast(ctx, skills.fingerOffensive, 10)) {
+      return { type: "useSkill", skill: skills.fingerOffensive, level: 5, targetId: target.id }
+    }
   }
 
-  // Assassin Cross: EDP on MVPs, Meteor Assault in crowds, Soul Breaker at range, Sonic Blow in melee.
+  // Assassin Cross: EDP on MVPs/bosses, Meteor Assault in packs, Soul Breaker at range, Sonic Blow at exact range 1!
   if (job.name === "Assassin Cross" || job.name === "Assassin") {
-    if (isBoss && findItem(inventory, consumables.poisonBottle) && !hasStatus(statuses, self.accountId, efst.edp, now) && canCast(ctx, skills.edp, 100)) {
+    if ((isBoss || (target.maxHp ?? 0) >= 25000) && findItem(inventory, consumables.poisonBottle) && !hasStatus(statuses, self.accountId, efst.edp, now) && canCast(ctx, skills.edp, 100)) {
       return { type: "useSkill", skill: skills.edp, level: 5, targetId: self.accountId, tracksStatus: efst.edp, statusMs: 55000 }
     }
-    const nearby = mobs.filter(m => distance(self.position, m.position) <= 2.5)
-    if (nearby.length >= 3 && canCast(ctx, skills.meteorAssault, 28)) {
+    const nearby = mobs.filter(m => distance(self.position, m.position) <= 3)
+    if (nearby.length >= 2 && canCast(ctx, skills.meteorAssault, 28)) {
       return { type: "useSkill", skill: skills.meteorAssault, level: 10, targetId: self.accountId }
     }
-    if (dist > 2 && dist <= 9 && canCast(ctx, skills.soulBreaker, 30)) {
+    if (dist > 1.5 && dist <= 9 && canCast(ctx, skills.soulBreaker, 30)) {
       return { type: "useSkill", skill: skills.soulBreaker, level: 10, targetId: target.id }
     }
-    if (dist <= 2 && pct(self.sp, self.maxSp) > 0.35 && canCast(ctx, skills.sonicBlow, 34)) {
+    if (dist <= 1.5 && pct(self.sp, self.maxSp) > 0.30 && canCast(ctx, skills.sonicBlow, 34)) {
       return { type: "useSkill", skill: skills.sonicBlow, level: 10, targetId: target.id }
     }
   }
 
-  // Alchemist: Acid Terror / Demonstration on MVPs when holding bottles.
-  if (job.name === "Alchemist" && dist <= 9) {
-    if (isBoss && findItem(inventory, consumables.acidBottle) && canCast(ctx, skills.acidTerror, 15)) {
-      return { type: "useSkill", skill: skills.acidTerror, level: 5, targetId: target.id }
+  // Blacksmith: Hammer Fall AoE stun on packs + Mammonite burst on tough targets.
+  if (job.name === "Blacksmith") {
+    const nearby = mobs.filter(m => distance(self.position, m.position) <= 3)
+    if (nearby.length >= 2 && dist <= 2 && canCast(ctx, skills.hammerFall, 10) && now - (ctx.lastHammerAt ?? 0) > 6000) {
+      return { type: "useSkillAt", skill: skills.hammerFall, level: 5, x: target.position.x, y: target.position.y, tag: "hammer" }
     }
-    if (isBoss && findItem(inventory, consumables.fireBottle) && canCast(ctx, skills.demonstration, 10)) {
-      return { type: "useSkillAt", skill: skills.demonstration, level: 5, x: target.position.x, y: target.position.y }
+    if (dist <= 1.5 && tough && pct(self.sp, self.maxSp) > 0.35 && canCast(ctx, skills.mammonite, 5)) {
+      return { type: "useSkill", skill: skills.mammonite, level: 10, targetId: target.id }
     }
   }
 
-  return moveIntoRange(ctx, target.position, 2) ?? { type: "attack", targetId: target.id }
+  // Rogue: Back Stab / Intimidate burst in melee.
+  if (job.name === "Rogue" && dist <= 1.5 && pct(self.sp, self.maxSp) > 0.35) {
+    if (canCast(ctx, skills.backStab, 16)) return { type: "useSkill", skill: skills.backStab, level: 10, targetId: target.id }
+  }
+
+  return moveIntoRange(ctx, target.position, 1.5) ?? { type: "attack", targetId: target.id }
+}
+
+/**
+ * Independent tactical AI for an Alchemist/Creator's active Homunculus (runs alongside the master's turn).
+ * Uses species-authentic skills: Vanilmirth Caprice/Chaotic Blessings, Filir Fleeting Move/Moonlight,
+ * Amistr Defense/Bloodlust, Lif Healing Touch/Urgent Escape, plus continuous attacks and master follow.
+ */
+export function decideHomunculus(ctx) {
+  const { self, homun, inventory, cooldowns, now, stance } = ctx
+  if (self.dead || !homun || !homun.gid || !homun.alive || homun.vaporized) return undefined
+  const homPos = homun.position ?? ctx.units?.get(homun.gid)?.position ?? self.position
+  if (!homPos || !self.position) return undefined
+
+  const skillLevel = id => homun.skills?.get(id) ?? 0
+  const canHomCast = (id, minSp) => {
+    if (skillLevel(id) <= 0) return false
+    if (homun.maxSp > 0 && homun.sp < minSp) return false
+    if (now < (cooldowns?.get(id) ?? 0)) return false
+    return now - (homun.lastSkillAt ?? 0) >= 1600
+  }
+
+  const mobs = stance === "passive" ? [] : visibleMonsters(ctx, stance === "aggressive" ? 16 : 13)
+
+  // Lif Healing Touch works both in and out of combat (requires Red Slim Potion in master's inventory).
+  if (self.maxHp > 0 && pct(self.hp, self.maxHp) < 0.72 && findItem(inventory, consumables.redSlimPot) && canHomCast(skills.hlifHeal, 25)) {
+    return { type: "homunSkill", skill: skills.hlifHeal, level: skillLevel(skills.hlifHeal), targetId: homun.gid }
+  }
+
+  // Out of combat or passive hold: heal with Chaotic Blessings if injured, otherwise stay near the master.
+  if (!mobs.length) {
+    const hurtMaster = self.maxHp > 0 && pct(self.hp, self.maxHp) < 0.70
+    const hurtHom = homun.maxHp > 0 && pct(homun.hp, homun.maxHp) < 0.65
+    if ((hurtMaster || hurtHom) && canHomCast(skills.hvanChaotic, 40)) {
+      return { type: "homunSkill", skill: skills.hvanChaotic, level: skillLevel(skills.hvanChaotic), targetId: homun.gid }
+    }
+    if (distance(homPos, self.position) > 6 && now - (homun.lastFollowAt ?? 0) >= 2500) {
+      return { type: "homunFollow", gid: homun.gid }
+    }
+    return undefined
+  }
+
+  // Pull the Homunculus back if it strayed too far from its master.
+  if (distance(homPos, self.position) > 13 && now - (homun.lastFollowAt ?? 0) >= 2500) {
+    return { type: "homunFollow", gid: homun.gid }
+  }
+
+  const hasMvp = mobs.some(m => isMvpMob(m.job, m.maxHp))
+  const target = mobs.find(m => isMvpMob(m.job, m.maxHp) && distance(self.position, m.position) <= 13)
+    ?? nearest(mobs, homPos, () => true, 14)
+  if (!target) return undefined
+
+  const dist = distance(homPos, target.position)
+  const isBoss = isMvpMob(target.job, target.maxHp)
+
+  // Species buffs & offensive skills.
+  if ((!homun.lastBuffAt || now - homun.lastBuffAt >= 36000) && canHomCast(skills.hlifAvoid, 40)) {
+    return { type: "homunSkill", skill: skills.hlifAvoid, level: skillLevel(skills.hlifAvoid), targetId: homun.gid, isBuff: true }
+  }
+  if (isBoss && (!homun.lastBloodlustAt || now - homun.lastBloodlustAt >= 900000) && canHomCast(skills.hamiBloodlust, 120)) {
+    return { type: "homunSkill", skill: skills.hamiBloodlust, level: skillLevel(skills.hamiBloodlust), targetId: homun.gid, isBloodlust: true }
+  }
+  if ((!homun.lastBuffAt || now - homun.lastBuffAt >= 32000) && canHomCast(skills.hamiDefence, 40)) {
+    return { type: "homunSkill", skill: skills.hamiDefence, level: skillLevel(skills.hamiDefence), targetId: homun.gid, isBuff: true }
+  }
+  if ((!homun.lastBuffAt || now - homun.lastBuffAt >= 125000) && canHomCast(skills.hfliFleet, 70)) {
+    return { type: "homunSkill", skill: skills.hfliFleet, level: skillLevel(skills.hfliFleet), targetId: homun.gid, isBuff: true }
+  }
+  if (dist <= 12 && canHomCast(skills.hfliMoon, 20)) {
+    return { type: "homunSkill", skill: skills.hfliMoon, level: skillLevel(skills.hfliMoon), targetId: target.id }
+  }
+  if (dist <= 9 && canHomCast(skills.hvanCaprice, 30)) {
+    return { type: "homunSkill", skill: skills.hvanCaprice, level: skillLevel(skills.hvanCaprice), targetId: target.id }
+  }
+  // Chaotic Blessings has a chance to heal enemies in Pre-Renewal — avoid casting it next to MVPs!
+  if (!hasMvp && ((self.maxHp > 0 && pct(self.hp, self.maxHp) < 0.55) || (homun.maxHp > 0 && pct(homun.hp, homun.maxHp) < 0.50)) && canHomCast(skills.hvanChaotic, 40)) {
+    return { type: "homunSkill", skill: skills.hvanChaotic, level: skillLevel(skills.hvanChaotic), targetId: homun.gid }
+  }
+
+  // Continuous melee attack on the current target.
+  if (now - (homun.lastAttackAt ?? 0) >= 1800 || homun.target !== target.id) {
+    return { type: "homunAttack", gid: homun.gid, targetId: target.id }
+  }
+  return undefined
 }
 
 /**
@@ -627,8 +924,9 @@ export function decideAction(ctx) {
   const survival = decideSurvival(ctx)
   if (survival) return survival
   if (ctx.stance === "passive") {
-    // Even in passive/defensive hold, supports still heal, resurrect, and buff!
+    // Even in passive/defensive hold, supports still heal/res/buff, and Alchemists still keep their Homunculus up & throw potions!
     if (ctx.job.archetype === "support") return decideSupport(ctx, partyAllies(ctx), [])
+    if (ctx.job.name === "Alchemist" || ctx.job.name === "Creator") return decideAlchemist(ctx, partyAllies(ctx), [])
     return undefined
   }
   const allies = partyAllies(ctx)

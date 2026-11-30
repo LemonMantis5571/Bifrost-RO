@@ -21,7 +21,7 @@ import { WaterSurface } from "./water.mjs"
 import { Effects, elementNames } from "./effects.mjs"
 import { Glow } from "./glow.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
-import { skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
+import { optionEffects, skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
 
@@ -29,6 +29,8 @@ import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sound
 // the portal it is, and the unseen ones that scripts hang their triggers on.
 const portalJob = 45
 const unseenJobs = new Set([111, 139, 32767])
+const performingStatus = 69 // EFST_BDPLAYING
+const clairvoyanceStatus = 184 // EFST_CLAIRVOYANCE
 
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus" }
 
@@ -99,6 +101,10 @@ export class Scene {
     // The world's batches by the texture they are drawn with, so the textures can be changed for others.
     this.worldTextures = []
     this.units = new Map()
+    this.unitModels = new Map()
+    this.performanceCells = new Map()
+    this.optionVisuals = new Map()
+    this.devotions = new Map()
     this.casts = new Map()
     this.spirits = new Map()
     this.recentFx = new Map()
@@ -390,6 +396,7 @@ export class Scene {
       if (actor.id !== this.selfId) this.#removeTag(actor.id)
     }
     const self = this.actors.get(this.selfId)
+    self?.stopPerformance()
     this.actors.clear()
     if (self) this.actors.set(self.id, self)
     for (const key of this.spirits.keys()) if (key !== this.selfId) this.spirits.delete(key)
@@ -399,8 +406,12 @@ export class Scene {
     this.floaters = []
     this.later = []
     this.effects.clear()
-    for (const unit of this.units.values()) unit.stop()
+    for (const unit of this.units.values()) unit.effect.stop()
     this.units.clear()
+    this.performanceCells.clear()
+    this.optionVisuals.clear()
+    this.devotions.clear()
+    this.recentFx.clear()
     this.setHover(undefined)
   }
 
@@ -482,6 +493,7 @@ export class Scene {
       id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex, speed: this.selfSpeed,
     })
     actor.look = look ? { ...look } : lookOf(character, character.sex)
+    if (this.partyName) actor.partyName = this.partyName
     const keptSpirits = this.spirits.get(accountId)
     if (keptSpirits) actor.spirits = { ...keptSpirits }
     this.actors.set(accountId, actor)
@@ -521,6 +533,11 @@ export class Scene {
           this.actors.set(event.id, actor)
           if (kind === "player") {
             actor.look = lookOf(event, event.sex === 1 ? "Male" : "Female")
+            const member = !actor.self ? this.partyMembers?.get(actor.id) : undefined
+            if (member) {
+              actor.partyName = this.partyName || actor.partyName
+              actor.inOwnParty = true
+            }
             this.#dress(actor)
           } else {
             // What the server's database says of this kind of monster: its level and full health.
@@ -545,15 +562,27 @@ export class Scene {
             this.#dress(actor)
           }
         }
+        actor.intravision = this.actors.get(this.selfId)?.buffs.has(clairvoyanceStatus) ?? false
+        if (fresh && this.performanceCells.has(actor.id)) actor.startPerformance(now)
         actor.name = event.name || actor.name
         actor.speed = event.speed || actor.speed
         actor.opt1 = event.opt1 ?? actor.opt1
         actor.opt2 = event.opt2 ?? actor.opt2
-        actor.option = event.effect ?? actor.option
+        this.#setOptions(actor, event.effect ?? actor.option, now, false)
         if (event.direction !== undefined) actor.direction = spriteDirection(event.direction)
+        const partyMember = !actor.self ? this.partyMembers?.get(actor.id) : undefined
         if (event.maxHp > 0) this.#setHealth(actor, event.hp, event.maxHp)
-        if (event.dead && !actor.dead) actor.die(-Infinity)
-        else if (!event.dead && actor.dead) actor.revive(now)
+        else if (partyMember?.maxHp > 0) this.#setHealth(actor, partyMember.hp, partyMember.maxHp)
+        if (partyMember?.maxSp > 0) this.#setMana(actor, partyMember.sp, partyMember.maxSp)
+        if (event.dead && !actor.dead) {
+          actor.die(-Infinity)
+          this.#showHealth(actor)
+          this.#showMana(actor)
+        } else if (!event.dead && actor.dead) {
+          actor.revive(now)
+          this.#showHealth(actor)
+          this.#showMana(actor)
+        }
         actor.sitting = Boolean(event.sitting)
         if (event.walking) this.#walkActor(actor, event.from, event.to, now)
         else if (!fresh) actor.stopAt(event.to, now)
@@ -565,6 +594,7 @@ export class Scene {
         if (event.id === this.selfId) {
           this.selfDead = died
           if (died && actor) {
+            this.#clearOptionVisuals(event.id)
             actor.die(now)
             this.#voice(actor, "die", now)
           }
@@ -572,11 +602,16 @@ export class Scene {
         }
         if (!actor) break
         if (died && actor.kind === "player") {
+          this.#clearOptionVisuals(event.id)
           actor.die(now) // a fallen player stays where they fell until they return to their save point
+          this.#showHealth(actor)
+          this.#showMana(actor)
           this.#voice(actor, "die", now)
           break
         }
         this.actors.delete(event.id)
+        this.#clearOptionVisuals(event.id)
+        this.devotions.delete(event.id)
         this.#removeTag(event.id)
         if (this.hovered?.actor === actor) this.setHover(undefined)
         if (died && actor.sheets?.body) {
@@ -597,64 +632,117 @@ export class Scene {
       }
       case "revive": {
         if (event.id === this.selfId) this.selfDead = false
-        this.actors.get(event.id)?.revive(now)
+        const actor = this.actors.get(event.id)
+        if (actor) {
+          actor.revive(now)
+          this.#showHealth(actor)
+          this.#showMana(actor)
+        }
         break
       }
       case "attack": {
         const source = this.actors.get(event.source)
         const target = this.actors.get(event.target)
-        if (this.casts.has(event.source)) this.#clearCast(event.source, now)
-        source?.attack(target?.position(now), now, event.attackMotion, event.skill)
         const effect = skillLook(event.skill)
+        const primary = !event.splash || !effect?.bowRelease
+        if (!effect?.notifyOnly && !effect?.impactOnly && primary) {
+          if (this.casts.has(event.source)) this.#clearCast(event.source, now)
+          source?.attack(target?.position(now), now, event.attackMotion, event.skill)
+        }
         const hits = Math.max(1, event.hits || 1)
         const isChamp = source?.look?.job === 4016
         const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, extra)
-        const casterOnce = event.skill ? this.#onceFx(`c:${event.source}:${event.skill}`, now, 240) : true
+        const casterOnce = primary && (!event.skill || this.#onceFx(`c:${event.source}:${event.skill}`, now, 240))
         if (casterOnce) {
-          if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) {
+          if (effect?.self && !effect.selfOnUse && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) {
             this.effects.play(effect.self, this.#follow(source), { start: now })
           }
           if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
             playBuiltin(effect.selfBuiltin, this.#follow(source), { start: now, count: hits, to: target ? this.#follow(target) : undefined })
           }
-          if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now)
+          if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now + (effect.quakeDelay ?? 0))
         }
-        if (effect?.targetBuiltin && target) playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits })
-        if (effect?.projectile && source && target) this.effects.playBuiltin(effect.projectile, this.#follow(source), { start: now, to: this.#follow(target) })
-        // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
-        const cast = event.skill ? skillSound(event.skill) : undefined
+        if (effect?.releaseBuiltin && source && target && (casterOnce || effect.releaseBuiltin !== "grimtooth_trail")) {
+          // The slash and spikes run along the line of attack at release, even if either actor moves.
+          const from = source.anchorPoint(this.heightAt, now)
+          const to = target.anchorPoint(this.heightAt, now)
+          playBuiltin(effect.releaseBuiltin, () => from, { start: now, to: () => to, ground: this.#groundAt })
+        }
+        if (effect?.targetBuiltin && !effect.targetOnUse && target) playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits })
         const weapon = source?.kind === "player" ? this.locale.weaponKind(source.look?.weapon ?? 0) : undefined
-        if (cast && !effect?.area && casterOnce) this.#sound(cast, target ?? source, now)
+        const projectile = effect?.projectile ?? ((!event.skill || event.skill === 499) && weapon === 11 ? "projectile_arrow" : undefined)
+        let delay = Math.max(hitDelay(event.attackMotion), effect?.hitDelay ?? 0)
+        if (source && target && source !== target) {
+          const from = source.anchorPoint(this.heightAt, now)
+          const to = target.anchorPoint(this.heightAt, now)
+          if (effect?.damageBuiltin) {
+            playBuiltin(effect.damageBuiltin, () => from, { start: now, to: () => to, ground: this.#groundAt })
+            delay = Math.max(delay, 624)
+          }
+          if (projectile && primary) {
+            const flight = projectile === "projectile_arrow"
+              ? Math.max(24, Math.min(192, Math.hypot(to[0] - from[0], to[2] - from[2]) * 24))
+              : projectile === "projectile_spear" || projectile === "projectile_shield" ? 140
+              : projectile === "projectile_shield_chain" ? 290 : 240
+            const release = projectile === "projectile_arrow" ? hitDelay(event.attackMotion) : 0
+            playBuiltin(projectile, () => from, { start: now + release, to: this.#follow(target), duration: flight })
+            delay = Math.max(delay, release + flight)
+          }
+          if (effect?.falcon && casterOnce) this.#sendFalcon(source, to, now)
+        }
+        // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
+        const cast = event.skill && !effect?.notifyOnly ? skillSound(event.skill) : undefined
+        if (cast && ((!effect?.area && (!effect.hitSound || effect.attackSound) && casterOnce) || (effect?.impactOnly && !effect.groundSound))) {
+          this.#sound(cast, effect.soundAtCaster ? source ?? target : target ?? source, now)
+        }
         else if (!event.skill && weapon !== undefined) this.#sound(swingSound(weapon), source, now)
         if (!target) break
-        const delay = effect?.projectile ? 210 : hitDelay(event.attackMotion)
+        if (effect?.attackTarget) this.effects.play(effect.attackTarget, this.#follow(target), { start: now + delay })
+        const playHit = (time, first = false) => {
+          if (event.damage <= 0 && !effect?.impactOnly) return
+          if (effect?.hitTurn) target.direction = (target.direction + effect.hitTurn) % 8
+          if (effect?.hitSound) this.#sound(`${effect.hitSound}.wav`, target, time)
+          if (first && effect?.firstHitSound) {
+            this.#sound(`${effect.firstHitSound}.wav`, target, time)
+            const at = target.anchorPoint(this.heightAt, time)
+            playBuiltin("ruwach_hit", () => at, { start: time })
+          }
+          if (effect?.hitBuiltin) {
+            const point = effect.hitBuiltin === "grimtooth_spikes" ? target.anchorPoint(this.heightAt, time) : undefined
+            playBuiltin(effect.hitBuiltin, point ? () => point : this.#follow(target), { start: time, ground: this.#groundAt })
+          }
+          if (effect?.hit) {
+            const at = effect.impactOnly ? this.#spot(this.units.get(event.source) ?? target.position(time)) : this.#follow(target)
+            this.effects.play(effect.hit, at, { start: time })
+          }
+        }
         this.later.push({
           at: now + delay,
           run: time => {
             if (event.damage > 0) {
               // Spells and skills with a sound of their own do not also clang like the weapon.
-              if (weapon !== undefined && !cast && !effect?.element) this.#sound(hitSound(weapon), target, time)
+              if (weapon !== undefined && !cast && !effect?.hitSound && !effect?.element && !effect?.notifyOnly) this.#sound(hitSound(weapon), target, time)
               if (target.kind === "player") {
                 this.#sound(armorSound(target.look?.job ?? 0), target, time, 0.8)
                 this.#voice(target, "damage", time)
               }
             }
             if (event.damage > 0) target.hurt(time, event.damageMotion)
-            if (effect?.hitBuiltin) playBuiltin(effect.hitBuiltin, this.#follow(target), { start: time })
-            const spark = effect?.hit ?? (!effect?.hitBuiltin && (event.critical || (event.skill && event.damage > 0)) ? "hit" : undefined)
-            if (spark) this.effects.play(spark, this.#follow(target), { start: time })
+            playHit(time, true)
+            if (!effect?.hit && !effect?.hitBuiltin && !effect?.attackTarget && !effect?.impactOnly && !effect?.noGenericHit
+              && (event.critical || (event.skill && event.damage > 0))) this.effects.play("hit", this.#follow(target), { start: time })
             const tone = event.target === this.selfId ? "taken" : event.critical ? "critical" : event.source === this.selfId ? "dealt" : "other"
             if (event.damage > 0 && hits > 1) {
               // Classic RO cascading multi-hit numbers followed by a bold yellow total.
               const shownHits = Math.min(hits, 10)
               const perHit = Math.max(1, Math.floor(event.damage / hits))
-              const spacing = Math.min(130, Math.max(70, Math.floor(420 / shownHits)))
+              const spacing = effect?.hitTurn ? 200 : Math.min(130, Math.max(70, Math.floor(420 / shownHits)))
               for (let i = 0; i < shownHits; i++) {
                 const when = time + i * spacing
                 if (i === 0) this.#float(target, String(perHit), tone, time)
                 else this.later.push({ at: when, run: t => {
                   this.#float(target, String(perHit), tone, t)
-                  if (effect?.hitBuiltin && i < 5) playBuiltin(effect.hitBuiltin, this.#follow(target), { start: t })
+                  if (effect?.hitTurn || (effect?.hitBuiltin && i < 5)) playHit(t)
                 } })
               }
               this.later.push({ at: time + shownHits * spacing + 40, run: t => this.#float(target, String(event.damage), "total", t) })
@@ -690,29 +778,49 @@ export class Scene {
       }
       case "skillEffect": {
         const target = this.actors.get(event.target)
+        const unit = this.units.get(event.target)
         const source = this.actors.get(event.source)
         const wasCasting = this.casts.has(event.source)
         if (wasCasting) this.#clearCast(event.source, now)
-        source?.skillMotion(now, { skill: event.skill, towards: target && target !== source ? target.position(now) : undefined })
-        if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#float(target, `+${event.amount}`, "heal", now)
         const effect = skillLook(event.skill)
+        if (effect?.perform) {
+          if (event.ok !== false) this.#startPerformance(source, event.skill, now, target)
+          break
+        }
+        if (effect?.notifyOnly && event.ok === false) break
+        if (!effect?.noUseMotion && !effect?.impactOnly) source?.skillMotion(now, { skill: event.skill, towards: target && target !== source ? target.position(now) : undefined })
+        if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#float(target, `+${event.amount}`, "heal", now)
         const isChamp = source?.look?.job === 4016
         const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, { start: now, ...extra })
         if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now })
+        else if (effect?.target && unit) this.effects.play(effect.target, this.#spot(unit), { start: now })
+        if (effect?.impactOnly && !effect.groundSound && target && event.ok !== false) {
+          const point = this.units.get(event.source) ?? target.position(now)
+          if (effect.hit) this.effects.play(effect.hit, this.#spot(point), { start: now })
+          if (effect.hitSound) this.#sound(`${effect.hitSound}.wav`, this.#worldOf(point), now)
+        }
         if (effect?.targetBuiltin && target && (!effect.selfBuiltin || target !== source)) playBuiltin(effect.targetBuiltin, this.#follow(target))
         if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) this.effects.play(effect.self, this.#follow(source), { start: now })
         if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
           playBuiltin(effect.selfBuiltin, this.#follow(source), { to: target && target !== source ? this.#follow(target) : undefined })
         }
-        if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now)
-        this.#sound(skillSound(event.skill), target ?? source, now)
+        if (effect?.falcon && source && target !== source && target) this.#sendFalcon(source, target.anchorPoint(this.heightAt, now), now)
+        if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now + (effect.quakeDelay ?? 0))
+        if (!effect?.soundAtCaster || this.#onceFx(`c:${event.source}:${event.skill}`, now, 240)) {
+          this.#sound(skillSound(event.skill), effect?.soundAtCaster ? source ?? target : target ?? (unit ? this.#worldOf(unit) : source), now)
+        }
         break
       }
       case "groundSkill": {
         const source = this.actors.get(event.source)
         if (this.casts.has(event.source)) this.#clearCast(event.source, now)
-        source?.skillMotion(now, { skill: event.skill, towards: event })
         const effect = skillLook(event.skill)
+        if (effect?.perform) {
+          this.#startPerformance(source, event.skill, now, this.#worldOf(event))
+          break
+        }
+        if (!effect?.bowRelease) source?.skillMotion(now, { skill: event.skill, towards: event })
+        if (source && effect?.falcon) this.#sendFalcon(source, this.#worldOf(event), now)
         if (effect?.ground) this.effects.play(effect.ground, this.#spot(event), { start: now })
         if (effect?.groundBuiltin) this.effects.playBuiltin(effect.groundBuiltin, this.#spot(event), { start: now })
         else if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
@@ -720,7 +828,7 @@ export class Scene {
         }
         if (effect?.floor) this.effects.play(effect.floor, this.#spot(event), { start: now, flat: true })
         if (effect?.quake) this.camera.shake(effect.quake, 380, now)
-        this.#sound(skillSound(event.skill), this.#worldOf(event), now)
+        if (!effect?.impactOnly || effect.groundSound) this.#sound(skillSound(event.skill), this.#worldOf(event), now)
         break
       }
       case "spirits": {
@@ -731,10 +839,18 @@ export class Scene {
         if (actor) actor.spirits = next
         break
       }
+      case "devotion":
+        if (event.targets.length) this.devotions.set(event.id, event.targets)
+        else this.devotions.delete(event.id)
+        break
       case "specialEffect": {
         const actor = this.actors.get(event.id)
         const look = specialEffects[event.effect]
         if (!actor || !look) break
+        if (look.option) {
+          if (!(actor.option & look.option)) this.#showOptionEffect(actor, look.option, now, true, 12200)
+          break
+        }
         const fxKey = look.builtin ?? look.effect
         if (fxKey && !this.#onceFx(`fx:${event.id}:${fxKey}`, now, 240)) break
         if (look.builtin) this.effects.playBuiltin(look.builtin, this.#follow(actor), { start: now })
@@ -758,7 +874,7 @@ export class Scene {
         const prev2 = actor.opt2
         actor.opt1 = event.opt1
         actor.opt2 = event.opt2
-        actor.option = event.option
+        this.#setOptions(actor, event.option, now)
         // Pop a clear overhead callout whenever a new status ailment hits an actor.
         const gained = []
         if (event.opt1 !== prev1) {
@@ -781,21 +897,52 @@ export class Scene {
         if (!actor) break
         if (event.on) actor.buffs.add(event.status)
         else actor.buffs.delete(event.status)
+        if (event.status === performingStatus) {
+          if (event.on) actor.startPerformance(now)
+          else actor.stopPerformance()
+        }
+        if (event.id === this.selfId && event.status === clairvoyanceStatus) {
+          for (const each of this.actors.values()) each.intravision = event.on
+        }
         break
       }
       case "skillUnit": {
         const look = unitEffects[event.unit]
-        if (!look || !event.visible || this.units.has(event.id)) break
+        const previous = this.units.get(event.id)
+        if (previous && look && event.visible && previous.kind === event.unit && previous.x === event.x && previous.y === event.y) break
+        if (previous) {
+          const old = unitEffects[previous.kind]
+          if (event.unit === 0x8c && old?.triggered) {
+            this.effects.play(old.triggered, this.#spot(previous), { start: now })
+            this.#sound(`${old.sound}.wav`, this.#worldOf(previous), now)
+          }
+          this.#removeSkillUnit(event.id, previous)
+        }
+        if (!look || !event.visible) break
         const at = this.#spot(event)
-        if (look.loop) this.units.set(event.id, this.effects.play(look.loop, at, { start: now, loop: true }))
-        else if (look.once) this.units.set(event.id, this.effects.play(look.once, at, { start: now }))
-        else if (look.circle) this.units.set(event.id, this.effects.castCircle(at, Infinity, look.circle, { start: now, size: look.glow ? 1.4 : 0.9 }))
+        const effect = look.model ? this.#placeSkillModel(look.model, at())
+          : look.builtin ? this.effects.playBuiltin(look.builtin, at, { start: now, appearance: look })
+          : look.loop ? this.effects.play(look.loop, at, { start: now, loop: true })
+          : look.once ? this.effects.play(look.once, at, { start: now })
+          : this.effects.castCircle(at, Infinity, look.circle, { start: now, size: look.glow ? 0.95 : 0.7 })
+        const performer = look.skill ? event.creator : undefined
+        this.units.set(event.id, { effect, performer, kind: event.unit, x: event.x, y: event.y })
+        if (performer) {
+          this.performanceCells.set(performer, (this.performanceCells.get(performer) ?? 0) + 1)
+          this.actors.get(performer)?.startPerformance(now)
+        }
         break
       }
-      case "skillUnitGone":
-        this.units.get(event.id)?.stop()
-        this.units.delete(event.id)
+      case "skillUnitGone": {
+        const unit = this.units.get(event.id)
+        if (unit) this.#removeSkillUnit(event.id, unit)
         break
+      }
+      case "talkieBox": {
+        const unit = this.units.get(event.id)
+        if (unit) this.#sound("effect/hunter_talkiebox_b.wav", this.#worldOf(unit), now)
+        break
+      }
       case "cast": {
         this.#clearCast(event.source, now)
         const caster = this.actors.get(event.source)
@@ -803,8 +950,8 @@ export class Scene {
         if (caster && target && target !== caster) caster.direction = spriteFacing(caster.position(now), target.position(now)) ?? caster.direction
         caster?.cast(now, event.duration)
         const handles = []
+        const look = skillLook(event.skill)
         if (caster && event.duration > 0) {
-          const look = skillLook(event.skill)
           // Classic RO skill-name shout above the caster's head ("Zen !!", "Guillotine Fist !!", etc.).
           const skillName = this.locale.skill(event.skill)?.name
           if (skillName && !/^Skill \d+$/.test(skillName) && event.skill !== 51 && event.skill !== 135) {
@@ -816,7 +963,9 @@ export class Scene {
           // aura where it has one), whoever the skill is cast at is marked with the lock-on, and a spot it is
           // cast at gets the turning cast circle, its size fixed by the skill.
           if (look?.castAura) handles.push(this.effects.playBuiltin(look.castAura, this.#follow(caster), { start: now, duration: event.duration }))
-          else handles.push(this.effects.castAura(this.#follow(caster), event.duration, elementNames[event.element] ?? "neutral", { start: now }))
+          else if (!look?.noAura) handles.push(this.effects.castAura(this.#follow(caster), event.duration, elementNames[event.element] ?? "neutral", { start: now }))
+          if (look?.castAccent) handles.push(this.effects.playBuiltin(look.castAccent, this.#follow(caster), { start: now, duration: event.duration }))
+          if (look?.castSound) this.#sound(`${look.castSound}.wav`, caster, now)
           this.#sound(uiSounds.cast, caster, now)
           const spot = this.gat && event.target === 0 && (event.x || event.y) ? { x: event.x, y: event.y } : undefined
           if (target && target !== caster) {
@@ -829,7 +978,7 @@ export class Scene {
         }
         const tag = this.tags.get(event.source)
         let bar
-        if (tag && event.duration) {
+        if (tag && event.duration && !look?.noBar) {
           tag.querySelector(".cast")?.remove()
           bar = document.createElement("span")
           bar.className = "cast"
@@ -838,11 +987,15 @@ export class Scene {
           tag.append(bar)
           this.later.push({ at: now + event.duration, run: () => bar.remove() })
         }
-        if (handles.length || bar) this.casts.set(event.source, { handles, bar })
+        if (handles.length || bar || event.duration) this.casts.set(event.source, { handles, bar, skill: event.skill })
         break
       }
       case "castCancel": {
+        const look = skillLook(this.casts.get(event.id)?.skill)
         this.#clearCast(event.id, now)
+        const actor = this.actors.get(event.id)
+        if (actor && look?.cancelEffect) this.effects.play(look.cancelEffect, this.#follow(actor), { start: now })
+        if (actor && look?.cancelSound) this.#sound(`${look.cancelSound}.wav`, actor, now)
         break
       }
       case "levelUp": {
@@ -910,6 +1063,7 @@ export class Scene {
         const actor = this.actors.get(event.id)
         if (actor) {
           actor.name = event.name
+          if (event.party !== undefined && (actor.self || actor.kind === "player")) actor.partyName = event.party
           this.#tag(actor)
         }
         break
@@ -993,6 +1147,92 @@ export class Scene {
     return true
   }
 
+  #startPerformance(actor, skill, now, at) {
+    actor?.startPerformance(now)
+    const source = actor ?? at
+    if (source && this.#onceFx(`performance:${actor?.id ?? "ground"}:${skill}`, now, 750)) {
+      this.#sound(skillSound(skill), source, now)
+    }
+  }
+
+  #sendFalcon(actor, target, now) {
+    const from = actor.anchorPoint(this.heightAt, now)
+    const travel = Math.min(440, Math.max(180, Math.hypot(target[0] - from[0], target[2] - from[2]) * 35))
+    actor.falconFlight = { from, target, start: now, travel }
+  }
+
+  #removeSkillUnit(id, unit) {
+    unit.effect.stop()
+    this.units.delete(id)
+    if (!unit.performer) return
+    const count = this.performanceCells.get(unit.performer) - 1
+    if (count > 0) this.performanceCells.set(unit.performer, count)
+    else {
+      this.performanceCells.delete(unit.performer)
+      const actor = this.actors.get(unit.performer)
+      if (!actor?.buffs.has(performingStatus)) actor?.stopPerformance()
+    }
+  }
+
+  #placeSkillModel(file, at) {
+    const world = this.world
+    const batches = []
+    let stopped = false
+    if (!this.unitModels.has(file)) {
+      this.unitModels.set(file, Promise.all([this.assets.bytes(`data/model/${file}`), import("../formats/rsm.mjs")])
+        .then(([bytes, rsm]) => bytes ? { mesh: rsm.buildModelMesh(rsm.parseRsm(bytes)), matrix: rsm.instanceMatrix } : undefined)
+        .catch(() => undefined))
+    }
+    this.unitModels.get(file).then(async model => {
+      if (stopped || this.world !== world || !model) return
+      const { mesh, matrix } = model
+      const textures = await Promise.all(mesh.textures.map(path => this.texture(`data/texture/${path}`)))
+      if (stopped || this.world !== world) return
+      const m = matrix({ position: at, rotation: [0, 0, 0], scale: [1, 1, 1] }, mesh.bounds, mesh.recentre)
+      for (const group of mesh.groups) {
+        const positions = group.positions.map((value, index) => value + m[12 + index % 3])
+        batches.push(world.addBatch({ ...group, positions }, textures[group.textureIndex], { lightmapped: false }))
+      }
+    }).catch(error => console.warn(`Skipped skill model ${file}: ${error.message}`))
+    return { stop: () => {
+      stopped = true
+      for (const batch of batches) world.removeBatch(batch)
+    } }
+  }
+
+  #showOptionEffect(actor, flag, now, audible, duration) {
+    const look = optionEffects[flag]
+    let handles = this.optionVisuals.get(actor.id)
+    if (!handles) this.optionVisuals.set(actor.id, handles = new Map())
+    handles.get(flag)?.stop()
+    handles.set(flag, this.effects.playBuiltin(look.builtin, this.#follow(actor), {
+      start: now, duration, ground: this.#groundAt,
+    }))
+    if (audible && this.#onceFx(`option:${actor.id}:${flag}`, now, 240)) this.#sound(`${look.sound}.wav`, actor, now)
+  }
+
+  #clearOptionVisuals(id) {
+    for (const handle of this.optionVisuals.get(id)?.values() ?? []) handle.stop()
+    this.optionVisuals.delete(id)
+  }
+
+  #setOptions(actor, option, now, audible = true) {
+    const previous = actor.option
+    actor.option = option
+    for (const key of Object.keys(optionEffects)) {
+      const flag = Number(key)
+      const handles = this.optionVisuals.get(actor.id)
+      if (option & flag) {
+        if (!(previous & flag) || !handles?.has(flag)) this.#showOptionEffect(actor, flag, now, audible, Infinity)
+      } else if (previous & flag) {
+        handles?.get(flag)?.stop()
+        handles?.delete(flag)
+        if (!handles?.size) this.optionVisuals.delete(actor.id)
+      }
+    }
+    if (actor.concealed && this.hovered?.actor === actor) this.setHover(undefined)
+  }
+
   // An effect anchor that follows an actor's feet, and one fixed on a cell.
   #follow(actor) {
     return () => actor.anchorPoint(this.heightAt, performance.now())
@@ -1013,15 +1253,34 @@ export class Scene {
 
   // What is under the pointer: an actor, a dropped item or a ground cell. The player's own character only
   // counts with `includeSelf` (for skills that can be cast on oneself).
-  pick(clientX, clientY, { includeSelf = false } = {}) {
+  trapCell(id) {
+    const unit = this.units.get(id)
+    return unitEffects[unit?.kind]?.model ? { x: unit.x, y: unit.y } : undefined
+  }
+
+  pick(clientX, clientY, { includeSelf = false, trapsOnly = false } = {}) {
     if (!this.gat) return undefined
     const rect = this.canvas.getBoundingClientRect()
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1
     const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2
     const now = performance.now()
     let best
+    if (trapsOnly) {
+      for (const id of this.units.keys()) {
+        const cell = this.trapCell(id)
+        if (!cell) continue
+        const point = this.#worldOf(cell)
+        point[1] += 0.28
+        const screen = this.camera.project(point, rect.width, rect.height)
+        if (!screen) continue
+        const distance = Math.hypot(clientX - rect.left - screen.x, clientY - rect.top - screen.y)
+        if (distance < 20 && (!best || distance < best.distance)) best = { kind: "trap", id, distance }
+      }
+      return best
+    }
     for (const actor of this.actors.values()) {
-      if ((actor.self && !includeSelf) || !actor.sheets?.body) continue
+      // Someone hidden or cloaked cannot be seen, so cannot be clicked either.
+      if ((actor.self && !includeSelf) || !actor.sheets?.body || (!actor.self && actor.concealed)) continue
       const feet = this.camera.project(actor.anchorPoint(this.heightAt, now), rect.width, rect.height)
       const head = this.camera.project(actor.headPoint(this.camera, this.heightAt, now), rect.width, rect.height)
       if (!feet || !head) continue
@@ -1302,6 +1561,8 @@ export class Scene {
     this.effects.renderer.draw(this.camera, this.effects.marks(now))
     if (this.gat) this.effects.renderer.draw(this.camera, this.#rings(now))
     this.effects.renderer.draw(this.camera, this.effects.portalQuads(this.camera, now))
+    const effects = this.effects.quads(this.camera, now)
+    this.effects.renderer.draw(this.camera, effects.filter(quad => quad.underfoot))
     if (this.display.shadows && this.gat) this.effects.renderer.draw(this.camera, this.#shadows(now))
 
     const quads = []
@@ -1332,11 +1593,12 @@ export class Scene {
     const spheres = this.effects.spiritQuads(this.actors.values(), this.heightAt, this.camera, now)
     if (spheres.back.length) this.effects.renderer.draw(this.camera, spheres.back)
     this.sprites.draw(this.camera, quads)
+    this.effects.renderer.draw(this.camera, this.effects.falconQuads(this.actors.values(), this.heightAt, this.camera, now))
+    this.effects.renderer.draw(this.camera, this.effects.devotionQuads(this.devotions, this.actors, this.heightAt, this.camera, now))
     if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)
     // Skill effects, and with the glow on the light they throw on what is around them.
-    const effects = this.effects.quads(this.camera, now)
-    const signs = effects.filter(quad => quad.glow === false)
-    const lights = signs.length ? effects.filter(quad => quad.glow !== false) : effects
+    const signs = effects.filter(quad => !quad.underfoot && quad.glow === false)
+    const lights = effects.filter(quad => !quad.underfoot && quad.glow !== false)
     if (signs.length) this.effects.renderer.draw(this.camera, signs)
     const glowing = this.display.glow && lights.length > 0
     if (glowing) this.glow.begin(this.canvas.width, this.canvas.height)
@@ -1361,13 +1623,32 @@ export class Scene {
       this.tags.set(actor.id, tag)
     }
     tag.dataset.name = actor.name
-    let label = tag.querySelector(".label")
+    let line = tag.querySelector(".name-line")
+    if (!line) {
+      line = document.createElement("span")
+      line.className = "name-line"
+      const before = tag.querySelector(".health, .mana, .cast")
+      tag.insertBefore(line, before)
+    }
+    let label = line.querySelector(".label")
     if (!label) {
       label = document.createElement("span")
       label.className = "label"
-      tag.prepend(label)
+      line.prepend(label)
     }
     label.textContent = GameState.displayName(actor.name)
+    const partyText = (actor.self || actor.kind === "player") && actor.partyName ? `(${actor.partyName})` : ""
+    let partyBadge = line.querySelector(".party-name")
+    if (partyText) {
+      if (!partyBadge) {
+        partyBadge = document.createElement("span")
+        partyBadge.className = "party-name"
+        line.append(partyBadge)
+      }
+      if (partyBadge.textContent !== partyText) partyBadge.textContent = partyText
+    } else {
+      partyBadge?.remove()
+    }
     this.#updateAilmentTag(actor)
   }
 
@@ -1414,15 +1695,16 @@ export class Scene {
       bar = document.createElement("span")
       bar.className = kind
       bar.append(document.createElement("i"))
-      // Health stands above mana, whichever comes first.
-      tag.insertBefore(bar, kind === "health" ? tag.querySelector(".mana") : null)
+      // Always stack health above mana, and both above any active cast bar.
+      const before = kind === "health" ? tag.querySelector(".mana, .cast") : tag.querySelector(".cast")
+      tag.insertBefore(bar, before)
     }
     bar.firstChild.style.width = `${Math.max(0, Math.min(100, share * 100))}%`
     bar.classList.toggle("low", share < 0.25)
   }
 
-  // Shows a thin health bar under the name: once the unit is known to be hurt, always under the player's
-  // own character while it lives, and under a monster that is being fought or pointed at.
+  // Shows a thin health bar under the name: always under the player and party members while alive,
+  // once any other unit is known to be hurt, and under a monster that is being fought or pointed at.
   #setHealth(actor, hp, maxHp) {
     actor.hp = hp
     actor.maxHp = maxHp
@@ -1431,15 +1713,69 @@ export class Scene {
 
   #showHealth(actor) {
     const known = actor.maxHp > 0
+    const inParty = !actor.self && this.partyMembers?.has(actor.id)
     const watched = actor.kind === "monster" && !actor.dead && (actor.id === this.targetId || actor === this.hovered?.actor)
-    const shown = actor.self ? known && actor.hp > 0 : (known && actor.hp < actor.maxHp) || watched
+    const shown = actor.self
+      ? known && !actor.dead && actor.hp > 0
+      : inParty
+        ? known && !actor.dead && actor.hp > 0
+        : (known && actor.hp < actor.maxHp) || watched
     this.#setBar(actor, "health", shown, known ? actor.hp / actor.maxHp : 1)
   }
 
-  // Party members' name tags are coloured like the party chat.
-  setParty(members) {
+  #setMana(actor, sp, maxSp) {
+    actor.sp = sp
+    actor.maxSp = maxSp
+    this.#showMana(actor)
+  }
+
+  #showMana(actor) {
+    const known = actor.maxSp > 0
+    const inParty = !actor.self && this.partyMembers?.has(actor.id)
+    const alive = !actor.dead && (actor.maxHp <= 0 || actor.hp > 0)
+    const shown = (actor.self || inParty) && known && alive
+    this.#setBar(actor, "mana", shown, known ? actor.sp / actor.maxSp : 0)
+  }
+
+  // Party members' name tags carry party styling, their inline party name, and live HP/SP bars.
+  setParty(party) {
+    let members
+    if (party instanceof Set) {
+      members = new Map([...party].map(id => [id, {}]))
+      this.partyName = ""
+    } else if (party?.members instanceof Map) {
+      members = party.members
+      this.partyName = party.name || ""
+    } else {
+      members = new Map()
+      this.partyName = ""
+    }
     this.partyMembers = members
-    for (const actor of this.actors.values()) this.tags.get(actor.id)?.classList.toggle("party", !actor.self && members.has(actor.id))
+    for (const actor of this.actors.values()) {
+      const member = !actor.self ? members.get(actor.id) : undefined
+      const inParty = Boolean(member)
+      this.tags.get(actor.id)?.classList.toggle("party", inParty)
+      if (actor.self) {
+        actor.partyName = this.partyName
+        this.#tag(actor)
+      } else if (inParty) {
+        actor.partyName = this.partyName || actor.partyName
+        actor.inOwnParty = true
+        if (member.maxHp > 0) this.#setHealth(actor, member.hp, member.maxHp)
+        if (member.maxSp > 0) this.#setMana(actor, member.sp, member.maxSp)
+        this.#tag(actor)
+        this.#showHealth(actor)
+        this.#showMana(actor)
+      } else if (actor.inOwnParty) {
+        actor.partyName = ""
+        actor.inOwnParty = false
+        actor.sp = 0
+        actor.maxSp = 0
+        this.#tag(actor)
+        this.#showHealth(actor)
+        this.#showMana(actor)
+      }
+    }
   }
 
   // The player's own health and SP come from the status packets, not from the entity ones. Both show
@@ -1448,11 +1784,12 @@ export class Scene {
     const self = this.actors.get(this.selfId)
     if (!self) return
     this.#setHealth(self, hp, maxHp)
-    this.#setBar(self, "mana", maxSp > 0 && hp > 0, sp / maxSp)
+    this.#setMana(self, sp, maxSp)
   }
 
   // A number or word that rises from an actor's head and fades: damage, a miss, healing, a level up.
   #float(actor, text, tone, now) {
+    if (actor.opacity(now) <= 0) return
     const element = document.createElement("div")
     element.className = `floater ${tone}`
     element.textContent = text
@@ -1475,6 +1812,7 @@ export class Scene {
       if (!tag) continue
       const point = this.camera.project(actor.headPoint(this.camera, this.heightAt, now, 0.12), width, height)
       tag.hidden = !point || !actor.name || (!actor.sheets?.body && actor.kind !== "player")
+        || actor.opacity(now) <= 0 || (!actor.self && actor.concealed)
       if (point) {
         tag.style.left = `${point.x}px`
         tag.style.top = `${point.y}px`

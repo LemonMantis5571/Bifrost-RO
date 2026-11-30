@@ -286,3 +286,51 @@ test("STR layerState interpolates smoothly on fractional frames and stops finish
   // After frame 10 (the last source key with no paired morph key), the layer stops rendering instead of freezing.
   assert.equal(layerState(layer, 12), undefined)
 })
+
+test("someone hiding or cloaked is invisible to others and faint only to themselves", () => {
+  const monster = new Actor({ id: 9, kind: "monster", cell: { x: 1, y: 1 } })
+  const me = new Actor({ id: 1, kind: "player", self: true, cell: { x: 2, y: 2 } })
+  assert.equal(monster.opacity(0), 1)
+  for (const option of [0x0002, 0x0004, 0x4000]) {
+    monster.option = option
+    me.option = option
+    assert.equal(monster.concealed, true)
+    assert.equal(monster.opacity(0), 0)
+    assert.equal(me.opacity(0), 0.42)
+  }
+  monster.option = 0
+  assert.equal(monster.concealed, false)
+  monster.option = 0x400000 // Mado Gear
+  assert.equal(monster.opacity(0), 1)
+  monster.option = 0x0004
+  monster.intravision = true
+  assert.equal(monster.opacity(0), 1)
+  monster.option = me.option = 0x0040
+  assert.equal(monster.opacity(0), 0)
+  assert.equal(me.opacity(0), 0)
+})
+
+test("performers loop the three playing frames and Sonic Blow restarts each swing", () => {
+  const frames = Array.from({ length: 6 }, (_, i) => ({
+    layers: [{ sprIndex: i, sprType: 0, x: 0, y: 0 }],
+  }))
+  const body = {
+    act: { actions: Array.from({ length: 104 }, () => ({ frames, interval: 60 })), events: [] },
+    frameRect: layer => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1, idx: layer.sprIndex }),
+  }
+  const actor = new Actor({ id: 1, kind: "player", cell: cell(1), sheets: { body } })
+  const camera = new Camera()
+  const frame = now => actor.quads(camera, () => 0, now)[0].rect.idx
+
+  actor.startPerformance(0)
+  assert.deepEqual([0, 250, 500, 750, 1750].map(frame), [1, 2, 3, 1, 2])
+  actor.stopPerformance()
+  assert.equal(actor.action, "idle")
+
+  actor.attack(cell(2), 2000, 360, 136)
+  assert.equal(frame(2330), 5)
+  assert.deepEqual(Array.from({ length: 7 }, (_, i) => frame(2360 + 180 * i)), Array(7).fill(0))
+  assert.equal(frame(3590), 5)
+  frame(3620)
+  assert.equal(actor.action, "ready")
+})

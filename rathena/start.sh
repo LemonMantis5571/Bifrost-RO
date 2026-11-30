@@ -144,6 +144,9 @@ grep -q 'bifrost_storage' npc/scripts_custom.conf || echo 'npc: npc/custom/bifro
 # The Skill Tree asks when its tabs open, and npc/custom/bifrost_skills.txt answers.
 cp /usr/local/share/bifrost/skills.txt npc/custom/bifrost_skills.txt
 grep -q 'bifrost_skills' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_skills.txt' >> npc/scripts_custom.conf
+# Party members' live HP/SP vitals for the Bifrost client (npc/custom/bifrost_party.txt).
+cp /usr/local/share/bifrost/party.txt npc/custom/bifrost_party.txt
+grep -q 'bifrost_party' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_party.txt' >> npc/scripts_custom.conf
 # A server restart must not cost a party its Endless Tower week (npc/custom/bifrost_tower.txt).
 cp /usr/local/share/bifrost/tower.txt npc/custom/bifrost_tower.txt
 grep -q 'bifrost_tower' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_tower.txt' >> npc/scripts_custom.conf

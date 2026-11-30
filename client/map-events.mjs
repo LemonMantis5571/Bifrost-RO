@@ -48,7 +48,7 @@ function item(data, bytes, start, equip) {
 }
 
 // What ZC_NOTIFY_ACT reports besides plain damage (its type byte).
-const actionKinds = { pickUp: 1, sit: 2, stand: 3, multiHit: 8, critical: 10, luckyDodge: 11, criticalMultiHit: 13 }
+const actionKinds = { pickUp: 1, sit: 2, stand: 3, splash: 5, multiHit: 8, critical: 10, luckyDodge: 11, criticalMultiHit: 13 }
 
 function action(source, target, kind, hit) {
   if (kind === actionKinds.pickUp) return { type: "pickUp", id: source, item: target }
@@ -217,6 +217,11 @@ export function decodeMapPacket(id, bytes) {
       return { type: "unequipResult", index: data.getUint16(2, true), location: data.getUint32(4, true), ok: bytes[8] === 0 }
     case 0x013c:
       return { type: "ammoEquipped", index: data.getUint16(2, true) }
+    case 0x01ad: {
+      const items = []
+      for (let at = 4; at + 4 <= bytes.length; at += 4) items.push(data.getUint32(at, true))
+      return { type: "arrowMaterials", items }
+    }
     // ZC_ITEMIDENTIFY_LIST: <length>.W <index>.W*
     case 0x0177: {
       const indices = []
@@ -370,6 +375,7 @@ export function decodeMapPacket(id, bytes) {
         type: "attack", skill: data.getUint16(2, true), source: data.getUint32(4, true), target: data.getUint32(8, true),
         attackMotion: data.getInt32(16, true), damageMotion: data.getInt32(20, true), damage: data.getInt32(24, true),
         hits: data.getUint16(30, true), critical: false, lucky: false,
+        ...(bytes[32] === actionKinds.splash ? { splash: true } : {}),
       }
     case 0x09cb:
       return {
@@ -433,7 +439,18 @@ export function decodeMapPacket(id, bytes) {
       if (effect <= 1) return { type: "levelUp", id: data.getUint32(2, true), job: effect === 1 }
       if (effect === 2) return { type: "specialEffect", id: data.getUint32(2, true), effect: 155 }
       if (effect === 3) return { type: "specialEffect", id: data.getUint32(2, true), effect: 154 }
+      if (effect === 5 || effect === 6) return { type: "specialEffect", id: data.getUint32(2, true), effect: 300 + effect }
       return undefined
+    }
+    case 0x0191:
+      return { type: "talkieBox", id: data.getUint32(2, true), text: text(bytes, 6) }
+    case 0x01cf: {
+      const targets = []
+      for (let at = 6; at < 26; at += 4) {
+        const id = data.getUint32(at, true)
+        if (id) targets.push(id)
+      }
+      return { type: "devotion", id: data.getUint32(2, true), targets, range: data.getUint16(26, true) }
     }
     case 0x009d:
       return groundItem(data, bytes, { countFirst: true })
@@ -533,6 +550,12 @@ export function decodeMapPacket(id, bytes) {
       return { type: "hotkeys", rotate: bytes[2], tab: data.getUint16(3, true), keys }
     }
     // ---- skills placed on the ground (Fire Wall, Safety Wall, traps, ...) ----
+    case 0x011f:
+      return {
+        type: "skillUnit", id: data.getUint32(2, true), creator: data.getUint32(6, true), x: data.getUint16(10, true), y: data.getUint16(12, true),
+        unit: bytes[14], visible: bytes[15] === 1,
+      }
+    case 0x099f:
     case 0x09ca:
       return {
         type: "skillUnit", id: data.getUint32(4, true), creator: data.getUint32(8, true), x: data.getUint16(12, true), y: data.getUint16(14, true),
@@ -595,6 +618,46 @@ export function decodeMapPacket(id, bytes) {
       return { type: "storageClosed" }
     case 0x0acc:
       return { type: "experience", id: data.getUint32(2, true), amount: Number(data.getBigInt64(6, true)), kind: data.getUint16(14, true) }
+    // ---- homunculus (PACKETVER 20220406) ----
+    // ZC_PROPERTY_HOMUN (0x0ba4, 85B): full homunculus stats & alive/vaporized flags.
+    case 0x0ba4: {
+      const flags = bytes[26]
+      const hp = data.getUint32(49, true)
+      return {
+        type: "homunInfo",
+        name: text(bytes, 2, 26),
+        vaporized: Boolean(flags & 0x02),
+        alive: hp > 0 && Boolean(flags & 0x04),
+        level: data.getUint16(27, true),
+        hunger: data.getUint16(29, true),
+        intimacy: data.getUint16(31, true),
+        hp,
+        maxHp: data.getUint32(53, true),
+        sp: data.getUint32(57, true),
+        maxSp: data.getUint32(61, true),
+      }
+    }
+    // ZC_HO_PAR_CHANGE (0x0ba5, 12B): live homunculus HP/SP/hunger/intimacy updates.
+    case 0x0ba5:
+      return { type: "homunParam", stat: data.getUint16(2, true), value: Number(data.getBigUint64(4, true)) }
+    // ZC_CHANGESTATE_MER (0x0230, 12B): binds the owner's active homunculus entity GID (`type === 0`).
+    case 0x0230:
+      return { type: "homunState", kind: bytes[2], state: bytes[3], gid: data.getUint32(4, true), value: data.getUint32(8, true) }
+    // ZC_HOSKILLINFO_LIST (0x0235, variable): homunculus skill tree (37 bytes per entry).
+    case 0x0235: {
+      const skills = []
+      for (let at = 4; at + skillSize <= bytes.length; at += skillSize) {
+        skills.push({
+          id: data.getUint16(at, true),
+          kind: data.getUint16(at + 2, true),
+          level: data.getUint16(at + 6, true),
+          sp: data.getUint16(at + 8, true),
+          range: data.getUint16(at + 10, true),
+          name: text(bytes, at + 12, at + 36),
+        })
+      }
+      return { type: "homunSkills", skills }
+    }
     default:
       return undefined
   }

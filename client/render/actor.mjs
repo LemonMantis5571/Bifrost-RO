@@ -3,6 +3,9 @@
 import { layerQuad, spritePixelSize } from "./sprites.mjs"
 
 const defaultStepMs = 150
+const invisibleOption = 0x0040
+// OPTION_HIDE, OPTION_CLOAK, OPTION_INVISIBLE and OPTION_CHASEWALK.
+export const concealingOptions = 0x0002 | 0x0004 | invisibleOption | 0x4000
 // Further than this from where the server has the actor, the actor is put there outright.
 const correctionRadius = 3
 // How long one stretch of a walk takes, in steps: the server counts a diagonal step as 1.4 straight ones.
@@ -23,7 +26,7 @@ export function directionOf(dx, dy) {
 // ACT files number their actions differently for player sprites and for everything else. A player's
 // "ready" stance (weapon drawn, after a fight) and the armed attacks are the only actions in which weapon
 // and shield sprites have pictures; an unarmed player punches with "attack".
-const playerActions = { idle: 0, walk: 1, sit: 2, pick: 3, ready: 4, attack: 5, hurt: 6, die: 8, attack2: 10, attack3: 11, cast: 12, skill: 12 }
+const playerActions = { idle: 0, walk: 1, sit: 2, pick: 3, ready: 4, attack: 5, hurt: 6, die: 8, attack2: 10, attack3: 11, cast: 12, skill: 12, perform: 12 }
 const creatureActions = { idle: 0, walk: 1, attack: 2, hurt: 3, die: 4 }
 export const actionsFor = kind => (kind === "player" ? playerActions : kind === "npc" ? { idle: 0 } : creatureActions)
 
@@ -46,14 +49,14 @@ const monkSkillSlices = {
 }
 
 // Skills that keep IDLE stance on release (no awkward cast pose for Snap / passive toggles).
-export const idleActionSkills = new Set([29, 264])
+export const idleActionSkills = new Set([29, 264, 690])
 // Trap skills that play the PICKUP crouch gesture.
-export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 131])
+export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125])
 // Physical attack skills that play an attack swing rather than the spell-cast gesture.
 export const attackActionSkills = new Set([
-  5, 7, 42, 46, 47, 52, 56, 57, 58, 59, 62, 110, 136, 153, 212, 219, 229, 230, 250, 251, 253,
+  5, 7, 42, 46, 47, 52, 56, 57, 58, 59, 62, 110, 136, 148, 153, 212, 219, 229, 230, 250, 251, 253,
   263, 266, 267, 271, 272, 273, 316, 368, 370, 371, 372, 379, 382, 394, 397, 398, 399, 406,
-  412, 413, 414, 415, 421, 490, 502, 503, 504, 512, 514, 515, 516, 518, 519, 520, 525, 526, 527, 528, 530, 531, 532,
+  412, 413, 414, 415, 421, 480, 490, 499, 502, 503, 504, 512, 514, 515, 516, 518, 519, 520, 525, 526, 527, 528, 530, 531, 532, 1001, 1009,
 ])
 
 export function attackSliceFor(job, weaponKind, skill) {
@@ -121,6 +124,7 @@ export class Actor {
   teleport(cell, now) {
     this.cell = { ...cell }
     this.path = undefined
+    this.stopPerformance()
     if (!this.dead) this.setState("idle", now)
   }
 
@@ -176,9 +180,20 @@ export class Actor {
     this.#play("skill", now, duration)
   }
 
+  startPerformance(now) {
+    if (this.dead || this.kind !== "player" || this.performanceSince !== undefined) return
+    this.performanceSince = now
+    if (!this.path && !this.sitting) this.setState("idle", now)
+  }
+
+  stopPerformance() {
+    this.performanceSince = undefined
+  }
+
   // What follows a finished action: players stay ready (lively 6-frame fighting stance) for a while after fighting/casting.
   #settle(now) {
     this.attackSlice = undefined
+    this.sonicBlow = undefined
     if (this.kind === "player" && (this.state === "attack" || this.state === "hurt" || this.state === "cast" || this.state === "skill")) {
       this.state = "ready"
       this.stateSince = now
@@ -197,12 +212,22 @@ export class Actor {
     const facing = towards && directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
     if (facing !== undefined) this.direction = facing
     this.sitting = false
+    this.sonicBlow = undefined
     if (this.kind === "player" && skill && !attackActionSkills.has(skill)) {
       this.attackSlice = undefined
       if (!idleActionSkills.has(skill)) this.#play(pickupActionSkills.has(skill) ? "pick" : "skill", now, Math.min(motion || 520, 580))
       return
     }
     this.attackSlice = this.kind === "player" ? attackSliceFor(this.look?.job, this.weaponKind, skill) : undefined
+    if (this.kind === "player" && skill === 136) {
+      const action = this.sheets.weapon ? armedAttack(this.sheets.weapon) : playerActions.attack
+      const frameCount = this.sheets.body?.act.actions[action * 8 + this.direction]?.frames.length || 5
+      const opening = Math.max(120, Math.min(480, motion || 480))
+      const followUp = frameCount * 30
+      this.sonicBlow = { opening, followUp }
+      this.#play("attack", now, opening + 7 * followUp)
+      return
+    }
     this.#play("attack", now, motion || 480)
   }
 
@@ -220,6 +245,7 @@ export class Actor {
   // Falls down and stays down. `now` may lie in the past for an actor that was already dead when seen.
   die(now) {
     this.path = undefined
+    this.stopPerformance()
     this.dead = true
     this.sitting = false
     this.state = "die"
@@ -330,7 +356,9 @@ export class Actor {
   // The action this actor shows right now, by name.
   get action() {
     if (this.dead) return "die"
-    return this.sitting && this.state === "idle" ? "sit" : this.state
+    if (this.sitting && this.state === "idle") return "sit"
+    if (this.performanceSince !== undefined && (this.state === "idle" || this.state === "ready")) return "perform"
+    return this.state
   }
 
   // How long the death animation takes, so the scene knows when a monster's body may fade.
@@ -350,6 +378,16 @@ export class Actor {
     if (this.state === "cast") {
       // Official RO casting holds frame 0 of ACTION.SKILL (hands-raised channeling pose) until release.
       return { index: 0, lap: 0 }
+    }
+    if (this.action === "perform") {
+      const frame = Math.floor(Math.max(0, now - this.performanceSince) / 250)
+      return { index: (1 + frame % 3) % count, lap: Math.floor(frame / 3) }
+    }
+    if (this.state === "attack" && this.sonicBlow) {
+      const { opening, followUp } = this.sonicBlow
+      if (elapsed < opening) return { index: Math.min(count - 1, Math.floor(elapsed / Math.min(baseInterval, opening / count))), lap: 0 }
+      const elapsedFollowUp = elapsed - opening
+      return { index: Math.min(count - 1, Math.floor((elapsedFollowUp % followUp) / 30)), lap: Math.min(7, 1 + Math.floor(elapsedFollowUp / followUp)) }
     }
     if (passing.has(this.state) && this.stateUntil !== undefined) {
       const duration = Math.max(1, this.stateUntil - this.stateSince)
@@ -434,7 +472,8 @@ export class Actor {
   // Camera-facing quads for every sprite layer of this actor.
   quads(camera, heightAt, now) {
     const body = this.sheets.body
-    if (!body) return []
+    const bodyOpacity = this.opacity(now)
+    if (!body || bodyOpacity <= 0) return []
     const position = this.position(now)
     const ground = heightAt(position.x, position.y)
     // Lift sprites +0.2 cells above the tile floor (matches RO SPRITE_LIFT) so feet sit cleanly on their shadow.
@@ -454,7 +493,7 @@ export class Actor {
     const bodyFrameIndex = frozen ? 0 : this.#frameAt(bodyAct, now).index
     const bodyFrame = bodyAct.frames[bodyFrameIndex]
     if (!bodyFrame) return []
-    if (body.act.events.length) this.#noteSounds(body, bodyAct, action, now)
+    if (body.act.events.length && this.action !== "perform") this.#noteSounds(body, bodyAct, action, now)
     const bodyAnchor = bodyFrame.anchors?.[0]
     const quads = []
     let figure = 0 // the body's and head's quads, which the name tag and hit box are measured from
@@ -481,8 +520,8 @@ export class Actor {
       this.spriteReach = Math.max(0, ...measured.map(quad => quad.reach))
       this.measuredSheets = this.sheets
     }
-    let opacity = this.opacity(now)
-    let tint = this.#statusTint(now)
+    let opacity = bodyOpacity
+    let tint = this.concealed && this.intravision ? [0, 0, 0] : this.#statusTint(now)
     if (this.bodyFlash) {
       const age = now - this.bodyFlash.start
       if (age >= this.bodyFlash.duration) {
@@ -529,9 +568,16 @@ export class Actor {
     return undefined
   }
 
-  // 1 while solid; hidden/cloaked characters become translucent, and a fading body goes down to 0.
+  // Hiding, Cloaking and Chase Walk (rAthena's OPTION_HIDE, OPTION_CLOAK, OPTION_CHASEWALK) and the other
+  // invisible states. As in the game, nobody else sees a concealed character or monster: it is not drawn,
+  // has no name and cannot be clicked (the server would refuse any attack on it anyway) until Ruwach, Sight
+  // or a hit brings it out. Only the player sees themselves, faintly.
+  get concealed() {
+    return (this.option & concealingOptions) !== 0
+  }
+
   opacity(now) {
-    const cloaked = (this.option & (0x0002 | 0x0004 | 0x400000)) !== 0 ? 0.42 : 1
+    const cloaked = this.option & invisibleOption ? 0 : this.concealed ? (this.intravision ? 1 : this.self ? 0.42 : 0) : 1
     if (!this.fade) return cloaked
     return cloaked * Math.min(1, Math.max(0, 1 - (now - this.fade.start) / this.fade.duration))
   }

@@ -46,6 +46,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0119, 13], // ZC_STATE_CHANGE (opt1 / opt2 / option ailments)
   [0x011c, 68], // ZC_WARPLIST (Teleport / Warp Portal destinations)
   [0x011e, 3], // ZC_ACK_REMEMBER_WARPPOINT (/memo result)
+  [0x011f, 16], // ZC_SKILL_ENTRY (legacy trap look)
   [0x0120, 6], // SkillUnitDisappearPacket
   [0x0139, 16], // RequestPlayerAttackFailedPacket
   [0x013a, 4], // UpdateAttackRangePacket
@@ -60,13 +61,16 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x017b, -1], // ZC_ITEMCOMPOSITION_LIST (eligible gear for a card)
   [0x017d, 7], // ZC_ACK_ITEMCOMPOSITION (card compounding result)
   [0x018b, 4], // DisconnectResponsePacket
+  [0x0191, 86], // ZC_TALKBOX_CHATCONTENTS
   [0x01b9, 6], // ZC_DISPEL (cast cancelled)
   [0x0192, 24], // ChangeMapCellPacket
   [0x0195, 102], // ZC_ACK_REQNAMEALL: a name with party and guild (older servers)
   [0x0196, 9], // StatusChangeSequencePacket
   [0x019b, 10], // VisualEffectPacket
+  [0x01ad, -1], // ZC_MAKINGARROW_LIST
   [0x01b3, 67], // DisplayImagePacket
   [0x01c3, -1], // Broadcast2MessagePacket
+  [0x01cf, 28], // ZC_DEVOTIONLIST
   [0x01d0, 8], // ZC_SPIRITS (Monk/Champion spirit spheres)
   [0x01d7, 15], // SpriteChangePacket
   [0x01de, 33], // DisplaySkillEffectAndDamagePacket
@@ -119,6 +123,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0999, 11], // RequestEquipItemStatusPacket
   [0x099a, 9], // RequestUnequipItemStatusPacket
   [0x099b, 8], // MapTypePacket
+  [0x099f, 22], // ZC_SKILL_ENTRY4
   [0x09ca, 23], // NotifySkillUnitPacket
   [0x09cb, 17], // DisplaySkillEffectNoDamagePacket
   [0x09e7, 3], // NewMailStatusPacket

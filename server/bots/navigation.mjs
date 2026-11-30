@@ -114,14 +114,9 @@ export function findNamedNpc(units, { sprites, namePattern, near, maxDist = 4 } 
   for (const unit of units) {
     if (unit.kind === 0 || unit.kind === 5) continue
     if (spriteSet && !spriteSet.has(unit.job)) continue
+    if (near && (!unit.position || distance(unit.position, near) > maxDist)) continue
     const name = unit.name || ""
-    if (namePattern) {
-      if (name) {
-        if (!namePattern.test(name)) continue
-      } else if (!near || !unit.position || distance(unit.position, near) > maxDist) {
-        continue
-      }
-    }
+    if (namePattern && (name ? !namePattern.test(name) : !near)) continue
     const dist = near && unit.position ? distance(unit.position, near) : 0
     // Prefer units whose name already matches, then closest to the expected landmark coordinate.
     const score = (namePattern && !name ? 1000 : 0) + dist

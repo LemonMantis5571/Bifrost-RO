@@ -385,6 +385,7 @@ export const ui = {
     useHint: "Double-click a skill to use it. Drag it onto the skill bar, or press a slot's key with the pointer on it.",
     aimActor: name => `${name}: click a target. Press Esc to cancel.`,
     aimGround: name => `${name}: click the ground. Press Esc to cancel.`,
+    aimTrap: name => `${name}: click a trap. Press Esc to cancel.`,
     // Why the server would not use a skill (ZC_ACK_TOUSESKILL causes), by code.
     failures: {
       1: "You do not have enough SP.",

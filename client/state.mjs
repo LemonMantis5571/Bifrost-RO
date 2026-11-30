@@ -2,6 +2,7 @@
 // The renderer and the windows subscribe to topics and read plain data; neither parses packets.
 
 import { isMvpMob } from "./mvp.mjs"
+import { parsePartyVitals } from "./party-vitals.mjs"
 import { parseGates } from "./skill-gates.mjs"
 
 export const equipSlots = {
@@ -516,6 +517,23 @@ export class GameState {
           this.#emit("skills")
           return true
         }
+        // Bifrost's party vitals script sends live HP and SP for party members in hidden system lines.
+        const partyVitals = parsePartyVitals(event.text)
+        if (partyVitals) {
+          if (this.party) {
+            let changed = false
+            for (const entry of partyVitals) {
+              const member = this.party.members.get(entry.accountId)
+              if (!member) continue
+              if (member.hp !== entry.hp || member.maxHp !== entry.maxHp || member.sp !== entry.sp || member.maxSp !== entry.maxSp) {
+                Object.assign(member, { hp: entry.hp, maxHp: entry.maxHp, sp: entry.sp, maxSp: entry.maxSp })
+                changed = true
+              }
+            }
+            if (changed) this.#emit("party")
+          }
+          return true
+        }
         this.addChat({ channel: event.channel, text: event.text })
         return true
       }
@@ -574,6 +592,8 @@ export class GameState {
         const entity = this.entities.get(event.id)
         if (entity) {
           entity.name = event.name
+          if (event.party !== undefined) entity.party = event.party
+          if (event.guild !== undefined) entity.guild = event.guild
           entity.title = event.title ?? entity.title
           this.#emit("entities", entity)
         }

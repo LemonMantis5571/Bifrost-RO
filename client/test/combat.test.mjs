@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { aimOf, approachCell, cellDistance, createControls } from "../controls.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
-import { PacketStream, act, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillOn } from "../protocol.mjs"
+import { PacketStream, act, craftArrows, homunAttack, homunFollow, homunMenu, homunMove, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillOn } from "../protocol.mjs"
 import { Actor, actionsFor } from "../render/actor.mjs"
+import { Scene } from "../render/scene.mjs"
 import { GameState } from "../state.mjs"
 
 // A real fight recorded from rAthena (PACKETVER 20220406): a Novice kills two Porings, the second one
@@ -64,6 +65,164 @@ const packet = (id, size, fill) => {
   fill(data, bytes)
   return decodeMapPacket(id, bytes)
 }
+
+test("poison creation reports separate success and failure effects", () => {
+  for (const [result, effect] of [[5, 305], [6, 306]]) {
+    assert.deepEqual(packet(0x019b, 10, data => {
+      data.setUint32(2, 42, true)
+      data.setUint32(6, result, true)
+    }), { type: "specialEffect", id: 42, effect })
+  }
+})
+
+// Use the real Scene and Effects, with the browser surfaces replaced by no-op drawing targets.
+function skillScene(t) {
+  const noOp = () => {}
+  const gradient = { addColorStop: noOp }
+  const context = new Proxy({
+    createRadialGradient: () => gradient, createLinearGradient: () => gradient,
+    getImageData: () => ({ data: new Uint8Array(4) }),
+  }, { get: (target, key) => target[key] ?? noOp })
+  globalThis.OffscreenCanvas = class {
+    getContext() { return context }
+  }
+  globalThis.document = {
+    createElement: () => ({ append: noOp, prepend: noOp, remove: noOp, querySelector: () => undefined }),
+  }
+  t.after(() => {
+    delete globalThis.OffscreenCanvas
+    delete globalThis.document
+  })
+  const gl = new Proxy({
+    getShaderParameter: () => true,
+    getProgramParameter: (_, flag) => flag === 1,
+    LINK_STATUS: 1,
+    ACTIVE_UNIFORMS: 2,
+    createTexture: () => ({}),
+  }, { get: (target, key) => target[key] ?? noOp })
+  const assets = { image: async () => ({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }), bytes: async () => undefined }
+  const scene = new Scene({ getContext: () => gl, addEventListener: noOp }, assets, { weaponKind: () => 0 }, document.createElement("div"))
+  scene.map = "skills"
+  scene.selfId = 1
+  scene.camera.update(0)
+  for (const id of [1, 2]) scene.actors.set(id, new Actor({ id, kind: "player", self: id === 1, cell: { x: id, y: 1 } }))
+  const sounds = []
+  scene.audio = { unlocked: true, play: filename => sounds.push(filename) }
+  return { scene, sounds }
+}
+
+test("performance and reveal effects follow server unit and option lifetimes", t => {
+  const { scene, sounds } = skillScene(t)
+  const performer = scene.actors.get(1)
+  for (const id of [11, 12]) scene.handle({ type: "skillUnit", id, creator: 1, unit: 0xaf, x: id - 10, y: 1, visible: true }, 100)
+  assert.equal(performer.action, "perform")
+  assert.equal(sounds.length, 0, "the cells do not play music")
+  scene.handle({ type: "skillEffect", skill: 330, source: 1, target: 1, ok: true }, 101)
+  scene.handle({ type: "groundSkill", skill: 330, source: 1, x: 1, y: 1 }, 102)
+  assert.equal(sounds.length, 1, "one cast plays one track even with both packet forms")
+  scene.handle({ type: "skillUnitGone", id: 11 }, 900)
+  assert.equal(performer.action, "perform")
+  scene.handle({ type: "skillUnitGone", id: 12 }, 1000)
+  assert.equal(performer.action, "idle")
+  assert.equal(scene.effects.quads(scene.camera, 1001).length, 0)
+
+  scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0x2001 }, 2000)
+  scene.handle({ type: "specialEffect", id: 1, effect: 22 }, 2001)
+  scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 1, option: 0x2001 }, 3000)
+  assert.deepEqual(sounds.slice(1), ["effect/ef_sight.wav", "effect/ef_ruwach.wav"])
+  assert.ok(scene.effects.quads(scene.camera, 3001).length > 0)
+  scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0 }, 3100)
+  assert.equal(scene.effects.quads(scene.camera, 3101).length, 0)
+})
+
+test("Sanctuary uses one cast effect and keeps its field until the unit goes away", async t => {
+  const { scene, sounds } = skillScene(t)
+  scene.handle({ type: "groundSkill", skill: 70, source: 1, x: 1, y: 1 }, 100)
+  scene.handle({ type: "skillUnit", id: 11, creator: 1, unit: 0x83, x: 1, y: 1, visible: true }, 101)
+  assert.deepEqual(sounds, ["effect/priest_sanctuary.wav"])
+  scene.effects.quads(scene.camera, 102)
+  await new Promise(resolve => setImmediate(resolve)) // loaded field texture
+  assert.equal(scene.effects.quads(scene.camera, 8000).length, 4)
+  scene.handle({ type: "skillUnitGone", id: 11 }, 8001)
+  assert.equal(scene.effects.quads(scene.camera, 8002).length, 0)
+})
+
+test("Arrow Shower is hit-driven and secondary victims do not release another bow shot", t => {
+  const { scene } = skillScene(t)
+  scene.handle({ type: "groundSkill", skill: 47, source: 1, x: 2, y: 1 }, 100)
+  assert.equal(scene.effects.quads(scene.camera, 101).length, 0)
+  const attack = { type: "attack", skill: 47, source: 1, target: 2, damage: 40, attackMotion: 320, hits: 1 }
+  scene.handle({ ...attack, splash: true }, 102)
+  assert.equal(scene.actors.get(1).action, "idle")
+  assert.equal(scene.effects.quads(scene.camera, 500).length, 0)
+  assert.equal(scene.effects.quads(scene.camera, 580).length, 9)
+  scene.handle(attack, 800)
+  assert.equal(scene.actors.get(1).action, "attack")
+  assert.equal(scene.effects.quads(scene.camera, 970).length, 1)
+})
+
+test("a legacy trap look update stops its model and triggers Skid Trap once", t => {
+  const { scene, sounds } = skillScene(t)
+  scene.handle({ type: "skillUnit", id: 41, creator: 1, unit: 0x90, x: 2, y: 1, visible: true }, 100)
+  assert.equal(scene.units.size, 1)
+  assert.deepEqual(sounds, [])
+  const update = packet(0x011f, 16, (data, bytes) => {
+    data.setUint32(2, 41, true)
+    data.setUint32(6, 1, true)
+    data.setUint16(10, 2, true)
+    data.setUint16(12, 1, true)
+    bytes[14] = 0x8c
+    bytes[15] = 1
+  })
+  scene.handle(update, 200)
+  scene.handle(update, 201)
+  assert.equal(scene.units.size, 0)
+  assert.deepEqual(sounds, ["effect/hunter_skidtrap.wav"])
+})
+
+test("Remove Trap and Spring Trap send the selected trap ID, even when the skill flag says ground", t => {
+  const oldDoc = globalThis.document, oldAdd = globalThis.addEventListener
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  t.after(() => { globalThis.document = oldDoc; globalThis.addEventListener = oldAdd })
+  const handlers = new Map(), casts = []
+  const canvas = { dataset: {}, addEventListener: (type, fn) => handlers.set(type, fn) }
+  const scene = {
+    selfCell: { x: 1, y: 1 }, map: "skills",
+    pick: (_x, _y, options) => options.trapsOnly ? { kind: "trap", id: 30000 } : { kind: "cell", x: 2, y: 1 },
+    trapCell: () => ({ x: 2, y: 1 }),
+    setAim() {}, setHover() {}, setCursorCell() {}, setTarget() {},
+  }
+  const controls = createControls({
+    canvas, scene, state: { self: { dead: false }, attackRange: 1 },
+    session: { useSkill: (...args) => casts.push(args) },
+  })
+  for (const id of [124, 131]) {
+    controls.aim({ id, kind: 32, level: 1, range: 4, name: "Trap skill" })
+    handlers.get("click")({ clientX: 20, clientY: 10 })
+  }
+  assert.deepEqual(casts, [[124, 1, 30000], [131, 1, 30000]])
+})
+
+test("Arrow Crafting uses four byte material IDs, and Devotion replaces its active links", t => {
+  assert.deepEqual(packet(0x01ad, 12, data => {
+    data.setUint16(2, 12, true)
+    data.setUint32(4, 909, true)
+    data.setUint32(8, 95000, true)
+  }), { type: "arrowMaterials", items: [909, 95000] })
+  assert.equal(new DataView(craftArrows(95000).buffer).getUint32(2, true), 95000)
+  const { scene } = skillScene(t)
+  const devotion = target => packet(0x01cf, 28, data => {
+    data.setUint32(2, 1, true)
+    data.setUint32(6, target, true)
+    data.setUint16(26, 7, true)
+  })
+  const draw = now => scene.effects.devotionQuads(scene.devotions, scene.actors, scene.heightAt, scene.camera, now)
+  scene.handle(devotion(2), 100)
+  assert.equal(draw(100).length, 1)
+  scene.handle(devotion(0), 200)
+  assert.equal(draw(200).length, 0)
+})
 
 test("the action packet also reports critical hits, lucky dodges, sitting and standing", () => {
   const blow = kind => packet(0x08c8, 34, (data, bytes) => {
@@ -376,5 +535,225 @@ test("0x0147 itemSkill decodes Butterfly Wing / scrolls and controls auto-casts 
   } finally {
     globalThis.document = prevDoc
     globalThis.addEventListener = prevAdd
+  }
+})
+
+test("Scene shows party HP/SP bars and non-intrusive inline party names for own and other parties", t => {
+  class FakeEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase()
+      this.className = ""
+      this.children = []
+      this.dataset = {}
+      this.style = { setProperty() {} }
+      this.textContent = ""
+      this.parentNode = null
+      this.classList = {
+        toggle: (cls, force) => {
+          const set = new Set(this.className.split(/\s+/).filter(Boolean))
+          if (force === undefined) (set.has(cls) ? set.delete(cls) : set.add(cls))
+          else if (force) set.add(cls)
+          else set.delete(cls)
+          this.className = [...set].join(" ")
+        },
+        contains: cls => this.className.split(/\s+/).includes(cls),
+      }
+    }
+    get firstChild() { return this.children[0] ?? null }
+    append(...nodes) { for (const n of nodes) { n.parentNode = this; this.children.push(n) } }
+    prepend(...nodes) { for (const n of nodes.reverse()) { n.parentNode = this; this.children.unshift(n) } }
+    insertBefore(node, ref) {
+      node.parentNode = this
+      const idx = ref ? this.children.indexOf(ref) : -1
+      if (idx >= 0) this.children.splice(idx, 0, node)
+      else this.children.push(node)
+    }
+    remove() {
+      if (!this.parentNode) return
+      this.parentNode.children = this.parentNode.children.filter(c => c !== this)
+      this.parentNode = null
+    }
+    matches(sel) {
+      return sel.split(",").some(s => {
+        s = s.trim()
+        return s.startsWith(".") && this.classList.contains(s.slice(1))
+      })
+    }
+    querySelector(sel) {
+      for (const c of this.children) {
+        if (c.matches(sel)) return c
+        const deep = c.querySelector(sel)
+        if (deep) return deep
+      }
+      return null
+    }
+  }
+  const { scene } = skillScene(t)
+  globalThis.document = { createElement: tag => new FakeEl(tag) }
+  scene.labels = new FakeEl("div")
+  scene.actors.get(1).name = "Turquita"
+  scene.actors.get(2).name = "Hestia"
+  scene.actors.set(3, new Actor({ id: 3, kind: "player", name: "Aldric", cell: { x: 3, y: 1 } }))
+  scene.actors.set(4, new Actor({ id: 4, kind: "player", name: "Marek", cell: { x: 4, y: 1 } }))
+
+  scene.setParty({
+    name: "XD",
+    members: new Map([
+      [1, { accountId: 1, name: "Turquita", online: true }],
+      [2, { accountId: 2, name: "Hestia", online: true, hp: 22646, maxHp: 22646, sp: 554, maxSp: 739 }],
+    ]),
+  })
+  scene.setSelfHealth(9000, 9000, 2000, 2400)
+  scene.handle({ type: "name", id: 3, name: "Aldric", party: "OtherSquad", guild: "" })
+  scene.handle({ type: "name", id: 4, name: "Marek", party: "", guild: "" })
+
+  const selfTag = scene.tags.get(1)
+  assert.equal(selfTag.querySelector(".label").textContent, "Turquita")
+  assert.equal(selfTag.querySelector(".party-name").textContent, "(XD)")
+  assert.ok(selfTag.querySelector(".health") && selfTag.querySelector(".mana"))
+
+  const mateTag = scene.tags.get(2)
+  assert.ok(mateTag.classList.contains("party"))
+  assert.equal(mateTag.querySelector(".label").textContent, "Hestia")
+  assert.equal(mateTag.querySelector(".party-name").textContent, "(XD)")
+  assert.equal(mateTag.querySelector(".health").firstChild.style.width, "100%")
+  assert.equal(Math.round(parseFloat(mateTag.querySelector(".mana").firstChild.style.width)), 75)
+
+  // Health stays above mana, and both stay above any active cast bar.
+  const cast = new FakeEl("span")
+  cast.className = "cast"
+  mateTag.append(cast)
+  scene.setParty({
+    name: "XD",
+    members: new Map([
+      [1, { accountId: 1, name: "Turquita", online: true }],
+      [2, { accountId: 2, name: "Hestia", online: true, hp: 4000, maxHp: 22646, sp: 300, maxSp: 739 }],
+    ]),
+  })
+  assert.deepEqual(mateTag.children.map(c => c.className.split(" ")[0]), ["name-line", "health", "mana", "cast"])
+  assert.ok(mateTag.querySelector(".health").classList.contains("low"))
+
+  // Other-party player shows inline party name with no HP/SP bars; solo player shows neither.
+  const otherTag = scene.tags.get(3)
+  assert.ok(!otherTag.classList.contains("party"))
+  assert.equal(otherTag.querySelector(".party-name").textContent, "(OtherSquad)")
+  assert.equal(otherTag.querySelector(".health"), null)
+  assert.equal(otherTag.querySelector(".mana"), null)
+  const soloTag = scene.tags.get(4)
+  assert.equal(soloTag.querySelector(".party-name"), null)
+  assert.equal(soloTag.querySelector(".health"), null)
+
+  // Leaving party removes the party badge and bars from self and former teammates.
+  scene.setParty(undefined)
+  assert.equal(selfTag.querySelector(".party-name"), null)
+  assert.equal(mateTag.querySelector(".party-name"), null)
+  assert.equal(mateTag.querySelector(".mana"), null)
+  assert.ok(!mateTag.classList.contains("party"))
+})
+
+test("multi-cell ground fields stay cell-bounded and non-glowing so they never wash out into blobs", async t => {
+  const { scene } = skillScene(t)
+  const units = [
+    0x80, 0x81, 0x83, 0x84, 0x87, 0x8d, 0x8e,
+    0x9a, 0x9b, 0x9c, 0x9d, 0xb1, 0xb4, 0xb6, 0xb7, 0xb8, 0xc3, 0xc6, 0xc7, 0xfd,
+  ]
+  for (const kind of units) {
+    scene.handle({ type: "skillUnit", id: 1000 + kind, creator: 1, unit: kind, x: 5, y: 5, visible: true }, 100)
+    scene.effects.quads(scene.camera, 120)
+    await new Promise(resolve => setImmediate(resolve))
+    const quads = scene.effects.quads(scene.camera, 400)
+    assert.ok(quads.length > 0, `unit 0x${kind.toString(16)} should emit quads`)
+    for (const q of quads) {
+      assert.equal(q.glow, false, `unit 0x${kind.toString(16)} must not feed into screen glow`)
+    }
+    // Check that multi-cell ground fields (Volcano, Deluge, Violent Gale, Land Protector, Gravitation) keep floor quads within 1x1 cell.
+    if ([0x9a, 0x9b, 0x9c, 0x9d, 0xb8, 0xc7].includes(kind)) {
+      const floor = quads.filter(q => q.underfoot)
+      assert.ok(floor.length > 0, `unit 0x${kind.toString(16)} should emit underfoot floor tiles`)
+      for (const q of floor) {
+        const xs = [q.corners[0], q.corners[3], q.corners[6], q.corners[9]]
+        const zs = [q.corners[2], q.corners[5], q.corners[8], q.corners[11]]
+        assert.ok(Math.max(...xs) - Math.min(...xs) <= 1.05, `unit 0x${kind.toString(16)} tile width stays within 1 cell`)
+        assert.ok(Math.max(...zs) - Math.min(...zs) <= 1.05, `unit 0x${kind.toString(16)} tile depth stays within 1 cell`)
+      }
+    }
+    scene.handle({ type: "skillUnitGone", id: 1000 + kind }, 500)
+    assert.equal(scene.effects.quads(scene.camera, 501).length, 0, `unit 0x${kind.toString(16)} clears on skillUnitGone`)
+  }
+})
+
+test("corrected skill mappings match Pre-Renewal skill IDs for Alchemist, Sage, Professor, Paladin, and High Wizard", async t => {
+  const { skillEffects } = await import("../skill-effects.mjs")
+  assert.equal(skillEffects[229].element, "fire", "229 is AM_DEMONSTRATION (fire bomb)")
+  assert.equal(skillEffects[230].hit, "poison", "230 is AM_ACIDTERROR (acid hit)")
+  assert.ok(skillEffects[276].self, "276 is SA_MAGICROD")
+  assert.equal(skillEffects[277].target, "mentalbreak", "277 is SA_SPELLBREAKER")
+  assert.equal(skillEffects[404].area, true, "404 is PF_FOGWALL")
+  assert.equal(skillEffects[405].sound, "effect/hun_anklesnare", "405 is PF_SPIDERWEB")
+  assert.equal(skillEffects[400].hitBuiltin, "napalm_hit", "400 is HW_NAPALMVULCAN with psychic burst")
+  assert.equal(skillEffects[480].projectile, "projectile_shield_chain", "480 is PA_SHIELDCHAIN")
+  assert.equal(skillEffects[484].element, "ghost", "484 is HW_GRAVITATION (ghost/gravity, not earth rocks)")
+  assert.equal(skillEffects[484].ground, undefined, "484 does not spawn earthhit rocks on cast")
+  const { scene } = skillScene(t)
+  scene.handle({ type: "attack", skill: 480, source: 1, target: 2, damage: 500, attackMotion: 300, hits: 5 }, 100)
+  scene.effects.quads(scene.camera, 105)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(scene.effects.quads(scene.camera, 180).length >= 2, "Shield Chain fires staggered shields")
+})
+
+test("Homunculus packets encode commands and decode stats, GID, params, and skill lists", async () => {
+  // Encoders: 0x0232 move (9B), 0x0233 attack (11B), 0x0234 follow (6B), 0x022d menu (5B).
+  const mv = homunMove(0x01020304, 150, 200)
+  assert.equal(mv.length, 9)
+  assert.deepEqual([...mv.slice(0, 6)], [0x32, 0x02, 4, 3, 2, 1])
+  assert.deepEqual([...homunAttack(0x01020304, 0x05060708, true)], [0x33, 0x02, 4, 3, 2, 1, 8, 7, 6, 5, 1])
+  assert.deepEqual([...homunFollow(0x01020304)], [0x34, 0x02, 4, 3, 2, 1])
+  assert.deepEqual([...homunMenu(1)], [0x2d, 0x02, 0, 0, 1])
+
+  // Decoders: 0x0ba4 homunInfo (85B), 0x0ba5 homunParam (12B), 0x0230 homunState (12B), 0x0235 homunSkills.
+  const info = packet(0x0ba4, 85, (data, bytes) => {
+    bytes.set(new TextEncoder().encode("Flan"), 2)
+    bytes[26] = 0x04 // alive flag
+    data.setUint16(27, 99, true)
+    data.setUint16(29, 90, true)
+    data.setUint16(31, 911, true)
+    data.setUint32(49, 11500, true)
+    data.setUint32(53, 11500, true)
+    data.setUint32(57, 950, true)
+    data.setUint32(61, 950, true)
+  })
+  assert.deepEqual(info, {
+    type: "homunInfo", name: "Flan", vaporized: false, alive: true, level: 99, hunger: 90, intimacy: 911,
+    hp: 11500, maxHp: 11500, sp: 950, maxSp: 950,
+  })
+  assert.deepEqual(packet(0x0ba5, 12, data => {
+    data.setUint16(2, 5, true)
+    data.setBigUint64(4, 8400n, true)
+  }), { type: "homunParam", stat: 5, value: 8400 })
+  assert.deepEqual(packet(0x0230, 12, (data, bytes) => {
+    bytes[2] = 0
+    bytes[3] = 2
+    data.setUint32(4, 110055, true)
+    data.setUint32(8, 90, true)
+  }), { type: "homunState", kind: 0, state: 2, gid: 110055, value: 90 })
+
+  const skillList = packet(0x0235, 4 + 37, (data, bytes) => {
+    data.setUint16(2, 4 + 37, true)
+    data.setUint16(4, 8013, true)
+    data.setUint16(6, 1, true)
+    data.setUint16(10, 5, true)
+    data.setUint16(12, 30, true)
+    data.setUint16(14, 9, true)
+    bytes.set(new TextEncoder().encode("HVAN_CAPRICE"), 16)
+  })
+  assert.deepEqual(skillList, {
+    type: "homunSkills",
+    skills: [{ id: 8013, kind: 1, level: 5, sp: 30, range: 9, name: "HVAN_CAPRICE" }],
+  })
+
+  // Creator & Homunculus visual mappings are wired up cleanly.
+  const { skillEffects } = await import("../skill-effects.mjs")
+  for (const id of [231, 243, 247, 478, 479, 8001, 8006, 8009, 8013, 8014]) {
+    assert.ok(skillEffects[id], `skillEffects[${id}] should be defined`)
   }
 })

@@ -1390,9 +1390,11 @@ button, input, select { font: inherit; color: inherit; }
 .member .bar { grid-column: 1 / -1; height: 4px; margin-top: 3px; border-radius: 2px; }
 .member .bar > .fill { border-radius: 2px; }
 .member .bar > .value { display: none; }
-.member .bar > .fill { background: #3cb85a; }
-.member .bar[data-level="mid"] > .fill { background: #e0a526; }
-.member .bar[data-level="low"] > .fill { background: #d9463c; }
+.member .bar.hp > .fill { background: #3cb85a; }
+.member .bar.hp[data-level="mid"] > .fill { background: #e0a526; }
+.member .bar.hp[data-level="low"] > .fill { background: #d9463c; }
+.member .bar.sp { height: 3px; margin-top: 2px; }
+.member .bar.sp > .fill { background: #4793e8; }
 .party-actions { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .party-actions .row-form .input { min-height: 23px; padding: 2px 6px; font-size: 12px; }
 .party-actions .leave { justify-self: end; }
@@ -1403,12 +1405,16 @@ button, input, select { font: inherit; color: inherit; }
   position: absolute; transform: translate(-50%, -100%); white-space: nowrap; text-align: center; font-size: 12px; font-weight: 600;
   color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000;
 }
-.name-tag .label { display: block; }
+.name-tag .name-line { display: inline-flex; align-items: baseline; justify-content: center; gap: 4px; }
+.name-tag .label { display: inline; }
+.name-tag .party-name { font-size: 10px; font-weight: 500; opacity: 0.78; color: #cfd6e3; }
 .name-tag.npc { color: #9ee6ff; }
 .name-tag.self { color: #ffe9a8; }
+.name-tag.self .party-name { color: #f4df9e; }
 .name-tag.party { color: var(--party); }
+.name-tag.party .party-name { color: #cde8ff; }
 .name-tag.monster { color: #ffd9c9; }
-.name-tag.monster:not(.hover) .label { display: none; }
+.name-tag.monster:not(.hover) .name-line { display: none; }
 .name-tag.hover .label { color: #fff; text-decoration: underline; text-decoration-color: #f2c35b; text-underline-offset: 3px; }
 .name-tag.item { color: #fff6c2; }
 .name-tag .bubble {
@@ -1423,10 +1429,11 @@ button, input, select { font: inherit; color: inherit; }
 .name-tag .health, .name-tag .mana, .name-tag .cast { display: block; width: 46px; height: 6px; margin: 2px auto 0; border-radius: 3px; background: #1b2232; border: 1px solid #070a10; overflow: hidden; }
 .name-tag .health i, .name-tag .mana i { display: block; height: 100%; background: linear-gradient(#8fe38a, #3fae5a); transition: width 0.15s; }
 .name-tag.monster .health i, .name-tag .health.low i { background: linear-gradient(#ff9d94, #e0483f); }
-/* The player's own character: health over SP, as in the game. */
+/* The player's own character and party members: health over SP, as in the game. */
 .name-tag .mana { margin-top: -1px; }
 .name-tag .mana i { background: linear-gradient(#9bd4ff, #3c86e0); }
 .name-tag.self .health, .name-tag.self .mana { width: 54px; }
+.name-tag.party .health, .name-tag.party .mana { width: 48px; height: 5px; }
 /* What a click will do to what the pointer is on, said under its name. */
 .name-tag.hover[data-action]::after {
   content: attr(data-action); display: block; width: max-content; margin: 3px auto 0; padding: 0 8px; border-radius: 9px;

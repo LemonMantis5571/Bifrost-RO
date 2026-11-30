@@ -76,6 +76,28 @@ export function askAmount(question, max, { initial = max } = {}) {
   })
 }
 
+export function chooseOption(title, options) {
+  return new Promise(resolve => {
+    const choose = el("select", { "aria-label": title }, ...options.map(({ label, value }) =>
+      el("option", { textContent: label, value })))
+    const finish = value => { backdrop.remove(); resolve(value) }
+    const form = el("form", {
+      class: "dialog panel", role: "dialog", "aria-label": title,
+      onSubmit: event => { event.preventDefault(); finish(Number(choose.value)) },
+      onKeydown: event => {
+        event.stopPropagation()
+        if (event.key === "Escape") finish(undefined)
+      },
+    }, el("h3", { textContent: title }), choose,
+    el("div", { class: "actions" },
+      el("button", { class: "btn", type: "button", textContent: ui.dialog.cancel, onClick: () => finish(undefined) }),
+      el("button", { class: "btn primary", type: "submit", textContent: ui.dialog.ok })))
+    const backdrop = el("div", { class: "modal-backdrop" }, form)
+    document.body.append(backdrop)
+    choose.focus()
+  })
+}
+
 // Request cards stacked under the top of the screen. A card answers "decline" by itself after `seconds`.
 const notices = el("div", { class: "notices", role: "region", "aria-live": "polite" })
 document.addEventListener("DOMContentLoaded", () => document.body.append(notices))

@@ -1,0 +1,48 @@
+// Bifrost: live party member HP and SP vitals for the Bifrost browser client.
+//
+// Official PACKETVER 20220406 sends party member HP (0x080e ZC_NOTIFY_HP_TO_GROUPM_R2) but has no
+// packet for party member SP. When a Bifrost client is in a party it whispers "vitals" to
+// "npc:BifrostParty", and this script answers with one or more lines the client reads and does
+// not show in chat (client/party-vitals.mjs):
+//
+//   bifrost:party <accountId>:<hp>/<maxHp>:<sp>/<maxSp> ...
+//
+// Lines stay well below rAthena's 255-byte dispbottom limit even for full 12-member parties.
+-	script	BifrostParty	-1,{
+	end;
+
+OnWhisperGlobal:
+	.@pid = getcharid(1);
+	if (!.@pid) {
+		dispbottom "bifrost:party";
+		end;
+	}
+	.@self = getcharid(3);
+	getpartymember .@pid, 1;
+	.@count = $@partymembercount;
+	copyarray .@cids[0], $@partymembercid[0], .@count;
+	getpartymember .@pid, 2;
+	copyarray .@aids[0], $@partymemberaid[0], .@count;
+	.@out$ = "bifrost:party";
+	.@sent = 0;
+	for (.@i = 0; .@i < .@count; .@i++) {
+		.@aid = .@aids[.@i];
+		.@cid = .@cids[.@i];
+		if (.@aid == .@self || !isloggedin(.@aid, .@cid)) continue;
+		.@hp = readparam(Hp, .@cid);
+		.@mhp = readparam(MaxHp, .@cid);
+		.@sp = readparam(Sp, .@cid);
+		.@msp = readparam(MaxSp, .@cid);
+		if (.@mhp <= 0 && .@msp <= 0) continue;
+		.@entry$ = " " + .@aid + ":" + .@hp + "/" + .@mhp + ":" + .@sp + "/" + .@msp;
+		if (getstrlen(.@out$) + getstrlen(.@entry$) > 200) {
+			dispbottom .@out$;
+			.@out$ = "bifrost:party";
+			.@sent = 1;
+		}
+		.@out$ += .@entry$;
+	}
+	if (!.@sent || .@out$ != "bifrost:party")
+		dispbottom .@out$;
+	end;
+}

@@ -278,3 +278,43 @@ test("Official kRO progressbar (0x02f0/0x02f2/0x02f1) and instance packets (0x02
   state.apply({ type: "instanceNotify", kind: 1, limit: 0 })
   assert.equal(state.instance, undefined)
 })
+
+test("party vitals lines update party HP/SP silently and name events keep party and guild", async () => {
+  const { parsePartyVitals } = await import("../party-vitals.mjs")
+  assert.equal(parsePartyVitals("Welcome to Rune-Midgarts."), undefined)
+  assert.deepEqual(parsePartyVitals("bifrost:party"), [])
+  assert.deepEqual(parsePartyVitals("bifrost:party 2000012:12172/12172:3100/3516 2000013:18000/22646:420/739"), [
+    { accountId: 2000012, hp: 12172, maxHp: 12172, sp: 3100, maxSp: 3516 },
+    { accountId: 2000013, hp: 18000, maxHp: 22646, sp: 420, maxSp: 739 },
+  ])
+
+  const state = new GameState()
+  state.reset(2000000)
+  state.apply({
+    type: "party",
+    name: "XD",
+    members: [
+      { accountId: 2000000, charId: 150000, name: "Turquita", map: "prontera", leader: true, online: true, job: 4016, level: 99 },
+      { accountId: 2000012, charId: 150012, name: "Galen", map: "prontera", leader: false, online: true, job: 4009, level: 99 },
+    ],
+  })
+  let partyEvents = 0
+  state.on("party", () => { partyEvents++ })
+  state.apply({ type: "message", channel: "system", text: "bifrost:party 2000012:11000/12172:2900/3516" })
+  assert.equal(state.chat.length, 0, "hidden party vitals lines must never reach chat")
+  assert.equal(partyEvents, 1)
+  const galen = state.party.members.get(2000012)
+  assert.equal(galen.hp, 11000)
+  assert.equal(galen.maxHp, 12172)
+  assert.equal(galen.sp, 2900)
+  assert.equal(galen.maxSp, 3516)
+  // Unchanged vitals do not emit redundant party re-renders.
+  state.apply({ type: "message", channel: "system", text: "bifrost:party 2000012:11000/12172:2900/3516" })
+  assert.equal(partyEvents, 1)
+
+  // Player details (0x0a30) retain party and guild names on entities.
+  state.apply({ type: "entity", id: 2000099, kind: 0, name: "Aldric", from: { x: 10, y: 10 }, to: { x: 10, y: 10 } })
+  state.apply({ type: "name", id: 2000099, name: "Aldric", party: "OtherSquad", guild: "Knights" })
+  assert.equal(state.entities.get(2000099).party, "OtherSquad")
+  assert.equal(state.entities.get(2000099).guild, "Knights")
+})

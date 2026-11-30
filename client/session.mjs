@@ -1,8 +1,9 @@
 import { gatesQuestion } from "./skill-gates.mjs"
+import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, createCharacter, dropItem, equipItem, identifyItem, lengths, mapLogin,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
@@ -106,6 +107,7 @@ export class GameSession {
   cardTargets(cardIndex) { return this.#act(() => cardTargets(cardIndex)) }
   cardCompound(cardIndex, equipIndex) { return this.#act(() => cardCompound(cardIndex, equipIndex)) }
   identifyItem(index) { return this.#act(() => identifyItem(index)) }
+  craftArrows(materialId) { return this.#act(() => craftArrows(materialId)) }
   selectWarp(skillId, mapName) { return this.#act(() => selectWarp(skillId, mapName)) }
   rememberWarp() { return this.#act(() => rememberWarp()) }
   // Keeps attacking until the player walks away; the server walks the character into range.
@@ -119,6 +121,10 @@ export class GameSession {
   autoRevive() { return this.#act(() => autoRevive()) }
   useSkill(skillId, level, targetId) { return this.#act(() => useSkillOn(skillId, level, targetId)) }
   useSkillAt(skillId, level, x, y) { return this.#act(() => useSkillAt(skillId, level, x, y)) }
+  homunMove(gid, x, y) { return this.#act(() => homunMove(gid, x, y)) }
+  homunAttack(gid, targetId, continuous = true) { return this.#act(() => homunAttack(gid, targetId, continuous)) }
+  homunFollow(gid) { return this.#act(() => homunFollow(gid)) }
+  homunFeed() { return this.#act(() => homunMenu(1)) }
   drop(index, count) { return this.#act(() => dropItem(index, count)) }
   setHotkey(tab, index, key) { return this.#act(() => setHotkey(tab, index, key)) }
   // NPC shops.
@@ -150,6 +156,8 @@ export class GameSession {
   storageOpen(number) { return this.#act(() => whisper("npc:BifrostStorage", String(number))) }
   // Asks Bifrost's own server when the tabs of the Skill Tree open. The answer comes as a system line.
   askSkillGates() { return this.#act(() => whisper(gatesQuestion.to, gatesQuestion.text)) }
+  // Asks Bifrost's own server for live party members' HP and SP. The answer comes as a system line.
+  askPartyVitals() { return this.#act(() => whisper(partyVitalsQuestion.to, partyVitalsQuestion.text)) }
 
   #open(stage, target, firstPacket, accountId) {
     clearInterval(this.#timer)
