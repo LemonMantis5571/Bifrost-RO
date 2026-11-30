@@ -79,6 +79,17 @@ test("encrypted data.grf folders are rejected and findGameFolders only returns r
   assert.equal((await checkGameFolder(good)).ok, true)
   assert.match((await checkGameFolder(locked)).problem, /encrypted or unreadable/)
   assert.deepEqual(await findGameFolders([base]), [path.resolve(good)])
+
+  // Wine prefixes put the install deeper than two levels and hold large system folders that are not searched.
+  const prefix = path.join(base, "prefix")
+  const deep = path.join(prefix, "drive_c", "Program Files (x86)", "Gravity", "RO")
+  const hidden = path.join(prefix, "drive_c", "windows", "RO")
+  await mkdir(deep, { recursive: true })
+  await mkdir(hidden, { recursive: true })
+  await writeFile(path.join(deep, "data.grf"), makeGrf())
+  await writeFile(path.join(hidden, "data.grf"), makeGrf())
+  assert.deepEqual(await findGameFolders([prefix]), [])
+  assert.deepEqual(await findGameFolders([{ dir: prefix, depth: 4 }]), [path.resolve(deep)])
 })
 
 test("nobody is asked for the folder when there is no terminal", async () => {
@@ -103,7 +114,7 @@ test("a busy port is skipped for the next free one", async t => {
   await assert.rejects(findFreePort(busy, { tries: 1 }), /No free port/)
 })
 
-test("Docker is started on Windows and macOS and waited for, and Linux users are told what to do", async () => {
+test("Docker is started on Windows and macOS and waited for, and Linux users are told whether to start it or join the docker group", async () => {
   const started = []
   const launch = (command, args) => { started.push([command, ...args]); const child = new EventEmitter(); child.unref = () => {}; return child }
   assert.equal(await ensureDocker({ running: () => true, launch }), undefined)
@@ -120,7 +131,8 @@ test("Docker is started on Windows and macOS and waited for, and Linux users are
   await ensureDocker({ running: () => polls++ > 100, platform: "darwin", launch, log: () => {}, wait: async () => {} })
   assert.deepEqual(started[0], ["open", "-a", "Docker"])
 
-  assert.match(await ensureDocker({ running: () => false, platform: "linux", launch }), /systemctl start docker/)
+  assert.match(await ensureDocker({ running: () => false, denied: () => false, platform: "linux", launch }), /systemctl start docker/)
+  assert.match(await ensureDocker({ running: () => false, denied: () => true, platform: "linux", launch }), /docker group/)
   assert.match(await ensureDocker({ running: () => false, platform: "win32", launch, timeoutMs: 20, log: () => {}, wait: ms => new Promise(resolve => setTimeout(resolve, ms)) }), /did not become ready/)
 })
 

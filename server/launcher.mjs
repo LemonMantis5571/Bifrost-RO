@@ -105,10 +105,28 @@ function defaultSearchRoots(platform = process.platform) {
     ]
   }
   const home = os.homedir()
-  return [path.join(home, "Games"), path.join(home, "Ragnarok"), path.join(home, "RO")]
+  const user = os.userInfo().username
+  // On Linux the Windows client usually lives in a Wine, Lutris, Bottles or Proton prefix, or on a mounted
+  // Windows drive, so those are searched deeper: a Lutris prefix puts drive_c/Program Files (x86)/Gravity/RO
+  // five levels below ~/Games.
+  return [
+    { dir: path.join(home, "Games"), depth: 5 },
+    path.join(home, "Ragnarok"),
+    path.join(home, "RO"),
+    { dir: path.join(home, ".wine", "drive_c"), depth: 4 },
+    { dir: path.join(home, ".local", "share", "bottles", "bottles"), depth: 5 },
+    { dir: path.join(home, ".local", "share", "Steam", "steamapps", "common"), depth: 2 },
+    { dir: path.join(home, ".local", "share", "Steam", "steamapps", "compatdata"), depth: 6 },
+    { dir: path.join("/run/media", user), depth: 4 },
+    { dir: "/mnt", depth: 4 },
+  ]
 }
 
-// Scans common install locations (up to 2 levels deep) for folders with a readable unencrypted data.grf.
+// Folders that never hold a game install but are large inside Wine prefixes and Windows drives.
+const skippedFolders = new Set(["windows", "users", "programdata", "node_modules", "$recycle.bin", "system volume information", "shadercache"])
+
+// Scans common install locations for folders with a readable unencrypted data.grf. A root is a folder,
+// searched two levels deep, or { dir, depth } for a deeper search.
 export async function findGameFolders(roots = defaultSearchRoots()) {
   const found = []
   const seen = new Set()
@@ -133,12 +151,15 @@ export async function findGameFolders(roots = defaultSearchRoots()) {
     }
     if (depth <= 0) return
     for (const entry of entries) {
-      if (entry.isDirectory() && !entry.name.startsWith(".")) {
+      if (entry.isDirectory() && !entry.name.startsWith(".") && !skippedFolders.has(entry.name.toLowerCase())) {
         await scan(path.join(dir, entry.name), depth - 1)
       }
     }
   }
-  for (const root of roots) await scan(root, 2)
+  for (const root of roots) {
+    if (typeof root === "string") await scan(root, 2)
+    else await scan(root.dir, root.depth)
+  }
   return found
 }
 
@@ -195,14 +216,24 @@ export function hasCommand(command, args = ["--version"]) {
 
 export const dockerIsRunning = () => hasCommand("docker", ["info"])
 
+// True when the Docker engine answers but refuses this user, which on Linux means the user is not in the
+// docker group yet, or joined it after this session started and has not signed in again.
+export function dockerAccessDenied() {
+  const result = spawnSync("docker", ["info"], { encoding: "utf8" })
+  return !result.error && result.status !== 0 && /permission denied/i.test(`${result.stderr}${result.stdout}`)
+}
+
+export const dockerAccessProblem = "Docker is running, but this user is not allowed to use it. Add yourself to the docker group with: sudo usermod -aG docker $USER, then sign out and back in (or run newgrp docker in this terminal) and start Bifrost again."
+
 const dockerDesktop = {
   win32: () => [process.env["ProgramFiles"] ?? "C:\\Program Files", "Docker", "Docker", "Docker Desktop.exe"].join("\\"),
 }
 
 // Starts Docker Desktop when it is installed but stopped, then waits for the engine. Returns an error message
 // when that is not possible, or undefined once Docker answers.
-export async function ensureDocker({ log = console.log, timeoutMs = 240000, running = dockerIsRunning, platform = process.platform, launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+export async function ensureDocker({ log = console.log, timeoutMs = 240000, running = dockerIsRunning, denied = dockerAccessDenied, platform = process.platform, launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   if (running()) return undefined
+  if (platform !== "win32" && platform !== "darwin" && denied()) return dockerAccessProblem
   if (platform === "win32") launch(dockerDesktop.win32(), [], { detached: true, stdio: "ignore" }).on("error", () => {}).unref()
   else if (platform === "darwin") launch("open", ["-a", "Docker"], { detached: true, stdio: "ignore" }).on("error", () => {}).unref()
   else return "Docker is not running. Start it with: sudo systemctl start docker"
