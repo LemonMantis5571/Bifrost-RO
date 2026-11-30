@@ -15,7 +15,7 @@
 //   3 walkable water          4 walkable (unknown)   5 blocked but shootable (snipable)
 //   6 walkable (unknown)      7+ (never seen) are stored capped to 255 and treated as blocked.
 // Types 2, 4 and 6 are rare/unused in practice; rAthena treats them as walkable ground. GAT 1.3 maps (57 of the
-// 390 sampled in the Shining Moon install) set bit 31 on many cells (0x80000001 on ~690k cells, 0x80000000,
+// 390 sampled in one English install) set bit 31 on many cells (0x80000001 on ~690k cells, 0x80000000,
 // 0x80000005); like rAthena's map cache, which keeps only the low byte, that flag is dropped and the low
 // bits are the type.
 import { Reader } from "./binary.mjs"

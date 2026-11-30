@@ -1,6 +1,6 @@
 // Tests for client/formats: synthetic buffers for every parser, plus checks against a real install when
 // BIFROST_GAME_ASSETS points at one (skipped otherwise):
-//   BIFROST_GAME_ASSETS="D:/Ro/Shining/ShiningMoon20260114" node --test client/test/formats.test.mjs
+//   BIFROST_GAME_ASSETS="/path/to/Ragnarok Online" node --test client/test/formats.test.mjs
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 import {
