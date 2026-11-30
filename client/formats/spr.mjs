@@ -29,10 +29,11 @@ const maxFrames = 1 << 16
 /**
  * @param {ArrayBuffer|ArrayBufferView} bytes
  * @param {ArrayBuffer|ArrayBufferView} [externalPalette] 1024-byte RGBA or 768-byte RGB palette
+ * @param {{ fallbackOnMismatch?: boolean }} [options]
  * @returns {{version:string,palette:Uint8Array,indexedCount:number,rgbaCount:number,
  *   frames:{width:number,height:number,rgba:Uint8Array,indices:Uint8Array|null}[]}}
  */
-export function parseSpr(bytes, externalPalette) {
+export function parseSpr(bytes, externalPalette, { fallbackOnMismatch = false } = {}) {
   const reader = new Reader(bytes, "SPR")
   const tag = reader.tag(2)
   if (tag !== "SP") reader.fail(`bad magic "${tag}", expected "SP"`)
@@ -78,14 +79,21 @@ export function parseSpr(bytes, externalPalette) {
     rgbaFrames.push({ width, height, rgba: flipAbgr(reader.bytes(width * height * 4), width, height), indices: null })
   }
 
+  let embeddedPalette
   let palette = new Uint8Array(1024)
   if (hasPalette && reader.remaining >= 1024) {
     reader.seek(reader.length - 1024)
-    palette = normalizePalette(reader.bytes(1024))
+    embeddedPalette = normalizePalette(reader.bytes(1024))
+    palette = embeddedPalette
   } else if (indexedCount > 0 && (externalPalette === undefined || externalPalette === null)) {
     reader.fail("indexed frames but no palette at the end of the file")
   }
-  if (externalPalette !== undefined && externalPalette !== null) palette = parsePal(externalPalette)
+  if (externalPalette !== undefined && externalPalette !== null) {
+    const candidate = parsePal(externalPalette)
+    if (!fallbackOnMismatch || !embeddedPalette || paletteFitsFrames(indexedFrames, embeddedPalette, candidate)) {
+      palette = candidate
+    }
+  }
 
   const frames = indexedFrames.map(frame => ({ ...frame, rgba: paletteToRgba(frame.indices, palette) }))
   frames.push(...rgbaFrames)
@@ -124,6 +132,40 @@ function normalizePalette(raw) {
     palette[i * 4 + 3] = i === 0 ? 0 : 255
   }
   return palette
+}
+
+function isMagenta(palette, index) {
+  const at = index * 4
+  return palette[at] === 255 && palette[at + 1] === 0 && palette[at + 2] === 255
+}
+
+// Custom-client archives sometimes override a job SPR with re-indexed colours while their matching palette
+// archive is encrypted; falling back to the base kRO PAL then maps used body indices to magenta (255,0,255)
+// and erases large parts of the sprite. Detect that mismatch so callers keep the sprite's embedded palette.
+function paletteFitsFrames(frames, embedded, candidate) {
+  const erasedIndex = new Uint8Array(256)
+  let anyRisk = false
+  for (let i = 1; i < 256; i++) {
+    if (!isMagenta(embedded, i) && isMagenta(candidate, i)) {
+      erasedIndex[i] = 1
+      anyRisk = true
+    }
+  }
+  if (!anyRisk) return true
+  let opaque = 0
+  let erased = 0
+  let sampled = 0
+  for (const frame of frames) {
+    if (!frame.indices?.length) continue
+    for (let i = 0; i < frame.indices.length; i++) {
+      const idx = frame.indices[i]
+      if (idx === 0 || isMagenta(embedded, idx)) continue
+      opaque++
+      if (erasedIndex[idx]) erased++
+    }
+    if (++sampled >= 16) break
+  }
+  return opaque === 0 || erased <= opaque * 0.05
 }
 
 function paletteToRgba(indices, palette) {

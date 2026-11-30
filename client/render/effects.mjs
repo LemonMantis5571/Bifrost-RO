@@ -7,7 +7,7 @@
 // pixel. Ground effects lie flat on the floor.
 import { layerState, parseStr } from "../formats/str.mjs"
 import { createProgram, textureFromRgba } from "./gl.mjs"
-import { spritePixelSize } from "./sprites.mjs"
+import { layerQuad, loadSheet, spritePixelSize } from "./sprites.mjs"
 
 const vertexSource = `#version 300 es
 precision highp float;
@@ -480,6 +480,8 @@ export class Effects {
     this.shadow = makeTexture(gl, 64, paintShadow)
     this.swirl = makeTexture(gl, 128, paintSwirl)
     this.ring = makeTexture(gl, 128, paintRing)
+    this.solid = textureFromRgba(gl, new Uint8Array([255, 255, 255, 255]), 1, 1, { repeat: false })
+    this.effectSprites = new Map()
     this.portals = []
   }
 
@@ -524,8 +526,8 @@ export class Effects {
 
   // A built-in authentic RO 3D skill effect (Asura Strike horizontal kanji, EF_BEGINSPELL cast aura,
   // Fury 4-wave golden cylinders, Steel Body, Blessing, Increase/Decrease AGI, Heal, Magnum Break, Bolts, Projectiles).
-  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral" } = {}) {
-    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, done: false }
+  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance } = {}) {
+    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, done: false }
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }
@@ -540,6 +542,36 @@ export class Effects {
       this.#texture(path).then(tex => { this.readyTex.set(key, tex) })
     }
     return this.readyTex.get(key)
+  }
+
+  #emitEffectSprite(quads, name, at, camera, age, scale, color) {
+    if (!this.effectSprites.has(name)) {
+      this.effectSprites.set(name, undefined)
+      loadSheet(this.gl, this.assets, `data/sprite/\uC774\uD329\uD2B8/${name}`)
+        .then(sheet => this.effectSprites.set(name, sheet)).catch(() => {})
+    }
+    const sheet = this.effectSprites.get(name)
+    const act = sheet?.act.actions[0]
+    if (!act?.frames.length) return false
+    const frame = act.frames[Math.floor(age / (act.interval || 100)) % act.frames.length]
+    for (const layer of frame.layers) {
+      if (layer.sprIndex < 0) continue
+      const quad = layerQuad(sheet, {
+        ...layer, x: layer.x * scale, y: layer.y * scale,
+        scaleX: (layer.scaleX ?? 1) * scale, scaleY: (layer.scaleY ?? 1) * scale,
+      }, at, camera)
+      if (!quad) continue
+      const { u0, v0, u1, v1 } = quad.rect
+      const [left, right] = quad.mirrored ? [u1, u0] : [u0, u1]
+      // Sprite atlas pixels are premultiplied; attenuate RGB as well for additive effects.
+      const fade = color[3] * quad.color[3]
+      quads.push({
+        texture: sheet.texture, corners: quad.corners, anchor: at, flat: false, blend: [2, 2],
+        color: [quad.color[0] * color[0] * fade, quad.color[1] * color[1] * fade, quad.color[2] * color[2] * fade, fade],
+        uvs: [left, v1, right, v1, left, v0, right, v0],
+      })
+    }
+    return true
   }
 
   // The glowing circle under a caster, in the colour of the spell's element, for `duration` milliseconds.
@@ -735,6 +767,10 @@ export class Effects {
   quads(camera, now) {
     const quads = []
     this.playing = this.playing.filter(effect => !effect.done)
+    // Every cast lights its caster; a party and a crowd of monsters casting at once would add up to a white
+    // wall, so each aura gives way a little as more of them share the screen.
+    const auras = this.playing.reduce((count, effect) => count + (effect.kind === "aura" ? 1 : 0), 0)
+    this.auraShare = Math.min(1, 1.7 / Math.sqrt(Math.max(1, auras)))
     for (const effect of this.playing) {
       const origin = effect.at?.()
       if (!origin) {
@@ -829,6 +865,138 @@ export class Effects {
   #builtinQuads(effect, origin, camera, now, quads) {
     const age = now - effect.start
     switch (effect.name) {
+      case "performance_cell": {
+        const { texture, tint } = effect.appearance
+        if (tint) {
+          this.#emitRing(quads, origin, this.solid, { radius: 0.49, color: tint, blend: [5, 6], discardBlack: false })
+          quads.at(-1).underfoot = true
+        }
+        const phase = origin[0] * 2.3 + origin[2] * 4.1
+        const y = 0.42 + 0.18 * Math.sin(now / 540 + phase)
+        const center = [origin[0], origin[1] + y, origin[2]]
+        const name = Array.isArray(texture) ? texture[Math.abs(Math.floor(phase * 97)) % texture.length] : texture
+        const picture = this.#effectTex(name)
+        this.#emitBillboard(quads, center, camera, picture, { hw: 0.27, color: [1, 1, 1, 0.68] })
+        return
+      }
+      case "sanctuary_cell": {
+        const texture = this.#effectTex("magic_green.tga")
+        if (!texture) return
+        const pulse = 0.5 + 0.5 * Math.sin(age / 2000 * Math.PI * 2)
+        this.#emitCylinder(quads, origin, texture, {
+          bottomRadius: 0.7, topRadius: 0.7, height: 2, sides: 4, spin: Math.PI / 4,
+          color: [0.5, 0.9, 0.5, 0.3 + 0.1 * pulse],
+        })
+        return
+      }
+      case "sight_orbit":
+      case "ruwach_orbit": {
+        const duration = effect.duration || 12200
+        if (age >= duration) { effect.done = true; return }
+        const sight = effect.name === "sight_orbit"
+        const phase = age / (sight ? 1220 : 1525) * Math.PI * 2
+        for (let i = 0; i < (sight ? 8 : 6); i++) {
+          const angle = phase - i * 0.18
+          const x = origin[0] + Math.sin(angle) * 2.55
+          const z = origin[2] + Math.cos(angle) * 2.55
+          const base = effect.ground?.(x, z) ?? origin[1]
+          const at = [x, origin[1] + (sight ? 1.7 : 0.95), z]
+          const opacity = 0.92 * (1 - i / (sight ? 8 : 6))
+          const tint = sight ? [1, 0.95, 0.85, opacity] : [0.2, 1, 1, opacity]
+          if (!this.#emitEffectSprite(quads, sight ? "sight" : "particle2", at, camera, age, 1 - i * 0.085, tint)) {
+            this.#emitBillboard(quads, at, camera, this.glow, { hw: 0.45 - i * 0.035, color: tint })
+          }
+          if (i < 3) this.#emitRing(quads, [x, base, z], this.shadow, { radius: 0.38, color: [0, 0, 0, 0.4 * opacity], blend: [5, 6], discardBlack: false })
+        }
+        return
+      }
+      case "ruwach_hit": {
+        if (age >= 280) { effect.done = true; return }
+        const at = [origin[0], origin[1] + 0.65, origin[2]]
+        this.#emitBillboard(quads, at, camera, this.#effectTex("lens1.tga") ?? this.glow, {
+          hw: 0.34, hh: 0.8, angle: 0.35, color: [1, 1, 1, 1 - age / 280],
+        })
+        return
+      }
+      case "venom_dust": {
+        const phase = (age / 100) % 1
+        const at = [origin[0], origin[1] + 0.2 + phase * 0.4, origin[2]]
+        const color = [1, 1, 1, 0.7]
+        if (!this.#emitEffectSprite(quads, "particle3", at, camera, age % 100, 1, color)) {
+          this.#emitBillboard(quads, at, camera, this.glow, { hw: 0.4, color: [0.7, 0.25, 0.95, 0.65] })
+        }
+        return
+      }
+      case "enchant_poison": {
+        if (age >= 1000) { effect.done = true; return }
+        const texture = this.#effectTex("pok1.tga") ?? this.glow
+        const t = age / 1000
+        for (let i = 0; i < 10; i++) {
+          const angle = i * Math.PI * 2 / 10 + t
+          const radius = 0.16 + t * (0.35 + (i % 3) * 0.15)
+          const at = [origin[0] + Math.cos(angle) * radius, origin[1] + 0.35 + t * 1.3, origin[2] + Math.sin(angle) * radius]
+          this.#emitBillboard(quads, at, camera, texture, { hw: 0.22, angle, color: [1, 0.7, 1, Math.sin(t * Math.PI) * 0.65] })
+        }
+        return
+      }
+      case "sonicblow_ring": {
+        if (age >= 400) { effect.done = true; return }
+        const t = age / 400
+        this.#emitBillboard(quads, [origin[0], origin[1] + 1.1, origin[2]], camera, this.#effectTex("ring2.bmp") ?? this.ring, {
+          hw: 0.55 + 1.55 * t, color: [1, 1, 1, 1 - t],
+        })
+        return
+      }
+      case "grimtooth_trail":
+      case "grimtooth_spikes": {
+        const trail = effect.name === "grimtooth_trail"
+        const target = effect.to?.()
+        const dx = (target?.[0] ?? origin[0]) - origin[0]
+        const dz = (target?.[2] ?? origin[2]) - origin[2]
+        const length = Math.hypot(dx, dz)
+        const count = trail ? Math.ceil((length + 3) / 1.2) : 3
+        if (age >= (trail ? count * 50 + 670 : 700)) { effect.done = true; return }
+        const texture = this.#effectTex("stone.bmp") ?? this.solid
+        for (let i = 0; i < count; i++) {
+          const localAge = age - (trail ? i * 50 : i * 35)
+          if (localAge < 0 || localAge >= 670) continue
+          const angle = i * 2.4
+          const x = origin[0] + (trail ? (dx / (length || 1)) * i * 1.2 : Math.cos(angle) * 0.25)
+          const z = origin[2] + (trail ? (dz / (length || 1)) * i * 1.2 : Math.sin(angle) * 0.25)
+          const base = effect.ground?.(x, z) ?? origin[1]
+          const rise = Math.min(1, localAge / 110) * Math.min(1, (670 - localAge) / 260)
+          const height = (trail ? 0.65 + (i % 3) * 0.12 : 1.75) * rise
+          this.#emitCylinder(quads, [x, base, z], texture, {
+            bottomRadius: trail ? 0.11 : 0.16, topRadius: 0, height, sides: 4, spin: angle,
+            color: [0.9, 0.87, 0.85, Math.min(1, (670 - localAge) / 160)], blend: [5, 6], discardBlack: false,
+          })
+        }
+        return
+      }
+      case "soul_destroyer":
+      case "meteor_assault": {
+        if (age >= 500) { effect.done = true; return }
+        const t = age / 500
+        const texture = this.#effectTex("purpleslash.tga") ?? this.glow
+        const target = effect.to?.()
+        if (effect.name === "soul_destroyer") {
+          if (!target) return
+          const at = origin.map((v, i) => v + (target[i] - v) * t)
+          at[1] += 1.1
+          const dx = target[0] - origin[0]
+          const dz = target[2] - origin[2]
+          const angle = Math.atan2(dx * camera.view[1] + dz * camera.view[9], dx * camera.view[0] + dz * camera.view[8])
+          this.#emitBillboard(quads, at, camera, texture, { hw: 0.65 + t * 0.7, angle, color: [1, 1, 1, Math.sin(t * Math.PI) * 0.72] })
+        } else {
+          for (let i = 0; i < 8; i++) {
+            const angle = i * Math.PI / 4
+            const distance = 0.75 + t * 4.25
+            const at = [origin[0] + Math.cos(angle) * distance, origin[1] + 0.9, origin[2] + Math.sin(angle) * distance]
+            this.#emitBillboard(quads, at, camera, texture, { hw: 0.65 + t * 0.7, angle: angle + camera.yaw, color: [1, 1, 1, 0.8 * (1 - t)] })
+          }
+        }
+        return
+      }
       case "beginspell": {
         // Official RO EF_BEGINSPELL (ID 12): tall golden-yellow ring_yellow flaring cylinder
         // (bottomSize 1, topSize 0 -> 5 over min(duration, 1000)ms, height 4, alphaMax 0.8, fade in/out 25%).
@@ -985,27 +1153,47 @@ export class Effects {
         }
         return
       }
-      case "incagi":
+      case "incagi": {
+        if (age >= 1500) { effect.done = true; return }
+        const streak = this.#effectTex("ac_center2.tga") ?? this.beam
+        for (let i = 0; i < 20; i++) {
+          const delay = i < 10 ? 0 : i < 13 ? 400 : 500
+          const t = (age - delay) / 1000
+          if (t < 0 || t >= 1) continue
+          const angle = i * 2.39996
+          const radius = 0.35 + (i % 7) * 0.16
+          const height = 0.25 + Math.sin(t * Math.PI * 0.5) * (2 + (i % 5) * 0.65)
+          const at = [origin[0] + Math.cos(angle) * radius, origin[1] + height, origin[2] + Math.sin(angle) * radius * 0.7]
+          this.#emitBillboard(quads, at, camera, streak, {
+            hw: 0.06, hh: 0.2 + (i % 4) * 0.08 + 0.32 * Math.sin(t * Math.PI),
+            color: [1, 1, 1, (1 - t) * (i < 13 ? 0.75 : 0.55)],
+          })
+        }
+        if (age < 1000) {
+          const t = age / 1000
+          this.#emitBillboard(quads, [origin[0], origin[1] + 0.4 + t * 2.6, origin[2]], camera, this.#effectTex("agi_up.bmp"), {
+            hw: 1.2, hh: 0.54, color: [1, 1, 1, Math.min(1, t * 6, (1 - t) * 3)],
+          })
+        }
+        return
+      }
       case "decagi": {
         const dur = 860
         if (age >= dur) { effect.done = true; return }
         const t = age / dur
-        const down = effect.name === "decagi"
         const alpha = Math.sin(t * Math.PI) * 0.9
         const ringTex = this.#effectTex("ac_center2.tga") ?? this.circle
-        const badgeTex = this.#effectTex(down ? "slow.bmp" : "agi_up.bmp")
-        const tint = down ? [0.55, 0.65, 1] : [0.55, 1, 0.72]
+        const badgeTex = this.#effectTex("slow.bmp")
         for (let i = 0; i < 3; i++) {
           const lt = (age - i * 110) / 620
           if (lt <= 0 || lt >= 1) continue
-          const y = down ? 2.1 * (1 - lt) + 0.1 : 0.1 + lt * 2.1
           this.#emitRing(quads, origin, ringTex, {
-            radius: 0.95 + lt * 0.3, yOffset: y, spin: (down ? -1 : 1) * lt * 4,
-            color: [...tint, Math.sin(lt * Math.PI) * 0.75],
+            radius: 0.95 + lt * 0.3, yOffset: 2.1 * (1 - lt) + 0.1, spin: -lt * 4,
+            color: [0.55, 0.65, 1, Math.sin(lt * Math.PI) * 0.75],
           })
         }
         if (badgeTex) {
-          const y = down ? 2.1 - t * 0.7 : 1.55 + t * 0.85
+          const y = 2.1 - t * 0.7
           this.#emitBillboard(quads, [origin[0], origin[1] + y, origin[2]], camera, badgeTex, {
             hw: 0.82, hh: 0.36, color: [1, 1, 1, alpha], blend: [5, 2],
           })
@@ -1393,7 +1581,7 @@ export class Effects {
     }
     // What opens up does so over the first second, or over the whole cast when it is shorter.
     const opening = Math.min(1, age / Math.min(duration, 1000))
-    const fade = age < duration / 4 ? age / (duration / 4) : age > duration * 0.75 ? (duration - age) / (duration / 4) : 1
+    const fade = (age < duration / 4 ? age / (duration / 4) : age > duration * 0.75 ? (duration - age) / (duration / 4) : 1) * (this.auraShare ?? 1)
     const first = quads.length
     for (const layer of effect.layers) {
       const texture = this.#effectTex(layer.texture)
@@ -1525,7 +1713,7 @@ export class Effects {
     const tz = towards[2] / tLen
     const charmColors = { 1: [1, 0.45, 0.25], 2: [0.45, 0.78, 1], 3: [1, 0.92, 0.42], 4: [0.68, 0.95, 0.5] }
     for (const actor of actors) {
-      if (actor.dead || !actor.sheets?.body) continue
+      if (actor.dead || actor.opacity(now) <= 0 || !actor.sheets?.body) continue
       const feet = actor.anchorPoint(heightAt, now)
       // Pulsing fiery aura behind actors with Fury / Critical Explosion (86) or Berserk (107).
       if (actor.buffs?.has(86) || actor.buffs?.has(107)) {

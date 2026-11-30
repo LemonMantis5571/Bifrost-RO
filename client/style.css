@@ -916,6 +916,11 @@ button, input, select { font: inherit; color: inherit; }
   background: linear-gradient(180deg, rgba(30, 14, 18, 0.94), rgba(14, 10, 18, 0.94));
   border: 2px solid rgba(255, 206, 86, 0.82);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7), 0 0 18px rgba(255, 178, 48, 0.25);
+  pointer-events: auto !important; cursor: pointer;
+}
+.target-frame.mvp:hover {
+  border-color: #ffe285;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75), 0 0 24px rgba(255, 206, 86, 0.5);
 }
 .target-frame.mvp .who { margin-bottom: 7px; }
 .target-frame.mvp .name { font-size: 16px; letter-spacing: 0.01em; color: #fff6dc; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
@@ -1409,6 +1414,11 @@ button, input, select { font: inherit; color: inherit; }
 .name-tag .bubble {
   display: block; width: max-content; max-width: 230px; margin: 0 auto 3px; padding: 4px 10px; border-radius: 10px; white-space: normal; text-align: left;
   background: rgba(250, 251, 253, 0.95); color: #1d2533; text-shadow: none; font-weight: 500; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+/* A skill shout ("Fire Bolt !!") is said out loud, not typed: plain outlined words over the head, no box. */
+.name-tag .bubble.shout {
+  padding: 0 2px; background: none; box-shadow: none; color: #fff; font-weight: 700; text-align: center;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000;
 }
 .name-tag .health, .name-tag .mana, .name-tag .cast { display: block; width: 46px; height: 6px; margin: 2px auto 0; border-radius: 3px; background: #1b2232; border: 1px solid #070a10; overflow: hidden; }
 .name-tag .health i, .name-tag .mana i { display: block; height: 100%; background: linear-gradient(#8fe38a, #3fae5a); transition: width 0.15s; }

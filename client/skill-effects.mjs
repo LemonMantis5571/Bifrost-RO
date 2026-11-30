@@ -59,6 +59,7 @@ const bdRing = u(0xb2c8, 0xbca8, 0xb8fd, 0xac90, 0xc758, 0x20, 0xbc18, 0xc9c0) /
 const bdLoki = u(0xb85c, 0xd0a4) // Loki's Veil
 const bdAbyss = u(0xc2ec, 0xc5f0, 0xc18d, 0xc73c, 0xb85c) // Into the Abyss
 const bdSiegfried = u(0xbd88, 0xc0ac, 0xc2e0) // Invulnerable Siegfried
+const baWhistle = u(0xb2ec, 0xbe5b, 0xc138, 0xb808, 0xb098, 0xb370) // Perfect Tablature / Whistle
 const cgVulcan = u(0xc560, 0xb85c, 0xc6b0, 0x20, 0xbc1c, 0xce78) // Arrow Vulcan
 const cgMoonlit = u(0xb2ec, 0xbe5b) // Moonlit Water Mill
 
@@ -105,7 +106,7 @@ export const skillEffects = {
   6: { target: "provoke", sound: `${fx}swordman_provoke` }, // Provoke
   7: { selfBuiltin: "magnum", hit: "firehit1", element: "fire", sound: `${fx}ef_magnumbreak`, quake: 0.25 }, // Magnum Break
   8: { self: "concentration", sound: `${fx}ef_endure` }, // Endure
-  10: { element: "fire", sound: `${fx}ef_sight` }, // Sight
+  10: { element: "fire" }, // Sight: rendered from OPTION_SIGHT
   11: { hit: "holyhit", element: "ghost", sound: `${fx}ef_napalmbeat` }, // Napalm Beat
   12: { element: "neutral", sound: `${fx}ef_glasswall`, area: true }, // Safety Wall
   13: { targetBuiltin: "bolt_soul", hit: "holyhit", element: "ghost", sound: `${fx}ef_soulstrike` }, // Soul Strike
@@ -117,7 +118,7 @@ export const skillEffects = {
   19: { targetBuiltin: "bolt_fire", hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Fire Bolt
   20: { hit: "lightning", element: "wind", sound: `${fx}ef_lightbolt` }, // Lightning Bolt
   21: { ground: "thunderstorm", element: "wind", sound: `${fx}magician_thunderstorm`, area: true }, // Thunderstorm
-  24: { element: "holy", sound: `${fx}ef_ruwach` }, // Ruwach
+  24: { element: "holy", hitBuiltin: "ruwach_hit", hitSound: `${fx}ef_hit2` }, // Ruwach: orbit from OPTION_RUWACH
   25: { element: "neutral", area: true }, // Pneuma
   26: { selfBuiltin: "teleport", element: "neutral", sound: `${fx}ef_teleportation` }, // Teleport
   27: { element: "neutral", sound: `${fx}ef_readyportal`, area: true }, // Warp Portal
@@ -150,7 +151,7 @@ export const skillEffects = {
   67: { target: "suffragium", element: "holy", sound: `${fx}priest_suffragium` }, // Suffragium
   68: { target: "aspersio", element: "holy", sound: `${fx}priest_aspersio` }, // Aspersio
   69: { ground: "benedictio", element: "holy", sound: `${fx}priest_benedictio` }, // B.S. Sacramenti
-  70: { element: "holy", sound: `${fx}priest_sanctuary`, area: true }, // Sanctuary
+  70: { ground: "sanctuary", target: "sanctuary", element: "holy", sound: `${fx}priest_sanctuary`, area: true, noUseMotion: true }, // Sanctuary
   71: { target: "slowp", element: "holy", sound: `${fx}priest_slowpoison` }, // Slow Poison
   72: { target: "recovery", element: "holy", sound: `${fx}priest_recovery` }, // Status Recovery
   73: { target: "kyrie", element: "holy", sound: `${fx}priest_kyrie_eleison_a` }, // Kyrie Eleison
@@ -192,12 +193,12 @@ export const skillEffects = {
   130: { sound: `${fx}hunter_detecting` }, // Detecting
   131: { ground: "spring", sound: `${fx}hunter_springtrap` }, // Spring Trap
   135: { sound: `${fx}assasin_cloaking` }, // Cloaking
-  136: { hit: "sonicblow", sound: `${fx}assasin_sonicblow` }, // Sonic Blow
-  137: { ground: "earthhit", hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // Grimtooth
-  138: { target: "poison", sound: `${fx}assasin_enchantpoison` }, // Enchant Poison
-  139: { self: "poisonreact", sound: `${fx}assasin_poisonreact` }, // Poison React
-  140: { sound: `${fx}assasin_venomdust`, area: true }, // Venom Dust
-  141: { hit: "venomsplasher", sound: `${fx}assasin_venomsplasher` }, // Venom Splasher
+  136: { selfBuiltin: "sonicblow_ring", attackTarget: "sonicblow", hitTurn: 2, sound: `${fx}ef_stonecurse`, soundAtCaster: true }, // Sonic Blow
+  137: { releaseBuiltin: "grimtooth_trail", hitBuiltin: "grimtooth_spikes", sound: `${fx}ef_frostdiver` }, // Grimtooth
+  138: { targetBuiltin: "enchant_poison", sound: `${fx}ef_detoxication` }, // Enchant Poison
+  139: { self: "poisonreact_1st", selfOnUse: true, hit: "poisonreact", hitSound: `${fx}assasin_poisonreact`, sound: `${fx}assasin_poisonreact` }, // Poison React
+  140: { ground: "venomdust", sound: `${fx}assasin_poisonreact`, area: true }, // Venom Dust
+  141: { target: "venomsplasher", sound: `${fx}assasin_venomsplasher`, notifyOnly: true }, // Venom Splasher
   // ---- Platinum / Quest Skills ----
   142: { target: "recovery", sound: "_heal_effect" }, // First Aid
   153: { hit: "cartrevolution", sound: `${fx}ef_bash` }, // Cart Revolution
@@ -246,22 +247,26 @@ export const skillEffects = {
   283: { target: "enc_earth", element: "earth", sound: `${fx}wizard_earthspike` }, // Endow Quake
   289: { target: strDispell, element: "neutral", sound: `${fx}sage_spell breake` }, // Dispell
   // ---- Bard / Dancer / Clown / Gypsy ----
-  306: { self: "note_1", sound: `${fx}${bdLullaby}` }, // Lullaby
-  307: { self: "note_1", sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
-  308: { self: "note_1", sound: `${fx}${bdChaos}` }, // Eternal Chaos
-  309: { self: "note_1", sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
-  310: { self: "note_1", sound: `${fx}${bdRing}` }, // Ring of Nibelungen
-  311: { self: "note_1", sound: `${fx}${bdLoki}` }, // Loki's Veil
-  312: { self: "note_1", sound: `${fx}${bdAbyss}` }, // Into the Abyss
-  313: { self: "note_1", sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
-  316: { hit: "arrowshot" }, // Melody Strike
-  317: { self: "note_1", sound: `${fx}${bdBragi}` }, // A Poem of Bragi
-  318: { self: "note_1", sound: `${fx}${bdIdun}` }, // The Apple of Idun
-  319: { self: "note_1", sound: `${fx}${bdAssassin}` }, // Assassin Cross of Sunset
-  321: { self: "note_1", sound: `${fx}${dcService}` }, // Service for You
-  322: { self: "note_1", sound: `${fx}${dcForget}` }, // Please Don't Forget Me
-  323: { self: "note_1", sound: `${fx}${dcFortune}` }, // Fortune's Kiss
-  324: { self: "note_1", sound: `${fx}${dcHumming}` }, // Humming
+  306: { perform: true, sound: `${fx}${bdLullaby}` }, // Lullaby
+  307: { perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
+  308: { perform: true, sound: `${fx}${bdChaos}` }, // Eternal Chaos
+  309: { perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
+  310: { perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
+  311: { perform: true, sound: `${fx}${bdLoki}` }, // Loki's Veil
+  312: { perform: true, sound: `${fx}${bdAbyss}` }, // Into the Abyss
+  313: { perform: true, sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
+  316: { hit: "arrowshot", noAura: true }, // Melody Strike
+  317: { perform: true }, // Unchained Serenade / Dissonance
+  319: { perform: true, sound: `${fx}${baWhistle}` }, // Perfect Tablature / Whistle
+  320: { perform: true, sound: `${fx}${bdAssassin}` }, // Impressive Riff / Assassin Cross of Sunset
+  321: { perform: true, sound: `${fx}${bdBragi}` }, // Magic Strings / A Poem of Bragi
+  322: { perform: true, sound: `${fx}${bdIdun}` }, // Song of Lutie / The Apple of Idun
+  324: { hit: "arrowshot", noAura: true }, // Slinging Arrow
+  325: { perform: true }, // Hip Shaker / Ugly Dance
+  327: { perform: true, sound: `${fx}${dcHumming}` }, // Focus Ballet / Humming
+  328: { perform: true, sound: `${fx}${dcForget}` }, // Slow Grace / Please Don't Forget Me
+  329: { perform: true, sound: `${fx}${dcFortune}` }, // Lady Luck / Fortune's Kiss
+  330: { perform: true, sound: `${fx}${dcService}` }, // Gypsy's Kiss / Service for You
   // ---- Transcendent jobs ----
   355: { self: "aura", sound: `${fx}${lkAuraBlade}` }, // Aura Blade
   356: { self: "defense", sound: `${fx}knight_autocounter` }, // Parrying
@@ -276,17 +281,17 @@ export const skillEffects = {
   370: { hitBuiltin: "hit_asura", sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
   371: { hitBuiltin: "hit_asura", sound: `${fx}${monTiger}`, quake: 0.25 }, // Tiger Knuckle Fist
   372: { hitBuiltin: "hit_normal", sound: `${fx}${monCrush}` }, // Chain Crush Combo
-  374: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion
-  375: { target: "recovery", sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Change
-  376: { target: strSoulBurn, element: "ghost", sound: `${fx}ef_soulstrike` }, // Soul Burn
-  378: { self: "poison", sound: `${fx}assasin_enchantpoison` }, // Enchant Deadly Poison
-  379: { hit: "sonicblow", sound: `${fx}ef_soulstrike` }, // Soul Destroyer
+  373: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion
+  374: { sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Soul Change
+  375: { target: strSoulBurn, element: "ghost" }, // Soul Siphon / Soul Burn
+  378: { sound: `${fx}assasin_cloaking` }, // Enchant Deadly Poison
+  379: { releaseBuiltin: "soul_destroyer", sound: `${fx}${monCall}` }, // Soul Destroyer
   380: { self: "concentration", sound: `${fx}ac_concentration` }, // True Sight / Falcon Eyes
   382: { projectile: "projectile_arrow", hit: "arrowshot", sound: `${fx}${snSharpshoot}` }, // Focused Arrow Strike
   383: { self: "twohand", sound: `${fx}${snWindWalk}` }, // Wind Walk
   384: { self: "melt", sound: `${fx}black_overthrust` }, // Meltdown
   394: { hit: "arrowshot", sound: `${fx}${cgVulcan}` }, // Arrow Vulcan
-  395: { self: "note_1", sound: `${fx}${cgMoonlit}` }, // Moonlit Water Mill
+  395: { perform: true, sound: `${fx}${cgMoonlit}` }, // Moonlit Water Mill
   396: { target: "devotion", sound: `${fx}ef_blessing` }, // Marionette Control
   397: { hit: "pierce", sound: `${fx}knight_brandish_spear` }, // Clashing Spiral / Spiral Pierce
   398: { hit: "hit", sound: `${fx}${lkHeadCrush}` }, // Head Crush
@@ -297,7 +302,7 @@ export const skillEffects = {
   403: { self: "concentration", sound: `${fx}ef_beginspell` }, // Memorize
   404: { sound: `${fx}hun_anklesnare` }, // Fiber Lock / Spider Web
   405: { ground: "poison_mist", area: true }, // Wall of Fog
-  406: { self: "sonicblow", sound: `${fx}${ascMeteor}` }, // Meteor Assault
+  406: { selfBuiltin: "meteor_assault", noAura: true, sound: `${fx}${ascMeteor}`, soundAtCaster: true }, // Meteor Assault
   476: { target: "strip_armor", sound: `${fx}strip` }, // Full Divestment
   484: { ground: "earthhit", element: "earth", sound: `${fx}earth_quake`, area: true }, // Gravitational Field
   486: { self: "twohand", sound: `${fx}black_overthrust` }, // Maximum Over Thrust
@@ -329,8 +334,8 @@ export const skillEffects = {
   459: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Soul Linker Spirit
   460: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
   461: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaizel
-  462: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
-  463: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaupe
+  462: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaizel
+  463: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
   464: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
   465: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Estin
   466: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Esma
@@ -475,12 +480,18 @@ export const skillEffects = {
   706: { ground: "poisonzone", hit: "poison", element: "earth", sound: `${fx}ef_poisonattack`, area: true }, // NPC_VENOMFOG
 }
 
-// Special effects sent via ZC_NOTIFY_EFFECT2 (0x01f3), keyed by rAthena EF_* id.
+// The reveal skills last as long as the server option remains on the actor.
+export const optionEffects = {
+  0x0001: { builtin: "sight_orbit", sound: `${fx}ef_sight` },
+  0x2000: { builtin: "ruwach_orbit", sound: `${fx}ef_ruwach` },
+}
+
+// Special effects sent via ZC_NOTIFY_EFFECT2 (0x01f3) or translated from ZC_NOTIFY_EFFECT.
 export const specialEffects = {
   11: { effect: "concentration", sound: `${fx}ef_endure` }, // EF_ENDURE
   14: { builtin: "heal", sound: `${fx}ef_healsp` }, // EF_HEALSP
   17: { builtin: "magnum", sound: `${fx}ef_magnumbreak`, quake: 0.22 }, // EF_MAGNUMBREAK
-  22: { effect: "fire", sound: `${fx}ef_sight` }, // EF_SIGHT
+  22: { ...optionEffects[0x0001], option: 0x0001 }, // EF_SIGHT
   23: { effect: "stonecurse", sound: `${fx}ef_stonecurse` }, // EF_STONECURSE
   24: { effect: "firehit1", sound: `${fx}ef_fireball` }, // EF_FIREBALL
   25: { effect: "firewall", sound: `${fx}ef_firewall` }, // EF_FIREWALL
@@ -557,8 +568,11 @@ export const specialEffects = {
   313: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL2
   320: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL3
   325: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL4
+  33: { ...optionEffects[0x2000], option: 0x2000 }, // EF_RUWACH
+  305: { effect: "p_success", sound: `${fx}p_success` }, // EF_PHARMACY_OK
+  306: { effect: "p_failed", sound: `${fx}p_failed` }, // EF_PHARMACY_FAIL
   375: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO
-  409: { builtin: "pulsestrike", sound: `${fx}${ascMeteor}`, quake: 0.38 }, // EF_SOULBREAKER2 (Pulse Strike)
+  409: { builtin: "meteor_assault", sound: `${fx}${ascMeteor}` }, // EF_SOULBREAKER2
   440: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO2
   450: { builtin: "granddarkness", sound: `${fx}cru_grand cross`, quake: 0.35 }, // EF_GRANDCROSS2 (Grand Darkness)
   456: { builtin: "powerup", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_AGIUP (MVP Power Up)
@@ -586,12 +600,14 @@ export const skillSound = skill => (skillLook(skill)?.sound ? `${skillLook(skill
 
 // Skills placed on the ground (ZC_SKILL_ENTRY), by unit id: the effect that loops while the unit is there.
 // `circle` draws a glowing circle instead, for units whose look is built into the game program.
+const performance = (skill, texture, tint) => ({ builtin: "performance_cell", skill, texture, tint })
+
 export const unitEffects = {
   0x7e: { loop: "safetywall" },
   0x7f: { loop: "firewall" },
   0x80: { circle: "water" }, // Warp Portal, opening
   0x81: { circle: "water", glow: true }, // Warp Portal
-  0x83: { loop: "sanctuary" },
+  0x83: { builtin: "sanctuary_cell" },
   0x84: { loop: "magnus" },
   0x85: { loop: "pneuma1" },
   0x87: { circle: "fire" }, // Fire Pillar, waiting
@@ -601,7 +617,7 @@ export const unitEffects = {
   0x8f: { circle: "fire" }, // Blast Mine
   0x90: { circle: "neutral" }, // Skid Trap
   0x91: { circle: "earth" }, // Ankle Snare
-  0x92: { loop: "venomdust" },
+  0x92: { builtin: "venom_dust" },
   0x93: { circle: "earth" }, // Land Mine
   0x94: { circle: "wind" }, // Shockwave Trap
   0x95: { circle: "ghost" }, // Sandman
@@ -612,6 +628,24 @@ export const unitEffects = {
   0x9b: { circle: "water", glow: true }, // Deluge
   0x9c: { circle: "wind", glow: true }, // Violent Gale
   0x9d: { circle: "holy", glow: true }, // Land Protector
+  0x9e: performance(306, "zz.bmp", [0.93, 0.62, 1, 0.12]),
+  0x9f: performance(307, "pocket.bmp", [0.99, 0.78, 0.78, 0.12]),
+  0xa0: performance(308, "lens_g.bmp", [0.5, 1, 0.76, 0.12]),
+  0xa1: performance(309, "melody_b.bmp", [0.93, 0.4, 0.99, 0.12]),
+  0xa2: performance(310, "twirl.bmp", [0.11, 0.92, 1, 0.12]),
+  0xa3: performance(311, "safeline.bmp", [0.86, 0.4, 0.99, 0.12]),
+  0xa4: performance(312, ["\uB808\uB4DC", "\uC634\uB85C\uC6B0", "\uBE14\uB8E8"].map(color => color + "\uC824\uC2A4\uD1A4.bmp"), [1, 1, 1, 0.12]),
+  0xa5: performance(313, "lens_b.bmp", [0.28, 0.23, 1, 0.12]),
+  0xa6: performance(317, "lens_w.bmp", [1, 1, 1, 0.12]),
+  0xa7: performance(319, "melody_b.bmp", [1, 0.75, 0.8, 0.12]),
+  0xa8: performance(320, "lens_r.bmp", [1, 0.8, 0.85, 0.25]),
+  0xa9: performance(321, Array.from({ length: 8 }, (_, i) => `spell_0${i + 1}.bmp`)),
+  0xaa: performance(322, "idun_apple.bmp", [1, 1, 0, 0.12]),
+  0xab: performance(325, "lens_w.bmp", [1, 1, 1, 0.12]),
+  0xac: performance(327, "melody_a.bmp", [0.9, 0.82, 0.82, 0.12]),
+  0xad: performance(328, "lens_g.bmp", [0.11, 1, 0.45, 0.12]),
+  0xae: performance(329, "heart_2.bmp", [0.99, 0.44, 0.4, 0.12]),
+  0xaf: performance(330, "safeline.bmp", [1, 0.5, 0.72, 0.12]),
   0xb1: { loop: "firewall" }, // Demonstration
   0xb3: { loop: "sanctuary" }, // Gospel
   0xb4: { loop: "sanctuary" }, // Basilica

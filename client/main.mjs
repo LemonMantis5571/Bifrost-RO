@@ -44,6 +44,13 @@ addEventListener("hashchange", () => {
   if (new URLSearchParams(location.hash.slice(1)).has("invite")) location.reload()
 })
 
+// Keep the browser's native right-click menu from popping up over in-game right-click menus or camera drags,
+// while leaving normal copy/paste context menus intact inside text inputs.
+document.addEventListener("contextmenu", event => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target?.isContentEditable) return
+  event.preventDefault()
+})
+
 // A change of map that takes longer than this gets the loading screen.
 const loadingScreenAfterMs = 400
 
@@ -654,6 +661,7 @@ async function start() {
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
     onSlash: handleSlashCommand,
     onProgressDone: () => session.progressDone(),
+    onTargetClick: id => controls?.selectActor(id),
   })
   const skillbar = createSkillbar({
     state, locale, assets, session, keys, onUse: key => useHotkey(key), onNotice: tell,

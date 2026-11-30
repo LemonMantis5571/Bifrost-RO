@@ -123,7 +123,7 @@ const paletteOf = (assets, palettePath) => (palettePath ? assets.bytes(palettePa
 export async function loadSheet(gl, assets, path, palettePath, smooth = 1) {
   const [spr, act, palette] = await Promise.all([assets.bytes(`${path}.spr`), assets.bytes(`${path}.act`), paletteOf(assets, palettePath)])
   if (!spr || !act) return undefined
-  const sheet = new SpriteSheet(gl, parseSpr(spr, palette), parseAct(act), smooth)
+  const sheet = new SpriteSheet(gl, parseSpr(spr, palette, { fallbackOnMismatch: true }), parseAct(act), smooth)
   sheet.source = { path, palettePath }
   return sheet
 }
@@ -132,7 +132,7 @@ export async function loadSheet(gl, assets, path, palettePath, smooth = 1) {
 export async function resmoothSheet(sheet, assets, smooth) {
   if (!sheet.source || sheet.smooth === smooth) return
   const [spr, palette] = await Promise.all([assets.bytes(`${sheet.source.path}.spr`), paletteOf(assets, sheet.source.palettePath)])
-  if (spr) sheet.build(parseSpr(spr, palette), smooth)
+  if (spr) sheet.build(parseSpr(spr, palette, { fallbackOnMismatch: true }), smooth)
 }
 
 const vertexSource = `#version 300 es

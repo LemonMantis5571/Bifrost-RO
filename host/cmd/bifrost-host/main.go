@@ -32,7 +32,7 @@ func main() {
 	allow := flag.String("allow", defaultAllow, "comma separated host:port targets clients may reach")
 	token := flag.String("token", "", "invite token clients must present (generated when empty)")
 	origins := flag.String("origin", "", "comma separated extra origins allowed to connect, e.g. play.example.com")
-	maxSessions := flag.Int("max-sessions", 64, "maximum simultaneous sessions")
+	maxSessions := flag.Int("max-sessions", 1024, "maximum simultaneous sessions")
 	webUpstream := flag.String("web-upstream", "", "loopback address of the playable client HTTP server")
 	flag.Parse()
 

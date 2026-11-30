@@ -61,7 +61,8 @@ export async function openMapCache(files) {
   return {
     maps: index.size,
     async cells(name) {
-      const key = name.toLowerCase().replace(/[.](gat|rsw|gnd)$/, "")
+      const raw = name.toLowerCase().replace(/[.](gat|rsw|gnd)$/, "")
+      const key = index.has(raw) ? raw : raw.replace(/^\d{3}(\d@)/, "$1")
       const entry = index.get(key)
       if (!entry) return undefined
       if (!unpacked.has(key)) {

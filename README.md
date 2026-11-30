@@ -1,294 +1,58 @@
 # Bifrost
 
 [![CI](https://github.com/LemonMantis5571/Bifrost/actions/workflows/ci.yml/badge.svg)](https://github.com/LemonMantis5571/Bifrost/actions/workflows/ci.yml)
-![Engine](https://img.shields.io/badge/Client-WebGL2%20%2B%20Plain%20JS-blue)
-![Bridge](https://img.shields.io/badge/Bridge-Go%201.24%2B-00ADD8)
-![Server](https://img.shields.io/badge/Server-rAthena%20Pre--Renewal-orange)
 
-**Pre-Renewal Ragnarok Online in the browser — self-hosted from one machine, zero client installation for friends.**
+Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost and sends the invite link. Everyone else just needs a browser.
 
-Bifrost combines a custom-built WebGL 2 browser client, a Go WebSocket-to-TCP bridge, a local Admin Dashboard, and a containerized Pre-Renewal [rAthena](https://github.com/rathena/rathena) stack. One host starts Bifrost with a single command; friends open a private invite link in any modern browser, create an account on the sign-in screen, and play immediately.
+Bifrost provides its own WebGL 2 client and runs rAthena locally. The host supplies a Ragnarok Online installation with a readable, unencrypted `data.grf`. Game assets are served from that installation; they are not included in this repository.
 
-All maps, sprites, animations, effects, music, and sounds are streamed directly from the host's own Ragnarok Online installation. **This repository ships zero copyrighted game assets.**
+## Host a game for friends
 
----
+1. On the host computer, install [Node.js 22.12+](https://nodejs.org/), [Go 1.24+](https://go.dev/dl/), [Docker with Compose](https://docs.docker.com/get-docker/), and [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). Start Docker. Ensure `cloudflared --version` works in your terminal.
+2. Clone and launch Bifrost:
 
-## Table of Contents
-
-- [Highlights](#highlights)
-- [Prerequisites](#prerequisites)
-- [Installation & First Launch](#installation--first-launch)
-- [Sharing with Friends](#sharing--playing-with-friends)
-- [Host Admin Dashboard](#host-admin-dashboard)
-- [Pre-Renewal Prontera Hub (Helpers)](#pre-renewal-prontera-hub)
-- [Bot Players & Showcase Videos](#bot-players--showcase-videos)
-- [Controls & Gameplay Guide](#controls--gameplay-guide)
-- [Display, Audio & HD Upscaling](#display-audio--hd-upscaling)
-- [Architecture](#architecture)
-- [Development & Testing](#development--testing)
-- [CLI & Environment Reference](#cli--environment-reference)
-- [Known Limits](#known-limits)
-- [Credits & Legal](#credits--legal)
-
----
-
-## Highlights
-
-### Authentic Pre-Renewal World & Rendering
-- **Native WebGL 2 Engine**: Loads `.gnd`, `.gat`, `.rsw`, `.rsm` (1.x / 2.2 / 2.3), `.spr`, `.act`, and `.str` files directly from unencrypted GRF 2.0/3.0 archives (zlib & LZMA) or loose `data/` folders — no build step, no WASM, no roBrowser dependency.
-- **Classic RO Visual Fidelity**: Continuous sub-frame STR effect interpolation, baked ground lighting, animated water surfaces, crisp nearest-neighbor or Scale2x/4x sprite smoothing, subtle bloom, character shadows, and optional Real-ESRGAN HD map textures.
-- **Spatial Audio**: Map BGM, positional ambient sounds, weapon swing/hit audio, monster vocalizations, and skill sound effects with stereo panning and distance falloff.
-- **100% English Interface & Tables**: Automatically compiles clean English item, skill, job, map, quest, and server-message tables from rAthena and your client files, audited to prevent Korean/mojibake leaks.
-
-### Combat, MVP Hunting & Quality of Life
-- **Server-Exact Movement**: Uses rAthena's own walk grid (`map_cache.dat`) and exact pathfinding limits so characters never rubber-band.
-- **Full Pre-Renewal Skill & MVP Effects**: Authentic class skill animations and effects (including Monk/Champion combo frames, Zen, Fury, Asura Strike kanji wall, instant Snap/Body Relocation), full Pre-Renewal MVP/monster skill visuals (Earthquake, Pulse Strike, Hell's Judgement, Elemental Breaths, Grand Cross/Darkness, Wide Status AoEs, Power Up), and the classic **MVP kill banner (`mvp.str`) + fanfare (`st_mvp.wav`)**.
-- **MVP Boss HUD & Radar**:
-  - Wide **MVP Boss Health Bar** at the top of the screen with live **Your Damage** tracking across all 51 Pre-Renewal MVPs.
-  - **Convex Mirror Minimap Radar** (`ZC_BOSS_INFO`) with a pulsing golden-crimson beacon, coordinates, and respawn window countdowns in System chat.
-  - **Death & Combat Recap** modal + chat log showing who killed you, recent lethal hits, total damage taken, and damage dealt to the MVP.
-- **Status Effects & Ailments**: Live buff/debuff icons with remaining timers, sprite tints/freeze states, and overhead callouts for Curse, Poison, Silence, Blind, Stun, Freeze, Stone Curse, Sleep, Bleeding, and Deadly Poison.
-- **Pre-Renewal Refine Transparency**: Exact weapon ATK + over-upgrade random range and armor DEF refine bonuses shown in tooltips, Equipment, Inspect, and Status windows.
-- **Modern UI with Classic Skins**: Switch between **Classic**, **Original** (built pixel-for-pixel from your RO installation's interface skin), and **Night** themes; customizable keybindings; 4×9 movable skill bar; 9 Kafra storages with **Tidy All** auto-packing; interactive Skill Tree planner; card compounding & inspection.
-
----
-
-## Prerequisites
-
-Install the following on the **host machine only** (friends only need a web browser):
-
-| Requirement | Version | Purpose |
-|---|---|---|
-| **Ragnarok Online client** | Any unencrypted install with `data.grf` | Game maps, sprites, effects, icons, music, and audio |
-| **[Node.js](https://nodejs.org)** | `22.12+` | Launcher, asset/locale server, and Admin Dashboard |
-| **[Docker](https://www.docker.com/products/docker-desktop)** | Docker Desktop (Win/Mac) or Docker Engine + Compose (Linux) | Runs the Pre-Renewal rAthena game server & MariaDB database |
-| **[Go](https://go.dev/dl)** | `1.24+` | Compiles the WebSocket-to-TCP bridge (once) |
-
-**Optional (Host Only):**
-- **[`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)** — required only when sharing over the internet via `--share`.
-- **[Real-ESRGAN (`realesrgan-ncnn-vulkan`)](https://github.com/xinntao/Real-ESRGAN/releases)** — optional GPU upscaler for sharper map textures.
-
-> **Important:** `data.grf` must be **unencrypted** (Gepard-protected or encrypted private-server archives cannot be read).
-
----
-
-## Installation & First Launch
-
-### 1. Clone the repository
-
-```sh
-git clone https://github.com/LemonMantis5571/Bifrost.git
-cd Bifrost
-```
-
-### 2. Install dependencies
-
-```sh
-npm ci
-```
-
-### 3. Start Bifrost
-
-- **Windows:** Double-click `start.cmd`, or run in a terminal:
-  ```sh
-  npm start
-  ```
-- **macOS / Linux:**
-  ```sh
-  npm start
-  ```
-
-### What happens on the first launch
-
-Bifrost automates the entire setup in 5 steps:
-
-1. **System check** — verifies Node.js, Docker, Go, and locates your Ragnarok Online folder automatically (or prompts you once and saves the path to `.bifrost/config.json`). You can also specify it directly with `npm start -- --assets "D:\Path\To\RO"`.
-2. **Docker startup** — starts Docker Desktop automatically on Windows/macOS if it isn't running.
-3. **Server build** — compiles the Go bridge and builds the Pre-Renewal rAthena server (`--enable-prere=yes`) from source inside Docker (~5–10 minutes on the very first run; instant thereafter).
-4. **English locale build** — generates clean English item, skill, map, mob, and quest tables into `.bifrost/locale/en/`.
-5. **Ready** — opens your browser directly to the private invite link and starts the local-only Admin Dashboard.
-
-Every subsequent launch starts in a few seconds with no prompts.
-
-### Stopping Bifrost
-
-- Press `Ctrl+C` in the terminal to stop the web server, bridge, admin panel, and public tunnel.
-- The rAthena + MariaDB Docker containers remain running so your next restart is instant. To stop them as well:
-  ```sh
-  docker compose down
-  ```
-
----
-
-## Sharing & Playing with Friends
-
-Friends **do not install anything** — they only need Chrome, Edge, Firefox, or Safari.
-
-### Option A: Share over the Internet (Recommended)
-
-1. Install [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) on the host machine and verify it is in your `PATH`:
-   - **Windows (winget):** `winget install --id Cloudflare.cloudflared`
-   - **macOS (Homebrew):** `brew install cloudflared`
-   - **Linux:** Follow [Cloudflare's official package guide](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
-2. Launch Bifrost with `--share`:
    ```sh
+   git clone https://github.com/LemonMantis5571/Bifrost.git
+   cd Bifrost
    npm start -- --share
    ```
-   *(On Windows, you can also run `start.cmd --share`.)*
-3. Bifrost opens a temporary Cloudflare Quick Tunnel and prints two links:
-   ```text
-   Play here:   http://127.0.0.1:8099/#invite=<token>
-   Share link:  https://<random-subdomain>.trycloudflare.com/#invite=<token>
-   Admin panel: http://127.0.0.1:8100/  (local host only — never shared)
-   ```
-4. Send the **Share link** to your friends.
 
-### Option B: How Friends Join & Create Accounts
+   On Windows PowerShell, use `npm.cmd start -- --share` if PowerShell blocks `npm.ps1`. You can also run `start.cmd --share` from the project folder.
+3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. Bifrost remembers the folder. The first launch installs dependencies and builds the bridge and rAthena, so give it several minutes.
+4. Use the terminal's **Play here** link to join from the host. Send friends the complete **Friends** link, including `#invite=...`. That link is for people you trust and changes each time you launch Bifrost. Keep the launch terminal open while everyone plays.
 
-1. Friends open your invite link in their browser.
-2. On the sign-in screen, they click **Create an account**, choose a username (`6–21` letters/digits), a password (`6+` characters), and character sex — no manual GM action required.
-3. *(Optional)* The host can also pre-create accounts from the CLI:
-   ```sh
-   npm run account -- PlayerName
-   ```
+For solo play on the host, run `npm start` without `--share`. You do not need `cloudflared` for this. The local game and admin links usually use ports 8099 and 8100; use the printed URLs if those ports are busy.
 
-### Invite Security & Session Lifecycle
+## Join and form a party
 
-- **Fresh Invite Token per Session:** Every `npm start` generates a new random 128-bit invite token. Anyone without the link is blocked from the sign-in screen, game assets, and WebSocket bridge.
-- **Admin Dashboard Never Exposed:** The Admin Dashboard binds strictly to `127.0.0.1` and is never routed through the Cloudflare tunnel.
-- **Clean Shutdown Behavior:** Stopping Bifrost immediately closes the tunnel and notifies open browser tabs (*"The host is closed"*), muting sign-in audio automatically.
+1. Open the host's **Friends** link in a modern browser. You do not need to install Ragnarok Online or pick a GRF file.
+2. Select **Create an account**. Use 6–21 letters or digits for your username and at least six characters for your password. Sign in, select an empty character slot, and create a character.
+3. Meet in game. Press **Alt+Z** to open **Party**, create a party and invite your friends by **character name**. They accept the invitation in game. If the host has kept the default Prontera helpers, the Healer, Trainer and Warper can help you get started.
 
----
-
-## Host Admin Dashboard
-
-Whenever Bifrost is running, the host has a local-only management UI at `http://127.0.0.1:8100/` (or launch it standalone with `npm run admin`):
-
-- **Server Rates & Rules:** Adjust Base/Job EXP, normal/MVP/card drop rates, and gameplay rules with live container sync.
-- **Accounts & Characters:** Inspect players, online status, stats, Zeny, inventories, and Kafra storages.
-- **Parties, Guilds & Logs:** View server state, inspect live rAthena logs, and export MariaDB SQL backups.
-
----
-
-## Pre-Renewal Prontera Hub
-
-To let small friend groups jump straight into testing builds and hunting MVPs, Prontera's central square includes optional helper NPCs (enabled by default; disable with `BIFROST_HELPERS=off`):
-
-- **Trainer (`prontera 149, 193`)** — Level up to max (or any target level), change to any Pre-Renewal 1st, 2nd, Transcendent, or Extended job with full job-path skill points, unlock all skills, reset stats/skills, grant Zeny, or rent Cart/Peco/Falcon.
-- **Healer & Buffer (`prontera 146, 193`)** — Instant full HP/SP restore, Blessing, and Increase AGI.
-- **Refine Master (`prontera 161, 193`)** — 100% safe refining up to `+10` on equipped weapons and armor.
-- **Item Search (`prontera 155, 193`)** — Search across **all** item categories (Weapons, Armor, Headgears, Cards, Supplies) by Item ID or partial name without picking a category first.
-- **Gear, Card & Consumables Shops (`prontera 140–170, 180–188`)** — Weapons, Armor, Headgears, alphabetical Card Shops + MVP Cards, class Supply Sellers, and a **Consumables & MVP Shop** (Yggdrasil Berries/Seeds/Leaves, Compact/White/Blue Potions, Convex Mirrors, Token of Siegfried, Speed Potions, Scrolls, Converters, and +10 Stat Foods).
-- **Card Remover, Stylist & Platinum Skills (`prontera 152–167, 193`)** — Free card removal, hair/cloth styling, and instant quest/platinum skills.
-- **Warper & 9 Kafra Storages** — Town/field/dungeon warper in every town plus 9 account storages with **Tidy All**.
-
----
-
-## Bot Players & Showcase Videos
-
-### Bot players
-
-```bash
-npm start -- --bots 8
-```
-
-`--bots <number>` (1 to 48) signs in that many bot players next to everyone else, so Prontera is never empty. They are ordinary accounts that join through the same bridge as a browser, each with a second or transcendent job, a weapon of that job, a hairstyle and often a hat, and a role:
-
-- **Wanderers** walk around the square and chat now and then ("Anyone up for the Orc Dungeon later?").
-- **Sitters** pick a spot, sit down and talk about trades.
-- **Buffers** (Priests and High Priests) cast Blessing, Increase AGI and Heal on the players around them.
-- **Hunters** fight the monsters in the field south of Prontera (`prt_fild08`).
-
-Bots greet players who walk up to them, take turns to speak so the chat stays readable, and come back after a fall. The first start makes their accounts and characters, which takes a few seconds per bot; after that they are kept in `.bifrost/bots.json` and simply sign in again. To add bots to a host that is already running, use `npm run bots -- --count 8`.
-
-### The director: AI-driven showcase videos
-
-`scripts/director.mjs` is an [MCP](https://modelcontextprotocol.io) server that lets an AI assistant play Bifrost and film it. Claude Code finds it through `.mcp.json` in this folder (approve the `bifrost-director` server when asked). With Bifrost running, the assistant can:
-
-- **open** the game in a browser window of its own (Chrome or Edge), sized so the picture is exactly 1920 by 1080, and sign in a director character (`Heimdall`) that may use @commands such as `@warp` and `@monster`;
-- **walk**, **say**, **attack**, **cast** skills (on a monster, a player or a spot on the ground, such as `Storm Gust`) and press **keys** and **clicks** as a player does, and take **screenshots** to see the shot;
-- move the **camera** smoothly (yaw, pitch, distance), **orbit** round the character and hide the **interface** for clean shots;
-- **record** the window with its sound (`record_start`, `record_stop`). Recordings land in `recordings/` as WebM, and as MP4 (H.264, 60 frames a second) when [ffmpeg](https://ffmpeg.org) is installed.
-
-The page side of these actions is `client/director.mjs` (`window.bifrostDirector`). A browser that supports [WebMCP](https://github.com/webmachinelearning/webmcp) (`navigator.modelContext`) also offers them to its own assistant as tools.
-
----
-
-## Controls & Gameplay Guide
-
-| Action | Control |
+| To do this | Control |
 |---|---|
-| Move | Left-click ground or click the minimap (top-right) |
-| Rotate Camera | Right-click and drag |
-| Zoom Camera | Mouse wheel |
-| Attack / Target | Left-click monster |
-| Talk to NPC / Pick Up Loot | Left-click NPC or dropped item |
-| Use / Equip Item | Double-click in Inventory (right-click for Inspect / Compound / Drop) |
-| Drop Item | Drag from Inventory onto the ground |
-| Use Skill / Hotkey | `F1`–`F9` (customizable) or click the 4×9 skill bar |
-| Cancel Aimed Skill / Close Top Window | `Esc` |
-| Sit / Stand | `Insert` |
-| Chat / Switch Channel | `Enter` (`Tab` cycles Say / Party / Whisper; `/w Name msg` or `%msg`) |
-| NPC Dialog Navigation | `Enter` / `Space` for Next/Close; Arrow keys or digits for menu choices |
-| Windows | `Alt+E` Inventory · `Alt+Q` Equipment · `Alt+A` Status · `Alt+S` Skill Tree · `Alt+U` Quests · `Alt+Z` Party · `Alt+O` Options |
+| Walk, fight, talk to NPCs, pick up loot | Left-click the ground, monster, NPC or item |
+| Rotate or zoom the camera | Right-drag or scroll |
+| Open Inventory, Skill Tree, Party or Options | `Alt+E`, `Alt+S`, `Alt+Z`, `Alt+O` |
+| Use a skill from the hotbar | Click it or use its assigned key |
+| Chat or switch channels | `Enter` to chat, `Tab` to change channel |
 
----
+For the classic interface art, open **Options → Display → Original**. Sound, graphics and keys can be set per browser.
 
-## Display, Audio & HD Upscaling
+## Manage or stop the host
 
-Open **Options (`Alt+O`)** to customize Sound, Display, and Keys (saved per browser):
+- Open the local **Admin panel** link to change rates, helper NPCs and sign-up settings or manage accounts and characters. Some settings restart the game server. The admin page is accessible only from the host.
+- To add bot party members, use `npm start -- --share --bots 8` when launching, or `npm run bots -- --count 8` when the host is already running.
+- Press **Ctrl+C** in the launch terminal to stop Bifrost and close the invite. Stop the database and game containers with `docker compose down`. This keeps the account and character data; `down -v` also deletes the data volumes.
 
-- **Window Skins:** `Classic` (light RO-inspired CSS), `Original` (pixel-for-pixel bitmaps from your RO client), or `Night` (dark glass).
-- **Rendering:** Crisp pixel sprites, optional `2x` / `4x` Scale2x sprite edge smoothing, ground shadows, subtle skill bloom, and HD map textures.
-
-### Optional: Generate Sharper HD Map Textures
-
-Download [`realesrgan-ncnn-vulkan`](https://github.com/xinntao/Real-ESRGAN/releases) (requires a Vulkan-capable GPU) and run:
-
-```sh
-npm run upscale -- --maps prontera,izlude,prt_fild08 --tool /path/to/realesrgan-ncnn-vulkan
-```
-
-Upscaled textures are cached in `.bifrost/hd/` (with automatic alpha-edge bleed and seamless tiling border handling). Delete `.bifrost/hd/` at any time to revert.
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-  client["Browser Client (client/)\nWebGL 2 · Plain ES Modules"]
-  subgraph host["Host Computer"]
-    bridge["Go WebSocket Bridge (host/)"]
-    web["Asset & Locale Server (server/)"]
-    admin["Local Admin UI (127.0.0.1:8100)"]
-    files[("RO Installation\n(data.grf / data/)")]
-    subgraph docker["Docker Compose"]
-      rathena["rAthena Pre-RE\nLogin · Char · Map"]
-      db[("MariaDB 11.4")]
-    end
-  end
-  client -- "Binary WebSocket (RO Packets)" --> bridge
-  client -- "HTTPS/HTTP (Client, GRF Assets, English Locale)" --> bridge
-  bridge -- "TCP 6900 / 6121 / 5121" --> rathena
-  bridge -- "HTTP" --> web
-  web --> files
-  rathena --> db
-  admin -. "Local Only" .-> rathena
-  admin -. "Local Only" .-> db
-```
-
-| Directory | Responsibility |
+| Problem | What to check |
 |---|---|
-| `client/` | Zero-build browser client: packet codecs (`login-codec.mjs`, `protocol.mjs`, `map-events.mjs`), binary parsers (`formats/`), WebGL 2 renderer (`render/`), UI windows (`ui/`), combat/MVP/status state (`state.mjs`, `mvp.mjs`), and controls (`controls.mjs`). |
-| `host/` | Minimal Go binary bridging browser WebSockets to allowlisted rAthena TCP ports (`6900`, `6121`, `5121`) and enforcing the session invite token. |
-| `server/` | Node.js host server: GRF 2.0/3.0 & LZMA archive reader (`grf.mjs`, `assets.mjs`), English table compiler (`locale/`), Lua 5.0/5.1 bytecode reader (`lua/`), rAthena map cache reader (`mapcache.mjs`), HD upscaler (`hd.mjs`), and local Admin Dashboard (`admin.mjs`, `admin-ui/`). |
-| `rathena/` | Pre-Renewal rAthena Dockerfile (`PACKETVER 20220406`), startup scripts, and custom Prontera hub NPCs (`rathena/npc/`). |
-| `scripts/` | Session launcher (`host.mjs`), bridge build (`build.mjs`), account creator (`account.mjs`), upscaler (`upscale.mjs`), and source/text audits. |
+| Friends see a missing or invalid invite | Resend the current **Friends** link with its `#invite=...` fragment. The host's `127.0.0.1` link only works on the host. |
+| No **Friends** link appears | Start with `--share` and check that `cloudflared --version` works and the tunnel connects. |
+| Bifrost cannot load game files | Pass the installation folder to `--assets`. Encrypted GRFs are unsupported. |
+| Sign-up is disabled | The host can enable it in Admin or create an account with `npm run account -- PlayerName`. |
 
----
-
-## Development & Testing
+## Develop and test
 
 ```sh
 npm ci
@@ -296,85 +60,6 @@ npm run build
 npm test
 ```
 
-To also run full live-server integration tests against Dockerized rAthena:
+The browser client in `client/` is plain JavaScript. The Go bridge is in `host/`, asset and locale tooling is in `server/`, and the rAthena stack is in `rathena/`. For live multiplayer integration tests, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. Run `npm start -- --help` for launcher flags.
 
-```sh
-docker compose up -d --build --wait --wait-timeout 180
-npm run test:rathena
-docker compose down
-```
-
-### Test Suites
-
-| Command | Scope |
-|---|---|
-| `npm run audit:text` | Ensures zero Korean/CJK text or mojibake in client/server source |
-| `npm run test:client` | Protocol codecs, map/combat/MVP/status state, pathfinding, tooltips, skins, formats, audio |
-| `npm run test:server` | GRF reader, asset server, English locale builder, Lua VM, map cache, Admin API, HD upscaler |
-| `npm run test:host` | Go WebSocket bridge unit tests |
-| `npm run test:e2e` | Real Go bridge login handshake, token enforcement, and target allowlist |
-| `npm run test:rathena` | End-to-end two-player combat, walking, shops, trading, party, whispers, and storage against live rAthena |
-
----
-
-## CLI & Environment Reference
-
-### Launcher Flags (`npm start -- [options]`)
-
-| Flag | Description |
-|---|---|
-| `--share` | Open a public Cloudflare Tunnel link for friends (requires `cloudflared`) |
-| `--assets <folder>` | Set and remember your Ragnarok Online installation folder |
-| `--port <number>` | Local port for the game bridge (default `8099`, auto-increments if busy) |
-| `--admin-port <number>` | Local-only Admin Dashboard port (default `8100`) |
-| `--bots <number>` | Sign in bot players that walk, sit, buff and hunt (1–48; `--bots` alone means 6) |
-| `--no-open` | Start without automatically opening a browser tab |
-| `--help` | Show CLI usage |
-
-### npm Scripts
-
-| Script | Description |
-|---|---|
-| `npm start` / `npm run host` | Start the full stack (Docker, locale, web server, bridge, admin UI) |
-| `npm run admin` | Run only the local Admin Dashboard |
-| `npm run account -- <name>` | Create a player account from the CLI |
-| `npm run bots -- --count <n>` | Add bot players to a host that is already running |
-| `npm run upscale -- --maps <list>` | Upscale map textures with Real-ESRGAN |
-| `npm run build` | Compile the Go bridge (`host/bin/bifrost-host`) |
-| `npm run locale` | Manually rebuild `.bifrost/locale/en/` |
-| `npm run audit:locale` | Audit built locale JSON files for non-English text |
-| `npm test` | Run `audit:text`, `test:client`, `test:server`, `test:host`, and `test:e2e` |
-
-### Environment Variables
-
-| Variable | Description |
-|---|---|
-| `BIFROST_GAME_ASSETS` | Path to your Ragnarok Online folder (overrides `.bifrost/config.json`) |
-| `BIFROST_STORAGES` | Account storage count, `1`–`50` (default `9`) |
-| `BIFROST_HELPERS` | Set to `off` to disable Prontera helper NPCs and play vanilla Pre-RE (default `on`) |
-| `BIFROST_UPSCALER` | Path to `realesrgan-ncnn-vulkan` executable |
-| `BIFROST_BROWSER` | Browser the director opens (default: Chrome, then Edge) |
-| `BIFROST_FFMPEG` | `ffmpeg` the director uses to make MP4s (default: the one on the `PATH`) |
-
-### Local Data (`.bifrost/`)
-
-All generated host files live in `.bifrost/` (git-ignored): `config.json`, `locale/`, `rathena/`, and `hd/`; also `host.json` (where the running host is and its invite, for the bots and the director), `bots.json` (the bot players' accounts), `director.json` and `director-browser/` (the director's account and browser profile). Player accounts, characters, items, and storages persist in the Docker MariaDB volume. Director recordings go to `recordings/` (git-ignored).
-
----
-
-## Known Limits
-
-- **Not yet implemented:** Guild management UI, player vending stalls, RODEX mail, cash shop, and visual cart/mount rendering (skills requiring a cart/mount work functionally; unsupported packets are safely skipped without disconnecting).
-- **Encrypted GRFs / Palettes:** Archives protected by Gepard or custom encryption cannot be read; unreadable dye palettes fall back to default sprite colors.
-- **Map Models:** Static RSM rest poses are rendered (animated windmill sails/scrolling model UVs are not animated yet).
-
----
-
-## Credits & Legal
-
-- **[rAthena](https://github.com/rathena/rathena)** — Pre-Renewal server emulator, built from source at a pinned commit.
-- **[Korangar](https://github.com/vE5li/korangar)** — Reference for `ragnarok-packets` and RSM 2 binary layouts.
-- **js-lzma** (`server/vendor/js-lzma.mjs`) — LZMA decoder by Juan Mellado (MIT License).
-- **[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)** — Optional external upscaler installed separately by the host.
-
-*Ragnarok Online is a trademark of Gravity Co., Ltd. Bifrost is an independent open-source project and is not affiliated with or endorsed by Gravity. No game assets are included; you must provide your own legal Ragnarok Online installation.*
+Bifrost is licensed under [GPL-3.0-only](LICENSE). Its pathfinding is based on [rAthena](https://github.com/rathena/rathena); [Korangar](https://github.com/vE5li/korangar) served as a packet and format reference. The vendored js-lzma decoder by Juan Mellado is MIT licensed. Ragnarok Online is a trademark of Gravity Co., Ltd. Bifrost is independent of Gravity.

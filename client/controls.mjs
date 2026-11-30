@@ -31,13 +31,14 @@ export function aimOf(kind) {
   return undefined // passive
 }
 
-const stepMs = 120
-const retryMs = 450
+const stepMs = 80
+const retryMs = 240
+const walkRetryMs = 200
 const giveUpMs = 12000
 // A leg of a long walk takes at most about thirty steps; one that is not done after this long has met something.
 const journeyPatienceMs = 9000
 // How long after asking for a leg the character may still be standing where it was.
-const legStartMs = 700
+const legStartMs = 600
 
 // `onContext(target, x, y)` runs on a right click (not a drag) in the world; `onDropItem(item)` when an
 // item from the inventory is dropped on the world.
@@ -57,6 +58,22 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     return actor && (allowDead || !actor.dead) ? round(actor.position(performance.now())) : undefined
   }
   const livingCell = id => actorCell(id)
+  // Where to walk to intercept a moving target: ahead along its active walk path instead of where it used to be.
+  const actorChaseCell = (id, { allowDead = false } = {}) => {
+    const actor = scene.actors.get(id)
+    if (!actor || (!allowDead && actor.dead)) return undefined
+    const live = round(actor.position(performance.now()))
+    if (!actor.path?.length) return live
+    const dest = actor.path.at(-1)
+    if (cellDistance(live, dest) <= 6) return round(dest)
+    let nearestIdx = 0
+    let bestD = Infinity
+    for (let i = 0; i < actor.path.length; i++) {
+      const d = Math.hypot(actor.path[i].x - live.x, actor.path[i].y - live.y)
+      if (d < bestD) { bestD = d; nearestIdx = i }
+    }
+    return round(actor.path[Math.min(actor.path.length - 1, nearestIdx + 3)])
+  }
   const cellOf = target => {
     if (!target) return undefined
     if (target.kind === "cell") return { x: target.x, y: target.y }
@@ -70,7 +87,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   // when the monster walks off.
   function pursue(next) {
     journey = undefined
-    pursuit = { ...next, started: performance.now(), movedAt: 0, actedAt: 0, engaged: false, destination: undefined }
+    pursuit = { ...next, started: performance.now(), movedAt: -Infinity, actedAt: -Infinity, attempts: 0, engaged: false, destination: undefined }
     step()
   }
 
@@ -120,19 +137,27 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       return
     }
     const range = pursuit.range()
+    const chase = pursuit.chase?.() ?? goal
     if (cellDistance(here, goal) <= range) {
       if (pursuit.engaged || now - pursuit.actedAt < retryMs) return
       pursuit.actedAt = now
+      pursuit.attempts++
       pursuit.act()
-      if (pursuit.once) pursuit = undefined
-      else pursuit.engaged = true
+      if (pursuit.once && !pursuit.skillId) {
+        pursuit = undefined
+      } else if (pursuit.skillId && !pursuit.target && pursuit.attempts >= 3) {
+        pursuit = undefined
+      } else if (!pursuit.once) {
+        pursuit.engaged = true
+      }
       return
     }
     pursuit.engaged = false
     const standing = Boolean(scene.selfStanding)
     const stoppedShort = standing && pursuit.destination && now - pursuit.movedAt >= legStartMs
-    const stale = !pursuit.destination || cellDistance(pursuit.destination, goal) > range || stoppedShort
-    if (stale && now - pursuit.movedAt >= retryMs) walkTowards(here, goal, range, now)
+    const maxDrift = range <= 2 ? 1 : range
+    const stale = !pursuit.destination || cellDistance(pursuit.destination, chase) > maxDrift || stoppedShort
+    if (stale && now - pursuit.movedAt >= walkRetryMs) walkTowards(here, chase, range, now)
   }
 
   function walkTowards(from, goal, range, now) {
@@ -145,7 +170,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   function attack(actor) {
     pursue({
-      target: actor.id, goal: () => livingCell(actor.id), range: () => state.attackRange,
+      target: actor.id, goal: () => livingCell(actor.id), chase: () => actorChaseCell(actor.id), range: () => state.attackRange,
       act: () => session.attack(actor.id),
     })
   }
@@ -200,7 +225,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
         session.useSkillAt(skill.id, skill.level, cell.x, cell.y)
         return
       }
-      pursue({ once: true, goal: () => cell, range, act: () => session.useSkillAt(skill.id, skill.level, cell.x, cell.y) })
+      pursue({ once: true, skillId: skill.id, goal: () => cell, range, act: () => session.useSkillAt(skill.id, skill.level, cell.x, cell.y) })
     } else if (target?.kind === "actor" && target.actor.self) {
       stopAiming()
       session.useSkill(skill.id, skill.level, state.accountId)
@@ -210,7 +235,13 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       if (target.actor.dead && !allowDead) return
       stopAiming()
       const { id } = target.actor
-      pursue({ once: true, target: id, goal: () => actorCell(id, { allowDead }), range, act: () => session.useSkill(skill.id, skill.level, id) })
+      pursue({
+        once: true, skillId: skill.id, target: id,
+        goal: () => actorCell(id, { allowDead }),
+        chase: () => actorChaseCell(id, { allowDead }),
+        range,
+        act: () => session.useSkill(skill.id, skill.level, id),
+      })
     }
   }
 
@@ -306,17 +337,27 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     }
   })
 
-  setInterval(() => {
+  const timer = setInterval(() => {
     if (!scene.map) return
     step()
     continueJourney()
     refreshCursor()
-    // What the character is fighting keeps a ring under it.
-    scene.setTarget(pursuit && !pursuit.once ? pursuit.target : undefined)
+    // What the character is fighting or chasing with a skill keeps a ring under it.
+    scene.setTarget(pursuit && (!pursuit.once || pursuit.skillId) ? pursuit.target : undefined)
   }, stepMs)
+  timer.unref?.()
+
+  function selectActor(id) {
+    if (state.self.dead) return
+    const actor = scene.actors.get(id)
+    if (!actor) return
+    if (aiming) return cast({ kind: "actor", actor })
+    if (actor.kind === "monster" && !actor.dead) attack(actor)
+  }
 
   return {
     aim,
+    selectActor,
     get aiming() { return Boolean(aiming) },
     get pursuing() { return Boolean(pursuit) },
     reset() {
@@ -333,10 +374,41 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       if (event.type === "attackOutOfRange" && pursuit?.target === event.target) {
         // The server's idea of where both stand is the one that counts: walk from there.
         pursuit.engaged = false
-        pursuit.actedAt = 0
+        pursuit.actedAt = -Infinity
         walkTowards(event.position, event.targetPosition, event.range, performance.now())
-      } else if (event.type === "vanish" && pursuit?.target === event.id) {
+      } else if ((event.type === "cast" || event.type === "skillEffect" || event.type === "groundSkill")
+        && event.source === state.accountId && pursuit?.skillId && (!event.skill || event.skill === pursuit.skillId)) {
+        // Server confirmed our pursued skill started casting or executed.
         pursuit = undefined
+      } else if (event.type === "skillFailed" && pursuit?.skillId === event.skill) {
+        // Hard failures (SP/HP/cooldown/weapon/gems/weight) stop immediately; out-of-range retries keep chasing.
+        if (event.cause >= 1 && event.cause <= 9) {
+          pursuit = undefined
+        } else {
+          const here = selfCell()
+          const goal = pursuit.goal()
+          if (here && goal && cellDistance(here, goal) <= pursuit.range() && pursuit.attempts >= 2) {
+            pursuit = undefined
+          } else {
+            pursuit.destination = undefined
+            pursuit.movedAt = -Infinity
+            step()
+          }
+        }
+      } else if (event.type === "itemSkill" && event.skill) {
+        // Server granted a one-shot skill from a Delayconsume item (Butterfly Wing, Fly Wing, Magnifier, Ygg Leaf, scrolls).
+        aim(event.skill)
+      } else if ((event.type === "walk" || event.type === "stop" || event.type === "jump" || event.type === "fastMove")
+        && pursuit?.target === event.id) {
+        // Target moved: re-evaluate intercept path immediately instead of walking to its old cell.
+        step()
+      } else if (event.type === "vanish") {
+        if (pursuit?.target === event.id) pursuit = undefined
+        if (event.id === state.accountId && event.reason === 1) {
+          pursuit = undefined
+          journey = undefined
+          stopAiming()
+        }
       }
     },
   }

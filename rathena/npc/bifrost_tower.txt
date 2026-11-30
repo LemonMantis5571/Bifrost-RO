@@ -1,0 +1,33 @@
+//===== Bifrost ==============================================
+//= Endless Tower and server restarts
+//===== Description: =========================================
+//= Entering the Endless Tower starts the game's own timers: 4 hours to come back into the same tower
+//= (quest 60201), then a week before a new one (quest 60200). A server restart ends every tower but not the
+//= timers, which left a party that was mid-run with nothing to enter and a week to wait. A run the restart cut
+//= short (its 4 hours still open when the server started, and the party's tower gone) does not count: its
+//= timers are cleared and the leader can make the tower again. Runs that ended any other way keep the
+//= official week.
+//============================================================
+
+-	script	BifrostTowerRestart	-1,{
+OnInit:
+	$bifrost_boot = gettimetick(2);
+	// Players already in the game when the script is (re)loaded; at a real start nobody is.
+	addrid(0);
+	callsub S_Check;
+	end;
+
+OnPCLoginEvent:
+	callsub S_Check;
+	end;
+
+S_Check:
+	if (!playerattached() || !etower_timer) return;
+	if (etower_timer >= $bifrost_boot || etower_timer + 14400 <= $bifrost_boot) return;
+	if (getcharid(1) && instance_id(IM_PARTY)) return;
+	if (checkquest(60200) > -1) erasequest 60200;
+	if (checkquest(60201) > -1) erasequest 60201;
+	etower_timer = 0;
+	dispbottom "Your Endless Tower run was cut short by a server restart, so it does not count. The party leader can make the tower again.";
+	return;
+}

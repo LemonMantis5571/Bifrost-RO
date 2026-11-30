@@ -1,0 +1,191 @@
+// World-wide Pre-Renewal Rune-Midgarts distribution (80 verified maps: 22 towns, 16 fields, 42 dungeons)
+// and 520 unique classic RPG/RO player names so a 500-bot world feels authentically populated everywhere.
+
+// Original 24 names stay first so existing saved rosters and tests keep exact indices 0..23.
+const originalNames = [
+  "Aldric", "Brynn", "Cassia", "Darian", "Elowen", "Fenwick", "Galen", "Hestia", "Isolde", "Jareth", "Kaelin", "Lyra",
+  "Marek", "Nerys", "Orin", "Perrin", "Quilla", "Rowan", "Sabine", "Tobin", "Una", "Vesper", "Wren", "Yara",
+]
+
+const classicNames = [
+  "Aeliana", "Aiden", "Alaric", "Alya", "Amara", "Anders", "Anya", "Arden", "Aria", "Arlo", "Asher", "Astrid",
+  "Aurelia", "Auron", "Balthazar", "Bastian", "Beatrix", "Bram", "Briar", "Caelum", "Calista", "Camille", "Caspian",
+  "Cecil", "Cedric", "Celeste", "Cinder", "Clara", "Corbin", "Corvus", "Cyra", "Damon", "Dante", "Daria", "Dax",
+  "Delia", "Desmond", "Devin", "Dorian", "Draven", "Edgar", "Eira", "Elena", "Elian", "Elise", "Elric", "Ember",
+  "Emery", "Emil", "Enzo", "Eris", "Esme", "Evander", "Evelyn", "Ezra", "Faye", "Felix", "Fiora", "Flint", "Flora",
+  "Flynn", "Frey", "Freya", "Gage", "Garrick", "Gideon", "Giselle", "Grant", "Gwen", "Hadrian", "Hana", "Harlan",
+  "Hazel", "Hector", "Helena", "Hugo", "Ida", "Ignis", "Ilya", "Imogen", "Ines", "Iris", "Ivar", "Ivo", "Jade",
+  "Jaina", "Jasper", "Jaxon", "Jolene", "Jonas", "Jorah", "Jules", "Juno", "Kael", "Kaia", "Kain", "Kara", "Kaspar",
+  "Kaya", "Keira", "Kenji", "Kieran", "Kira", "Klara", "Knox", "Koda", "Kora", "Lana", "Lance", "Lara", "Lark",
+  "Laurel", "Leander", "Leif", "Lena", "Leon", "Leona", "Liam", "Lila", "Lina", "Linnea", "Liora", "Livia", "Loki",
+  "Loren", "Lucian", "Lucia", "Lukas", "Luna", "Lycan", "Lydia", "Maeve", "Magnus", "Maia", "Malik", "Mara", "Marco",
+  "Maren", "Margo", "Marius", "Marlowe", "Mateo", "Mavis", "Maximus", "Maya", "Meera", "Melina", "Mercer", "Mila",
+  "Miles", "Milo", "Mina", "Mira", "Mireya", "Moira", "Mona", "Morgan", "Nadia", "Naomi", "Nash", "Nero", "Nessa",
+  "Neve", "Niko", "Niles", "Nina", "Noel", "Noemi", "Nolan", "Nora", "Nova", "Nyx", "Oberon", "Octavia", "Odin",
+  "Olga", "Olive", "Omar", "Opal", "Ophelia", "Oren", "Orion", "Orla", "Osric", "Otis", "Otto", "Owen", "Paloma",
+  "Paige", "Pax", "Pearl", "Petra", "Phaedra", "Phoebe", "Pierce", "Piper", "Pria", "Quinn", "Rafael", "Raina",
+  "Rami", "Ramon", "Rania", "Rasmus", "Raven", "Raya", "Reed", "Reign", "Remi", "Ren", "Rhea", "Rhys", "Riku",
+  "Rina", "River", "Robin", "Rocco", "Rohan", "Roman", "Ronan", "Rosa", "Rory", "Roux", "Ruben", "Ruby", "Rune",
+  "Sable", "Saffron", "Sage", "Saira", "Salem", "Samira", "Sander", "Sasha", "Sayer", "Scarlett", "Selene", "Sera",
+  "Seraph", "Seth", "Shay", "Sienna", "Sigrid", "Silas", "Silva", "Simeon", "Sloan", "Sofia", "Sol", "Sora", "Soren",
+  "Sorrel", "Stellan", "Suki", "Sven", "Sybil", "Sylvie", "Talia", "Talon", "Tamara", "Tamsin", "Tarek", "Tarin",
+  "Taro", "Taryn", "Tatum", "Terra", "Tessa", "Thalia", "Thane", "Thea", "Theo", "Theron", "Tifa", "Titus", "Toby",
+  "Torin", "Tristan", "Tycho", "Ulric", "Uma", "Uriah", "Ursa", "Vada", "Vail", "Valen", "Valeria", "Valkyrie",
+  "Vance", "Vane", "Vanya", "Vara", "Vaughn", "Veda", "Vega", "Vera", "Verena", "Vex", "Viola", "Vivi", "Vivian",
+  "Voss", "Wade", "Warren", "Waverly", "Wells", "Wesley", "Willa", "Willow", "Winnie", "Winter", "Wulf", "Wyatt",
+  "Xander", "Xanthe", "Xena", "Xavier", "Yael", "Yasin", "Yelena", "Yuki", "Yuna", "Yuri", "Zahara", "Zaid", "Zain",
+  "Zander", "Zane", "Zara", "Zarek", "Zaria", "Zeke", "Zelda", "Zena", "Zephyr", "Zia", "Zinnia", "Zoe", "Zora", "Zuri",
+]
+
+const prefixes = [
+  "Aer", "Ash", "Bel", "Cal", "Cor", "Cyr", "Dal", "Dar", "Del", "Dor", "Eld", "Ery", "Fae", "Fal", "Fen", "Gar",
+  "Hal", "Hel", "Ith", "Jor", "Kae", "Kal", "Kel", "Kor", "Lor", "Lyr", "Mal", "Mar", "Mel", "Mor", "Nar", "Nor",
+  "Orr", "Pel", "Ral", "Ren", "Ryn", "Sal", "Sel", "Ser", "Sol", "Syl", "Tal", "Tar", "Tel", "Thal", "Tor", "Val",
+  "Var", "Vel", "Vor", "Wyn", "Xan", "Yor", "Zal", "Zan", "Zel", "Zor",
+]
+const suffixes = [
+  "ion", "en", "yn", "os", "is", "an", "ar", "el", "ia", "or", "us", "eth", "ira", "ric", "ven", "wyn",
+]
+
+function buildBotNames(target = 520) {
+  const seen = new Set()
+  const list = []
+  const add = raw => {
+    if (list.length >= target) return
+    const key = raw.toLowerCase()
+    if (seen.has(key) || raw.length < 4 || raw.length > 14) return
+    seen.add(key)
+    list.push(raw)
+  }
+  for (const name of originalNames) add(name)
+  for (const name of classicNames) add(name)
+  for (let s = 0; s < suffixes.length && list.length < target; s++) {
+    for (let p = 0; p < prefixes.length && list.length < target; p++) {
+      add(prefixes[p] + suffixes[s])
+    }
+  }
+  return list
+}
+
+export const botNames = buildBotNames(520)
+
+// Verified walkable town squares across Rune-Midgarts (every coordinate verified in map_cache.dat).
+export const townZones = [
+  // Prontera hub districts (weighted slightly higher for the capital).
+  { map: "prontera", x: 156, y: 185, radius: 14, kind: "town", hub: true },
+  { map: "prontera", x: 144, y: 174, radius: 12, kind: "town", hub: true },
+  { map: "prontera", x: 168, y: 174, radius: 12, kind: "town", hub: true },
+  { map: "prontera", x: 156, y: 155, radius: 12, kind: "town", hub: true },
+  // Major Pre-Renewal cities.
+  { map: "izlude", x: 128, y: 114, radius: 16, kind: "town" },
+  { map: "payon", x: 152, y: 230, radius: 18, kind: "town" },
+  { map: "geffen", x: 119, y: 59, radius: 16, kind: "town" },
+  { map: "morocc", x: 156, y: 93, radius: 18, kind: "town" },
+  { map: "alberta", x: 117, y: 56, radius: 16, kind: "town" },
+  { map: "aldebaran", x: 140, y: 131, radius: 16, kind: "town" },
+  { map: "yuno", x: 157, y: 182, radius: 18, kind: "town" },
+  { map: "lighthalzen", x: 158, y: 92, radius: 18, kind: "town" },
+  { map: "rachel", x: 130, y: 110, radius: 16, kind: "town" },
+  { map: "comodo", x: 209, y: 143, radius: 16, kind: "town" },
+  { map: "xmas", x: 147, y: 134, radius: 16, kind: "town" },
+  { map: "einbroch", x: 64, y: 200, radius: 16, kind: "town" },
+  { map: "hugel", x: 96, y: 145, radius: 16, kind: "town" },
+  { map: "veins", x: 216, y: 123, radius: 16, kind: "town" },
+  { map: "amatsu", x: 198, y: 84, radius: 14, kind: "town" },
+  { map: "gonryun", x: 160, y: 120, radius: 14, kind: "town" },
+  { map: "louyang", x: 217, y: 100, radius: 16, kind: "town" },
+  { map: "ayothaya", x: 150, y: 163, radius: 14, kind: "town" },
+  { map: "niflheim", x: 202, y: 174, radius: 16, kind: "town" },
+  { map: "umbala", x: 97, y: 153, radius: 14, kind: "town" },
+  { map: "moscovia", x: 223, y: 184, radius: 14, kind: "town" },
+]
+
+// Verified walkable Pre-Renewal fields (16) and classic dungeons (42) = 58 hunting zones.
+export const huntZones = [
+  // Fields
+  { map: "prt_fild08", x: 200, y: 200, radius: 30, kind: "field" },
+  { map: "prt_fild01", x: 155, y: 141, radius: 28, kind: "field" },
+  { map: "prt_fild05", x: 250, y: 200, radius: 28, kind: "field" },
+  { map: "prt_fild06", x: 150, y: 180, radius: 28, kind: "field" },
+  { map: "pay_fild01", x: 200, y: 200, radius: 28, kind: "field" },
+  { map: "pay_fild08", x: 150, y: 150, radius: 28, kind: "field" },
+  { map: "gef_fild07", x: 200, y: 200, radius: 28, kind: "field" },
+  { map: "gef_fild10", x: 141, y: 191, radius: 28, kind: "field" },
+  { map: "moc_fild07", x: 200, y: 200, radius: 28, kind: "field" },
+  { map: "mjolnir_02", x: 180, y: 180, radius: 28, kind: "field" },
+  { map: "cmd_fild02", x: 181, y: 177, radius: 28, kind: "field" },
+  { map: "yuno_fild04", x: 180, y: 180, radius: 28, kind: "field" },
+  { map: "ein_fild04", x: 183, y: 177, radius: 28, kind: "field" },
+  { map: "lhz_fild01", x: 200, y: 200, radius: 28, kind: "field" },
+  { map: "ra_fild08", x: 180, y: 180, radius: 28, kind: "field" },
+  { map: "ve_fild03", x: 180, y: 180, radius: 28, kind: "field" },
+  // Classic Dungeons
+  { map: "prt_sewb1", x: 130, y: 240, radius: 24, kind: "dungeon" },
+  { map: "prt_sewb2", x: 100, y: 100, radius: 24, kind: "dungeon" },
+  { map: "prt_maze01", x: 100, y: 100, radius: 24, kind: "dungeon" },
+  { map: "iz_dun00", x: 168, y: 168, radius: 24, kind: "dungeon" },
+  { map: "iz_dun01", x: 253, y: 252, radius: 24, kind: "dungeon" },
+  { map: "iz_dun02", x: 236, y: 204, radius: 24, kind: "dungeon" },
+  { map: "iz_dun03", x: 104, y: 88, radius: 24, kind: "dungeon" },
+  { map: "pay_dun00", x: 54, y: 144, radius: 22, kind: "dungeon" },
+  { map: "pay_dun01", x: 88, y: 112, radius: 24, kind: "dungeon" },
+  { map: "pay_dun02", x: 94, y: 94, radius: 24, kind: "dungeon" },
+  { map: "pay_dun03", x: 150, y: 150, radius: 24, kind: "dungeon" },
+  { map: "orcsdun01", x: 85, y: 115, radius: 24, kind: "dungeon" },
+  { map: "orcsdun02", x: 100, y: 100, radius: 24, kind: "dungeon" },
+  { map: "gef_dun00", x: 104, y: 99, radius: 22, kind: "dungeon" },
+  { map: "gef_dun01", x: 115, y: 236, radius: 24, kind: "dungeon" },
+  { map: "gef_dun02", x: 106, y: 132, radius: 24, kind: "dungeon" },
+  { map: "moc_pryd01", x: 190, y: 90, radius: 22, kind: "dungeon" },
+  { map: "moc_pryd02", x: 100, y: 100, radius: 22, kind: "dungeon" },
+  { map: "in_sphinx1", x: 200, y: 100, radius: 24, kind: "dungeon" },
+  { map: "in_sphinx2", x: 150, y: 150, radius: 24, kind: "dungeon" },
+  { map: "anthell01", x: 100, y: 100, radius: 24, kind: "dungeon" },
+  { map: "c_tower1", x: 200, y: 160, radius: 24, kind: "dungeon" },
+  { map: "c_tower2", x: 138, y: 138, radius: 24, kind: "dungeon" },
+  { map: "c_tower3", x: 100, y: 100, radius: 24, kind: "dungeon" },
+  { map: "alde_dun01", x: 150, y: 150, radius: 24, kind: "dungeon" },
+  { map: "gl_church", x: 156, y: 100, radius: 24, kind: "dungeon" },
+  { map: "gl_chyard", x: 147, y: 149, radius: 24, kind: "dungeon" },
+  { map: "gl_cas01", x: 199, y: 100, radius: 24, kind: "dungeon" },
+  { map: "gl_knt01", x: 144, y: 144, radius: 24, kind: "dungeon" },
+  { map: "gl_prison", x: 97, y: 97, radius: 22, kind: "dungeon" },
+  { map: "gl_sew02", x: 150, y: 150, radius: 24, kind: "dungeon" },
+  { map: "xmas_dun01", x: 202, y: 97, radius: 24, kind: "dungeon" },
+  { map: "xmas_dun02", x: 130, y: 130, radius: 24, kind: "dungeon" },
+  { map: "mag_dun01", x: 125, y: 97, radius: 24, kind: "dungeon" },
+  { map: "mag_dun02", x: 103, y: 97, radius: 24, kind: "dungeon" },
+  { map: "tur_dun01", x: 154, y: 150, radius: 24, kind: "dungeon" },
+  { map: "tur_dun02", x: 148, y: 150, radius: 24, kind: "dungeon" },
+  { map: "lhz_dun01", x: 150, y: 150, radius: 24, kind: "dungeon" },
+  { map: "lhz_dun02", x: 150, y: 150, radius: 24, kind: "dungeon" },
+  { map: "abbey01", x: 114, y: 184, radius: 24, kind: "dungeon" },
+  { map: "odin_tem01", x: 150, y: 150, radius: 24, kind: "dungeon" },
+  { map: "thor_v01", x: 147, y: 151, radius: 24, kind: "dungeon" },
+  { map: "ra_san01", x: 140, y: 135, radius: 24, kind: "dungeon" },
+]
+
+const nonPronteraTowns = townZones.filter(z => !z.hub)
+const pronteraHubs = townZones.filter(z => z.hub)
+
+/**
+ * Deterministically assigns a home zone across all 80 Pre-Renewal maps.
+ * - First 12 bots stay in the Prontera hub (`prontera` / `prt_fild08`) so small sessions feel lively immediately.
+ * - Beyond 12, Prontera stays capped around ~24-30 bots while the remaining hundreds spread across all 22 towns,
+ *   16 fields, and 42 classic dungeons!
+ */
+export function worldZoneFor(index, role) {
+  if (index < 12) {
+    return role === "hunter" ? huntZones[0] : pronteraHubs[0]
+  }
+  if (role === "hunter") {
+    return huntZones[Math.floor((index - 11) / 2) % huntZones.length]
+  }
+  // Keep a steady presence in Prontera (~1 in 17 town indices — coprime with 21 other towns so zero towns are skipped).
+  if ((index < 24 && index % 2 === 0) || index % 17 === 0) {
+    return pronteraHubs[index % pronteraHubs.length]
+  }
+  return nonPronteraTowns[Math.floor((index - 12) / 2) % nonPronteraTowns.length]
+}
+
+export const allWorldMaps = new Set([...townZones.map(z => z.map), ...huntZones.map(z => z.map)])

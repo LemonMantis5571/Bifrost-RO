@@ -53,6 +53,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x013c, 4], // EquipAmmunitionPacket
   [0x0141, 14], // UpdateStatPacket1
   [0x0144, 23], // MarkMinimapPositionPacket
+  [0x0147, 39], // ZC_AUTORUN_SKILL (Delayconsume item skill: Butterfly Wing, Fly Wing, Magnifier, scrolls)
   [0x0148, 8], // ResurrectionPacket
   [0x0177, -1], // ZC_ITEMIDENTIFY_LIST (Magnifier / Item Appraisal)
   [0x0179, 5], // ZC_ACK_ITEMIDENTIFY (item identified result)

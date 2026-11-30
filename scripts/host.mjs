@@ -37,7 +37,7 @@ if (args.includes("--help") || args.includes("-h")) {
   --assets <folder>      your Ragnarok Online folder (asked once, then remembered)
   --port <number>        local port (default: 8099, or the next free one)
   --admin-port <number>  local-only admin dashboard port (default: 8100, or next free)
-  --bots <number>        bot players that walk, sit, buff and hunt (1 to 48; none by default)
+  --bots <number>        bot players across Rune-Midgarts (1 to 500; none by default)
   --share                also open a public link for friends (needs cloudflared)
   --no-open              do not open the browser`)
   process.exit(0)
@@ -46,8 +46,8 @@ if (args.includes("--help") || args.includes("-h")) {
 // "--bots" alone means six.
 const botArg = flag("--bots")
 const botCount = !args.includes("--bots") ? 0 : botArg && !botArg.startsWith("--") ? Number(botArg) : 6
-if (!Number.isInteger(botCount) || botCount < 0 || botCount > 48) {
-  console.error("--bots takes a number of bot players from 1 to 48, for example: npm start -- --bots 8")
+if (!Number.isInteger(botCount) || botCount < 0 || botCount > 500) {
+  console.error("--bots takes a number of bot players from 1 to 500, for example: npm start -- --bots 500")
   process.exit(1)
 }
 
@@ -163,7 +163,8 @@ async function start() {
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
   const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn })
-  const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-web-upstream", `127.0.0.1:${web.address().port}`], {
+  const maxSessions = Math.max(1024, botCount + 128)
+  const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-max-sessions", String(maxSessions), "-web-upstream", `127.0.0.1:${web.address().port}`], {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
   })
   let tunnel
