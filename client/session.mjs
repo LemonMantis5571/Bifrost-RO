@@ -3,6 +3,7 @@ import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
+  battlegroundAdmission, battlegroundApply, battlegroundCancel,
   PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
@@ -158,6 +159,10 @@ export class GameSession {
   askSkillGates() { return this.#act(() => whisper(gatesQuestion.to, gatesQuestion.text)) }
   // Asks Bifrost's own server for live party members' HP and SP. The answer comes as a system line.
   askPartyVitals() { return this.#act(() => whisper(partyVitalsQuestion.to, partyVitalsQuestion.text)) }
+  // Battleground queue: join by the battleground's name, leave it, and answer the "match is ready" call.
+  battlegroundJoin(name) { return this.#act(() => battlegroundApply(name)) }
+  battlegroundLeave(name) { return this.#act(() => battlegroundCancel(name)) }
+  battlegroundAnswer(accept, name, lobby) { return this.#act(() => battlegroundAdmission(accept, name, lobby)) }
 
   #open(stage, target, firstPacket, accountId) {
     clearInterval(this.#timer)

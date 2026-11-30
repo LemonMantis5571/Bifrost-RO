@@ -59,6 +59,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     return actor && (allowDead || !actor.dead) ? round(actor.position(performance.now())) : undefined
   }
   const livingCell = id => actorCell(id)
+  // What a click fights: a living monster, or in a battleground a living player of the other team.
+  const hostile = actor => !actor.dead && (actor.kind === "monster" || (actor.kind === "player" && !actor.self && Boolean(state.isEnemy?.(actor.id))))
   // Where to walk to intercept a moving target: ahead along its active walk path instead of where it used to be.
   const actorChaseCell = (id, { allowDead = false } = {}) => {
     const actor = scene.actors.get(id)
@@ -265,7 +267,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     } else if (target.actor.kind === "npc") {
       const { id } = target.actor
       pursue({ once: true, target: id, goal: () => actorCell(id), range: () => 12, act: () => session.talkToNpc(id) })
-    } else if (target.actor.kind === "monster" && !target.actor.dead) {
+    } else if (hostile(target.actor)) {
       attack(target.actor)
     } else {
       walkTo(round(target.actor.cell))
@@ -277,7 +279,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (!target || state.self.dead) return ""
     if (target.kind === "item") return "take"
     if (target.kind !== "actor") return ""
-    return target.actor.kind === "npc" ? "talk" : target.actor.kind === "monster" && !target.actor.dead ? "attack" : ""
+    return target.actor.kind === "npc" ? "talk" : hostile(target.actor) ? "attack" : ""
   }
 
   function refreshCursor() {
@@ -360,7 +362,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     const actor = scene.actors.get(id)
     if (!actor) return
     if (aiming) return cast({ kind: "actor", actor })
-    if (actor.kind === "monster" && !actor.dead) attack(actor)
+    if (hostile(actor)) attack(actor)
   }
 
   return {

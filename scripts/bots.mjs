@@ -2,21 +2,32 @@
 //
 //   npm start -- --bots 8          the host starts them with itself
 //   npm run bots -- --count 8      adds them to a host that is already running
+//   npm run bots -- --battleground standard
+//                                  battleground bots (Bifrost's own): they wait in the KVM (Level 80 and up)
+//                                  queue, nine of them by default, so one player joining fills a 5 against 5;
+//                                  the gear is budget, standard or bis (server/bots/builds.mjs, gearForTier)
 //
 // They join through the host's bridge with its invite, read from the environment (BIFROST_URL and
 // BIFROST_TOKEN, which `npm start` sets) or from .bifrost/host.json, which a running host writes.
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { runBots } from "../server/bots.mjs"
+import { gearTiers } from "../server/bots/builds.mjs"
 import { openMapCache } from "../server/mapcache.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
 const args = process.argv.slice(2)
 const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
-const log = message => console.log(`[bots] ${message}`)
+const battleground = args.includes("--battleground")
+const log = message => console.log(`[${battleground ? "battleground bots" : "bots"}] ${message}`)
+// KVM (Level 80 and up) is 5 against 5: nine bots in the queue start a match as soon as one player joins.
+const kvm = { name: "KVM (Level 80 and up)", teamSize: 5 }
 
 async function main() {
-  const count = Number(flag("--count") ?? process.env.BIFROST_BOTS ?? 6)
+  const tierArg = flag("--battleground")
+  const tier = (tierArg && !tierArg.startsWith("--") ? tierArg : process.env.BIFROST_BG_TIER ?? "standard").toLowerCase()
+  if (battleground && !gearTiers.includes(tier)) throw new Error(`Battleground gear is one of ${gearTiers.join(", ")}: --battleground standard`)
+  const count = Number(flag("--count") ?? (battleground ? kvm.teamSize * 2 - 1 : process.env.BIFROST_BOTS ?? 6))
   if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("Give a number of bots from 1 to 500: --count 500")
   let url = process.env.BIFROST_URL
   let token = process.env.BIFROST_TOKEN
@@ -27,7 +38,10 @@ async function main() {
   }
   const rathena = path.join(root, ".bifrost", "rathena")
   const mapCache = await openMapCache(["db/import/map_cache.dat", "db/pre-re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
-  const crew = await runBots({ url, token, count, root, log, cells: name => mapCache.cells(name) })
+  const crew = await runBots({
+    url, token, count, root, log, cells: name => mapCache.cells(name),
+    battleground: battleground ? { name: kvm.name, tier } : undefined,
+  })
 
   const stop = () => {
     crew.stop()
@@ -36,6 +50,13 @@ async function main() {
   }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
+  // kill -USR2 <pid> prints where every bot is and what it is doing, for finding a stuck one.
+  process.on("SIGUSR2", () => {
+    for (const bot of crew.bots) {
+      const at = bot.position ? `${bot.position.x},${bot.position.y}` : "?"
+      log(`${bot.plan.name} (${bot.plan.job}): ${bot.map} ${at}, hp ${bot.hp}/${bot.maxHp}${bot.dead ? ", dead" : ""}${bot.camp ? `, team ${bot.camp}` : ""}${bot.plan.role === "battleground" ? `, queue ${bot.queue}` : ""}${bot.session.idle ? ", signed out" : ""}`)
+    }
+  })
   // Started by the host: leave with it, even when it did not get the chance to say so.
   const parent = Number(process.env.BIFROST_PARENT)
   if (parent) {

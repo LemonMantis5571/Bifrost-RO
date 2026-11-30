@@ -550,3 +550,32 @@ export const storagePut = (index, amount) => moveItem(0x0364, index, amount)
 export const storageTake = (index, amount) => moveItem(0x0365, index, amount)
 // CZ_CLOSE_STORE keeps the id it was given in 2005; 0x00f7, its first id, means something else by now.
 export const storageClose = () => packet(0x0193, 2)
+
+// Battleground queue (rAthena clif.cpp, feature.bgqueue). `name` is the battleground's Name in
+// db/battleground_db.yml, such as "KVM (Level 80 and up)".
+export const battlegroundQueueKinds = Object.freeze({ solo: 1, party: 2, guild: 4 })
+
+// CZ_REQ_ENTRY_QUEUE_APPLY: 0x08d7 <queue type>.W <battleground name>.24B
+export function battlegroundApply(name, kind = battlegroundQueueKinds.solo) {
+  const bytes = packet(0x08d7, 28)
+  view(bytes).setUint16(2, kind, true)
+  name24(bytes, 4, name)
+  return bytes
+}
+
+// CZ_REQ_ENTRY_QUEUE_CANCEL: 0x08da <battleground name>.24B
+export function battlegroundCancel(name) {
+  const bytes = packet(0x08da, 26)
+  name24(bytes, 2, name)
+  return bytes
+}
+
+// CZ_REPLY_LOBBY_ADMISSION: 0x08e0 <result>.B <battleground name>.24B <lobby name>.24B; 1 accepts, 2 declines.
+export function battlegroundAdmission(accept, name, lobby = name) {
+  const bytes = packet(0x08e0, 51)
+  bytes[2] = accept ? 1 : 2
+  name24(bytes, 3, name)
+  name24(bytes, 27, lobby)
+  return bytes
+}
+

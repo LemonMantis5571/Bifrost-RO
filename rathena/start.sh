@@ -157,10 +157,12 @@ sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_warper
     -e '/^npc: npc.custom.bifrost_helper.txt$/d' -e '/^npc: npc.custom.bifrost_supplies.txt$/d' \
     -e '/^npc: npc.custom.bifrost_cards.txt$/d' -e '/^npc: npc.custom.bifrost_gear.txt$/d' \
     -e '/^npc: npc.custom.bifrost_services.txt$/d' -e '/^npc: npc.custom.bifrost_progression.txt$/d' \
-    -e '/^npc: npc.custom.bifrost_cashshop.txt$/d' -e '/^npc: npc.custom.bifrost_npc_control.txt$/d' npc/scripts_custom.conf
+    -e '/^npc: npc.custom.bifrost_cashshop.txt$/d' -e '/^npc: npc.custom.bifrost_npc_control.txt$/d' \
+    -e '/^npc: npc.custom.bifrost_battleground.txt$/d' npc/scripts_custom.conf
 rm -f npc/custom/bifrost_helper.txt npc/custom/bifrost_supplies.txt npc/custom/bifrost_cards.txt \
     npc/custom/bifrost_gear.txt npc/custom/bifrost_services.txt npc/custom/bifrost_progression.txt \
-    npc/custom/bifrost_cashshop.txt npc/custom/bifrost_warper_towns.txt npc/custom/bifrost_npc_control.txt
+    npc/custom/bifrost_cashshop.txt npc/custom/bifrost_warper_towns.txt npc/custom/bifrost_npc_control.txt \
+    npc/custom/bifrost_battleground.txt
 
 helpers="${BIFROST_HELPERS:-off}"
 if [ -f conf/import/bifrost_helpers ]; then
@@ -179,8 +181,11 @@ declare -A NPC=(
     [consumablesShop]=$default_npc
     [trainer]=$default_npc [refineMaster]=$default_npc [itemSearch]=$default_npc
     [gearShops]=$default_npc [cardShops]=$default_npc [mvpCardShop]=$default_npc
+    [bgRecruiter]=$default_npc
 )
 warper_mode="all"
+# Whether Bifrost's battleground bots wait in the KVM queue, which the Battleground Recruiter mentions.
+battleground_bots=0
 
 if [ -f conf/import/bifrost_npcs.conf ]; then
     while IFS='=' read -r k v; do
@@ -189,6 +194,8 @@ if [ -f conf/import/bifrost_npcs.conf ]; then
         [ -z "$k" ] && continue
         if [ "$k" = "warperMode" ]; then
             warper_mode="$v"
+        elif [ "$k" = "battlegroundBots" ]; then
+            battleground_bots="$v"
         elif [ -n "${NPC[$k]+x}" ]; then
             NPC[$k]="$v"
         fi
@@ -210,6 +217,10 @@ fi
 if [ "${NPC[gearShops]}" = "1" ]; then
     cp /usr/local/share/bifrost/gear.txt npc/custom/bifrost_gear.txt
     echo 'npc: npc/custom/bifrost_gear.txt' >> npc/scripts_custom.conf
+fi
+if [ "${NPC[bgRecruiter]}" = "1" ]; then
+    cp /usr/local/share/bifrost/battleground.txt npc/custom/bifrost_battleground.txt
+    echo 'npc: npc/custom/bifrost_battleground.txt' >> npc/scripts_custom.conf
 fi
 if [ "${NPC[cashBoutique]}" = "1" ]; then
     cp /usr/local/share/bifrost/cashshop.txt npc/custom/bifrost_cashshop.txt
@@ -259,6 +270,7 @@ fi
 {
     printf -- '-\tscript\tBifrostNpcControl\t-1,{\nOnInit:\n'
     printf -- '\t$BIFROST_NPC_MVPBOUNTY = %s;\n' "${NPC[mvpBounty]}"
+    printf -- '\t$BIFROST_BG_BOTS = %s;\n' "$([ "$battleground_bots" = "1" ] && echo 1 || echo 0)"
     for npc_name in "${disables[@]}"; do
         printf -- '\tdisablenpc "%s";\n' "$npc_name"
     done

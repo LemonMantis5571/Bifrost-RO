@@ -23,6 +23,11 @@ const blankCombat = () => ({
 // Idle gap (ms) after which a fresh engagement resets the live combat recap counters.
 const combatIdleResetMs = 20000
 
+// Battlegrounds: the queue this character waits in, its own team (the server's bg_id, 0 outside a battleground),
+// everyone else's team, teammates' HP and places, and the score. Teams come in their own packet (0x02dd), before
+// or after the character itself appears, so they are kept apart from `entities`.
+const blankBattleground = () => ({ queue: undefined, camp: 0, camps: new Map(), team: new Map(), score: undefined })
+
 const blankSelf = () => ({
   name: "", job: 0, hair: 0, hairColor: 0, clothesColor: 0, sex: "Male", level: 1, jobLevel: 1,
   hp: 0, maxHp: 0, sp: 0, maxSp: 0, baseExp: 0, nextBaseExp: 0, jobExp: 0, nextJobExp: 0,
@@ -85,6 +90,7 @@ export class GameState {
   instance = undefined
   // Who the last whisper came from or went to, so it can be answered without typing the name again.
   whisperPartner = ""
+  battleground = blankBattleground()
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -117,7 +123,8 @@ export class GameState {
     this.progress = undefined
     this.instance = undefined
     this.whisperPartner = ""
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance"]) this.#emit(topic)
+    this.battleground = blankBattleground()
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -186,6 +193,9 @@ export class GameState {
         this.entities.clear()
         this.bossMark = undefined
         this.minimapMarks.clear()
+        // The server tells the team again on arrival; a map without one is not a battleground.
+        this.battleground = { ...blankBattleground(), queue: this.battleground.queue }
+        this.#emit("battleground")
         this.#emit("entities")
         if (this.cutin) {
           this.cutin = undefined
@@ -628,6 +638,17 @@ export class GameState {
         return true
       case "attack":
         return this.#recordAttack(event, Date.now())
+      case "camp":
+      case "campPosition":
+      case "campHealth":
+      case "battlegroundScore":
+      case "battlegroundApplied":
+      case "battlegroundQueue":
+      case "battlegroundReady":
+      case "battlegroundAccepted":
+      case "battlegroundCancelled":
+      case "battlegroundQueueEnded":
+        return this.#battlegroundEvent(event, Date.now())
       case "bossInfo": {
         const now = Date.now()
         const name = event.name || "Boss"
@@ -757,6 +778,62 @@ export class GameState {
   }
 
   // Records an offer sent to the trade so the server's answer can be matched to it.
+  #battlegroundEvent(event, now) {
+    const bg = this.battleground
+    switch (event.type) {
+      case "camp":
+        if (event.id === this.accountId) bg.camp = event.camp
+        if (event.camp) bg.camps.set(event.id, event.camp)
+        else bg.camps.delete(event.id)
+        this.#emit("entities", this.entities.get(event.id))
+        break
+      case "campPosition":
+        if (!event.position) bg.team.delete(event.id)
+        else bg.team.set(event.id, { ...bg.team.get(event.id), id: event.id, name: event.name, job: event.job, position: event.position })
+        break
+      case "campHealth":
+        bg.team.set(event.id, { ...bg.team.get(event.id), id: event.id, hp: event.hp, maxHp: event.maxHp })
+        break
+      case "battlegroundScore":
+        bg.score = { lion: event.lion, eagle: event.eagle }
+        break
+      case "battlegroundApplied":
+        bg.queue = event.result === "accepted"
+          ? { name: event.name, status: "waiting", waiting: bg.queue?.waiting ?? 1, since: now }
+          : { name: event.name, status: "refused", reason: event.result, since: now }
+        break
+      case "battlegroundQueue":
+        bg.queue = { ...bg.queue, name: event.name, status: bg.queue?.status === "ready" ? "ready" : "waiting", waiting: event.waiting, since: bg.queue?.since ?? now }
+        break
+      case "battlegroundReady":
+        bg.queue = { ...bg.queue, name: event.name, lobby: event.lobby, status: "ready", readyAt: now }
+        break
+      case "battlegroundAccepted":
+        if (bg.queue) bg.queue = { ...bg.queue, status: "accepted" }
+        break
+      case "battlegroundCancelled":
+        if (event.ok) bg.queue = undefined
+        break
+      case "battlegroundQueueEnded":
+        bg.queue = undefined
+        break
+    }
+    this.#emit("battleground", event)
+    return true
+  }
+
+  // In a battleground: whether `id` fights for the other team, or for this character's own.
+  isEnemy(id) {
+    const { camp, camps } = this.battleground
+    const theirs = camps.get(id)
+    return Boolean(camp && theirs && theirs !== camp && id !== this.accountId)
+  }
+
+  isTeammate(id) {
+    const { camp, camps } = this.battleground
+    return Boolean(camp && camps.get(id) === camp)
+  }
+
   offerToTrade(index, amount) {
     if (!this.trade) return
     // The game tells only the other player about an offer of Zeny and never answers the one who makes it, so

@@ -13,9 +13,10 @@ import { isMvpMob } from "../client/mvp.mjs"
 import {
   accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames, buffs,
   buildInventory, buildSkills, buildVersion, cards, consumables, efst, emotes, homunculusSpecFor, homunculusStatements,
-  homunculusTemplates, huntZones, jobOf, jobs, places, planRoster, quote, roles, seeded, setupStatements, skills,
-  townSpots, townZones, wear, worldZoneFor,
+  homunculusTemplates, huntZones, jobOf, jobs, places, planBattlegroundRoster, planRoster, quote, roles, seeded,
+  setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
 } from "./bots/builds.mjs"
+import { battleView, enemyBaseFor, isBattlegroundMap, nearestEnemy } from "./bots/battle.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
@@ -68,7 +69,7 @@ const npcSprites = {
  * process of its own (scripts/bots.mjs).
  */
 export async function runBots({
-  url, token, count, root, log = console.log, cells, roster: customRoster, warps, allowWarper = true,
+  url, token, count, root, log = console.log, cells, roster: customRoster, warps, allowWarper = true, battleground,
 }) {
   const { GameSession } = await import("../client/session.mjs")
   const loginCodec = await import("../client/login-codec.mjs")
@@ -78,9 +79,10 @@ export async function runBots({
   const worldWarps = warps ?? await loadWorldWarps(root)
   const travelGraph = buildTravelGraph(worldWarps)
 
-  const file = path.join(root, ".bifrost", "bots.json")
+  // Battleground bots (`battleground`: { name, tier }) are a roster of their own, kept apart from the world's.
+  const file = path.join(root, ".bifrost", battleground ? "bg-bots.json" : "bots.json")
   const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
-  const roster = customRoster ?? planRoster(count, saved)
+  const roster = customRoster ?? (battleground ? planBattlegroundRoster(count, saved, battleground.tier) : planRoster(count, saved))
   const save = customRoster ? async () => {} : async () => {
     const all = [...roster, ...saved.slice(roster.length)]
     await mkdir(path.dirname(file), { recursive: true })
@@ -103,6 +105,35 @@ export async function runBots({
   const announcedMvps = new Set()
   const bots = []
   let stopping = false
+
+  // Battleground news for the host's terminal, gathered over a few seconds so a whole team is one line.
+  const battleNews = new Map()
+  const reportBattle = (key, line) => {
+    const entry = battleNews.get(key) ?? { names: new Set(), timer: undefined }
+    battleNews.set(key, entry)
+    return name => {
+      entry.names.add(name)
+      clearTimeout(entry.timer)
+      entry.timer = setTimeout(() => {
+        log(line(entry.names.size))
+        entry.names.clear()
+      }, 4000)
+      entry.timer.unref?.()
+    }
+  }
+  const queuedNews = reportBattle("queued", count => `${count} battleground bot${count === 1 ? " is" : "s are"} waiting in the ${battleground?.name} queue.`)
+  // The score of each match, said once however many bots see it (KVM: how many of each side still stand).
+  let lastScore = ""
+  const scoreNews = (map, lion, eagle) => {
+    const line = `${map}: Guillaume ${lion}, Croix ${eagle}.`
+    if (line !== lastScore) log(line)
+    lastScore = line
+  }
+  const enteredNews = new Map()
+  const enteredFor = map => {
+    if (!enteredNews.has(map)) enteredNews.set(map, reportBattle(`entered:${map}`, count => `A battleground match started on ${map} with ${count} bot${count === 1 ? "" : "s"}.`))
+    return enteredNews.get(map)
+  }
   const names = new Set(roster.map(bot => bot.name))
 
   // Batch-provision all new, outdated, or DB-missing bots in MariaDB in ~1 second.
@@ -279,6 +310,16 @@ export async function runBots({
     nextTownPauseUntil = 0
     townGoal
 
+    // Battleground state: this bot's team (the server's bg_id), everyone's team, teammates' HP, the other
+    // team's base, and where it stands with the queue ("idle", "applying", "waiting" or "entering").
+    camp = 0
+    camps = new Map()
+    teamHealth = new Map()
+    enemyBase
+    queue = "idle"
+    queueSince = 0
+    nextQueueAt = 0
+
     constructor(plan) {
       this.plan = plan
       this.job = jobOf(plan.job)
@@ -363,6 +404,17 @@ export async function runBots({
       this.townGoal = undefined
       this.route = undefined
       this.nextNpcAttemptAt = 0
+      // The server sends the team again on arrival in a battleground.
+      this.camp = 0
+      this.camps.clear()
+      this.teamHealth.clear()
+      this.enemyBase = enemyBaseFor(map, position)
+      if (this.plan.role === "battleground" && isBattlegroundMap(map) && prevMap !== map) enteredFor(map)(this.plan.name)
+      if (this.plan.role === "battleground" && !isBattlegroundMap(map) && prevMap && isBattlegroundMap(prevMap)) {
+        // Back in the lobby after a match: queue again after a breather.
+        this.queue = "idle"
+        this.nextQueueAt = Date.now() + between(6000, 15000, this.random)
+      }
       if (isTowerMap(map)) this.wantTower = false
       if (prevMap !== map) {
         if (this.party) {
@@ -394,6 +446,42 @@ export async function runBots({
           break
         case "changeMap":
           this.#onMapEntered(event.map, { x: event.x, y: event.y })
+          break
+        case "camp":
+          if (event.id === this.accountId) this.camp = event.camp
+          if (event.camp) this.camps.set(event.id, event.camp)
+          else this.camps.delete(event.id)
+          break
+        case "campHealth":
+          this.teamHealth.set(event.id, { hp: event.hp, maxHp: event.maxHp })
+          break
+        case "battlegroundScore":
+          if (isBattlegroundMap(this.map)) scoreNews(this.map, event.lion, event.eagle)
+          break
+        case "battlegroundApplied":
+          if (event.result === "accepted" || event.result === "duplicate") {
+            if (this.queue !== "waiting") queuedNews(this.plan.name)
+            this.queue = "waiting"
+            this.queueSince = now
+          } else {
+            this.queue = "idle"
+            this.nextQueueAt = now + 60000
+            log(`${this.plan.name} could not queue for ${event.name}: ${event.result}.`)
+          }
+          break
+        case "battlegroundReady":
+          // Accept the call to enter at a human pace, well inside rAthena's 20 seconds.
+          this.queue = "entering"
+          setTimeout(() => {
+            if (!stopping) this.session.battlegroundAnswer(true, event.name, event.lobby)
+          }, between(800, 4000, this.random))
+          break
+        case "battlegroundCancelled":
+        case "battlegroundQueueEnded":
+          if (!isBattlegroundMap(this.map)) {
+            this.queue = "idle"
+            this.nextQueueAt = Math.max(this.nextQueueAt, now + between(3000, 8000, this.random))
+          }
           break
         case "selfWalk": {
           const from = event.from ?? this.#livePosition(now) ?? this.position
@@ -928,6 +1016,7 @@ export async function runBots({
     }
 
     #greet(unit) {
+      if (this.plan.role === "battleground") return
       if (names.has(unit.name) || greeted.has(unit.name) || this.plan.role === "hunter" || this.#withParty()) return
       if (!this.position || !unit.to || distance(this.position, unit.to) > 10 || this.random() > 0.55) return
       if (!pacerFor(this.map).take(this.plan.name)) return
@@ -941,6 +1030,11 @@ export async function runBots({
     }
 
     #onPartyInvite(event) {
+      // Battleground bots fight for whichever team the queue gives them, so they stay out of parties.
+      if (this.plan.role === "battleground") {
+        this.session.partyReply(event.partyId, false)
+        return
+      }
       // Accept party invites from players! If already in a party, leave the old one only if leader is offline.
       if (this.party) {
         const leader = this.#partyLeader()
@@ -1892,6 +1986,38 @@ export async function runBots({
       return this.#pause(between(2200, 4500, this.random))
     }
 
+    /** A battleground bot: waits in the lobby queue, and in a match fights the other team with its class AI. */
+    async #battleTick() {
+      const now = Date.now()
+      if (!isBattlegroundMap(this.map)) {
+        // The lobby: keep a place in the queue, and mill about while waiting.
+        const stale = this.queue === "applying" && now - this.queueSince > 12000
+        if ((this.queue === "idle" || stale) && now >= this.nextQueueAt) {
+          this.queue = "applying"
+          this.queueSince = now
+          this.session.battlegroundJoin(battleground.name)
+          return this.#pause(1500)
+        }
+        if (this.random() < 0.35) this.#walkRandom(this.plan.home ?? this.position, this.plan.home?.radius ?? 6)
+        return this.#pause(between(4000, 9000, this.random))
+      }
+
+      // In a match.
+      if (!this.position || !this.grid) return this.#pause(500)
+      if (now < this.castingUntil) return this.#pause(300)
+      const view = battleView(this.#combatContext(now, this.position), { camp: this.camp, camps: this.camps, teamHealth: this.teamHealth })
+      const action = decideAction(view)
+      if (action) {
+        this.#executeAction(action, now)
+        return this.#pause(action.type === "useItem" ? 300 : between(450, 800, this.random))
+      }
+      // Nothing to do here: close in on the nearest enemy, or march on the other team's base.
+      const enemy = nearestEnemy(view)
+      const goal = enemy?.position ?? this.enemyBase
+      if (goal && distance(this.position, goal) > 3) this.#walkToward(goal)
+      return this.#pause(between(700, 1200, this.random))
+    }
+
     stop() {
       this.#wake()
       this.session.close()
@@ -1906,7 +2032,17 @@ export async function runBots({
             if (!stopping) await this.signIn({ quiet: roster.length > 16 })
             continue
           }
-          if (this.#withParty()) {
+          if (this.plan.role === "battleground") {
+            if (this.dead) {
+              // Back on the feet at the team's base; KVM has already counted the loss.
+              await this.#pause(between(2500, 5000, this.random))
+              if (stopping) break
+              this.session.respawn()
+              await this.until(event => event.type === "changeMap" || event.type === "map" || event.type === "revive", "a respawn", 10000).catch(() => {})
+              continue
+            }
+            await this.#battleTick()
+          } else if (this.#withParty()) {
             await this.#partyTick()
           } else {
             if (this.dead) {
@@ -1924,6 +2060,15 @@ export async function runBots({
         }
       }
     }
+  }
+
+  // A host that stops during a match takes its battleground bots out of it, which rAthena counts as deserting:
+  // ten minutes outside every queue. The bots did not choose to leave, so before they sign in again their two
+  // queue penalties are lifted: SC_ENTRY_QUEUE_APPLY_DELAY (704) and SC_ENTRY_QUEUE_NOTIFY_ADMISSION_TIME_OUT
+  // (705), declared one after the other in rAthena's status.hpp.
+  if (battleground && roster.length) {
+    const users = roster.map(plan => quote(plan.username)).join(", ")
+    database(`DELETE s FROM sc_data s JOIN login l ON l.account_id = s.account_id WHERE l.userid IN (${users}) AND s.type IN (704, 705);`, root)
   }
 
   // Concurrent staggered login waves: fast enough to bring 500 bots online across Rune-Midgarts smoothly

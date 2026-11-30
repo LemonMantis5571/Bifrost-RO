@@ -658,10 +658,50 @@ export function decodeMapPacket(id, bytes) {
       }
       return { type: "homunSkills", skills }
     }
+    // Battlegrounds (rAthena clif.cpp). ZC_BATTLEFIELD_NOTIFY_CAMPINFO (0x02dd): which battleground team (its
+    // bg_id) a character nearby fights for; 0 when it left the battleground.
+    case 0x02dd:
+      return { type: "camp", id: data.getUint32(2, true), name: text(bytes, 6, 30), camp: data.getUint16(30, true) }
+    // ZC_BATTLEFIELD_NOTIFY_POINT (0x02de): the two teams' scores (KVM: how many of each team are still standing).
+    case 0x02de:
+      return { type: "battlegroundScore", lion: data.getUint16(2, true), eagle: data.getUint16(4, true) }
+    // ZC_BATTLEFIELD_NOTIFY_POSITION (0x02df): a teammate's place for the minimap; x and y are -1 when it leaves.
+    case 0x02df: {
+      const x = data.getInt16(32, true)
+      const y = data.getInt16(34, true)
+      return { type: "campPosition", id: data.getUint32(2, true), name: text(bytes, 6, 30), job: data.getUint16(30, true), position: x < 0 || y < 0 ? undefined : { x, y } }
+    }
+    // ZC_BATTLEFIELD_NOTIFY_HP2 (0x0a0e): a teammate's HP.
+    case 0x0a0e:
+      return { type: "campHealth", id: data.getUint32(2, true), hp: data.getUint32(6, true), maxHp: data.getUint32(10, true) }
+    // ZC_ACK_ENTRY_QUEUE_APPLY (0x08d8): the answer to joining a queue (e_bg_queue_apply_ack; 1 accepted).
+    case 0x08d8:
+      return { type: "battlegroundApplied", result: battlegroundResults[bytes[2]] ?? "refused", name: text(bytes, 3, 27) }
+    // ZC_NOTIFY_ENTRY_QUEUE_APPLY (0x08d9): how many players wait in the queue, this one included.
+    case 0x08d9:
+      return { type: "battlegroundQueue", name: text(bytes, 2, 26), waiting: data.getUint32(26, true) }
+    // ZC_ACK_ENTRY_QUEUE_CANCEL (0x08db)
+    case 0x08db:
+      return { type: "battlegroundCancelled", ok: bytes[2] === 1, name: text(bytes, 3, 27) }
+    // ZC_NOTIFY_LOBBY_ADMISSION (0x08df): the match is ready; accept within 20 seconds or lose the place.
+    case 0x08df:
+      return { type: "battlegroundReady", name: text(bytes, 2, 26), lobby: text(bytes, 26, 50) }
+    // ZC_REPLY_ACK_LOBBY_ADMISSION (0x08e1): someone accepted (the original client plays a gong).
+    case 0x08e1:
+      return { type: "battlegroundAccepted", name: text(bytes, 3, 27) }
+    // ZC_ENTRY_QUEUE_INIT (0x090e): the queue is over for this player, joined or not.
+    case 0x090e:
+      return { type: "battlegroundQueueEnded" }
     default:
       return undefined
   }
 }
+
+// e_bg_queue_apply_ack in rAthena's battleground.hpp.
+const battlegroundResults = [
+  "none", "accepted", "finished", "invalidName", "invalidApplication", "partySize", "level", "duplicate", "reconnect",
+  "leaderOnly", "job",
+]
 
 function skill(data, bytes, start) {
   return {

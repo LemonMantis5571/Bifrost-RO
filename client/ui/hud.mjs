@@ -65,7 +65,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const dockEntries = [
     ["status", ui.windows.status, "Stat"], ["equipment", ui.windows.equipment, "Equip"], ["inventory", ui.windows.inventory, "Items"],
     ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""],
-    ["options", ui.windows.options, ""],
+    ["battleground", ui.windows.battleground, "Battle"], ["options", ui.windows.options, ""],
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }

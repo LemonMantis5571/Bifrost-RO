@@ -22,6 +22,7 @@ import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWind
 import { ask, askAmount, chooseOption, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createParty } from "./ui/party.mjs"
+import { createBattleground } from "./ui/battleground.mjs"
 import { createScreens } from "./ui/screens.mjs"
 import { createQuests } from "./ui/quests.mjs"
 import { createShop } from "./ui/shop.mjs"
@@ -686,7 +687,9 @@ async function start() {
     const { actor } = target
     const name = actor.name.split("#")[0]
     if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => session.talkToNpc(actor.id) }], name)
-    if (actor.kind === "monster" && !actor.dead) return openMenu(x, y, [{ label: ui.world.attack(name), action: () => controls.attack(actor) }], name)
+    if (!actor.dead && (actor.kind === "monster" || (actor.kind === "player" && !actor.self && state.isEnemy(actor.id)))) {
+      return openMenu(x, y, [{ label: ui.world.attack(name), action: () => controls.attack(actor) }], name)
+    }
     if (actor.kind !== "player" || actor.self) return
     const entity = state.entities.get(actor.id)
     const partyLeader = !state.party || state.party.members.get(state.accountId)?.leader
@@ -766,6 +769,7 @@ async function start() {
     }),
     quests: createQuests({ state, locale }),
     party: createParty({ state, locale, session }),
+    battleground: createBattleground({ state, session, onNotice: tell }),
     npc: createNpcWindow({ state, session, locale, assets }),
     shop: createShop({ state, locale, assets, session, onInspect: inspectItem }),
     trade: createTrade({ state, locale, assets, session, onOffer: offerItem, onInspect: inspectItem }),
@@ -794,7 +798,7 @@ async function start() {
     canvas, scene, session, state, keys, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "options"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "battleground", "options"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)
@@ -813,13 +817,17 @@ async function start() {
     scene.setSelfGear({ weapon: weapon?.id ?? 0, shield: shield?.id ?? 0 })
   }
   state.on("inventory", showOwnGear)
+  // Battleground sides on the name tags; the team of a character can arrive before or after it appears.
+  const showTeams = () => scene.setTeams(id => (state.isEnemy(id) ? "enemy" : state.isTeammate(id) ? "ally" : undefined))
+  state.on("battleground", showTeams)
+  state.on("entities", entity => { if (entity && state.battleground.camp) showTeams() })
   state.on("party", () => {
     scene.setParty(state.party)
     const count = state.party?.members.size ?? 0
     if (count > 0 && count !== lastPartyMemberCount) askPartyVitals()
     lastPartyMemberCount = count
   })
-  uiRoot.append(...Object.values(windows).map(window => window.root))
+  uiRoot.append(...Object.values(windows).map(window => window.root), windows.battleground.scoreboard)
 
   addEventListener("keydown", event => {
     if (hud.chatFocused || hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return

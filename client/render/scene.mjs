@@ -1621,6 +1621,7 @@ export class Scene {
       tag.className = `name-tag ${actor.self ? "self" : actor.kind}${!actor.self && this.partyMembers?.has(actor.id) ? " party" : ""}`
       this.labels.append(tag)
       this.tags.set(actor.id, tag)
+      this.#markTeam(actor, tag)
     }
     tag.dataset.name = actor.name
     let line = tag.querySelector(".name-line")
@@ -1735,6 +1736,21 @@ export class Scene {
     const alive = !actor.dead && (actor.maxHp <= 0 || actor.hp > 0)
     const shown = (actor.self || inParty) && known && alive
     this.#setBar(actor, "mana", shown, known ? actor.sp / actor.maxSp : 0)
+  }
+
+  // In a battleground, players' name tags show their side: `sideOf(id)` answers "enemy", "ally" or undefined.
+  setTeams(sideOf) {
+    this.sideOf = sideOf
+    for (const actor of this.actors.values()) {
+      const tag = this.tags.get(actor.id)
+      if (tag) this.#markTeam(actor, tag)
+    }
+  }
+
+  #markTeam(actor, tag) {
+    const side = actor.kind === "player" && !actor.self ? this.sideOf?.(actor.id) : undefined
+    tag.classList.toggle("enemy", side === "enemy")
+    tag.classList.toggle("ally", side === "ally")
   }
 
   // Party members' name tags carry party styling, their inline party name, and live HP/SP bars.

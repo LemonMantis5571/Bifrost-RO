@@ -1,0 +1,34 @@
+# Bifrost: battleground team sizes and the deserter penalty. Copied to db/import/battleground_db.yml by the
+# Dockerfile.
+#
+# Team sizes: with feature.bgqueue on, rAthena lets up to MAX_BG_MEMBERS / 2 (15) players into each team, and
+# players who queue during a match join it. The original game fought these battlegrounds 10 against 10 (Tierra
+# Gorge and Flavius) and 5 against 5 (KVM), the sizes rAthena's own waiting rooms use
+# (npc/battleground/*/*01.txt), so the queue is capped to them here.
+#
+# Deserter: at the pinned rAthena, leaving a battleground map always counts as deserting (pc_setpos calls
+# bg_team_leave with deserter set), and KVM's own end warps everyone to the lobby before it closes the teams
+# (OnTimer60000 in npc/battleground/kvm/kvm01.txt), so every player who finishes a match was kept out of all
+# queues for ten minutes. bg_team_leave also looks the time up by the team's id instead of the battleground's, so
+# the penalty fell on some matches and not others. One second keeps rAthena's status harmless; a duration of 0
+# is avoided because some statuses read it as "no end".
+Header:
+  Type: BATTLEGROUND_DB
+  Version: 1
+
+Body:
+  - Id: 1
+    MaxPlayers: 10
+    Deserter: 1
+  - Id: 2
+    MaxPlayers: 10
+    Deserter: 1
+  - Id: 3
+    MaxPlayers: 5
+    Deserter: 1
+  - Id: 4
+    MaxPlayers: 5
+    Deserter: 1
+  - Id: 5
+    MaxPlayers: 5
+    Deserter: 1

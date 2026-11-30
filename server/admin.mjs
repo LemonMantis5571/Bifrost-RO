@@ -38,7 +38,12 @@ export const npcCatalog = Object.freeze([
   { key: "gearShops", group: "sandbox", name: "Weapons / Armor / Headgear Shops", detail: "Direct Zeny shops for all Pre-RE equipment (prontera 159-165,188)" },
   { key: "cardShops", group: "sandbox", name: "Normal Cards A-Z Shops", detail: "Alphabetical shops selling regular monster cards (prontera 140-149,188)" },
   { key: "mvpCardShop", group: "sandbox", name: "MVP Cards Shop", detail: "Direct shop selling Pre-RE MVP boss cards (prontera 152,188)" },
+  // Battlegrounds
+  { key: "bgRecruiter", group: "battleground", name: "Battleground Recruiter", detail: "Beside the Kafra of 14 towns without Maroll's own recruiter: sends players to the battleground lobby and explains the Battlegrounds window (Alt+B)" },
 ])
+
+// Battleground bots (Bifrost's own): how their gear is chosen (server/bots/builds.mjs, gearForTier).
+export const battlegroundTiers = Object.freeze(["budget", "standard", "bis"])
 
 // Bifrost's own NPCs are off until the host turns them on, so a new server plays like the original game.
 // The admin page and `npm start -- --helpers on` turn them on.
@@ -78,6 +83,9 @@ export const defaultRates = Object.freeze({
   startPoint: "prontera",
   warperMode: "all",
   npcs: defaultNpcs,
+  // Bot players who wait in the KVM (Level 80 and up) queue, so one player joining starts a 5 against 5.
+  battlegroundBots: false,
+  battlegroundTier: "standard",
   motd: "",
   customBattleConf: "",
 })
@@ -277,6 +285,8 @@ export function validateRates(input = {}) {
     pkMode: bool("pkMode"),
     allowRegister: bool("allowRegister"),
     helpers: anyNpcEnabled,
+    battlegroundBots: bool("battlegroundBots"),
+    battlegroundTier: battlegroundTiers.includes(input.battlegroundTier) ? input.battlegroundTier : defaultRates.battlegroundTier,
     startPoint,
     warperMode,
     npcs,
@@ -341,6 +351,7 @@ export function formatNpcsConf(rates) {
   const npcs = rates.npcs ?? defaultNpcs
   const lines = npcCatalog.map(({ key }) => `${key}=${npcs[key] ? 1 : 0}`)
   lines.push(`warperMode=${rates.warperMode === "towns_only" ? "towns_only" : "all"}`)
+  lines.push(`battlegroundBots=${rates.battlegroundBots ? 1 : 0}`)
   return `${lines.join("\n")}\n`
 }
 
@@ -549,6 +560,8 @@ export function createAdminBackend({
   dumpDatabase = defaultDumpDatabase(projectDir),
   itemCatalog = createItemCatalog(root),
   searchItems,
+  // Told about every saved change, so the host can start or stop the battleground bots.
+  onSettings = () => {},
 } = {}) {
   const catalog = searchItems
     ? { search: searchItems, nameOf: async id => `Item #${id}` }
@@ -584,6 +597,7 @@ export function createAdminBackend({
 
     async updateRates(body) {
       const saved = await saveRates(root, body)
+      onSettings(saved)
       const apply = body?.apply !== false
       if (apply) {
         writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved))
@@ -1044,7 +1058,8 @@ export async function startAdmin({
   projectDir = root,
   token = randomBytes(32).toString("hex"),
   port = 0,
-  backend = createAdminBackend({ root, projectDir }),
+  onSettings,
+  backend = createAdminBackend({ root, projectDir, onSettings }),
   log = () => {},
 } = {}) {
   const server = createServer(async (request, response) => {

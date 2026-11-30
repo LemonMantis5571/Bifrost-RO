@@ -145,6 +145,22 @@
             </div>
           </div>
 
+          <div class="card">
+            <h2>Battleground bots</h2>
+            <p class="hint">Bot players wait in the KVM (Level 80 and up) queue, nine of them, so a 5 against 5 starts as soon as one player joins from the Battlegrounds window (Alt+B). They are Bifrost's own and take effect without a restart.</p>
+            <div class="form-grid two-col">
+              <label class="check-row"><input name="battlegroundBots" type="checkbox"><span>Bots fill KVM (Level 80 and up)</span></label>
+              <label class="field">
+                <span>Their gear</span>
+                <select name="battlegroundTier">
+                  <option value="budget">Budget: +4, no cards</option>
+                  <option value="standard">Standard PvP: +7, Hydra, Thara Frog, Marc, Raydric</option>
+                  <option value="bis">Best in slot: +10 weapons, +9 carded gear</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
           <div id="npc-groups" class="stack"></div>
 
           <div class="card">

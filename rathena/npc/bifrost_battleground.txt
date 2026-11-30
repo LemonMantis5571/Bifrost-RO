@@ -1,0 +1,62 @@
+//===== Bifrost ==============================================
+//= Battleground Recruiter (Bifrost's own NPC)
+//===== Description: =========================================
+//= Maroll's official Battle Recruiter stands only in Prontera, Morroc ruins, Aldebaran, Geffen and Payon
+//= (npc/battleground/bg_common.txt). Bifrost's recruiter stands by the Kafra Employee of the other towns,
+//= sends players to the battleground lobby the way the official one does, and explains Bifrost's
+//= Battlegrounds window (Alt+B), which joins rAthena's queue from anywhere.
+//=
+//= $BIFROST_BG_BOTS is set by npc/custom/bifrost_npc_control.txt (rathena/start.sh) when the host has
+//= Bifrost's battleground bots waiting in the KVM (Level 80 and up) queue.
+//= Loaded only when the host turns it on in the admin page (NPCs, "Battleground Recruiter").
+//============================================================
+
+-	script	Battleground Recruiter::BifrostBgRecruit	728,{
+	mes "[Battleground Recruiter]";
+	mes "The two princes of Maroll are at war for the throne, and both pay well for adventurers who fight for them.";
+	next;
+	mes "[Battleground Recruiter]";
+	mes "You can join a battle from anywhere: open the Battlegrounds window with Alt+B, or the Battle button, and choose one.";
+	mes "When both sides are full, you will be asked to enter.";
+	if ($BIFROST_BG_BOTS) {
+		next;
+		mes "[Battleground Recruiter]";
+		mes "Soldiers are already waiting for KVM (Level 80 and up). Join it and the battle starts at once.";
+	}
+	next;
+	switch(select("Take me to the battleground lobby:Not now")) {
+	case 1:
+		mes "[Battleground Recruiter]";
+		mes "May the war god bless you.";
+		close2;
+		// The lobby's exit sends players back by bat_return (bg_common.txt): the official towns where it can,
+		// and Prontera from the others.
+		getmapxy(.@map$, .@x, .@y, BL_NPC);
+		if (.@map$ == "lighthalzen") set bat_return, 6;
+		else if (.@map$ == "rachel") set bat_return, 7;
+		else if (.@map$ == "morocc") set bat_return, 8;
+		else set bat_return, 1;
+		warp "bat_room", 154, 150;
+		end;
+	case 2:
+		mes "[Battleground Recruiter]";
+		mes "I will be here whenever you are ready.";
+		close;
+	}
+}
+
+// Beside each town's Kafra Employee (npc/pre-re/kafras/kafras.txt, npc/kafras/*.txt).
+alberta,116,62,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#alb	728
+morocc,159,99,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#moc	728
+yuno,155,189,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#yuno	728
+lighthalzen,167,102,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#lhz	728
+einbroch,245,207,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#ein	728
+rachel,119,141,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#ra	728
+comodo,198,152,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#com	728
+umbala,90,162,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#um	728
+louyang,213,106,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#lou	728
+amatsu,105,151,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#ama	728
+gonryun,162,124,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#gon	728
+ayothaya,215,171,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#ayo	728
+xmas,151,136,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#xmas	728
+moscovia,226,193,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#mos	728

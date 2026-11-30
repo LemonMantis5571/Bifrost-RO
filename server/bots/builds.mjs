@@ -890,6 +890,97 @@ export function planRoster(count, saved = []) {
 
 export const jobOf = name => jobs.find(job => job.name === name)
 
+// ---- battleground bots (Bifrost's own) ----
+
+// How well battleground bots are geared. Every tier is PvP gear: the monster builds' boss cards (Abysmal Knight,
+// Skeleton Worker, Archer Skeleton) become Hydra (+20% against Demi-Human, which players are) and shields carry
+// Thara Frog (-30% from Demi-Human). Cards only go where the build already has one, so no item gets a slot it lacks.
+//   budget:   +4 gear, no cards
+//   standard: +7 gear, Hydra weapons, Thara Frog shield, Marc armor, Raydric garment, Verit shoes; plain headgear
+//   bis:      +10 weapons and +9 gear with the build's own armor, garment, shoe and headgear cards
+export const gearTiers = Object.freeze(["budget", "standard", "bis"])
+const pvpCards = Object.freeze({ hydra: 4035, tharaFrog: 4058 })
+const monsterOnlyCards = new Set([cards.abysmalKnight, cards.skeletonWorker, cards.archerSkeleton])
+
+export function gearForTier(job, tier) {
+  if (!job || !gearTiers.includes(tier)) return job
+  const piece = (entry, { refine, cardFor }) => {
+    if (!entry) return entry
+    const base = typeof entry === "number" ? { id: entry, refine: 0, cards: [] } : entry
+    const cardsNow = (base.cards ?? []).filter(Boolean).map(card => cardFor(card))
+    return { ...base, refine: refine ?? base.refine, cards: cardsNow.filter(Boolean) }
+  }
+  const none = () => 0
+  const keep = card => card
+  const weaponCard = card => (monsterOnlyCards.has(card) ? pvpCards.hydra : card)
+  const budget = tier === "budget"
+  const standard = tier === "standard"
+  const same = (card, plain) => (budget ? none : standard ? () => plain : keep)
+  return {
+    ...job,
+    weapon: piece(job.weapon, { refine: budget ? 4 : standard ? 7 : 10, cardFor: budget ? none : weaponCard }),
+    shield: piece(job.shield, { refine: budget ? 4 : standard ? 7 : 9, cardFor: budget ? none : () => pvpCards.tharaFrog }),
+    armor: piece(job.armor, { refine: budget ? 4 : standard ? 7 : 9, cardFor: same(0, cards.marc) }),
+    garment: piece(job.garment, { refine: budget ? 4 : standard ? 7 : 9, cardFor: same(0, cards.raydric) }),
+    shoes: piece(job.shoes, { refine: budget ? 4 : standard ? 7 : undefined, cardFor: same(0, cards.verit) }),
+    accLeft: piece(job.accLeft, { cardFor: budget ? none : keep }),
+    accRight: piece(job.accRight, { cardFor: budget ? none : keep }),
+    acc: piece(job.acc, { cardFor: budget ? none : keep }),
+    headTop: piece(job.headTop, { refine: budget || standard ? 4 : undefined, cardFor: budget || standard ? none : keep }),
+    headMid: piece(job.headMid, { cardFor: budget || standard ? none : keep }),
+    headLow: piece(job.headLow, { cardFor: budget || standard ? none : keep }),
+  }
+}
+
+// The jobs of a battleground roster, in the order bots are added: each block of five makes a sound team
+// (a healer, a front line, magic, range and a damage dealer), so the queue can split them either way.
+const battlegroundJobs = [
+  "High Priest", "Lord Knight", "High Wizard", "Sniper", "Assassin Cross",
+  "Priest", "Paladin", "Professor", "Champion", "Wizard",
+  "High Priest", "Knight", "High Wizard", "Hunter", "Assassin Cross",
+  "Priest", "Crusader", "Sage", "Monk", "Lord Knight",
+]
+
+// Battleground bots wait in the battleground lobby (bat_room), where every battleground sends its players back.
+export const battlegroundLobby = Object.freeze({ map: "bat_room", x: 154, y: 150, radius: 6 })
+
+/** Plans `count` battleground bots with `tier` gear; names come from the end of the name list, away from world bots. */
+export function planBattlegroundRoster(count, saved = [], tier = "standard") {
+  const roster = []
+  for (let index = 0; index < count; index++) {
+    const old = saved[index]
+    const job = battlegroundJobs[index % battlegroundJobs.length]
+    if (old && old.job === job) {
+      // A new tier means new gear: provision again.
+      roster.push({ ...old, home: { ...battlegroundLobby }, ready: old.ready && old.gearTier === tier, gearTier: tier })
+      continue
+    }
+    const nameIndex = botNames.length - 1 - index
+    const name = botNames[((nameIndex % botNames.length) + botNames.length) % botNames.length] + (index >= botNames.length ? "B" : "")
+    const random = seeded(index * 104729 + 31)
+    const plan = jobOf(job)
+    roster.push({
+      name,
+      username: `botbg${name.toLowerCase()}`.slice(0, 23),
+      password: randomBytes(10).toString("hex"),
+      job,
+      role: "battleground",
+      gearTier: tier,
+      home: { ...battlegroundLobby },
+      sex: plan.sex ?? (random() < 0.5 ? "M" : "F"),
+      hair: 1 + Math.floor(random() * 17),
+      hairColor: Math.floor(random() * 9),
+      clothesColor: Math.floor(random() * 4),
+      headTop: 0,
+      headMid: 0,
+      headLow: 0,
+      ready: false,
+      version: buildVersion,
+    })
+  }
+  return roster
+}
+
 export const quote = value => `'${String(value).replaceAll("\\", "\\\\").replaceAll("'", "''")}'`
 
 /**
@@ -909,6 +1000,7 @@ export function accountStatements(bot) {
  * `[itemId, amount, equipMask, refine, card0, card1, card2, card3]`.
  */
 export function buildInventory(bot, job = jobOf(bot.job)) {
+  job = gearForTier(job, bot.gearTier)
   const items = []
   const addGear = (entry, equipMask, defaultRefine = 0) => {
     if (!entry) return

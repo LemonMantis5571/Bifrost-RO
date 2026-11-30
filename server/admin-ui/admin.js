@@ -76,6 +76,7 @@ const npcGroupMeta = [
   { id: "progression", title: "Progression", subtitle: "Quests, milestone rewards and the Kafra Boutique, paid for in Kafra points earned in play." },
   { id: "qol", title: "Helpers", subtitle: "Bifrost's conveniences in Prontera. Off by default, so the game plays like the original." },
   { id: "sandbox", title: "Sandbox", subtitle: "Free levels, gear and safe refining, for trying out builds. Turn them off for normal play." },
+  { id: "battleground", title: "Battlegrounds", subtitle: "Bifrost's own NPCs for Maroll's battlegrounds. Maroll's official recruiters in Prontera, Morroc, Aldebaran, Geffen and Payon are always there." },
 ]
 
 function collectRatesPayload() {
@@ -92,6 +93,8 @@ function collectRatesPayload() {
     customBattleConf: ratesForm.elements.customBattleConf.value,
     startPoint: npcsForm.elements.startPoint.value,
     warperMode: npcsForm.elements.warperMode.value,
+    battlegroundBots: npcsForm.elements.battlegroundBots.checked,
+    battlegroundTier: npcsForm.elements.battlegroundTier.value,
     npcs,
   }
   for (const key of numericRateFields) body[key] = Number(ratesForm.elements[key].value)
@@ -104,6 +107,8 @@ function renderNpcs() {
   const npcsForm = $("#npcs-form")
   npcsForm.elements.startPoint.value = rates.startPoint || "prontera"
   npcsForm.elements.warperMode.value = rates.warperMode || "all"
+  npcsForm.elements.battlegroundBots.checked = Boolean(rates.battlegroundBots)
+  npcsForm.elements.battlegroundTier.value = rates.battlegroundTier || "standard"
 
   const presetHost = $("#server-presets")
   presetHost.replaceChildren(...serverPresets.map(preset => {

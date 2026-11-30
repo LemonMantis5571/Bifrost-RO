@@ -5,6 +5,7 @@
 //   npm start -- --share               also opens a public link for friends (needs cloudflared)
 //   npm start -- --port 8200 --no-open
 //   npm start -- --bots 8              also signs in eight bot players (scripts/bots.mjs)
+//   npm start -- --bg-bots standard    bot players wait in the KVM battleground queue (Bifrost's own)
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, rmSync } from "node:fs"
@@ -12,7 +13,9 @@ import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
 import { prepareImages, sourceFingerprint } from "../server/images.mjs"
-import { allNpcs, defaultNpcs, readSavedRates, saveRates, startAdmin, syncRatesToContainer } from "../server/admin.mjs"
+import {
+  allNpcs, battlegroundTiers, defaultNpcs, readSavedRates, saveRates, startAdmin, syncRatesToContainer,
+} from "../server/admin.mjs"
 import { hdFolder, openHd } from "../server/hd.mjs"
 import {
   askForGameFolder, checkGameFolder, describeProblems, dockerAccessDenied, dockerAccessProblem, dockerIsRunning, ensureDocker,
@@ -42,6 +45,8 @@ if (args.includes("--help") || args.includes("-h")) {
   --bots <number>        bot players across Rune-Midgarts (1 to 500; none by default)
   --helpers <on|off>     turn every Bifrost helper NPC in Prontera on or off (off by default; remembered,
                          and the admin page's NPCs tab picks them one by one)
+  --bg-bots <tier|off>   bot players fill the KVM (Level 80 and up) battleground queue, with budget, standard
+                         or bis gear ("standard" when no tier is given; remembered; off by default)
   --share                also open a public link for friends (needs cloudflared)
   --no-open              do not open the browser
   --check                check this computer and the Ragnarok folder, then stop without starting anything`)
@@ -61,6 +66,14 @@ const helpersArg = flag("--helpers")
 const helpers = !args.includes("--helpers") ? undefined : !helpersArg || helpersArg.startsWith("--") ? "on" : helpersArg.toLowerCase()
 if (helpers !== undefined && helpers !== "on" && helpers !== "off") {
   console.error("--helpers takes on or off, for example: npm start -- --helpers on")
+  process.exit(1)
+}
+
+// "--bg-bots" alone means standard gear; the choice is saved with the admin page's settings.
+const bgBotsArg = flag("--bg-bots")
+const bgBots = !args.includes("--bg-bots") ? undefined : !bgBotsArg || bgBotsArg.startsWith("--") ? "standard" : bgBotsArg.toLowerCase()
+if (bgBots !== undefined && bgBots !== "off" && !battlegroundTiers.includes(bgBots)) {
+  console.error(`--bg-bots takes ${battlegroundTiers.join(", ")} or off, for example: npm start -- --bg-bots standard`)
   process.exit(1)
 }
 
@@ -181,6 +194,11 @@ async function start() {
     run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "build"])
   }
   run("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", "180"])
+  if (bgBots) {
+    const saved = await readSavedRates(root)
+    await saveRates(root, { ...saved, battlegroundBots: bgBots !== "off", battlegroundTier: bgBots === "off" ? saved.battlegroundTier : bgBots })
+    console.log(`  Battleground bots: ${bgBots}. Change it in the admin page's NPCs tab.`)
+  }
   if (helpers) {
     await saveRates(root, { ...(await readSavedRates(root)), npcs: helpers === "on" ? allNpcs : defaultNpcs })
     console.log(`  Helper NPCs: ${helpers}. Pick them one by one in the admin page's NPCs tab.`)
@@ -219,7 +237,29 @@ async function start() {
   })
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
-  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn })
+  // The battleground bots run in a process of their own, started and stopped as the admin settings change.
+  let battlegroundCrew
+  let battlegroundTier
+  let bridgeAddress
+  const syncBattlegroundBots = settings => {
+    const wanted = settings.battlegroundBots ? settings.battlegroundTier : undefined
+    if (wanted === battlegroundTier && Boolean(battlegroundCrew) === Boolean(wanted)) return
+    battlegroundCrew?.kill()
+    battlegroundCrew = undefined
+    battlegroundTier = wanted
+    if (!wanted || !bridgeAddress || stopping) return
+    console.log(`\nBattleground bots are joining the KVM (Level 80 and up) queue with ${wanted} gear.`)
+    const crew = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs"), "--battleground", wanted], {
+      cwd: root, stdio: ["ignore", "inherit", "inherit"],
+      env: { ...process.env, BIFROST_URL: bridgeAddress.url, BIFROST_TOKEN: bridgeAddress.token, BIFROST_PARENT: String(process.pid) },
+    })
+    crew.on("exit", code => {
+      if (crew === battlegroundCrew) battlegroundCrew = undefined
+      if (!stopping && code) console.warn(`The battleground bots stopped (status ${code}).`)
+    })
+    battlegroundCrew = crew
+  }
+  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: syncBattlegroundBots })
   const maxSessions = Math.max(1024, botCount + 128)
   const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-max-sessions", String(maxSessions), "-web-upstream", `127.0.0.1:${web.address().port}`], {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
@@ -232,6 +272,7 @@ async function start() {
     stopping = true
     rmSync(hostFile, { force: true })
     bots?.kill()
+    battlegroundCrew?.kill()
     tunnel?.kill()
     bridge.kill()
     admin.close()
@@ -264,6 +305,8 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
     mkdir(path.dirname(hostFile), { recursive: true })
       .then(() => writeFile(hostFile, `${JSON.stringify({ url, token: bridgeToken, invite: local, pid: process.pid }, null, 2)}\n`))
       .catch(error => console.warn(`Could not write ${hostFile}: ${error.message}`))
+    bridgeAddress = { url, token: bridgeToken }
+    readSavedRates(root).then(syncBattlegroundBots).catch(error => console.warn(error.message))
     if (botCount > 0) {
       console.log(`\nSigning in ${botCount} bot players. The first start makes their characters, which takes a little longer.`)
       bots = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs")], {

@@ -1412,6 +1412,9 @@ button, input, select { font: inherit; color: inherit; }
 .name-tag.self { color: #ffe9a8; }
 .name-tag.self .party-name { color: #f4df9e; }
 .name-tag.party { color: var(--party); }
+/* Battleground sides: the other team in red, one's own in blue, as the original client tints them. */
+.name-tag.enemy { color: #ff8a80; }
+.name-tag.ally { color: #9fd0ff; }
 .name-tag.party .party-name { color: #cde8ff; }
 .name-tag.monster { color: #ffd9c9; }
 .name-tag.monster:not(.hover) .name-line { display: none; }
@@ -1705,3 +1708,18 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-full="on"] .dock-grid button[aria-pressed="true"] { background: none; filter: brightness(1.4); }
 :root[data-skin="on"][data-skin-full="on"] .dock .menu-icon { width: 32px; height: 34px; image-rendering: pixelated; }
 :root[data-skin="on"][data-skin-full="on"] .skillbar:not(.moved) { left: 224px; }
+
+/* ---- Battlegrounds window and scoreboard (client/ui/battleground.mjs) ---- */
+.bg-window { display: grid; gap: 8px; }
+.bg-intro { margin: 0; font-size: 12px; color: var(--muted); }
+.bg-list { display: grid; gap: 4px; }
+.bg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 4px; }
+.bg-row.queued { border-color: var(--accent); }
+.bg-row.locked { opacity: 0.55; }
+.bg-name { display: grid; min-width: 0; }
+.bg-name strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bg-meta { font-size: 11px; color: var(--muted); }
+.bg-status { margin: 0; min-height: 1.2em; font-size: 12px; }
+.bg-status:empty { display: none; }
+.bg-score { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 4px 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.02em; pointer-events: none; }
+.bg-score[hidden] { display: none; }
