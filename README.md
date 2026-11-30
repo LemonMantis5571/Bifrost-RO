@@ -53,6 +53,54 @@ For the classic interface art, open **Options → Display → Original**. Sound,
 | Bifrost cannot load game files | Pass the installation folder to `--assets`. Encrypted GRFs are unsupported. |
 | Sign-up is disabled | The host can enable it in Admin or create an account with `npm run account -- PlayerName`. |
 
+## How it works
+
+Bifrost has four parts on the host and one in the browser. Players need only the browser; everything that touches the game files or the game server stays on the host.
+
+```mermaid
+flowchart LR
+  subgraph browser [Player's browser]
+    client["Bifrost client<br/>WebGL 2, plain JavaScript"]
+  end
+  subgraph host [Host computer]
+    tunnel["cloudflared<br/>(only with --share)"]
+    bridge["bifrost-host<br/>Go bridge, 127.0.0.1:8099"]
+    web["Web server<br/>Node, loopback only"]
+    install[("Ragnarok Online install<br/>data.grf")]
+    rathena["rAthena, Pre-Renewal<br/>login · char · map"]
+    db[("MariaDB")]
+    admin["Admin page<br/>127.0.0.1:8100"]
+    bots["Bot players<br/>Node"]
+  end
+  client -- "HTTPS and WebSocket" --> tunnel --> bridge
+  bridge -- "/ws: game packets over TCP" --> rathena
+  bridge -- "pages, game files, text" --> web
+  web -- reads --> install
+  rathena --> db
+  admin -- "rates, accounts, restarts" --> rathena
+  bots -- WebSocket --> bridge
+```
+
+| Part | Code | What it does |
+|---|---|---|
+| Browser client | `client/` | Speaks the game protocol, reads the game's file formats (GRF contents such as SPR, ACT, GND, RSW and RSM), draws the world with WebGL 2 and the windows with HTML and CSS. It is served as it is, with no build step. |
+| Bridge | `host/` | Relays each WebSocket to a TCP port on its allowlist (the three local rAthena ports) after checking the invite token. It never reads the packets. Every other request goes to the web server. |
+| Web server | `server/web.mjs` | Serves the client, the game files the browser asks for from the host's install (`/assets`), walkable cells from rAthena's map cache (`/cells`) and the English text tables (`/locale`). |
+| Text tables | `server/locale/` | Built at start into `.bifrost/locale/en` from rAthena's databases and the install's English client files, and rebuilt only when a source changes. |
+| Game server | `rathena/`, `compose.yml` | rAthena at a pinned commit, built for Pre-Renewal with packet version 20220406, plus Bifrost's NPC scripts and items. Runs in Docker Compose with MariaDB; its ports listen on 127.0.0.1 only. |
+| Admin page | `server/admin.mjs`, `server/admin-ui/` | A page and API on the host only: rates and rules, helper NPCs, accounts, characters, parties, logs and database backups. |
+| Bot players | `server/bots.mjs`, `server/bots/` | Scripted players. Each one runs the client's own session code in Node, signs in through the bridge like a browser, and plays its class: travelling, hunting, joining parties and answering party chat. |
+| Launcher | `scripts/host.mjs` | `npm start`: checks the machine, builds the bridge, starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. |
+
+A session in order:
+
+1. The launcher makes a random invite token for this run and prints the **Play here** link and, with `--share`, the **Friends** link. The token travels in the URL fragment, so it is never sent in a page request.
+2. The browser loads the client from the web server. Game files are fetched one by one as the client needs them, so players never install anything.
+3. The client signs in by opening `/ws?to=127.0.0.1:6900&token=…`, then the char and map servers the same way. The bridge refuses any other target and any session without the token.
+4. Map packets become events (`client/map-events.mjs`) that update one state store (`client/state.mjs`). The renderer and the windows read that state; neither parses packets.
+
+See [SECURITY.md](SECURITY.md) for what the invite link and each port allow.
+
 ## Develop and test
 
 ```sh
@@ -61,6 +109,17 @@ npm run build
 npm test
 ```
 
-The browser client in `client/` is plain JavaScript. The Go bridge is in `host/`, asset and locale tooling is in `server/`, and the rAthena stack is in `rathena/`. For live multiplayer integration tests, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. Run `npm start -- --help` for launcher flags.
+`npm test` checks the text, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-Bifrost is licensed under [GPL-3.0-only](LICENSE). Its pathfinding is based on [rAthena](https://github.com/rathena/rathena); [Korangar](https://github.com/vE5li/korangar) served as a packet and format reference. The vendored js-lzma decoder by Juan Mellado is MIT licensed. Ragnarok Online is a trademark of Gravity Co., Ltd. Bifrost is independent of Gravity.
+| Folder | Contents |
+|---|---|
+| `client/` | Browser client: protocol and session (`protocol.mjs`, `session.mjs`), state, file formats (`formats/`), renderer (`render/`), windows (`ui/`) and tests (`test/`). |
+| `host/` | Go bridge (`cmd/bifrost-host`, `internal/bridge`). |
+| `server/` | Web server, GRF and Lua readers, text table builder (`locale/`), admin page, bots and tests. |
+| `rathena/` | Game server image: Dockerfile, start script, Bifrost's NPC scripts (`npc/`) and items (`db/`). |
+| `scripts/` | Command-line entry points: launcher, setup, build, accounts, bots, admin, director, text audit. |
+| `docs/` | Design notes, such as the study of a Bifrost game server (`server-plan.md`). |
+
+## License
+
+Bifrost is licensed under [GPL-3.0-only](LICENSE). Its pathfinding is based on [rAthena](https://github.com/rathena/rathena); [Korangar](https://github.com/vE5li/korangar) served as a packet and format reference. The vendored js-lzma decoder by Juan Mellado is MIT licensed. Ragnarok Online is a trademark of Gravity Co., Ltd. Bifrost is independent of Gravity and includes none of its game data.

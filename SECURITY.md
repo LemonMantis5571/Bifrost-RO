@@ -1,0 +1,31 @@
+# Security
+
+Bifrost is meant for a host and the friends they invite. This page says what each link and port allows, so a host knows what they share, and how to report a problem.
+
+## Reporting a vulnerability
+
+Report it privately with **Report a vulnerability** on the repository's **Security** tab. Please do not open a public issue for it. Include the Bifrost commit, the steps to reproduce it, and what an attacker gains.
+
+Problems inside rAthena itself belong to the [rAthena project](https://github.com/rathena/rathena/security); tell us too if Bifrost's setup makes one reachable.
+
+## What a host shares
+
+| Thing | Who can reach it | What it allows |
+|---|---|---|
+| **Friends** link (`--share`) | Anyone who has the link | Loading the client and game files, and opening game sessions. It carries a random invite token that is new every launch; without the token the bridge refuses every session. Sign-up, when enabled, lets link holders create accounts. |
+| **Play here** link | The host computer only | The same, on `127.0.0.1`. |
+| Admin link | The host computer only | Everything the admin page does, including account changes and server restarts. Its own random token is required on every request. |
+
+Treat the **Friends** link like a password: send it only to people you trust. Stopping the launcher (`Ctrl+C`) closes the tunnel and makes the link useless.
+
+## How each part is limited
+
+- **Bridge** (`host/`): listens on `127.0.0.1`. A WebSocket must present the invite token (compared in constant time), come from an allowed origin, and ask for one of the three local rAthena ports; it cannot reach any other address. Sessions are capped (1024 by default). It relays bytes and never parses packets.
+- **Tunnel**: with `--share`, `cloudflared` opens a temporary public address that points only at the bridge. The admin page is never behind it.
+- **Admin page** (`server/admin.mjs`): binds to `127.0.0.1` on its own port, rejects requests that carry proxy headers (`CF-Connecting-IP`, `X-Forwarded-For`, `Forwarded`), and checks a bearer token on every API call.
+- **Game server and database** (`compose.yml`): rAthena's ports are published on `127.0.0.1` only, and MariaDB is not published at all. The database password in `compose.yml` is rAthena's default and is safe only because nothing outside Docker can reach the database. Keep it that way if you change the Compose file.
+- **Game files**: the web server serves files from the host's install so that players' browsers can draw the game. Anyone with the **Friends** link can download those files; share the link accordingly.
+
+## Out of scope
+
+Hosting Bifrost on a public server for strangers is not a supported setup. It would need accounts protected against guessing, rate limits and a hardened database beyond what this project provides.
