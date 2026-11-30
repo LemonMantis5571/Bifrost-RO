@@ -5,13 +5,13 @@
 //   shadows  a soft shadow under every character and monster
 //   glow     the light of skill effects spills over what is around them
 //   hd       map textures the host has made sharper are used where it has them
-//   theme    how the windows look: "classic" (light, after the game's own), "original" (built from the
-//            game's own interface pictures, ui/skin.mjs) or "night" (dark glass)
+//   theme    how the windows look: "night" (dark glass, the default), "classic" (light, after the game's own)
+//            or "original" (built from the game's own interface pictures, ui/skin.mjs)
 const storageKey = "bifrost.display"
 
-export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "original" })
+export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "night" })
 export const smoothings = Object.freeze([1, 2, 4])
-export const themes = Object.freeze(["original", "night", "classic"])
+export const themes = Object.freeze(["night", "original", "classic"])
 
 const valid = {
   sharp: value => typeof value === "boolean",
