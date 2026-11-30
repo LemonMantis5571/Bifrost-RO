@@ -39,6 +39,7 @@ const giveUpMs = 12000
 const journeyPatienceMs = 9000
 // How long after asking for a leg the character may still be standing where it was.
 const legStartMs = 600
+const trapSkills = new Set([124, 131]) // Remove Trap, Spring Trap
 
 // `onContext(target, x, y)` runs on a right click (not a drag) in the world; `onDropItem(item)` when an
 // item from the inventory is dropped on the world.
@@ -194,7 +195,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   // Uses a skill from the Skill Tree: at once on the character itself, otherwise on the next thing clicked.
   function aim(skill) {
     if (state.self.dead) return
-    const how = aimOf(skill.kind)
+    const how = trapSkills.has(skill.id) ? "trap" : aimOf(skill.kind)
     if (!how) return
     if (how === "self") {
       // Casting a self-buff interrupts auto-attack on the server, so let pursuit re-engage right after.
@@ -206,7 +207,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     // A skill for a spot on the ground shows the cells it would reach about the pointer.
     scene.setAim(how === "ground" ? { id: skill.id, level: skill.level } : undefined)
     document.documentElement.dataset.aiming = "true"
-    onHint(how === "ground" ? ui.skills.aimGround(skill.name) : ui.skills.aimActor(skill.name))
+    onHint(how === "ground" ? ui.skills.aimGround(skill.name)
+      : how === "trap" ? ui.skills.aimTrap(skill.name) : ui.skills.aimActor(skill.name))
     refreshCursor()
   }
 
@@ -226,6 +228,12 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
         return
       }
       pursue({ once: true, skillId: skill.id, goal: () => cell, range, act: () => session.useSkillAt(skill.id, skill.level, cell.x, cell.y) })
+    } else if (skill.how === "trap") {
+      if (target?.kind !== "trap") return
+      stopAiming()
+      const { id } = target
+      pursue({ once: true, skillId: skill.id, target: id, goal: () => scene.trapCell(id), range,
+        act: () => session.useSkill(skill.id, skill.level, id) })
     } else if (target?.kind === "actor" && target.actor.self) {
       stopAiming()
       session.useSkill(skill.id, skill.level, state.accountId)
@@ -247,7 +255,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   canvas.addEventListener("click", event => {
     if (state.self.dead) return
-    const target = scene.pick(event.clientX, event.clientY, { includeSelf: Boolean(aiming) })
+    const target = scene.pick(event.clientX, event.clientY, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap" })
     if (aiming) return cast(target)
     if (!target) return
     if (target.kind === "cell") {
@@ -273,7 +281,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   }
 
   function refreshCursor() {
-    const target = pointer ? scene.pick(pointer.x, pointer.y, { includeSelf: Boolean(aiming) }) : undefined
+    const target = pointer ? scene.pick(pointer.x, pointer.y, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap" }) : undefined
     scene.setHover(target)
     const groundCell = aiming?.how === "ground" ? cellOf(target) : (target?.kind === "cell" ? target : undefined)
     scene.setCursorCell(groundCell && !state.self.dead ? groundCell : undefined)

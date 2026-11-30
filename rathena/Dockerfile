@@ -28,6 +28,7 @@ COPY npc/bifrost_storage.txt /usr/local/share/bifrost/storage.txt
 COPY npc/bifrost_helper.txt /usr/local/share/bifrost/helper.txt
 COPY npc/bifrost_supplies.txt /usr/local/share/bifrost/supplies.txt
 COPY npc/bifrost_skills.txt /usr/local/share/bifrost/skills.txt
+COPY npc/bifrost_party.txt /usr/local/share/bifrost/party.txt
 COPY npc/bifrost_cards.txt /usr/local/share/bifrost/cards.txt
 COPY npc/bifrost_gear.txt /usr/local/share/bifrost/gear.txt
 COPY npc/bifrost_services.txt /usr/local/share/bifrost/services.txt
@@ -38,7 +39,7 @@ COPY npc/bifrost_tower.txt /usr/local/share/bifrost/tower.txt
 COPY db/bifrost_item_db.yml /rathena/db/import/item_db.yml
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
-        /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt \
+        /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt /usr/local/share/bifrost/party.txt \
         /usr/local/share/bifrost/cards.txt /usr/local/share/bifrost/gear.txt /usr/local/share/bifrost/services.txt \
         /usr/local/share/bifrost/progression.txt /usr/local/share/bifrost/cashshop.txt /usr/local/share/bifrost/warper_towns.txt /usr/local/share/bifrost/tower.txt \
         /rathena/db/import/item_db.yml \

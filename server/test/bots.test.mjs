@@ -2,10 +2,10 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
-  buffs, buildVersion, canReach, consumables, decideAction, decideSurvival, efst, facingDirection, findDenseCluster,
-  findNamedNpc, findReachablePortal, huntZones, isInstanceMap, isTowerMap, jobOf, jobs, kiteCell, lines, nearest,
-  normalizeMapName, parseCommand, planRoster, seeded, setupStatements, skills, socialReply, stepToward, towerGateFor,
-  townZones, wanderTarget,
+  buffs, buildInventory, buildVersion, canReach, cards, consumables, decideAction, decideHomunculus, decideSurvival,
+  efst, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, homunculusSpecFor, homunculusStatements,
+  huntZones, isInstanceMap, isTowerMap, jobOf, jobs, kiteCell, lines, nearest, normalizeMapName, parseCommand,
+  planRoster, seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townZones, wanderTarget,
 } from "../bots.mjs"
 
 test("a roster is the same every time, with valid account names and a role for each bot", () => {
@@ -29,9 +29,9 @@ test("a roster is the same every time, with valid account names and a role for e
     if (bot.job === "Dancer") assert.equal(bot.sex, "F")
     if (bot.job === "Bard") assert.equal(bot.sex, "M")
   }
-  // All 21 Pre-Renewal jobs (including Paladin, Professor, Champion) are represented.
-  assert.equal(jobs.length, 21)
-  assert.ok(jobOf("Paladin") && jobOf("Professor") && jobOf("Champion"))
+  // All 22 Pre-Renewal jobs (including Paladin, Professor, Champion, Creator) are represented.
+  assert.equal(jobs.length, 22)
+  assert.ok(jobOf("Paladin") && jobOf("Professor") && jobOf("Champion") && jobOf("Creator"))
 })
 
 test("saved bots keep their accounts and characters, and more are added after them", () => {
@@ -84,17 +84,17 @@ test("bots take turns to talk, and each waits a while before speaking again", ()
   assert.equal(pacer.take("Aldric", 5100), true)
 })
 
-test("the setup gives every bot +7 gear, Basic Skill Lv.9, class skills, and weight-safe supplies", () => {
+test("the setup gives every bot carded BIS gear, Basic Skill Lv.9, class skills, and weight-safe supplies", () => {
   const [knight, priest] = planRoster(2)
   const sql = setupStatements(knight, 150300, { map: "prontera", x: 156, y: 185 })
   assert.match(sql, /class=7, base_level=99, job_level=50/)
   assert.match(sql, /last_map='prontera', last_x=156, last_y=185/)
   assert.match(sql, /WHERE char_id=150300;/)
-  // Claymore in both hands (34) refined +7, plus armor, pots, Tokens of Siegfried, Basic Skill 9, Bowling Bash.
-  assert.match(sql, /[(]150300, 1163, 1, 34, 1, 7[)]/)
-  assert.match(sql, /[(]150300, 2317, 1, 16, 1, 7[)]/)
-  assert.match(sql, /[(]150300, 547, 35, 0, 1, 0[)]/)
-  assert.match(sql, /[(]150300, 7621, 5, 0, 1, 0[)]/)
+  // +10 Zweihander [2x Abysmal Knight] in both hands (34), carded armor, pots, Tokens of Siegfried, Basic Skill 9, Bowling Bash.
+  assert.match(sql, /[(]150300, 1171, 1, 34, 1, 10, 4140, 4140, 0, 0[)]/)
+  assert.match(sql, /[(]150300, 2376, 1, 16, 1, 9, 4105, 0, 0, 0[)]/)
+  assert.match(sql, /[(]150300, 547, 35, 0, 1, 0, 0, 0, 0, 0[)]/)
+  assert.match(sql, /[(]150300, 7621, 5, 0, 1, 0, 0, 0, 0, 0[)]/)
   assert.match(sql, /[(]150300, 1, 9, 0[)]/)
   assert.match(sql, /[(]150300, 62, 10, 0[)]/)
 
@@ -102,16 +102,38 @@ test("the setup gives every bot +7 gear, Basic Skill Lv.9, class skills, and wei
   const upgraded = setupStatements(knight, 150300, { map: "prontera", x: 156, y: 185 }, { preserveMap: true })
   assert.doesNotMatch(upgraded, /last_map=/)
 
-  // Priest gets buffs, Resurrection, Status Recovery, Blue Gemstones, and Valkyrja's Shield.
+  // Priest gets buffs, Resurrection, Status Recovery, Blue Gemstones, Yggdrasil Leaves, and carded Valkyrja's Shield.
   const healer = setupStatements(priest, 150301, { map: "prontera", x: 150, y: 180 })
   for (const id of Object.values(buffs)) assert.match(healer, new RegExp(`[(]150301, ${id}, 10, 0[)]`))
   assert.match(healer, /[(]150301, 54, 4, 0[)]/, "Priest gets Resurrection Lv.4")
-  assert.match(healer, /[(]150301, 717, 40, 0, 1, 0[)]/, "Priest carries Blue Gemstones")
+  assert.match(healer, /[(]150301, 717, 80, 0, 1, 0, 0, 0, 0, 0[)]/, "Priest carries 80 Blue Gemstones")
+  assert.match(healer, /[(]150301, 610, 6, 0, 1, 0, 0, 0, 0, 0[)]/, "Priest carries backup Yggdrasil Leaves")
+  assert.match(healer, /[(]150301, 2115, 1, 32, 1, 9, 4413, 0, 0, 0[)]/, "Priest wears +9 Valkyrja's Shield [Hodremlin]")
 
   // Hunter gets neutral + elemental arrows.
   const hunter = setupStatements({ ...knight, job: "Hunter", headTop: 0, headMid: 0, headLow: 0 }, 9, { map: "prt_fild08", x: 1, y: 2 })
-  assert.match(hunter, /[(]9, 1750, 2000, 32768, 1, 0[)]/, "a Hunter gets equipped arrows")
-  assert.match(hunter, /[(]9, 1751, 300, 0, 1, 0[)]/, "a Hunter carries Silver Arrows for MVPs")
+  assert.match(hunter, /[(]9, 1750, 2000, 32768, 1, 0, 0, 0, 0, 0[)]/, "a Hunter gets equipped arrows")
+  assert.match(hunter, /[(]9, 1751, 300, 0, 1, 0, 0, 0, 0, 0[)]/, "a Hunter carries Silver Arrows for MVPs")
+})
+
+test("all 22 jobs equip non-overlapping carded BIS gear and Variant Shoes stay +0", () => {
+  for (const job of jobs) {
+    const rows = buildInventory({ job: job.name, headTop: 0, headMid: 0, headLow: 0 }, job)
+    let usedMask = 0
+    let cardCount = 0
+    for (const [id, , equip, refine, c0, c1, c2, c3] of rows) {
+      if (equip) {
+        assert.equal(usedMask & equip, 0, `${job.name} has overlapping equip slot ${equip} on item ${id}`)
+        usedMask |= equip
+      }
+      if (id === 2423) assert.equal(refine, 0, `${job.name} Variant Shoes must stay +0 for full +20% HP/SP`)
+      cardCount += [c0, c1, c2, c3].filter(Boolean).length
+    }
+    assert.ok(cardCount >= 7, `${job.name} has at least 7 slotted BIS cards (got ${cardCount})`)
+  }
+  const batchSql = batchLoadoutStatements([{ bot: { job: "Champion", headTop: 0, headMid: 0, headLow: 0 }, charId: 150279 }])
+  assert.match(batchSql, /card0, card1, card2, card3/)
+  assert.match(batchSql, new RegExp(`[(]150279, 1544, 1, 2, 1, 10, ${cards.abysmalKnight}, ${cards.abysmalKnight}, ${cards.abysmalKnight}, 0[)]`))
 })
 
 test("an account is added once and repaired when it is already there", () => {
@@ -405,6 +427,20 @@ test("findNamedNpc avoids sprite collisions (MVP Cards vs Warper, Purification S
     findNamedNpc(floor100Npcs, { sprites: [844], namePattern: /lucid crystal/i, near: { x: 106, y: 109 }, maxDist: 4 })?.id,
     31,
   )
+
+  // Prontera: Kafra Reward Boutique (158,185) must never hijack Kafra Employee (146,89) on sprite 117.
+  const kafraNpcs = [
+    { id: 40, kind: 6, job: 117, name: "Kafra Reward Boutique", position: { x: 158, y: 185 } },
+    { id: 41, kind: 6, job: 117, name: "Kafra Employee", position: { x: 146, y: 89 } },
+  ]
+  assert.equal(
+    findNamedNpc(kafraNpcs, { sprites: [112, 113, 114, 115, 116, 117], namePattern: /^Kafra(\s+Employee)?(#|$)/i, near: { x: 146, y: 89 }, maxDist: 6 })?.id,
+    41,
+  )
+  assert.equal(
+    findNamedNpc([kafraNpcs[0]], { sprites: [112, 113, 114, 115, 116, 117], namePattern: /^Kafra(\s+Employee)?(#|$)/i, near: { x: 146, y: 89 }, maxDist: 6 }),
+    undefined,
+  )
 })
 
 test("towerGateFor locates Endless Tower exit gates even beyond client view range", () => {
@@ -525,4 +561,300 @@ test("bots travel by portals, Kafras and ships, and plan around a door that stay
   // A Warper is used only when one stands in view.
   const seen = planWorldRoute(graph, "prt_fild05", "geffen", { visibleWarper: { id: 9, position: { x: 1, y: 1 }, mode: "all" } })
   assert.equal(seen.steps[0].kind, "warper")
+})
+
+test("High-Class combat AI uses weapon-valid signature skills (Paladin, LK, HW, Professor, Dancer, Blacksmith)", () => {
+  const mk = (jobName, extra = {}) => {
+    const job = jobOf(jobName)
+    return {
+      now: 100000,
+      map: "1@tower",
+      job,
+      stance: "balanced",
+      anchor: { x: 20, y: 20 },
+      self: {
+        accountId: 100, name: "Bot", jobId: job.id, position: { x: 20, y: 20 },
+        hp: 8000, maxHp: 8000, sp: 1500, maxSp: 1500, spirits: 5, dead: false,
+      },
+      party: { name: "ET", members: new Map([[100, { accountId: 100, name: "Bot", map: "1@tower", online: true, job: job.id }]]) },
+      units: new Map(),
+      inventory: new Map([
+        [1, { index: 1, id: consumables.blueGem, count: 20 }],
+        [2, { index: 2, id: consumables.yellowGem, count: 15 }],
+        [3, { index: 3, id: consumables.arrow, count: 800, equipped: 0x8000 }],
+      ]),
+      learnedSkills: new Map(job.skills),
+      statuses: new Map(),
+      cooldowns: new Map(),
+      aggroTargets: new Map(),
+      aoeCycle: 0,
+      ...extra,
+    }
+  }
+
+  // Paladin uses Pressure / Shield Chain on MVPs instead of plain Bash.
+  const pal = mk("Paladin")
+  pal.statuses.set(100, new Map([[efst.endure, Infinity], [efst.autoGuard, Infinity]]))
+  pal.units.set(500, { id: 500, kind: 5, job: 1039, maxHp: 668000, position: { x: 23, y: 20 }, dead: false })
+  assert.equal(decideAction(pal)?.skill, skills.pressure)
+  pal.lastPressureAt = 99000
+  assert.equal(decideAction(pal)?.skill, skills.shieldChain)
+
+  // Lord Knight (2H Sword) activates Parrying and uses Bowling Bash (never Spear-only Spiral Pierce).
+  const lk = mk("Lord Knight")
+  lk.statuses.set(100, new Map([[efst.endure, Infinity], [efst.twoHandQuicken, Infinity], [efst.auraBlade, Infinity], [efst.lkConcentration, Infinity]]))
+  lk.units.set(501, { id: 501, kind: 5, job: 1039, maxHp: 668000, position: { x: 22, y: 20 }, dead: false })
+  assert.equal(decideAction(lk)?.skill, skills.parrying)
+  lk.statuses.get(100).set(efst.parrying, Infinity)
+  assert.equal(decideAction(lk)?.skill, skills.bowlingBash)
+
+  // Professor casts Land Protector (with Blue + Yellow Gems) and Dispell on MVPs.
+  const prof = mk("Professor")
+  prof.units.set(502, { id: 502, kind: 5, job: 1039, maxHp: 668000, position: { x: 25, y: 20 }, dead: false })
+  assert.equal(decideAction(prof)?.skill, skills.landProtector)
+  prof.lastLpAt = 99000
+  assert.equal(decideAction(prof)?.skill, skills.dispell)
+
+  // Dancer attacks with whip-valid Slinging Arrow (never Bow-only Double Strafe).
+  const dancer = mk("Dancer", { lastSongAt: 99000 })
+  dancer.units.set(503, { id: 503, kind: 5, job: 1002, maxHp: 5000, position: { x: 25, y: 20 }, dead: false })
+  assert.equal(decideAction(dancer)?.skill, skills.throwArrow)
+
+  // High Wizard uses Napalm Vulcan on single non-boss targets instead of weak Novice/Mage bolts.
+  const hw = mk("High Wizard")
+  hw.statuses.set(100, new Map([[efst.energyCoat, Infinity], [efst.magicPower, Infinity]]))
+  hw.units.set(504, { id: 504, kind: 5, job: 1002, maxHp: 4000, position: { x: 26, y: 20 }, dead: false })
+  assert.equal(decideAction(hw)?.skill, skills.napalmVulcan)
+})
+
+test("Priests walk around stair railings into line of sight, rotate past failed res targets, reserve Blue Gems, and use Yggdrasil Leaves", () => {
+  // 20x20 room with a horizontal stone railing at y=10 (x=0..15 blocked, doorway open at x=16..19).
+  const cells = new Uint8Array(20 * 20).fill(1)
+  for (let x = 0; x <= 15; x++) cells[10 * 20 + x] = 0
+  const stairGrid = { width: 20, height: 20, cells }
+  const openGrid = { width: 60, height: 60, cells: new Uint8Array(60 * 60).fill(1) }
+  const hpJob = jobOf("High Priest")
+
+  const mkPriest = (extra = {}) => ({
+    now: 100000,
+    map: "1@tower",
+    grid: stairGrid,
+    job: hpJob,
+    anchor: { x: 8, y: 8 },
+    stance: "balanced",
+    self: { accountId: 10, name: "Galen", jobId: hpJob.id, position: { x: 8, y: 8 }, hp: 8000, maxHp: 8000, sp: 1500, maxSp: 1500, dead: false },
+    party: {
+      name: "XD",
+      members: new Map([
+        [10, { accountId: 10, name: "Galen", map: "1@tower", online: true, job: hpJob.id, hp: 8000, maxHp: 8000 }],
+        [20, { accountId: 20, name: "Turquita", map: "1@tower", online: true, leader: true, job: 4016, hp: 0, maxHp: 12000, dead: true, x: 8, y: 13 }],
+      ]),
+    },
+    units: new Map([
+      [20, { id: 20, kind: 0, job: 4016, name: "Turquita", position: { x: 8, y: 13 }, hp: 0, maxHp: 12000, dead: true }],
+    ]),
+    inventory: new Map([
+      [1, { index: 1, id: consumables.blueGem, count: 40 }],
+      [2, { index: 2, id: consumables.yggLeaf, count: 5 }],
+    ]),
+    learnedSkills: new Map(hpJob.skills),
+    statuses: new Map(),
+    cooldowns: new Map(),
+    aggroTargets: new Map(),
+    failedResTargets: new Map(),
+    ...extra,
+  })
+
+  // 1. Dead leader is 5 cells away across the stair railing (within range 8, but LOS is blocked): Priest MUST walk around!
+  const blocked = mkPriest()
+  const move = decideAction(blocked)
+  assert.equal(move?.type, "move", "Priest walks around stone stair railing instead of casting into blocked LOS")
+  assert.ok(move.x > 8, "Priest routes east toward the open stair passage")
+
+  // 2. If leader failed a server res check, Priest immediately pivots to resurrect an unblocked teammate instead of staring!
+  const rotate = mkPriest({ grid: openGrid })
+  rotate.party.members.set(21, { accountId: 21, name: "Eldyn", map: "1@tower", online: true, job: 18, hp: 0, maxHp: 9000, dead: true, x: 11, y: 8 })
+  rotate.units.set(21, { id: 21, kind: 0, job: 18, name: "Eldyn", position: { x: 11, y: 8 }, hp: 0, maxHp: 9000, dead: true })
+  rotate.failedResTargets.set(20, 106000)
+  const pivot = decideAction(rotate)
+  assert.equal(pivot?.type, "useSkill")
+  assert.equal(pivot?.skill, skills.resurrection)
+  assert.equal(pivot?.targetId, 21, "Priest rotates to Eldyn while Turquita is briefly marked failed")
+
+  // 3. Dead teammate 28 cells away across the ET room (outside 14-cell view radius, tracked via member.dead): Priest walks over!
+  const far = mkPriest({ grid: openGrid, units: new Map() })
+  far.party.members.get(20).x = 36
+  far.party.members.get(20).y = 8
+  assert.equal(decideAction(far)?.type, "move", "Priest walks across the ET room to resurrect an out-of-view dead teammate")
+
+  // 4. Blue Gemstone reserve: with <= 15 gems, Priest skips Safety Wall & Sanctuary so gems are saved strictly for Resurrection!
+  const lowGems = mkPriest({ grid: openGrid })
+  lowGems.party.members.get(20).dead = false
+  lowGems.party.members.get(20).hp = 6500 // < 86%
+  lowGems.units.get(20).dead = false
+  lowGems.units.get(20).hp = 6500
+  lowGems.party.members.set(21, { accountId: 21, name: "Tank", map: "1@tower", online: true, job: 4015, hp: 6500, maxHp: 12000, x: 9, y: 8 })
+  lowGems.units.set(21, { id: 21, kind: 0, job: 4015, name: "Tank", position: { x: 9, y: 8 }, hp: 6500, maxHp: 12000, dead: false })
+  lowGems.units.set(900, { id: 900, kind: 5, job: 1039, maxHp: 668000, position: { x: 10, y: 8 }, dead: false })
+  lowGems.inventory.set(1, { index: 1, id: consumables.blueGem, count: 10 })
+  const lowGemAct = decideAction(lowGems)
+  assert.notEqual(lowGemAct?.skill, skills.safetyWall, "Priest preserves last 15 Blue Gems instead of spending them on Safety Wall")
+  assert.notEqual(lowGemAct?.skill, skills.sanctuary, "Priest preserves last 15 Blue Gems instead of spending them on Sanctuary")
+
+  // 5. Out of Blue Gemstones (0 left): Priest falls back to Yggdrasil Leaf (`useItemOn`) to resurrect!
+  const noGems = mkPriest({ grid: openGrid })
+  noGems.inventory.delete(1)
+  const leafAct = decideAction(noGems)
+  assert.deepEqual(
+    { type: leafAct?.type, itemId: leafAct?.itemId, targetId: leafAct?.targetId },
+    { type: "useItemOn", itemId: consumables.yggLeaf, targetId: 20 },
+  )
+})
+
+test("Alchemist and Creator bots provision evolved Lv.99 Homunculi and use their full Pre-Renewal skill kits", () => {
+  const alch = { name: "Eldyn", username: "boteldyn", job: "Alchemist", headTop: 0, headMid: 0, headLow: 0 }
+  const creator = { name: "Vesper", username: "botvesper", job: "Creator", headTop: 0, headMid: 0, headLow: 0 }
+  const spec = homunculusSpecFor(alch)
+  assert.ok([6009, 6010, 6011, 6012].includes(spec.classId), "Alchemist gets an evolved Pre-Renewal Homunculus")
+  const sql = setupStatements(alch, 150482, { map: "prontera", x: 150, y: 180 })
+  assert.match(sql, /INSERT INTO homunculus/, "Alchemist SQL provisions homunculus row")
+  assert.match(sql, /INSERT INTO skill_homunculus/, "Alchemist SQL provisions homunculus skills")
+  assert.match(sql, /UPDATE `char` c JOIN homunculus h ON h\.char_id = c\.char_id SET c\.homun_id = h\.homun_id/, "links char.homun_id")
+  assert.match(sql, new RegExp(`[(]150482, ${consumables.acidBottle}, 60`), "Alchemist carries 60 Acid Bottles")
+  assert.match(sql, new RegExp(`[(]150482, ${consumables.fireBottle}, 60`), "Alchemist carries 60 Fire Bottles")
+  assert.match(sql, new RegExp(`[(]150482, ${consumables.coatingBottle}, 20`), "Alchemist carries 20 Glistening Coats")
+  assert.match(sql, new RegExp(`[(]150482, ${consumables.regWhitePot}, 25`), "Alchemist carries White Potions for Potion Pitcher")
+  assert.match(sql, new RegExp(`[(]150482, ${spec.food}, 30`), "Alchemist carries Homunculus auto-feed food")
+  assert.match(homunculusStatements([{ bot: creator, charId: 150999 }]), /150999/, "Creator also provisions a Homunculus")
+
+  const grid = { width: 40, height: 40, cells: new Uint8Array(40 * 40).fill(1) }
+  const mkAlch = (jobName, extra = {}) => {
+    const job = jobOf(jobName)
+    return {
+      now: 100000,
+      map: "1@tower",
+      grid,
+      job,
+      anchor: { x: 20, y: 20 },
+      stance: "balanced",
+      self: { accountId: 50, name: jobName, jobId: job.id, position: { x: 20, y: 20 }, hp: 10000, maxHp: 10000, sp: 900, maxSp: 900, dead: false },
+      party: {
+        name: "XD",
+        members: new Map([
+          [50, { accountId: 50, name: jobName, map: "1@tower", online: true, job: job.id, hp: 10000, maxHp: 10000 }],
+          [60, { accountId: 60, name: "Tank", map: "1@tower", online: true, leader: true, job: 4015, hp: 12000, maxHp: 12000, x: 21, y: 20 }],
+        ]),
+      },
+      units: new Map([
+        [60, { id: 60, kind: 0, job: 4015, name: "Tank", position: { x: 21, y: 20 }, hp: 12000, maxHp: 12000, dead: false }],
+      ]),
+      inventory: new Map([
+        [1, { index: 1, id: consumables.fireBottle, count: 60 }],
+        [2, { index: 2, id: consumables.acidBottle, count: 60 }],
+        [3, { index: 3, id: consumables.coatingBottle, count: 20 }],
+        [4, { index: 4, id: consumables.regWhitePot, count: 25 }],
+        [5, { index: 5, id: consumables.whitePot, count: 50 }],
+      ]),
+      learnedSkills: new Map(job.skills),
+      statuses: new Map(),
+      cooldowns: new Map(),
+      aggroTargets: new Map(),
+      homun: { gid: 777, alive: true, vaporized: false, hp: 9000, maxHp: 9000, sp: 600, maxSp: 600, skills: new Map() },
+      ...extra,
+    }
+  }
+
+  // 1. Dead Homunculus -> Resurrect Homunculus immediately; Vaporized -> Call Homunculus immediately.
+  const deadHom = mkAlch("Alchemist")
+  deadHom.homun.alive = false
+  assert.equal(decideAction(deadHom)?.skill, skills.resurrectHomun)
+  deadHom.homun.alive = true
+  deadHom.homun.vaporized = true
+  assert.equal(decideAction(deadHom)?.skill, skills.callHomun)
+
+  // 2. Injured teammate -> Creator throws Slim Potion Pitcher Lv.10; Alchemist throws Potion Pitcher Lv.4 (White Potion).
+  const crHeal = mkAlch("Creator")
+  crHeal.party.members.get(60).hp = 5000
+  crHeal.units.get(60).hp = 5000
+  const slimAct = decideAction(crHeal)
+  assert.deepEqual([slimAct?.skill, slimAct?.level], [skills.slimPitcher, 10])
+
+  const alchHeal = mkAlch("Alchemist")
+  alchHeal.party.members.get(60).hp = 5000
+  alchHeal.units.get(60).hp = 5000
+  const pitchAct = decideAction(alchHeal)
+  assert.deepEqual([pitchAct?.skill, pitchAct?.level, pitchAct?.targetId], [skills.potionPitcher, 4, 60])
+
+  // 3. MVP fight -> Creator applies Full Protection Lv.5 to leader/self, then bombs with Acid Demonstration Lv.10!
+  const crBoss = mkAlch("Creator")
+  crBoss.units.set(900, { id: 900, kind: 5, job: 1039, maxHp: 668000, position: { x: 25, y: 20 }, dead: false })
+  const fcp = decideAction(crBoss)
+  assert.deepEqual([fcp?.skill, fcp?.targetId], [skills.fullProtection, 60])
+  crBoss.statuses.set(60, new Map([[efst.cpWeapon, Infinity]]))
+  crBoss.statuses.set(50, new Map([[efst.cpWeapon, Infinity]]))
+  const ad = decideAction(crBoss)
+  assert.deepEqual([ad?.skill, ad?.level, ad?.targetId], [skills.acidDemo, 10, 900])
+
+  // 4. Alchemist (non-trans) coats Weapon & Armor on MVP, throws Demonstration (Bomb) & Acid Terror!
+  const alchBoss = mkAlch("Alchemist")
+  alchBoss.units.set(900, { id: 900, kind: 5, job: 1039, maxHp: 668000, position: { x: 25, y: 20 }, dead: false })
+  alchBoss.statuses.set(60, new Map([[efst.cpWeapon, Infinity], [efst.cpArmor, Infinity]]))
+  alchBoss.statuses.set(50, new Map([[efst.cpWeapon, Infinity], [efst.cpArmor, Infinity]]))
+  assert.equal(decideAction(alchBoss)?.skill, skills.demonstration)
+  alchBoss.lastDemoAt = 99000
+  assert.equal(decideAction(alchBoss)?.skill, skills.acidTerror)
+})
+
+test("Homunculus AI casts species skills (Caprice, Moonlight, Defense, Healing Touch), attacks mobs, and follows master", () => {
+  const grid = { width: 40, height: 40, cells: new Uint8Array(40 * 40).fill(1) }
+  const base = (homSkills, extra = {}) => ({
+    now: 200000,
+    map: "1@tower",
+    grid,
+    stance: "balanced",
+    self: { accountId: 50, position: { x: 20, y: 20 }, hp: 10000, maxHp: 10000, dead: false },
+    units: new Map([[901, { id: 901, kind: 5, job: 1002, maxHp: 5000, position: { x: 24, y: 20 }, dead: false }]]),
+    inventory: new Map([[1, { index: 1, id: consumables.redSlimPot, count: 20 }]]),
+    cooldowns: new Map(),
+    homun: {
+      gid: 80001, alive: true, vaporized: false, hp: 9000, maxHp: 9000, sp: 600, maxSp: 600,
+      position: { x: 21, y: 20 }, skills: new Map(homSkills),
+      lastSkillAt: 0, lastAttackAt: 0, lastFollowAt: 0, lastBuffAt: 0, lastBloodlustAt: 0,
+    },
+    ...extra,
+  })
+
+  // Vanilmirth casts Caprice Lv.5 on enemies, then continuous homunAttack while skill is on pacing cooldown.
+  const vani = base([[skills.hvanCaprice, 5], [skills.hvanChaotic, 5]])
+  assert.deepEqual(decideHomunculus(vani), { type: "homunSkill", skill: skills.hvanCaprice, level: 5, targetId: 901 })
+  vani.homun.lastSkillAt = 199500
+  assert.deepEqual(decideHomunculus(vani), { type: "homunAttack", gid: 80001, targetId: 901 })
+
+  // Vanilmirth never casts Chaotic Blessings during an MVP fight (could heal the MVP!), even when injured.
+  const vaniMvp = base([[skills.hvanChaotic, 5]])
+  vaniMvp.self.hp = 3000
+  vaniMvp.units.set(902, { id: 902, kind: 5, job: 1039, maxHp: 668000, position: { x: 23, y: 20 }, dead: false })
+  assert.equal(decideHomunculus(vaniMvp)?.type, "homunAttack")
+
+  // Filir buffs Fleeting Move, then bursts with Moonlight Lv.5.
+  const filir = base([[skills.hfliFleet, 5], [skills.hfliMoon, 5]])
+  assert.equal(decideHomunculus(filir)?.skill, skills.hfliFleet)
+  filir.homun.lastBuffAt = 190000
+  assert.deepEqual(decideHomunculus(filir), { type: "homunSkill", skill: skills.hfliMoon, level: 5, targetId: 901 })
+
+  // Amistr pops Bloodlust on MVPs and Defense in normal combat.
+  const amistr = base([[skills.hamiDefence, 5], [skills.hamiBloodlust, 3]])
+  assert.equal(decideHomunculus(amistr)?.skill, skills.hamiDefence)
+  amistr.units.set(902, { id: 902, kind: 5, job: 1039, maxHp: 668000, position: { x: 23, y: 20 }, dead: false })
+  assert.equal(decideHomunculus(amistr)?.skill, skills.hamiBloodlust)
+
+  // Lif heals an injured master with Healing Touch when carrying Condensed Red Potions.
+  const lif = base([[skills.hlifHeal, 5], [skills.hlifAvoid, 5]])
+  lif.self.hp = 6000
+  assert.equal(decideHomunculus(lif)?.skill, skills.hlifHeal)
+
+  // Out of combat and drifted away -> Homunculus follows master.
+  const idle = base([[skills.hvanCaprice, 5]], { units: new Map() })
+  idle.homun.position = { x: 30, y: 20 }
+  assert.deepEqual(decideHomunculus(idle), { type: "homunFollow", gid: 80001 })
 })

@@ -116,6 +116,14 @@ export class WorldMesh {
     return batch
   }
 
+  removeBatch(batch) {
+    const index = this.#batches.indexOf(batch)
+    if (index < 0) return
+    this.#batches.splice(index, 1)
+    this.#gl.deleteVertexArray(batch.vertexArray)
+    for (const vbo of batch.buffers) this.#gl.deleteBuffer(vbo)
+  }
+
   draw(camera) {
     const gl = this.#gl
     const { program, uniforms } = this.#program

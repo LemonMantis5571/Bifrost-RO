@@ -46,7 +46,7 @@ export class Camera {
       const age = now - this.#shake.start
       if (age >= this.#shake.duration) {
         this.#shake = undefined
-      } else {
+      } else if (age >= 0) {
         const amp = this.#shake.intensity * (1 - age / this.#shake.duration)
         sx = Math.sin(age * 0.095) * amp
         sy = Math.cos(age * 0.13) * amp * 0.7

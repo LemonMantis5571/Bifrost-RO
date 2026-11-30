@@ -283,6 +283,12 @@ export function identifyItem(index) {
   return bytes
 }
 
+export function craftArrows(materialId) {
+  const bytes = packet(0x01ae, 6)
+  view(bytes).setUint32(2, materialId, true)
+  return bytes
+}
+
 // Teleport / Warp Portal destination choice (0x011b) and /memo (0x011d).
 export function selectWarp(skillId, mapName) {
   const bytes = packet(0x011b, 20)
@@ -346,6 +352,35 @@ export function useSkillAt(skillId, level, x, y) {
   data.setUint16(4, skillId, true)
   data.setUint16(6, x, true)
   data.setUint16(8, y, true)
+  return bytes
+}
+
+// ---- Homunculus commands (PACKETVER 20220406) ----
+
+// CZ_REQUEST_MOVENPC (0x0232): walks a homunculus or mercenary to (x, y).
+export function homunMove(gid, x, y) {
+  const bytes = withId(0x0232, gid, 3)
+  bytes[6] = x >> 2
+  bytes[7] = (x << 6) | (y >> 4)
+  bytes[8] = y << 4
+  return bytes
+}
+
+// CZ_REQUEST_ACTNPC (0x0233): orders a homunculus or mercenary to attack `targetId`.
+export function homunAttack(gid, targetId, continuous = true) {
+  const bytes = withId(0x0233, gid, 5)
+  view(bytes).setUint32(6, targetId, true)
+  bytes[10] = continuous ? 1 : 0
+  return bytes
+}
+
+// CZ_REQUEST_MOVETOOWNER (0x0234): calls a homunculus or mercenary back to its master.
+export const homunFollow = gid => withId(0x0234, gid)
+
+// CZ_COMMAND_MER (0x022d): 0 = info, 1 = feed, 2 = delete.
+export function homunMenu(command) {
+  const bytes = packet(0x022d, 5)
+  bytes[4] = command & 0xff
   return bytes
 }
 

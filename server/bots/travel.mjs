@@ -409,7 +409,7 @@ export function buildTravelGraph(warps = {}) {
         to: dest.to,
         spots: kafra.spots,
         sprites: kafraSprites,
-        namePattern: /kafra/i,
+        namePattern: /^Kafra(\s+Employee)?(#|$)/i,
         matchers: [/Use Teleport Service/i, new RegExp(`^${dest.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i")],
         cost: 1.4,
       })

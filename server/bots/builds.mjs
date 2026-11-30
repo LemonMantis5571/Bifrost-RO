@@ -1,14 +1,15 @@
 // Bot builds, roster planning, and SQL provisioning for Pre-Renewal Ragnarok Online.
 //
-// Each job carries full, job-valid Pre-Renewal equipment (+7 refined), a balanced stat spread, authentic
-// class skills (including Basic Skill Lv.9 so bots can sit, emote, join parties, and trade), and a weight-
-// safe supply kit (<50% weight even for 1-STR casters so natural HP/SP regeneration stays active).
+// Each job carries full, job-valid Pre-Renewal BIS equipment (+9/+10 carded weapons, shields, armors,
+// garments, footgear, accessories, and headgears), a balanced stat spread, authentic class skills
+// (including Basic Skill Lv.9 so bots can sit, emote, join parties, and trade), and a weight-safe
+// supply kit (<50% weight even for low-STR casters so natural HP/SP regeneration stays active).
 import { randomBytes } from "node:crypto"
 import { botNames, huntZones, townZones, worldZoneFor } from "./world.mjs"
 
 export { botNames, huntZones, townZones, worldZoneFor }
 
-export const buildVersion = 4
+export const buildVersion = 7
 
 // Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
 export const wear = {
@@ -41,6 +42,7 @@ export const skills = {
   autoGuard: 249,
   shieldCharge: 250,
   shieldBoomerang: 251,
+  holyCross: 253,
   grandCross: 254,
   devotion: 255,
   defender: 257,
@@ -49,6 +51,8 @@ export const skills = {
   lkConcentration: 357,
   pressure: 367,
   spiralPierce: 397,
+  headCrush: 398,
+  shieldChain: 480,
   // Acolyte / Priest / High Priest
   safetyWall: 12,
   pneuma: 25,
@@ -87,16 +91,27 @@ export const skills = {
   freeCast: 278,
   landProtector: 288,
   dispell: 289,
+  soulDrain: 364,
+  magicCrasher: 365,
   magicPower: 366,
   hpConversion: 373,
   soulChange: 374,
+  soulBurn: 375,
+  napalmVulcan: 400,
+  memorize: 403,
+  fogWall: 404,
   doubleCasting: 482,
+  gravitationField: 484,
   // Archer / Hunter / Sniper / Bard / Dancer
   concentration: 45,
   doubleStrafe: 46,
   arrowShower: 47,
+  musicalStrike: 316,
+  frostJoke: 318,
   poemOfBragi: 321,
   appleOfIdun: 322,
+  throwArrow: 324,
+  scream: 326,
   fortuneKiss: 329,
   serviceForYou: 330,
   trueSight: 380,
@@ -106,17 +121,51 @@ export const skills = {
   cloaking: 135,
   sonicBlow: 136,
   backStab: 212,
+  intimidate: 219,
   edp: 378,
   soulBreaker: 379,
   meteorAssault: 406,
-  // Merchant / Blacksmith / Alchemist
+  // Merchant / Blacksmith / Alchemist / Creator
+  mammonite: 42,
+  hammerFall: 110,
   adrenalineRush: 111,
   weaponPerfection: 112,
   overthrust: 113,
   maximizePower: 114,
+  axeMastery: 226,
+  learningPotion: 227,
+  pharmacy: 228,
   demonstration: 229,
   acidTerror: 230,
   potionPitcher: 231,
+  cpWeapon: 234,
+  cpShield: 235,
+  cpArmor: 236,
+  cpHelm: 237,
+  bioethics: 238,
+  callHomun: 243,
+  vaporize: 244,
+  resurrectHomun: 247,
+  slimPitcher: 478,
+  fullProtection: 479,
+  acidDemo: 490,
+  // Homunculus skills
+  hlifHeal: 8001,
+  hlifAvoid: 8002,
+  hlifBrain: 8003,
+  hlifChange: 8004,
+  hamiCastle: 8005,
+  hamiDefence: 8006,
+  hamiSkin: 8007,
+  hamiBloodlust: 8008,
+  hfliMoon: 8009,
+  hfliFleet: 8010,
+  hfliSpeed: 8011,
+  hfliSbr44: 8012,
+  hvanCaprice: 8013,
+  hvanChaotic: 8014,
+  hvanInstruct: 8015,
+  hvanExplosion: 8016,
   // Monk / Champion
   callSpirits: 261,
   absorbSpirits: 262,
@@ -188,10 +237,20 @@ export const skillRequirements = {
   210: [[50, 1]], // RG_SNATCHER
   211: [[210, 4]], // RG_STEALCOIN
   212: [[211, 4]], // RG_BACKSTAP
+  213: [[51, 1]], // RG_TUNNELDRIVE
+  214: [[212, 2], [213, 2]], // RG_RAID
+  219: [[212, 4], [214, 5]], // RG_INTIMIDATE
   228: [[227, 5]], // AM_PHARMACY
   229: [[228, 4]], // AM_DEMONSTRATION
   230: [[228, 5]], // AM_ACIDTERROR
   231: [[228, 3]], // AM_POTIONPITCHER
+  234: [[236, 3]], // AM_CP_WEAPON
+  235: [[237, 3]], // AM_CP_SHIELD
+  236: [[235, 3]], // AM_CP_ARMOR
+  237: [[228, 2]], // AM_CP_HELM
+  243: [[244, 1]], // AM_CALLHOMUN
+  244: [[238, 1]], // AM_REST (Vaporize)
+  247: [[243, 1]], // AM_RESURRECTHOMUN
   250: [[249, 5]], // CR_SHIELDCHARGE
   251: [[250, 3]], // CR_SHIELDBOOMERANG
   252: [[251, 3]], // CR_REFLECTSHIELD
@@ -227,10 +286,14 @@ export const skillRequirements = {
   287: [[282, 2]], // SA_VIOLENTGALE
   288: [[285, 3], [286, 3], [287, 3]], // SA_LANDPROTECTOR
   289: [[277, 3]], // SA_DISPELL
+  316: [[315, 3]], // BA_MUSICALSTRIKE
   317: [[315, 1], [304, 1]], // BA_DISSONANCE
+  318: [[305, 1]], // BA_FROSTJOKER
   321: [[317, 3]], // BA_POEMBRAGI
   322: [[317, 3]], // BA_APPLEIDUN
+  324: [[323, 3]], // DC_THROWARROW
   325: [[323, 1], [304, 1]], // DC_UGLYDANCE
+  326: [[305, 1]], // DC_SCREAM
   329: [[325, 3]], // DC_FORTUNEKISS
   330: [[325, 3]], // DC_SERVICEFORYOU
   355: [[5, 5], [7, 5], [3, 5]], // LK_AURABLADE
@@ -238,20 +301,32 @@ export const skillRequirements = {
   357: [[4, 5], [55, 5], [63, 1]], // LK_CONCENTRATION
   361: [[33, 1], [9, 3], [66, 3]], // HP_ASSUMPTIO
   363: [[68, 3], [9, 5], [76, 5]], // HP_MEDITATIO
+  364: [[9, 5], [13, 7]], // HW_SOULDRAIN
+  365: [[9, 1]], // HW_MAGICCRASHER
   367: [[8, 5], [248, 5], [250, 2]], // PA_PRESSURE
   370: [[259, 7], [261, 5]], // CH_PALMSTRIKE
   373: [[9, 1], [276, 1]], // PF_HPCONVERSION
   374: [[276, 3], [277, 2]], // PF_SOULCHANGE
+  375: [[275, 5], [276, 3], [289, 3]], // PF_SOULBURN
   378: [[407, 1]], // ASC_EDP
   379: [[48, 5], [135, 3], [138, 6], [52, 5]], // ASC_BREAKER
   380: [[43, 10], [44, 10], [45, 10], [127, 1]], // SN_SIGHT
   382: [[45, 10], [46, 5]], // SN_SHARPSHOOTING
   383: [[45, 9]], // SN_WINDWALK
   397: [[55, 10], [56, 5], [58, 5], [63, 1]], // LK_SPIRALPIERCE
+  398: [[55, 9], [63, 1]], // LK_HEADCRUSH
+  400: [[11, 5]], // HW_NAPALMVULCAN
   401: [[261, 5], [262, 1], [270, 5]], // CH_SOULCOLLECT
+  403: [[274, 5], [278, 5], [279, 1]], // PF_MEMORIZE
+  404: [[286, 2], [287, 2]], // PF_FOGWALL
   406: [[132, 3], [134, 5], [136, 5], [379, 1]], // ASC_METEORASSAULT
   407: [[52, 10], [53, 1], [138, 5]], // ASC_CDP
+  478: [[231, 5]], // CR_SLIMPITCHER
+  479: [[234, 5], [235, 5], [236, 5], [237, 5]], // CR_FULLPROTECTION
+  480: [[251, 5]], // PA_SHIELDCHAIN
   482: [[279, 1]], // PF_DOUBLECASTING
+  484: [[365, 1], [366, 10], [92, 1]], // HW_GRAVITATION
+  490: [[229, 5], [230, 5]], // CR_ACIDDEMONSTRATION
 }
 
 // Legacy export kept for callers & tests: core Acolyte buffs.
@@ -276,6 +351,10 @@ export const efst = {
   weaponPerfect: 24,
   overthrust: 25,
   energyCoat: 31,
+  cpWeapon: 54,
+  cpShield: 55,
+  cpArmor: 56,
+  cpHelm: 57,
   autoGuard: 58,
   devotion: 60,
   defender: 62,
@@ -299,23 +378,33 @@ export const efst = {
 
 // Verified Pre-Renewal consumables & catalysts (db/pre-re/item_db_*.yml).
 export const consumables = {
-  whitePot: 547,        // Condensed White Potion (2 weight)
+  regWhitePot: 504,     // White Potion (Alchemist Potion Pitcher Lv.5)
+  redSlimPot: 545,      // Condensed Red Potion (Lif Healing Touch)
+  whitePot: 547,        // Condensed White Potion (2 weight; also Creator Slim Potion Pitcher Lv.10)
   bluePot: 505,         // Blue Potion (15 weight)
   greenPot: 506,        // Green Potion (7 weight)
   mastela: 522,         // Mastela Fruit (3 weight)
   panacea: 525,         // Panacea (10 weight)
+  petFood: 537,         // Pet Food (Lif homunculus food)
   flyWing: 601,         // Fly Wing
   butterflyWing: 602,   // Butterfly Wing
   yggBerry: 607,        // Yggdrasil Berry
   yggSeed: 608,         // Yggdrasil Seed
+  yggLeaf: 610,         // Yggdrasil Leaf (backup Resurrection)
   poisonBottle: 678,    // Poison Bottle (Assassin Cross EDP)
+  yellowGem: 715,       // Yellow Gemstone (Professor Land Protector / Dispell)
   blueGem: 717,         // Blue Gemstone
+  garlet: 910,          // Garlet (Filir homunculus food)
+  scell: 911,           // Scell (Vanilmirth homunculus food)
+  zargon: 912,          // Zargon (Amistr homunculus food)
   arrow: 1750,          // Neutral Arrow
   silverArrow: 1751,    // Holy Arrow (Undead/Shadow MVPs)
   fireArrow: 1752,      // Fire Arrow
   immaterialArrow: 1757,// Ghost Arrow
   fireBottle: 7135,     // Bottle Grenade
   acidBottle: 7136,     // Acid Bottle
+  coatingBottle: 7139,  // Glistening Coat (Chemical Protection / Full Protection)
+  embryo: 7142,         // Embryo (Homunculus summoning backup)
   token: 7621,          // Token of Siegfried
 }
 
@@ -357,19 +446,23 @@ const knightSkills = [
   [skills.twoHandQuicken, 10], [skills.bowlingBash, 10],
 ]
 const lordKnightSkills = [
-  ...knightSkills, [skills.auraBlade, 5], [skills.parrying, 10], [skills.lkConcentration, 5], [skills.spiralPierce, 5],
+  ...knightSkills, [skills.auraBlade, 5], [skills.parrying, 10], [skills.lkConcentration, 5], [skills.headCrush, 5],
 ]
 const crusaderSkills = [
   [skills.bash, 10], [skills.provoke, 10], [skills.endure, 10], [skills.autoGuard, 10],
-  [skills.shieldCharge, 5], [skills.shieldBoomerang, 5], [skills.devotion, 5], [skills.defender, 5], [skills.grandCross, 10],
+  [skills.shieldCharge, 5], [skills.shieldBoomerang, 5], [skills.holyCross, 10], [skills.devotion, 5],
+  [skills.defender, 5], [skills.grandCross, 10],
 ]
-const paladinSkills = [...crusaderSkills, [skills.pressure, 5]]
+const paladinSkills = [...crusaderSkills, [skills.pressure, 5], [skills.shieldChain, 5]]
 const wizardSkills = [
   [skills.safetyWall, 10], [skills.coldBolt, 10], [skills.fireBolt, 10], [skills.lightningBolt, 10],
   [skills.energyCoat, 1], [skills.stormGust, 10], [skills.lordOfVermilion, 10], [skills.meteorStorm, 10],
   [skills.jupitelThunder, 10], [skills.heavensDrive, 5], [skills.quagmire, 5],
 ]
-const highWizardSkills = [...wizardSkills, [skills.magicPower, 10]]
+const highWizardSkills = [
+  ...wizardSkills, [skills.soulDrain, 10], [skills.magicCrasher, 1], [skills.magicPower, 10],
+  [skills.napalmVulcan, 5], [skills.gravitationField, 5],
+]
 const hunterSkills = [[skills.concentration, 10], [skills.doubleStrafe, 10], [skills.arrowShower, 10]]
 const sniperSkills = [...hunterSkills, [skills.trueSight, 10], [skills.sharpShooting, 5], [skills.windWalk, 10]]
 const sageSkills = [
@@ -383,132 +476,332 @@ const sageRequirements = {
   [skills.heavensDrive]: [[skills.earthSpike, 1]],
   283: [[16, 1], [274, 5]], // SA_SEISMICWEAPON
 }
-const professorSkills = [...sageSkills, [skills.hpConversion, 5], [skills.soulChange, 1], [skills.doubleCasting, 5]]
+const professorSkills = [
+  ...sageSkills, [skills.hpConversion, 5], [skills.soulChange, 1], [skills.soulBurn, 5],
+  [skills.memorize, 1], [skills.fogWall, 1], [skills.doubleCasting, 5],
+]
 const monkSkills = [
   [skills.heal, 10], [skills.agility, 10], [skills.blessing, 10], [skills.pneuma, 1],
   [skills.callSpirits, 5], [skills.absorbSpirits, 1], [skills.bodyRelocation, 1], [skills.investigate, 5],
   [skills.fingerOffensive, 5], [skills.steelBody, 5], [skills.explosionSpirits, 5], [skills.asuraStrike, 5],
 ]
 const championSkills = [...monkSkills, [skills.palmStrike, 5], [skills.zen, 1]]
-const assassinSkills = [[skills.cloaking, 10], [skills.sonicBlow, 10]]
+const assassinSkills = [[134, 10], [skills.cloaking, 10], [skills.sonicBlow, 10]]
 const sinxSkills = [...assassinSkills, [skills.edp, 5], [skills.soulBreaker, 10], [skills.meteorAssault, 10]]
 const blacksmithSkills = [
+  [107, 10], [skills.mammonite, 10], [skills.hammerFall, 5],
   [skills.adrenalineRush, 5], [skills.weaponPerfection, 5], [skills.overthrust, 5], [skills.maximizePower, 5],
 ]
-const rogueSkills = [[skills.backStab, 10]]
-const alchemistSkills = [[skills.demonstration, 5], [skills.acidTerror, 5], [skills.potionPitcher, 5]]
-const bardSkills = [[skills.concentration, 10], [skills.doubleStrafe, 10], [skills.poemOfBragi, 10], [skills.appleOfIdun, 10]]
-const dancerSkills = [[skills.concentration, 10], [skills.doubleStrafe, 10], [skills.fortuneKiss, 10], [skills.serviceForYou, 10]]
+const rogueSkills = [[skills.backStab, 10], [skills.intimidate, 5]]
+const alchemistSkills = [
+  [skills.axeMastery, 10], [skills.learningPotion, 10], [skills.pharmacy, 10], [skills.mammonite, 10],
+  [skills.demonstration, 5], [skills.acidTerror, 5], [skills.potionPitcher, 5],
+  [skills.cpWeapon, 5], [skills.cpShield, 5], [skills.cpArmor, 5], [skills.cpHelm, 5],
+  [skills.bioethics, 1], [skills.vaporize, 1], [skills.callHomun, 1], [skills.resurrectHomun, 5],
+]
+const creatorSkills = [
+  ...alchemistSkills, [skills.acidDemo, 10], [skills.slimPitcher, 10], [skills.fullProtection, 5],
+]
 
-// Full Pre-Renewal gear sets (every item verified against db/pre-re/item_db_equip.yml for job & class flags).
-const valkyrieSet = (acc) => ({ armor: 2357, garment: 2524, shoes: 2421, acc })
+// Evolved Lv.99 Pre-Renewal Homunculus specs assigned to Alchemist and Creator bots.
+export const homunculusTemplates = [
+  {
+    species: "vanilmirth", classId: 6012, prevClass: 6004, food: consumables.scell,
+    names: ["Flan", "Mochi", "Pudding", "Bloop"],
+    stats: [90, 85, 95, 120, 95, 90], hp: 11500, sp: 950,
+    skills: [[skills.hvanCaprice, 5], [skills.hvanChaotic, 5], [skills.hvanInstruct, 5]],
+  },
+  {
+    species: "filir", classId: 6011, prevClass: 6003, food: consumables.garlet,
+    names: ["Pip", "Kestrel", "Zeph", "Talon"],
+    stats: [105, 120, 65, 75, 105, 70], hp: 7800, sp: 650,
+    skills: [[skills.hfliMoon, 5], [skills.hfliFleet, 5], [skills.hfliSpeed, 5]],
+  },
+  {
+    species: "amistr", classId: 6010, prevClass: 6002, food: consumables.zargon,
+    names: ["Wooly", "Bramble", "Tuff", "Aries"],
+    stats: [115, 75, 120, 45, 90, 70], hp: 14500, sp: 420,
+    skills: [[skills.hamiCastle, 5], [skills.hamiDefence, 5], [skills.hamiSkin, 5], [skills.hamiBloodlust, 3]],
+  },
+  {
+    species: "lif", classId: 6009, prevClass: 6001, food: consumables.petFood,
+    names: ["Lumi", "Sylph", "Fern", "Clover"],
+    stats: [75, 95, 75, 115, 95, 65], hp: 9200, sp: 1100,
+    skills: [[skills.hlifHeal, 5], [skills.hlifAvoid, 5], [skills.hlifBrain, 5], [skills.hlifChange, 3]],
+  },
+]
+
+/** Deterministically picks an evolved Lv.99 Homunculus template + pet name for an Alchemist/Creator bot. */
+export function homunculusSpecFor(bot) {
+  const key = String(bot?.name || bot?.username || "alch")
+  let hash = 0
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619)
+  const idx = (hash >>> 0) % homunculusTemplates.length
+  const tpl = homunculusTemplates[idx]
+  const petName = tpl.names[((hash >>> 8) >>> 0) % tpl.names.length]
+  return { ...tpl, name: petName }
+}
+const bardSkills = [
+  [skills.concentration, 10], [skills.musicalStrike, 5], [skills.frostJoke, 5],
+  [skills.poemOfBragi, 10], [skills.appleOfIdun, 10],
+]
+const dancerSkills = [
+  [skills.concentration, 10], [skills.throwArrow, 5], [skills.scream, 5],
+  [skills.fortuneKiss, 10], [skills.serviceForYou, 10],
+]
+
+// Verified Pre-Renewal BIS card IDs (db/pre-re/item_db_etc.yml).
+export const cards = {
+  // Weapons
+  abysmalKnight: 4140,   // +25% dmg vs Boss/MVP
+  archerSkeleton: 4094,  // +10% Ranged attack dmg
+  skeletonWorker: 4092,  // +15% vs Medium, +5 ATK
+  zipperBear: 4281,      // +30 ATK, unbreakable weapon for Merchant class
+  necromancer: 4440,     // Staff only: +1 INT, ignore 2% MDEF (Normal & Boss)
+  centipedeLarva: 4452,  // +1 INT, +3 MATK (works in Books & Staves)
+  // Shields
+  hodremlin: 4413,       // -15% dmg from all sizes + 30 Perfect Dodge proc
+  // Armors
+  marc: 4105,            // 100% Freeze immunity, +5% Water resist
+  porcellio: 4337,       // +25 ATK, -5 DEF
+  agav: 4409,            // +5% MATK, +100 MaxSP for Mage class
+  // Garments
+  raydric: 4133,         // -20% Neutral dmg
+  // Shoes
+  firelockSoldier: 4160, // +2 STR; at +9: +10% MaxHP & +10% MaxSP
+  greenFerus: 4381,      // +1 VIT, +10% MaxHP
+  verit: 4107,           // +8% MaxHP, +8% MaxSP
+  matyr: 4097,           // +10% MaxHP, +1 AGI
+  // Headgears
+  marduk: 4112,          // 100% Silence immunity
+  isilla: 4412,          // +2 INT, proc -50% Cast Time & +30 Flee on magic
+  kathryneKeyron: 4366,  // -1% Cast Time per refine; at +9: -9% Cast, +2% MATK
+  carat: 4288,           // +2 INT; at +9: +150 MaxSP
+  incubus: 4269,         // +150 MaxSP (Champion / Monk Asura SP stack)
+  vanberk: 4411,         // +2 STR, proc +100 CRIT for 5s on physical attacks
+  stalacticGolem: 4223,  // +1 DEF, +20% Stun resist
+  // Accessories
+  mantis: 4079,          // +3 STR
+  zerom: 4064,           // +3 DEX
+  phen: 4077,            // Uninterruptible casting
+}
+
+const gear = (id, refine = 0, ...slotCards) => ({ id, refine, cards: slotCards })
+const weapon = (id, equip, refine = 9, ...slotCards) => ({ id, equip, refine, cards: slotCards })
+
+// Reusable Pre-Renewal BIS gear pieces (every item & card verified against db/pre-re/item_db_*.yml).
+const valkyrjaShield = gear(2115, 9, cards.hodremlin)     // +9 Valkyrja's Shield [Hodremlin] (Cls: All)
+const orleansServer = gear(2123, 9, cards.hodremlin)      // +9 Orleans's Server [Hodremlin] (Upper, -10% cast combo)
+const nydhorggGarb = gear(2554, 9, cards.raydric)         // +9 Nydhorgg's Shadow Garb [Raydric] (Upper)
+const skinOfVentus = gear(2536, 9, cards.raydric)         // +9 Skin of Ventus [Raydric] (Cls: All)
+const variantShoes = gear(2423, 0)                        // +0 Variant Shoes (+20% MaxHP/MaxSP; +0 keeps full bonus)
+const diabolusBootsStr = gear(2433, 9, cards.firelockSoldier) // +9 Diabolus Boots [Firelock Soldier] (Upper)
+const diabolusBootsVit = gear(2433, 9, cards.greenFerus)  // +9 Diabolus Boots [Green Ferus] (Upper)
+const ridewordVanberk = gear(5208, 9, cards.vanberk)      // +9 Rideword Hat [Vanberk] (HP/SP leech + CRIT proc)
+const ulleVanberk = gear(5123, 9, cards.vanberk)          // +9 Ulle's Cap [Vanberk] (+2 DEX, +1 AGI)
+const ulleKathryne = gear(5123, 9, cards.kathryneKeyron)  // +9 Ulle's Cap [Kathryne Keyron] (-9% cast, +2% MATK)
+const ulleMarduk = gear(5123, 9, cards.marduk)            // +9 Ulle's Cap [Marduk] (Silence immune)
+const skullCapKathryne = gear(18539, 9, cards.kathryneKeyron) // +9 Skull Cap [Kathryne Keyron] (+10% MATK, -9% cast)
+const featherBandKathryne = gear(5256, 9, cards.kathryneKeyron) // +9 Valkyrie Feather Band [Kathryne Keyron]
+const evilWingCarat = gear(5376, 9, cards.carat)          // +9 Flying Evil Wing [Carat] (+270 MaxSP, +2 INT)
+const sunglassesMarduk = gear(2202, 0, cards.marduk)      // Sunglasses[1] [Marduk] (Silence immune)
+const sunglassesIsilla = gear(2202, 0, cards.isilla)      // Sunglasses[1] [Isilla] (+2 INT, -50% cast proc)
+const sunglassesIncubus = gear(2202, 0, cards.incubus)    // Sunglasses[1] [Incubus] (+150 MaxSP)
+const sunglassesStalactic = gear(2202, 0, cards.stalacticGolem) // Sunglasses[1] [Stalactic Golem] (+20% Stun resist)
+const roboEye = gear(5325, 0)                             // Robo Eye (+2% ATK/MATK, +1 DEX)
+const angelSpirit = gear(5389, 0)                         // Angel Spirit (+2 STR, +15 HIT)
+const gangsterScarf = gear(5361, 0)                       // Gangster Scarf (+5 ATK)
+const rainbowScarf = gear(5463, 0)                        // Rainbow Scarf (+1 INT, +1% MATK, +2 MDEF)
+const chewedPencil = gear(5574, 0)                        // Well-Chewed Pencil (+2 DEX, +3% HIT)
 
 // The jobs bots take. Indices 0..17 preserve the established roster order; 18..20 add key ET Transcendent classes.
 export const jobs = [
   {
     name: "Knight", id: 7, jobLevel: 50, archetype: "tank",
-    weapon: [1163, wear.bothHands], armor: 2317, garment: 2506, shoes: 2411, acc: 2601,
+    weapon: weapon(1171, wear.bothHands, 10, cards.abysmalKnight, cards.abysmalKnight), // +10 Zweihander [2x AK]
+    armor: gear(2376, 9, cards.marc), garment: skinOfVentus, shoes: gear(2435, 9, cards.firelockSoldier),
+    accLeft: gear(2720, 0), accRight: gear(2621, 0, cards.mantis),
+    headTop: ridewordVanberk, headMid: angelSpirit, headLow: gangsterScarf,
     stats: [90, 60, 80, 10, 50, 10], skills: knightSkills,
   },
   {
-    name: "Priest", id: 8, jobLevel: 50, archetype: "support", buffer: true, gems: 40,
-    weapon: [1522, wear.rightHand], shield: 2115, armor: 2327, garment: 2504, shoes: 2404, acc: 2602,
-    stats: [15, 20, 75, 95, 65, 10], skills: priestSkills, requires: priestRequirements,
+    name: "Priest", id: 8, jobLevel: 50, archetype: "support", buffer: true, gems: 80, yggLeaves: 6, extraPots: true,
+    weapon: weapon(1631, wear.rightHand, 9, cards.necromancer), shield: valkyrjaShield,
+    armor: gear(2373, 9, cards.marc), garment: skinOfVentus, shoes: gear(2436, 9, cards.greenFerus),
+    accLeft: gear(2722, 0), accRight: gear(2624, 0, cards.phen),
+    headTop: featherBandKathryne, headMid: sunglassesMarduk, headLow: rainbowScarf,
+    stats: [20, 20, 75, 95, 65, 10], skills: priestSkills, requires: priestRequirements,
   },
   {
     name: "Wizard", id: 9, jobLevel: 50, archetype: "caster", gems: 25,
-    weapon: [1617, wear.rightHand], shield: 2115, armor: 2322, garment: 2504, shoes: 2404, acc: 2602,
+    weapon: weapon(1620, wear.rightHand, 10, cards.necromancer), shield: valkyrjaShield,
+    armor: gear(2379, 9, cards.agav), garment: skinOfVentus, shoes: gear(2436, 9, cards.verit),
+    accLeft: gear(2723, 0), accRight: gear(2624, 0, cards.phen),
+    headTop: skullCapKathryne, headMid: sunglassesIsilla, headLow: rainbowScarf,
     stats: [10, 15, 50, 99, 85, 10], skills: wizardSkills,
   },
   {
     name: "Hunter", id: 11, jobLevel: 50, archetype: "ranged", arrows: true,
-    weapon: [1718, wear.bothHands], armor: 2331, garment: 2504, shoes: 2406, acc: 2604,
+    weapon: weapon(1716, wear.bothHands, 10, cards.abysmalKnight, cards.archerSkeleton), // +10 Gakkung Bow [AK/AS]
+    armor: gear(2331, 9, cards.porcellio), garment: skinOfVentus, shoes: gear(2436, 9, cards.matyr),
+    accLeft: gear(2724, 0), accRight: gear(2671, 0, cards.zerom),
+    headTop: ulleVanberk, headMid: roboEye, headLow: chewedPencil,
     stats: [20, 85, 35, 15, 99, 20], skills: hunterSkills,
   },
   {
     name: "Assassin", id: 12, jobLevel: 50, archetype: "melee",
-    weapon: [1254, wear.bothHands], armor: 2336, garment: 2506, shoes: 2406, acc: 2605,
+    weapon: weapon(1251, wear.bothHands, 10, cards.abysmalKnight, cards.abysmalKnight, cards.skeletonWorker), // +10 Jur [2x AK/SW]
+    armor: gear(2378, 9, cards.porcellio), garment: skinOfVentus, shoes: gear(2435, 9, cards.firelockSoldier),
+    accLeft: gear(2721, 0), accRight: gear(2621, 0, cards.mantis),
+    headTop: ridewordVanberk, headMid: angelSpirit, headLow: gangsterScarf,
     stats: [80, 95, 45, 10, 55, 20], skills: assassinSkills,
   },
   {
     name: "Blacksmith", id: 10, jobLevel: 50, archetype: "melee",
-    weapon: [1351, wear.bothHands], armor: 2315, garment: 2506, shoes: 2406, acc: 2601,
+    weapon: weapon(1309, wear.rightHand, 10, cards.abysmalKnight, cards.abysmalKnight, cards.abysmalKnight, cards.zipperBear), // +10 Orcish Axe [3x AK/ZB]
+    shield: valkyrjaShield,
+    armor: gear(2377, 9, cards.porcellio), garment: skinOfVentus, shoes: gear(2435, 9, cards.firelockSoldier),
+    accLeft: gear(2725, 0), accRight: gear(2621, 0, cards.mantis),
+    headTop: ridewordVanberk, headMid: angelSpirit, headLow: gangsterScarf,
     stats: [90, 60, 65, 15, 60, 15], skills: blacksmithSkills,
   },
   {
-    name: "High Priest", id: 4009, jobLevel: 70, archetype: "support", buffer: true, gems: 50,
-    weapon: [1631, wear.rightHand], shield: 2115, ...valkyrieSet(2602),
+    name: "High Priest", id: 4009, jobLevel: 70, archetype: "support", buffer: true, gems: 90, yggLeaves: 8, extraPots: true,
+    weapon: weapon(1647, wear.rightHand, 9, cards.necromancer), shield: valkyrjaShield, // +9 Croce Staff [Necromancer]
+    armor: gear(2374, 9, cards.marc), garment: nydhorggGarb, shoes: variantShoes,
+    accLeft: gear(2729, 0, cards.zerom), accRight: gear(2729, 0, cards.phen),
+    headTop: featherBandKathryne, headMid: sunglassesMarduk, headLow: rainbowScarf,
     stats: [25, 20, 80, 99, 75, 10], skills: highPriestSkills, requires: priestRequirements,
   },
   {
     name: "Lord Knight", id: 4008, jobLevel: 70, archetype: "tank",
-    weapon: [1181, wear.bothHands], ...valkyrieSet(2621),
+    weapon: weapon(1181, wear.bothHands, 9, cards.abysmalKnight, cards.abysmalKnight), // +9 Tae Goo Lyeon [2x AK]
+    armor: gear(2375, 9, cards.marc), garment: nydhorggGarb, shoes: diabolusBootsStr,
+    accLeft: gear(2729, 0, cards.mantis), accRight: gear(2789, 0, cards.mantis),
+    headTop: ridewordVanberk, headMid: angelSpirit, headLow: gangsterScarf,
     stats: [95, 65, 85, 15, 60, 10], skills: lordKnightSkills,
   },
   {
     name: "Monk", id: 15, jobLevel: 50, archetype: "melee",
-    weapon: [1810, wear.rightHand], shield: 2115, armor: 2326, garment: 2504, shoes: 2404, acc: 2601,
+    weapon: weapon(1520, wear.rightHand, 10, cards.abysmalKnight, cards.abysmalKnight, cards.abysmalKnight), // +10 Chain [3x AK]
+    shield: valkyrjaShield,
+    armor: gear(2373, 9, cards.porcellio), garment: skinOfVentus, shoes: gear(2436, 9, cards.firelockSoldier),
+    accLeft: gear(2722, 0), accRight: gear(2621, 0, cards.mantis),
+    headTop: evilWingCarat, headMid: sunglassesIncubus, headLow: gangsterScarf,
     stats: [90, 40, 50, 60, 70, 10], skills: monkSkills,
   },
   {
-    name: "Sage", id: 16, jobLevel: 50, archetype: "utility", gems: 30,
-    weapon: [1550, wear.rightHand], shield: 2115, armor: 2322, garment: 2504, shoes: 2404, acc: 2602,
+    name: "Sage", id: 16, jobLevel: 50, archetype: "utility", gems: 25, yellowGems: 15,
+    weapon: weapon(1572, wear.rightHand, 10, cards.centipedeLarva, cards.centipedeLarva), // +10 Principles of Magic [2x CL]
+    shield: valkyrjaShield,
+    armor: gear(2379, 9, cards.marc), garment: skinOfVentus, shoes: gear(2436, 9, cards.verit),
+    accLeft: gear(2723, 0), accRight: gear(2624, 0, cards.phen),
+    headTop: ulleKathryne, headMid: sunglassesMarduk, headLow: rainbowScarf,
     stats: [15, 20, 65, 90, 80, 10], skills: sageSkills, requires: sageRequirements,
   },
   {
     name: "Crusader", id: 14, jobLevel: 50, archetype: "tank",
-    weapon: [1415, wear.rightHand], shield: 2115, armor: 2341, garment: 2506, shoes: 2411, acc: 2603,
+    weapon: weapon(1418, wear.rightHand, 10, cards.abysmalKnight, cards.abysmalKnight), // +10 Gungnir [2x AK]
+    shield: valkyrjaShield,
+    armor: gear(2376, 9, cards.marc), garment: skinOfVentus, shoes: gear(2435, 9, cards.greenFerus),
+    accLeft: gear(2720, 0), accRight: gear(2624, 0, cards.zerom),
+    headTop: ulleMarduk, headMid: sunglassesStalactic, headLow: chewedPencil,
     stats: [70, 30, 95, 30, 60, 10], skills: crusaderSkills,
   },
   {
     name: "Sniper", id: 4012, jobLevel: 70, archetype: "ranged", arrows: true,
-    weapon: [1718, wear.bothHands], ...valkyrieSet(2624),
+    weapon: weapon(1745, wear.bothHands, 10, cards.abysmalKnight, cards.archerSkeleton), // +10 Falken Blitz [AK/AS]
+    armor: gear(2367, 9, cards.porcellio), garment: nydhorggGarb, shoes: variantShoes,
+    accLeft: gear(2671, 0, cards.zerom), accRight: gear(2671, 0, cards.zerom),
+    headTop: ulleVanberk, headMid: roboEye, headLow: chewedPencil,
     stats: [30, 90, 40, 20, 99, 20], skills: sniperSkills,
   },
   {
     name: "Rogue", id: 17, jobLevel: 50, archetype: "melee",
-    weapon: [1220, wear.rightHand], shield: 2115, armor: 2336, garment: 2506, shoes: 2406, acc: 2605,
+    weapon: weapon(13017, wear.rightHand, 9, cards.abysmalKnight), shield: valkyrjaShield, // +9 Ice Pick [AK]
+    armor: gear(2378, 9, cards.porcellio), garment: skinOfVentus, shoes: gear(2435, 9, cards.firelockSoldier),
+    accLeft: gear(2721, 0), accRight: gear(2621, 0, cards.mantis),
+    headTop: ridewordVanberk, headMid: angelSpirit, headLow: gangsterScarf,
     stats: [75, 90, 50, 15, 60, 15], skills: rogueSkills,
   },
   {
-    name: "Alchemist", id: 18, jobLevel: 50, archetype: "melee", bottles: true,
-    weapon: [1301, wear.rightHand], shield: 2115, armor: 2315, garment: 2506, shoes: 2406, acc: 2602,
+    name: "Alchemist", id: 18, jobLevel: 50, archetype: "melee", bottles: true, coats: true, homunculus: true,
+    weapon: weapon(1127, wear.rightHand, 10, cards.abysmalKnight, cards.abysmalKnight, cards.zipperBear), // +10 Saber [2x AK/ZB]
+    shield: valkyrjaShield,
+    armor: gear(2377, 9, cards.porcellio), garment: skinOfVentus, shoes: gear(2435, 9, cards.firelockSoldier),
+    accLeft: gear(2725, 0), accRight: gear(2621, 0, cards.mantis),
+    headTop: ulleVanberk, headMid: roboEye, headLow: gangsterScarf,
     stats: [70, 35, 65, 70, 65, 10], skills: alchemistSkills,
   },
   {
-    name: "Bard", id: 19, jobLevel: 50, archetype: "utility", sex: "M",
-    weapon: [1901, wear.rightHand], shield: 2115, armor: 2331, garment: 2504, shoes: 2406, acc: 2604,
+    name: "Bard", id: 19, jobLevel: 50, archetype: "utility", sex: "M", lightArrows: true,
+    weapon: weapon(1922, wear.rightHand, 10, cards.archerSkeleton, cards.abysmalKnight), // +10 Oriental Lute [AS/AK]
+    shield: valkyrjaShield,
+    armor: gear(2331, 9, cards.marc), garment: skinOfVentus, shoes: gear(2436, 9, cards.verit),
+    accLeft: gear(2724, 0), accRight: gear(2671, 0, cards.zerom),
+    headTop: ulleMarduk, headMid: roboEye, headLow: chewedPencil,
     stats: [15, 40, 60, 75, 90, 10], skills: bardSkills,
   },
   {
-    name: "Dancer", id: 20, jobLevel: 50, archetype: "utility", sex: "F",
-    weapon: [1950, wear.rightHand], shield: 2115, armor: 2331, garment: 2504, shoes: 2406, acc: 2604,
+    name: "Dancer", id: 20, jobLevel: 50, archetype: "utility", sex: "F", lightArrows: true,
+    weapon: weapon(1976, wear.rightHand, 10, cards.archerSkeleton, cards.abysmalKnight), // +10 Queen's Whip [AS/AK]
+    shield: valkyrjaShield,
+    armor: gear(2331, 9, cards.marc), garment: skinOfVentus, shoes: gear(2436, 9, cards.verit),
+    accLeft: gear(2724, 0), accRight: gear(2671, 0, cards.zerom),
+    headTop: ulleMarduk, headMid: roboEye, headLow: chewedPencil,
     stats: [15, 40, 60, 75, 90, 10], skills: dancerSkills,
   },
   {
     name: "Assassin Cross", id: 4013, jobLevel: 70, archetype: "melee", poison: true,
-    weapon: [1265, wear.bothHands], ...valkyrieSet(2625),
+    weapon: weapon(1285, wear.bothHands, 10, cards.abysmalKnight, cards.abysmalKnight), // +10 Chakram [2x AK]
+    armor: gear(2375, 9, cards.porcellio), garment: nydhorggGarb, shoes: diabolusBootsStr,
+    accLeft: gear(2729, 0, cards.mantis), accRight: gear(2789, 0, cards.mantis),
+    headTop: ridewordVanberk, headMid: angelSpirit, headLow: gangsterScarf,
     stats: [90, 95, 50, 15, 60, 20], skills: sinxSkills,
   },
   {
     name: "High Wizard", id: 4010, jobLevel: 70, archetype: "caster", gems: 30,
-    weapon: [1619, wear.rightHand], shield: 2115, ...valkyrieSet(2602),
+    weapon: weapon(1624, wear.rightHand, 9, cards.necromancer, cards.necromancer), // +9 Lich's Bone Wand [2x Necro]
+    shield: orleansServer,
+    armor: gear(2374, 9, cards.agav), garment: nydhorggGarb, shoes: variantShoes,
+    accLeft: gear(2701, 0, cards.zerom), accRight: gear(2729, 0, cards.phen),
+    headTop: skullCapKathryne, headMid: sunglassesIsilla, headLow: rainbowScarf,
     stats: [20, 15, 55, 99, 95, 10], skills: highWizardSkills,
   },
   {
     name: "Paladin", id: 4015, jobLevel: 70, archetype: "tank",
-    weapon: [1420, wear.rightHand], shield: 2115, ...valkyrieSet(2603),
+    weapon: weapon(1420, wear.rightHand, 9, cards.abysmalKnight), shield: valkyrjaShield, // +9 Long Horn [AK]
+    armor: gear(2375, 9, cards.marc), garment: nydhorggGarb, shoes: diabolusBootsVit,
+    accLeft: gear(2729, 0, cards.zerom), accRight: gear(2720, 0),
+    headTop: gear(5171, 9, cards.marduk), headMid: sunglassesStalactic, headLow: chewedPencil,
     stats: [65, 25, 99, 45, 70, 10], skills: paladinSkills,
   },
   {
-    name: "Professor", id: 4017, jobLevel: 70, archetype: "utility", gems: 40,
-    weapon: [1558, wear.rightHand], shield: 2115, ...valkyrieSet(2602),
+    name: "Professor", id: 4017, jobLevel: 70, archetype: "utility", gems: 30, yellowGems: 20,
+    weapon: weapon(1572, wear.rightHand, 10, cards.centipedeLarva, cards.centipedeLarva), // +10 Principles of Magic [2x CL]
+    shield: valkyrjaShield,
+    armor: gear(2374, 9, cards.marc), garment: nydhorggGarb, shoes: variantShoes,
+    accLeft: gear(2729, 0, cards.zerom), accRight: gear(2729, 0, cards.phen),
+    headTop: ulleKathryne, headMid: sunglassesMarduk, headLow: rainbowScarf,
     stats: [15, 20, 75, 99, 80, 10], skills: professorSkills, requires: sageRequirements,
   },
   {
     name: "Champion", id: 4016, jobLevel: 70, archetype: "melee",
-    weapon: [1814, wear.rightHand], shield: 2115, ...valkyrieSet(2621),
+    weapon: weapon(1544, wear.rightHand, 10, cards.abysmalKnight, cards.abysmalKnight, cards.abysmalKnight), // +10 Lunakaligo [3x AK]
+    shield: valkyrjaShield,
+    armor: gear(2374, 9, cards.porcellio), garment: nydhorggGarb, shoes: variantShoes,
+    accLeft: gear(2729, 0, cards.mantis), accRight: gear(2729, 0, cards.mantis),
+    headTop: evilWingCarat, headMid: sunglassesIncubus, headLow: gangsterScarf,
     stats: [95, 30, 55, 75, 80, 10], skills: championSkills,
+  },
+  {
+    name: "Creator", id: 4019, jobLevel: 70, archetype: "melee", bottles: true, coats: true, homunculus: true,
+    weapon: weapon(13413, wear.rightHand, 9, cards.abysmalKnight, cards.abysmalKnight, cards.zipperBear), // +9 Twin Edge of Naght Sieger [2x AK/ZB]
+    shield: valkyrjaShield,
+    armor: gear(2375, 9, cards.porcellio), garment: nydhorggGarb, shoes: variantShoes,
+    accLeft: gear(2729, 0, cards.mantis), accRight: gear(2789, 0, cards.mantis),
+    headTop: ulleVanberk, headMid: roboEye, headLow: gangsterScarf,
+    stats: [80, 30, 75, 90, 75, 10], skills: creatorSkills,
   },
 ]
 
@@ -611,44 +904,70 @@ export function accountStatements(bot) {
   ].join("\n")
 }
 
-/** Equipment and consumable inventory rows for a bot build: `[itemId, amount, equipMask, refine]`. */
+/**
+ * Equipment and consumable inventory rows for a bot build:
+ * `[itemId, amount, equipMask, refine, card0, card1, card2, card3]`.
+ */
 export function buildInventory(bot, job = jobOf(bot.job)) {
-  const items = [
-    [job.weapon[0], 1, job.weapon[1], 7],
-  ]
-  if (job.shield) items.push([job.shield, 1, wear.leftHand, 7])
-  if (job.armor) items.push([job.armor, 1, wear.armor, 7])
-  if (job.garment) items.push([job.garment, 1, wear.garment, 7])
-  if (job.shoes) items.push([job.shoes, 1, wear.shoes, 7])
-  if (job.acc) {
-    items.push([job.acc, 1, wear.accLeft, 0])
-    items.push([job.acc, 1, wear.accRight, 0])
+  const items = []
+  const addGear = (entry, equipMask, defaultRefine = 0) => {
+    if (!entry) return
+    if (typeof entry === "number") {
+      items.push([entry, 1, equipMask, defaultRefine, 0, 0, 0, 0])
+      return
+    }
+    const [c0 = 0, c1 = 0, c2 = 0, c3 = 0] = entry.cards ?? []
+    items.push([entry.id, 1, entry.equip ?? equipMask, entry.refine ?? defaultRefine, c0, c1, c2, c3])
   }
-  if (bot.headTop) items.push([bot.headTop, 1, wear.headTop, 7])
-  if (bot.headMid) items.push([bot.headMid, 1, wear.headMid, 0])
-  if (bot.headLow) items.push([bot.headLow, 1, wear.headLow, 0])
+  const addItem = (id, amount, equipMask = 0) => items.push([id, amount, equipMask, 0, 0, 0, 0, 0])
 
-  // Weight-safe battle supplies (<48% weight across all 21 jobs so natural HP/SP regeneration stays active).
-  items.push(
-    [consumables.whitePot, 35, 0, 0],
-    [consumables.mastela, 6, 0, 0],
-    [consumables.bluePot, 10, 0, 0],
-    [consumables.greenPot, 8, 0, 0],
-    [consumables.yggBerry, 4, 0, 0],
-    [consumables.butterflyWing, 3, 0, 0],
-    [consumables.token, 5, 0, 0],
-  )
-  if (job.arrows) {
-    items.push([consumables.arrow, 2000, wear.arrow, 0])
-    items.push([consumables.silverArrow, 300, 0, 0])
-    items.push([consumables.fireArrow, 200, 0, 0])
-    items.push([consumables.immaterialArrow, 150, 0, 0])
+  addGear(job.weapon, job.weapon?.equip ?? wear.rightHand, 9)
+  addGear(job.shield, wear.leftHand, 9)
+  addGear(job.armor, wear.armor, 9)
+  addGear(job.garment, wear.garment, 9)
+  addGear(job.shoes, wear.shoes, 9)
+  if (job.accLeft || job.accRight) {
+    addGear(job.accLeft, wear.accLeft, 0)
+    addGear(job.accRight, wear.accRight, 0)
+  } else if (job.acc) {
+    addGear(job.acc, wear.accLeft, 0)
+    addGear(job.acc, wear.accRight, 0)
   }
-  if (job.gems) items.push([consumables.blueGem, job.gems, 0, 0])
-  if (job.poison) items.push([consumables.poisonBottle, 10, 0, 0])
+  addGear(job.headTop ?? bot.headTop, wear.headTop, 7)
+  addGear(job.headMid ?? bot.headMid, wear.headMid, 0)
+  addGear(job.headLow ?? bot.headLow, wear.headLow, 0)
+
+  // Weight-safe battle supplies (<48% weight across all 22 jobs so natural HP/SP regeneration stays active).
+  addItem(consumables.whitePot, job.extraPots || job.bottles ? 50 : 35)
+  addItem(consumables.mastela, 6)
+  addItem(consumables.bluePot, job.extraPots ? 14 : 10)
+  addItem(consumables.greenPot, 8)
+  addItem(consumables.yggBerry, job.extraPots ? 5 : 4)
+  addItem(consumables.butterflyWing, 5)
+  addItem(consumables.token, 5)
+  if (job.arrows) {
+    addItem(consumables.arrow, 2000, wear.arrow)
+    addItem(consumables.silverArrow, 300)
+    addItem(consumables.fireArrow, 200)
+    addItem(consumables.immaterialArrow, 150)
+  } else if (job.lightArrows) {
+    addItem(consumables.arrow, 800, wear.arrow)
+  }
+  if (job.gems) addItem(consumables.blueGem, job.gems)
+  if (job.yggLeaves) addItem(consumables.yggLeaf, job.yggLeaves)
+  if (job.yellowGems) addItem(consumables.yellowGem, job.yellowGems)
+  if (job.poison) addItem(consumables.poisonBottle, 10)
   if (job.bottles) {
-    items.push([consumables.fireBottle, 25, 0, 0])
-    items.push([consumables.acidBottle, 25, 0, 0])
+    addItem(consumables.fireBottle, 60)
+    addItem(consumables.acidBottle, 60)
+    addItem(consumables.regWhitePot, 25)
+  }
+  if (job.coats) addItem(consumables.coatingBottle, 20)
+  if (job.homunculus) {
+    const spec = homunculusSpecFor(bot)
+    addItem(spec.food, 30)
+    if (spec.species === "lif") addItem(consumables.redSlimPot, 25)
+    addItem(consumables.embryo, 2)
   }
   return items
 }
@@ -673,6 +992,46 @@ export function buildSkills(job) {
   return [...levels]
 }
 
+const inventoryValue = (charId, [id, amount, equip, refine, c0 = 0, c1 = 0, c2 = 0, c3 = 0]) =>
+  `(${charId}, ${id}, ${amount}, ${equip}, 1, ${refine}, ${c0}, ${c1}, ${c2}, ${c3})`
+
+/** SQL statements to provision evolved Lv.99 Homunculi (plus skill_homunculus and char.homun_id) for Alchemist/Creator bots. */
+export function homunculusStatements(entries) {
+  const alch = entries.filter(({ bot }) => jobOf(bot.job)?.homunculus)
+  if (!alch.length) return ""
+  const ids = alch.map(e => e.charId).join(", ")
+  const statements = [
+    `DELETE FROM skill_homunculus WHERE homun_id IN (SELECT homun_id FROM homunculus WHERE char_id IN (${ids}));`,
+    `DELETE FROM homunculus WHERE char_id IN (${ids});`,
+  ]
+  const homRows = []
+  for (const { bot, charId } of alch) {
+    const spec = homunculusSpecFor(bot)
+    const [str, agi, vit, intStat, dex, luk] = spec.stats
+    homRows.push(
+      `(${charId}, ${spec.classId}, ${spec.prevClass}, ${quote(spec.name)}, 99, 0, 91100, 90,`
+      + ` ${str}, ${agi}, ${vit}, ${intStat}, ${dex}, ${luk}, ${spec.hp}, ${spec.hp}, ${spec.sp}, ${spec.sp}, 0, 1, 1, 0, 1)`,
+    )
+  }
+  statements.push(
+    `INSERT INTO homunculus (char_id, class, prev_class, name, level, exp, intimacy, hunger,`
+      + ` str, agi, vit, \`int\`, dex, luk, hp, max_hp, sp, max_sp, skill_point, alive, rename_flag, vaporize, autofeed)`
+      + ` VALUES ${homRows.join(", ")};`,
+  )
+  statements.push(
+    `UPDATE \`char\` c JOIN homunculus h ON h.char_id = c.char_id SET c.homun_id = h.homun_id WHERE c.char_id IN (${ids});`,
+  )
+  for (const { bot, charId } of alch) {
+    const spec = homunculusSpecFor(bot)
+    for (const [skillId, lv] of spec.skills) {
+      statements.push(
+        `INSERT INTO skill_homunculus (homun_id, id, lv) SELECT homun_id, ${skillId}, ${lv} FROM homunculus WHERE char_id=${charId};`,
+      )
+    }
+  }
+  return statements.join("\n")
+}
+
 /**
  * The SQL that turns a freshly made Novice into (or upgrades an offline bot to) its full Pre-Renewal build.
  * The character must be offline when this runs.
@@ -689,12 +1048,14 @@ export function setupStatements(bot, charId, spawn, { preserveMap = false } = {}
 
   const statements = [
     `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
-      + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, zeny=100000, hp=99999, sp=99999${mapClause} WHERE char_id=${charId};`,
+      + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, zeny=5000000, hp=99999, sp=99999${mapClause} WHERE char_id=${charId};`,
     `DELETE FROM inventory WHERE char_id=${charId};`,
-    `INSERT INTO inventory (char_id, nameid, amount, equip, identify, refine) VALUES ${items.map(([id, amount, equip, refine]) => `(${charId}, ${id}, ${amount}, ${equip}, 1, ${refine})`).join(", ")};`,
+    `INSERT INTO inventory (char_id, nameid, amount, equip, identify, refine, card0, card1, card2, card3) VALUES ${items.map(row => inventoryValue(charId, row)).join(", ")};`,
     `DELETE FROM skill WHERE char_id=${charId};`,
     `INSERT INTO skill (char_id, id, lv, flag) VALUES ${skillRows.map(([id, lv]) => `(${charId}, ${id}, ${lv}, 0)`).join(", ")};`,
   ]
+  const homSql = homunculusStatements([{ bot, charId }])
+  if (homSql) statements.push(homSql)
   return statements.join("\n")
 }
 
@@ -718,7 +1079,7 @@ export function batchCharacterStatements(creates, updates) {
       const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
       return `(${accountId}, 0, ${quote(bot.name)}, ${quote(bot.sex)}, ${job.id}, 99, ${job.jobLevel},`
         + ` ${str}, ${agi}, ${vit}, ${int}, ${dex}, ${luk}, 0, 0, ${bot.hair}, ${bot.hairColor}, ${clothesColor},`
-        + ` 100000, 99999, 99999, 99999, 99999, ${quote(spawn.map)}, ${spawn.x}, ${spawn.y}, 'prontera', 156, 185)`
+        + ` 5000000, 99999, 99999, 99999, 99999, ${quote(spawn.map)}, ${spawn.x}, ${spawn.y}, 'prontera', 156, 185)`
     })
     statements.push(
       `INSERT INTO \`char\` (account_id, char_num, name, sex, class, base_level, job_level, str, agi, vit, \`int\`, dex, luk,`
@@ -732,7 +1093,7 @@ export function batchCharacterStatements(creates, updates) {
     const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
     statements.push(
       `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
-        + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, zeny=100000, hp=99999, sp=99999 WHERE char_id=${charId};`,
+        + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, zeny=5000000, hp=99999, sp=99999 WHERE char_id=${charId};`,
     )
   }
   return statements.join("\n")
@@ -750,17 +1111,19 @@ export function batchLoadoutStatements(entries) {
     const skillRows = []
     for (const { bot, charId } of chunk) {
       const job = jobOf(bot.job)
-      for (const [id, amount, equip, refine] of buildInventory(bot, job)) {
-        invRows.push(`(${charId}, ${id}, ${amount}, ${equip}, 1, ${refine})`)
+      for (const row of buildInventory(bot, job)) {
+        invRows.push(inventoryValue(charId, row))
       }
       for (const [id, lv] of buildSkills(job)) {
         skillRows.push(`(${charId}, ${id}, ${lv}, 0)`)
       }
     }
     statements.push(`DELETE FROM inventory WHERE char_id IN (${ids});`)
-    if (invRows.length) statements.push(`INSERT INTO inventory (char_id, nameid, amount, equip, identify, refine) VALUES ${invRows.join(", ")};`)
+    if (invRows.length) statements.push(`INSERT INTO inventory (char_id, nameid, amount, equip, identify, refine, card0, card1, card2, card3) VALUES ${invRows.join(", ")};`)
     statements.push(`DELETE FROM skill WHERE char_id IN (${ids});`)
     if (skillRows.length) statements.push(`INSERT INTO skill (char_id, id, lv, flag) VALUES ${skillRows.join(", ")};`)
+    const homSql = homunculusStatements(chunk)
+    if (homSql) statements.push(homSql)
   }
   return statements.join("\n")
 }

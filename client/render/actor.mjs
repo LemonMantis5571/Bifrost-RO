@@ -51,12 +51,12 @@ const monkSkillSlices = {
 // Skills that keep IDLE stance on release (no awkward cast pose for Snap / passive toggles).
 export const idleActionSkills = new Set([29, 264, 690])
 // Trap skills that play the PICKUP crouch gesture.
-export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 131])
+export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125])
 // Physical attack skills that play an attack swing rather than the spell-cast gesture.
 export const attackActionSkills = new Set([
-  5, 7, 42, 46, 47, 52, 56, 57, 58, 59, 62, 110, 136, 153, 212, 219, 229, 230, 250, 251, 253,
+  5, 7, 42, 46, 47, 52, 56, 57, 58, 59, 62, 110, 136, 148, 153, 212, 219, 229, 230, 250, 251, 253,
   263, 266, 267, 271, 272, 273, 316, 368, 370, 371, 372, 379, 382, 394, 397, 398, 399, 406,
-  412, 413, 414, 415, 421, 490, 502, 503, 504, 512, 514, 515, 516, 518, 519, 520, 525, 526, 527, 528, 530, 531, 532,
+  412, 413, 414, 415, 421, 480, 490, 499, 502, 503, 504, 512, 514, 515, 516, 518, 519, 520, 525, 526, 527, 528, 530, 531, 532, 1001, 1009,
 ])
 
 export function attackSliceFor(job, weaponKind, skill) {

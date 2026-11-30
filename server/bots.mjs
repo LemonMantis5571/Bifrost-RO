@@ -12,10 +12,11 @@ import path from "node:path"
 import { isMvpMob } from "../client/mvp.mjs"
 import {
   accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames, buffs,
-  buildInventory, buildSkills, buildVersion, consumables, efst, emotes, huntZones, jobOf, jobs, places, planRoster,
-  quote, roles, seeded, setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
+  buildInventory, buildSkills, buildVersion, cards, consumables, efst, emotes, homunculusSpecFor, homunculusStatements,
+  homunculusTemplates, huntZones, jobOf, jobs, places, planRoster, quote, roles, seeded, setupStatements, skills,
+  townSpots, townZones, wear, worldZoneFor,
 } from "./bots/builds.mjs"
-import { decideAction, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
+import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
   hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, portalSprites,
@@ -29,13 +30,13 @@ import {
 
 export {
   ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
-  buffs, buildInventory, buildSkills, buildTravelGraph, buildVersion, canReach, consumables, decideAction,
-  decideSurvival, distance, efst, emotes, facingDirection, findDenseCluster, findItem, findNamedNpc,
-  findReachablePortal, formationSpot, hasLineOfSight, huntZones, isInstanceMap, isTowerMap, isTransitBlocked,
-  isWalkable, jobOf, jobs, kafraSprites, kafraTeleports, kiteCell, lines, loadWorldWarps, nearest, nearestSpot,
-  normalizeMapName, officialTransitNpcs, parseCommand, places, planRoster, planWorldRoute, portalSprites, roles,
-  seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townSpots, townZones, visibleMonsters,
-  wanderTarget, warperTownPatterns, wear, worldZoneFor,
+  buffs, buildInventory, buildSkills, buildTravelGraph, buildVersion, canReach, cards, consumables, decideAction,
+  decideHomunculus, decideSurvival, distance, efst, emotes, facingDirection, findDenseCluster, findItem, findNamedNpc,
+  findReachablePortal, formationSpot, hasLineOfSight, homunculusSpecFor, homunculusStatements, homunculusTemplates,
+  huntZones, isInstanceMap, isTowerMap, isTransitBlocked, isWalkable, jobOf, jobs, kafraSprites, kafraTeleports,
+  kiteCell, lines, loadWorldWarps, nearest, nearestSpot, normalizeMapName, officialTransitNpcs, parseCommand, places,
+  planRoster, planWorldRoute, portalSprites, roles, seeded, setupStatements, skills, socialReply, stepToward,
+  towerGateFor, townSpots, townZones, visibleMonsters, wanderTarget, warperTownPatterns, wear, worldZoneFor,
 }
 
 /** Runs SQL in the Compose database and gives back its rows (tab-separated, no header). */
@@ -218,6 +219,11 @@ export async function runBots({
     statuses = new Map()
     cooldowns = new Map()
     aggroTargets = new Map()
+    failedResTargets = new Map()
+    lastSkillSent
+    pendingItemSkillTarget
+    homun
+    enteredMapAt = 0
     waiters = []
 
     // Party & Endless Tower state.
@@ -252,6 +258,19 @@ export async function runBots({
     lastExhaleAt = 0
     lastLpAt = 0
     lastSongAt = 0
+    lastQuagAt = 0
+    lastFogAt = 0
+    lastDispellAt = 0
+    lastJokeAt = 0
+    lastMemorizeAt = 0
+    lastGloriaAt = 0
+    lastPressureAt = 0
+    lastGrandCrossAt = 0
+    lastHeadCrushAt = 0
+    lastHammerAt = 0
+    lastDemoAt = 0
+    lastPitcherAt = 0
+    lastCoatAt = 0
     aoeCycle = 0
     forceBuffUntil = 0
     forceHealUntil = 0
@@ -300,22 +319,49 @@ export async function runBots({
       this.sleepWake?.()
     }
 
+    #livePosition(now = Date.now()) {
+      if (!this.walkFrom || !this.walkTo || now >= this.walkEnd || this.walkEnd <= this.walkStart) {
+        return this.position
+      }
+      const t = Math.max(0, Math.min(1, (now - this.walkStart) / (this.walkEnd - this.walkStart)))
+      return {
+        x: Math.round(this.walkFrom.x + (this.walkTo.x - this.walkFrom.x) * t),
+        y: Math.round(this.walkFrom.y + (this.walkTo.y - this.walkFrom.y) * t),
+      }
+    }
+
+    #clearWalk(pos) {
+      this.walkFrom = undefined
+      this.walkTo = undefined
+      this.walkStart = 0
+      this.walkEnd = 0
+      this.walkConfirmed = false
+      if (pos) this.position = pos
+    }
+
     #onMapEntered(rawMap, position) {
       const map = normalizeMapName(rawMap)
       const prevMap = this.map
       this.map = map
-      this.position = position
+      this.enteredMapAt = Date.now()
+      this.#clearWalk(position)
       this.units.clear()
       this.groundItems.clear()
       this.aggroTargets.clear()
+      this.failedResTargets.clear()
       this.dead = false
       this.deadSince = 0
       this.sitting = false
       this.target = undefined
+      if (this.homun) {
+        this.homun.position = undefined
+        this.homun.target = undefined
+      }
       this.castingUntil = 0
       this.floorCleared = false
       this.portalRequested = false
       this.townGoal = undefined
+      this.route = undefined
       this.nextNpcAttemptAt = 0
       if (isTowerMap(map)) this.wantTower = false
       if (prevMap !== map) {
@@ -324,6 +370,7 @@ export async function runBots({
             if (member.accountId !== this.accountId) {
               member.x = 0
               member.y = 0
+              if (member.map !== map) member.dead = false
             }
           }
         }
@@ -348,12 +395,21 @@ export async function runBots({
         case "changeMap":
           this.#onMapEntered(event.map, { x: event.x, y: event.y })
           break
-        case "selfWalk":
-          this.position = event.position
+        case "selfWalk": {
+          const from = event.from ?? this.#livePosition(now) ?? this.position
+          const to = event.position
+          this.walkFrom = from
+          this.walkTo = to
+          this.walkStart = now
+          this.walkEnd = now + Math.max(200, Math.round(distance(from, to) * (this.speed || 150)))
+          this.walkConfirmed = true
+          this.position = to
           this.sitting = false
           this.lastMoveAt = now
           break
+        }
         case "parameter":
+          if (event.values.speed !== undefined && event.values.speed > 0) this.speed = event.values.speed
           if (event.values.hp !== undefined) this.hp = event.values.hp
           if (event.values.maxHp !== undefined) this.maxHp = event.values.maxHp
           if (event.values.sp !== undefined) this.sp = event.values.sp
@@ -417,9 +473,15 @@ export async function runBots({
           this.learnedSkills.delete(event.id)
           break
         case "itemSkill":
-          // Delayconsume items (Butterfly Wing -> AL_TELEPORT Lv.3) grant a one-shot self skill to cast immediately.
-          if (event.skill && (event.skill.kind & 4)) {
-            this.session.useSkill(event.skill.id, event.skill.level, this.accountId)
+          // Delayconsume items: Butterfly Wing -> self skill (kind & 4); Yggdrasil Leaf -> friend/target skill (kind & 16).
+          if (event.skill) {
+            if (event.skill.kind & 4) {
+              this.session.useSkill(event.skill.id, event.skill.level, this.accountId)
+            } else if ((event.skill.kind & 16) && this.pendingItemSkillTarget && now <= this.pendingItemSkillTarget.expiresAt) {
+              const targetId = this.pendingItemSkillTarget.targetId
+              this.pendingItemSkillTarget = undefined
+              this.session.useSkill(event.skill.id, event.skill.level, targetId)
+            }
           }
           break
         case "warpList":
@@ -445,16 +507,33 @@ export async function runBots({
             }
           }
           break
-        case "entity":
+        case "entity": {
           if (event.id === this.accountId) break
+          const pos = event.to ?? event.from
           this.units.set(event.id, {
             id: event.id, kind: event.kind, job: event.job,
             name: event.name || this.units.get(event.id)?.name || "",
-            position: event.to ?? event.from,
+            position: pos,
             hp: event.hp, maxHp: event.maxHp, dead: event.dead, sitting: event.sitting,
             opt1: event.opt1, opt2: event.opt2,
           })
-          if (event.kind === 0 && event.name) this.#greet(event)
+          if (event.kind === 0) {
+            const member = this.party?.members.get(event.id)
+            if (member) {
+              member.dead = Boolean(event.dead)
+              if (event.dead) member.hp = 0
+              else if (event.hp > 0) member.hp = event.hp
+              if (event.maxHp > 0) member.maxHp = event.maxHp
+              if (pos) {
+                member.x = pos.x
+                member.y = pos.y
+              }
+            }
+            if (event.name) this.#greet(event)
+          }
+          if (event.kind === 8 && this.homun && this.homun.gid === event.id && pos) {
+            this.homun.position = pos
+          }
           if (event.kind === 5 && !event.dead && isMvpMob(event.job, event.maxHp) && this.party && !announcedMvps.has(event.id)) {
             announcedMvps.add(event.id)
             if (partyPacer.take(this.plan.name)) {
@@ -463,6 +542,7 @@ export async function runBots({
             }
           }
           break
+        }
         case "name": {
           const unit = this.units.get(event.id)
           if (unit) unit.name = event.name
@@ -481,10 +561,18 @@ export async function runBots({
         case "jump":
         case "fastMove": {
           if (event.id === this.accountId) {
-            this.position = event.position
+            this.#clearWalk(event.position)
           } else {
             const unit = this.units.get(event.id)
             if (unit) unit.position = event.position
+            const member = this.party?.members.get(event.id)
+            if (member && event.position) {
+              member.x = event.position.x
+              member.y = event.position.y
+            }
+            if (this.homun && this.homun.gid === event.id && event.position) {
+              this.homun.position = event.position
+            }
           }
           break
         }
@@ -505,15 +593,35 @@ export async function runBots({
             if (unit) unit.castingUntil = 0
           }
           break
+        case "skillFailed":
+          this.castingUntil = 0
+          if (event.skill) {
+            if (event.skill === skills.resurrection && this.lastSkillSent?.skill === skills.resurrection && now - this.lastSkillSent.at < 3000) {
+              // Mark only this target as briefly failed so the Priest rotates to other dead teammates or walks closer!
+              this.failedResTargets.set(this.lastSkillSent.targetId, now + 6000)
+              this.cooldowns.set(event.skill, Math.max(this.cooldowns.get(event.skill) ?? 0, now + 700))
+            } else {
+              // Short backoff on failed skill so a bot never freezes spamming a rejected weapon/catalyst/delay skill.
+              this.cooldowns.set(event.skill, Math.max(this.cooldowns.get(event.skill) ?? 0, now + (event.cause === 0 ? 1200 : 4500)))
+            }
+          }
+          break
         case "skillEffect":
         case "groundSkill":
-          if (event.source === this.accountId) this.castingUntil = 0
-          else {
+          if (event.source === this.accountId) {
+            this.castingUntil = 0
+            // Amplify Magic Power is consumed on the next offensive spell cast.
+            if (event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
+          } else {
             const unit = this.units.get(event.source)
             if (unit) unit.castingUntil = 0
           }
           break
         case "attack": {
+          if (event.source === this.accountId && event.skill) {
+            this.castingUntil = 0
+            if (event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
+          }
           const attacker = this.units.get(event.source)
           if (attacker?.kind === 5 && event.target) this.aggroTargets.set(event.source, event.target)
           break
@@ -526,14 +634,36 @@ export async function runBots({
             }
           } else {
             const unit = this.units.get(event.id)
-            if (event.reason === 1 && unit?.kind === 0) {
-              // Keep dead player/party units so Priests know where to Resurrect them!
-              unit.dead = true
-              unit.hp = 0
+            const member = this.party?.members.get(event.id)
+            if (this.homun && event.id === this.homun.gid) {
+              if (event.reason === 1) {
+                this.homun.alive = false
+                this.homun.hp = 0
+                this.homun.target = undefined
+              } else {
+                this.homun.position = undefined
+              }
+            }
+            if (event.reason === 1 && (unit?.kind === 0 || member)) {
+              // Keep dead player/party state on BOTH unit and party member so Priests know where to Resurrect them
+              // even if the corpse briefly leaves the 14-cell view radius!
+              if (unit) {
+                unit.dead = true
+                unit.hp = 0
+              }
+              if (member) {
+                member.dead = true
+                member.hp = 0
+                if (unit?.position) {
+                  member.x = unit.position.x
+                  member.y = unit.position.y
+                }
+              }
             } else {
               this.units.delete(event.id)
               this.aggroTargets.delete(event.id)
               if (this.target === event.id) this.target = undefined
+              if (this.homun?.target === event.id) this.homun.target = undefined
             }
           }
           break
@@ -544,6 +674,9 @@ export async function runBots({
           } else {
             const unit = this.units.get(event.id)
             if (unit) unit.dead = false
+            const member = this.party?.members.get(event.id)
+            if (member) member.dead = false
+            this.failedResTargets.delete(event.id)
           }
           break
         case "posture":
@@ -577,6 +710,7 @@ export async function runBots({
               ...old,
               ...m,
               map: nextMap,
+              dead: sameMap ? Boolean(old.dead) : false,
               x: m.x ?? (sameMap ? old.x : 0),
               y: m.y ?? (sameMap ? old.y : 0),
             })
@@ -598,6 +732,7 @@ export async function runBots({
             ...old,
             ...m,
             map: nextMap,
+            dead: sameMap ? Boolean(old.dead) : false,
             x: m.x || m.y ? m.x : (sameMap ? (old.x ?? 0) : 0),
             y: m.x || m.y ? m.y : (sameMap ? (old.y ?? 0) : 0),
           })
@@ -629,9 +764,78 @@ export async function runBots({
           if (member) {
             member.hp = event.hp
             member.maxHp = event.maxHp
+            if (event.maxHp > 0) member.dead = event.hp === 0
+          }
+          const unit = this.units.get(event.accountId)
+          if (unit) {
+            unit.hp = event.hp
+            unit.maxHp = event.maxHp
+            if (event.maxHp > 0) unit.dead = event.hp === 0
+          }
+          if (event.hp > 0) this.failedResTargets.delete(event.accountId)
+          break
+        }
+        case "homunInfo": {
+          const prev = this.homun
+          this.homun = {
+            gid: prev?.gid,
+            position: prev?.position,
+            skills: prev?.skills ?? new Map(),
+            lastSkillAt: prev?.lastSkillAt ?? 0,
+            lastAttackAt: prev?.lastAttackAt ?? 0,
+            lastFollowAt: prev?.lastFollowAt ?? 0,
+            lastBuffAt: prev?.lastBuffAt ?? 0,
+            lastBloodlustAt: prev?.lastBloodlustAt ?? 0,
+            target: prev?.target,
+            name: event.name,
+            vaporized: event.vaporized,
+            alive: event.alive,
+            level: event.level,
+            hunger: event.hunger,
+            intimacy: event.intimacy,
+            hp: event.hp,
+            maxHp: event.maxHp,
+            sp: event.sp,
+            maxSp: event.maxSp,
           }
           break
         }
+        case "homunParam":
+          if (this.homun) {
+            if (event.stat === 5) {
+              this.homun.hp = event.value
+              this.homun.alive = event.value > 0
+            } else if (event.stat === 6) this.homun.maxHp = event.value
+            else if (event.stat === 7) this.homun.sp = event.value
+            else if (event.stat === 8) this.homun.maxSp = event.value
+          }
+          break
+        case "homunState":
+          if (event.kind === 0 && event.gid) {
+            if (!this.homun) {
+              this.homun = {
+                gid: event.gid, alive: true, vaporized: false, hp: 1, maxHp: 1, sp: 0, maxSp: 0,
+                skills: new Map(), lastSkillAt: 0, lastAttackAt: 0, lastFollowAt: 0, lastBuffAt: 0, lastBloodlustAt: 0,
+              }
+            } else {
+              this.homun.gid = event.gid
+            }
+            const unit = this.units.get(event.gid)
+            if (unit?.position) this.homun.position = unit.position
+          }
+          break
+        case "homunSkills":
+          if (!this.homun) {
+            this.homun = {
+              alive: true, vaporized: false, hp: 1, maxHp: 1, sp: 0, maxSp: 0,
+              skills: new Map(), lastSkillAt: 0, lastAttackAt: 0, lastFollowAt: 0, lastBuffAt: 0, lastBloodlustAt: 0,
+            }
+          }
+          this.homun.skills = new Map()
+          for (const sk of event.skills) {
+            if (sk.level > 0) this.homun.skills.set(sk.id, sk.level)
+          }
+          break
         case "partyPosition": {
           const member = this.party?.members.get(event.accountId)
           if (member) {
@@ -836,10 +1040,12 @@ export async function runBots({
         case "buff":
           this.forceBuffUntil = now + 8000
           if (this.job.archetype === "support") reply("Buffs coming right up!")
+          else if (this.job.coats) reply("Coating up!")
           break
         case "heal":
           this.forceHealUntil = now + 8000
           if (this.job.archetype === "support" || this.job.name === "Monk" || this.job.name === "Champion") reply("Healing now!")
+          else if (this.job.bottles) reply("Pitching potions now!")
           break
         case "res":
           this.forceResUntil = now + 10000
@@ -964,12 +1170,26 @@ export async function runBots({
             this.partySay(pick(lines.lowHp, this.random))
           }
           return true
+        case "useItemOn":
+          if (this.sitting) this.session.sit(false)
+          this.pendingItemSkillTarget = { targetId: action.targetId, expiresAt: now + 3500 }
+          this.session.use(action.index)
+          this.lastItemAt = now
+          this.lastActionAt = now
+          if (action.callout === "resurrecting" && this.party && partyPacer.take(this.plan.name)) {
+            this.partySay(pick(lines.resurrecting, this.random).replace("%s", action.targetName || "teammate"))
+          }
+          return true
         case "equip":
           this.session.equip(action.index, action.location)
           this.lastActionAt = now
           return true
         case "move":
           if (this.sitting) this.session.sit(false)
+          if (this.walkConfirmed && this.walkTo && now < this.walkEnd - 250 && distance(this.walkTo, action) <= 2) {
+            return true
+          }
+          this.walkConfirmed = false
           this.session.move(action.x, action.y)
           this.lastMoveAt = now
           return true
@@ -978,12 +1198,22 @@ export async function runBots({
           const unit = this.units.get(action.targetId)
           if (unit?.position) this.#face(unit.position)
           this.session.useSkill(action.skill, action.level, action.targetId)
+          this.lastSkillSent = { skill: action.skill, targetId: action.targetId, at: now }
           this.lastActionAt = now
           if (action.tracksStatus !== undefined) this.#setStatus(action.targetId, action.tracksStatus, true, action.statusMs)
           if (action.tag === "magnificat") this.lastMagniAt = now
           if (action.tag === "lex") this.lastLexAt = now
           if (action.tag === "exhale") this.lastExhaleAt = now
           if (action.tag === "song") this.lastSongAt = now
+          if (action.tag === "dispell") this.lastDispellAt = now
+          if (action.tag === "joke") this.lastJokeAt = now
+          if (action.tag === "memorize") this.lastMemorizeAt = now
+          if (action.tag === "gloria") this.lastGloriaAt = now
+          if (action.tag === "pressure") this.lastPressureAt = now
+          if (action.tag === "grandCross") this.lastGrandCrossAt = now
+          if (action.tag === "headCrush") this.lastHeadCrushAt = now
+          if (action.tag === "pitcher") this.lastPitcherAt = now
+          if (action.tag === "coat") this.lastCoatAt = now
           if (action.tag === "aoe") this.aoeCycle++
           if (action.callout === "resurrecting" && this.party && partyPacer.take(this.plan.name)) {
             this.partySay(pick(lines.resurrecting, this.random).replace("%s", action.targetName || "teammate"))
@@ -998,6 +1228,11 @@ export async function runBots({
           if (action.tag === "safetyWall") this.lastSafetyWallAt = now
           if (action.tag === "sanctuary") this.lastSanctuaryAt = now
           if (action.tag === "lp") this.lastLpAt = now
+          if (action.tag === "quagmire") this.lastQuagAt = now
+          if (action.tag === "fogWall") this.lastFogAt = now
+          if (action.tag === "hammer") this.lastHammerAt = now
+          if (action.tag === "demo") this.lastDemoAt = now
+          if (action.tag === "pitcher") this.lastPitcherAt = now
           if (action.tag === "aoe") this.aoeCycle++
           return true
         }
@@ -1081,13 +1316,23 @@ export async function runBots({
 
     /** Walks smoothly toward `target` using multi-leg server-exact A* pathfinding (`nextLeg`). */
     #walkToward(target, { exact = false } = {}) {
-      if (!this.grid || !this.position || !target) return false
-      if (distance(this.position, target) <= (exact ? 0.5 : 1.2)) return false
-      const leg = stepToward(this.grid, this.position, target)
+      const now = Date.now()
+      const here = this.#livePosition(now)
+      if (!this.grid || !here || !target) return false
+      if (distance(here, target) <= (exact ? 0.5 : 1.2)) return false
+      // Let an in-flight confirmed leg heading toward `target` finish cleanly before sending the next leg,
+      // so we never request a >17-step leg from a destination the character has not yet reached on the server.
+      if (this.walkConfirmed && this.walkTo && now < this.walkEnd - 300) {
+        if (distance(this.walkTo, target) < distance(here, target) - 0.5 || distance(this.walkTo, target) <= 2) {
+          return true
+        }
+      }
+      const leg = stepToward(this.grid, here, target)
       if (!leg) return false
       if (this.sitting) this.session.sit(false)
+      this.walkConfirmed = false
       this.session.move(leg.x, leg.y)
-      this.lastMoveAt = Date.now()
+      this.lastMoveAt = now
       return true
     }
 
@@ -1102,18 +1347,19 @@ export async function runBots({
 
     /** Builds the pure snapshot context for `decideAction()`. */
     #combatContext(now, anchor) {
+      const livePos = this.#livePosition(now) ?? this.position
       return {
         now,
         map: this.map,
         grid: this.grid,
         job: this.job,
-        anchor: anchor ?? this.position,
+        anchor: anchor ?? livePos,
         stance: this.stance,
         self: {
           accountId: this.accountId,
           name: this.plan.name,
           jobId: this.job.id,
-          position: this.position,
+          position: livePos,
           hp: this.hp,
           maxHp: this.maxHp,
           sp: this.sp,
@@ -1130,6 +1376,9 @@ export async function runBots({
         statuses: this.statuses,
         cooldowns: this.cooldowns,
         aggroTargets: this.aggroTargets,
+        failedResTargets: this.failedResTargets,
+        homun: this.homun,
+        homunReady: this.enteredMapAt > 0 && now - this.enteredMapAt > 4000,
         deadSince: this.deadSince,
         lastItemAt: this.lastItemAt,
         lastSafetyWallAt: this.lastSafetyWallAt,
@@ -1139,11 +1388,49 @@ export async function runBots({
         lastExhaleAt: this.lastExhaleAt,
         lastLpAt: this.lastLpAt,
         lastSongAt: this.lastSongAt,
+        lastQuagAt: this.lastQuagAt,
+        lastFogAt: this.lastFogAt,
+        lastDispellAt: this.lastDispellAt,
+        lastJokeAt: this.lastJokeAt,
+        lastMemorizeAt: this.lastMemorizeAt,
+        lastGloriaAt: this.lastGloriaAt,
+        lastPressureAt: this.lastPressureAt,
+        lastGrandCrossAt: this.lastGrandCrossAt,
+        lastHeadCrushAt: this.lastHeadCrushAt,
+        lastHammerAt: this.lastHammerAt,
+        lastDemoAt: this.lastDemoAt,
+        lastPitcherAt: this.lastPitcherAt,
+        lastCoatAt: this.lastCoatAt,
         aoeCycle: this.aoeCycle,
         forceBuff: now < this.forceBuffUntil,
         forceHeal: now < this.forceHealUntil,
         forceRes: now < this.forceResUntil,
         forceSp: now < this.forceSpUntil,
+      }
+    }
+
+    /** Runs the Alchemist/Creator's active Homunculus independently alongside the master's turn. */
+    #tickHomunculus(now, anchor) {
+      if (!this.job.homunculus || this.dead || !this.homun?.gid || !this.homun.alive || this.homun.vaporized) return
+      const action = decideHomunculus(this.#combatContext(now, anchor))
+      if (!action) return
+      switch (action.type) {
+        case "homunSkill":
+          this.session.useSkill(action.skill, action.level, action.targetId)
+          this.homun.lastSkillAt = now
+          if (action.isBuff) this.homun.lastBuffAt = now
+          if (action.isBloodlust) this.homun.lastBloodlustAt = now
+          break
+        case "homunAttack":
+          this.session.homunAttack(action.gid, action.targetId, true)
+          this.homun.lastAttackAt = now
+          this.homun.target = action.targetId
+          break
+        case "homunFollow":
+          this.session.homunFollow(action.gid)
+          this.homun.lastFollowAt = now
+          this.homun.target = undefined
+          break
       }
     }
 
@@ -1169,7 +1456,7 @@ export async function runBots({
       if (!route || route.goal !== goal || route.map !== this.map || now >= route.replanAt) {
         const plan = planWorldRoute(travelGraph, this.map, goal, {
           hasButterflyWing: Boolean(findItem(this.inventory, consumables.butterflyWing)),
-          position: this.position,
+          position: this.#livePosition(now),
           visibleWarper: this.#visibleWarper(),
           blockedShortcuts: this.blockedShortcuts,
           blockedEdges: this.blockedEdges,
@@ -1205,12 +1492,13 @@ export async function runBots({
 
       if (step.kind === "portal") {
         // The portal's own unit sits on the same cell when it is in view; walk right onto it.
+        const here = this.#livePosition(now)
         const portal = [...this.units.values()].find(unit => portalSprites.has(unit.job) && unit.position && distance(unit.position, step.spot) <= 2)
         const spot = portal?.position ?? step.spot
         if (this.#walkToward(spot, { exact: true })) return true
-        if (distance(this.position, spot) > 1.5 && ++route.tries > 6) return giveUp()
+        if (distance(here, spot) > 1.5 && ++route.tries > 6) return giveUp()
         // Standing on it: the server sends the change of map; nudge once in case the step landed beside it.
-        if (distance(this.position, spot) <= 1.5 && now - this.lastMoveAt > 3000) {
+        if (distance(here, spot) <= 1.5 && now - this.lastMoveAt > 3000) {
           this.session.move(spot.x, spot.y)
           this.lastMoveAt = now
           if (++route.tries > 8) return giveUp()
@@ -1219,21 +1507,33 @@ export async function runBots({
       }
 
       // An NPC: a Kafra, a ship's captain, the Tower Protection Stone, or a Warper in view.
+      const here = this.#livePosition(now)
       const npc = step.kind === "warper"
         ? this.units.get(step.npcId)
         : findNamedNpc(this.units.values(), { sprites: step.sprites, namePattern: step.namePattern, near: step.spot, maxDist: 6 })
       const spot = npc?.position ?? step.spot
-      if (distance(this.position, spot) > 5) {
+      if (distance(here, spot) > 5) {
         if (this.#walkToward(spot)) return true
         return ++route.tries > 6 ? giveUp() : true
       }
-      if (!npc) return ++route.tries > 6 ? giveUp() : true
+      if (!npc) {
+        // Wait for the in-flight walk leg to actually bring the NPC into view before counting a miss.
+        if (this.walkConfirmed && now < this.walkEnd + 300) return true
+        return ++route.tries > 6 ? giveUp() : true
+      }
       if (now < this.nextNpcAttemptAt) return true
       this.nextNpcAttemptAt = now + 4000
       const result = await this.#talkNpc(npc.id, step.matchers, { repeatLast: Boolean(step.multiTalk) })
       // Captain Janssen's first trip takes four talks in a row (donation, story, the question, the boat), each
-      // a full conversation that ends without a warp; only a talk that fails part way is a failure.
-      if (!result.warped && ++route.tries >= (step.multiTalk ? 6 : 3)) return giveUp()
+      // a full conversation that ends without a warp; advance quickly without counting completed chapters as failures.
+      if (!result.warped) {
+        if (step.multiTalk && result.ok) {
+          this.nextNpcAttemptAt = Date.now() + 900
+          if (++route.tries >= 8) return giveUp()
+        } else if (++route.tries >= (step.multiTalk ? 6 : 3)) {
+          return giveUp()
+        }
+      }
       return true
     }
 
@@ -1293,7 +1593,7 @@ export async function runBots({
           maxDist: 4,
         })
         const spot = stone?.position ?? places.towerLobby.stone
-        if (distance(this.position, spot) > 6) {
+        if (distance(this.#livePosition(now), spot) > 6) {
           this.#walkToward(spot)
           return true
         }
@@ -1385,7 +1685,8 @@ export async function runBots({
         if (gatePos && this.#walkToward(gatePos, { exact: true })) return this.#pause(600)
       }
 
-      // Priority 3: Survival & class tactical AI (healing, res, buffs, kiting, spells, tanking).
+      // Priority 3: Survival, Homunculus, & class tactical AI (healing, res, buffs, kiting, spells, tanking).
+      this.#tickHomunculus(now, leaderPos ?? this.position)
       if (now >= this.castingUntil) {
         const ctx = this.#combatContext(now, leaderPos ?? this.position)
         const action = decideAction(ctx)
@@ -1514,6 +1815,7 @@ export async function runBots({
 
       if (role === "hunter") {
         // Real tactical combat across all 58 Pre-Renewal fields & dungeons (calm pacing scales smoothly to 500 bots).
+        this.#tickHomunculus(now, homeAnchor)
         if (now >= this.castingUntil) {
           const action = decideAction(this.#combatContext(now, homeAnchor))
           if (action) {
