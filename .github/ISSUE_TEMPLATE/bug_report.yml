@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Bifrost does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not attach game files (GRFs, sprites or maps); Bifrost never includes them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Starting the host (./start.sh or npm start)
+        - In the game (browser client)
+        - Admin panel
+        - Bot players
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of ./start.sh --check
+      description: Run `./start.sh --check` (or `npm start -- --check`) on the host and paste what it prints.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Launch output or browser console
+      description: The terminal output from starting Bifrost, or errors from the browser's console (F12).
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: System and browser
+      placeholder: "CachyOS, Firefox 140"
+  - type: input
+    id: client
+    attributes:
+      label: Ragnarok Online client
+      description: Which client the host's data.grf comes from, and its date if you know it.

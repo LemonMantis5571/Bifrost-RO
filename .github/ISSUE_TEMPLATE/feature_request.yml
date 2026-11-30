@@ -1,0 +1,16 @@
+name: Idea
+description: Something that would make hosting or playing Bifrost better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you would like, and who it helps (the host, players, or both).
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: How the original game does it
+      description: Bifrost plays Pre-Renewal as the original game does. If this exists there or in rAthena, say how it works.
