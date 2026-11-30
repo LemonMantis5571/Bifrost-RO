@@ -11,11 +11,13 @@ import { existsSync, rmSync } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
+import { prepareImages, sourceFingerprint } from "../server/images.mjs"
 import { allNpcs, defaultNpcs, readSavedRates, saveRates, startAdmin, syncRatesToContainer } from "../server/admin.mjs"
 import { hdFolder, openHd } from "../server/hd.mjs"
 import {
-  askForGameFolder, checkGameFolder, describeProblems, ensureDocker, findFreePort, findGameFolders, hasCommand,
-  minimumNode, nodeVersionOk, openBrowser, readConfig, saveConfig,
+  askForGameFolder, checkGameFolder, describeProblems, dockerAccessDenied, dockerAccessProblem, dockerIsRunning, ensureDocker,
+  findFreePort, findGameFolders, gameFolderFrom, hasCommand, minimumNode, nodeVersionOk, openBrowser, pickFolderInWindow,
+  readConfig, saveConfig,
 } from "../server/launcher.mjs"
 import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
@@ -41,7 +43,8 @@ if (args.includes("--help") || args.includes("-h")) {
   --helpers <on|off>     turn every Bifrost helper NPC in Prontera on or off (off by default; remembered,
                          and the admin page's NPCs tab picks them one by one)
   --share                also open a public link for friends (needs cloudflared)
-  --no-open              do not open the browser`)
+  --no-open              do not open the browser
+  --check                check this computer and the Ragnarok folder, then stop without starting anything`)
   process.exit(0)
 }
 
@@ -82,42 +85,74 @@ function readLine(stream, pattern, onMatch) {
 
 const step = (number, text) => console.log(`\n[${number}/5] ${text}`)
 
-// Folder from --assets, the environment, the saved settings, auto-detection, or (on a terminal) a question.
-async function chooseGameFolder(problems) {
+// Folder from --assets, the environment, the saved settings, auto-detection, or (when someone is there to answer)
+// a folder window or a question in the terminal. Returns { folder } or { problem }.
+async function chooseGameFolder({ interactive = true } = {}) {
   const saved = (await readConfig(root)).assets
   let folder = flag("--assets") ?? process.env.BIFROST_GAME_ASSETS ?? saved
   if (!folder || folder.startsWith("--")) {
+    folder = undefined
     const detected = await findGameFolders()
     if (detected.length === 1) {
       folder = detected[0]
-      console.log(`  Found Ragnarok Online automatically: ${folder}`)
-    } else {
-      folder = await askForGameFolder({ suggestions: detected })
+      if (interactive) console.log(`  Found Ragnarok Online automatically: ${folder}`)
+    } else if (interactive) {
+      if (!detected.length && process.stdin.isTTY) {
+        console.log("  Could not find Ragnarok Online. Choose its folder in the window that opens, or close it to type the path here.")
+        folder = pickFolderInWindow()
+      }
+      folder ??= await askForGameFolder({ suggestions: detected })
     }
   }
   if (!folder) {
-    problems.push("Tell Bifrost where Ragnarok Online is: npm start -- --assets <folder>. The folder is the one that contains an unencrypted data.grf, and it is remembered after the first time.")
-    return undefined
+    return { problem: "Tell Bifrost where Ragnarok Online is: npm start -- --assets <folder>. The folder is the one that contains an unencrypted data.grf, and it is remembered after the first time. Bifrost does not include the game's files; they come from your own Ragnarok Online client." }
   }
-  folder = path.resolve(folder)
+  folder = await gameFolderFrom(folder)
   const result = await checkGameFolder(folder)
-  if (!result.ok) {
-    problems.push(result.problem)
-    return undefined
+  return result.ok ? { folder } : { problem: result.problem }
+}
+
+// Everything the host needs before Docker starts, as { ok, label, problem } rows: npm start stops on the
+// failed ones and --check prints them all.
+function machineChecks() {
+  const rows = []
+  const add = (ok, label, problem) => rows.push({ ok, label, problem })
+  add(nodeVersionOk(), `Node.js ${process.versions.node}`, `Node ${minimumNode.join(".")} or newer is required and this is ${process.versions.node}. Install a current version from https://nodejs.org.`)
+  const docker = hasCommand("docker")
+  add(docker, "Docker", "Docker is not installed. Install Docker Engine or Docker Desktop, then run npm start again.")
+  if (docker) add(hasCommand("docker", ["compose", "version"]), "Docker Compose v2", "Docker Compose v2 is not installed. Install the Docker Compose plugin, then run npm start again.")
+  add(hasCommand("go", ["version"]) || existsSync(binary), "Go, or an already built bridge", "Go 1.24 or newer is needed once, to build the game bridge. Install it from https://go.dev/dl, then run npm start again.")
+  if (share) add(hasCommand("cloudflared"), "cloudflared, for --share", "--share needs cloudflared. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ or leave --share out.")
+  return rows
+}
+
+// npm start -- --check: every check at once, and nothing started.
+async function check() {
+  const rows = machineChecks()
+  if (rows.find(row => row.label === "Docker")?.ok) {
+    const running = dockerIsRunning()
+    rows.push({ ok: running, label: "Docker is running and this user can use it",
+      problem: dockerAccessDenied() ? dockerAccessProblem : "Docker is not running. Start it (on Linux: sudo systemctl start docker, on Windows and macOS: open Docker Desktop)." })
   }
-  return folder
+  const game = await chooseGameFolder({ interactive: false })
+  rows.push({ ok: Boolean(game.folder), label: game.folder ? `Ragnarok Online folder: ${game.folder}` : "Ragnarok Online folder", problem: game.problem })
+  console.log("Bifrost check\n")
+  for (const row of rows) console.log(`  ${row.ok ? "✓" : "✗"} ${row.label}`)
+  for (const port of [preferredPort, preferredPort + 1]) {
+    const free = (await findFreePort(port, { tries: 1 }).catch(() => undefined)) === port
+    console.log(`  ${free ? "✓" : "•"} Port ${port} ${free ? "is free" : "is in use; Bifrost will take the next free one"}`)
+  }
+  const problems = rows.filter(row => !row.ok).map(row => row.problem)
+  console.log(problems.length ? `\n${describeProblems(problems)}` : "\nEverything Bifrost needs is here. Start it with ./start.sh (or npm start).")
+  process.exitCode = problems.length ? 1 : 0
 }
 
 async function start() {
   console.log("Bifrost")
   step(1, "Checking this computer")
-  const problems = []
-  if (!nodeVersionOk()) problems.push(`Node ${minimumNode.join(".")} or newer is required and this is ${process.versions.node}. Install a current version from https://nodejs.org.`)
-  if (!hasCommand("docker")) problems.push("Docker is not installed. Install Docker Engine or Docker Desktop, then run npm start again.")
-  else if (!hasCommand("docker", ["compose", "version"])) problems.push("Docker Compose v2 is not installed. Install the Docker Compose plugin, then run npm start again.")
-  if (!hasCommand("go", ["version"]) && !existsSync(binary)) problems.push("Go 1.24 or newer is needed once, to build the game bridge. Install it from https://go.dev/dl, then run npm start again.")
-  if (share && !hasCommand("cloudflared")) problems.push("--share needs cloudflared. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ or leave --share out.")
-  const game = await chooseGameFolder(problems)
+  const problems = machineChecks().filter(row => !row.ok).map(row => row.problem)
+  const { folder: game, problem } = await chooseGameFolder()
+  if (problem) problems.push(problem)
   if (problems.length) {
     console.error(`\n${describeProblems(problems)}`)
     process.exitCode = 1
@@ -136,9 +171,16 @@ async function start() {
 
   step(3, "Starting the game server")
   if (hasCommand("go", ["version"])) run("go", ["build", "-o", binary, "./cmd/bifrost-host"], path.join(root, "host"))
-  const built = spawnSync("docker", ["image", "inspect", "bifrost-game"], { stdio: "ignore" }).status === 0
-  if (!built) console.log("  First start: building the game server from source. This takes about 5 to 10 minutes and only happens once.")
-  run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "up", "-d", "--build", "--wait", "--wait-timeout", "180"])
+  // Download the images CI built from this exact rathena/ source, or build them here when that is not possible.
+  const source = await sourceFingerprint(path.join(root, "rathena"))
+  const images = prepareImages({ source, log: message => console.log(`  ${message}`) })
+  if (images === "build") {
+    const built = spawnSync("docker", ["image", "inspect", "bifrost-game"], { stdio: "ignore" }).status === 0
+    if (!built) console.log("  First start: building the game server from source. This takes about 5 to 10 minutes and only happens once.")
+    process.env.BIFROST_SOURCE = source
+    run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "build"])
+  }
+  run("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", "180"])
   if (helpers) {
     await saveRates(root, { ...(await readSavedRates(root)), npcs: helpers === "on" ? allNpcs : defaultNpcs })
     console.log(`  Helper NPCs: ${helpers}. Pick them one by one in the admin page's NPCs tab.`)
@@ -264,7 +306,7 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
 }
 
 try {
-  await start()
+  await (args.includes("--check") ? check() : start())
 } catch (error) {
   console.error(`\n${error.message}`)
   process.exitCode = 1

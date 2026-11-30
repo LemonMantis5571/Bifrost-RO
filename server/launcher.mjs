@@ -91,6 +91,34 @@ export async function checkGameFolder(folder) {
   return { ok: true }
 }
 
+// People often paste the path of data.grf or DATA.INI rather than the folder that holds it; take its folder.
+export async function gameFolderFrom(input) {
+  const resolved = path.resolve(input)
+  try {
+    if ((await stat(resolved)).isFile() && /\.(grf|ini)$/i.test(resolved)) return path.dirname(resolved)
+  } catch {
+    // a missing path is reported by checkGameFolder
+  }
+  return resolved
+}
+
+// Asks for the folder in a window, where the desktop offers one: zenity (GNOME and most others), kdialog (KDE) or
+// macOS's own chooser. Returns undefined when there is no window to open or the person closes it.
+export function pickFolderInWindow({ platform = process.platform, env = process.env, run = spawnSync, available = hasCommand } = {}) {
+  const title = "Choose your Ragnarok Online folder (the one with data.grf)"
+  let command
+  if (platform === "darwin") {
+    command = ["osascript", ["-e", `POSIX path of (choose folder with prompt "${title}")`]]
+  } else if (platform === "linux" && (env.DISPLAY || env.WAYLAND_DISPLAY)) {
+    if (available("zenity")) command = ["zenity", ["--file-selection", "--directory", `--title=${title}`]]
+    else if (available("kdialog", ["--version"])) command = ["kdialog", ["--getexistingdirectory", os.homedir(), "--title", title]]
+  }
+  if (!command) return undefined
+  const result = run(command[0], command[1], { encoding: "utf8" })
+  const chosen = result.status === 0 ? String(result.stdout).trim() : ""
+  return chosen || undefined
+}
+
 function defaultSearchRoots(platform = process.platform) {
   if (platform === "win32") {
     return [
@@ -181,8 +209,9 @@ export async function askForGameFolder({ input = process.stdin, output = process
       if (!answer && suggestions.length) answer = suggestions[0]
       else if (/^\d+$/.test(answer) && Number(answer) >= 1 && Number(answer) <= suggestions.length) answer = suggestions[Number(answer) - 1]
       if (!answer) continue
-      const result = await check(path.resolve(answer))
-      if (result.ok) return path.resolve(answer)
+      const folder = await gameFolderFrom(answer)
+      const result = await check(folder)
+      if (result.ok) return folder
       output.write(`${result.problem}\n`)
     }
   } finally {

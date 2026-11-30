@@ -8,7 +8,8 @@ import { Readable } from "node:stream"
 import { test } from "node:test"
 import { deflateSync } from "node:zlib"
 import {
-  askForGameFolder, checkGameFolder, configPath, describeProblems, ensureDocker, findFreePort, findGameFolders,
+  askForGameFolder, checkGameFolder, configPath, describeProblems, ensureDocker, findFreePort, findGameFolders, gameFolderFrom,
+  pickFolderInWindow,
   nodeVersionOk, openBrowser, readConfig, saveConfig,
 } from "../launcher.mjs"
 
@@ -47,6 +48,22 @@ test("a Ragnarok folder is recognised by its archives, whatever the capitalisati
   await mkdir(path.join(loose, "data"))
   assert.equal((await checkGameFolder(loose)).ok, true)
   assert.match((await checkGameFolder(path.join(root, "Data.GRF"))).problem, /not a folder/)
+  // A pasted path to the archive itself stands for its folder.
+  assert.equal(await gameFolderFrom(path.join(root, "Data.GRF")), path.resolve(root))
+  assert.equal(await gameFolderFrom(root), path.resolve(root))
+})
+
+test("the folder is asked for in a window only where the desktop has a chooser", () => {
+  const ran = []
+  const run = (command, args) => { ran.push([command, ...args]); return { status: 0, stdout: "/home/me/RO\n" } }
+  const desktop = { DISPLAY: ":0" }
+  assert.equal(pickFolderInWindow({ platform: "linux", env: desktop, run, available: name => name === "zenity" }), "/home/me/RO")
+  assert.equal(ran[0][0], "zenity")
+  assert.equal(pickFolderInWindow({ platform: "linux", env: desktop, run, available: name => name === "kdialog" }), "/home/me/RO")
+  assert.equal(ran[1][0], "kdialog")
+  assert.equal(pickFolderInWindow({ platform: "linux", env: {}, run, available: () => true }), undefined)
+  assert.equal(pickFolderInWindow({ platform: "linux", env: desktop, run, available: () => false }), undefined)
+  assert.equal(pickFolderInWindow({ platform: "darwin", run: () => ({ status: 1, stdout: "" }) }), undefined)
 })
 
 test("encrypted data.grf folders are rejected and findGameFolders only returns readable installs", async t => {

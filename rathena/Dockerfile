@@ -8,6 +8,10 @@ RUN git init && git remote add origin https://github.com/rathena/rathena.git \
 FROM mariadb:11.4 AS database
 COPY --from=source /rathena/sql-files/main.sql /docker-entrypoint-initdb.d/01-main.sql
 COPY --from=source /rathena/sql-files/logs.sql /docker-entrypoint-initdb.d/02-logs.sql
+# Which rathena/ source the image was built from (server/images.mjs), and the repository it belongs to. Last in
+# the stage, so a new value does not throw away the cached build above it.
+ARG BIFROST_SOURCE=
+LABEL io.bifrost.source="$BIFROST_SOURCE" org.opencontainers.image.source="https://github.com/LemonMantis5571/Bifrost-RO"
 
 FROM source AS build
 RUN apk add --no-cache bash cmake gcc g++ make mariadb-dev zlib-dev linux-headers
@@ -46,3 +50,7 @@ RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && chown -R rathena:rathena /rathena
 USER rathena
 CMD ["bash", "/usr/local/bin/start-rathena"]
+# Which rathena/ source the image was built from (server/images.mjs), and the repository it belongs to. Last in
+# the stage, so a new value does not throw away the cached build above it.
+ARG BIFROST_SOURCE=
+LABEL io.bifrost.source="$BIFROST_SOURCE" org.opencontainers.image.source="https://github.com/LemonMantis5571/Bifrost-RO"

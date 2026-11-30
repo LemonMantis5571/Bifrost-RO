@@ -10,7 +10,7 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
 
 1. On the host computer, install [Node.js 22.12+](https://nodejs.org/), [Go 1.24+](https://go.dev/dl/), and [Docker Engine with Compose v2](https://docs.docker.com/get-docker/). Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) only if you plan to use `--share`.
 
-   On Linux with systemd, start Docker with `sudo systemctl start docker` and make sure your user can access the Docker socket. On Arch Linux or CachyOS, the packages are `nodejs npm go docker docker-compose`; after installing them, run `sudo systemctl enable --now docker` and sign out and back in if you add your user to the `docker` group.
+   On Linux with systemd, start Docker with `sudo systemctl start docker` and make sure your user can access the Docker socket. On Arch Linux or CachyOS, the packages are `nodejs npm go docker docker-compose docker-buildx` (buildx makes building the game server faster); after installing them, run `sudo systemctl enable --now docker` and sign out and back in if you add your user to the `docker` group.
 2. Clone and launch Bifrost:
 
    ```sh
@@ -20,7 +20,7 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
    ```
 
    On Linux, `./start.sh` starts a local game and `./start.sh --share` also creates a friends link. You can also use `npm start -- --share`. On Windows PowerShell, use `npm.cmd start -- --share` if PowerShell blocks `npm.ps1`; `start.cmd --share` is available from the project folder.
-3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. Bifrost remembers the folder. The first launch installs dependencies and builds the bridge and rAthena, so give it several minutes.
+3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. You can also paste the path of `data.grf` itself. Bifrost remembers the folder. The first launch installs dependencies, builds the bridge and downloads the prebuilt game server, which takes a few minutes; if your copy of `rathena/` has changes, or the download is not possible, it builds rAthena from source instead (5 to 10 minutes, once). Run `./start.sh --check` at any time to see what is ready and what is missing, without starting anything.
 4. Use the terminal's **Play here** link to join from the host. Send friends the complete **Friends** link, including `#invite=...`. That link is for people you trust and changes each time you launch Bifrost. Keep the launch terminal open while everyone plays.
 
 For solo play on the host, run `npm start` without `--share`. You do not need `cloudflared` for this. The local game and admin links usually use ports 8099 and 8100; use the printed URLs if those ports are busy.
@@ -53,6 +53,7 @@ Windows are dark by default. For the game's own interface art, open **Options â†
 |---|---|
 | Friends see a missing or invalid invite | Resend the current **Friends** link with its `#invite=...` fragment. The host's `127.0.0.1` link only works on the host. |
 | No **Friends** link appears | Start with `--share` and check that `cloudflared --version` works and the tunnel connects. |
+| Bifrost will not start | Run `./start.sh --check` (or `npm start -- --check`) and fix each âœ— it lists. |
 | Bifrost cannot load game files | Pass the installation folder to `--assets`. Encrypted GRFs are unsupported. |
 | Sign-up is disabled | The host can enable it in Admin or create an account with `npm run account -- PlayerName`. |
 

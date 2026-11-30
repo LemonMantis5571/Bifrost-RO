@@ -5,6 +5,9 @@ services:
     build:
       context: ./rathena
       target: database
+      # Set by npm start, so the image records which source it was built from (server/images.mjs).
+      args:
+        BIFROST_SOURCE: "${BIFROST_SOURCE:-}"
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
       MARIADB_DATABASE: ragnarok
@@ -21,6 +24,8 @@ services:
     build:
       context: ./rathena
       target: game
+      args:
+        BIFROST_SOURCE: "${BIFROST_SOURCE:-}"
     init: true
     # How many storages every account has, and whether Bifrost's helper NPCs (the Trainer, the supply
     # sellers, the Warper and the rest; see rathena/start.sh) stand in the world. Helpers are off unless
