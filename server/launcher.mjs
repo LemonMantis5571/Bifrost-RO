@@ -63,7 +63,7 @@ async function probeGrfReadable(file) {
   }
 }
 
-// A usable folder holds the client's archives (data.grf, listed in DATA.INI) or an extracted data folder.
+// A usable folder holds the client's archives (data.grf or other GRFs, listed in DATA.INI) or an extracted data folder.
 export async function checkGameFolder(folder) {
   let rawEntries
   try {
@@ -74,10 +74,11 @@ export async function checkGameFolder(folder) {
   }
   const byLower = new Map(rawEntries.map(name => [name.toLowerCase(), name]))
   const hasDataGrf = byLower.has("data.grf")
+  const hasArchive = [...byLower.keys()].some(name => /\.(grf|gpf)$/.test(name))
   const hasIni = byLower.has("data.ini")
   const hasDataDir = byLower.has("data")
-  if (!hasDataGrf && !hasIni && !hasDataDir) {
-    return { ok: false, problem: `${folder} does not look like a Ragnarok Online folder: it has no data.grf, DATA.INI or data folder.` }
+  if (!hasArchive && !hasIni && !hasDataDir) {
+    return { ok: false, problem: `${folder} does not look like a Ragnarok Online folder: it has no GRF archive, DATA.INI or data folder.` }
   }
   if (hasDataGrf) {
     const probe = await probeGrfReadable(path.join(folder, byLower.get("data.grf")))
@@ -95,7 +96,7 @@ export async function checkGameFolder(folder) {
 export async function gameFolderFrom(input) {
   const resolved = path.resolve(input)
   try {
-    if ((await stat(resolved)).isFile() && /\.(grf|ini)$/i.test(resolved)) return path.dirname(resolved)
+    if ((await stat(resolved)).isFile() && /\.(grf|gpf|ini)$/i.test(resolved)) return path.dirname(resolved)
   } catch {
     // a missing path is reported by checkGameFolder
   }

@@ -90,7 +90,7 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 | Friends see a missing or invalid invite | Resend the current **Friends** link with its `#invite=...` fragment. The host's `127.0.0.1` link only works on the host. |
 | No **Friends** link appears | Start with `--share` and check that `cloudflared --version` works and the tunnel connects. |
 | Bifrost will not start | Run `./start.sh --check` (or `npm start -- --check`) and fix each ✗ it lists. |
-| Bifrost cannot load game files | Pass the installation folder to `--assets`. Encrypted GRFs are unsupported. |
+| Bifrost cannot load game files | Pass the installation folder to `--assets`. GRFs scrambled by a private server's own protection, and kRO's protected archives, are unsupported. |
 | Sign-up is disabled | The host can enable it in Admin or create an account with `npm run account -- PlayerName`. |
 
 ## Bot players
@@ -195,6 +195,8 @@ flowchart LR
 | Admin page | `server/admin.mjs`, `server/admin-ui/` | A page and API on the host only: rates and rules, helper NPCs, accounts, characters, parties, logs and database backups. |
 | Bot players | `server/bots.mjs`, `server/bots/` | Scripted players. Each one runs the client's own session code in Node, signs in through the bridge like a browser, and plays its class: travelling, hunting, joining parties and answering party chat. |
 | Launcher | `scripts/host.mjs` | `npm start`: checks the machine, downloads the bridge from the matching release (or builds it with Go), starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. |
+
+The install is read in the client's order (`server/assets.mjs`): loose files first (`data/`, `System/`, `SystemEN/`, `BGM/`, `AI/` and `skin/`, or those folders under `dll_exe/`), then the archives in the `[Data]` section of `DATA.INI`, lowest number first. Without a readable `DATA.INI`, every GRF in the folder is read, smallest first. `server/grf.mjs` reads GRF versions 0x101 to 0x103, 0x200 and 0x300 (signed "Master of Magic" or "Event Horizon", and `.gpf` patches in the same format), with zlib, LZMA, stored and DES-encrypted entries and CP949 or UTF-8 file names. Archives that a private server scrambles with its own scheme, and the entries of kRO's protected archives, are skipped with a message.
 
 A session in order:
 
