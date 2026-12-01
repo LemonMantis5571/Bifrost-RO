@@ -386,52 +386,65 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .win-inventory .item-grid { grid-column: 2; margin: 0 6px; min-height: 160px; }
 :root[data-skin="on"] .win-inventory .win-body > div > p.faint { grid-column: 2; margin: 4px 6px 6px !important; font-size: 10.5px !important; }
 /* The chat: the game's see-through dark box for what is said, over its own bar for what you type. */
-/* The chat in the Original look: the Night look's slim box at the bottom left, in light colours. The game's own
-   chat window is drawn by the client with lines rather than pictures, so there is nothing to build it from. */
+/* The chat in the Original look, as the game client draws it: a row of white tabs, a dark log framed by a thin
+   light line with the game's black scroll bar at its right (dialscr_up / dialscr_down, a grey thumb), and under it
+   the game's bar that the chat is typed into (dialog_bg), the channel in its name box and the words in the rest. */
 :root[data-skin="on"] .chat {
-  left: 0; bottom: 0; width: min(440px, calc(100vw - 12px)); border: 0; border-radius: 0; background: none; box-shadow: none;
-  backdrop-filter: none; -webkit-backdrop-filter: none; color: #1b2333; color-scheme: light;
-  --party: #1b6fb5; --whisper: #a0458a; --scroll-thumb: rgba(30, 50, 100, 0.25);
+  left: 0; bottom: 0; width: min(600px, calc(100vw - 12px)); border: 0; border-radius: 0; background: none; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 :root[data-skin="on"] .chat::before, :root[data-skin="on"] .skillbar::before { content: none; }
-:root[data-skin="on"] .chat .tabs { margin: 0; padding: 0; gap: 1px; border-radius: 0; background: none; }
+:root[data-skin="on"] .chat .tabs { margin: 0 0 -1px; padding: 0 0 0 2px; gap: 1px; border-radius: 0; background: none; position: relative; z-index: 1; }
 :root[data-skin="on"] .chat .tabs button {
-  flex: 0 1 auto; min-height: 0; height: 17px; padding: 0 9px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, 0.6); color: #4a5670;
-  font-size: 11px; font-weight: 400; box-shadow: none;
+  flex: 0 1 auto; min-height: 0; height: 18px; padding: 0 12px; border: 1px solid #a0a0a0; border-bottom-color: #d8d8d8; border-radius: 3px 3px 0 0;
+  background: #e4e4e4; color: #000000; font: 12px Tahoma, Arial, sans-serif; box-shadow: none;
 }
-:root[data-skin="on"] .chat .tabs button[aria-selected="true"] { background: rgba(255, 255, 255, 0.92); color: #10182a; }
+:root[data-skin="on"] .chat .tabs button[aria-selected="true"] { background: #ffffff; border-bottom-color: #ffffff; }
 :root[data-skin="on"] .chat-log {
-  padding: 4px 7px; background: rgba(255, 255, 255, 0.72); font-size: 12px; line-height: 1.38; border: 1px solid #b9c3d6; border-bottom: 0;
+  padding: 3px 6px; background: rgba(0, 0, 0, 0.62); border: 1px solid #d8d8d8; border-bottom: 0; font-size: 12px; line-height: 1.35;
 }
-:root[data-skin="on"] .chat-log .general { color: #2b4c8c; }
-:root[data-skin="on"] .chat-log .trade { color: #1c7c3a; }
-:root[data-skin="on"] .chat-log .lfg { color: #0e6f7a; }
-:root[data-skin="on"] .chat-log .bg { color: #a84d00; }
-:root[data-skin="on"] .chat-log .system { color: #7a5200; }
-:root[data-skin="on"] .chat-log .broadcast { color: #b5530a; }
-:root[data-skin="on"] .chat-log .self { color: #1f7a3a; }
-:root[data-skin="on"] .chat-log .public { color: #1b2333; }
+:root[data-skin="on"] .chat-log::-webkit-scrollbar { width: 10px; }
+:root[data-skin="on"] .chat-log::-webkit-scrollbar-track { background: #000000; }
+:root[data-skin="on"] .chat-log::-webkit-scrollbar-thumb { background: #9a9a9a; border-radius: 0; }
+:root[data-skin="on"][data-skin-chat-up="on"] .chat-log::-webkit-scrollbar-button:single-button:vertical:decrement {
+  display: block; height: 10px; background: var(--skin-chat-up) center / 10px 10px no-repeat;
+}
+:root[data-skin="on"][data-skin-chat-down="on"] .chat-log::-webkit-scrollbar-button:single-button:vertical:increment {
+  display: block; height: 10px; background: var(--skin-chat-down) center / 10px 10px no-repeat;
+}
 :root[data-skin="on"] .chat-form {
-  height: 24px; gap: 0; padding: 0 4px; align-items: center; background: linear-gradient(180deg, #ffffff, #e6ebf4); border: 1px solid #aab5ca;
+  height: 24px; gap: 0; padding: 0 4px; align-items: center; background: #f0f0f0; border: 1px solid #a0a0a0;
+}
+:root[data-skin="on"][data-skin-chatbar="on"] .chat-form {
+  box-sizing: border-box; flex: none; height: calc(var(--skin-chatbar-h) * 1px); padding: 0; background: none;
+  border: solid transparent; border-width: 0 calc(var(--skin-chatbar-r) * 1px) 0 calc(var(--skin-chatbar-l) * 1px);
+  border-image: var(--skin-chatbar) 0 var(--skin-chatbar-r) 0 var(--skin-chatbar-l) fill / 0 calc(var(--skin-chatbar-r) * 1px) 0 calc(var(--skin-chatbar-l) * 1px) stretch;
+  image-rendering: pixelated;
 }
 :root[data-skin="on"] .chat-form .channel {
-  min-width: 0; height: 16px; padding: 0 6px 0 2px; border: 0; border-right: 1px solid #c3cbda; border-radius: 0; background: none;
-  color: #1a3a8a; font-size: 11.5px; font-weight: 700; line-height: 1;
+  min-width: 0; height: 15px; padding: 0 6px 0 1px; border: 0; border-right: 1px solid #b4b4b4; border-radius: 0; background: none;
+  color: #1a3a8a; font-size: 12px; font-weight: 700; line-height: 1;
 }
 :root[data-skin="on"] .chat-form .channel.general { color: #2b4c8c; }
 :root[data-skin="on"] .chat-form .channel.trade { color: #1c7c3a; }
 :root[data-skin="on"] .chat-form .channel.lfg { color: #0e6f7a; }
 :root[data-skin="on"] .chat-form .channel.bg { color: #a84d00; }
 :root[data-skin="on"] .chat-form .channel.party { color: #1b6fb5; }
-:root[data-skin="on"] .chat-form .channel.whisper { color: #a0458a; }
+:root[data-skin="on"] .chat-form .channel.whisper { color: #a05a00; }
 :root[data-skin="on"] .chat-form input, :root[data-skin="on"] .chat-form input:focus {
-  min-height: 0; height: 16px; padding: 0 6px; border: 0; border-radius: 0; background: none; box-shadow: none; color: #10182a; font-size: 12px;
+  min-height: 0; height: 15px; padding: 0 5px; border: 0; border-radius: 0; background: none; box-shadow: none; color: #000000; font-size: 12px;
 }
-:root[data-skin="on"] .chat-form input::placeholder { color: #8c95a6; }
+:root[data-skin="on"] .chat-form input::placeholder { color: #8c8c8c; }
 :root[data-skin="on"] .chat-form .btn, :root[data-skin="on"] .chat-form .btn:hover:not(:disabled) {
-  min-height: 0; height: 16px; padding: 0 3px 0 7px; border: 0; border-left: 1px solid #c3cbda; border-radius: 0; background: none;
-  color: #1a3a8a; font-size: 11px; filter: none; transform: none;
+  min-height: 0; height: 15px; padding: 0 2px 0 6px; border: 0; border-left: 1px solid #b4b4b4; border-radius: 0; background: none;
+  color: #1a3a8a; font-size: 11px; font-weight: 700; line-height: 1; filter: none; transform: none;
 }
+/* The minimap's fold and unfold buttons are the game's own minus and plus. */
+:root[data-skin="on"][data-skin-map-minus="on"] .minimap .icon-btn[aria-expanded="true"],
+:root[data-skin="on"][data-skin-map-plus="on"] .minimap .icon-btn[aria-expanded="false"] {
+  width: 12px; height: 12px; font-size: 0; background: var(--skin-map-minus) center / 12px 12px no-repeat; image-rendering: pixelated;
+}
+:root[data-skin="on"][data-skin-map-plus="on"] .minimap .icon-btn[aria-expanded="false"] { background-image: var(--skin-map-plus); }
 /* The skill bar: the game's own bar, tiled vertically for 1 to 4 visible rows. Each cell is 24px square,
    the first 6px in and 2px down, 27px from one to the next; the tenth holds the expand/row control. */
 :root[data-skin="on"] .skillbar {

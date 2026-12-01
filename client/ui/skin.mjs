@@ -43,6 +43,15 @@ const extraPieces = {
   hotbar: { parts: ["shortcut/shortcut_frame"], size: [290, 34] },
   "hotbar-up": ["shortcut/btn_minus_normal"],
   "hotbar-down": ["shortcut/btn_plus_normal"],
+  // The chat: the bar it is typed into (the game's has a small box for a name at its left and a box for the
+  // words; this takes the bar's two ends and the box for the words, which is stretched between them), and the
+  // arrows of the black scroll bar beside the log.
+  chatbar: [["dialog_bg", 0, 3], ["dialog_bg", 107, 3], ["dialog_bg", 300, 1], ["dialog_bg", 568, 2], ["dialog_bg", 596, 4]],
+  "chat-up": ["dialscr_up"],
+  "chat-down": ["dialscr_down"],
+  // The minimap's buttons that fold and unfold it.
+  "map-minus": ["minimap/i_minus_1"],
+  "map-plus": ["minimap/i_plus_1"],
   sysbase: ["sys_base_off"],
   "sysbase-over": ["sys_base_on"],
   sysmini: ["sys_mini_off"],
