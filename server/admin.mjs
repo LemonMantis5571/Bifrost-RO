@@ -83,7 +83,7 @@ export const defaultRates = Object.freeze({
   startPoint: "prontera",
   warperMode: "all",
   npcs: defaultNpcs,
-  // Bot players who wait in the KVM (Level 80 and up) queue, so one player joining starts a 5 against 5.
+  // Bot players who wait in the KVM (Level 80 and up), Tierra Gorge and Flavius queues, so one player joining starts a match.
   battlegroundBots: false,
   battlegroundTier: "standard",
   // Broadcast server-wide announcements when a battleground queue is filling up or starting.

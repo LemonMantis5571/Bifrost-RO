@@ -1,12 +1,17 @@
-// Battleground bots (Bifrost's own): their gear tiers, their roster, and how they see the two teams.
+// Battleground bots (Bifrost's own): their gear tiers, their roster and its turns in the queues, how they see the two
+// teams, and the camps of Tierra Gorge and Flavius.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
-  battleView, chooseFocus, dangerAt, enemyBaseFor, escapeCell, followTeammate, isBattlegroundMap, nearestEnemy, nearestHealer,
-  noteDanger, ownBaseFor,
+  battleView, battlegroundQueues, chooseFocus, chooseForQueue, dangerAt, enemyBaseFor, escapeCell, followTeammate, freshFieldState,
+  isBattlegroundMap, marchPoint, nearestEnemy, nearestHealer, nearestSighting, noteAnnouncement, noteDanger, noteSightings, objectiveFocus,
+  ownBaseFor, queueForMap, queueWants, raiderReach, raids, sideFor, withBattlefieldWalls,
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
-import { buildInventory, efst, gearForTier, gearTiers, jobOf, planBattlegroundRoster, planRoster } from "../bots/builds.mjs"
+import {
+  battlegroundGroups, battlegroundRosterSize, buildInventory, efst, gearForTier, gearTiers, jobOf, jobs, planBattlegroundRoster, planRoster,
+} from "../bots/builds.mjs"
+import { followRoute, planWalk } from "../bots/navigation.mjs"
 
 const hydra = 4035
 const tharaFrog = 4058
@@ -58,14 +63,149 @@ test("a battleground roster is its own, in the lobby, and is geared again when t
   assert.equal(roster.length, 9)
   assert.ok(roster.every(bot => bot.role === "battleground" && bot.gearTier === "standard" && bot.home.map === "bat_room"))
   assert.ok(roster.every(bot => bot.username.startsWith("botbg") && bot.username.length <= 23))
-  const world = new Set(planRoster(20).map(bot => bot.name))
-  assert.ok(roster.every(bot => !world.has(bot.name)))
-  // Each block of five is a team with a healer.
-  assert.ok(roster.slice(0, 5).some(bot => bot.job === "High Priest"))
+  const world = new Set(planRoster(500).map(bot => bot.name.toLowerCase()))
+  assert.ok(roster.every(bot => !world.has(bot.name.toLowerCase())), "never a world bot's name, even beside 500 of them")
+  // Each block of five is a team: a healer, a front line, magic, range and damage.
+  assert.deepEqual(roster.slice(0, 5).map(bot => bot.group), ["healer", "front", "magic", "range", "damage"])
+  assert.equal(roster[0].job, "High Priest")
 
   const ready = roster.map(bot => ({ ...bot, ready: true }))
   assert.ok(planBattlegroundRoster(9, ready, "standard").every(bot => bot.ready))
   assert.ok(planBattlegroundRoster(9, ready, "bis").every(bot => !bot.ready && bot.gearTier === "bis"))
+})
+
+test("the full battleground roster brings every class a bot can play, and keeps the bots it already has", () => {
+  const roster = planBattlegroundRoster(battlegroundRosterSize, [], "standard")
+  assert.equal(new Set(roster.map(bot => bot.name)).size, roster.length)
+  assert.equal(new Set(roster.map(bot => bot.username)).size, roster.length)
+  assert.deepEqual(new Set(roster.map(bot => bot.job)), new Set(jobs.map(job => job.name)), "all of them")
+  for (const names of Object.values(battlegroundGroups)) assert.ok(names.every(name => jobOf(name)))
+  // A Bard is a man and a Dancer a woman, as the jobs are.
+  assert.ok(roster.filter(bot => bot.job === "Bard").every(bot => bot.sex === "M"))
+  assert.ok(roster.filter(bot => bot.job === "Dancer").every(bot => bot.sex === "F"))
+
+  // A host that had the old nine keeps their accounts in the new roster, whatever their place.
+  const old = [
+    { name: "Zanyn", username: "botbgzanyn", job: "High Priest", ready: true, gearTier: "standard" },
+    { name: "Valyn", username: "botbgvalyn", job: "Champion", ready: true, gearTier: "standard" },
+  ]
+  const grown = planBattlegroundRoster(battlegroundRosterSize, old, "standard")
+  assert.equal(grown.filter(bot => bot.username === "botbgzanyn" || bot.username === "botbgvalyn").length, 2)
+  assert.ok(grown.find(bot => bot.username === "botbgvalyn").ready)
+  assert.equal(grown.find(bot => bot.username === "botbgvalyn").group, "damage")
+})
+
+test("each battleground queue is kept one short of a match, and filled to full teams once it starts", () => {
+  const [kvm, tierra, flavius] = battlegroundQueues
+  assert.deepEqual(battlegroundQueues.map(queue => queue.name), ["KVM (Level 80 and up)", "Tierra Gorge", "Flavius"])
+  assert.equal(queueWants(kvm, {}), 9)
+  assert.equal(queueWants(tierra, { lined: 4 }), 7)
+  assert.equal(queueWants(flavius, { lined: 11 }), 0, "never a match of bots alone")
+  assert.equal(queueWants(kvm, { playing: 9, players: 1 }), 0)
+  assert.equal(queueWants(tierra, { playing: 11, players: 1 }), 8, "10 against 10")
+  assert.equal(queueWants(tierra, { playing: 11, players: 1, lined: 8 }), 0)
+  assert.equal(queueWants(flavius, { playing: 2, players: 1, lined: 4 }), 7, "a match that is over never fills the next line")
+  assert.equal(queueWants(flavius, { playing: 2, players: 1, lined: 11 }), 0)
+  assert.equal(queueForMap("bat_a02.gat").name, "Tierra Gorge")
+  assert.equal(queueForMap("bat_c02"), undefined, "the lower KVM brackets are for characters under level 80")
+})
+
+test("bots take their turns in a queue by part in a team and by who played longest ago", () => {
+  const bots = [
+    { name: "a", group: "healer", playedAt: 500 }, { name: "b", group: "healer", playedAt: 0 },
+    { name: "c", group: "front", playedAt: 100 }, { name: "d", group: "magic", playedAt: 0 },
+    { name: "e", group: "range", playedAt: 900 }, { name: "f", group: "damage", playedAt: 0 },
+    { name: "g", group: "damage", playedAt: 50 },
+  ]
+  const five = chooseForQueue(bots, 5, () => 0)
+  assert.deepEqual(new Set(five.map(bot => bot.group)), new Set(["healer", "front", "magic", "range", "damage"]))
+  assert.ok(five.some(bot => bot.name === "b") && !five.some(bot => bot.name === "a"), "the healer who waited longer")
+  assert.ok(five.some(bot => bot.name === "f") && !five.some(bot => bot.name === "g"))
+  assert.equal(chooseForQueue(bots, 10).length, bots.length, "no more than there are")
+  assert.deepEqual(chooseForQueue(bots, 0), [])
+})
+
+const camp = (name, x, y, job, id) => [id, { id, kind: 5, name, job, position: { x, y } }]
+
+test("in Flavius a bot brings down the other camp's Guardians, then its Crystal, and never its own", () => {
+  assert.equal(sideFor("bat_b01", { x: 87, y: 75 }), "guillaume")
+  assert.equal(sideFor("bat_b02.gat", { x: 390, y: 10 }), "croix")
+  const units = new Map([
+    camp("Blue Crystal", 328, 150, 1914, 10), camp("Croix Camp Guardian", 307, 160, 1949, 11),
+    camp("Pink Crystal", 61, 150, 1915, 12), camp("Guillaume Camp Guardian", 108, 141, 1949, 13),
+  ])
+  const ctx = { map: "bat_b01", units, self: { accountId: 1, name: "Me", position: { x: 315, y: 150 } }, party: undefined }
+  const field = freshFieldState()
+  const shielded = battleView(ctx, { camp: 7, camps: new Map([[1, 7]]), side: "guillaume", field })
+  assert.deepEqual([...shielded.units.keys()], [11], "the Crystal cannot be hurt while a Guardian stands")
+  assert.equal(objectiveFocus(shielded, { map: "bat_b01", side: "guillaume", state: field }), 11)
+  assert.deepEqual(marchPoint("bat_b01", "guillaume", field), { x: 305, y: 149 })
+
+  assert.equal(noteAnnouncement(field, "The Guardian protecting Croix's Crystal has been slain."), true)
+  const open = battleView(ctx, { camp: 7, camps: new Map([[1, 7]]), side: "guillaume", field })
+  assert.equal(objectiveFocus(open, { map: "bat_b01", side: "guillaume", state: field }), 10, "the Crystal before a Guardian")
+  assert.deepEqual(marchPoint("bat_b01", "guillaume", field), { x: 325, y: 150 })
+  // Croix's bots see Guillaume's things, and only those.
+  assert.deepEqual([...battleView(ctx, { camp: 8, camps: new Map([[1, 8]]), side: "croix", field }).units.keys()], [13])
+
+  // A Guardian that chased someone across the field is found where a teammate last saw it.
+  const sightings = new Map()
+  noteSightings(sightings, shielded, 1000)
+  assert.deepEqual(nearestSighting(sightings, { x: 90, y: 75 }, 5000), { x: 307, y: 160 })
+  noteSightings(sightings, { units: new Map([[11, { id: 11, objective: true, position: { x: 94, y: 73 } }]]) }, 6000)
+  assert.deepEqual(nearestSighting(sightings, { x: 300, y: 150 }, 7000), { x: 94, y: 73 }, "the latest sighting counts")
+  assert.equal(nearestSighting(sightings, { x: 300, y: 150 }, 40000), undefined, "an old sighting is forgotten")
+
+  // A Crystal destroyed starts the next round with both camps whole again.
+  assert.equal(noteAnnouncement(field, "Croix's Crystal has been destroyed."), true)
+  assert.deepEqual(field.guardiansDown, { guillaume: false, croix: false })
+  assert.equal(noteAnnouncement(field, "Hello"), false)
+})
+
+test("in Tierra Gorge a bot marches on the other camp's Food Depot around the barricades, and takes the flag", () => {
+  assert.equal(sideFor("bat_a01", { x: 352, y: 342 }), "guillaume")
+  assert.equal(sideFor("bat_a01", { x: 353, y: 52 }), "croix")
+  const units = new Map([
+    camp("Food Depot", 167, 50, 1910, 20), camp("Food Storage", 177, 345, 1909, 21), camp("Neutrality Flag", 273, 203, 1911, 22),
+    camp("Barricade", 170, 129, 1906, 23), camp("Croix Camp Guardian", 272, 204, 1949, 24),
+  ])
+  const ctx = { map: "bat_a01", units, self: { accountId: 1, name: "Me", position: { x: 270, y: 200 } }, party: undefined }
+  const view = battleView(ctx, { camp: 7, camps: new Map([[1, 7]]), side: "guillaume" })
+  assert.deepEqual([...view.units.keys()].sort(), [20, 22], "the Depot and the flag; not barricades, Guardians or its own Storage")
+  assert.equal(objectiveFocus(view, { map: "bat_a01", side: "guillaume" }), 22, "the flag in reach")
+  assert.deepEqual(marchPoint("bat_a01", "guillaume"), { x: 168, y: 54 })
+  assert.deepEqual(marchPoint("bat_a01", "croix"), { x: 177, y: 341 })
+  assert.equal(marchPoint("bat_c01", "croix"), undefined, "KVM has no camp to destroy")
+
+  // The damage dealers raid: they slip past enemies who are not in their way and go for the camp.
+  assert.equal(raids("bat_a01", "damage"), true)
+  assert.equal(raids("bat_a01", "healer"), false)
+  assert.equal(raids("bat_c01", "damage"), false, "KVM is only a fight")
+  const crowd = new Map([...units, [30, { id: 30, kind: 0, name: "Far", position: { x: 280, y: 200 } }], [31, { id: 31, kind: 0, name: "Near", position: { x: 271, y: 202 } }]])
+  const camps = new Map([[1, 7], [30, 8], [31, 8]])
+  const raiding = battleView({ ...ctx, units: crowd }, { camp: 7, camps, side: "guillaume", reach: raiderReach })
+  assert.ok(raiding.units.has(31) && !raiding.units.has(30), "only the enemy in its way")
+  assert.ok(battleView({ ...ctx, units: crowd }, { camp: 7, camps, side: "guillaume" }).units.has(30))
+
+  // The barricade walls the script raises are walls to the bot's map as well; other maps are left as they are.
+  const grid = { width: 400, height: 400, cells: new Uint8Array(400 * 400).fill(1) }
+  const walled = withBattlefieldWalls("bat_a01", grid)
+  assert.equal(walled.cells[129 * 400 + 177], 0)
+  assert.equal(walled.cells[266 * 400 + 190], 0)
+  assert.equal(grid.cells[129 * 400 + 177], 1, "the map cache's own grid is untouched")
+  assert.equal(withBattlefieldWalls("bat_c01", grid), grid)
+})
+
+test("a long walk keeps its route and follows it leg by leg", () => {
+  const grid = { width: 60, height: 60, cells: new Uint8Array(60 * 60).fill(1) }
+  // A wall across the middle with one gap at the far end.
+  for (let x = 0; x < 55; x++) grid.cells[30 * 60 + x] = 0
+  const route = planWalk(grid, { x: 5, y: 5 }, { x: 5, y: 55 })
+  assert.ok(route.some(cell => cell.y === 30 && cell.x >= 55), "through the gap")
+  const leg = followRoute(grid, { x: 5, y: 5 }, route)
+  const reach = Math.max(Math.abs(leg.x - 5), Math.abs(leg.y - 5))
+  assert.ok(reach >= 10 && reach <= 14, `a full leg (${reach})`)
+  assert.equal(followRoute(grid, { x: 5, y: 25 }, route), undefined, "strayed: plan again")
 })
 
 test("in a battleground the other team looks like monsters and the own team like a party", () => {

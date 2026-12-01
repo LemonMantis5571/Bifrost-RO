@@ -17,14 +17,15 @@ import {
   setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
 } from "./bots/builds.mjs"
 import {
-  battleView, chooseFocus, dangerAt, enemyBaseFor, escapeCell, followTeammate, isBattlegroundMap, nearestEnemy,
-  nearestHealer, noteDanger, ownBaseFor,
+  battleView, battlegroundQueues, chooseFocus, chooseForQueue, dangerAt, enemyBaseFor, escapeCell, followTeammate,
+  freshFieldState, hasObjectives, isBattlegroundMap, marchPoint, nearestEnemy, nearestHealer, nearestSighting,
+  noteAnnouncement, noteDanger, noteSightings, objectiveFocus, ownBaseFor, queueForMap, queueWants, raiderReach, raids, sideFor, withBattlefieldWalls,
 } from "./bots/battle.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
-  hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, portalSprites,
-  stepToward, towerGateFor, wanderTarget,
+  followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planWalk,
+  portalSprites, stepToward, towerGateFor, wanderTarget,
 } from "./bots/navigation.mjs"
 import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
 import {
@@ -87,7 +88,8 @@ export async function runBots({
   const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
   const roster = customRoster ?? (battleground ? planBattlegroundRoster(count, saved, battleground.tier) : planRoster(count, saved))
   const save = customRoster ? async () => {} : async () => {
-    const all = [...roster, ...saved.slice(roster.length)]
+    // Saved bots the roster no longer uses are kept, so their accounts are found again if it grows.
+    const all = [...roster, ...saved.filter(old => !roster.some(bot => bot.username === old.username))]
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, `${JSON.stringify(all, null, 2)}\n`)
   }
@@ -118,13 +120,19 @@ export async function runBots({
       entry.names.add(name)
       clearTimeout(entry.timer)
       entry.timer = setTimeout(() => {
-        log(line(entry.names.size))
+        const said = line(entry.names.size)
+        if (said) log(said)
         entry.names.clear()
       }, 4000)
       entry.timer.unref?.()
     }
   }
-  const queuedNews = reportBattle("queued", count => `${count} battleground bot${count === 1 ? " is" : "s are"} waiting in the ${battleground?.name} queue.`)
+  // A bot that only took another's turn in a line is not news.
+  const queuedNews = new Map()
+  const queuedFor = name => {
+    if (!queuedNews.has(name)) queuedNews.set(name, reportBattle(`queued:${name}`, count => (count > 1 ? `${count} battleground bots are waiting in the ${name} queue.` : undefined)))
+    return queuedNews.get(name)
+  }
   // The score of each match, said once however many bots see it (KVM: how many of each side still stand).
   let lastScore = ""
   const scoreNews = (map, lion, eagle) => {
@@ -134,10 +142,17 @@ export async function runBots({
   }
   const enteredNews = new Map()
   const enteredFor = map => {
-    if (!enteredNews.has(map)) enteredNews.set(map, reportBattle(`entered:${map}`, count => `A battleground match started on ${map} with ${count} bot${count === 1 ? "" : "s"}.`))
+    if (!enteredNews.has(map)) enteredNews.set(map, reportBattle(`entered:${map}`, count => `${count} battleground bot${count === 1 ? "" : "s"} went into ${queueForMap(map)?.name ?? "the battle"} on ${map}.`))
     return enteredNews.get(map)
   }
   const names = new Set(roster.map(bot => bot.name))
+  // Where each team's bots last saw the other camp's objects, by map and camp (battle.mjs noteSightings).
+  const sightings = new Map()
+  const sightingsFor = (map, side) => {
+    const key = `${map}:${side}`
+    if (!sightings.has(key)) sightings.set(key, new Map())
+    return sightings.get(key)
+  }
 
   // Batch-provision all new, outdated, or DB-missing bots in MariaDB in ~1 second.
   const existingLogins = new Set(database("SELECT LOWER(userid) FROM login WHERE userid LIKE 'bot%';", root).map(([u]) => u))
@@ -334,6 +349,16 @@ export async function runBots({
     queue = "idle"
     queueSince = 0
     nextQueueAt = 0
+    // The battleground this bot was sent to queue for (the roster's turns, `fillQueues` below), when it last
+    // fought in one, and when it was asked to step out of a line that waited too long.
+    assignment
+    playedAt = 0
+    leavingSince = 0
+    // In Tierra Gorge and Flavius: the camp it fights for ("guillaume" or "croix"), what it has heard of the
+    // battle (battle.mjs noteAnnouncement), and the route of a long walk across the field.
+    side
+    field = freshFieldState()
+    longWalk
 
     constructor(plan) {
       this.plan = plan
@@ -429,11 +454,22 @@ export async function runBots({
       this.focus = undefined
       this.enemyBase = enemyBaseFor(map, position)
       this.ownBase = ownBaseFor(map, position)
-      if (this.plan.role === "battleground" && isBattlegroundMap(map) && prevMap !== map) enteredFor(map)(this.plan.name)
+      this.longWalk = undefined
+      if (this.plan.role === "battleground" && isBattlegroundMap(map) && prevMap !== map) {
+        enteredFor(map)(this.plan.name)
+        // The camp is known from where the battle first puts the bot; a respawn later can be anywhere (a team that
+        // took Tierra Gorge's flag respawns beside it).
+        this.side = sideFor(map, position)
+        this.field = freshFieldState()
+        this.playedAt = Date.now()
+        this.assignment = queueForMap(map)?.name ?? this.assignment
+      }
       if (this.plan.role === "battleground" && !isBattlegroundMap(map) && prevMap && isBattlegroundMap(prevMap)) {
-        // Back in the lobby after a match: queue again after a breather.
+        // Back in the lobby after a match: rest, then wait to be sent to a queue again.
         this.queue = "idle"
-        this.nextQueueAt = Date.now() + between(6000, 15000, this.random)
+        this.assignment = undefined
+        this.side = undefined
+        this.nextQueueAt = Date.now() + between(20000, 60000, this.random)
       }
       if (isTowerMap(map)) this.wantTower = false
       if (prevMap !== map) {
@@ -449,7 +485,7 @@ export async function runBots({
         this.grid = undefined
         cells(map).then(grid => {
           if (this.map === map) {
-            this.grid = grid
+            this.grid = withBattlefieldWalls(map, grid)
             this.#wake()
           }
         }).catch(() => {})
@@ -480,13 +516,15 @@ export async function runBots({
           break
         case "battlegroundApplied":
           if (event.result === "accepted" || event.result === "duplicate") {
-            if (this.queue !== "waiting") queuedNews(this.plan.name)
+            if (this.queue !== "waiting") queuedFor(event.name)(this.plan.name)
             this.queue = "waiting"
             this.queueSince = now
           } else {
             this.queue = "idle"
+            this.assignment = undefined
             this.nextQueueAt = now + 60000
-            log(`${this.plan.name} could not queue for ${event.name}: ${event.result}.`)
+            // "reconnect" is the queue saying a match is being called in just now; it is not worth a line.
+            if (event.result !== "reconnect") log(`${this.plan.name} could not queue for ${event.name}: ${event.result}.`)
           }
           break
         case "battlegroundQueue":
@@ -506,7 +544,11 @@ export async function runBots({
         case "battlegroundQueueEnded":
           if (!isBattlegroundMap(this.map)) {
             this.queue = "idle"
-            this.nextQueueAt = Math.max(this.nextQueueAt, now + between(3000, 8000, this.random))
+            this.assignment = undefined
+            // Leaving a queue keeps a character out of every queue for a minute (SC_ENTRY_QUEUE_APPLY_DELAY).
+            const rest = this.leavingSince ? between(70000, 120000, this.random) : between(3000, 8000, this.random)
+            this.leavingSince = 0
+            this.nextQueueAt = Math.max(this.nextQueueAt, now + rest)
           }
           break
         case "selfWalk": {
@@ -757,6 +799,8 @@ export async function runBots({
           } else {
             const unit = this.units.get(event.id)
             const member = this.party?.members.get(event.id)
+            // A camp's object that fell is no longer worth walking to.
+            if (event.reason === 1 && this.side) sightingsFor(this.map, this.side).delete(event.id)
             if (this.homun && event.id === this.homun.gid) {
               if (event.reason === 1) {
                 this.homun.alive = false
@@ -990,6 +1034,11 @@ export async function runBots({
           if (!event.self && !this.#withParty()) this.#onPublicChat(event)
           break
         case "message":
+          // Flavius tells the map when a Crystal loses its Guardians and when a round ends.
+          if (this.plan.role === "battleground" && hasObjectives(this.map) && noteAnnouncement(this.field, event.text)) {
+            this.longWalk = undefined
+            break
+          }
           if (isTowerMap(this.map) && /All Monsters on the .* Level have been defeated/i.test(event.text)) {
             this.floorCleared = true
             this.#wake()
@@ -1269,9 +1318,13 @@ export async function runBots({
       const list = await this.#characters()
       const mine = list.characters.find(character => character.name === plan.name) ?? list.characters[0]
       if (!mine) throw new Error(`${plan.name} has no character on this account.`)
+      // A new session is in no battleground queue, whatever the last one was waiting for.
+      this.queue = "idle"
+      this.assignment = undefined
+      this.leavingSince = 0
       this.session.select(mine.slot)
       await this.until(event => event.type === "map", "the map")
-      this.grid = await cells(this.map)
+      this.grid = withBattlefieldWalls(this.map, await cells(this.map))
       if (!quiet) log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}/${this.job.archetype}).`)
     }
 
@@ -1459,14 +1512,26 @@ export async function runBots({
       const here = this.#livePosition(now)
       if (!this.grid || !here || !target) return false
       if (distance(here, target) <= (exact ? 0.5 : 1.2)) return false
+      // Across Tierra Gorge or Flavius (400 cells, canyons and walls) the route is planned once and followed.
+      const key = hasObjectives(this.map) && distance(here, target) > 20 ? `${target.x},${target.y}` : undefined
       // Let an in-flight confirmed leg heading toward `target` finish cleanly before sending the next leg,
       // so we never request a >17-step leg from a destination the character has not yet reached on the server.
       if (this.walkConfirmed && this.walkTo && now < this.walkEnd - 300) {
+        if (key && this.longWalk?.key === key) return true
         if (distance(this.walkTo, target) < distance(here, target) - 0.5 || distance(this.walkTo, target) <= 2) {
           return true
         }
       }
-      const leg = stepToward(this.grid, here, target)
+      let leg
+      if (key) {
+        if (this.longWalk?.key !== key || this.longWalk.grid !== this.grid) {
+          this.longWalk = { key, grid: this.grid, route: planWalk(this.grid, here, target) }
+        }
+        leg = followRoute(this.grid, here, this.longWalk.route)
+        // Strayed from the route (a fight, a knock-back): plan it again next time.
+        if (!leg) this.longWalk = undefined
+      }
+      leg ??= stepToward(this.grid, here, target)
       if (!leg) return false
       if (this.sitting) this.session.sit(false)
       this.walkConfirmed = false
@@ -2042,12 +2107,18 @@ export async function runBots({
     async #battleTick() {
       const now = Date.now()
       if (!isBattlegroundMap(this.map)) {
-        // The lobby: keep a place in the queue, and mill about while waiting.
+        // The lobby: queue for the battleground the roster sent this bot to, and mill about while waiting.
+        if (this.leavingSince && now - this.leavingSince > 15000) {
+          // The queue never said it let the bot go; it is free again all the same.
+          this.leavingSince = 0
+          this.queue = "idle"
+          this.assignment = undefined
+        }
         const stale = this.queue === "applying" && now - this.queueSince > 12000
-        if ((this.queue === "idle" || stale) && now >= this.nextQueueAt) {
+        if (this.assignment && !this.leavingSince && (this.queue === "idle" || stale) && now >= this.nextQueueAt) {
           this.queue = "applying"
           this.queueSince = now
-          this.session.battlegroundJoin(battleground.name)
+          this.session.battlegroundJoin(this.assignment)
           return this.#pause(1500)
         }
         if (this.random() < 0.35) this.#walkRandom(this.plan.home ?? this.position, this.plan.home?.radius ?? 6)
@@ -2058,10 +2129,28 @@ export async function runBots({
       if (!this.position || !this.grid) return this.#pause(500)
       if (now < this.castingUntil) return this.#pause(300)
       const here = this.#livePosition(now) ?? this.position
+      // Tierra Gorge and Flavius are over when the winning camp's Vintenar appears by each team's respawn point
+      // (enablenpc in tierra01.txt and flavius01.txt): talking to it hands out the badges and leaves the field.
+      if (hasObjectives(this.map) && !this.busyDialog) {
+        const vintenar = [...this.units.values()].find(unit => unit.kind !== 0 && unit.kind !== 5 && /Vintenar/i.test(unit.name ?? "") && unit.position && distance(here, unit.position) <= 12)
+        if (vintenar) {
+          await this.#pause(between(1500, 5000, this.random))
+          if (!stopping && isBattlegroundMap(this.map)) await this.#talkNpc(vintenar.id)
+          return this.#pause(1500)
+        }
+      }
       const melee = this.job.archetype === "melee" || this.job.archetype === "tank"
+      const raider = raids(this.map, this.plan.group)
       const context = this.#combatContext(now, here)
-      const sides = { camp: this.camp, camps: this.camps, teamHealth: this.teamHealth }
-      const focusId = chooseFocus(battleView(context, sides), { now, previous: this.focus, melee, dangers: this.dangers })
+      const sides = {
+        camp: this.camp, camps: this.camps, teamHealth: this.teamHealth, side: this.side, field: this.field,
+        reach: raider ? raiderReach : Infinity,
+      }
+      const seen = battleView(context, sides)
+      if (this.side) noteSightings(sightingsFor(this.map, this.side), seen, now)
+      // An enemy player in reach first; with none, the other camp's object (Tierra Gorge, Flavius).
+      const focusId = chooseFocus(seen, { now, previous: this.focus, melee, dangers: this.dangers, range: raider ? raiderReach : 14 })
+        ?? objectiveFocus(seen, { map: this.map, side: this.side, state: this.field })
       if (focusId !== this.focus?.id) this.focus = focusId === undefined ? undefined : { id: focusId, until: now + between(3000, 6000, this.random) }
       const view = battleView(context, { ...sides, focus: focusId })
 
@@ -2111,10 +2200,17 @@ export async function runBots({
       }
       if (intoDanger) return this.#pause(between(400, 700, this.random))
       // Nothing to do here. A healer keeps up with its team; the others close in on the nearest enemy, or march on
-      // the other team's base, each a few cells to the side so that the team does not walk in one file.
-      const enemy = nearestEnemy(view)
+      // the other team's base, each a few cells to the side so that the team does not walk in one file. In Tierra
+      // Gorge and Flavius the march is on the other camp's Food Depot or Crystal, and only an enemy close by
+      // turns a bot aside (a raider, only one in its way): the battle is won at the camp, not by chasing players
+      // across the field.
+      const objectives = hasObjectives(this.map)
+      const enemy = nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30)
       const support = this.job.archetype === "support"
-      const goal = support ? followTeammate(view) ?? this.ownBase : enemy?.position ?? this.enemyBase
+      const march = objectives
+        ? nearestSighting(sightingsFor(this.map, this.side), here, now) ?? marchPoint(this.map, this.side, this.field)
+        : this.enemyBase
+      const goal = support ? followTeammate(view) ?? (objectives ? march : this.ownBase) : enemy?.position ?? march
       if (goal) {
         const spread = enemy && !support ? goal : { x: goal.x + this.lane, y: goal.y - this.lane }
         const spot = isWalkable(this.grid, spread.x, spread.y) && !dangerAt(this.dangers, spread, now) ? spread : goal
@@ -2176,6 +2272,44 @@ export async function runBots({
     database(`DELETE s FROM sc_data s JOIN login l ON l.account_id = s.account_id WHERE l.userid IN (${users}) AND s.type IN (704, 705);`, root)
   }
 
+  // Battleground bots take turns. Every few seconds each queue is sent the bots it wants (battle.mjs queueWants:
+  // one short of a match while it waits for a player, then enough to fill both teams once a match is on), chosen
+  // by their part in a team and by who played longest ago (chooseForQueue). A line that waits a long time for a
+  // player lets one bot go now and then, so the faces in the queue and the lobby keep changing.
+  const rotateAfterMs = 6 * 60000
+  const rotatedAt = new Map()
+  const fillQueues = () => {
+    if (stopping) return
+    const now = Date.now()
+    const online = bots.filter(bot => bot.map && !bot.session.idle)
+    const ours = new Set(online.map(bot => bot.accountId))
+    for (const queue of battlegroundQueues) {
+      const playing = online.filter(bot => queue.maps.includes(bot.map))
+      const lined = online.filter(bot => bot.assignment === queue.name && !queue.maps.includes(bot.map))
+      const players = new Set()
+      for (const bot of playing) {
+        for (const [id, camp] of bot.camps) if (camp && !ours.has(id)) players.add(id)
+      }
+      const wants = queueWants(queue, { playing: playing.length, lined: lined.length, players: players.size })
+      if (wants > 0) {
+        const free = online.filter(bot => !isBattlegroundMap(bot.map) && !bot.assignment && bot.queue === "idle"
+          && !bot.leavingSince && now >= bot.nextQueueAt)
+        const picked = chooseForQueue(free.map(bot => ({ bot, group: bot.plan.group, playedAt: bot.playedAt })), wants)
+        for (const { bot } of picked) bot.assignment = queue.name
+        continue
+      }
+      if (playing.length || now - (rotatedAt.get(queue.name) ?? 0) < 90000) continue
+      const longest = lined.filter(bot => bot.queue === "waiting" && now - bot.queueSince > rotateAfterMs)
+        .sort((a, b) => a.queueSince - b.queueSince)[0]
+      if (longest) {
+        rotatedAt.set(queue.name, now)
+        longest.leavingSince = now
+        longest.session.battlegroundLeave(queue.name)
+      }
+    }
+  }
+  const queueTimer = battleground ? setInterval(fillQueues, 3000) : undefined
+
   // Concurrent staggered login waves: fast enough to bring 500 bots online across Rune-Midgarts smoothly
   // without overwhelming rAthena's login/char handshake.
   const quiet = roster.length > 16
@@ -2217,6 +2351,7 @@ export async function runBots({
     bots,
     stop() {
       stopping = true
+      clearInterval(queueTimer)
       for (const bot of bots) bot.stop()
     },
   }

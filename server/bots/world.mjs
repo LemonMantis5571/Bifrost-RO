@@ -69,6 +69,37 @@ function buildBotNames(target = 520) {
 
 export const botNames = buildBotNames(520)
 
+/**
+ * Names for battleground bots: the same syllables as the world's names, in pairs the world's list never reaches,
+ * shuffled once with a fixed seed so that a roster does not read like a list (Kalwyn, Doreth, Selira...).
+ * A world of 500 bots and a full battleground roster never share a name.
+ */
+export function battlegroundNames(count) {
+  const taken = new Set(botNames.map(name => name.toLowerCase()))
+  const names = []
+  for (const suffix of suffixes) {
+    for (const prefix of prefixes) {
+      const name = prefix + suffix
+      // Two vowels or a repeated syllable at the join read badly (Faear, Narar).
+      const clash = /[aeiouy]$/.test(prefix) && /^[aeiouy]/.test(suffix)
+      if (!clash && prefix.slice(-2) !== suffix.slice(0, 2) && !taken.has(name.toLowerCase())) names.push(name)
+    }
+  }
+  // xorshift32, as builds.mjs `seeded`, so the order is the same on every host.
+  let state = 0x9e3779b9
+  const random = () => {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return (state >>> 0) / 4294967296
+  }
+  for (let index = names.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1))
+    ;[names[index], names[other]] = [names[other], names[index]]
+  }
+  return names.slice(0, count)
+}
+
 // Verified walkable town squares across Rune-Midgarts (every coordinate verified in map_cache.dat).
 export const townZones = [
   // Prontera hub districts (weighted slightly higher for the capital).

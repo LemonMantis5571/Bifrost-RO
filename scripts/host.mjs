@@ -45,8 +45,8 @@ if (args.includes("--help") || args.includes("-h")) {
   --bots <number>        bot players across Rune-Midgarts (1 to 500; none by default)
   --helpers <on|off>     turn every Bifrost helper NPC in Prontera on or off (off by default; remembered,
                          and the admin page's NPCs tab picks them one by one)
-  --bg-bots <tier|off>   bot players fill the KVM (Level 80 and up) battleground queue, with budget, standard
-                         or bis gear ("standard" when no tier is given; remembered; off by default)
+  --bg-bots <tier|off>   bot players fill the KVM (Level 80 and up), Tierra Gorge and Flavius queues, with
+                         budget, standard or bis gear ("standard" when no tier is given; remembered; off by default)
   --share                also open a public link for friends (needs cloudflared)
   --no-open              do not open the browser
   --check                check this computer and the Ragnarok folder, then stop without starting anything`)
@@ -248,7 +248,7 @@ async function start() {
     battlegroundCrew = undefined
     battlegroundTier = wanted
     if (!wanted || !bridgeAddress || stopping) return
-    console.log(`\nBattleground bots are joining the KVM (Level 80 and up) queue with ${wanted} gear.`)
+    console.log(`\nBattleground bots are taking turns in the KVM, Tierra Gorge and Flavius queues with ${wanted} gear.`)
     const crew = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs"), "--battleground", wanted], {
       cwd: root, stdio: ["ignore", "inherit", "inherit"],
       env: { ...process.env, BIFROST_URL: bridgeAddress.url, BIFROST_TOKEN: bridgeAddress.token, BIFROST_PARENT: String(process.pid) },

@@ -4,7 +4,8 @@
 //
 // On top of that it fights the way players fight each other: it steps out of an enemy's area spell once it sees the
 // casting circle, goes after the enemy who is casting or keeping the other team alive rather than the nearest
-// one, and a healer stays with its team instead of walking into the enemy.
+// one, and a healer stays with its team instead of walking into the enemy. In Tierra Gorge and Flavius it goes
+// for the other camp's Food Depot or Crystal, and it is sent to whichever queue needs it (battlegroundQueues).
 import { canReach, distance, isWalkable } from "./navigation.mjs"
 
 // Enemy area spells worth stepping out of: how far from the aimed cell they reach and how long they keep hurting
@@ -136,14 +137,227 @@ export function followTeammate(view) {
   return best?.at
 }
 
-// The two team bases of each KVM arena (RespawnX/RespawnY in rAthena's db/battleground_db.yml).
+// The two team bases of each arena (RespawnX/RespawnY in rAthena's db/battleground_db.yml): KVM's, and where
+// Tierra Gorge and Flavius send each team at the start (bg_warp in npc/battleground/tierra/tierra01.txt and
+// flavius/flavius01.txt).
 const bases = Object.freeze({
   bat_c01: [{ x: 52, y: 129 }, { x: 147, y: 55 }],
   bat_c02: [{ x: 52, y: 129 }, { x: 147, y: 55 }],
   bat_c03: [{ x: 52, y: 129 }, { x: 147, y: 55 }],
+  bat_a01: [{ x: 352, y: 342 }, { x: 353, y: 52 }],
+  bat_a02: [{ x: 352, y: 342 }, { x: 353, y: 52 }],
+  bat_b01: [{ x: 87, y: 75 }, { x: 311, y: 224 }],
+  bat_b02: [{ x: 87, y: 75 }, { x: 311, y: 224 }],
 })
 
 export const isBattlegroundMap = map => /^bat_[abc]0\d$/i.test(String(map ?? "").replace(/\.gat$/i, ""))
+
+const mapKey = map => String(map ?? "").replace(/\.gat$/i, "").toLowerCase()
+
+// The battlegrounds bots queue for, by the names rAthena's db/battleground_db.yml gives them. `required` is its
+// MinPlayers (a match starts once both teams have that many), `teamSize` Bifrost's MaxPlayers
+// (rathena/db/bifrost_battleground_db.yml). The two lower KVM brackets need characters under level 80, which
+// battleground bots are not.
+export const battlegroundQueues = Object.freeze([
+  { name: "KVM (Level 80 and up)", maps: ["bat_c01"], required: 5, teamSize: 5 },
+  { name: "Tierra Gorge", maps: ["bat_a01", "bat_a02"], required: 6, teamSize: 10 },
+  { name: "Flavius", maps: ["bat_b01", "bat_b02"], required: 6, teamSize: 10 },
+])
+
+/** The queue whose matches are fought on `map`, if bots fill it. */
+export const queueForMap = map => battlegroundQueues.find(queue => queue.maps.includes(mapKey(map)))
+
+/**
+ * How many more bots `queue` wants in its line just now. With no match on, one short of a match
+ * (2 x required - 1), so that a match always starts with a player. During a match, enough to bring both teams
+ * to full size: rAthena puts whoever queues while a match is on into it, on the smaller side
+ * (bg_queue_join_multi). `playing` are the bots in the match, `lined` the bots queued or on their way in,
+ * `players` the people the bots have seen fighting in it. The line is never longer than one short of a match
+ * either way: a match that is over looks like one short of bots while they leave, and its queue already takes
+ * the next match's line (rathena/patches/battleground-requeue.patch), which bots alone must not start.
+ */
+export function queueWants(queue, { playing = 0, lined = 0, players = 0 }) {
+  const short = 2 * queue.required - 1 - lined
+  if (playing > 0) return Math.max(0, Math.min(2 * queue.teamSize - playing - players - lined, short))
+  return Math.max(0, short)
+}
+
+// The part each battleground bot plays in a team (builds.mjs battlegroundGroups), taken in turn when bots are
+// sent to a queue, so that the queue can split them either way and both sides still have a healer.
+export const teamParts = Object.freeze(["healer", "front", "magic", "range", "damage"])
+
+/**
+ * Which of `free` bots ({ group, playedAt }) go to a queue that wants `count`: the parts in turn, and within a
+ * part whoever played longest ago, so that every bot takes its turn and no two matches look alike.
+ */
+export function chooseForQueue(free, count, random = Math.random) {
+  const order = free.map(bot => ({ bot, key: random() })).sort((a, b) => (a.bot.playedAt ?? 0) - (b.bot.playedAt ?? 0) || a.key - b.key)
+  const chosen = []
+  let turn = Math.floor(random() * teamParts.length)
+  while (chosen.length < count && order.length) {
+    const part = teamParts[turn++ % teamParts.length]
+    const at = order.findIndex(entry => entry.bot.group === part)
+    chosen.push(order.splice(at >= 0 ? at : 0, 1)[0].bot)
+  }
+  return chosen
+}
+
+// ---- Tierra Gorge and Flavius: battles won by destroying the other team's camp ----
+//
+// Guillaume's team (TeamA) holds the north of Tierra Gorge and the west of Flavius, Croix's (TeamB) the south and
+// the east. The objects are bg_monster units with the names the scripts give them (npc/battleground/tierra/
+// tierra01.txt, flavius/flavius01.txt; the 02 arenas are copies on bat_a02 and bat_b02).
+const tierra = {
+  sideAt: ({ y }) => (y >= 200 ? "guillaume" : "croix"),
+  ownerOf(unit) {
+    const name = unit.name ?? ""
+    if (/^Food Storage/i.test(name)) return "guillaume"
+    if (/^Food Depot/i.test(name)) return "croix"
+    if (/^Barricade/i.test(name)) return unit.position?.y >= 200 ? "guillaume" : "croix"
+    if (/^Neutrality Flag/i.test(name)) return "neutral"
+    if (/^Guillaume/i.test(name)) return "guillaume"
+    if (/^Croix/i.test(name)) return "croix"
+    return undefined
+  },
+  // The Food Storage (177,345) and Food Depot (167,50), and the Neutrality Flag on the way (273,203). A captured
+  // flag is guarded by 457,599 HP Camp Guardians; going through them is not worth a fight.
+  targets(unit, enemy) {
+    const owner = tierra.ownerOf(unit)
+    if (owner === "neutral") return true
+    return owner === enemy && /^Food (Storage|Depot)/i.test(unit.name ?? "")
+  },
+  march: (side) => (side === "guillaume" ? { x: 168, y: 54 } : { x: 177, y: 341 }),
+  // The barricade walls (setwall "bat_a01",186,266,16,6 and 170,129,16,6, with a Barricade monster on each cell
+  // and one more): the server keeps them up until a barricade falls, and the map cache does not know them.
+  walls: [{ from: 185, to: 201, y: 266 }, { from: 169, to: 185, y: 129 }],
+}
+
+const flavius = {
+  sideAt: ({ x }) => (x < 200 ? "guillaume" : "croix"),
+  ownerOf(unit) {
+    const name = unit.name ?? ""
+    if (/^Pink Crystal/i.test(name)) return "guillaume"
+    if (/^Blue Crystal/i.test(name)) return "croix"
+    if (/^Guillaume/i.test(name)) return "guillaume"
+    if (/^Croix/i.test(name)) return "croix"
+    return undefined
+  },
+  // Each Crystal cannot be hurt while its two Camp Guardians stand (UMOB_DMGIMMUNE until they fall).
+  targets(unit, enemy, state) {
+    if (flavius.ownerOf(unit) !== enemy) return false
+    return /Crystal/i.test(unit.name ?? "") ? Boolean(state.guardiansDown?.[enemy]) : /Guardian/i.test(unit.name ?? "")
+  },
+  // Guillaume's Crystal stands at 61,150 behind its Guardians at 108,141 and 108,159; Croix's at 328,150 behind
+  // 307,138 and 307,160.
+  march(side, state) {
+    const enemy = side === "guillaume" ? "croix" : "guillaume"
+    const down = state.guardiansDown?.[enemy]
+    if (enemy === "croix") return down ? { x: 325, y: 150 } : { x: 305, y: 149 }
+    return down ? { x: 64, y: 150 } : { x: 110, y: 150 }
+  },
+  walls: [],
+}
+
+const battlefields = Object.freeze({ bat_a01: tierra, bat_a02: tierra, bat_b01: flavius, bat_b02: flavius })
+
+/**
+ * Whether a bot of `part` (builds.mjs battlegroundGroups) raids on `map`: in Tierra Gorge and Flavius a team's
+ * damage dealers slip past the fight in the middle and go for the other camp, as players split into attack and
+ * defence. Two teams that only fight each other in the middle, healed by their priests, never end a battle.
+ */
+export const raids = (map, part) => Boolean(battlefields[mapKey(map)]) && part === "damage"
+
+// How close an enemy player has to be before a raider turns to fight it.
+export const raiderReach = 4
+
+/** Whether `map` is a battleground won by destroying the other camp (Tierra Gorge, Flavius). */
+export const hasObjectives = map => Boolean(battlefields[mapKey(map)])
+
+/** Which team ("guillaume" or "croix") a bot fights for, from where it arrived on `map`. */
+export function sideFor(map, arrival) {
+  const field = battlefields[mapKey(map)]
+  return field && arrival ? field.sideAt(arrival) : undefined
+}
+
+/** What a bot on `map` has heard so far: which Crystals have lost their Guardians (Flavius). */
+export const freshFieldState = () => ({ guardiansDown: { guillaume: false, croix: false } })
+
+/**
+ * Takes in a line the battleground announced to the map (mapannounce in flavius01.txt): the Guardians of a
+ * Crystal have fallen, or a Crystal was destroyed, which starts a new round with both camps whole again.
+ */
+export function noteAnnouncement(state, text) {
+  const slain = /Guardian protecting (Guillaume|Croix)'s Crystal has been slain/i.exec(text ?? "")
+  if (slain) {
+    state.guardiansDown[slain[1].toLowerCase()] = true
+    return true
+  }
+  if (/(Guillaume|Croix)'s Crystal has been destroyed/i.test(text ?? "")) {
+    state.guardiansDown = { guillaume: false, croix: false }
+    return true
+  }
+  return false
+}
+
+/**
+ * Remembers where the bot saw the other camp's objects. A team's bots share one record, as players call out a
+ * target: Flavius's Camp Guardians chase whoever hits them far from where they stand at first, and a team that
+ * waited at the empty spot never brought them down.
+ */
+export function noteSightings(sightings, view, now) {
+  for (const unit of view.units.values()) {
+    if (unit.objective && unit.position && !unit.dead) sightings.set(unit.id, { position: unit.position, at: now })
+  }
+}
+
+/** The nearest of the other camp's objects a teammate saw in the last `maxAge` milliseconds, if any. */
+export function nearestSighting(sightings, from, now, maxAge = 30000) {
+  let best
+  for (const [id, seen] of sightings) {
+    if (now - seen.at > maxAge) {
+      sightings.delete(id)
+      continue
+    }
+    const away = distance(from, seen.position)
+    if (!best || away < best.away) best = { position: seen.position, away }
+  }
+  return best?.position
+}
+
+/** Where a bot of `side` heads when nothing is in reach: the other camp's object, or what guards it. */
+export function marchPoint(map, side, state = freshFieldState()) {
+  const field = battlefields[mapKey(map)]
+  return field && side ? field.march(side, state) : undefined
+}
+
+/** `grid` with the walls a battleground's script raises and the map cache does not show. */
+export function withBattlefieldWalls(map, grid) {
+  const field = battlefields[mapKey(map)]
+  if (!grid || !field?.walls.length) return grid
+  const cells = new Uint8Array(grid.cells)
+  for (const wall of field.walls) {
+    for (let x = wall.from; x <= wall.to; x++) cells[wall.y * grid.width + x] = 0
+  }
+  return { ...grid, cells }
+}
+
+/**
+ * The other camp's object (or the neutral flag) this bot should hit when no enemy player is in reach: the one
+ * that wins the battle first, then the nearest.
+ */
+export function objectiveFocus(view, { map, side, state = freshFieldState(), range = 16 }) {
+  const field = battlefields[mapKey(map)]
+  if (!field || !side) return undefined
+  let best
+  for (const unit of view.units.values()) {
+    if (!unit.objective || unit.dead || !unit.position) continue
+    const away = distance(view.self.position, unit.position)
+    if (away > range) continue
+    const score = away - (/Crystal|Food (Storage|Depot)/i.test(unit.name ?? "") ? 20 : 0)
+    if (!best || score < best.score) best = { unit, score }
+  }
+  return best?.unit.id
+}
 
 /** The base of the other team: the one farther from where this bot arrived. */
 export function enemyBaseFor(map, arrival) {
@@ -163,15 +377,25 @@ export function ownBaseFor(map, arrival) {
  * The combat context the class AI should see in a battleground. `camp` is this bot's team, `camps` every known
  * character's team, `teamHealth` teammates' HP from the server's team packets.
  */
-export function battleView(ctx, { camp, camps, teamHealth = new Map(), focus }) {
+export function battleView(ctx, { camp, camps, teamHealth = new Map(), focus, side, field: state = freshFieldState(), reach = Infinity }) {
   if (!camp) return ctx
+  const field = battlefields[mapKey(ctx.map)]
+  const enemy = side === "guillaume" ? "croix" : side === "croix" ? "guillaume" : undefined
   const units = new Map()
   const members = new Map([[ctx.self.accountId, { accountId: ctx.self.accountId, name: ctx.self.name, online: true, map: ctx.map, leader: false }]])
   for (const [id, unit] of ctx.units) {
     const side = camps.get(id)
     if (unit.kind === 0 && side && side !== camp) {
-      // An enemy player, shown to the class AI as a monster it may fight.
+      // An enemy player, shown to the class AI as a monster it may fight; a raider (`reach`) only fights the
+      // ones that stand in its way.
+      if (unit.position && ctx.self.position && distance(ctx.self.position, unit.position) > reach) continue
       units.set(id, { ...unit, kind: 5, player: true })
+      continue
+    }
+    if (field && unit.kind === 5) {
+      // A camp's object: the class AI sees only those of the other camp that are worth hitting now. Its own
+      // camp's, and a Crystal its Guardians still shield, cannot be hurt by this bot and would hold it in place.
+      if (enemy && field.targets(unit, enemy, state)) units.set(id, { ...unit, objective: true })
       continue
     }
     units.set(id, unit)

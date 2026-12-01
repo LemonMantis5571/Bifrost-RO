@@ -101,7 +101,11 @@ Invite a bot by character name (`Alt+Z`) and it joins your party, follows you fr
 
 ### In battlegrounds
 
-Battleground bots fill **KVM (Level 80 and up)**: nine of them wait in the battleground queue, so a 5 against 5 starts as soon as one player joins from the **Battlegrounds** window (`Alt+B`). The queue puts them on either side. In the match they fight the other team with their class AI and look after their own, and when it ends they return to the lobby (`bat_room`) and queue again. They are a roster of their own (`botbg…` accounts), apart from the world's bots, and never join parties.
+Battleground bots fill **KVM (Level 80 and up)**, **Tierra Gorge** and **Flavius**. Each queue holds one bot fewer than a match needs (9 for KVM's 5 against 5, 11 for the others' 6 against 6), so a match starts as soon as one player joins from the **Battlegrounds** window (`Alt+B`); once it is on, more bots join until both sides are 10 strong. The queue puts them on either side.
+
+They are a roster of 48 of their own (`botbg…` accounts), apart from the world's bots: every class bots can play, from High Priests and Paladins to Bards, Rogues and Creators. They wait in the lobby (`bat_room`) and take turns: each queue gets a healer, a front line, magic, range and damage in turn, picked from whoever played longest ago, and a bot that has waited a long time for a player hands its place to another. So no two matches bring the same faces.
+
+In a match they fight the other team with their class AI and look after their own. In Tierra Gorge they march on the other camp's Food Storage or Food Depot, taking the Neutrality Flag on the way; in Flavius they bring down the other camp's two Guardians and then the Crystal they protect, and call out where a Guardian has chased someone. Their damage dealers slip past the fight in the middle to raid the camp, as players split into attack and defence. When a match ends they talk to the Vintenar for their badges, go back to the lobby and wait for their next turn. They never join parties.
 
 | To do this | How |
 |---|---|

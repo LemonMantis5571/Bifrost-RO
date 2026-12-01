@@ -5,9 +5,9 @@
 // (including Basic Skill Lv.9 so bots can sit, emote, join parties, and trade), and a weight-safe
 // supply kit (<50% weight even for low-STR casters so natural HP/SP regeneration stays active).
 import { randomBytes } from "node:crypto"
-import { botNames, huntZones, townZones, worldZoneFor } from "./world.mjs"
+import { battlegroundNames, botNames, huntZones, townZones, worldZoneFor } from "./world.mjs"
 
-export { botNames, huntZones, townZones, worldZoneFor }
+export { battlegroundNames, botNames, huntZones, townZones, worldZoneFor }
 
 export const buildVersion = 7
 
@@ -932,38 +932,61 @@ export function gearForTier(job, tier) {
   }
 }
 
-// The jobs of a battleground roster, in the order bots are added: each block of five makes a sound team
-// (a healer, a front line, magic, range and a damage dealer), so the queue can split them either way.
-const battlegroundJobs = [
-  "High Priest", "Lord Knight", "High Wizard", "Sniper", "Assassin Cross",
-  "Priest", "Paladin", "Professor", "Champion", "Wizard",
-  "High Priest", "Knight", "High Wizard", "Hunter", "Assassin Cross",
-  "Priest", "Crusader", "Sage", "Monk", "Lord Knight",
-]
+// The jobs battleground bots play, by their part in a team (battle.mjs teamParts). Every job a bot can play is
+// here, healers and front lines more than once: the roster is larger than any queue wants and bots take turns
+// (battle.mjs chooseForQueue), so each match brings a different crowd.
+export const battlegroundGroups = Object.freeze({
+  healer: ["High Priest", "Priest", "High Priest", "Priest", "High Priest", "Priest", "High Priest", "Priest", "High Priest", "Priest"],
+  front: ["Lord Knight", "Paladin", "Knight", "Crusader", "Lord Knight", "Paladin", "Knight", "Crusader", "Lord Knight", "Paladin"],
+  magic: ["High Wizard", "Professor", "Wizard", "Sage", "High Wizard", "Professor", "Wizard", "Sage", "High Wizard", "Wizard"],
+  range: ["Sniper", "Hunter", "Bard", "Dancer", "Sniper", "Hunter", "Sniper", "Dancer", "Bard", "Hunter"],
+  damage: ["Assassin Cross", "Champion", "Rogue", "Creator", "Assassin", "Monk", "Blacksmith", "Alchemist", "Assassin Cross", "Champion"],
+})
+
+// Enough for every queue at once: 9 waiting for KVM and two full 10 against 10 matches with a player in each.
+export const battlegroundRosterSize = 48
+
+const groupOfJob = new Map(Object.entries(battlegroundGroups).flatMap(([group, names]) => names.map(name => [name, group])))
+
+/** The job of the `index`th battleground bot: the five parts in turn, each part's list in order. */
+function battlegroundJob(index) {
+  const parts = Object.keys(battlegroundGroups)
+  const list = battlegroundGroups[parts[index % parts.length]]
+  return list[Math.floor(index / parts.length) % list.length]
+}
 
 // Battleground bots wait in the battleground lobby (bat_room), where every battleground sends its players back.
 export const battlegroundLobby = Object.freeze({ map: "bat_room", x: 154, y: 150, radius: 6 })
 
-/** Plans `count` battleground bots with `tier` gear; names come from the end of the name list, away from world bots. */
+const nameSeed = name => [...name].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619), 2166136261) >>> 0
+
+/**
+ * Plans `count` battleground bots with `tier` gear. A saved bot of a job the roster still wants keeps its account
+ * and character; new ones get names of their own (world.mjs battlegroundNames), never a world bot's.
+ */
 export function planBattlegroundRoster(count, saved = [], tier = "standard") {
+  const unused = [...saved]
+  const used = new Set(saved.map(bot => bot.name.toLowerCase()))
+  const names = battlegroundNames(count + saved.length + 64).filter(name => !used.has(name.toLowerCase()))
   const roster = []
   for (let index = 0; index < count; index++) {
-    const old = saved[index]
-    const job = battlegroundJobs[index % battlegroundJobs.length]
-    if (old && old.job === job) {
+    const job = battlegroundJob(index)
+    const at = unused.findIndex(old => old.job === job)
+    if (at >= 0) {
+      const [old] = unused.splice(at, 1)
       // A new tier means new gear: provision again.
-      roster.push({ ...old, home: { ...battlegroundLobby }, ready: old.ready && old.gearTier === tier, gearTier: tier })
+      roster.push({ ...old, group: groupOfJob.get(job), home: { ...battlegroundLobby }, ready: old.ready && old.gearTier === tier, gearTier: tier })
       continue
     }
-    const nameIndex = botNames.length - 1 - index
-    const name = botNames[((nameIndex % botNames.length) + botNames.length) % botNames.length] + (index >= botNames.length ? "B" : "")
-    const random = seeded(index * 104729 + 31)
+    const name = names.shift()
+    const random = seeded(nameSeed(name))
     const plan = jobOf(job)
     roster.push({
       name,
       username: `botbg${name.toLowerCase()}`.slice(0, 23),
       password: randomBytes(10).toString("hex"),
       job,
+      group: groupOfJob.get(job),
       role: "battleground",
       gearTier: tier,
       home: { ...battlegroundLobby },

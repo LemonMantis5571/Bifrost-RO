@@ -7,7 +7,7 @@
 //= Battlegrounds window (Alt+B), which joins rAthena's queue from anywhere.
 //=
 //= $BIFROST_BG_BOTS is set by npc/custom/bifrost_npc_control.txt (rathena/start.sh) when the host has
-//= Bifrost's battleground bots waiting in the KVM (Level 80 and up) queue.
+//= Bifrost's battleground bots waiting in the KVM (Level 80 and up), Tierra Gorge and Flavius queues.
 //= Loaded only when the host turns it on in the admin page (NPCs, "Battleground Recruiter").
 //============================================================
 
@@ -21,7 +21,7 @@
 	if ($BIFROST_BG_BOTS) {
 		next;
 		mes "[Battleground Recruiter]";
-		mes "Soldiers are already waiting for KVM (Level 80 and up). Join it and the battle starts at once.";
+		mes "Soldiers are already waiting for KVM (Level 80 and up), Tierra Gorge and Flavius. Join one and the battle starts at once.";
 	}
 	next;
 	switch(select("Take me to the battleground lobby:Not now")) {

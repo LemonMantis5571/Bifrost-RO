@@ -78,6 +78,40 @@ export function stepToward(grid, from, to) {
   return nextLeg(walk, grid.width, grid.height, from, to)
 }
 
+/**
+ * A whole route from `from` to `to` (or to the walkable cell nearest it), for a walk too long to plan again at
+ * every step: Tierra Gorge and Flavius are 400 cells across. Undefined when there is none.
+ */
+export function planWalk(grid, from, to) {
+  if (!grid || !from || !to) return undefined
+  const walk = (x, y) => isWalkable(grid, x, y)
+  const goal = walk(to.x, to.y) ? to : nearestWalkable(walk, grid.width, grid.height, to, 6)
+  return goal ? planRoute(walk, grid.width, grid.height, from, goal) : undefined
+}
+
+/**
+ * The next leg along `route` (from planWalk): the farthest of its next cells the server will walk to in one go.
+ * Undefined when the bot has strayed more than a few cells from the route, which then has to be planned again.
+ */
+export function followRoute(grid, from, route, walkLimit = 14) {
+  if (!grid || !from || !route?.length) return undefined
+  let at = -1
+  let closest = Infinity
+  for (let index = 0; index < route.length; index++) {
+    const away = Math.max(Math.abs(route[index].x - from.x), Math.abs(route[index].y - from.y))
+    if (away < closest || (away === closest && index > at)) {
+      closest = away
+      at = index
+    }
+  }
+  if (closest > 3 || at >= route.length - 1) return undefined
+  const walk = (x, y) => isWalkable(grid, x, y)
+  for (let index = Math.min(route.length - 1, at + walkLimit); index > at; index--) {
+    if (findPath(walk, grid.width, grid.height, from, route[index])) return route[index]
+  }
+  return undefined
+}
+
 /** Whether `to` (or an adjacent cell) is reachable on foot within `limit` expanded cells (e.g., same ET room). */
 export function canReach(grid, from, to, limit = 4000) {
   if (!grid || !from || !to) return false
