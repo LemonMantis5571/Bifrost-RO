@@ -4,6 +4,8 @@
 export const ui = {
   appName: "Bifrost",
   tagline: "Ragnarok Online with friends",
+  beta: "Beta",
+  betaHint: "Bifrost is in beta: expect rough edges, and report what breaks on GitHub.",
   loading: "Loading Ragnarok Online…",
   inviteMissing: "Open the full invite link from your host.",
   inviteInvalid: "The invite expired or the host cannot read its game files.",

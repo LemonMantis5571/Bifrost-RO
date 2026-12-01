@@ -1029,7 +1029,12 @@ button, input, select { font: inherit; color: inherit; }
   background: conic-gradient(from 210deg, #6fd6ef, #a68bff, #f2c35b, #6fd6ef); box-shadow: 0 6px 18px rgba(166, 139, 255, 0.35);
 }
 .brand-mark::after { content: ""; width: 20px; height: 10px; border: 3px solid rgba(8, 12, 20, 0.85); border-bottom: 0; border-radius: 20px 20px 0 0; margin-top: 6px; }
-.brand h1 { margin: 0; font-size: 24px; letter-spacing: 0.03em; }
+.brand h1 { margin: 0; font-size: 24px; letter-spacing: 0.03em; display: flex; align-items: center; gap: 8px; }
+/* The orange of the README's "status: beta" badge. */
+.beta-badge {
+  padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(255, 160, 80, 0.55); background: rgba(255, 140, 50, 0.14);
+  color: #ffb366; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; line-height: 1.4; text-transform: uppercase; cursor: help;
+}
 .brand p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; }
 .card h2 { margin: 0 0 16px; font-size: 16px; }
 .card form > .btn.primary { width: 100%; min-height: 36px; margin-top: 4px; }

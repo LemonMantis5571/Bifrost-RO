@@ -5,7 +5,9 @@ import { el } from "./dom.mjs"
 
 const brand = () => el("div", { class: "brand" },
   el("div", { class: "brand-mark", "aria-hidden": "true" }),
-  el("div", {}, el("h1", { textContent: ui.appName }), el("p", { textContent: ui.tagline })))
+  el("div", {},
+    el("h1", {}, ui.appName, el("span", { class: "beta-badge", textContent: ui.beta, title: ui.betaHint })),
+    el("p", { textContent: ui.tagline })))
 
 // `portrait(canvas, character)` draws the character's sprite into a card's canvas.
 // `onRetry()` asks the host again from the screen that says it has closed.
