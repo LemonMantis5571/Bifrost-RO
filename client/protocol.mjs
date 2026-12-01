@@ -90,7 +90,10 @@ export function selectCharacter(slot) {
 
 export function characterKeepalive() { return packet(0x0187, 6) }
 
-export function createCharacter(name, slot, sex) {
+// CH_MAKE_CHAR (0x0a39): the name, the slot, the hair's colour and style, the job (always the Novice here)
+// and, since PACKETVER 20151001, the character's own sex, which rAthena takes from this packet
+// (chclif_parse_createnewchar). rAthena checks neither hair number, so the game's own range is kept here.
+export function createCharacter(name, slot, sex, { hair = 1, hairColor = 0 } = {}) {
   const encoded = encoder.encode(name)
   if (encoded.length < 4 || encoded.length > 23 || name.includes("\0")) {
     throw new Error("Use a character name between 4 and 23 UTF-8 bytes.")
@@ -98,7 +101,8 @@ export function createCharacter(name, slot, sex) {
   const bytes = packet(0x0a39, 36)
   bytes.set(encoded, 2)
   bytes[26] = slot
-  view(bytes).setUint16(29, 1, true)
+  view(bytes).setUint16(27, Math.max(0, Math.min(8, hairColor)), true)
+  view(bytes).setUint16(29, Math.max(1, Math.min(23, hair)), true)
   bytes[35] = sexCode(sex)
   return bytes
 }
@@ -122,6 +126,9 @@ export function readCharacters(bytes, offset) {
       name: stringAt(bytes, start + 108, 24),
       slot: bytes[start + 138],
       level: data.getUint16(start + 92, true),
+      exp: Number(data.getBigInt64(start + 4, true)),
+      // Str, Agi, Vit, Int, Dex and Luk, one byte each, for the character select screen.
+      stats: [...bytes.subarray(start + 132, start + 138)],
       map: stringAt(bytes, start + 142, 16),
       zeny: data.getInt32(start + 12, true),
       jobLevel: data.getInt32(start + 24, true),

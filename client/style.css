@@ -69,8 +69,8 @@
 }
 
 /* The night look. In the Original look it stays for everything that lies over the world, and for the
-   screens before the game (signing in, making an account, choosing a character), which are Bifrost's own
-   and have no counterpart among the game's windows. */
+   screens before the game (signing in, making an account, choosing a character) when the install lacks
+   the later client's pictures of them (see "the screens before the game in the Original look" below). */
 :root[data-theme="night"], #boot, .screen, .chat, .skillbar, .hint, .target-frame, .statuses, .name-tags {
   --surface: rgba(14, 20, 32, 0.9);
   --paper: rgba(0, 0, 0, 0.28);
@@ -1086,6 +1086,236 @@ button, input, select { font: inherit; color: inherit; }
 .character-card .go { color: var(--accent); font-weight: 700; font-size: 12px; }
 .divider { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* ---- the screens before the game in the Original look (ui/screens.mjs) ----
+   The later client's login, select and make windows, from the install's pictures (screenPieces in
+   ui/skin.mjs, where the places used here were measured). Each screen changes only when its pictures are
+   all there (data-skin-login-screen and its kin); Bifrost's own look never shows these parts. */
+.login-server, .login-save, .character-info, .character-count, .character-pages, .character-page, .character-foot, .character-new, .make-window { display: none; }
+/* While the art loads, nothing: the login window does not show in one look and then the other. */
+:root[data-skin-pending="on"] .screen { visibility: hidden; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login,
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters {
+  background: #10141c var(--skin-loginart, none) center / cover no-repeat;
+  font-family: Tahoma, Verdana, "Segoe UI", sans-serif; font-size: 12px; color: #000000;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card,
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card {
+  padding: 0; border: 0; border-radius: 0; color: #000000; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card::before,
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card::before { display: none; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .status-line,
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card > .status-line {
+  position: absolute; left: -60px; right: -60px; top: 100%; margin: 10px 0 0; color: #ffffff; font-size: 12px; text-align: center;
+  text-shadow: 0 1px 2px #000000, 0 0 3px #000000;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .status-line.error,
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card > .status-line.error { color: #ffb4aa; }
+/* Buttons with words are the shared button pieces, as in the game's other windows. */
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .btn,
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot .btn {
+  box-sizing: border-box; width: auto; min-width: 56px; min-height: 0; height: calc(var(--skin-button-h) * 1px); margin: 0; padding: 0 6px;
+  border-radius: 0; background: none; box-shadow: none; color: #000000; font-size: 12px; font-weight: 400; line-height: 1;
+  border: solid transparent; border-width: 0 calc(var(--skin-button-r) * 1px) 0 calc(var(--skin-button-l) * 1px);
+  border-image: var(--skin-button) 0 var(--skin-button-r) 0 var(--skin-button-l) fill / 0 calc(var(--skin-button-r) * 1px) 0 calc(var(--skin-button-l) * 1px) stretch;
+  image-rendering: pixelated;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .btn:hover:not(:disabled),
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot .btn:hover:not(:disabled) { border-image-source: var(--skin-button-over); }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .btn:active:not(:disabled),
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot .btn:active:not(:disabled) { border-image-source: var(--skin-button-press); }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .btn:disabled,
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot .btn:disabled { border-image-source: var(--skin-button-off); opacity: 0.75; }
+
+/* The login window, at 60% of the height as the game puts it. */
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) {
+  position: absolute; left: calc(50% - 150px); top: 60%; width: 301px; height: 132px; box-shadow: none;
+  background: var(--skin-loginbox) left top / 301px 132px no-repeat; image-rendering: pixelated;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) :is(.brand, h2) { display: none; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field { display: block; margin: 0; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field input {
+  position: absolute; left: 15px; width: 155px; height: 18px; padding: 0 4px; border: 0; border-radius: 0; background: transparent;
+  box-shadow: none; color: #000000; font: 12px Tahoma, Verdana, sans-serif; text-align: center;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field input[name="username"] { top: 38px; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field input[name="password"] { top: 62px; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field input:focus { outline: none; box-shadow: none; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .login-server {
+  display: block; position: absolute; left: 15px; top: 11px; width: 134px; height: 20px; padding: 0 4px; color: #3a3a3a; line-height: 20px; text-align: center;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .login-save { display: block; position: absolute; left: 56px; top: 84px; height: 12px; cursor: pointer; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .login-save input {
+  appearance: none; -webkit-appearance: none; display: block; width: 12px; height: 12px; margin: 0; border: 0; background: none; cursor: pointer;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .login-save input:checked { background: var(--skin-loginchk) 1px 1px no-repeat; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .login-save span { position: absolute; left: 16px; top: -1px; color: #4a4a4a; font-size: 11px; white-space: nowrap; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) form > .btn.primary {
+  position: absolute; left: 192px; top: 33px; width: 84px; height: 84px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: var(--skin-loginstart) left top no-repeat; box-shadow: none; color: transparent; font-size: 0; filter: none; transform: none;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) form > .btn.primary:hover:not(:disabled) { background-image: var(--skin-loginstart-over); }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) form > .btn.primary:active:not(:disabled) { background-image: var(--skin-loginstart-press); }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) form > .btn.primary:disabled { opacity: 0.6; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .switch { position: absolute; left: 97px; top: 101px; margin: 0; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .switch .link-button {
+  display: block; width: 84px; height: 21px; background: var(--skin-loginjoin) left top no-repeat; color: #3a3a3a; font-size: 0; text-decoration: none;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .switch .link-button:hover { background-image: var(--skin-loginjoin-over); }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .switch .link-button:active { background-image: var(--skin-loginjoin-press); }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .switch .link-button::after { content: attr(data-short); font-size: 12px; line-height: 21px; }
+/* Making an account has no window in the game: it takes the look of the others. */
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering {
+  width: 300px; padding: 0 12px 12px; border: 1px solid #8f96a8; border-radius: 4px; background: #ffffff; box-shadow: 1px 2px 5px rgba(0, 0, 0, 0.4);
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .brand { display: none; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering h2 {
+  box-sizing: border-box; height: calc(var(--skin-title-h) * 1px); margin: 0 -12px 12px; padding: 0; color: #0c1a3a; font-size: 11px; font-weight: 700;
+  line-height: calc(var(--skin-title-h) * 1px); text-shadow: 1px 1px #ffffff;
+  border: solid transparent; border-width: 0 calc(var(--skin-title-r) * 1px) 0 calc(var(--skin-title-l) * 1px);
+  border-image: var(--skin-title) 0 var(--skin-title-r) 0 var(--skin-title-l) fill / 0 calc(var(--skin-title-r) * 1px) 0 calc(var(--skin-title-l) * 1px) stretch;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .field { gap: 2px; margin-bottom: 8px; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .field > span { color: #3b4d78; font-size: 11px; font-weight: 700; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .field small { color: #6a6a6a; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering :is(.field input, .field select) {
+  height: 20px; padding: 0 4px; border: 1px solid #a5acbd; border-radius: 0; background: #ffffff; box-shadow: none; color: #000000; font: 12px Tahoma, Verdana, sans-serif;
+}
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering form > .btn.primary { width: auto; margin-top: 4px; font-weight: 700; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .switch { margin: 10px 0 0; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .link-button { color: #3b4d78; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .status-line { position: static; margin: 8px 0 0; color: #3a3a3a; text-shadow: none; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .status-line.error { color: #b3261e; }
+
+/* The select window: three boxes to a page, the chosen one framed, its table filled. */
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card {
+  position: relative; width: 576px; height: 358px; box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.5);
+  background: var(--skin-selectwin) left top / 576px 358px no-repeat; image-rendering: pixelated;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card :is(.brand, h2, .divider, form, .switch) { display: none; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list { position: absolute; inset: 0; display: block; margin: 0; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li { position: absolute; top: 31px; width: 132px; height: 142px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li:nth-child(3n + 1) { left: 57px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li:nth-child(3n + 2) { left: 222px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li:nth-child(3n + 3) { left: 387px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li.off-page { display: none; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li.chosen::after {
+  content: ""; position: absolute; left: -1px; top: -1px; width: 134px; height: 144px; background: var(--skin-selectmark) left top no-repeat; pointer-events: none;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card {
+  position: relative; display: block; width: 132px; height: 142px; padding: 0; border: 0; border-radius: 0; background: none; transition: none;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card:hover:not(:disabled) { border: 0; background: rgba(110, 145, 225, 0.1); }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card :is(.who, .go) { display: none; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card .portrait {
+  position: absolute; left: 10px; top: 1px; width: 112px; height: 140px; border-radius: 0; background: none;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-new { display: block; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-add {
+  position: absolute; left: 50px; top: 55px; width: 32px; height: 32px; padding: 0; border: 0; background: var(--skin-selectadd) left top no-repeat; cursor: pointer;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-add:hover { background-image: var(--skin-selectadd-over); }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-add:active { background-image: var(--skin-selectadd-press); }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info { display: block; position: absolute; inset: 0; pointer-events: none; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info span {
+  position: absolute; left: 108px; width: 100px; height: 16px; overflow: hidden; color: #000000; font-size: 11px; line-height: 16px;
+  white-space: nowrap; text-overflow: ellipsis;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info :is(.info-str, .info-agi, .info-vit, .info-int, .info-dex, .info-luk) { left: 264px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info :is(.info-name, .info-str) { top: 198px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info :is(.info-job, .info-agi) { top: 215px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info :is(.info-level, .info-vit) { top: 232px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info :is(.info-exp, .info-int) { top: 249px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info :is(.info-hp, .info-dex) { top: 266px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info :is(.info-sp, .info-luk) { top: 283px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-info .info-map { top: 306px; width: 256px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-count {
+  display: block; position: absolute; left: 474px; top: 178px; width: 44px; height: 18px; color: #3b4d78; font-size: 11px; line-height: 18px; text-align: center;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-pages {
+  display: flex; position: absolute; left: 0; right: 0; top: 179px; justify-content: center; gap: 4px; pointer-events: none;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-pages .ball { width: 8px; height: 8px; background: var(--skin-selectball) no-repeat; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-pages .ball.on { background-image: var(--skin-selectball-on); }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-page {
+  display: block; position: absolute; top: 92px; width: 14px; height: 20px; padding: 0; border: 0; background: var(--skin-selectleft) no-repeat; cursor: pointer;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-page.previous { left: 36px; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-page.previous:hover { background-image: var(--skin-selectleft-over); }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-page.next { left: 526px; background-image: var(--skin-selectright); }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-page.next:hover { background-image: var(--skin-selectright-over); }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot {
+  display: flex; position: absolute; left: 10px; right: 10px; top: 334px; gap: 4px; align-items: center; justify-content: flex-end;
+}
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot .character-leave { margin-right: auto; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot .character-start { font-weight: 700; }
+
+/* The make window, over the select window. */
+:root[data-skin="on"][data-skin-make-screen="on"] #screen-characters .make-window:not([hidden]) {
+  display: block; position: absolute; left: calc(50% - 397px); top: calc(50% - 211px); z-index: 2; width: 794px; height: 422px;
+  background: var(--skin-makewin) left top no-repeat; box-shadow: 1px 2px 10px rgba(0, 0, 0, 0.5); color: #000000;
+  font: 12px Tahoma, Verdana, "Segoe UI", sans-serif; image-rendering: pixelated;
+}
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window > * { position: absolute; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window button { padding: 0; border: 0; background-color: transparent; background-repeat: no-repeat; cursor: pointer; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-title { left: 46px; top: 15px; color: #3b4d78; font-weight: 700; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-close { right: 9px; top: 8px; width: 17px; height: 16px; background-image: var(--skin-makeclose); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-close:hover { background-image: var(--skin-makeclose-over); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-human { left: 23px; top: 37px; width: 364px; height: 166px; background: var(--skin-makehuman) no-repeat; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-doram { left: 23px; top: 212px; width: 364px; height: 166px; background: var(--skin-makedoram) no-repeat; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-race {
+  position: absolute; left: 41px; top: 18px; width: 52px; height: 23px; color: #ffffff; font-weight: 700; line-height: 23px; text-align: center;
+}
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-about { position: absolute; left: 110px; top: 18px; width: 236px; margin: 0; color: #3a3a3a; font-size: 11px; line-height: 15px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-novice { position: absolute; left: 25px; top: 44px; width: 65px; height: 110px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-gender { top: 56px; width: 62px; height: 25px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-gender.male { left: 434px; background-image: var(--skin-makemale-off); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-gender.male:hover { background-image: var(--skin-makemale-over, var(--skin-makemale-off)); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-gender.male[aria-pressed="true"] { background-image: var(--skin-makemale-on); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-gender.female { left: 500px; background-image: var(--skin-makefemale-off); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-gender.female:hover { background-image: var(--skin-makefemale-over, var(--skin-makefemale-off)); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-gender.female[aria-pressed="true"] { background-image: var(--skin-makefemale-on); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-model { left: 452px; top: 112px; width: 92px; height: 124px; pointer-events: none; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-turn { top: 176px; width: 22px; height: 23px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-turn.left { left: 425px; background-image: var(--skin-maketurnleft); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-turn.left:hover { background-image: var(--skin-maketurnleft-over, var(--skin-maketurnleft)); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-turn.right { left: 549px; background-image: var(--skin-maketurnright); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-turn.right:hover { background-image: var(--skin-maketurnright-over, var(--skin-maketurnright)); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-name {
+  left: 423px; top: 262px; width: 153px; height: 29px; padding: 0 6px; border: 0; background: transparent; color: #000000;
+  font: 13px Tahoma, Verdana, sans-serif; text-align: center; outline: none;
+}
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-label { left: 610px; color: #3b4d78; font-size: 11px; font-weight: 700; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .styles-label { top: 42px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .colors-label { top: 283px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-styles {
+  left: 604px; top: 60px; width: 160px; height: 216px; display: grid; grid-template-columns: repeat(4, 36px); grid-auto-rows: 37px; gap: 3px;
+  align-content: start; overflow-y: auto; scrollbar-width: thin;
+}
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-style { width: 36px; height: 37px; background-image: var(--skin-makestyle); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-style[aria-checked="true"] { background-image: var(--skin-makestyle-on); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-style canvas { display: block; width: 36px; height: 37px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-colors {
+  left: 612px; top: 305px; display: grid; grid-template-columns: repeat(6, 22px); gap: 3px;
+}
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-color { width: 22px; height: 22px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-color canvas { display: block; width: 22px; height: 22px; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-color canvas.on,
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-color[aria-checked="true"] canvas.off { display: none; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-color[aria-checked="true"] canvas.on { display: block; }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-go {
+  left: 617px; top: 380px; width: 152px; height: 27px; background-image: var(--skin-makebutton); color: #3b4d78; font-size: 12px; font-weight: 700;
+}
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-go:hover { background-image: var(--skin-makebutton-over, var(--skin-makebutton)); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-go:active { background-image: var(--skin-makebutton-press, var(--skin-makebutton)); }
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-status {
+  left: 400px; top: 300px; width: 190px; min-height: 0; margin: 0; color: #3a3a3a; font-size: 11px; text-align: center; text-shadow: none;
+}
+:root[data-skin="on"][data-skin-make-screen="on"] .make-window .make-status.error { color: #b3261e; }
 
 /* ---- heads-up display ---- */
 #hud { position: fixed; inset: 0; pointer-events: none; }

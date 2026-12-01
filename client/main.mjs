@@ -1,5 +1,5 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
-import { loadSkin } from "./ui/skin.mjs"
+import { interfaceArt, loadSkin } from "./ui/skin.mjs"
 import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
 import { createDisplay } from "./display.mjs"
@@ -119,10 +119,13 @@ async function start() {
   display.onChange(applyDisplay)
   // /emblem hides or shows the guild emblems on name tags, and is remembered.
   try { document.documentElement.dataset.emblems = localStorage.getItem("bifrost.emblems") === "off" ? "off" : "on" } catch { /* private mode */ }
+  // In the Original look the screens before the game wait for the art, so the login window does not show
+  // in Bifrost's look first and then change.
+  if (display.settings.theme === "original") document.documentElement.dataset.skinPending = "on"
   loadSkin(assets).then(ready => {
     skinReady = ready
     applySkin(display.settings)
-  }).catch(() => {})
+  }).catch(() => {}).finally(() => { delete document.documentElement.dataset.skinPending })
   // Which key does what, as the player set it in Options, and the pointers over what can be acted on.
   const keys = createKeys()
   installCursors()
@@ -558,7 +561,7 @@ async function start() {
         screens.setStatus(event.message)
         break
       case "characters":
-        screens.showCharacters(event.characters, event.canCreate, event.message)
+        screens.showCharacters(event.characters, event.canCreate, event.message, event.slots)
         break
       case "map":
         enterMap(event)
@@ -689,7 +692,8 @@ async function start() {
   screens = createScreens(uiRoot, {
     jobName: id => locale.jobName(id),
     mapName: map => locale.mapName(map),
-    portrait: (canvas, entry) => drawPortrait(canvas, { assets, locale, look: lookOf(entry, entry.sex) }).catch(error => console.warn(error)),
+    portrait: (canvas, entry, direction = 0) => drawPortrait(canvas, { assets, locale, look: lookOf(entry, entry.sex), direction }).catch(error => console.warn(error)),
+    art: (file, className) => interfaceArt(assets, file, className),
     onLogin(username, password) {
       screens.busy(ui.login.connecting)
       try {
@@ -713,9 +717,9 @@ async function start() {
       state.chooseCharacter(entry)
       session.select(entry.slot)
     },
-    onCreate(name) {
+    onCreate(name, look) {
       try {
-        session.create(name)
+        session.create(name, look)
         screens.setStatus(ui.characters.creating)
       } catch (error) {
         screens.setStatus(error.message, true)

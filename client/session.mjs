@@ -73,11 +73,13 @@ export class GameSession {
     this.#expect("Timed out waiting for the map server address.")
   }
 
-  create(name) {
+  // `look` is what the original create window chooses: { sex, hair, hairColor }. Without it the character
+  // takes the account's sex and the first hair style, as before.
+  create(name, look = {}) {
     if (this.#phase !== "characters") return
     const slot = this.#freeSlot()
     if (slot === undefined) throw new Error("There are no free character slots.")
-    const bytes = createCharacter(name, slot, this.#account.sex)
+    const bytes = createCharacter(name, slot, look.sex ?? this.#account.sex, look)
     this.#phase = "creating"
     this.#send(bytes)
     this.#expect("Timed out waiting for character creation.")
@@ -292,7 +294,7 @@ export class GameSession {
     clearTimeout(this.#deadline)
     this.#phase = "characters"
     this.#notify({
-      type: "characters", characters: [...this.#characters], canCreate: this.#freeSlot() !== undefined, message,
+      type: "characters", characters: [...this.#characters], canCreate: this.#freeSlot() !== undefined, slots: this.#slots, message,
     })
   }
 

@@ -32,6 +32,9 @@ export const ui = {
     connecting: "Connecting to the login server…",
     loadingCharacters: "Loading characters…",
     createAccount: "New here? Create an account",
+    // The Original look's login window: its box for remembering the account name, and its short button.
+    saveId: "Save ID",
+    signUp: "Sign up",
     refused: "Check your username and password.",
     // Why the login server turned a sign-in away (rAthena's AC_REFUSE_LOGIN codes), by code.
     refusals: {
@@ -95,6 +98,27 @@ export const ui = {
     entering: map => `Entering ${map}…`,
     disconnect: "Sign out",
     play: "Play ›",
+    // The Original look's character select and make windows.
+    start: "Start",
+    make: "Make",
+    emptySlot: "Empty slot",
+    slotsUsed: (used, total) => `${used} / ${total}`,
+    previousPage: "Previous characters",
+    nextPage: "Next characters",
+    makeTitle: "Make Character",
+    human: "Human",
+    humanAbout: "Starts as a Novice, then becomes a Swordman, Mage, Archer, Merchant, Thief or Acolyte, or a Taekwon, Ninja or Gunslinger.",
+    doram: "Doram",
+    male: "Male",
+    female: "Female",
+    turnLeft: "Turn left",
+    turnRight: "Turn right",
+    hairStyle: "Hair Style",
+    hairColor: "Hair Color",
+    style: number => `Style ${number}`,
+    color: number => `Color ${number}`,
+    nameHere: "Name",
+    close: "Close",
     // Why the character server refused a new character (rAthena's HC_REFUSE_MAKECHAR codes), by code.
     createRefusals: {
       0x00: "That character name is already taken. Pick another one.",

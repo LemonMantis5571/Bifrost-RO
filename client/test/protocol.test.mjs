@@ -25,6 +25,10 @@ test("uses the rAthena 20220406 map login, character creation and walk layouts",
   const created = createCharacter("Test", 2, "Male")
   assert.equal(created.length, 36)
   assert.deepEqual([...created.subarray(26)], [2, 0, 0, 1, 0, 0, 0, 0, 0, 1])
+  // The original create window's choices: hair colour 5, style 17, a female character on a male account.
+  const styled = createCharacter("Test", 0, "Female", { hair: 17, hairColor: 5 })
+  assert.deepEqual([...styled.subarray(26)], [0, 5, 0, 17, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual([...createCharacter("Test", 0, "Male", { hair: 99, hairColor: 40 }).subarray(27, 31)], [8, 0, 23, 0])
   assert.deepEqual([...walkTo(155, 185)], [0x5f, 0x03, 0x26, 0xcb, 0x90])
   assert.deepEqual([...autoRevive()], [0x92, 0x02])
   assert.deepEqual([...changeDirection(4, 1)], [0x61, 0x03, 1, 0, 4])
@@ -44,8 +48,10 @@ test("reads character name, slot, level and map from the modern 175-byte record"
   data.setUint16(86, 7, true)
   record[139] = 3
   record[174] = 1
-  assert.deepEqual(readCharacters(record, 0).map(({ id, level, name, slot, map, job, hair, hairColor, sex }) => (
-    { id, level, name, slot, map, job, hair, hairColor, sex })),
-  [{ id: 123, level: 2, name: "Ada", slot: 1, map: "prontera.gat", job: 4, hair: 7, hairColor: 3, sex: "Male" }])
+  data.setBigInt64(4, 1234n, true)
+  record.set([9, 8, 7, 6, 5, 4], 132)
+  assert.deepEqual(readCharacters(record, 0).map(({ id, level, name, slot, map, job, hair, hairColor, sex, exp, stats }) => (
+    { id, level, name, slot, map, job, hair, hairColor, sex, exp, stats })),
+  [{ id: 123, level: 2, name: "Ada", slot: 1, map: "prontera.gat", job: 4, hair: 7, hairColor: 3, sex: "Male", exp: 1234, stats: [9, 8, 7, 6, 5, 4] }])
   assert.throws(() => readCharacters(record.subarray(1), 0), /PACKETVER/)
 })

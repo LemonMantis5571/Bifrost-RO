@@ -86,6 +86,88 @@ const wholeWindows = {
   menuopenbg: ["menu_icon/bt_menu_normal"],
 }
 
+// The screens before the game, as the later client draws them. Each screen takes the original look only
+// when all of its pictures are there and of the size its layout in style.css was measured on; otherwise it
+// keeps Bifrost's own. Pictures whose words are in Korean (the old login window, the select screen's OK,
+// Make and Delete buttons, the save box's label) are not used: those parts are drawn with the shared
+// button pieces and English words.
+const screenPieces = {
+  // The login window (301 by 132): three boxes 158 pixels wide from x 13 (y 10, 37 and 61), the first with
+  // a drop-down arrow, a 12-pixel box at 56, 84 for remembering the account name, and the big Login button
+  // drawn into the right of it, which the three bt_start pictures cover at 192, 33.
+  loginbox: { parts: ["login_interface/bg_login.tga"], size: [301, 132] },
+  loginstart: { parts: ["login_interface/bt_start_normal"], size: [84, 84] },
+  "loginstart-over": ["login_interface/bt_start_over"],
+  "loginstart-press": ["login_interface/bt_start_press"],
+  loginjoin: { parts: ["login_interface/bt_join_normal"], size: [84, 21] },
+  "loginjoin-over": ["login_interface/bt_join_over"],
+  "loginjoin-press": ["login_interface/bt_join_press"],
+  // The tick of the save box, without its Korean word.
+  loginchk: [["login_interface/chk_saveon", 0, 10]],
+  // The picture behind the login and select screens: the install's own title art.
+  loginart: ["@t_login.jpg"],
+  // The character select window (576 by 358): three boxes 131 by 141 at x 57, 222 and 387 from y 31, a table
+  // of NAME, JOB, Lv., EXP, HP and SP beside STR to LUK in rows of 17 pixels from y 198, MAP at 306, a box
+  // for the count of characters at 455, 177, and a striped foot from y 330 for the buttons.
+  selectwin: { parts: ["select_character/bg_select_character"], size: [576, 358] },
+  selectmark: { parts: ["select_character/select_mark"], size: [134, 144] },
+  selectadd: ["select_character/btn_add_out"],
+  "selectadd-over": ["select_character/btn_add_over"],
+  "selectadd-press": ["select_character/btn_add_press"],
+  selectleft: ["select_character/chr_arrow_l_out"],
+  "selectleft-over": ["select_character/chr_arrow_l_over"],
+  selectright: ["select_character/chr_arrow_r_out"],
+  "selectright-over": ["select_character/chr_arrow_r_over"],
+  selectball: ["select_character/page_ball_empty"],
+  "selectball-on": ["select_character/page_ball_fill"],
+  // The make window (794 by 422): the race cards (364 by 166) at the left, the model on its stand with the
+  // gender buttons above it and a box for the name under it in the middle, the hair styles at the right
+  // with the colours under them, and the Make button at the foot of that column.
+  makewin: { parts: ["make_character_ver2/bg_makebg"], size: [794, 422] },
+  makehuman: { parts: ["make_character_ver2/img_human_on"], size: [364, 166] },
+  // Pre-Renewal has no Doram: the game's own "coming soon" card stands in its place.
+  makedoram: { parts: ["make_character_ver2/img_doram_comingsoon"], size: [364, 166] },
+  makeclose: ["make_character_ver2/bt_close_normal"],
+  "makeclose-over": ["make_character_ver2/bt_close_over"],
+  "makemale-on": ["make_character_ver2/bt_male_on"],
+  "makemale-off": ["make_character_ver2/bt_male_off"],
+  "makemale-over": ["make_character_ver2/bt_male_over"],
+  "makefemale-on": ["make_character_ver2/bt_female_on"],
+  "makefemale-off": ["make_character_ver2/bt_female_off"],
+  "makefemale-over": ["make_character_ver2/bt_female_over"],
+  maketurnleft: ["make_character_ver2/bt_leftturn_normal"],
+  "maketurnleft-over": ["make_character_ver2/bt_leftturn_over"],
+  maketurnright: ["make_character_ver2/bt_rightturn_normal"],
+  "maketurnright-over": ["make_character_ver2/bt_rightturn_over"],
+  makebutton: { parts: ["make_character_ver2/bt_make_normal"], size: [152, 27] },
+  "makebutton-over": ["make_character_ver2/bt_make_over"],
+  "makebutton-press": ["make_character_ver2/bt_make_press"],
+  makestyle: ["make_character_ver2/bt_hairstyle_normal"],
+  "makestyle-on": ["make_character_ver2/bt_hairstyle_select"],
+}
+// Which pieces each screen needs before it changes its look.
+const screenNeeds = {
+  login: ["loginbox", "loginstart", "loginstart-over", "loginstart-press", "loginjoin", "loginchk"],
+  select: ["selectwin", "selectmark", "selectadd", "selectleft", "selectright", "selectball", "selectball-on"],
+  make: ["makewin", "makehuman", "makedoram", "makeclose", "makemale-on", "makemale-off", "makefemale-on", "makefemale-off",
+    "maketurnleft", "maketurnright", "makebutton", "makestyle", "makestyle-on"],
+}
+
+// One of the interface's pictures drawn into a canvas as it is (a hair style's or a colour's button in the
+// make window), or left empty when the install lacks it. `file` is under the interface folder.
+export function interfaceArt(assets, file, className) {
+  const canvas = document.createElement("canvas")
+  if (className) canvas.className = className
+  canvas.setAttribute("aria-hidden", "true")
+  assets.image(`data/texture/${interfaceFolder}/${file}`).then(image => {
+    if (!image) return
+    canvas.width = image.width
+    canvas.height = image.height
+    canvas.getContext("2d").drawImage(imageToCanvas(image), 0, 0)
+  }).catch(() => {})
+  return canvas
+}
+
 async function strip(assets, names) {
   const parts = await Promise.all(names.map(async part => {
     const [name, from, width] = Array.isArray(part) ? part : [part]
@@ -153,8 +235,11 @@ export async function loadSkin(assets, root = document.documentElement, extraArt
   }
   const windows = Object.fromEntries(Object.entries(wholeWindows).map(([name, parts]) => [name, { parts, size: sizes[name] }]))
   const loaded = await installArt(assets, root, {
-    ...pieces, ...extraPieces, ...windows, msgbox: ["@win_msgbox"], ...extraArt,
+    ...pieces, ...extraPieces, ...windows, msgbox: ["@win_msgbox"], ...screenPieces, ...extraArt,
   })
+  for (const [screen, needs] of Object.entries(screenNeeds)) {
+    root.dataset[`skin${screen[0].toUpperCase()}${screen.slice(1)}Screen`] = needs.every(name => loaded.has(name)) ? "on" : "off"
+  }
   root.dataset.skinGauge = ["gzeblue", "gzered"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinChrome = ["sysbase", "sysmini"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinInvrail = loaded.has("invrail") ? "on" : "off"

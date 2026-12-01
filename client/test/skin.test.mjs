@@ -95,3 +95,22 @@ test("the quest picture is laid from its row 17 down, so that its Korean title i
   assert.equal(340 + height("hunt"), 358, "the table row ends where the foot starts")
   assert.equal(358 + height("end"), 375, "the foot ends at the picture's last row")
 })
+
+test("the screens before the game take the later client's windows only once all of their own pictures were found", () => {
+  const needs = skin.slice(skin.indexOf("const screenNeeds = {"), skin.indexOf("export function interfaceArt"))
+  for (const screen of ["login", "select", "make"]) assert.ok(needs.includes(`${screen}: [`), `${screen} lists its pictures`)
+  assert.ok(skin.includes("Screen`] = needs.every(name => loaded.has(name))"), "a screen's flag waits for all of its pictures")
+  // Every rule that lays out those windows waits for its own screen's flag; the only other one hides the
+  // screens while the art loads.
+  const parts = ["#screen-login", "#screen-characters", ".make-window", ".character-info", ".login-save"]
+  const rules = css.split("\n").filter(line => line.startsWith(":root[") && parts.some(part => line.includes(part)))
+  assert.ok(rules.length > 60)
+  const gates = ["login", "select", "make"].map(screen => `:root[data-skin="on"][data-skin-${screen}-screen="on"] `)
+  for (const line of rules) assert.ok(gates.some(gate => line.startsWith(gate)), `gated: ${line.slice(0, 90)}`)
+  // The pictures with Korean words on them are never read: the old login window, the select screen's OK, Make
+  // and Delete buttons, Apply and Reset, and the save box beyond its tick.
+  for (const picture of ["win_login", "btn_ok_out", "btn_create_out", "btn_delete_out", "btn_apply", "btn_reset"]) {
+    assert.ok(!skin.includes(`${picture}"`) && !skin.includes(`${picture}.bmp"`), `${picture} is not read`)
+  }
+  assert.ok(skin.includes(`[["login_interface/chk_saveon", 0, 10]]`), "only the tick of the save box")
+})
