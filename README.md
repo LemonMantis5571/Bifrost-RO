@@ -7,9 +7,15 @@ Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost an
 
 Bifrost provides its own WebGL 2 client and runs rAthena locally. The host supplies a Ragnarok Online installation with a readable, unencrypted `data.grf`. Game assets are served from that installation; they are not included in this repository.
 
+> [!IMPORTANT]
+> **Bifrost requires a GRF.** The host must have a Ragnarok Online installation with a `data.grf` that is readable and not encrypted. Every sprite, map, sound and piece of game text is read from it at run time. Bifrost does not include or download any game files, and it cannot start without them. Players who join only need a browser.
+
 ## Host a game for friends
 
-1. On the host computer, install [Node.js 22.12+](https://nodejs.org/), [Go 1.24+](https://go.dev/dl/), and [Docker Engine with Compose v2](https://docs.docker.com/get-docker/). Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) only if you plan to use `--share`.
+1. On the host computer, you need:
+   - a Ragnarok Online installation with a readable, unencrypted `data.grf` (see above);
+   - [Node.js 22.12+](https://nodejs.org/), [Go 1.24+](https://go.dev/dl/), and [Docker Engine with Compose v2](https://docs.docker.com/get-docker/);
+   - [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), only if you plan to use `--share`.
 
    On Linux with systemd, start Docker with `sudo systemctl start docker` and make sure your user can access the Docker socket. On Arch Linux or CachyOS, the packages are `nodejs npm go docker docker-compose docker-buildx` (buildx makes building the game server faster); after installing them, run `sudo systemctl enable --now docker` and sign out and back in if you add your user to the `docker` group.
 2. Clone and launch Bifrost:
