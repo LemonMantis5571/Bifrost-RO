@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/LemonMantis5571/Bifrost-RO/actions/workflows/ci.yml/badge.svg)](https://github.com/LemonMantis5571/Bifrost-RO/actions/workflows/ci.yml)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/LemonMantis5571/Bifrost-RO/issues)
+[![Release](https://img.shields.io/github/v/release/LemonMantis5571/Bifrost-RO)](https://github.com/LemonMantis5571/Bifrost-RO/releases)
 
 Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost and sends the invite link. Everyone else just needs a browser.
 
@@ -10,14 +11,31 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
 > [!IMPORTANT]
 > **Bifrost requires a GRF.** The host must have a Ragnarok Online installation with a `data.grf` that is readable and not encrypted. Every sprite, map, sound and piece of game text is read from it at run time. Bifrost does not include or download any game files, and it cannot start without them. Players who join only need a browser.
 
+## Quick start
+
+1. Install [Node.js 22.12+](https://nodejs.org/) and [Docker with Compose v2](https://docs.docker.com/get-docker/), and have a Ragnarok Online installation with a readable, unencrypted `data.grf`.
+2. Get Bifrost and start it:
+
+   ```sh
+   git clone https://github.com/LemonMantis5571/Bifrost-RO.git
+   cd Bifrost-RO
+   ./start.sh --share
+   ```
+
+   On Windows, run `start.cmd --share` in the `Bifrost-RO` folder instead.
+3. Choose the folder that holds `data.grf` when asked. Then use the **Play here** link to play on this computer, and send friends the **Friends** link.
+
+The first start takes a few minutes while it downloads the prebuilt bridge and game server. `./start.sh --check` lists anything that is missing and says when a newer release is out. The sections below explain each step.
+
 ## Host a game for friends
 
 1. On the host computer, you need:
    - a Ragnarok Online installation with a readable, unencrypted `data.grf` (see above);
-   - [Node.js 22.12+](https://nodejs.org/), [Go 1.24+](https://go.dev/dl/), and [Docker Engine with Compose v2](https://docs.docker.com/get-docker/);
-   - [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), only if you plan to use `--share`.
+   - [Node.js 22.12+](https://nodejs.org/) and [Docker Engine with Compose v2](https://docs.docker.com/get-docker/);
+   - [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), only if you plan to use `--share`;
+   - [Go 1.24+](https://go.dev/dl/), only if no prebuilt bridge fits: when you have changed `host/`, or your computer is not Windows, Linux or macOS on x64 or ARM64.
 
-   On Linux with systemd, start Docker with `sudo systemctl start docker` and make sure your user can access the Docker socket. On Arch Linux or CachyOS, the packages are `nodejs npm go docker docker-compose docker-buildx` (buildx makes building the game server faster); after installing them, run `sudo systemctl enable --now docker` and sign out and back in if you add your user to the `docker` group.
+   On Linux with systemd, start Docker with `sudo systemctl start docker` and make sure your user can access the Docker socket. On Arch Linux or CachyOS, the packages are `nodejs npm docker docker-compose docker-buildx` (buildx makes building the game server faster); after installing them, run `sudo systemctl enable --now docker` and sign out and back in if you add your user to the `docker` group.
 2. Clone and launch Bifrost:
 
    ```sh
@@ -27,7 +45,7 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
    ```
 
    On Linux, `./start.sh` starts a local game and `./start.sh --share` also creates a friends link. You can also use `npm start -- --share`. On Windows PowerShell, use `npm.cmd start -- --share` if PowerShell blocks `npm.ps1`; `start.cmd --share` is available from the project folder.
-3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. You can also paste the path of `data.grf` itself. Bifrost remembers the folder. The first launch installs dependencies, builds the bridge and downloads the prebuilt game server, which takes a few minutes; if your copy of `rathena/` has changes, or the download is not possible, it builds rAthena from source instead (5 to 10 minutes, once). Run `./start.sh --check` at any time to see what is ready and what is missing, without starting anything.
+3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. You can also paste the path of `data.grf` itself. Bifrost remembers the folder. The first launch installs dependencies and downloads the prebuilt bridge and game server, which takes a few minutes. If your copy of `host/` or `rathena/` has changes, or a download is not possible, Bifrost builds that part from source instead: the bridge with Go, and rAthena in Docker (5 to 10 minutes, once). Run `./start.sh --check` at any time to see what is ready, what is missing and whether a newer Bifrost is out, without starting anything.
 4. Use the terminal's **Play here** link to join from the host. Send friends the complete **Friends** link, including `#invite=...`. That link is for people you trust and changes each time you launch Bifrost. Keep the launch terminal open while everyone plays.
 
 For solo play on the host, run `npm start` without `--share`. You do not need `cloudflared` for this. The local game and admin links usually use ports 8099 and 8100; use the printed URLs if those ports are busy.
@@ -57,6 +75,7 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 - Battlegrounds: players open the **Battlegrounds** window (`Alt+B`, or the Battle button) to queue for KVM, Tierra Gorge or Flavius from anywhere, and accept when the match is ready. Teams keep the official sizes: KVM 5 vs 5, Tierra Gorge and Flavius 10 vs 10.
 - To add bot players, to the world or to the battlegrounds, see [Bot players](#bot-players).
 - Press **Ctrl+C** in the launch terminal to stop Bifrost and close the invite. Stop the database and game containers with `docker compose down`. This keeps the account and character data; `down -v` also deletes the data volumes.
+- To update, stop Bifrost, run `git pull` and start it again. The launcher says when a newer release is out, and [CHANGELOG.md](CHANGELOG.md) lists what each release changed. Accounts and characters stay.
 
 | Problem | What to check |
 |---|---|
@@ -167,7 +186,7 @@ flowchart LR
 | Game server | `rathena/`, `compose.yml` | rAthena at a pinned commit, built for Pre-Renewal with packet version 20220406, plus Bifrost's NPC scripts and items. Runs in Docker Compose with MariaDB; its ports listen on 127.0.0.1 only. |
 | Admin page | `server/admin.mjs`, `server/admin-ui/` | A page and API on the host only: rates and rules, helper NPCs, accounts, characters, parties, logs and database backups. |
 | Bot players | `server/bots.mjs`, `server/bots/` | Scripted players. Each one runs the client's own session code in Node, signs in through the bridge like a browser, and plays its class: travelling, hunting, joining parties and answering party chat. |
-| Launcher | `scripts/host.mjs` | `npm start`: checks the machine, builds the bridge, starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. |
+| Launcher | `scripts/host.mjs` | `npm start`: checks the machine, downloads the bridge from the matching release (or builds it with Go), starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. |
 
 A session in order:
 
@@ -187,6 +206,8 @@ npm test
 ```
 
 `npm test` checks the text, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+Releases are version tags. Pushing a tag such as `v0.2.0` makes `.github/workflows/release.yml` build the bridge for Windows, Linux and macOS and publish it in a GitHub Release, with that version's section of [CHANGELOG.md](CHANGELOG.md) as the notes. CONTRIBUTING.md has the steps.
 
 | Folder | Contents |
 |---|---|
