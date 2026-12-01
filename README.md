@@ -54,6 +54,15 @@ The first start takes a few minutes while it downloads the prebuilt bridge and g
 3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. You can also paste the path of `data.grf` itself. Bifrost remembers the folder. The first launch installs dependencies and downloads the prebuilt bridge and game server, which takes a few minutes. If your copy of `host/` or `rathena/` has changes, or a download is not possible, Bifrost builds that part from source instead: the bridge with Go, and rAthena in Docker (5 to 10 minutes, once). Run `./start.sh --check` at any time to see what is ready, what is missing and whether a newer Bifrost is out, without starting anything.
 4. Use the terminal's **Play here** link to join from the host. Send friends the complete **Friends** link, including `#invite=...`. That link is for people you trust and changes each time you launch Bifrost. Keep the launch terminal open while everyone plays.
 
+Friends can reach the host in four ways; the invite token in the link is what lets them play in every one:
+
+| Run | Friends join | Good for |
+|---|---|---|
+| `./start.sh --share` | A temporary public link through Cloudflare (needs `cloudflared`) | Friends anywhere, nothing to set up |
+| `./start.sh --share lan` | A link on your own network, with a QR code in the terminal for phones | Same house, LAN party, phones on the Wi-Fi |
+| `./start.sh --share tailscale` | A private `https://<your-pc>.<tailnet>.ts.net` link that stays the same every time (needs Tailscale with MagicDNS and HTTPS on) | A regular group that is already in your tailnet |
+| `./start.sh --public-url https://play.example.com` | Through a tunnel or proxy you run yourself (playit.gg, ngrok, Caddy, a VPS), pointed at `http://127.0.0.1:8099` | Your own domain or tunnel |
+
 For solo play on the host, run `npm start` without `--share`. You do not need `cloudflared` for this. The local game and admin links usually use ports 8099 and 8100; use the printed URLs if those ports are busy.
 
 ## Join and form a party
@@ -90,7 +99,8 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 | Problem | What to check |
 |---|---|
 | Friends see a missing or invalid invite | Resend the current **Friends** link with its `#invite=...` fragment. The host's `127.0.0.1` link only works on the host. |
-| No **Friends** link appears | Start with `--share` and check that `cloudflared --version` works and the tunnel connects. |
+| No **Friends** link appears | Start with `--share` and check that `cloudflared --version` works and the tunnel connects. With `--share tailscale`, check `tailscale status`; the first time, Tailscale may ask the tailnet owner to allow Serve. |
+| Friends on the same Wi-Fi cannot connect with `--share lan` | Allow port 8099 (or the printed one) through the host's firewall, and check that everyone is on the same network, not a guest Wi-Fi. |
 | Bifrost will not start | Run `./start.sh --check` (or `npm start -- --check`) and fix each ✗ it lists. |
 | Bifrost cannot load game files | Pass the installation folder to `--assets`. GRFs scrambled by a private server's own protection, and kRO's protected archives, are unsupported. |
 | Sign-up is disabled | The host can enable it in Admin or create an account with `npm run account -- PlayerName`. |

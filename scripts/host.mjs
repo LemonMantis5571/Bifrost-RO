@@ -3,6 +3,9 @@
 //
 //   npm start                          the first time it asks where Ragnarok Online is, then remembers
 //   npm start -- --share               also opens a public link for friends (needs cloudflared)
+//   npm start -- --share lan           friends on the same network, with a QR code for phones
+//   npm start -- --share tailscale     a private link that stays the same, for your tailnet
+//   npm start -- --public-url <url>    behind a tunnel or proxy you run yourself (server/sharing.mjs)
 //   npm start -- --port 8200 --no-open
 //   npm start -- --bots 8              also signs in eight bot players (scripts/bots.mjs)
 //   npm start -- --bg-bots standard    bot players wait in the KVM battleground queue (Bifrost's own)
@@ -29,11 +32,19 @@ import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
 import { openMapCache } from "../server/mapcache.mjs"
 import { startWeb } from "../server/web.mjs"
+import { qrLines } from "../server/qr.mjs"
+import { lanAddresses, shareFrom, tailscaleName, tailscaleServeArgs } from "../server/sharing.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
 const args = process.argv.slice(2)
 const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
-const share = args.includes("--share")
+// How friends reach this host (server/sharing.mjs). `--share` alone is the Cloudflare link it always was.
+const sharing = shareFrom(args)
+if (sharing.problem) {
+  console.error(sharing.problem)
+  process.exit(1)
+}
+const share = sharing.mode
 const hostDir = path.join(root, "host")
 const binary = path.join(hostDir, "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
 const version = await readVersion(root)
@@ -52,7 +63,11 @@ if (args.includes("--help") || args.includes("-h")) {
                          and the admin page's NPCs tab picks them one by one)
   --bg-bots <tier|off>   bot players fill the KVM (Level 80 and up), Tierra Gorge and Flavius queues, with
                          budget, standard or bis gear ("standard" when no tier is given; remembered; off by default)
-  --share                also open a public link for friends (needs cloudflared)
+  --share                also open a public link for friends, through Cloudflare (needs cloudflared)
+  --share lan            let friends on the same Wi-Fi or network join; shows the link and a QR code for phones
+  --share tailscale      a private link that stays the same, for the people in your tailnet (needs Tailscale)
+  --public-url <url>     you run your own tunnel or proxy (playit.gg, ngrok, Caddy, a VPS) and it serves this
+                         address; point it at http://127.0.0.1:<port>
   --no-open              do not open the browser
   --check                check this computer, the Ragnarok folder and whether a newer Bifrost is out, then stop
                          without starting anything`)
@@ -140,7 +155,8 @@ function machineChecks() {
   const docker = hasCommand("docker")
   add(docker, "Docker", "Docker is not installed. Install Docker Engine or Docker Desktop, then run npm start again.")
   if (docker) add(hasCommand("docker", ["compose", "version"]), "Docker Compose v2", "Docker Compose v2 is not installed. Install the Docker Compose plugin, then run npm start again.")
-  if (share) add(hasCommand("cloudflared"), "cloudflared, for --share", "--share needs cloudflared. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ or leave --share out.")
+  if (share === "tailscale") add(hasCommand("tailscale", ["version"]), "Tailscale, for --share tailscale", "--share tailscale needs Tailscale. Install it from https://tailscale.com/download, sign in, or leave --share out.")
+  if (share === "cloudflare") add(hasCommand("cloudflared"), "cloudflared, for --share", "--share needs cloudflared. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ or leave --share out.")
   return rows
 }
 
@@ -278,7 +294,11 @@ async function start() {
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
   const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: battlegroundCrew.sync })
   const maxSessions = Math.max(1024, botCount + 128)
-  const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-max-sessions", String(maxSessions), "-web-upstream", `127.0.0.1:${web.address().port}`], {
+  // On a LAN share the bridge listens on every interface; otherwise only this computer and its tunnel reach it.
+  // A page served from another address (a self-run tunnel) must be named to the bridge to open a game session.
+  const bridgeArgs = ["-listen", `${share === "lan" ? "0.0.0.0" : "127.0.0.1"}:${port}`, "-token", token, "-max-sessions", String(maxSessions), "-web-upstream", `127.0.0.1:${web.address().port}`]
+  if (sharing.publicUrl) bridgeArgs.push("-origin", new URL(sharing.publicUrl).host)
+  const bridge = spawn(binary, bridgeArgs, {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
   })
   let tunnel
@@ -309,7 +329,10 @@ async function start() {
     if (!stopping && code !== 0) process.exitCode = code ?? 1
     stop()
   })
-  readLine(bridge.stdout, /^listening (\S+) token (\S+)$/, ([, address, bridgeToken]) => {
+  readLine(bridge.stdout, /^listening (\S+) token (\S+)$/, ([, listening, bridgeToken]) => {
+    // Listening on every interface (reported as 0.0.0.0, or [::] where IPv6 is on), the bridge is still reached
+    // from this computer at 127.0.0.1.
+    const address = listening.replace(/^(0\.0\.0\.0|\[::\]):/, "127.0.0.1:")
     const invite = new URLSearchParams({ invite: bridgeToken })
     const local = `http://${address}/#${invite}`
     let publicURL
@@ -373,22 +396,58 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
       })
     }
     if (!args.includes("--no-open") && openBrowser(local)) console.log("\nOpening your browser…")
-    if (!share) {
-      console.log("\nTo let friends join from their own computers, stop and run again with: npm start -- --share")
-      return
-    }
-    tunnel = spawn("cloudflared", ["tunnel", "--url", `http://${address}`], {
-      cwd: root, stdio: ["ignore", "pipe", "pipe"],
-    })
-    const report = ([url]) => {
-      if (publicURL) return
+    const friendsAt = (url, note) => {
       publicURL = url
       writeHostInfo()
-      console.log(`\n  Friends:     ${url}/#${invite}\n\nSend them that link. It stops working when you stop Bifrost.`)
+      console.log(`\n  Friends:     ${url}/#${invite}\n\n${note}`)
     }
-    const quickURL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i
-    readLine(tunnel.stdout, quickURL, report)
-    readLine(tunnel.stderr, quickURL, report)
+    if (sharing.publicUrl) {
+      friendsAt(sharing.publicUrl, `Point your tunnel or proxy at http://${address} and send friends that link. It stops working when you stop Bifrost.`)
+      return
+    }
+    if (share === "lan") {
+      const hosts = lanAddresses()
+      if (!hosts.length) {
+        console.log("\nThis computer has no local network address to share. Connect it to the Wi-Fi or network your friends use.")
+        return
+      }
+      const [first, ...others] = hosts.map(host => `http://${host}:${port}`)
+      friendsAt(first, "Friends on the same Wi-Fi or network open that link, or scan this with a phone:")
+      console.log(`\n${qrLines(`${first}/#${invite}`).join("\n")}\n`)
+      if (others.length) console.log(`If that address does not work for someone, try: ${others.map(url => `${url}/#${invite}`).join("  ")}`)
+      console.log("If nobody can connect, allow Bifrost through this computer's firewall on port " + port + ".")
+      return
+    }
+    if (share === "tailscale") {
+      const tailnet = tailscaleName()
+      if (tailnet.problem) {
+        console.error(`\n${tailnet.problem}`)
+        return
+      }
+      // In the foreground, so the serve ends with Bifrost and nothing stays in the host's Tailscale settings.
+      tunnel = spawn("tailscale", tailscaleServeArgs(port), { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
+      // The first time, Tailscale asks the tailnet's owner to allow Serve and prints where; pass that on.
+      const pass = text => { for (const line of String(text).split(/\r?\n/)) if (/https:\/\/login\.tailscale\.com|enable|error/i.test(line)) console.log(`  tailscale: ${line.trim()}`) }
+      tunnel.stdout.on("data", pass)
+      tunnel.stderr.on("data", pass)
+      friendsAt(`https://${tailnet.name}`, "Only people in your tailnet can open it, and it stays the same every time you start Bifrost.")
+    } else if (!share) {
+      console.log("\nTo let friends join, stop and run again with --share (a Cloudflare link), --share lan (same Wi-Fi) or --share tailscale.")
+      return
+    } else {
+      tunnel = spawn("cloudflared", ["tunnel", "--url", `http://${address}`], {
+        cwd: root, stdio: ["ignore", "pipe", "pipe"],
+      })
+      const report = ([url]) => {
+        if (publicURL) return
+        publicURL = url
+        writeHostInfo()
+        console.log(`\n  Friends:     ${url}/#${invite}\n\nSend them that link. It stops working when you stop Bifrost.`)
+      }
+      const quickURL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i
+      readLine(tunnel.stdout, quickURL, report)
+      readLine(tunnel.stderr, quickURL, report)
+    }
     tunnel.on("error", error => {
       console.error(error.message)
       process.exitCode = 1
