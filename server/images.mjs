@@ -12,14 +12,15 @@ export const localImages = Object.freeze({ db: "bifrost-db", game: "bifrost-game
 export const sourceLabel = "io.bifrost.source"
 
 // A short hash of every file Docker builds from. Line endings are folded, so a Windows checkout (CRLF) names
-// the same images as a Linux one; the Dockerfile strips carriage returns from what it copies anyway.
-export async function sourceFingerprint(dir) {
+// the same images as a Linux one; the Dockerfile strips carriage returns from what it copies anyway. `include`
+// picks the files that count by their path below `dir` (the bridge counts only its Go sources, bridge.mjs).
+export async function sourceFingerprint(dir, { include = () => true } = {}) {
   const files = []
   async function walk(sub) {
     for (const entry of await readdir(path.join(dir, sub), { withFileTypes: true })) {
       const rel = sub ? `${sub}/${entry.name}` : entry.name
       if (entry.isDirectory()) await walk(rel)
-      else if (entry.isFile()) files.push(rel)
+      else if (entry.isFile() && include(rel)) files.push(rel)
     }
   }
   await walk("")

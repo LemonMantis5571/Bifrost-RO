@@ -12,7 +12,9 @@ import { existsSync, rmSync } from "node:fs"
 import { mkdir, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
+import { bridgeCheck, noBridgeProblem, platformKey, prepareBridge } from "../server/bridge.mjs"
 import { prepareImages, sourceFingerprint } from "../server/images.mjs"
+import { readVersion, updateStatus } from "../server/releases.mjs"
 import {
   allNpcs, battlegroundTiers, defaultNpcs, readSavedRates, saveRates, startAdmin, syncRatesToContainer,
 } from "../server/admin.mjs"
@@ -31,7 +33,9 @@ const root = path.resolve(import.meta.dirname, "..")
 const args = process.argv.slice(2)
 const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 const share = args.includes("--share")
-const binary = path.join(root, "host", "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
+const hostDir = path.join(root, "host")
+const binary = path.join(hostDir, "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
+const version = await readVersion(root)
 const preferredPort = 8099
 // While the host runs, where it is and its invite, for the bots and the director (scripts/director.mjs).
 const hostFile = path.join(root, ".bifrost", "host.json")
@@ -49,7 +53,8 @@ if (args.includes("--help") || args.includes("-h")) {
                          budget, standard or bis gear ("standard" when no tier is given; remembered; off by default)
   --share                also open a public link for friends (needs cloudflared)
   --no-open              do not open the browser
-  --check                check this computer and the Ragnarok folder, then stop without starting anything`)
+  --check                check this computer, the Ragnarok folder and whether a newer Bifrost is out, then stop
+                         without starting anything`)
   process.exit(0)
 }
 
@@ -134,14 +139,17 @@ function machineChecks() {
   const docker = hasCommand("docker")
   add(docker, "Docker", "Docker is not installed. Install Docker Engine or Docker Desktop, then run npm start again.")
   if (docker) add(hasCommand("docker", ["compose", "version"]), "Docker Compose v2", "Docker Compose v2 is not installed. Install the Docker Compose plugin, then run npm start again.")
-  add(hasCommand("go", ["version"]) || existsSync(binary), "Go, or an already built bridge", "Go 1.24 or newer is needed once, to build the game bridge. Install it from https://go.dev/dl, then run npm start again.")
   if (share) add(hasCommand("cloudflared"), "cloudflared, for --share", "--share needs cloudflared. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ or leave --share out.")
   return rows
 }
 
+const hasGo = () => hasCommand("go", ["version"])
+
 // npm start -- --check: every check at once, and nothing started.
 async function check() {
+  const update = updateStatus({ current: version })
   const rows = machineChecks()
+  rows.push(await bridgeCheck({ hostDir, binary, version, hasGo }))
   if (rows.find(row => row.label === "Docker")?.ok) {
     const running = dockerIsRunning()
     rows.push({ ok: running, label: "Docker is running and this user can use it",
@@ -149,21 +157,28 @@ async function check() {
   }
   const game = await chooseGameFolder({ interactive: false })
   rows.push({ ok: Boolean(game.folder), label: game.folder ? `Ragnarok Online folder: ${game.folder}` : "Ragnarok Online folder", problem: game.problem })
-  console.log("Bifrost check\n")
+  console.log(`Bifrost v${version} check\n`)
   for (const row of rows) console.log(`  ${row.ok ? "✓" : "✗"} ${row.label}`)
   for (const port of [preferredPort, preferredPort + 1]) {
     const free = (await findFreePort(port, { tries: 1 }).catch(() => undefined)) === port
     console.log(`  ${free ? "✓" : "•"} Port ${port} ${free ? "is free" : "is in use; Bifrost will take the next free one"}`)
   }
+  // A newer release is news, not a problem: this copy still runs.
+  const { checked, newer, label } = await update
+  console.log(`  ${checked && !newer ? "✓" : "•"} ${label}`)
   const problems = rows.filter(row => !row.ok).map(row => row.problem)
   console.log(problems.length ? `\n${describeProblems(problems)}` : "\nEverything Bifrost needs is here. Start it with ./start.sh (or npm start).")
   process.exitCode = problems.length ? 1 : 0
 }
 
 async function start() {
-  console.log("Bifrost")
+  console.log(`Bifrost v${version}`)
+  // Looked up while everything starts, and told once the links are printed; it never holds the start up.
+  const update = updateStatus({ current: version })
   step(1, "Checking this computer")
   const problems = machineChecks().filter(row => !row.ok).map(row => row.problem)
+  // The bridge is downloaded or built in step 3; here only rule out a computer that can get it neither way.
+  if (!platformKey() && !hasGo() && !existsSync(binary)) problems.push(noBridgeProblem)
   const { folder: game, problem } = await chooseGameFolder()
   if (problem) problems.push(problem)
   if (problems.length) {
@@ -183,7 +198,10 @@ async function start() {
   }
 
   step(3, "Starting the game server")
-  if (hasCommand("go", ["version"])) run("go", ["build", "-o", binary, "./cmd/bifrost-host"], path.join(root, "host"))
+  // The bridge from the release that matches host/, or built with Go when there is none (server/bridge.mjs).
+  const bridgeLog = message => console.log(`  ${message}`)
+  const bridgeHow = await prepareBridge({ hostDir, binary, version, hasGo, log: bridgeLog })
+  if (bridgeHow === "downloaded" || bridgeHow === "built") console.log(`  Bridge ${bridgeHow}: ${path.relative(root, binary)}`)
   // Download the images CI built from this exact rathena/ source, or build them here when that is not possible.
   const source = await sourceFingerprint(path.join(root, "rathena"))
   const images = prepareImages({ source, log: message => console.log(`  ${message}`) })
@@ -324,6 +342,7 @@ Bifrost is ready.
   Admin panel: ${admin.url}  (local host only — never shared)
 
 Everyone signs up on the sign-in screen by choosing "Create an account". Press Ctrl+C here to stop.`)
+    update.then(({ newer, label }) => newer && console.log(`\n${label}`))
     writeHostInfo()
     bridgeAddress = { url, token: bridgeToken }
     readSavedRates(root).then(syncBattlegroundBots).catch(error => console.warn(error.message))

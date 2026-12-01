@@ -31,6 +31,13 @@ Guidance for coding agents working on Bifrost. Read [README.md](README.md) first
 - A changed NPC script under `rathena/npc/` reaches a running server without a restart: `docker compose cp` it into `/rathena/npc/custom/`, then `@loadnpc` (new file) or `@reloadnpcfile` (changed file) from an administrator account. `docker compose build game` makes the next start include it.
 - `node scripts/account.mjs` creates accounts; give a test account administrator rights (group 99) only while you need `@commands`, then set it back to 0.
 
+## Releases and the prebuilt bridge
+
+- The launcher takes the bridge from the GitHub Release named after `package.json`'s version (then the newest release), but only when the release manifest's `source` equals the fingerprint of `host/`'s non-test Go sources (`server/bridge.mjs`); otherwise it builds with Go. So a change to those sources leaves hosts without Go unable to start until a new release is tagged. Test-only changes do not count.
+- `host/bin/bifrost-host(.exe).source` records the fingerprint the binary was made from. `npm run build` writes it too, so a local build is used as it is.
+- On Windows a running bridge cannot be replaced. When another host from the same checkout is running (the user's often is), the launcher keeps the binary in place; never stop their host to swap it.
+- Bump the version and add its `CHANGELOG.md` section in the same commit (`server/test/releases.test.mjs` checks the section exists). The tag must be `v` plus that version, or the release workflow stops. Pushing a tag publishes a release, so ask first.
+
 ## Protocol gotchas
 
 - Confirm packet ids against the live server. Ids chosen in rAthena's `clif.cpp` can differ from its struct headers; a wrong id ends the session, and the game container's log names the packet and the length it expected. `node scripts/packet-lengths.mjs <rathena headers>` finds lengths the client lacks.

@@ -10,14 +10,14 @@ Thank you for helping. Bug reports, fixes and features that bring Bifrost closer
 
 ## Set up
 
-You need Node.js 22.12+, Go 1.24+, Docker with Compose, and a Ragnarok Online install with an unencrypted `data.grf`.
+You need Node.js 22.12+, Go 1.24+, Docker with Compose, and a Ragnarok Online install with an unencrypted `data.grf`. Go is for building the bridge once you change `host/`; until then `npm start` downloads it from the latest release.
 
 ```sh
 npm ci
 npm start
 ```
 
-The first start builds the bridge and the rAthena image and asks for the install folder. [README.md](README.md) explains the parts and how a session flows.
+The first start gets the bridge and the rAthena image and asks for the install folder. [README.md](README.md) explains the parts and how a session flows.
 
 ## Make a change
 
@@ -34,6 +34,17 @@ The first start builds the bridge and the rAthena image and asks for the install
 - [ ] Player-facing text is English and comes from the locale tables or `client/strings.mjs`.
 - [ ] Behaviour taken from the original game or rAthena names its source in a comment.
 - [ ] The commit messages start with `feat:`, `fix:`, `docs:`, `test:` or `chore:`.
+
+## Cut a release
+
+Maintainers release from `main`. A release is a version tag; the launcher downloads the bridge from the release named after `package.json`'s version, and `--check` tells hosts when a newer one is out.
+
+1. Add a section for the new version at the top of [CHANGELOG.md](CHANGELOG.md), headed `## v0.2.0 — 2027-01-15`: a few lines on what changed for players and hosts.
+2. Set the version with `npm version 0.2.0 --no-git-tag-version`, which updates `package.json` and `package-lock.json`. A test fails when the version has no changelog section.
+3. Check the notes with `node scripts/release.mjs notes v0.2.0`, run `npm test`, and commit (`chore: release v0.2.0`).
+4. Tag that commit and push both: `git tag v0.2.0`, then `git push origin main v0.2.0`.
+
+The tag starts `.github/workflows/release.yml`. It tests the bridge, builds it for Windows, Linux and macOS (x64 and ARM64), and publishes a GitHub Release with the binaries, their manifest and the changelog section as notes. Tag a release after any change to the bridge's Go sources: until then, hosts without Go cannot start that version of `main`.
 
 ## License
 

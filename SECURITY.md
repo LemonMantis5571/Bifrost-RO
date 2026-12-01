@@ -24,6 +24,7 @@ Treat the **Friends** link like a password: send it only to people you trust. St
 - **Tunnel**: with `--share`, `cloudflared` opens a temporary public address that points only at the bridge. The admin page is never behind it.
 - **Admin page** (`server/admin.mjs`): binds to `127.0.0.1` on its own port, rejects requests that carry proxy headers (`CF-Connecting-IP`, `X-Forwarded-For`, `Forwarded`), and checks a bearer token on every API call.
 - **Game server and database** (`compose.yml`): rAthena's ports are published on `127.0.0.1` only, and MariaDB is not published at all. The database password in `compose.yml` is rAthena's default and is safe only because nothing outside Docker can reach the database. Keep it that way if you change the Compose file.
+- **Downloads**: the launcher downloads the bridge from this repository's GitHub Releases and runs it only if its SHA-256 matches the release's manifest and the manifest names the same `host/` source as the checkout. The game server images come from this repository's GitHub Container Registry, tagged by the `rathena/` source. CI builds both from the tagged or pushed source. To build the bridge yourself, run `npm run build` (needs Go) before starting; the launcher then uses that build.
 - **Game files**: the web server serves files from the host's install so that players' browsers can draw the game. Anyone with the **Friends** link can download those files; share the link accordingly.
 
 ## Out of scope
