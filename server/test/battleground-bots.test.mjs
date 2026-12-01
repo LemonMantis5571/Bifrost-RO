@@ -1,8 +1,12 @@
 // Battleground bots (Bifrost's own): their gear tiers, their roster, and how they see the two teams.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { battleView, enemyBaseFor, isBattlegroundMap, nearestEnemy } from "../bots/battle.mjs"
-import { buildInventory, gearForTier, gearTiers, jobOf, planBattlegroundRoster, planRoster } from "../bots/builds.mjs"
+import {
+  battleView, chooseFocus, dangerAt, enemyBaseFor, escapeCell, followTeammate, isBattlegroundMap, nearestEnemy, noteDanger,
+  ownBaseFor,
+} from "../bots/battle.mjs"
+import { decideAction } from "../bots/combat.mjs"
+import { buildInventory, efst, gearForTier, gearTiers, jobOf, planBattlegroundRoster, planRoster } from "../bots/builds.mjs"
 
 const hydra = 4035
 const tharaFrog = 4058
@@ -89,4 +93,71 @@ test("in a battleground the other team looks like monsters and the own team like
   assert.equal(enemyBaseFor("prontera", { x: 1, y: 1 }), undefined)
   assert.equal(isBattlegroundMap("bat_c01"), true)
   assert.equal(isBattlegroundMap("bat_room"), false)
+})
+
+const open = size => ({ width: size, height: size, cells: new Uint8Array(size * size).fill(1) })
+const chebyshev = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+
+test("a bot player steps out of an enemy's area spell once it has noticed the casting circle", () => {
+  const dangers = new Map()
+  // A Storm Gust cast for five seconds at 20,20, noticed half a second in.
+  noteDanger(dangers, { source: 9, skill: 89, x: 20, y: 20, now: 1000, castMs: 5000, seen: 1500 })
+  noteDanger(dangers, { source: 9, skill: 28, x: 20, y: 20, now: 1000 })
+  assert.equal(dangers.size, 1, "a Heal on the ground is no danger")
+  assert.equal(dangerAt(dangers, { x: 22, y: 23 }, 1200), undefined, "not noticed yet")
+  assert.ok(dangerAt(dangers, { x: 22, y: 23 }, 1600))
+  assert.equal(dangerAt(dangers, { x: 26, y: 20 }, 1600), undefined)
+
+  // Seen again when it lands: still known from the moment it was first noticed, and it lasts from the landing.
+  noteDanger(dangers, { source: 9, skill: 89, x: 20, y: 20, now: 6000, seen: 6400 })
+  assert.equal(dangers.get("9:89:20,20").from, 1500)
+  assert.equal(dangers.get("9:89:20,20").until, 10600)
+
+  const safe = escapeCell(open(40), { x: 20, y: 20 }, dangers, 6100, { towards: { x: 5, y: 20 } })
+  assert.ok(chebyshev(safe, { x: 20, y: 20 }) >= 7, "clear of the spell and of its edge")
+  assert.ok(safe.x < 20, "out on its own team's side")
+  assert.equal(dangerAt(dangers, { x: 20, y: 20 }, 10600), undefined)
+  assert.equal(dangers.size, 0, "a spell that is over is forgotten")
+})
+
+test("a bot player goes after the enemy who casts or heals, not the tank in front of it", () => {
+  const now = 50000
+  const units = new Map([
+    [2, { id: 2, kind: 0, name: "Tank", job: 4008, position: { x: 12, y: 10 } }],
+    [3, { id: 3, kind: 0, name: "Healer", job: 4009, position: { x: 14, y: 10 } }],
+    [4, { id: 4, kind: 0, name: "Caster", job: 4010, position: { x: 18, y: 10 } }],
+    [5, { id: 5, kind: 0, name: "Friend", job: 4012, position: { x: 8, y: 12 } }],
+    [6, { id: 6, kind: 0, name: "Our healer", job: 4009, position: { x: 9, y: 9 } }],
+  ])
+  const ctx = { map: "bat_c01", units, self: { accountId: 1, name: "Me", position: { x: 10, y: 10 } }, party: undefined }
+  const camps = new Map([[1, 1], [2, 2], [3, 2], [4, 2], [5, 1], [6, 1]])
+  const view = battleView(ctx, { camp: 1, camps })
+  assert.equal(chooseFocus(view, { now }), 3, "the healer before the tank next to it")
+  units.get(4).castingUntil = now + 3000
+  const casting = battleView(ctx, { camp: 1, camps })
+  assert.equal(chooseFocus(casting, { now }), 4, "a player in the middle of a cast first")
+  const dangers = new Map()
+  noteDanger(dangers, { source: 2, skill: 89, x: 21, y: 10, now })
+  assert.equal(chooseFocus(casting, { now, melee: true, dangers }), 3, "a melee bot does not walk into the enemy's Storm Gust")
+  assert.deepEqual(followTeammate(casting), { x: 8, y: 12 }, "a healer keeps up with a teammate who fights")
+  assert.deepEqual(ownBaseFor("bat_c01", { x: 52, y: 129 }), { x: 52, y: 129 })
+})
+
+test("the class AI hits the enemy it has chosen", () => {
+  const job = jobOf("Sniper")
+  const now = 100000
+  const units = new Map([
+    [2, { id: 2, kind: 0, name: "Tank", job: 4008, position: { x: 25, y: 20 }, maxHp: 20000 }],
+    [3, { id: 3, kind: 0, name: "Healer", job: 4009, position: { x: 28, y: 20 }, maxHp: 9000 }],
+  ])
+  const buffed = new Map([[efst.concentration, Infinity], [efst.trueSight, Infinity], [efst.windWalk, Infinity]])
+  const ctx = {
+    now, map: "bat_c01", grid: open(40), job, anchor: { x: 20, y: 20 }, stance: "balanced",
+    self: { accountId: 1, name: "Me", jobId: job.id, position: { x: 20, y: 20 }, hp: 9000, maxHp: 9000, sp: 600, maxSp: 600, dead: false },
+    party: undefined, units, inventory: new Map(), learnedSkills: new Map(job.skills), statuses: new Map([[1, buffed]]),
+    cooldowns: new Map(), aggroTargets: new Map(), failedResTargets: new Map(),
+  }
+  const camps = new Map([[1, 1], [2, 2], [3, 2]])
+  assert.equal(decideAction(battleView(ctx, { camp: 1, camps })).targetId, 2, "without a choice, the nearest")
+  assert.equal(decideAction(battleView(ctx, { camp: 1, camps, focus: 3 })).targetId, 3)
 })

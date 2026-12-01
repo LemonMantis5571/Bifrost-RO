@@ -16,7 +16,10 @@ import {
   homunculusTemplates, huntZones, jobOf, jobs, places, planBattlegroundRoster, planRoster, quote, roles, seeded,
   setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
 } from "./bots/builds.mjs"
-import { battleView, enemyBaseFor, isBattlegroundMap, nearestEnemy } from "./bots/battle.mjs"
+import {
+  battleView, chooseFocus, dangerAt, enemyBaseFor, escapeCell, followTeammate, isBattlegroundMap, nearestEnemy,
+  noteDanger, ownBaseFor,
+} from "./bots/battle.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
@@ -316,6 +319,15 @@ export async function runBots({
     camps = new Map()
     teamHealth = new Map()
     enemyBase
+    ownBase
+    // The other team's area spells this bot has seen (battle.mjs, noteDanger), the enemy it is going after, how
+    // long it takes to notice a casting circle, and where in a line of its team it walks.
+    dangers = new Map()
+    focus
+    reactionMs = 0
+    lane = 0
+    // The last Body Relocation (Snap) sent and where the bot stood then.
+    snapTried
     queue = "idle"
     queueSince = 0
     nextQueueAt = 0
@@ -325,6 +337,8 @@ export async function runBots({
       this.job = jobOf(plan.job)
       // Seeded from the whole name, so no two bots move in step.
       this.random = seeded([...plan.name].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619), 2166136261) ^ Date.now())
+      this.reactionMs = between(250, 750, this.random)
+      this.lane = Math.round((this.random() - 0.5) * 8)
       this.session = new GameSession(loginCodec, event => this.#event(event))
     }
 
@@ -408,7 +422,10 @@ export async function runBots({
       this.camp = 0
       this.camps.clear()
       this.teamHealth.clear()
+      this.dangers.clear()
+      this.focus = undefined
       this.enemyBase = enemyBaseFor(map, position)
+      this.ownBase = ownBaseFor(map, position)
       if (this.plan.role === "battleground" && isBattlegroundMap(map) && prevMap !== map) enteredFor(map)(this.plan.name)
       if (this.plan.role === "battleground" && !isBattlegroundMap(map) && prevMap && isBattlegroundMap(prevMap)) {
         // Back in the lobby after a match: queue again after a breather.
@@ -671,6 +688,10 @@ export async function runBots({
           } else {
             const unit = this.units.get(event.source)
             if (unit) unit.castingUntil = until
+            // An enemy's casting circle on the ground: step out before the spell lands.
+            if (!event.target && this.#isEnemy(event.source)) {
+              noteDanger(this.dangers, { ...event, now, castMs: event.duration || 0, seen: now + this.reactionMs })
+            }
           }
           break
         }
@@ -703,6 +724,9 @@ export async function runBots({
           } else {
             const unit = this.units.get(event.source)
             if (unit) unit.castingUntil = 0
+            if (event.type === "groundSkill" && this.#isEnemy(event.source)) {
+              noteDanger(this.dangers, { ...event, now, seen: now + this.reactionMs })
+            }
           }
           break
         case "attack": {
@@ -711,7 +735,8 @@ export async function runBots({
             if (event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
           }
           const attacker = this.units.get(event.source)
-          if (attacker?.kind === 5 && event.target) this.aggroTargets.set(event.source, event.target)
+          // Whom each monster, or in a battleground each enemy player, is hitting, so tanks can peel it off.
+          if ((attacker?.kind === 5 || this.#isEnemy(event.source)) && event.target) this.aggroTargets.set(event.source, event.target)
           break
         }
         case "vanish":
@@ -1315,6 +1340,17 @@ export async function runBots({
           return true
         }
         case "useSkillAt": {
+          if (action.skill === skills.bodyRelocation) {
+            // The last Snap left the bot where it stood (the server would not move it there): leave Snap alone
+            // for a while instead of trying it every turn.
+            const tried = this.snapTried
+            if (tried && now - tried.at < 6000 && this.position && distance(tried.from, this.position) < 1) {
+              this.cooldowns.set(action.skill, now + 10000)
+              this.snapTried = undefined
+              return false
+            }
+            if (this.position) this.snapTried = { at: now, from: { ...this.position } }
+          }
           if (this.sitting) this.session.sit(false)
           this.#face(action)
           this.session.useSkillAt(action.skill, action.level, action.x, action.y)
@@ -1440,6 +1476,13 @@ export async function runBots({
     }
 
     /** Builds the pure snapshot context for `decideAction()`. */
+    /** A player on the other battleground team (always false outside a battleground). */
+    #isEnemy(id) {
+      if (!this.camp || !isBattlegroundMap(this.map)) return false
+      const side = this.camps.get(id)
+      return Boolean(side) && side !== this.camp
+    }
+
     #combatContext(now, anchor) {
       const livePos = this.#livePosition(now) ?? this.position
       return {
@@ -2005,16 +2048,50 @@ export async function runBots({
       // In a match.
       if (!this.position || !this.grid) return this.#pause(500)
       if (now < this.castingUntil) return this.#pause(300)
-      const view = battleView(this.#combatContext(now, this.position), { camp: this.camp, camps: this.camps, teamHealth: this.teamHealth })
+      const here = this.#livePosition(now) ?? this.position
+      const melee = this.job.archetype === "melee" || this.job.archetype === "tank"
+      const context = this.#combatContext(now, here)
+      const sides = { camp: this.camp, camps: this.camps, teamHealth: this.teamHealth }
+      const focusId = chooseFocus(battleView(context, sides), { now, previous: this.focus, melee, dangers: this.dangers })
+      if (focusId !== this.focus?.id) this.focus = focusId === undefined ? undefined : { id: focusId, until: now + between(3000, 6000, this.random) }
+      const view = battleView(context, { ...sides, focus: focusId })
+
+      // A potion first, then out of the other team's Storm Gust or Meteor Storm before anything else.
+      const survival = decideSurvival(view)
+      if (survival) {
+        this.#executeAction(survival, now)
+        return this.#pause(300)
+      }
+      if (dangerAt(this.dangers, here, now)) {
+        const towards = followTeammate(view) ?? this.ownBase
+        const safe = escapeCell(this.grid, here, this.dangers, now, { towards })
+        if (safe) {
+          this.#executeAction({ type: "move", x: safe.x, y: safe.y }, now)
+          return this.#pause(between(350, 600, this.random))
+        }
+      }
+
       const action = decideAction(view)
-      if (action) {
+      // The class AI walks after its target; it does not follow it into an enemy's area spell, on its own feet or
+      // by the walk the server makes to reach a melee target.
+      const target = action?.targetId !== undefined ? view.units.get(action.targetId) : undefined
+      const intoDanger = (action?.type === "move" && dangerAt(this.dangers, action, now))
+        || (melee && target?.player && target.position && distance(here, target.position) > 2 && dangerAt(this.dangers, target.position, now))
+      if (action && !intoDanger) {
         this.#executeAction(action, now)
         return this.#pause(action.type === "useItem" ? 300 : between(450, 800, this.random))
       }
-      // Nothing to do here: close in on the nearest enemy, or march on the other team's base.
+      if (intoDanger) return this.#pause(between(400, 700, this.random))
+      // Nothing to do here. A healer keeps up with its team; the others close in on the nearest enemy, or march on
+      // the other team's base, each a few cells to the side so that the team does not walk in one file.
       const enemy = nearestEnemy(view)
-      const goal = enemy?.position ?? this.enemyBase
-      if (goal && distance(this.position, goal) > 3) this.#walkToward(goal)
+      const support = this.job.archetype === "support"
+      const goal = support ? followTeammate(view) ?? this.ownBase : enemy?.position ?? this.enemyBase
+      if (goal) {
+        const spread = enemy && !support ? goal : { x: goal.x + this.lane, y: goal.y - this.lane }
+        const spot = isWalkable(this.grid, spread.x, spread.y) && !dangerAt(this.dangers, spread, now) ? spread : goal
+        if (distance(here, spot) > (support ? 3 : 2)) this.#walkToward(spot)
+      }
       return this.#pause(between(700, 1200, this.random))
     }
 

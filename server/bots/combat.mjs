@@ -344,6 +344,11 @@ function pickTarget(ctx, mobs, allies) {
     })
     if (peeling) return peeling
   }
+  // In a battleground, the enemy player the bot has chosen to go after (battle.mjs, chooseFocus).
+  if (ctx.focus !== undefined) {
+    const focus = mobs.find(m => m.id === ctx.focus)
+    if (focus) return focus
+  }
   // Focus MVP if in reach; otherwise nearest monster.
   const mvp = mobs.find(m => isMvpMob(m.job, m.maxHp) && distance(self.position, m.position) <= 13)
   if (mvp) return mvp
@@ -784,7 +789,9 @@ function decideMelee(ctx, allies, mobs) {
         ?? { type: "useSkill", skill: skills.asuraStrike, level: 5, targetId: target.id }
     }
     if (dist > 5 && dist <= 14 && spheres >= 3 && canCast(ctx, skills.bodyRelocation, 14) && (isBoss || mobs.length >= 2)) {
-      return { type: "useSkillAt", skill: skills.bodyRelocation, level: 1, x: target.position.x, y: target.position.y }
+      // Onto a free cell next to the target, not the cell it stands on.
+      const spot = ctx.grid ? approachCell(self.position, target.position, 1, (x, y) => isWalkable(ctx.grid, x, y)) : target.position
+      return { type: "useSkillAt", skill: skills.bodyRelocation, level: 1, x: spot.x, y: spot.y }
     }
     if (dist <= 2 && hasStatus(statuses, self.accountId, efst.explosionSpirits, now) && canCast(ctx, skills.palmStrike, 10)) {
       return { type: "useSkill", skill: skills.palmStrike, level: 5, targetId: target.id }
