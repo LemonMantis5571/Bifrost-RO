@@ -357,7 +357,14 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .win .item-grid .slot { width: 32px; height: 32px; border: 0; border-radius: 0; background: none; }
 :root[data-skin="on"] .win .item-grid .slot:hover, :root[data-skin="on"] .win .item-grid .slot.selected { background: rgba(110, 145, 225, 0.28); box-shadow: none; }
 :root[data-skin="on"] .win .item-grid .slot .icon { width: 24px; height: 24px; }
-:root[data-skin="on"] .win .item-grid .slot .count { right: 1px; bottom: 0; font-size: 10px; }
+/* Counts as the game client writes them: black, with a white shadow, at the foot of the cell (roBrowser's
+   Inventory.css and ShortCut.css draw them the same way). Icons are drawn smoothly, so that a zoomed page or a
+   scaled screen does not break their pixels into uneven steps; at their own size they are the same. */
+:root[data-skin="on"] .win .item-grid .slot .count,
+:root[data-skin="on"] .win .trade .slot .count {
+  right: 1px; bottom: 1px; color: #000000; font: 400 11px/11px Arial, "Liberation Sans", Arimo, sans-serif; text-shadow: -1px -1px 0 #ffffff;
+}
+:root[data-skin="on"] .slot .icon, :root[data-skin="on"] .equip-slot .icon { image-rendering: auto; }
 /* The Inventory's tabs stand on the game's rail at the window's left (btnbar_mid2.bmp), with English labels. */
 :root[data-skin="on"] .win-inventory .win-body { padding: 0; }
 :root[data-skin="on"] .win-inventory .win-body > div { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: stretch; }
@@ -463,7 +470,9 @@ button, input, select { font: inherit; color: inherit; }
   left: 0; top: 0; padding: 0 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.78);
   font-size: 8px; line-height: 10px; color: #1a2a4a; text-shadow: none;
 }
-:root[data-skin="on"] .skillbar .slot .count { right: 0; bottom: -2px; font-size: 9px; }
+:root[data-skin="on"] .skillbar .slot .count {
+  right: 0; bottom: -1px; color: #000000; font: 700 11px/11px Arial, "Liberation Sans", Arimo, sans-serif; text-shadow: 1px 1px 0 #ffffff;
+}
 :root[data-skin="on"] .skillbar .rows {
   position: absolute; left: 249px; top: 2px; width: 24px; min-height: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 0; color: #24304d; font-size: 9px; line-height: 1;
@@ -1654,16 +1663,15 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-equip="on"] .paper-doll .column { display: contents; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot { position: absolute; display: block; width: 24px; height: 24px; margin: 0; padding: 0; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .label {
-  display: block; position: absolute; top: 0; width: 80px; height: 24px; overflow: hidden; font-size: 0;
+  display: block; position: absolute; top: -1px; width: 82px; height: 26px; overflow: hidden; font-size: 0;
 }
-/* The name of what is worn stands beside its picture in two lines at most, as the game client writes it; an empty
-   slot shows the picture's own faint label (head, robe, acc.1...). */
+/* The name of what is worn stands beside its picture in 12-pixel Arial, two lines at most and cut with "...", right
+   over the picture's faint label (head, robe, acc.1...), as the game client writes it. */
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot.left .label { left: 26px; text-align: left; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot.right .label { right: 27px; width: 76px; text-align: right; }
-:root[data-skin="on"][data-skin-equip="on"] .equip-slot .label:has(strong:not(.none)) { height: 23px; background: #ffffff; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .label strong {
   display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #000000;
-  font: 10px/11px Tahoma, Arial, sans-serif; white-space: normal; text-overflow: clip; word-break: break-word;
+  font: 400 12px/13px Arial, "Liberation Sans", Arimo, sans-serif; white-space: normal; text-overflow: ellipsis; word-break: break-word;
 }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .label strong.none,
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="ammo"] .label { display: none; }
@@ -1683,7 +1691,8 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="ammo"] { left: 128px; top: 3px; }
 :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure { position: absolute; left: 113px; top: 0; width: 56px; height: 130px; display: block; padding: 0; }
 :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure strong, :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure > span, :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure dl { display: none; }
-:root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure .portrait { position: absolute; left: 3px; top: 40px; width: 50px; height: 66px; }
+/* The character at its own size in the middle column, as the client draws it, rather than a thumbnail. */
+:root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure .portrait { position: absolute; left: -22px; top: 4px; width: 100px; height: 120px; pointer-events: none; }
 
 /* Trade: the game's picture holds two panels, "send yours" at the left (your offer) and "get others" at the
    right (theirs), each with its label "Zeny", and a strip at the foot where the buttons stand. Items are 24
