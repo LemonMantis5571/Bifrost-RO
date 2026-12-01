@@ -250,6 +250,19 @@ export const ui = {
     refusedOther: "The battleground queue refused you.",
     score: (lionName, lion, eagleName, eagle) => `${lionName} ${lion} — ${eagle} ${eagleName}`,
     scoreLabel: "Battleground score",
+    // The battleground bots' gear (Bifrost's own), by the host's tiers (server/bots/builds.mjs gearTiers).
+    bots: {
+      title: "Bots",
+      label: "Battleground bots' gear",
+      tiers: {
+        budget: { name: "Noob", note: "+4 gear, no cards." },
+        standard: { name: "Normal", note: "+7 gear with Hydra, Thara Frog, Marc and Raydric cards." },
+        bis: { name: "BIS", note: "+10 weapons and +9 gear, fully carded." },
+      },
+      playing: name => `Bots play in ${name} gear.`,
+      pending: name => `Changing to ${name} once no bot is in a match.`,
+      off: "The host has battleground bots turned off.",
+    },
   },
   inventory: {
     tabs: { items: "Items", equipment: "Gear", other: "Etc." },

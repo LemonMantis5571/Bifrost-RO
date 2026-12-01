@@ -1103,7 +1103,7 @@ async function start() {
     quests: createQuests({ state, locale, session, tracking }),
     party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     guild: createGuild({ state, locale, session, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
-    battleground: createBattleground({ state, session, onNotice: tell }),
+    battleground: createBattleground({ state, session, invite, onNotice: tell }),
     leveling: createLeveling({ state, locale }),
     npc: createNpcWindow({ state, session, locale, assets }),
     shop: createShop({ state, locale, assets, session, onInspect: inspectItem }),

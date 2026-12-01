@@ -13,6 +13,7 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { runBots } from "../server/bots.mjs"
+import { inMatch } from "../server/bots/battle.mjs"
 import { battlegroundRosterSize, gearTiers } from "../server/bots/builds.mjs"
 import { openMapCache } from "../server/mapcache.mjs"
 
@@ -28,6 +29,14 @@ async function main() {
   if (battleground && !gearTiers.includes(tier)) throw new Error(`Battleground gear is one of ${gearTiers.join(", ")}: --battleground standard`)
   const count = Number(flag("--count") ?? (battleground ? battlegroundRosterSize : process.env.BIFROST_BOTS ?? 6))
   if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("Give a number of bots from 1 to 500: --count 500")
+  // The host says which gear tier it wants (server/battleground-crew.mjs). Heard from the start, because a player
+  // can choose while the bots are still signing in.
+  let wanted = tier
+  process.on("message", message => {
+    if (!gearTiers.includes(message?.tier) || message.tier === wanted) return
+    wanted = message.tier
+    log(wanted === tier ? `Staying with ${tier} gear.` : `Changing to ${wanted} gear once no bot is in a match.`)
+  })
   let url = process.env.BIFROST_URL
   let token = process.env.BIFROST_TOKEN
   if (!url || !token) {
@@ -49,6 +58,13 @@ async function main() {
   }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
+  // Another tier signs the crew out once no bot is in a match, and the host starts the next crew with it.
+  const leave = setInterval(() => {
+    if (wanted === tier || inMatch(crew.bots)) return
+    clearInterval(leave)
+    log(`No bot is in a match: signing out to come back with ${wanted} gear.`)
+    stop()
+  }, 1000)
   // kill -USR2 <pid> prints where every bot is and what it is doing, for finding a stuck one.
   process.on("SIGUSR2", () => {
     for (const bot of crew.bots) {

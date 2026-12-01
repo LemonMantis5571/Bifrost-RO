@@ -1,15 +1,19 @@
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { EventEmitter } from "node:events"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
+import { askBotMode, chooseBotMode } from "../../client/battleground-mode.mjs"
 import { askHost } from "../../client/host-watch.mjs"
+import { readSavedRates, saveRates } from "../admin.mjs"
+import { createBattlegroundCrew } from "../battleground-crew.mjs"
 import { startWeb } from "../web.mjs"
 
 const token = "0123456789abcdef0123456789abcdef"
 
-async function start(t) {
+async function start(t, { battleground } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "bifrost-web-"))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const client = path.join(directory, "client")
@@ -25,7 +29,7 @@ async function start(t) {
     ["data/sprite/인간족/몸통/남/초보자_남.spr", Buffer.from("SP")],
   ])
   const assets = { read: async name => files.get(name) }
-  const server = await startWeb({ assets, client, locale, token })
+  const server = await startWeb({ assets, client, locale, token, battleground })
   t.after(() => server.close())
   return `http://127.0.0.1:${server.address().port}`
 }
@@ -79,10 +83,60 @@ test("a page learns whether its host is still there and still takes its invite",
   assert.equal(await askHost(token, { fetcher: (url, options) => fetch("http://127.0.0.1:" + port + url, options) }), "gone")
 })
 
-test("only GET and HEAD are accepted", async t => {
+test("only GET and HEAD are accepted, but for picking the battleground bots' gear", async t => {
   const base = await start(t)
   assert.equal((await fetch(`${base}/`, { method: "POST" })).status, 405)
   assert.equal((await fetch(`${base}/`, { method: "HEAD" })).status, 200)
+  assert.equal((await fetch(`${base}/locale/${token}/en/skills.json`, { method: "POST", body: "{}" })).status, 405)
+})
+
+// The Battlegrounds window asks this of its host (client/battleground-mode.mjs), and the choice is kept in the
+// host's saved settings, beside the admin page's.
+test("players see the battleground bots' gear and pick another, kept with the host's settings", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "bifrost-bg-mode-"))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const battleground = createBattlegroundCrew({
+    root,
+    start: () => Object.assign(new EventEmitter(), { send: (message, done) => done(), kill() { this.emit("exit", null) } }),
+  })
+  battleground.sync(await saveRates(root, { ...(await readSavedRates(root)), battlegroundBots: true, battlegroundTier: "standard" }))
+  const base = await start(t, { battleground })
+  const fetcher = (url, options) => fetch(base + url, options)
+  const savedTier = async () => JSON.parse(await readFile(path.join(root, ".bifrost", "admin-rates.json"), "utf8")).battlegroundTier
+  const post = (url, body) => fetch(base + url, { method: "POST", headers: { "Content-Type": "application/json" }, body })
+
+  const read = await fetch(`${base}/battleground/${token}/mode`)
+  assert.equal(read.status, 200)
+  assert.equal(read.headers.get("cache-control"), "no-store")
+  assert.deepEqual(await read.json(), { bots: true, tier: "standard" })
+  assert.deepEqual(await askBotMode(token, { fetcher }), { bots: true, tier: "standard" })
+
+  assert.deepEqual(await chooseBotMode(token, "bis", { fetcher }), { bots: true, tier: "standard", pending: "bis" })
+  assert.equal(await savedTier(), "bis")
+  assert.deepEqual(await askBotMode(token, { fetcher }), { bots: true, tier: "standard", pending: "bis" })
+
+  assert.equal((await fetch(`${base}/battleground/${"f".repeat(32)}/mode`)).status, 403)
+  assert.equal((await post(`/battleground/${"f".repeat(32)}/mode`, '{"tier":"budget"}')).status, 403)
+  assert.equal((await post(`/battleground/${token}/mode`, '{"tier":"godlike"}')).status, 400)
+  assert.equal((await post(`/battleground/${token}/mode`, "budget")).status, 400)
+  assert.equal((await post(`/battleground/${token}/other`, '{"tier":"budget"}')).status, 404)
+  const put = await fetch(`${base}/battleground/${token}/mode`, { method: "PUT", body: '{"tier":"budget"}' })
+  assert.equal(put.status, 405)
+  assert.equal(put.headers.get("allow"), "GET, HEAD, POST")
+  assert.equal(await savedTier(), "bis")
+
+  // With the bots off, the window cannot choose for them.
+  battleground.sync(await saveRates(root, { ...(await readSavedRates(root)), battlegroundBots: false }))
+  const refused = await post(`/battleground/${token}/mode`, '{"tier":"budget"}')
+  assert.equal(refused.status, 409)
+  assert.deepEqual(await refused.json(), { bots: false, tier: "bis" })
+  assert.equal(await savedTier(), "bis")
+  assert.deepEqual(await chooseBotMode(token, "budget", { fetcher }), { bots: false, tier: "bis" })
+})
+
+test("a host without battleground bots has no gear to show", async t => {
+  const base = await start(t)
+  assert.equal((await fetch(`${base}/battleground/${token}/mode`)).status, 404)
 })
 
 test("the install's interface skins are listed with their pictures and served to token holders", async t => {

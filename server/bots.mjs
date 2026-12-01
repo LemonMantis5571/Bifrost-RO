@@ -55,6 +55,21 @@ export function database(statement, root) {
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+// The game server saves a character once more when it lets go of it, over gear written in the meantime. A crew that
+// has just signed out (a new battleground gear tier, server/battleground-crew.mjs) can take seconds to be let go,
+// most of all a bot that was being warped out of a match, so its characters are written only once none of them is
+// online (rAthena's char.cpp, char_set_char_offline), or after a minute when one never goes.
+async function untilOffline(plans, root, log) {
+  const users = plans.map(plan => quote(plan.username)).join(", ")
+  const online = () => Number(database(`SELECT COUNT(*) FROM \`char\` c JOIN login l ON l.account_id = c.account_id WHERE l.userid IN (${users}) AND c.online > 0;`, root)[0]?.[0] ?? 0)
+  let waiting = online()
+  if (waiting) log(`Waiting for the game server to let go of ${waiting} bot character(s) before giving them their gear…`)
+  for (let tries = 0; waiting && tries < 60; tries++) {
+    await sleep(1000)
+    waiting = online()
+  }
+}
 const between = (low, high, random = Math.random) => low + random() * (high - low)
 const pick = (list, random) => list[Math.floor(random() * list.length)]
 
@@ -159,6 +174,7 @@ export async function runBots({
   const toProvision = roster.filter(plan => !plan.ready || (plan.version ?? 1) < buildVersion || !existingLogins.has(plan.username.toLowerCase()))
   if (toProvision.length) {
     log(`Preparing ${toProvision.length} bot account(s) and character(s) across Rune-Midgarts…`)
+    await untilOffline(toProvision, root, log)
     database(batchAccountStatements(toProvision), root)
     const userList = toProvision.map(p => quote(p.username)).join(", ")
     const accountRows = database(`SELECT userid, account_id FROM login WHERE userid IN (${userList});`, root)

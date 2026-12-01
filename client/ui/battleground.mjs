@@ -1,6 +1,8 @@
 // The Battlegrounds window (the original client's "Battle" button): the battlegrounds this character can queue
 // for, the queue it waits in, and the call to enter when a match is ready. In a battleground a small scoreboard
 // shows how the two sides stand. The queue itself is rAthena's (feature.bgqueue, packets 0x08d7 to 0x090e).
+// Below the queues, players pick the gear of the host's battleground bots (Bifrost's own, battleground-mode.mjs).
+import { askBotMode, botModeView, chooseBotMode } from "../battleground-mode.mjs"
 import { battlegroundNamed, battlegrounds, isBattlegroundMap, levelAllows, sides } from "../battlegrounds.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -10,19 +12,45 @@ import { createWindow } from "./window.mjs"
 // rAthena withdraws the call after 20 seconds (bg_on_ready_expire); answer a little before that.
 const admissionSeconds = 18
 
-export function createBattleground({ state, session, onNotice = () => {} }) {
+export function createBattleground({ state, session, invite, onNotice = () => {} }) {
   const status = el("p", { class: "bg-status", "aria-live": "polite" })
   const list = el("div", { class: "bg-list" })
   const leave = el("button", {
     type: "button", class: "btn wide", textContent: ui.battleground.leave, hidden: true,
     onClick: () => { if (state.battleground.queue?.name) session.battlegroundLeave(state.battleground.queue.name) },
   })
+  const tierButtons = el("div", { class: "bg-tiers", role: "radiogroup", "aria-label": ui.battleground.bots.label })
+  const botNote = el("p", { class: "bg-bots-note" })
+  const botStatus = el("p", { class: "bg-bots-status", "aria-live": "polite" })
+  const bots = el("div", { class: "bg-bots" },
+    el("div", { class: "bg-bots-head" }, el("strong", { textContent: ui.battleground.bots.title }), tierButtons), botNote, botStatus)
   const win = createWindow({
     name: "battleground", title: ui.windows.battleground, hint: ui.windows.shortcuts.battleground,
     x: Math.max(20, innerWidth - 560), y: 160, width: 300,
-    content: el("div", { class: "bg-window" }, el("p", { class: "bg-intro", textContent: ui.battleground.intro }), list, status, leave),
-    onOpen: render,
+    content: el("div", { class: "bg-window" }, el("p", { class: "bg-intro", textContent: ui.battleground.intro }), list, status, leave, bots),
+    onOpen: () => {
+      render()
+      askBotMode(invite).then(showMode)
+    },
   })
+
+  let mode
+  function showMode(answer) {
+    mode = answer
+    const view = botModeView(mode)
+    tierButtons.replaceChildren(...view.options.map(option => el("button", {
+      type: "button", role: "radio", "aria-checked": String(option.chosen), title: option.note, disabled: view.disabled,
+      class: `btn small${option.chosen ? " primary" : ""}${option.pending ? " pending" : ""}`, textContent: option.name,
+      onClick: () => chooseBotMode(invite, option.tier).then(showMode),
+    })))
+    botNote.textContent = view.note
+    botStatus.textContent = view.status
+  }
+  showMode(undefined)
+  // A new tier waits for the bots' matches to end; while the window is open, ask now and then until it has.
+  setInterval(() => {
+    if (win.isOpen && mode?.pending) askBotMode(invite).then(showMode)
+  }, 5000)
 
   const scoreboard = el("div", { class: "bg-score panel", role: "status", "aria-label": ui.battleground.scoreLabel, hidden: true })
 

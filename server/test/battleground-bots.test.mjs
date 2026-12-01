@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   battleView, battlegroundQueues, chooseFocus, chooseForQueue, dangerAt, enemyBaseFor, escapeCell, followTeammate, freshFieldState,
-  isBattlegroundMap, marchPoint, nearestEnemy, nearestHealer, nearestSighting, noteAnnouncement, noteDanger, noteSightings, objectiveFocus,
+  inMatch, isBattlegroundMap, marchPoint, nearestEnemy, nearestHealer, nearestSighting, noteAnnouncement, noteDanger, noteSightings, objectiveFocus,
   ownBaseFor, queueForMap, queueWants, raiderReach, raids, sideFor, withBattlefieldWalls,
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
@@ -111,6 +111,14 @@ test("each battleground queue is kept one short of a match, and filled to full t
   assert.equal(queueWants(flavius, { playing: 2, players: 1, lined: 11 }), 0)
   assert.equal(queueForMap("bat_a02.gat").name, "Tierra Gorge")
   assert.equal(queueForMap("bat_c02"), undefined, "the lower KVM brackets are for characters under level 80")
+})
+
+// A crew waiting to change its gear signs out only when this is false (scripts/bots.mjs).
+test("a crew is in a match while any bot fights in one or has been called into one", () => {
+  assert.equal(inMatch([{ map: "bat_room", queue: "waiting" }, { map: "bat_room", queue: "idle" }, { map: undefined }]), false)
+  assert.equal(inMatch([{ map: "bat_room", queue: "idle" }, { map: "bat_a02.gat", queue: "idle" }]), true)
+  assert.equal(inMatch([{ map: "bat_room", queue: "entering" }]), true, "called in and on the way")
+  assert.equal(inMatch([]), false)
 })
 
 test("bots take their turns in a queue by part in a team and by who played longest ago", () => {

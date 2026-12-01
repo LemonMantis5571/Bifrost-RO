@@ -152,6 +152,13 @@ const bases = Object.freeze({
 
 export const isBattlegroundMap = map => /^bat_[abc]0\d$/i.test(String(map ?? "").replace(/\.gat$/i, ""))
 
+/**
+ * Whether any of `bots` is in a match, or has been called into one ("entering") and not yet arrived. Signing
+ * out then would leave a team short in front of the players who are in it, so a new gear tier waits for this to
+ * be false (scripts/bots.mjs).
+ */
+export const inMatch = bots => bots.some(bot => isBattlegroundMap(bot.map) || bot.queue === "entering")
+
 const mapKey = map => String(map ?? "").replace(/\.gat$/i, "").toLowerCase()
 
 // The battlegrounds bots queue for, by the names rAthena's db/battleground_db.yml gives them. `required` is its

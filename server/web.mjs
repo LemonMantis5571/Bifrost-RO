@@ -6,6 +6,7 @@ import { readFile, stat } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
 import { gzipSync } from "node:zlib"
+import { battlegroundTiers } from "./admin.mjs"
 import { normalizeName } from "./grf.mjs"
 
 const staticTypes = {
@@ -52,13 +53,15 @@ class Cache {
 
 // `cells(map)` gives the game server's walkable cells of a map ({ width, height, cells }), see mapcache.mjs.
 // `hd` holds the sharper map textures the host has made ({ has, read }), see hd.mjs.
-export async function startWeb({ assets, client, locale, token, cells, hd, log = () => {} }) {
+// `battleground` is the host's battleground bots ({ state, choose }), see battleground-crew.mjs.
+export async function startWeb({ assets, client, locale, token, cells, hd, battleground, log = () => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
   const pending = new Map()
   const unreadable = new Set()
   const assetsPrefix = `/assets/${token}/`
   const localePrefix = `/locale/${token}/`
   const cellsPrefix = `/cells/${token}/`
+  const battlegroundMode = `/battleground/${token}/mode`
 
   async function readAsset(name) {
     const cached = cache.get(name)
@@ -112,12 +115,13 @@ export async function startWeb({ assets, client, locale, token, cells, hd, log =
     response.setHeader("X-Content-Type-Options", "nosniff")
     response.setHeader("Referrer-Policy", "no-referrer")
     try {
+      const url = new URL(request.url, "http://localhost")
+      const pathname = decodeURIComponent(url.pathname)
+      if (pathname.startsWith("/battleground/")) return await answerBattleground(request, response, pathname)
       if (!["GET", "HEAD"].includes(request.method)) {
         response.writeHead(405, { Allow: "GET, HEAD" })
         return response.end()
       }
-      const url = new URL(request.url, "http://localhost")
-      const pathname = decodeURIComponent(url.pathname)
       if (pathname.startsWith("/assets/")) {
         if (!pathname.startsWith(assetsPrefix)) {
           response.writeHead(403, { "Content-Type": "text/plain" })
@@ -179,6 +183,46 @@ export async function startWeb({ assets, client, locale, token, cells, hd, log =
       response.end("Could not read the resource")
     }
   })
+
+  // The battleground bots' gear (Bifrost's own): GET gives { bots, tier, pending? }, and POST { "tier": "bis" }
+  // picks another and gives the same. This is the one route that takes a POST. 409 says the host has the bots off.
+  async function answerBattleground(request, response, pathname) {
+    const refuse = (status, message, headers = {}) => {
+      response.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", ...headers })
+      response.end(message)
+    }
+    if (!pathname.startsWith(`/battleground/${token}/`)) return refuse(403, "Invalid invite")
+    if (pathname !== battlegroundMode || !battleground) return notFound(response)
+    let mode
+    if (request.method === "POST") {
+      const { tier } = await readJson(request) ?? {}
+      if (!battlegroundTiers.includes(tier)) return refuse(400, `The tier is one of ${battlegroundTiers.join(", ")}.`)
+      mode = await battleground.choose(tier)
+    } else if (["GET", "HEAD"].includes(request.method)) {
+      mode = await battleground.state()
+    } else {
+      return refuse(405, "", { Allow: "GET, HEAD, POST" })
+    }
+    const body = Buffer.from(JSON.stringify(mode))
+    response.writeHead(request.method === "POST" && !mode.bots ? 409 : 200, {
+      "Content-Type": staticTypes[".json"], "Cache-Control": "no-store", "Content-Length": body.length,
+    })
+    response.end(request.method === "HEAD" ? undefined : body)
+  }
+
+  // A small JSON body, or nothing when it is too large or not JSON.
+  async function readJson(request, limit = 1024) {
+    let text = ""
+    for await (const chunk of request) {
+      text += chunk
+      if (text.length > limit) return undefined
+    }
+    try {
+      return JSON.parse(text)
+    } catch {
+      return undefined
+    }
+  }
 
   // JSON tables are static for a host run, so they can be cached by the browser for the session.
   async function sendJson(request, response, file) {

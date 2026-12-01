@@ -12,6 +12,7 @@ import { existsSync, rmSync } from "node:fs"
 import { mkdir, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
+import { createBattlegroundCrew } from "../server/battleground-crew.mjs"
 import { bridgeCheck, noBridgeProblem, platformKey, prepareBridge } from "../server/bridge.mjs"
 import { prepareImages, sourceFingerprint } from "../server/images.mjs"
 import { readVersion, updateStatus } from "../server/releases.mjs"
@@ -250,34 +251,32 @@ async function start() {
   // Sharper map textures, where the host has made some (npm run upscale).
   const hd = await openHd(hdFolder(root))
   if (hd.count) console.log(`  Sharper map textures: ${hd.count}`)
+  let bridgeAddress
+  let stopping = false
+  // The battleground bots run in a process of their own, which follows the saved settings: the admin page's and
+  // the Battlegrounds window's (server/battleground-crew.mjs).
+  const battlegroundCrew = createBattlegroundCrew({
+    root,
+    start: tier => {
+      if (!bridgeAddress || stopping) return undefined
+      console.log(`\nBattleground bots are taking turns in the KVM, Tierra Gorge and Flavius queues with ${tier} gear.`)
+      const crew = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs"), "--battleground", tier], {
+        cwd: root, stdio: ["ignore", "inherit", "inherit", "ipc"],
+        env: { ...process.env, BIFROST_URL: bridgeAddress.url, BIFROST_TOKEN: bridgeAddress.token, BIFROST_PARENT: String(process.pid) },
+      })
+      crew.on("exit", code => {
+        if (!stopping && code) console.warn(`The battleground bots stopped (status ${code}).`)
+      })
+      return crew
+    },
+  })
   const web = await startWeb({
-    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), hd, log: console.warn,
+    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), hd,
+    battleground: battlegroundCrew, log: console.warn,
   })
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
-  // The battleground bots run in a process of their own, started and stopped as the admin settings change.
-  let battlegroundCrew
-  let battlegroundTier
-  let bridgeAddress
-  const syncBattlegroundBots = settings => {
-    const wanted = settings.battlegroundBots ? settings.battlegroundTier : undefined
-    if (wanted === battlegroundTier && Boolean(battlegroundCrew) === Boolean(wanted)) return
-    battlegroundCrew?.kill()
-    battlegroundCrew = undefined
-    battlegroundTier = wanted
-    if (!wanted || !bridgeAddress || stopping) return
-    console.log(`\nBattleground bots are taking turns in the KVM, Tierra Gorge and Flavius queues with ${wanted} gear.`)
-    const crew = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs"), "--battleground", wanted], {
-      cwd: root, stdio: ["ignore", "inherit", "inherit"],
-      env: { ...process.env, BIFROST_URL: bridgeAddress.url, BIFROST_TOKEN: bridgeAddress.token, BIFROST_PARENT: String(process.pid) },
-    })
-    crew.on("exit", code => {
-      if (crew === battlegroundCrew) battlegroundCrew = undefined
-      if (!stopping && code) console.warn(`The battleground bots stopped (status ${code}).`)
-    })
-    battlegroundCrew = crew
-  }
-  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: syncBattlegroundBots })
+  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: battlegroundCrew.sync })
   const maxSessions = Math.max(1024, botCount + 128)
   const bridge = spawn(binary, ["-listen", `127.0.0.1:${port}`, "-token", token, "-max-sessions", String(maxSessions), "-web-upstream", `127.0.0.1:${web.address().port}`], {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
@@ -285,14 +284,13 @@ async function start() {
   let tunnel
   let bots
   let ratesWatch
-  let stopping = false
   const stop = () => {
     if (stopping) return
     stopping = true
     clearInterval(ratesWatch)
     rmSync(hostFile, { force: true })
     bots?.kill()
-    battlegroundCrew?.kill()
+    battlegroundCrew.close()
     tunnel?.kill()
     bridge.kill()
     admin.close()
@@ -345,7 +343,7 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
     update.then(({ newer, label }) => newer && console.log(`\n${label}`))
     writeHostInfo()
     bridgeAddress = { url, token: bridgeToken }
-    readSavedRates(root).then(syncBattlegroundBots).catch(error => console.warn(error.message))
+    readSavedRates(root).then(battlegroundCrew.sync).catch(error => console.warn(error.message))
     // Also watch .bifrost/admin-rates.json so settings saved by a standalone admin process sync battleground bots too.
     const adminRatesPath = path.join(root, ".bifrost", "admin-rates.json")
     let lastRatesMtime = 0
@@ -354,7 +352,7 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
       const info = await stat(adminRatesPath).catch(() => undefined)
       if (!info || info.mtimeMs === lastRatesMtime) return
       lastRatesMtime = info.mtimeMs
-      readSavedRates(root).then(syncBattlegroundBots).catch(error => console.warn(error.message))
+      readSavedRates(root).then(battlegroundCrew.sync).catch(error => console.warn(error.message))
     }, 2000)
     ratesWatch.unref?.()
     if (botCount > 0) {

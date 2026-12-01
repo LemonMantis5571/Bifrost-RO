@@ -139,7 +139,7 @@ In a match they fight the other team with their class AI and look after their ow
 | To do this | How |
 |---|---|
 | Turn them on or off | The admin panel's **NPCs** tab, **Battleground bots** (applies at once, without a restart), or `./start.sh --bg-bots standard` / `--bg-bots off` (remembered) |
-| Choose their gear | The same setting: `budget`, `standard` or `bis` |
+| Choose their gear | The same setting: `budget`, `standard` or `bis`. Players pick it too, as **Noob**, **Normal** or **BIS**, at the bottom of the **Battlegrounds** window (`Alt+B`). A new tier never takes bots out of a match: it comes in once none of them is in one |
 | Run them by hand on a running host | `npm run bots -- --battleground standard` |
 
 All three gear tiers are PvP gear: their weapons carry Hydra (against Demi-Human, which players are) instead of the monster builds' boss cards, and their shields Thara Frog.

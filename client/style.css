@@ -2258,6 +2258,12 @@ button, input, select { font: inherit; color: inherit; }
 .bg-meta { font-size: 11px; color: var(--muted); }
 .bg-status { margin: 0; min-height: 1.2em; font-size: 12px; }
 .bg-status:empty { display: none; }
+.bg-bots { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.bg-bots-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bg-tiers { display: flex; gap: 4px; }
+.bg-tiers .btn.pending { border-style: dashed; }
+.bg-bots-note, .bg-bots-status { margin: 0; font-size: 11px; color: var(--muted); }
+.bg-bots-note:empty, .bg-bots-status:empty { display: none; }
 .bg-score { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 4px 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.02em; pointer-events: none; }
 .bg-score[hidden] { display: none; }
 
