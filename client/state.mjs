@@ -199,14 +199,18 @@ export class GameState {
         return true
       }
       case "changeMap":
-      case "map":
-        this.map = event.map.replace(/\.gat$/i, "")
+      case "map": {
+        const map = event.map.replace(/\.gat$/i, "")
+        const sameMap = map === this.map
+        this.map = map
         this.entities.clear()
         this.bossMark = undefined
         this.minimapMarks.clear()
         this.guild?.places.clear()
-        // The server tells the team again on arrival; a map without one is not a battleground.
-        this.battleground = { ...blankBattleground(), queue: this.battleground.queue }
+        // The server tells the team again on arrival; a map without one is not a battleground. A respawn moves
+        // the character on the same map and keeps team and score: Flavius and Tierra Gorge send the score only
+        // when a round ends (bg_updatescore in npc/battleground/flavius/flavius01.txt).
+        if (!sameMap) this.battleground = { ...blankBattleground(), queue: this.battleground.queue }
         this.#emit("battleground")
         this.#emit("entities")
         if (this.cutin) {
@@ -219,6 +223,7 @@ export class GameState {
           this.#setSelf({ dead: false, sitting: false })
         }
         return true
+      }
       // The server lists the character's own bag and a storage with the same packets; `inventory` tells
       // them apart (0 the bag, 2 a storage). A storage's list must never touch the bag.
       case "inventoryStart":

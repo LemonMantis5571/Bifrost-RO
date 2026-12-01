@@ -101,6 +101,11 @@ test("the game state knows each side, the queue and the score, and forgets the t
   assert.equal(state.isEnemy(999), false)
   state.apply({ type: "battlegroundScore", lion: 5, eagle: 4 })
   assert.deepEqual(state.battleground.score, { lion: 5, eagle: 4 })
+  // A respawn moves the character on the same map: the teams and the score stay (Flavius sends the score only
+  // when a round ends).
+  state.apply({ type: "map", map: "bat_c01.gat", position: { x: 147, y: 55 }, accountId: 100 })
+  assert.deepEqual(state.battleground.score, { lion: 5, eagle: 4 })
+  assert.equal(state.isEnemy(200), true)
 
   state.apply({ type: "battlegroundApplied", result: "accepted", name: kvm })
   state.apply({ type: "battlegroundQueue", name: kvm, waiting: 9 })
