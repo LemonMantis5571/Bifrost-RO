@@ -1139,7 +1139,7 @@ button, input, select { font: inherit; color: inherit; }
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field input {
-  position: absolute; left: 15px; width: 155px; height: 18px; padding: 0 4px; border: 0; border-radius: 0; background: transparent;
+  position: absolute; left: 15px; width: 155px; height: 18px; min-height: 0; padding: 0 4px; border: 0; border-radius: 0; background: transparent;
   box-shadow: none; color: #000000; font: 12px Tahoma, Verdana, sans-serif; text-align: center;
 }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .field input[name="username"] { top: 38px; }
@@ -1183,7 +1183,7 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .field > span { color: #3b4d78; font-size: 11px; font-weight: 700; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .field small { color: #6a6a6a; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering :is(.field input, .field select) {
-  height: 20px; padding: 0 4px; border: 1px solid #a5acbd; border-radius: 0; background: #ffffff; box-shadow: none; color: #000000; font: 12px Tahoma, Verdana, sans-serif;
+  height: 20px; min-height: 0; padding: 0 4px; border: 1px solid #a5acbd; border-radius: 0; background: #ffffff; box-shadow: none; color: #000000; font: 12px Tahoma, Verdana, sans-serif;
 }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering form > .btn.primary { width: auto; margin-top: 4px; font-weight: 700; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card.registering .switch { margin: 10px 0 0; }

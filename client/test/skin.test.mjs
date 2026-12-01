@@ -125,6 +125,19 @@ test("the screens before the game take the later client's windows only once all 
   assert.ok(skin.includes(`[["login_interface/chk_saveon", 0, 10]]`), "only the tick of the save box")
 })
 
+// The shared field rule gives every input a min-height of 30px, which beats a smaller height: an Original-look
+// box drawn 18px tall would type its text below the picture and over the field under it.
+test("an Original-look input drawn smaller than the shared field also lets go of the shared min-height", () => {
+  const blocks = [...css.matchAll(/^(:root\[data-skin="on"\][^{]*(?:\.field input|\.input\b)[^{]*)\{([^}]*)\}/gm)]
+  const heightOf = (body, name) => body.match(new RegExp(`(?:^|[;\\s])${name}: (\\d+)(?:px)?;`))?.[1]
+  const sized = blocks.filter(([, , body]) => Number(heightOf(body, "height")) < 30)
+  assert.ok(sized.length >= 3, "the login, sign-up and NPC boxes are among them")
+  for (const [, selector, body] of sized) {
+    const floor = heightOf(body, "min-height")
+    assert.ok(floor !== undefined && Number(floor) <= Number(heightOf(body, "height")), `${selector.trim().slice(-60)} lifts the min-height`)
+  }
+})
+
 test("the Skill Tree takes the game's list frame and Lv UP button only once all of those pictures were found", () => {
   for (const piece of ["skilltop", "skillfoot", "skillup"]) {
     assert.ok(skin.includes(`  ${piece}: [`), `${piece} is read`)
