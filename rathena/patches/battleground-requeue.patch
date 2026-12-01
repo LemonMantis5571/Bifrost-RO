@@ -1,0 +1,61 @@
+Release the finished roster at bg_reserve, before rAthena closes the reward period.
+
+--- a/src/map/battleground.cpp
++++ b/src/map/battleground.cpp
+@@ -797,6 +797,7 @@
+ 	std::shared_ptr<s_battleground_type> bg = battleground_db.find(queue->id);
+ 
+ 	if (bg) {
++		queue->tid_requeue = INVALID_TIMER;
+ 		bg_queue_on_ready(bg->name.c_str(), queue);
+ 		return 0;
+ 	} else {
+@@ -977,9 +978,16 @@
+ 				map.isReserved = state;
+ 				for (auto &queue : bg_queues) {
+ 					if (queue->map == &map) {
+-						if (ended) // The ended flag is applied from bg_reserve (bg_unbook clears it for the next queue)
+-							queue->state = QUEUE_STATE_ENDED;
+-						if (!state)
++						// The NPC keeps the finished arena reserved during rewards.
++						// Release the roster now so finishers can join the next queue.
++						if (ended && state) {
++							for (const auto &sd : queue->teama_members)
++								clif_bg_queue_entry_init(sd);
++							for (const auto &sd : queue->teamb_members)
++								clif_bg_queue_entry_init(sd);
++							queue->map = nullptr;
++							bg_queue_clear(queue, true);
++						} else if (!state)
+ 							bg_queue_clear(queue, true);
+ 					}
+ 				}
+@@ -1259,11 +1267,15 @@
+ 			queue->map = nullptr;
+ 		}
+ 
+-		for (const auto &sd : queue->teama_members)
++		for (const auto &sd : queue->teama_members) {
++			pc_delete_bg_queue_timer(sd);
+ 			sd->bg_queue_id = 0;
+-
+-		for (const auto &sd : queue->teamb_members)
++		}
++
++		for (const auto &sd : queue->teamb_members) {
++			pc_delete_bg_queue_timer(sd);
+ 			sd->bg_queue_id = 0;
++		}
+ 
+ 		queue->teama_members.clear();
+ 		queue->teamb_members.clear();
+@@ -1365,7 +1377,8 @@
+ 	}
+ 
+ 	if (!map_reserved) { // All the battleground maps are reserved. Set a timer to check for an open battleground every 10 seconds.
+-		queue->tid_requeue = add_timer(gettick() + 10000, bg_on_ready_loopback, 0, (intptr_t)queue->queue_id);
++		if (queue->tid_requeue == INVALID_TIMER)
++			queue->tid_requeue = add_timer(gettick() + 10000, bg_on_ready_loopback, 0, (intptr_t)queue->queue_id);
+ 		return false;
+ 	}
+ 

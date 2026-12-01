@@ -15,6 +15,8 @@ LABEL io.bifrost.source="$BIFROST_SOURCE" org.opencontainers.image.source="https
 
 FROM source AS build
 RUN apk add --no-cache bash cmake gcc g++ make mariadb-dev zlib-dev linux-headers
+COPY patches/battleground-requeue.patch /tmp/battleground-requeue.patch
+RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch && git apply /tmp/battleground-requeue.patch
 RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n' >> src/custom/defines_post.hpp \
     && ./configure --enable-prere=yes --enable-packetver=20220406 \
     && make -j"$(nproc)" server

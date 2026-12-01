@@ -55,12 +55,12 @@ function player(t) {
     wait?.()
   })
   t.after(() => session.close())
-  function until(predicate, description, start = 0) {
+  function until(predicate, description, start = 0, timeoutMs = 14000) {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         wait = undefined
         reject(new Error(`Timed out waiting for ${description}.`))
-      }, 14000)
+      }, timeoutMs)
       wait = () => {
         const event = events.slice(start).find(item => item.type === "error" || predicate(item))
         if (!event) return
@@ -452,6 +452,44 @@ test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another
   const sold = new Set(goods.items.map(item => item.id))
   for (const id of [13250, 13255, 7521]) assert.ok(sold.has(id), `the seller has item ${id}`)
   session.shopClose()
+})
+
+test("a KVM finisher can collect the reward and queue again while the arena is closing", { timeout: 165000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const kvm = "KVM (Level 59 and below"
+  const suffix = randomBytes(4).toString("hex")
+  const name = `Kvm0${suffix}`
+  const captain = await enter(t, token, name, { group: 99 })
+  t.after(() => setAccountGroup(name, 0))
+  const players = [captain]
+  for (let i = 1; i < 10; i++) players.push(await enter(t, token, `Kvm${i}${suffix}`))
+  for (const p of players) {
+    const mark = p.count()
+    p.session.battlegroundJoin(kvm)
+    const reply = await p.until(e => e.type === "battlegroundApplied", "the KVM application", mark)
+    assert.equal(reply.result, "accepted")
+  }
+  await Promise.all(players.map(async p => {
+    const invite = await p.until(e => e.type === "battlegroundReady", "KVM admission")
+    p.session.battlegroundAnswer(true, invite.name, invite.lobby)
+  }))
+  // kvm03.txt counts both teams when the preparation minute ends. Force a win at that point.
+  await captain.until(e => e.type === "battlegroundScore" && e.lion === 5 && e.eagle === 5, "KVM to start", 0, 75000)
+  captain.session.say(name, "@doommap")
+  const officer = await captain.until(e => e.type === "entity" && e.name?.startsWith("KVM Officer"), "the reward officer")
+  const mark = captain.count()
+  captain.session.talkToNpc(officer.id)
+  await captain.until(e => e.type === "npcClose" && e.id === officer.id, "the KVM reward", mark)
+  captain.session.npcCancel(officer.id)
+  await captain.until(e => e.map === "prontera.gat", "the return to town", mark)
+  const rejoin = captain.count()
+  captain.session.battlegroundJoin(kvm)
+  const reply = await captain.until(e => e.type === "battlegroundApplied", "the next application", rejoin)
+  assert.equal(reply.result, "accepted")
+  const next = await captain.until(e => e.type === "battlegroundQueue", "the next roster", rejoin)
+  assert.equal(next.waiting, 1)
 })
 
 test("real rAthena walks the route the client works out for it", { timeout: 90000 }, async t => {
