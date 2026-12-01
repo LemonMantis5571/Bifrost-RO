@@ -17,11 +17,13 @@ import {
   setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
 } from "./bots/builds.mjs"
 import {
-  battleView, battlegroundQueues, chooseFocus, chooseForQueue, dangerAt, enemyBaseFor, escapeCell, followTeammate,
-  freshFieldState, hasObjectives, isBattlegroundMap, marchPoint, nearestEnemy, nearestHealer, nearestSighting,
-  noteAnnouncement, noteDanger, noteSightings, objectiveFocus, ownBaseFor, queueForMap, queueWants, raiderReach, raids, sideFor, withBattlefieldWalls,
+  battleSpot, battleView, battlegroundQueues, chooseForQueue, dangerAt, defenderReach, dutyFor, dutyPoint, enemyBaseFor,
+  escapeCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy, nearestHealer,
+  nearestSighting, noteAnnouncement, noteArea, noteDanger, noteOpened, noteSightings, objectiveFocus, openCellNear, ownBaseFor,
+  queueForMap, queueWants, raiderReach, retreating, sideFor, teamFocus, teamShape, withBattlefieldWalls,
 } from "./bots/battle.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
+import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
   followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planWalk,
@@ -167,6 +169,14 @@ export async function runBots({
     const key = `${map}:${side}`
     if (!sightings.has(key)) sightings.set(key, new Map())
     return sightings.get(key)
+  }
+  // Each team's plan for its match (battle.mjs freshTeamPlan): its called target, duties and area spells. The
+  // server gives every match's teams new ids, so a plan never outlives its match.
+  const teamPlans = new Map()
+  const teamPlanFor = (map, camp) => {
+    const key = `${map}:${camp}`
+    if (!teamPlans.has(key)) teamPlans.set(key, freshTeamPlan())
+    return teamPlans.get(key)
   }
 
   // Batch-provision all new, outdated, or DB-missing bots in MariaDB in ~1 second.
@@ -344,11 +354,13 @@ export async function runBots({
     nextTownPauseUntil = 0
     townGoal
 
-    // Battleground state: this bot's team (the server's bg_id), everyone's team, teammates' HP, the other
-    // team's base, and where it stands with the queue ("idle", "applying", "waiting" or "entering").
+    // Battleground state: this bot's team (the server's bg_id), everyone's team, teammates' HP and their places
+    // on the minimap (also out of sight), the other team's base, and where it stands with the queue ("idle",
+    // "applying", "waiting" or "entering").
     camp = 0
     camps = new Map()
     teamHealth = new Map()
+    teamPositions = new Map()
     enemyBase
     ownBase
     // The other team's area spells this bot has seen (battle.mjs, noteDanger), the enemy it is going after, how
@@ -357,11 +369,22 @@ export async function runBots({
     focus
     reactionMs = 0
     lane = 0
-    // The last Body Relocation (Snap) sent and where the bot stood then; when and where it started falling back
-    // to its healer, and until when it does not try again after a fall-back that got nowhere.
+    // The last Body Relocation (Snap) sent and where the bot stood then; whether it is backing off hurt (battle.mjs
+    // retreating), when and where it started falling back to its healer, and until when it does not try again
+    // after a fall-back that got nowhere.
     snapTried
+    backingOff = false
     fallingBack
     fallBackAfter = 0
+    // In a match: its duty in the team (battle.mjs dutyFor), its row and spot in the formation, until when it
+    // gathers with its respawn wave, since when a front line has waited for its rows on the march, and when it
+    // last used each skill (playbooks.mjs battleMove `every`).
+    duty
+    line
+    spot
+    regroupUntil = 0
+    waitingSince = 0
+    lastMoves = new Map()
     queue = "idle"
     queueSince = 0
     nextQueueAt = 0
@@ -466,11 +489,21 @@ export async function runBots({
       this.camp = 0
       this.camps.clear()
       this.teamHealth.clear()
+      // The server only sends a teammate's place again when it moves; a respawn on the same field keeps them.
+      if (prevMap !== map) this.teamPositions.clear()
       this.dangers.clear()
       this.focus = undefined
-      this.enemyBase = enemyBaseFor(map, position)
-      this.ownBase = ownBaseFor(map, position)
+      // The bases, like the side, are known from where the battle first puts the bot: a team that took Tierra
+      // Gorge's flag respawns beside the middle (301,209), nearer Guillaume's base whichever team it is.
+      if (prevMap !== map) {
+        this.enemyBase = enemyBaseFor(map, position)
+        this.ownBase = ownBaseFor(map, position)
+      }
       this.longWalk = undefined
+      this.backingOff = false
+      // Every arrival in a match (its start, a respawn, the Battle Therapist's release of a respawn wave) is a
+      // moment to gather and buff before going in.
+      if (isBattlegroundMap(map)) this.regroupUntil = Date.now() + between(6000, 10000, this.random)
       if (this.plan.role === "battleground" && isBattlegroundMap(map) && prevMap !== map) {
         enteredFor(map)(this.plan.name)
         // The camp is known from where the battle first puts the bot; a respawn later can be anywhere (a team that
@@ -526,6 +559,10 @@ export async function runBots({
           break
         case "campHealth":
           this.teamHealth.set(event.id, { hp: event.hp, maxHp: event.maxHp })
+          break
+        case "campPosition":
+          if (event.position) this.teamPositions.set(event.id, { position: event.position, job: event.job, name: event.name })
+          else this.teamPositions.delete(event.id)
           break
         case "battlegroundScore":
           if (isBattlegroundMap(this.map)) scoreNews(this.map, event.lion, event.eagle)
@@ -2155,82 +2192,165 @@ export async function runBots({
           return this.#pause(1500)
         }
       }
+      const playbook = playbookOf(this.job.name) ?? { line: lineOf(this.job.id), reach: 8, picks: "team", retreatAt: 0.3, buffs: [], moves: [] }
+      const team = teamPlanFor(this.map, this.camp)
+      this.duty = dutyFor(team, this.map, { name: this.plan.name, group: this.plan.group, line: playbook.line })
+      this.line = playbook.line
+      const objectives = hasObjectives(this.map)
       const melee = this.job.archetype === "melee" || this.job.archetype === "tank"
-      const raider = raids(this.map, this.plan.group)
+      const raider = this.duty === "raid"
+      // A defender fights what comes at its post and lets the rest of the field be.
+      const post = this.duty === "defend" ? dutyPoint(this.map, this.side, this.duty, this.field) : undefined
+      // Where the team is going: the other base in KVM, the duty's point in Tierra Gorge and Flavius.
+      const goal = !objectives ? this.enemyBase
+        : post ?? (this.duty === "hold" && !this.field.flag ? dutyPoint(this.map, this.side, this.duty, this.field)
+          : nearestSighting(sightingsFor(this.map, this.side), here, now) ?? dutyPoint(this.map, this.side, this.duty, this.field))
+      // A raider runs past the fight in the middle (Tierra Gorge's only open way between the camps leads by the
+      // flag) and turns on an enemy in its way only near the other camp, where its defenders stand.
+      const raidReach = raider && goal && distance(here, goal) <= 25 ? raiderReach : 0
       const context = this.#combatContext(now, here)
       const sides = {
-        camp: this.camp, camps: this.camps, teamHealth: this.teamHealth, side: this.side, field: this.field,
-        reach: raider ? raiderReach : Infinity,
+        camp: this.camp, camps: this.camps, teamHealth: this.teamHealth, teamPositions: this.teamPositions, side: this.side,
+        field: this.field, duty: this.duty, reach: raider ? raidReach : post ? defenderReach : Infinity, around: post,
       }
       const seen = battleView(context, sides)
       if (this.side) noteSightings(sightingsFor(this.map, this.side), seen, now)
-      // An enemy player in reach first; with none, the other camp's object (Tierra Gorge, Flavius).
-      const focusId = chooseFocus(seen, { now, previous: this.focus, melee, dangers: this.dangers, range: raider ? raiderReach : 14 })
-        ?? objectiveFocus(seen, { map: this.map, side: this.side, state: this.field })
+      // The team's called target (or the bot's own pick, for a front line or an assassin); with no enemy player in
+      // reach, the other camp's object (Tierra Gorge, Flavius).
+      const focusId = teamFocus(team, seen, {
+        now, picks: playbook.picks, prey: playbook.prey, melee, dangers: this.dangers, range: raider ? raidReach : 14, previous: this.focus,
+      }) ?? objectiveFocus(seen, { map: this.map, side: this.side, state: this.field })
       if (focusId !== this.focus?.id) this.focus = focusId === undefined ? undefined : { id: focusId, until: now + between(3000, 6000, this.random) }
-      const view = battleView(context, { ...sides, focus: focusId })
+      // The team's shape and this bot's spot in it. A raider has none: it slips past on its own; nor has a defender
+      // away from its post, which walks back to it rather than keep step with the main body. Kiting and backing off
+      // lean towards its own rows (`rear`), never into the other team.
+      // Raiders, defenders and the main body each form up among themselves; a player's duty is unknown, and a
+      // player is taken for one of the main body.
+      const party = duty => (duty === "raid" || duty === "defend" ? duty : "body")
+      const shape = teamShape(seen, playbook.line, { with: member => party(team.duties.get(member.name)) === party(this.duty) })
+      const spot = raider || (post && distance(here, post) > defenderReach) ? undefined
+        : battleSpot({ line: playbook.line, reach: playbook.reach, front: shape.front, enemy: shape.enemy, goal, self: here, home: this.ownBase, slot: shape.slot, slots: shape.slots })
+      const rear = battleSpot({ line: "back", reach: 10, front: shape.front, enemy: shape.enemy, goal, self: here, home: this.ownBase }) ?? this.ownBase
+      this.spot = spot
+      const view = { ...battleView(context, { ...sides, focus: focusId, spares: playbook.spares }), anchor: spot ?? rear }
+      const enemies = [...view.units.values()].filter(unit => unit.player && !unit.dead && unit.position)
+      const within = cells => enemies.filter(unit => distance(here, unit.position) <= cells)
+      // Only the spells that hurt hard are stepped out of or kept clear of; Quagmire and the like are walked through.
+      const hard = { soft: false }
 
-      // A potion first, then out of the other team's Storm Gust or Meteor Storm before anything else.
+      // A potion first.
       const survival = decideSurvival(view)
       if (survival) {
         this.#executeAction(survival, now)
         return this.#pause(300)
       }
-      // Nearly dead with nothing left to drink: fall back to the team's healer until healed. Not to the base: KVM
-      // walls it off during a match (setwall in rAthena's kvm scripts), which the map cache does not show, so a
-      // bot sent there stood at the wall for the rest of the match. A fall-back that gets nowhere is given up.
+      // Hurt: back off to the team's healer (a healer to the rear of its team) until healed, then go back in. Not to
+      // the base: KVM walls it off during a match (setwall in rAthena's kvm scripts), which the map cache does not
+      // show, so a bot sent there stood at the wall for the rest of the match. A fall-back that gets nowhere, or
+      // takes longer than 20 seconds, is given up for a while. A raider drinks and presses on: its healers are
+      // back in the middle, and a death costs it only the wait for the next respawn wave.
       const health = this.maxHp > 0 ? this.hp / this.maxHp : 1
-      const refuge = this.job.archetype !== "support" && (health < 0.25 || (this.fallingBack && health < 0.5))
-        && now >= this.fallBackAfter ? nearestHealer(view) : undefined
-      if (refuge && distance(here, refuge) > 2) {
-        if (!this.fallingBack) this.fallingBack = { at: now, from: here }
-        else if (now - this.fallingBack.at > 4000 && distance(this.fallingBack.from, here) < 2) {
+      this.backingOff = !raider && retreating(this.backingOff, health, playbook.retreatAt, this.map)
+      const refuge = this.backingOff && now >= this.fallBackAfter ? (playbook.line === "back" ? rear : nearestHealer(view) ?? rear) : undefined
+      if (refuge) {
+        if (!this.fallingBack) this.fallingBack = { at: now, from: here, since: now }
+        else if ((now - this.fallingBack.at > 4000 && distance(this.fallingBack.from, here) < 2 && distance(here, refuge) > 2) || now - this.fallingBack.since > 20000) {
           this.fallingBack = undefined
           this.fallBackAfter = now + 15000
-        } else if (now - this.fallingBack.at > 4000) this.fallingBack = { at: now, from: here }
+        } else if (now - this.fallingBack.at > 4000) this.fallingBack = { ...this.fallingBack, at: now, from: here }
         if (this.fallingBack) {
-          this.#walkToward(refuge)
+          if (distance(here, refuge) > 2) this.#walkToward(refuge)
+          // A healer still heals from where it backed off to; the others wait for their HP.
+          const heal = playbook.healsFirst ? decideAction(view) : undefined
+          if (heal && heal.type !== "move" && heal.type !== "attack") this.#executeAction(heal, now)
           return this.#pause(between(450, 750, this.random))
         }
-      } else if (!refuge) {
+      } else {
         this.fallingBack = undefined
       }
-      if (dangerAt(this.dangers, here, now)) {
-        const towards = followTeammate(view) ?? this.ownBase
-        const safe = escapeCell(this.grid, here, this.dangers, now, { towards })
+      // Out of the other team's Storm Gust or Meteor Storm before anything else.
+      if (dangerAt(this.dangers, here, now, 0, hard)) {
+        const safe = escapeCell(this.grid, here, this.dangers, now, { towards: rear })
         if (safe) {
           this.#executeAction({ type: "move", x: safe.x, y: safe.y }, now)
           return this.#pause(between(350, 600, this.random))
         }
       }
+      // After a death or at the start: gather with the respawn wave and put the buffs up before going in, unless
+      // an enemy is already on it.
+      const tactics = { focus: focusId, team, lastMoves: this.lastMoves }
+      if (now < this.regroupUntil && !within(10).length) {
+        const buff = nextBuff(view, playbook, { lastMoves: this.lastMoves })
+        if (buff) {
+          this.#executeAction(buff, now)
+          this.lastMoves.set(buff.skill, now)
+          return this.#pause(between(600, 900, this.random))
+        }
+        const wave = [...(view.party?.members.values() ?? [])].filter(member => (member.x || member.y) && !member.dead && distance(here, member) <= 6).length
+        if (wave < 3) return this.#pause(between(700, 1100, this.random))
+        this.regroupUntil = 0
+      }
+      // A caster, archer or healer that an enemy reaches steps back towards its rows (a priest first puts down
+      // Safety Wall), instead of standing in melee range.
+      if (playbook.line !== "front" && within(2.5).length) {
+        const wall = battleMove(view, { moves: playbook.moves.filter(move => move.if === "pressed") }, tactics)
+        const away = wall ? undefined : kiteCell(this.grid, here, within(4), { anchor: rear, desired: playbook.reach })
+        if (wall || away) {
+          this.#executeAction(wall ?? { type: "move", x: away.x, y: away.y }, now)
+          if (wall) this.lastMoves.set(wall.skill, now)
+          return this.#pause(between(400, 650, this.random))
+        }
+      }
 
-      const action = decideAction(view)
+      // A healer's heals and resurrections, then the job's buffs, openers and combos on players, then the class AI.
+      const fighting = within(14).length > 0
+      const action = (playbook.healsFirst ? decideAction(view) : undefined)
+        ?? nextBuff(view, playbook, { fighting, lastMoves: this.lastMoves })
+        ?? battleMove(view, playbook, tactics)
+        ?? (playbook.healsFirst ? undefined : decideAction(view))
       // The class AI walks after its target; it does not follow it into an enemy's area spell, on its own feet or
-      // by the walk the server makes to reach a melee target.
+      // by the walk the server makes to reach a melee target, and a caster, archer or healer does not walk up to
+      // the enemy at all: its row keeps it back.
       const target = action?.targetId !== undefined ? view.units.get(action.targetId) : undefined
-      const intoDanger = (action?.type === "move" && dangerAt(this.dangers, action, now))
-        || (melee && target?.player && target.position && distance(here, target.position) > 2 && dangerAt(this.dangers, target.position, now))
-      if (action && !intoDanger) {
+      const intoDanger = (action?.type === "move" && dangerAt(this.dangers, action, now, 0, hard))
+        || (melee && target?.player && target.position && distance(here, target.position) > 2 && dangerAt(this.dangers, target.position, now, 0, hard))
+      const strays = playbook.line !== "front" && (
+        (action?.type === "move" && enemies.some(unit => distance(action, unit.position) < 4))
+        || (action?.type === "attack" && target?.player && target.position && distance(here, target.position) > (this.job.archetype === "ranged" ? 9 : 2)))
+      if (action && !intoDanger && !strays) {
         this.#executeAction(action, now)
+        if (action.type === "useSkill" || action.type === "useSkillAt") this.lastMoves.set(action.skill, now)
+        if (action.opens) noteOpened(team, action.targetId, now)
+        if (action.guards) team.guarded.set(action.targetId, now + action.statusMs)
+        if (action.area) noteArea(team, { skill: action.skill, x: action.x, y: action.y, now, castMs: 5000 })
         return this.#pause(action.type === "useItem" ? 300 : between(450, 800, this.random))
       }
       if (intoDanger) return this.#pause(between(400, 700, this.random))
-      // Nothing to do here. A healer keeps up with its team; the others close in on the nearest enemy, or march on
-      // the other team's base, each a few cells to the side so that the team does not walk in one file. In Tierra
-      // Gorge and Flavius the march is on the other camp's Food Depot or Crystal, and only an enemy close by
-      // turns a bot aside (a raider, only one in its way): the battle is won at the camp, not by chasing players
-      // across the field.
-      const objectives = hasObjectives(this.map)
+      // Nothing to cast or hit from here: take its place. The front row closes in on the nearest enemy, or walks on
+      // to the team's goal a few cells to the side so the team does not walk in one file; the other rows take their
+      // spot in the formation behind it. In Tierra Gorge and Flavius only an enemy close by turns a bot aside (a
+      // raider, only one in its way; a defender, only one at its post): the battle is won at the camp, not by
+      // chasing players across the field.
       const enemy = nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30)
-      const support = this.job.archetype === "support"
-      const march = objectives
-        ? nearestSighting(sightingsFor(this.map, this.side), here, now) ?? marchPoint(this.map, this.side, this.field)
-        : this.enemyBase
-      const goal = support ? followTeammate(view) ?? (objectives ? march : this.ownBase) : enemy?.position ?? march
-      if (goal) {
-        const spread = enemy && !support ? goal : { x: goal.x + this.lane, y: goal.y - this.lane }
-        const spot = isWalkable(this.grid, spread.x, spread.y) && !dangerAt(this.dangers, spread, now) ? spread : goal
-        if (distance(here, spot) > (support ? 3 : 2)) this.#walkToward(spot)
+      if (spot && playbook.line !== "front") {
+        const cell = openCellNear(this.grid, spot, this.dangers, now)
+        if (cell && distance(here, cell) > 1.5) this.#walkToward(cell)
+        return this.#pause(between(600, 1000, this.random))
+      }
+      // A front line on the march waits for its casters and healers when they fall more than 10 cells behind, so
+      // the team arrives together rather than one tank at a time (8 seconds at most, for a row that is stuck).
+      const marching = !enemy && playbook.line === "front" && (this.duty === "attack" || this.duty === "hold")
+      if (marching && shape.rows > 10) {
+        this.waitingSince ||= now
+        if (now - this.waitingSince < 8000) return this.#pause(between(700, 1100, this.random))
+      } else {
+        this.waitingSince = 0
+      }
+      const to = enemy?.position ?? goal
+      if (to) {
+        const spread = enemy ? to : { x: to.x + this.lane, y: to.y - this.lane }
+        const cell = isWalkable(this.grid, spread.x, spread.y) && !dangerAt(this.dangers, spread, now) ? spread : to
+        if (distance(here, cell) > 2) this.#walkToward(cell)
       }
       return this.#pause(between(700, 1200, this.random))
     }

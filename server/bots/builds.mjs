@@ -9,7 +9,7 @@ import { battlegroundNames, botNames, huntZones, townZones, worldZoneFor } from 
 
 export { battlegroundNames, botNames, huntZones, townZones, worldZoneFor }
 
-export const buildVersion = 8
+export const buildVersion = 9
 
 // Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
 export const wear = {
@@ -595,6 +595,13 @@ const weapon = (id, equip, refine = 9, ...slotCards) => ({ id, equip, refine, ca
 // Reusable Pre-Renewal BIS gear pieces (every item & card verified against db/pre-re/item_db_*.yml).
 const valkyrjaShield = gear(2115, 9, cards.hodremlin)     // +9 Valkyrja's Shield [Hodremlin] (Cls: All)
 const orleansServer = gear(2123, 9, cards.hodremlin)      // +9 Orleans's Server [Hodremlin] (Upper, -10% cast combo)
+
+// The look (View in db/pre-re/item_db_equip.yml) of each shield a build wears. rAthena takes a character's
+// shield from the `shield` column of `char` when it signs in, and only sets it again when a shield is equipped
+// in play; a bot whose shield was put on in the database counted as shieldless, so Auto Guard, Shield
+// Boomerang and Shield Chain (State: Shield in skill_db) always failed and no shield was drawn on it.
+const shieldLooks = new Map([[2115, 4], [2123, 4]])
+const shieldLook = job => shieldLooks.get(job.shield?.id) ?? 0
 const nydhorggGarb = gear(2554, 9, cards.raydric)         // +9 Nydhorgg's Shadow Garb [Raydric] (Upper)
 const skinOfVentus = gear(2536, 9, cards.raydric)         // +9 Skin of Ventus [Raydric] (Cls: All)
 const variantShoes = gear(2423, 0)                        // +0 Variant Shoes (+20% MaxHP/MaxSP; +0 keeps full bonus)
@@ -1302,7 +1309,8 @@ export function setupStatements(bot, charId, spawn, { preserveMap = false } = {}
 
   const statements = [
     `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
-      + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, zeny=5000000, hp=99999, sp=99999${mapClause} WHERE char_id=${charId};`,
+      + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(job)},`
+      + ` zeny=5000000, hp=99999, sp=99999${mapClause} WHERE char_id=${charId};`,
     `DELETE FROM inventory WHERE char_id=${charId};`,
     `INSERT INTO inventory (char_id, nameid, amount, equip, identify, refine, card0, card1, card2, card3) VALUES ${items.map(row => inventoryValue(charId, row)).join(", ")};`,
     `DELETE FROM skill WHERE char_id=${charId};`,
@@ -1332,12 +1340,12 @@ export function batchCharacterStatements(creates, updates) {
       const [str, agi, vit, int, dex, luk] = job.stats
       const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
       return `(${accountId}, 0, ${quote(bot.name)}, ${quote(bot.sex)}, ${job.id}, 99, ${job.jobLevel},`
-        + ` ${str}, ${agi}, ${vit}, ${int}, ${dex}, ${luk}, 0, 0, ${bot.hair}, ${bot.hairColor}, ${clothesColor},`
+        + ` ${str}, ${agi}, ${vit}, ${int}, ${dex}, ${luk}, 0, 0, ${bot.hair}, ${bot.hairColor}, ${clothesColor}, ${shieldLook(job)},`
         + ` 5000000, 99999, 99999, 99999, 99999, ${quote(spawn.map)}, ${spawn.x}, ${spawn.y}, 'prontera', 156, 185)`
     })
     statements.push(
       `INSERT INTO \`char\` (account_id, char_num, name, sex, class, base_level, job_level, str, agi, vit, \`int\`, dex, luk,`
-        + ` status_point, skill_point, hair, hair_color, clothes_color, zeny, hp, max_hp, sp, max_sp,`
+        + ` status_point, skill_point, hair, hair_color, clothes_color, shield, zeny, hp, max_hp, sp, max_sp,`
         + ` last_map, last_x, last_y, save_map, save_x, save_y) VALUES ${values.join(", ")};`,
     )
   }
@@ -1347,7 +1355,8 @@ export function batchCharacterStatements(creates, updates) {
     const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
     statements.push(
       `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
-        + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, zeny=5000000, hp=99999, sp=99999 WHERE char_id=${charId};`,
+        + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(job)},`
+      + ` zeny=5000000, hp=99999, sp=99999 WHERE char_id=${charId};`,
     )
   }
   return statements.join("\n")

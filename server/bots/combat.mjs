@@ -288,8 +288,9 @@ function decideSupport(ctx, allies, mobs) {
     }
   }
 
-  // Assumptio (High Priest) or Kyrie Eleison (Priest) on tank, leader, and self.
-  const hasAssumptio = ctx.learnedSkills?.has(skills.assumptio) || ctx.job.name === "High Priest"
+  // Assumptio (High Priest) or Kyrie Eleison (Priest) on tank, leader, and self. A battleground forbids
+  // Assumptio (battle.mjs leaves it out of the learned skills there), so a High Priest falls back to Kyrie.
+  const hasAssumptio = ctx.learnedSkills?.size ? ctx.learnedSkills.has(skills.assumptio) : ctx.job.name === "High Priest"
   const defSkill = hasAssumptio ? skills.assumptio : skills.kyrie
   const defStatus = hasAssumptio ? efst.assumptio : efst.kyrie
   const defLevel = hasAssumptio ? 5 : 10

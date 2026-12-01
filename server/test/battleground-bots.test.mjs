@@ -3,9 +3,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
-  battleView, battlegroundQueues, chooseFocus, chooseForQueue, dangerAt, enemyBaseFor, escapeCell, followTeammate, freshFieldState,
-  inMatch, isBattlegroundMap, marchPoint, nearestEnemy, nearestHealer, nearestSighting, noteAnnouncement, noteDanger, noteSightings, objectiveFocus,
-  ownBaseFor, queueForMap, queueWants, raiderReach, raids, sideFor, withBattlefieldWalls,
+  battleView, battlegroundQueues, chooseFocus, chooseForQueue, dangerAt, dutyFor, dutyPoint, enemyBaseFor, escapeCell, freshFieldState,
+  freshTeamPlan, inMatch, isBattlegroundMap, nearestEnemy, nearestHealer, nearestSighting, noteAnnouncement, noteDanger, noteSightings,
+  objectiveFocus, ownBaseFor, queueForMap, queueWants, raiderReach, sideFor, withBattlefieldWalls,
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
 import {
@@ -150,12 +150,12 @@ test("in Flavius a bot brings down the other camp's Guardians, then its Crystal,
   const shielded = battleView(ctx, { camp: 7, camps: new Map([[1, 7]]), side: "guillaume", field })
   assert.deepEqual([...shielded.units.keys()], [11], "the Crystal cannot be hurt while a Guardian stands")
   assert.equal(objectiveFocus(shielded, { map: "bat_b01", side: "guillaume", state: field }), 11)
-  assert.deepEqual(marchPoint("bat_b01", "guillaume", field), { x: 305, y: 149 })
+  assert.deepEqual(dutyPoint("bat_b01", "guillaume", "attack", field), { x: 305, y: 149 })
 
   assert.equal(noteAnnouncement(field, "The Guardian protecting Croix's Crystal has been slain."), true)
   const open = battleView(ctx, { camp: 7, camps: new Map([[1, 7]]), side: "guillaume", field })
   assert.equal(objectiveFocus(open, { map: "bat_b01", side: "guillaume", state: field }), 10, "the Crystal before a Guardian")
-  assert.deepEqual(marchPoint("bat_b01", "guillaume", field), { x: 325, y: 150 })
+  assert.deepEqual(dutyPoint("bat_b01", "guillaume", "attack", field), { x: 325, y: 150 })
   // Croix's bots see Guillaume's things, and only those.
   assert.deepEqual([...battleView(ctx, { camp: 8, camps: new Map([[1, 8]]), side: "croix", field }).units.keys()], [13])
 
@@ -183,15 +183,20 @@ test("in Tierra Gorge a bot marches on the other camp's Food Depot around the ba
   const ctx = { map: "bat_a01", units, self: { accountId: 1, name: "Me", position: { x: 270, y: 200 } }, party: undefined }
   const view = battleView(ctx, { camp: 7, camps: new Map([[1, 7]]), side: "guillaume" })
   assert.deepEqual([...view.units.keys()].sort(), [20, 22], "the Depot and the flag; not barricades, Guardians or its own Storage")
+  const raider = battleView(ctx, { camp: 7, camps: new Map([[1, 7]]), side: "guillaume", duty: "raid" })
+  assert.deepEqual([...raider.units.keys()], [20], "a raider passes the flag by")
+  // The team calls out where it saw the other camp's Depot, not the flag, which a raider would take for its goal.
+  const seenByTeam = new Map()
+  noteSightings(seenByTeam, view, 1000)
+  assert.deepEqual([...seenByTeam.keys()], [20])
   assert.equal(objectiveFocus(view, { map: "bat_a01", side: "guillaume" }), 22, "the flag in reach")
-  assert.deepEqual(marchPoint("bat_a01", "guillaume"), { x: 168, y: 54 })
-  assert.deepEqual(marchPoint("bat_a01", "croix"), { x: 177, y: 341 })
-  assert.equal(marchPoint("bat_c01", "croix"), undefined, "KVM has no camp to destroy")
+  assert.deepEqual(dutyPoint("bat_a01", "guillaume", "attack"), { x: 168, y: 54 })
+  assert.deepEqual(dutyPoint("bat_a01", "croix", "attack"), { x: 177, y: 341 })
+  assert.equal(dutyPoint("bat_c01", "croix", "attack"), undefined, "KVM has no camp to destroy")
 
-  // The damage dealers raid: they slip past enemies who are not in their way and go for the camp.
-  assert.equal(raids("bat_a01", "damage"), true)
-  assert.equal(raids("bat_a01", "healer"), false)
-  assert.equal(raids("bat_c01", "damage"), false, "KVM is only a fight")
+  // The melee damage dealers raid: they slip past enemies who are not in their way and go for the camp.
+  assert.equal(dutyFor(freshTeamPlan(), "bat_a01", { name: "a", group: "damage", line: "front" }), "raid")
+  assert.equal(dutyFor(freshTeamPlan(), "bat_c01", { name: "a", group: "damage", line: "front" }), "attack", "KVM is only a fight")
   const crowd = new Map([...units, [30, { id: 30, kind: 0, name: "Far", position: { x: 280, y: 200 } }], [31, { id: 31, kind: 0, name: "Near", position: { x: 271, y: 202 } }]])
   const camps = new Map([[1, 7], [30, 8], [31, 8]])
   const raiding = battleView({ ...ctx, units: crowd }, { camp: 7, camps, side: "guillaume", reach: raiderReach })
@@ -290,7 +295,12 @@ test("a bot player goes after the enemy who casts or heals, not the tank in fron
   const dangers = new Map()
   noteDanger(dangers, { source: 2, skill: 89, x: 21, y: 10, now })
   assert.equal(chooseFocus(casting, { now, melee: true, dangers }), 3, "a melee bot does not walk into the enemy's Storm Gust")
-  assert.deepEqual(followTeammate(casting), { x: 8, y: 12 }, "a healer keeps up with a teammate who fights")
+  // A Quagmire only slows: players walk through it, and a melee bot that waited it out stood still for 10 seconds.
+  const slow = new Map()
+  noteDanger(slow, { source: 2, skill: 92, x: 18, y: 10, now })
+  assert.ok(dangerAt(slow, { x: 18, y: 10 }, now), "a caster still keeps its spot out of it")
+  assert.equal(dangerAt(slow, { x: 18, y: 10 }, now, 0, { soft: false }), undefined)
+  assert.equal(chooseFocus(casting, { now, melee: true, dangers: slow }), 4)
   assert.deepEqual(nearestHealer(casting), { x: 9, y: 9 }, "a badly hurt bot falls back to its own healer")
   assert.deepEqual(ownBaseFor("bat_c01", { x: 52, y: 129 }), { x: 52, y: 129 })
 })

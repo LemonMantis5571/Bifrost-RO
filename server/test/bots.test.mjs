@@ -109,6 +109,9 @@ test("the setup gives every bot carded BIS gear, Basic Skill Lv.9, class skills,
   assert.match(healer, /[(]150301, 717, 80, 0, 1, 0, 0, 0, 0, 0[)]/, "Priest carries 80 Blue Gemstones")
   assert.match(healer, /[(]150301, 610, 6, 0, 1, 0, 0, 0, 0, 0[)]/, "Priest carries backup Yggdrasil Leaves")
   assert.match(healer, /[(]150301, 2115, 1, 32, 1, 9, 4413, 0, 0, 0[)]/, "Priest wears +9 Valkyrja's Shield [Hodremlin]")
+  // rAthena reads the worn shield from the character row at sign-in: without it shield skills fail.
+  assert.match(healer, /shield=4,/)
+  assert.match(sql, /shield=0,/, "a Knight's Zweihander takes both hands")
 
   // Hunter gets neutral + elemental arrows.
   const hunter = setupStatements({ ...knight, job: "Hunter", headTop: 0, headMid: 0, headLow: 0 }, 9, { map: "prt_fild08", x: 1, y: 2 })
@@ -384,6 +387,8 @@ test("500-bot world roster produces unique names, spans all 80 maps, and builds 
   )
   assert.match(charSql, /INSERT INTO `char`/)
   assert.match(charSql, /UPDATE `char` SET/)
+  assert.match(charSql, /clothes_color, shield, zeny/)
+  assert.match(charSql, /shield=4,/, "the Priest's Valkyrja's Shield is on its character row")
   const loadoutSql = batchLoadoutStatements([{ bot: roster[0], charId: 150001 }, { bot: roster[1], charId: 150002 }])
   assert.match(loadoutSql, /DELETE FROM inventory WHERE char_id IN \(150001, 150002\);/)
   assert.match(loadoutSql, /INSERT INTO skill/)
