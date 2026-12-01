@@ -731,6 +731,10 @@ export const ui = {
     glow: "Glow on skill effects",
     hd: "Sharper map textures",
     hdNote: "Sharper textures are used where the host has made them (npm run upscale).",
+    // The game's interface skins in the host's install (its skin folder), for the Original look.
+    skin: "Skin",
+    skinDefault: "The game's own",
+    skinNote: "Skins come from the skin folder of the host's game install and change the Original look's windows.",
   },
   death: {
     title: "You have fallen",

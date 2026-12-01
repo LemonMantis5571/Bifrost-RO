@@ -12,7 +12,8 @@ const kinds = ["master", "music", "effects"]
 const switches = ["sharp", "shadows", "glow", "hd"]
 const parts = ["sound", "display", "keys"]
 
-export function createOptions({ audio, display, keys }) {
+// `skins` resolves to the install's interface skins ({ name } each); the Skin choice shows only when there are some.
+export function createOptions({ audio, display, keys, skins = Promise.resolve([]) }) {
   // ---- sound ----
   const rows = {}
   for (const kind of kinds) {
@@ -54,9 +55,22 @@ export function createOptions({ audio, display, keys }) {
   const theme = el("select", { "aria-label": ui.display.theme },
     ...themes.map(name => el("option", { value: name, textContent: ui.display.themes[name] })))
   theme.addEventListener("change", () => display.set("theme", theme.value))
+  const skin = el("select", { "aria-label": ui.display.skin }, el("option", { value: "", textContent: ui.display.skinDefault }))
+  skin.addEventListener("change", () => display.set("skin", skin.value))
+  const skinChoice = el("label", { class: "option-choice", hidden: true }, el("span", { textContent: ui.display.skin }), skin)
+  const skinNote = el("p", { class: "option-note", hidden: true, textContent: ui.display.skinNote })
+  skins.then(list => {
+    if (!list.length) return
+    skin.append(...list.map(({ name }) => el("option", { value: name, textContent: name })))
+    skinChoice.hidden = false
+    skinNote.hidden = false
+    renderDisplay()
+  }).catch(() => {})
   const flip = key => el("label", { class: "option-switch" }, boxes[key], el("span", { textContent: ui.display[key] }))
   const shown = el("div", { class: "display-options" },
     el("label", { class: "option-choice" }, el("span", { textContent: ui.display.theme }), theme),
+    skinChoice,
+    skinNote,
     flip("sharp"),
     el("label", { class: "option-choice" }, el("span", { textContent: ui.display.smooth }), smooth),
     flip("shadows"),
@@ -69,6 +83,9 @@ export function createOptions({ audio, display, keys }) {
     for (const key of switches) boxes[key].checked = settings[key]
     smooth.value = String(settings.smooth)
     theme.value = settings.theme
+    // A skin the install no longer has shows as the game's own.
+    skin.value = [...skin.options].some(option => option.value === settings.skin) ? settings.skin : ""
+    skin.disabled = settings.theme !== "original"
   }
   display.onChange(renderDisplay)
   renderDisplay()

@@ -21,7 +21,7 @@ const assetExtensions = new Set([
   ".act", ".bmp", ".gat", ".gnd", ".jpg", ".jpeg", ".lub", ".lua", ".mp3", ".ogg", ".pal", ".png", ".rsm",
   ".rsm2", ".rsw", ".spr", ".str", ".tga", ".txt", ".wav", ".xml",
 ])
-const assetRoots = /^(?:data|system|systemen|bgm)\//
+const assetRoots = /^(?:data|system|systemen|bgm|skin)\//
 
 // The client folders that are served as the web application. Tests and vendored build files stay private.
 const clientFiles = /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:html|css|mjs|js|json|svg|png|ico|woff2)$/
@@ -124,6 +124,11 @@ export async function startWeb({ assets, client, locale, token, cells, hd, log =
           return response.end("Invalid invite")
         }
         const name = normalizeName(pathname.slice(assetsPrefix.length))
+        // The install's skins and what each has, for the Options window's Skin choice.
+        if (name === "skin/list.json") {
+          const list = Buffer.from(JSON.stringify({ skins: assets.skins?.() ?? [] }))
+          return sendBytes(request, response, list, "application/json; charset=utf-8", "private, no-cache")
+        }
         if (!assetRoots.test(name) || !assetExtensions.has(path.posix.extname(name))) return notFound(response)
         // A player who wants the host's sharper map textures asks with ?hd=1 and gets one where the host
         // has made it: a PNG, whatever the game's own file is. Otherwise the game's own, as always.

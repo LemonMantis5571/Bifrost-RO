@@ -3,11 +3,15 @@
 import { decodeBmp, decodeTga } from "./formats/image.mjs"
 
 const imageTypes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" }
+// The interface folder, whose pictures a skin replaces (its name is Korean, spelled with code points).
+const interfacePrefix = `data/texture/${String.fromCodePoint(0xc720, 0xc800, 0xc778, 0xd130, 0xd398, 0xc774, 0xc2a4)}/`
 
 export class Assets {
   #base
   #bytes = new Map()
   #images = new Map()
+  // The skin in use ({ name, files } from the host's list), or undefined for the game's own pictures.
+  #skin
 
   #cells
 
@@ -33,6 +37,31 @@ export class Assets {
     return this.#base + path.split("/").map(encodeURIComponent).join("/")
   }
 
+  // The interface skins in the host's install (skin/<name>/...), each with the pictures it has.
+  async skins() {
+    const response = await fetch(this.url("skin/list.json"))
+    if (!response.ok) return []
+    const { skins } = await response.json()
+    return Array.isArray(skins) ? skins.filter(skin => typeof skin?.name === "string" && Array.isArray(skin.files)) : []
+  }
+
+  // Takes the interface pictures from `skin` where it has them, and from the game's own folder where it
+  // has not, as the game client does; undefined goes back to the game's own. Pictures already read from
+  // the interface folder are read again.
+  useSkin(skin) {
+    this.#skin = skin ? { name: skin.name, files: new Set(skin.files.map(file => file.toLowerCase())) } : undefined
+    for (const cache of [this.#bytes, this.#images]) {
+      for (const key of cache.keys()) if (key.startsWith(interfacePrefix)) cache.delete(key)
+    }
+  }
+
+  // Where a picture is read from: the skin's own copy of an interface picture, when the skin has one.
+  #source(name) {
+    if (!this.#skin || !name.startsWith(interfacePrefix)) return name
+    const file = name.slice(interfacePrefix.length)
+    return this.#skin.files.has(file) ? `skin/${this.#skin.name}/${file}` : name
+  }
+
   // Resolves to a Uint8Array, or undefined when the installation has no such file. With `hd` the host
   // gives the sharper picture it has made of a map texture (scripts/upscale.mjs) where it has one, and
   // the game's own file where it has not.
@@ -41,7 +70,7 @@ export class Assets {
     const key = hd ? `${name}?hd` : name
     let pending = this.#bytes.get(key)
     if (!pending) {
-      pending = fetch(this.url(name) + (hd ? "?hd=1" : "")).then(async response => {
+      pending = fetch(this.url(this.#source(name)) + (hd ? "?hd=1" : "")).then(async response => {
         if (response.status === 404) return undefined
         if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`)
         return new Uint8Array(await response.arrayBuffer())

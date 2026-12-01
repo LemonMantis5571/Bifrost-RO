@@ -110,10 +110,24 @@ async function start() {
   const applySkin = settings => {
     document.documentElement.dataset.skin = settings.theme === "original" && skinReady ? "on" : "off"
   }
+  // The install's interface skins; the one the player chose replaces the game's pictures where it has them.
+  const skins = assets.skins().catch(() => [])
+  let skinInUse
+  const loadArt = settings => {
+    skinInUse = settings.skin
+    return skins.then(list => {
+      assets.useSkin(list.find(skin => skin.name === settings.skin))
+      return loadSkin(assets)
+    }).then(ready => {
+      skinReady = ready
+      applySkin(display.settings)
+    })
+  }
   const applyDisplay = settings => {
     scene.setDisplay(settings)
     document.documentElement.dataset.theme = settings.theme
     applySkin(settings)
+    if (skinInUse !== undefined && settings.skin !== skinInUse) loadArt(settings).catch(() => {})
   }
   applyDisplay(display.settings)
   display.onChange(applyDisplay)
@@ -122,10 +136,7 @@ async function start() {
   // In the Original look the screens before the game wait for the art, so the login window does not show
   // in Bifrost's look first and then change.
   if (display.settings.theme === "original") document.documentElement.dataset.skinPending = "on"
-  loadSkin(assets).then(ready => {
-    skinReady = ready
-    applySkin(display.settings)
-  }).catch(() => {}).finally(() => { delete document.documentElement.dataset.skinPending })
+  loadArt(display.settings).catch(() => {}).finally(() => { delete document.documentElement.dataset.skinPending })
   // Which key does what, as the player set it in Options, and the pointers over what can be acted on.
   const keys = createKeys()
   installCursors()
@@ -1092,7 +1103,7 @@ async function start() {
     identify: createIdentifyWindow({ state, locale, assets, session }),
     warp: createWarpWindow({ state, locale, session }),
     death: createDeathWindow({ state, session, locale }),
-    options: createOptions({ audio, display, keys }),
+    options: createOptions({ audio, display, keys, skins }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,

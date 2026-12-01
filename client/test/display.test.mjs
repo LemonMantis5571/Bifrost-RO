@@ -2,7 +2,7 @@
 // and the packing of sprite pictures into one texture.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { imageKind } from "../assets.mjs"
+import { Assets, imageKind } from "../assets.mjs"
 import { createDisplay, defaultDisplay } from "../display.mjs"
 import { spreadEdgeColour } from "../formats/edges.mjs"
 import { enlarge, scale2x } from "../formats/scale2x.mjs"
@@ -42,12 +42,42 @@ test("display settings start from the defaults, keep what is chosen and tell who
   display.set("glow", false)
   assert.equal(seen.length, 2)
   // The next visit finds them.
-  assert.deepEqual(createDisplay({ storage }).settings, { sharp: true, smooth: 4, shadows: false, glow: false, hd: true, theme: "night" })
+  assert.deepEqual(createDisplay({ storage }).settings, { sharp: true, smooth: 4, shadows: false, glow: false, hd: true, theme: "night", skin: "" })
   // The look of the windows is one of them, and only the looks there are.
   const themed = createDisplay({ storage })
   themed.set("theme", "night")
   themed.set("theme", "neon")
   assert.equal(createDisplay({ storage }).settings.theme, "night")
+  // So is the install's skin, named as its folder is; a name that would leave the skin folder is not taken.
+  themed.set("skin", "scribbling kid")
+  themed.set("skin", "../data")
+  themed.set("skin", "..")
+  assert.equal(createDisplay({ storage }).settings.skin, "scribbling kid")
+})
+
+test("a chosen skin's interface pictures are read from its folder, and everything else from the game's own", async t => {
+  const asked = []
+  t.mock.method(globalThis, "fetch", async url => {
+    asked.push(decodeURIComponent(url))
+    if (url.endsWith("list.json")) return new Response(JSON.stringify({ skins: [{ name: "blue", files: ["basic_interface/titlebar_mid.bmp"] }] }))
+    return new Response(new Uint8Array([1]))
+  })
+  const assets = new Assets("token")
+  const folder = `data/texture/${String.fromCodePoint(0xc720, 0xc800, 0xc778, 0xd130, 0xd398, 0xc774, 0xc2a4)}/`
+  const [blue] = await assets.skins()
+  assets.useSkin(blue)
+  await assets.bytes(`${folder}basic_interface/titlebar_mid.bmp`)
+  await assets.bytes(`${folder}basic_interface/titlebar_left.bmp`)
+  await assets.bytes("data/sprite/poring.spr")
+  assert.deepEqual(asked.slice(1), [
+    "/assets/token/skin/blue/basic_interface/titlebar_mid.bmp",
+    `/assets/token/${folder}basic_interface/titlebar_left.bmp`,
+    "/assets/token/data/sprite/poring.spr",
+  ])
+  // Back to the game's own: the skin's picture is read again from the interface folder.
+  assets.useSkin(undefined)
+  await assets.bytes(`${folder}basic_interface/titlebar_mid.bmp`)
+  assert.equal(asked.at(-1), `/assets/token/${folder}basic_interface/titlebar_mid.bmp`)
 })
 
 test("display settings that were saved wrongly fall back to the defaults, one by one", () => {

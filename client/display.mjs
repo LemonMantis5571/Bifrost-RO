@@ -7,9 +7,11 @@
 //   hd       map textures the host has made sharper are used where it has them
 //   theme    how the windows look: "night" (Bifrost's dark glass, the default) or "original" (built from the
 //            game's own interface pictures in the host's install, ui/skin.mjs, laid out like the game client)
+//   skin     the name of one of the install's interface skins (skin/<name>/) whose pictures the Original
+//            look takes where it has them, or "" for the game's own
 const storageKey = "bifrost.display"
 
-export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "night" })
+export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "night", skin: "" })
 export const smoothings = Object.freeze([1, 2, 4])
 export const themes = Object.freeze(["night", "original"])
 
@@ -20,6 +22,7 @@ const valid = {
   glow: value => typeof value === "boolean",
   hd: value => typeof value === "boolean",
   theme: value => themes.includes(value),
+  skin: value => typeof value === "string" && value.length <= 100 && !value.includes("/") && value !== "." && value !== "..",
 }
 
 function read(storage) {

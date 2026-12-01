@@ -64,7 +64,10 @@ test("each optional picture is used on its own when it is there and the right si
 
   const styles = new Map()
   const attributes = new Map()
-  const root = { style: { setProperty: styles.set.bind(styles) }, setAttribute: attributes.set.bind(attributes), dataset: {} }
+  const root = {
+    style: { setProperty: styles.set.bind(styles), getPropertyValue: name => styles.get(name) ?? "", removeProperty: name => styles.delete(name) },
+    setAttribute: attributes.set.bind(attributes), removeAttribute: name => attributes.delete(name), dataset: {},
+  }
   const assets = {
     image: async name => name.endsWith("/synthetic.bmp")
       ? { width: 8, height: 4, rgba: new Uint8Array(8 * 4 * 4) }
@@ -81,6 +84,13 @@ test("each optional picture is used on its own when it is there and the right si
   assert.equal(attributes.has("data-skin-incompatible"), false)
   assert.equal(attributes.has("data-skin-missing"), false)
   assert.equal(revoke.mock.callCount(), 1)
+
+  // Another skin is picked and the art loaded again: a piece it cannot make is gone, not left from before,
+  // and the picture it had is let go.
+  await loadSkin({ image: async () => undefined }, root, { compatible: { parts: ["synthetic"], size: [8, 4] } })
+  assert.equal(attributes.has("data-skin-compatible"), false)
+  assert.equal(styles.has("--skin-compatible"), false)
+  assert.equal(revoke.mock.callCount(), 2)
 })
 
 // The quest window's picture carries its title in Korean in its top 17 rows, which is where the window's own

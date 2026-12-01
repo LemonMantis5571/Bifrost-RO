@@ -215,15 +215,27 @@ async function strip(assets, names) {
 
 async function installArt(assets, root, art) {
   const loaded = new Set()
+  // The art is loaded again when the player picks another skin: what was there before is let go, and a
+  // piece the new pictures cannot make is gone rather than left from the last skin.
+  const release = name => {
+    const before = /url[(]"(blob:[^"]+)"[)]/.exec(root.style.getPropertyValue(`--skin-${name}`))?.[1]
+    if (before) URL.revokeObjectURL(before)
+  }
+  const forget = name => {
+    release(name)
+    for (const suffix of ["", "-l", "-r", "-w", "-h"]) root.style.removeProperty(`--skin-${name}${suffix}`)
+    root.removeAttribute(`data-skin-${name}`)
+  }
   await Promise.all(Object.entries(art).map(async ([name, specification]) => {
     const { parts, size } = Array.isArray(specification) ? { parts: specification } : specification
     let piece
-    try { piece = await strip(assets, parts) } catch { return }
-    if (!piece) return
+    try { piece = await strip(assets, parts) } catch { return forget(name) }
+    if (!piece) return forget(name)
     if (size && (piece.width !== size[0] || piece.height !== size[1])) {
       URL.revokeObjectURL(piece.url)
-      return
+      return forget(name)
     }
+    release(name)
     root.style.setProperty(`--skin-${name}`, `url("${piece.url}")`)
     root.style.setProperty(`--skin-${name}-l`, String(piece.left))
     root.style.setProperty(`--skin-${name}-r`, String(piece.right))

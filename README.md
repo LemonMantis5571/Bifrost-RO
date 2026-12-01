@@ -73,7 +73,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel; start a line with `%` for the party or `$` for the guild |
 | Found a guild | `/guild` and its name, with an Emperium in the bag; `/help` lists the other chat commands |
 
-Windows are dark by default. Choose **Options → Display → Original (game UI)** to draw the windows, the Basic Information box and the hotkey bar from the game's own interface pictures in the host's GRF, laid out like the game client. With a recent client's files, the login, character select and Make Character screens follow too, over the install's own title art, and a new character gets its gender, hair style and hair colour there. Sound, graphics and keys can be set per browser.
+Windows are dark by default. Choose **Options → Display → Original (game UI)** to draw the windows, the Basic Information box and the hotkey bar from the game's own interface pictures in the host's GRF, laid out like the game client. With a recent client's files, the login, character select and Make Character screens follow too, over the install's own title art, and a new character gets its gender, hair style and hair colour there. Interface skins in the install's `skin` folder (`skin/<name>/`, laid out like the game's interface folder) can be picked under **Options → Display → Skin**; a skin's pictures replace the game's own where it has them. Sound, graphics and keys can be set per browser.
 
 ## Manage or stop the host
 

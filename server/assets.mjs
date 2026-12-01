@@ -3,7 +3,9 @@ import { readFile, readdir, stat } from "node:fs/promises"
 import path from "node:path"
 import { normalizeName, openGrf } from "./grf.mjs"
 
-const looseFolders = ["data", "system", "systemen", "bgm", "ai"]
+// skin/ holds the game's interface skins: skin/<name>/<file under the interface folder>, as the game client
+// reads them (an install ships one, and players add more).
+const looseFolders = ["data", "system", "systemen", "bgm", "ai", "skin"]
 
 async function indexLoose(directory, prefix, files) {
   const entries = await readdir(directory, { withFileTypes: true }).catch(error => {
@@ -103,6 +105,18 @@ export async function openAssets(root, { log = () => {} } = {}) {
       for (const archive of archives) {
         for (const name of archive.names()) if (!seen.has(name)) { seen.add(name); yield name }
       }
+    },
+    // The install's interface skins, each with the pictures it has (their paths under the interface folder),
+    // so a page asks for a skin's picture only where the skin has one.
+    skins() {
+      const skins = new Map()
+      for (const name of loose.keys()) {
+        const parts = name.split("/")
+        if (parts[0] !== "skin" || parts.length < 3 || !/[.](?:bmp|tga|png|jpg)$/.test(name)) continue
+        if (!skins.has(parts[1])) skins.set(parts[1], [])
+        skins.get(parts[1]).push(parts.slice(2).join("/"))
+      }
+      return [...skins].sort(([a], [b]) => a.localeCompare(b)).map(([name, files]) => ({ name, files: files.sort() }))
     },
     async close() {
       await Promise.all(archives.map(archive => archive.close()))
