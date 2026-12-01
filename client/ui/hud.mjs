@@ -18,7 +18,8 @@ function bar(kind, { thin = false } = {}) {
       const share = percent(current, max)
       fill.style.width = `${share}%`
       root.setAttribute("aria-valuenow", String(Math.round(share)))
-      if (value) value.textContent = text ?? `${current.toLocaleString("en-US")} / ${max.toLocaleString("en-US")}`
+      // Plain numbers, as the game writes them on its gauges ("92235 / 92235").
+      if (value) value.textContent = text ?? `${current} / ${max}`
       root.classList.toggle("low", kind === "hp" && max > 0 && share < 25)
     },
   }
