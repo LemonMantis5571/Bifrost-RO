@@ -9,9 +9,12 @@ import {
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
 import {
-  battlegroundGroups, battlegroundRosterSize, buildInventory, efst, gearForTier, gearTiers, jobOf, jobs, planBattlegroundRoster, planRoster,
+  battlegroundGroups, battlegroundRosterSize, buildInventory, costumeFor, costumes, efst, gearForTier, gearTiers, jobOf, jobs,
+  planBattlegroundRoster, planRoster, wear,
 } from "../bots/builds.mjs"
 import { followRoute, planWalk } from "../bots/navigation.mjs"
+import { readFileSync } from "node:fs"
+import YAML from "yaml"
 
 const hydra = 4035
 const tharaFrog = 4058
@@ -301,4 +304,36 @@ test("the class AI hits the enemy it has chosen", () => {
   const camps = new Map([[1, 1], [2, 2], [3, 2]])
   assert.equal(decideAction(battleView(ctx, { camp: 1, camps })).targetId, 2, "without a choice, the nearest")
   assert.equal(decideAction(battleView(ctx, { camp: 1, camps, focus: 3 })).targetId, 3)
+})
+
+test("bots wear costume headgear from Bifrost's item database, so a roster never looks the same", () => {
+  // Every costume a bot can wear is one of Bifrost's own items, in the costume slot it is worn in, with a look.
+  const items = new Map(YAML.parse(readFileSync(new URL("../../rathena/db/bifrost_item_db.yml", import.meta.url), "utf8")).Body.map(item => [item.Id, item]))
+  const slots = { top: "Costume_Head_Top", mid: "Costume_Head_Mid", low: "Costume_Head_Low" }
+  for (const [slot, ids] of Object.entries(costumes)) {
+    assert.equal(new Set(ids).size, ids.length, `${slot} costumes are not repeated`)
+    for (const id of ids) {
+      const item = items.get(id)
+      assert.ok(item, `costume ${id} is in bifrost_item_db.yml`)
+      assert.deepEqual(Object.keys(item.Locations), [slots[slot]], `${item.Name} is worn as a ${slot} costume`)
+      assert.ok(item.View > 0 && !item.Script, `${item.Name} has a look and nothing else`)
+    }
+  }
+
+  // The same name always gets the same costume, and the inventory puts it in the costume slots.
+  assert.deepEqual(costumeFor("Valyn"), costumeFor("Valyn"))
+  const roster = planBattlegroundRoster(battlegroundRosterSize, [], "standard")
+  const looks = new Set(roster.map(bot => [bot.costume.top, bot.costume.mid, bot.costume.low, bot.hair, bot.hairColor].join(":")))
+  assert.equal(looks.size, roster.length, "no two battleground bots look alike")
+  assert.ok(new Set(roster.map(bot => bot.costume.top)).size >= 30, "upper costumes vary")
+  const bot = roster.find(entry => entry.costume.top && entry.costume.mid && entry.costume.low) ?? roster[0]
+  const worn = buildInventory(bot).filter(([, , equip]) => equip >= wear.costumeTop && equip <= wear.costumeLow)
+  assert.deepEqual(worn.map(([id, , equip]) => [id, equip]), [
+    [bot.costume.top, wear.costumeTop], [bot.costume.mid, wear.costumeMid], [bot.costume.low, wear.costumeLow],
+  ].filter(([id]) => id))
+
+  // Bots saved before costumes existed get one, and world bots wear them too.
+  const { costume, ...older } = roster[0]
+  assert.deepEqual(planBattlegroundRoster(1, [older], "standard")[0].costume, costumeFor(older.name))
+  assert.ok(planRoster(40).filter(entry => entry.costume.top).length > 30)
 })

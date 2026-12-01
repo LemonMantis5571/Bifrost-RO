@@ -9,7 +9,7 @@ import { battlegroundNames, botNames, huntZones, townZones, worldZoneFor } from 
 
 export { battlegroundNames, botNames, huntZones, townZones, worldZoneFor }
 
-export const buildVersion = 7
+export const buildVersion = 8
 
 // Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
 export const wear = {
@@ -24,6 +24,9 @@ export const wear = {
   accRight: 128,
   headTop: 256,
   headMid: 512,
+  costumeTop: 1024,
+  costumeMid: 2048,
+  costumeLow: 4096,
   arrow: 32768,
 }
 
@@ -813,6 +816,137 @@ const headgear = [
 const glasses = [[2201, wear.headMid], [2203, wear.headMid], [2205, wear.headMid]]
 const lowerHead = [[2269, wear.headLow], [2270, wear.headLow], [2268, wear.headLow]]
 
+// Bifrost's own costume headgear (rathena/db/bifrost_item_db.yml): look-only copies of Pre-Renewal headgear in
+// rAthena's costume slots, which change what others see and nothing else, so every bot keeps its build's own
+// headgear and still looks like no other. Pre-Renewal garments have no look, so there are no costume garments.
+export const costumes = Object.freeze({
+  top: [
+    32101, // Bunny Band (look of item 2214)
+    32102, // Kitty Band (look of item 2213)
+    32103, // Ribbon (look of item 2208)
+    32104, // Hair Band (look of item 2210)
+    32105, // Bandana (look of item 2211)
+    32106, // Biretta (look of item 2216)
+    32107, // Hat (look of item 2220)
+    32108, // Turban (look of item 2222)
+    32109, // Cap (look of item 2226)
+    32110, // Helm (look of item 2228)
+    32111, // Circlet (look of item 2232)
+    32112, // Tiara (look of item 2234)
+    32113, // Crown (look of item 2235)
+    32114, // Santa Hat (look of item 2236)
+    32115, // Big Ribbon (look of item 2244)
+    32116, // Sweet Gent (look of item 2245)
+    32117, // Golden Gear (look of item 2246)
+    32118, // Romantic Gent (look of item 2247)
+    32119, // Western Grace (look of item 2248)
+    32120, // Coronet (look of item 2249)
+    32121, // Monk Hat (look of item 2251)
+    32122, // Wizard Hat (look of item 2252)
+    32123, // Angel Wing (look of item 2254)
+    32124, // Evil Wing (look of item 2255)
+    32125, // Majestic Goat (look of item 2256)
+    32126, // Unicorn Horn (look of item 2257)
+    32127, // Spiky Band (look of item 2258)
+    32128, // Army Cap (look of item 2261)
+    32129, // Ghost Bandana (look of item 2274)
+    32130, // Sakkat (look of item 2280)
+    32131, // Halo (look of item 2282)
+    32132, // Antlers (look of item 2284)
+    32133, // Apple of Archer (look of item 2285)
+    32134, // Pirate Bandana (look of item 2287)
+    32135, // Orc Helm (look of item 2299)
+    32136, // Jewel Crown (look of item 5002)
+    32137, // Joker Jester (look of item 5003)
+    32138, // Grand Circlet (look of item 5007)
+    32139, // Lord Kaho's Horn (look of item 5013)
+    32140, // Bone Helm (look of item 5017)
+    32141, // Feather Bonnet (look of item 5018)
+    32142, // Corsair (look of item 5019)
+    32143, // Helm of Angel (look of item 5025)
+    32144, // Chef Hat (look of item 5026)
+    32145, // Poring Hat (look of item 5035)
+    32146, // Deviruchi Hat (look of item 5038)
+    32147, // Magician Hat (look of item 5045)
+    32148, // Black Cat Ears (look of item 5057)
+    32149, // Drooping Cat (look of item 5058)
+    32150, // Straw Hat (look of item 5062)
+    32151, // Succubus Horn (look of item 5066)
+    32152, // Sombrero (look of item 5067)
+    32153, // Kitsune Mask (look of item 5069)
+    32154, // Incubus Horn (look of item 5072)
+    32155, // Cowboy Hat (look of item 5075)
+    32156, // Beanie (look of item 5076)
+    32157, // Crown of Ancient Queen (look of item 5080)
+    32158, // Pumpkin-Head (look of item 5134)
+    32159, // Feather Beret (look of item 5170)
+    32160, // Valkyrie Helm (look of item 5171)
+    32161, // Beret (look of item 5172)
+    32162, // Magistrate Hat (look of item 5173)
+    32163, // Captain's Hat (look of item 5184)
+    32164, // Laurel Wreath (look of item 5185)
+    32165, // Wandering Minstrel Hat (look of item 5188)
+    32166, // Drooping Bunny (look of item 5198)
+    32167, // Flapping Angel Wing (look of item 5210)
+    32168, // Angelic Helm (look of item 5246)
+    32169, // Satanic Helm (look of item 5247)
+    32170, // Drooping Ninetail (look of item 5252)
+    32171, // Valkyrie Feather Band (look of item 5256)
+  ],
+  mid: [
+    32172, // Sunglasses (look of item 2201)
+    32173, // Glasses (look of item 2203)
+    32174, // Diver Goggles (look of item 2205)
+    32175, // Eye Patch (look of item 2212)
+    32176, // Monocle (look of item 2239)
+    32177, // Zorro Masque (look of item 2263)
+    32178, // Elven Ears (look of item 2286)
+    32179, // Masquerade (look of item 2291)
+    32180, // Blinker (look of item 2295)
+    32181, // Machoman's Glasses (look of item 5006)
+    32182, // Blush (look of item 5040)
+    32183, // Opera Phantom Mask (look of item 5043)
+    32184, // Evil Wing Ears (look of item 5068)
+    32185, // Angel Wing Ears (look of item 5074)
+    32186, // Dark Blinder (look of item 5104)
+    32187, // Elven Sunglasses (look of item 5245)
+    32188, // Robo Eye (look of item 5325)
+    32189, // Peco Ears (look of item 5358)
+    32190, // Angel Spirit (look of item 5389)
+  ],
+  low: [
+    32191, // Flu Mask (look of item 2218)
+    32192, // Bandit Beard (look of item 2237)
+    32193, // Grampa Beard (look of item 2241)
+    32194, // Gangster Mask (look of item 2265)
+    32195, // Iron Cain (look of item 2266)
+    32196, // Cigarette (look of item 2267)
+    32197, // Pipe (look of item 2268)
+    32198, // Romantic Flower (look of item 2269)
+    32199, // Romantic Leaf (look of item 2270)
+    32200, // Oxygen Mask (look of item 5004)
+    32201, // Pussy Cat Bell (look of item 5051)
+    32202, // Assassin Mask (look of item 5054)
+    32203, // Romantic White Flower (look of item 5206)
+    32204, // Pirate Dagger (look of item 5305)
+    32205, // Gangster Scarf (look of item 5361)
+    32206, // Ninja Scroll (look of item 5362)
+    32207, // Gentleman's Pipe (look of item 5377)
+    32208, // Fish In Mouth (look of item 5403)
+    32209, // Sweet Candy (look of item 5412)
+    32210, // Rainbow Scarf (look of item 5463)
+    32211, // Well-Chewed Pencil (look of item 5574)
+    32212, // Bubble Gum In Mouth (look of item 5597)
+  ],
+})
+
+/** A bot's costume, the same every time for the same name: most wear an upper one, many a middle or lower one. */
+export function costumeFor(name) {
+  const random = seeded(nameSeed(`costume:${name}`))
+  const chance = (odds, list) => (random() < odds ? pick(list, random) : 0)
+  return { top: chance(0.9, costumes.top), mid: chance(0.45, costumes.mid), low: chance(0.55, costumes.low) }
+}
+
 // What each solo role does, and the places they anchor to.
 export const roles = ["wanderer", "buffer", "sitter", "hunter"]
 export const places = {
@@ -851,7 +985,7 @@ const pick = (list, random) => list[Math.floor(random() * list.length)]
 export function planRoster(count, saved = []) {
   const roster = saved.slice(0, count).map((bot, index) => {
     const zone = bot.home ?? worldZoneFor(index, bot.role)
-    return { ...bot, home: { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius } }
+    return { ...bot, home: { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius }, costume: bot.costume ?? costumeFor(bot.name) }
   })
   for (let index = roster.length; index < count; index++) {
     const name = botNames[index % botNames.length] + (index >= botNames.length ? String(Math.floor(index / botNames.length) + 1) : "")
@@ -881,6 +1015,7 @@ export function planRoster(count, saved = []) {
       headTop: random() < 0.75 ? pick(headgear, random)[0] : 0,
       headMid: random() < 0.35 ? pick(glasses, random)[0] : 0,
       headLow: random() < 0.25 ? pick(lowerHead, random)[0] : 0,
+      costume: costumeFor(name),
       ready: false,
       version: buildVersion,
     })
@@ -975,7 +1110,7 @@ export function planBattlegroundRoster(count, saved = [], tier = "standard") {
     if (at >= 0) {
       const [old] = unused.splice(at, 1)
       // A new tier means new gear: provision again.
-      roster.push({ ...old, group: groupOfJob.get(job), home: { ...battlegroundLobby }, ready: old.ready && old.gearTier === tier, gearTier: tier })
+      roster.push({ ...old, group: groupOfJob.get(job), home: { ...battlegroundLobby }, ready: old.ready && old.gearTier === tier, gearTier: tier, costume: old.costume ?? costumeFor(old.name) })
       continue
     }
     const name = names.shift()
@@ -997,6 +1132,7 @@ export function planBattlegroundRoster(count, saved = [], tier = "standard") {
       headTop: 0,
       headMid: 0,
       headLow: 0,
+      costume: costumeFor(name),
       ready: false,
       version: buildVersion,
     })
@@ -1051,6 +1187,9 @@ export function buildInventory(bot, job = jobOf(bot.job)) {
   addGear(job.headTop ?? bot.headTop, wear.headTop, 7)
   addGear(job.headMid ?? bot.headMid, wear.headMid, 0)
   addGear(job.headLow ?? bot.headLow, wear.headLow, 0)
+  addGear(bot.costume?.top, wear.costumeTop, 0)
+  addGear(bot.costume?.mid, wear.costumeMid, 0)
+  addGear(bot.costume?.low, wear.costumeLow, 0)
 
   // Weight-safe battle supplies (<48% weight across all 22 jobs so natural HP/SP regeneration stays active).
   addItem(consumables.whitePot, job.extraPots || job.bottles ? 50 : 35)

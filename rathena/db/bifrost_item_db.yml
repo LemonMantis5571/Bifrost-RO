@@ -13,3 +13,1014 @@ Body:
       specialeffect2 EF_ENDURE;
       bonus_script "{ bonus bNoCastCancel; bonus bNoCastCancel2; }", 300, BSF_REM_ON_DEAD|BSF_FORCE_REPLACE, 0, EFST_2011RWC_SCROLL;
       dispbottom "Uninterruptible Cast active for 5 minutes (clears on death).";
+
+  # Bifrost's own: look-only costume copies of Pre-Renewal headgear, worn by bot players so that no two look the
+  # same (server/bots/builds.mjs costumes). Each takes the view of the item named in builds.mjs and has no stats.
+  - Id: 32101
+    AegisName: Bifrost_C_Bunny_Band
+    Name: Costume Bunny Band
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 15
+  - Id: 32102
+    AegisName: Bifrost_C_Cat_Hairband
+    Name: Costume Kitty Band
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 2
+  - Id: 32103
+    AegisName: Bifrost_C_Ribbon
+    Name: Costume Ribbon
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 17
+  - Id: 32104
+    AegisName: Bifrost_C_Hair_Band
+    Name: Costume Hair Band
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 9
+  - Id: 32105
+    AegisName: Bifrost_C_Bandana
+    Name: Costume Bandana
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 6
+  - Id: 32106
+    AegisName: Bifrost_C_Biretta
+    Name: Costume Biretta
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 11
+  - Id: 32107
+    AegisName: Bifrost_C_Hat
+    Name: Costume Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 16
+  - Id: 32108
+    AegisName: Bifrost_C_Turban
+    Name: Costume Turban
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 7
+  - Id: 32109
+    AegisName: Bifrost_C_Cap
+    Name: Costume Cap
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 14
+  - Id: 32110
+    AegisName: Bifrost_C_Helm
+    Name: Costume Helm
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 40
+  - Id: 32111
+    AegisName: Bifrost_C_Circlet
+    Name: Costume Circlet
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 18
+  - Id: 32112
+    AegisName: Bifrost_C_Tiara
+    Name: Costume Tiara
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 19
+  - Id: 32113
+    AegisName: Bifrost_C_Crown
+    Name: Costume Crown
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 45
+  - Id: 32114
+    AegisName: Bifrost_C_Santa's_Hat
+    Name: Costume Santa Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 20
+  - Id: 32115
+    AegisName: Bifrost_C_Big_Sis'_Ribbon
+    Name: Costume Big Ribbon
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 28
+  - Id: 32116
+    AegisName: Bifrost_C_Sweet_Gents
+    Name: Costume Sweet Gent
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 29
+  - Id: 32117
+    AegisName: Bifrost_C_Golden_Gear
+    Name: Costume Golden Gear
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 30
+  - Id: 32118
+    AegisName: Bifrost_C_Oldman's_Romance
+    Name: Costume Romantic Gent
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 31
+  - Id: 32119
+    AegisName: Bifrost_C_Western_Grace
+    Name: Costume Western Grace
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 32
+  - Id: 32120
+    AegisName: Bifrost_C_Coronet
+    Name: Costume Coronet
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 33
+  - Id: 32121
+    AegisName: Bifrost_C_Holy_Bonnet
+    Name: Costume Monk Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 35
+  - Id: 32122
+    AegisName: Bifrost_C_Star_Sparkling
+    Name: Costume Wizard Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 36
+  - Id: 32123
+    AegisName: Bifrost_C_Angelic_Chain
+    Name: Costume Angel Wing
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 38
+  - Id: 32124
+    AegisName: Bifrost_C_Satanic_Chain
+    Name: Costume Evil Wing
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 39
+  - Id: 32125
+    AegisName: Bifrost_C_Magestic_Goat
+    Name: Costume Majestic Goat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 41
+  - Id: 32126
+    AegisName: Bifrost_C_Snowy_Horn
+    Name: Costume Unicorn Horn
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 42
+  - Id: 32127
+    AegisName: Bifrost_C_Sharp_Gear
+    Name: Costume Spiky Band
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 43
+  - Id: 32128
+    AegisName: Bifrost_C_Prontera_Army_Cap
+    Name: Costume Army Cap
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 48
+  - Id: 32129
+    AegisName: Bifrost_C_Ghost_Bandana
+    Name: Costume Ghost Bandana
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 61
+  - Id: 32130
+    AegisName: Bifrost_C_Sahkkat
+    Name: Costume Sakkat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 67
+  - Id: 32131
+    AegisName: Bifrost_C_Spirit_Chain
+    Name: Costume Halo
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 69
+  - Id: 32132
+    AegisName: Bifrost_C_Antler
+    Name: Costume Antlers
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 71
+  - Id: 32133
+    AegisName: Bifrost_C_Apple_Of_Archer
+    Name: Costume Apple of Archer
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 72
+  - Id: 32134
+    AegisName: Bifrost_C_Pirate_Bandana
+    Name: Costume Pirate Bandana
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 74
+  - Id: 32135
+    AegisName: Bifrost_C_Viking_Helm
+    Name: Costume Orc Helm
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 86
+  - Id: 32136
+    AegisName: Bifrost_C_Gemmed_Crown
+    Name: Costume Jewel Crown
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 88
+  - Id: 32137
+    AegisName: Bifrost_C_Joker_Jester
+    Name: Costume Joker Jester
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 89
+  - Id: 32138
+    AegisName: Bifrost_C_Loard_Circlet
+    Name: Costume Grand Circlet
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 93
+  - Id: 32139
+    AegisName: Bifrost_C_Horn_Of_Lord_Kaho
+    Name: Costume Lord Kaho's Horn
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 99
+  - Id: 32140
+    AegisName: Bifrost_C_Bone_Helm
+    Name: Costume Bone Helm
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 103
+  - Id: 32141
+    AegisName: Bifrost_C_Feather_Bonnet
+    Name: Costume Feather Bonnet
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 104
+  - Id: 32142
+    AegisName: Bifrost_C_Corsair
+    Name: Costume Corsair
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 105
+  - Id: 32143
+    AegisName: Bifrost_C_Helm_Of_Angel
+    Name: Costume Helm of Angel
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 110
+  - Id: 32144
+    AegisName: Bifrost_C_Hat_Of_Cook
+    Name: Costume Chef Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 111
+  - Id: 32145
+    AegisName: Bifrost_C_Poring_Hat
+    Name: Costume Poring Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 120
+  - Id: 32146
+    AegisName: Bifrost_C_Deviruchi_Cap
+    Name: Costume Deviruchi Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 123
+  - Id: 32147
+    AegisName: Bifrost_C_Magician_Hat
+    Name: Costume Magician Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 130
+  - Id: 32148
+    AegisName: Bifrost_C_Ear_Of_Black_Cat
+    Name: Costume Black Cat Ears
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 141
+  - Id: 32149
+    AegisName: Bifrost_C_Drooping_Kitty
+    Name: Costume Drooping Cat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 142
+  - Id: 32150
+    AegisName: Bifrost_C_Straw_Hat
+    Name: Costume Straw Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 146
+  - Id: 32151
+    AegisName: Bifrost_C_Horn_Of_Succubus
+    Name: Costume Succubus Horn
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 150
+  - Id: 32152
+    AegisName: Bifrost_C_Sombrero
+    Name: Costume Sombrero
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 151
+  - Id: 32153
+    AegisName: Bifrost_C_Mask_Of_Fox
+    Name: Costume Kitsune Mask
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 153
+  - Id: 32154
+    AegisName: Bifrost_C_Inccubus_Horn
+    Name: Costume Incubus Horn
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 156
+  - Id: 32155
+    AegisName: Bifrost_C_Cowboy_Hat
+    Name: Costume Cowboy Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 159
+  - Id: 32156
+    AegisName: Bifrost_C_Fur_Hat
+    Name: Costume Beanie
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 160
+  - Id: 32157
+    AegisName: Bifrost_C_Headgear_Of_Queen
+    Name: Costume Crown of Ancient Queen
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 164
+  - Id: 32158
+    AegisName: Bifrost_C_Pumpkin_Hat
+    Name: Costume Pumpkin-Head
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 206
+  - Id: 32159
+    AegisName: Bifrost_C_Feather_Beret
+    Name: Costume Feather Beret
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 224
+  - Id: 32160
+    AegisName: Bifrost_C_Valkyrie_Helm
+    Name: Costume Valkyrie Helm
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 225
+  - Id: 32161
+    AegisName: Bifrost_C_Beret
+    Name: Costume Beret
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 226
+  - Id: 32162
+    AegisName: Bifrost_C_Satto_Hat
+    Name: Costume Magistrate Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 227
+  - Id: 32163
+    AegisName: Bifrost_C_Captain_Hat
+    Name: Costume Captain's Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 236
+  - Id: 32164
+    AegisName: Bifrost_C_Laurel_Wreath
+    Name: Costume Laurel Wreath
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 237
+  - Id: 32165
+    AegisName: Bifrost_C_Minstrel_Hat
+    Name: Costume Wandering Minstrel Hat
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 240
+  - Id: 32166
+    AegisName: Bifrost_C_Drooping_Bunny
+    Name: Costume Drooping Bunny
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 249
+  - Id: 32167
+    AegisName: Bifrost_C_Flying_Angel
+    Name: Costume Flapping Angel Wing
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 264
+  - Id: 32168
+    AegisName: Bifrost_C_Angelic_Helm
+    Name: Costume Angelic Helm
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 290
+  - Id: 32169
+    AegisName: Bifrost_C_Satanic_Helm
+    Name: Costume Satanic Helm
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 291
+  - Id: 32170
+    AegisName: Bifrost_C_Drooping_Nine_Tail
+    Name: Costume Drooping Ninetail
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 296
+  - Id: 32171
+    AegisName: Bifrost_C_Valkyrie_Feather_Band
+    Name: Costume Valkyrie Feather Band
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Top: true
+    Refineable: false
+    View: 300
+  - Id: 32172
+    AegisName: Bifrost_C_Sunglasses
+    Name: Costume Sunglasses
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 12
+  - Id: 32173
+    AegisName: Bifrost_C_Glasses
+    Name: Costume Glasses
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 3
+  - Id: 32174
+    AegisName: Bifrost_C_Diver's_Goggles
+    Name: Costume Diver Goggles
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 10
+  - Id: 32175
+    AegisName: Bifrost_C_Eye_Bandage
+    Name: Costume Eye Patch
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 13
+  - Id: 32176
+    AegisName: Bifrost_C_One_Eyed_Glass
+    Name: Costume Monocle
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 23
+  - Id: 32177
+    AegisName: Bifrost_C_Gangster_Patch
+    Name: Costume Zorro Masque
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 50
+  - Id: 32178
+    AegisName: Bifrost_C_Elven_Ears
+    Name: Costume Elven Ears
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 73
+  - Id: 32179
+    AegisName: Bifrost_C_Masquerade
+    Name: Costume Masquerade
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 78
+  - Id: 32180
+    AegisName: Bifrost_C_Blinker
+    Name: Costume Blinker
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 82
+  - Id: 32181
+    AegisName: Bifrost_C_Machoman_Glasses
+    Name: Costume Machoman's Glasses
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 92
+  - Id: 32182
+    AegisName: Bifrost_C_Blush
+    Name: Costume Blush
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 125
+  - Id: 32183
+    AegisName: Bifrost_C_Opera_Ghost_Mask
+    Name: Costume Opera Phantom Mask
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 128
+  - Id: 32184
+    AegisName: Bifrost_C_Ear_Of_Devil's_Wing
+    Name: Costume Evil Wing Ears
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 152
+  - Id: 32185
+    AegisName: Bifrost_C_Ear_Of_Angel's_Wing
+    Name: Costume Angel Wing Ears
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 158
+  - Id: 32186
+    AegisName: Bifrost_C_Dark_Blindfold
+    Name: Costume Dark Blinder
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 187
+  - Id: 32187
+    AegisName: Bifrost_C_Elven_Sunglasses
+    Name: Costume Elven Sunglasses
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 289
+  - Id: 32188
+    AegisName: Bifrost_C_Robo_Eye
+    Name: Costume Robo Eye
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 345
+  - Id: 32189
+    AegisName: Bifrost_C_Pecopeco_Wing_Ears
+    Name: Costume Peco Ears
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 366
+  - Id: 32190
+    AegisName: Bifrost_C_Angel_Spirit
+    Name: Costume Angel Spirit
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Mid: true
+    Refineable: false
+    View: 394
+  - Id: 32191
+    AegisName: Bifrost_C_Flu_Mask
+    Name: Costume Flu Mask
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 8
+  - Id: 32192
+    AegisName: Bifrost_C_Weird_Goatee
+    Name: Costume Bandit Beard
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 21
+  - Id: 32193
+    AegisName: Bifrost_C_Granpa_Beard
+    Name: Costume Grampa Beard
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 25
+  - Id: 32194
+    AegisName: Bifrost_C_Ganster_Mask
+    Name: Costume Gangster Mask
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 52
+  - Id: 32195
+    AegisName: Bifrost_C_Iron_Cane
+    Name: Costume Iron Cain
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 53
+  - Id: 32196
+    AegisName: Bifrost_C_Cigar
+    Name: Costume Cigarette
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 54
+  - Id: 32197
+    AegisName: Bifrost_C_Smoking_Pipe
+    Name: Costume Pipe
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 55
+  - Id: 32198
+    AegisName: Bifrost_C_Centimental_Flower
+    Name: Costume Romantic Flower
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 56
+  - Id: 32199
+    AegisName: Bifrost_C_Centimental_Leaf
+    Name: Costume Romantic Leaf
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 57
+  - Id: 32200
+    AegisName: Bifrost_C_Oxygen_Mask
+    Name: Costume Oxygen Mask
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 90
+  - Id: 32201
+    AegisName: Bifrost_C_Kitty_Bell
+    Name: Costume Pussy Cat Bell
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 135
+  - Id: 32202
+    AegisName: Bifrost_C_Assassin_Mask
+    Name: Costume Assassin Mask
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 180
+  - Id: 32203
+    AegisName: Bifrost_C_Romantic_White_Flower
+    Name: Costume Romantic White Flower
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 259
+  - Id: 32204
+    AegisName: Bifrost_C_Pirate_Dagger
+    Name: Costume Pirate Dagger
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 327
+  - Id: 32205
+    AegisName: Bifrost_C_Gang_Scarf
+    Name: Costume Gangster Scarf
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 369
+  - Id: 32206
+    AegisName: Bifrost_C_Ninja_Scroll
+    Name: Costume Ninja Scroll
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 370
+  - Id: 32207
+    AegisName: Bifrost_C_Antique_Pipe
+    Name: Costume Gentleman's Pipe
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 383
+  - Id: 32208
+    AegisName: Bifrost_C_Fish_In_Mouth
+    Name: Costume Fish In Mouth
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 406
+  - Id: 32209
+    AegisName: Bifrost_C_Sweet_Candy
+    Name: Costume Sweet Candy
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 414
+  - Id: 32210
+    AegisName: Bifrost_C_Rainbow_Scarf
+    Name: Costume Rainbow Scarf
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 460
+  - Id: 32211
+    AegisName: Bifrost_C_Pencil_In_Mouth
+    Name: Costume Well-Chewed Pencil
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 555
+  - Id: 32212
+    AegisName: Bifrost_C_Bubble_Gum_In_Mouth
+    Name: Costume Bubble Gum In Mouth
+    Type: Armor
+    Weight: 0
+    Locations:
+      Costume_Head_Low: true
+    Refineable: false
+    View: 572
