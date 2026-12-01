@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { loadSkin } from "../ui/skin.mjs"
+import { fitScreens, loadSkin } from "../ui/skin.mjs"
 
 const read = name => readFileSync(new URL(name, import.meta.url), "utf8")
 const skin = read("../ui/skin.mjs")
@@ -109,7 +109,7 @@ test("the quest picture is laid from its row 17 down, so that its Korean title i
 test("the screens before the game take the later client's windows only once all of their own pictures were found", () => {
   const needs = skin.slice(skin.indexOf("const screenNeeds = {"), skin.indexOf("export function interfaceArt"))
   for (const screen of ["login", "select", "make"]) assert.ok(needs.includes(`${screen}: [`), `${screen} lists its pictures`)
-  assert.ok(skin.includes("Screen`] = needs.every(name => loaded.has(name))"), "a screen's flag waits for all of its pictures")
+  assert.ok(skin.includes("Art`] = needs.every(name => loaded.has(name))"), "a screen's art waits for all of its pictures")
   // Every rule that lays out those windows waits for its own screen's flag; the only other one hides the
   // screens while the art loads.
   const parts = ["#screen-login", "#screen-characters", ".make-window", ".character-info", ".login-save"]
@@ -150,4 +150,25 @@ test("the Skill Tree takes the game's list frame and Lv UP button only once all 
   assert.ok(rules.length > 25)
   for (const line of rules) assert.ok(line.startsWith(`:root[data-skin="on"][data-skin-skilltree="on"] `), `gated: ${line.slice(0, 90)}`)
   assert.ok(css.includes(".skill-panel { display: contents; }"))
+})
+
+// A phone held sideways is 844 by 390 and one held upright 375 by 812: the make window (794 by 422) is zoomed
+// to fit the first and too small to read on the second, where the screen keeps Bifrost's own look.
+test("a screen takes the later client's window only where it fits at three quarters of its size or more", () => {
+  const styles = new Map()
+  const root = { style: { setProperty: styles.set.bind(styles) }, dataset: { skinLoginArt: "on", skinSelectArt: "on", skinMakeArt: "on" } }
+  const looks = () => [root.dataset.skinLoginScreen, root.dataset.skinSelectScreen, root.dataset.skinMakeScreen]
+  fitScreens(root, 1280, 800)
+  assert.deepEqual(looks(), ["on", "on", "on"])
+  assert.deepEqual([...styles.values()], ["1", "1", "1"])
+  fitScreens(root, 844, 390)
+  assert.deepEqual(looks(), ["on", "on", "on"])
+  assert.equal(styles.get("--fit-make"), String(374 / 422))
+  assert.equal(styles.get("--fit-select"), "1")
+  fitScreens(root, 375, 812)
+  assert.deepEqual(looks(), ["on", "off", "off"])
+  // Without its pictures a screen keeps Bifrost's look however large the browser window is.
+  root.dataset.skinMakeArt = "off"
+  fitScreens(root, 1920, 1080)
+  assert.deepEqual(looks(), ["on", "on", "off"])
 })

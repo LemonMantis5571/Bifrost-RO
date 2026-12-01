@@ -1,5 +1,5 @@
-// The Ragnarok view: a fixed-pitch camera that follows the player. The wheel zooms and the right
-// mouse button turns it. World frame: +X east, +Y up, -Z north (see formats/coords.mjs).
+// The Ragnarok view: a fixed-pitch camera that follows the player. The wheel or a pinch zooms, and the right
+// mouse button or a finger drags it round. World frame: +X east, +Y up, -Z north (see formats/coords.mjs).
 import { mat4 } from "./math.mjs"
 
 const toRadians = degrees => (degrees * Math.PI) / 180
@@ -30,7 +30,17 @@ export class Camera {
   }
 
   zoom(delta) {
-    this.distance = Math.min(130, Math.max(18, this.distance * Math.exp(delta * 0.0012)))
+    this.scale(Math.exp(delta * 0.0012))
+  }
+
+  // Moves the camera `factor` times as far away, within the distances the wheel keeps to.
+  scale(factor) {
+    this.distance = Math.min(130, Math.max(18, this.distance * factor))
+  }
+
+  // A drag of the turning button, or of a finger, by dx and dy pixels.
+  turn(dx, dy) {
+    this.rotate(dx * -0.006, dy * 0.004)
   }
 
   rotate(deltaYaw, deltaPitch = 0) {

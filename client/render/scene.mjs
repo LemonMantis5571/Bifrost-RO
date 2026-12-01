@@ -154,7 +154,7 @@ export class Scene {
     })
     canvas.addEventListener("pointermove", event => {
       if (!dragging) return
-      this.camera.rotate((event.clientX - dragging.x) * -0.006, (event.clientY - dragging.y) * 0.004)
+      this.camera.turn(event.clientX - dragging.x, event.clientY - dragging.y)
       dragging = { x: event.clientX, y: event.clientY }
     })
     canvas.addEventListener("pointerup", event => {

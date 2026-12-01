@@ -571,6 +571,8 @@ export const ui = {
     pickUp: "Pick up",
     attack: name => `Attack ${name}`,
     whisper: name => `Whisper to ${name}`,
+    sitDown: "Sit down",
+    standUp: "Stand up",
   },
   dialog: {
     ok: "OK",
@@ -618,9 +620,10 @@ export const ui = {
     selectHint: "Click a skill to read about it. Hold the pointer on one for a short look.",
     use: "Use",
     useHint: "Double-click a skill to use it. Drag it onto the skill bar, or press a slot's key with the pointer on it.",
-    aimActor: name => `${name}: click a target. Press Esc to cancel.`,
-    aimGround: name => `${name}: click the ground. Press Esc to cancel.`,
-    aimTrap: name => `${name}: click a trap. Press Esc to cancel.`,
+    // On a phone (`touch`) there is no Esc key: the hint itself is tapped instead.
+    aimActor: (name, touch) => `${name}: ${touch ? "tap" : "click"} a target. ${touch ? "Tap here" : "Press Esc"} to cancel.`,
+    aimGround: (name, touch) => `${name}: ${touch ? "tap" : "click"} the ground. ${touch ? "Tap here" : "Press Esc"} to cancel.`,
+    aimTrap: (name, touch) => `${name}: ${touch ? "tap" : "click"} a trap. ${touch ? "Tap here" : "Press Esc"} to cancel.`,
     // Why the server would not use a skill (ZC_ACK_TOUSESKILL causes), by code.
     failures: {
       1: "You do not have enough SP.",

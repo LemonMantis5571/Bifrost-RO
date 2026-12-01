@@ -1,5 +1,5 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
-import { interfaceArt, loadSkin } from "./ui/skin.mjs"
+import { fitScreens, interfaceArt, loadSkin } from "./ui/skin.mjs"
 import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
 import { createDisplay } from "./display.mjs"
@@ -35,6 +35,7 @@ import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
 import { installCursors } from "./ui/cursors.mjs"
+import { installLongPress } from "./touch.mjs"
 import { createOptions } from "./ui/options.mjs"
 import { createStorage } from "./ui/storage.mjs"
 import { readDrag } from "./ui/drag.mjs"
@@ -137,9 +138,13 @@ async function start() {
   // in Bifrost's look first and then change.
   if (display.settings.theme === "original") document.documentElement.dataset.skinPending = "on"
   loadArt(display.settings).catch(() => {}).finally(() => { delete document.documentElement.dataset.skinPending })
+  // A phone turned on its side may now fit the game's own sign-in windows, or no longer.
+  addEventListener("resize", () => fitScreens())
   // Which key does what, as the player set it in Options, and the pointers over what can be acted on.
   const keys = createKeys()
   installCursors()
+  // A finger held still is a right click everywhere (client/touch.mjs).
+  installLongPress()
 
   // Sound: the music of the sign-in screen at first, then each map's own. A browser only lets a page
   // make sound after a click or a key press, so the first one of either switches it on.
@@ -894,7 +899,12 @@ async function start() {
     if (!actor.dead && (actor.kind === "monster" || (actor.kind === "player" && !actor.self && state.isEnemy(actor.id)))) {
       return openMenu(x, y, [{ label: ui.world.attack(name), action: () => controls.attack(actor) }], name)
     }
-    if (actor.kind !== "player" || actor.self) return
+    // On the character itself: sitting, which has a key on a keyboard and nothing else on a phone.
+    if (actor.self) {
+      if (state.self.dead) return
+      return openMenu(x, y, [{ label: state.self.sitting ? ui.world.standUp : ui.world.sitDown, action: () => session.sit(!state.self.sitting) }], state.self.name)
+    }
+    if (actor.kind !== "player") return
     const entity = state.entities.get(actor.id)
     const partyLeader = !state.party || state.party.members.get(state.accountId)?.leader
     const guild = state.guild
@@ -1058,7 +1068,7 @@ async function start() {
 
   const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
   hud = createHud(uiRoot, {
-    state, locale, assets, windows, scene, questTracker,
+    state, locale, assets, windows, scene, questTracker, onCancelAim: () => controls?.cancelAim(),
     onChat: text => session.say(state.self.name, text),
     onPartyChat: text => session.partySay(state.self.name, text),
     onGuildChat: text => session.guildSay(state.self.name, text),

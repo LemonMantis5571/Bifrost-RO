@@ -162,6 +162,26 @@ const screenNeeds = {
     "maketurnleft", "maketurnright", "makebutton", "makestyle", "makestyle-on"],
 }
 
+// The size of each screen's window, as screenPieces measures it.
+const screenWindows = { login: [301, 132], select: [576, 358], make: [794, 422] }
+// The smallest a screen's window may be zoomed before its 12-pixel words are too small to read.
+export const smallestFit = 0.75
+const screenKey = screen => `${screen[0].toUpperCase()}${screen.slice(1)}`
+
+/**
+ * Whether each screen before the game takes the later client's window on a browser window this size. A window
+ * that does not fit is zoomed down (--fit-<screen>, a phone held sideways); one that would have to shrink below
+ * three quarters keeps Bifrost's own look, which fits any width (a phone held upright). Call it again when the
+ * browser window changes size.
+ */
+export function fitScreens(root = document.documentElement, width = globalThis.innerWidth, height = globalThis.innerHeight) {
+  for (const [screen, [w, h]] of Object.entries(screenWindows)) {
+    const scale = Math.min(1, (width - 16) / w, (height - 16) / h)
+    root.style.setProperty(`--fit-${screen}`, String(scale))
+    root.dataset[`skin${screenKey(screen)}Screen`] = root.dataset[`skin${screenKey(screen)}Art`] === "on" && scale >= smallestFit ? "on" : "off"
+  }
+}
+
 // One of the interface's pictures drawn into a canvas as it is (a hair style's or a colour's button in the
 // make window), or left empty when the install lacks it. `file` is under the interface folder.
 export function interfaceArt(assets, file, className) {
@@ -259,8 +279,9 @@ export async function loadSkin(assets, root = document.documentElement, extraArt
     ...pieces, ...extraPieces, ...windows, msgbox: ["@win_msgbox"], ...screenPieces, ...extraArt,
   })
   for (const [screen, needs] of Object.entries(screenNeeds)) {
-    root.dataset[`skin${screen[0].toUpperCase()}${screen.slice(1)}Screen`] = needs.every(name => loaded.has(name)) ? "on" : "off"
+    root.dataset[`skin${screenKey(screen)}Art`] = needs.every(name => loaded.has(name)) ? "on" : "off"
   }
+  fitScreens(root)
   root.dataset.skinGauge = ["gzeblue", "gzered"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinChrome = ["sysbase", "sysmini"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinInvrail = loaded.has("invrail") ? "on" : "off"

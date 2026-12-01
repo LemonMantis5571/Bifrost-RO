@@ -29,7 +29,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, questTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick }) {
+export function createHud(root, { state, locale, assets, windows, scene, questTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = () => {} }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -359,7 +359,8 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     instPill.textContent = `${inst.name} · ${clock}`
   }
 
-  const hint = el("p", { class: "hint", role: "status", hidden: true })
+  // While a skill is aimed: what to do with it. A tap on it drops the skill, as Esc does (a phone has no Esc).
+  const hint = el("p", { class: "hint", role: "status", hidden: true, onClick: () => onCancelAim() })
   const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, questTracker?.root, target, instPill, progBox, hint, chat)
   root.append(hud)
   setInterval(() => {

@@ -12,6 +12,11 @@ const remember = (name, position) => {
   try { localStorage.setItem(`bifrost.window.${name}`, JSON.stringify(position)) } catch { /* private mode */ }
 }
 
+// A phone turned on its side, or a browser window made smaller, keeps every open window on the screen.
+globalThis.addEventListener?.("resize", () => {
+  for (const win of open) win.place()
+})
+
 globalThis.addEventListener?.("keydown", event => {
   // While a skill is being aimed, Esc cancels the aim instead (see controls.mjs), and while Options waits
   // for a key, Esc is its answer.
@@ -44,10 +49,20 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
   }, head, body, foot)
 
   const raise = () => { root.style.zIndex = ++topLayer }
+  // A window drawn from a picture of a fixed size (the Original look's Quest Log is 350 by 375) cannot shrink
+  // with the screen, so where it is larger than the browser window (a phone held sideways is 390 pixels tall)
+  // it is zoomed down to fit. A zoomed window's left, top and size stay in its own pixels, which the browser
+  // scales: the screen is innerWidth / zoom of them wide.
+  const zoom = () => Number(root.style.zoom) || 1
+  const fit = () => {
+    root.style.zoom = ""
+    const scale = Math.min(1, (innerWidth - 8) / root.offsetWidth, (innerHeight - 8) / root.offsetHeight)
+    if (scale < 1) root.style.zoom = String(scale)
+  }
   // Keeps the title bar reachable after the browser window got smaller.
   const keepOnScreen = () => {
-    const left = Math.min(Math.max(-root.offsetWidth + 80, root.offsetLeft), Math.max(0, innerWidth - 80))
-    const top = Math.min(Math.max(0, root.offsetTop), Math.max(0, innerHeight - 40))
+    const left = Math.min(Math.max(-root.offsetWidth + 80, root.offsetLeft), Math.max(0, innerWidth / zoom() - 80))
+    const top = Math.min(Math.max(0, root.offsetTop), Math.max(0, innerHeight / zoom() - 40))
     root.style.left = `${left}px`
     root.style.top = `${top}px`
   }
@@ -55,11 +70,11 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
   head.addEventListener("pointerdown", event => {
     if (event.target.closest("button")) return
     event.preventDefault()
-    const offsetX = event.clientX - root.offsetLeft
-    const offsetY = event.clientY - root.offsetTop
+    const offsetX = event.clientX / zoom() - root.offsetLeft
+    const offsetY = event.clientY / zoom() - root.offsetTop
     const move = moveEvent => {
-      root.style.left = `${moveEvent.clientX - offsetX}px`
-      root.style.top = `${moveEvent.clientY - offsetY}px`
+      root.style.left = `${moveEvent.clientX / zoom() - offsetX}px`
+      root.style.top = `${moveEvent.clientY / zoom() - offsetY}px`
       keepOnScreen()
     }
     const stop = () => {
@@ -90,13 +105,18 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
       root.hidden = false
       open.add(api)
       raise()
-      // A window opens wholly inside the browser window when it fits.
-      const fullWidth = root.offsetWidth
-      const fullHeight = root.offsetHeight
-      if (fullWidth < innerWidth) root.style.left = `${Math.min(Math.max(4, root.offsetLeft), innerWidth - fullWidth - 4)}px`
-      if (fullHeight < innerHeight) root.style.top = `${Math.min(Math.max(4, root.offsetTop), innerHeight - fullHeight - 4)}px`
-      keepOnScreen()
+      // Placed once its content is in, which onOpen may draw, and again whenever it changes size.
       onOpen?.()
+      api.place()
+    },
+    // Fits the window to the browser window and puts it wholly inside, where it fits.
+    place() {
+      fit()
+      const width = innerWidth / zoom()
+      const height = innerHeight / zoom()
+      if (root.offsetWidth < width) root.style.left = `${Math.min(Math.max(4, root.offsetLeft), width - root.offsetWidth - 4)}px`
+      if (root.offsetHeight < height) root.style.top = `${Math.min(Math.max(4, root.offsetTop), height - root.offsetHeight - 4)}px`
+      keepOnScreen()
     },
     close() {
       if (root.hidden || canClose?.() === false) return
@@ -106,6 +126,7 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     },
     toggle() { api.isOpen ? api.close() : api.open() },
   }
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!root.hidden) api.place() }).observe(root)
   mini.addEventListener("click", () => {
     const shaded = root.classList.toggle("minimized")
     mini.setAttribute("aria-pressed", String(shaded))

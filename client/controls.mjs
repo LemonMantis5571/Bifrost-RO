@@ -3,6 +3,7 @@
 // The server only lets a character act on something within reach and does not walk it there, so every
 // action on a distant target is a pursuit: walk until the target is in range, then act.
 import { ui } from "./strings.mjs"
+import { createGestures, isLongPress } from "./touch.mjs"
 import { readDrag } from "./ui/drag.mjs"
 
 // The server measures range as the straight-line distance between two cells, rounded down, so a diagonal
@@ -209,8 +210,10 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     // A skill for a spot on the ground shows the cells it would reach about the pointer.
     scene.setAim(how === "ground" ? { id: skill.id, level: skill.level } : undefined)
     document.documentElement.dataset.aiming = "true"
-    onHint(how === "ground" ? ui.skills.aimGround(skill.name)
-      : how === "trap" ? ui.skills.aimTrap(skill.name) : ui.skills.aimActor(skill.name))
+    // A phone has no Esc key: its hint says to tap the hint instead.
+    const touch = Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches)
+    onHint(how === "ground" ? ui.skills.aimGround(skill.name, touch)
+      : how === "trap" ? ui.skills.aimTrap(skill.name, touch) : ui.skills.aimActor(skill.name, touch))
     refreshCursor()
   }
 
@@ -301,7 +304,13 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     }
   })
 
-  // A right click that does not turn the camera opens a menu for what is under the pointer.
+  // A right click that does not turn the camera, or a finger held still (client/touch.mjs), drops an aimed
+  // skill or opens a menu for what is under it; on the character itself, the menu sits it down or stands it up.
+  const contextAt = (x, y) => {
+    if (aiming) return stopAiming()
+    const target = scene.pick(x, y, { includeSelf: true })
+    if (target) onContext(target, x, y)
+  }
   let rightDown
   canvas.addEventListener("pointerdown", event => {
     if (event.button === 2) rightDown = { x: event.clientX, y: event.clientY, time: performance.now() }
@@ -310,11 +319,19 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (event.button !== 2 || !rightDown) return
     const still = Math.hypot(event.clientX - rightDown.x, event.clientY - rightDown.y) < 5 && performance.now() - rightDown.time < 600
     rightDown = undefined
-    if (!still) return
-    if (aiming) return stopAiming()
-    const target = scene.pick(event.clientX, event.clientY)
-    if (target) onContext(target, event.clientX, event.clientY)
+    if (still) contextAt(event.clientX, event.clientY)
   })
+  canvas.addEventListener("contextmenu", event => {
+    if (isLongPress(event)) contextAt(event.clientX, event.clientY)
+  })
+
+  // Fingers on the world: one dragged turns the camera, two pinch it closer or farther.
+  const gestures = createGestures({ onTurn: (dx, dy) => scene.camera.turn(dx, dy), onZoom: ratio => scene.camera.scale(1 / ratio) })
+  const touchOnly = handle => event => { if (event.pointerType === "touch") handle(event) }
+  canvas.addEventListener("pointerdown", touchOnly(event => gestures.down(event)))
+  canvas.addEventListener("pointermove", touchOnly(event => gestures.move(event)))
+  canvas.addEventListener("pointerup", touchOnly(event => gestures.up(event)))
+  canvas.addEventListener("pointercancel", touchOnly(event => gestures.up(event)))
 
   canvas.addEventListener("dragover", event => {
     if (readDrag(event)?.kind !== "item") return
@@ -367,6 +384,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   return {
     aim,
+    cancelAim: stopAiming,
     selectActor,
     get aiming() { return Boolean(aiming) },
     get pursuing() { return Boolean(pursuit) },

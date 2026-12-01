@@ -1130,7 +1130,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* The login window, at 60% of the height as the game puts it. */
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) {
-  position: absolute; left: calc(50% - 150px); top: 60%; width: 301px; height: 132px; box-shadow: none;
+  position: absolute; left: calc(50% - 150px); top: 60%; width: 301px; height: 132px; box-shadow: none; zoom: var(--fit-login, 1);
   background: var(--skin-loginbox) left top / 301px 132px no-repeat; image-rendering: pixelated;
 }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) :is(.brand, h2) { display: none; }
@@ -1193,7 +1193,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* The select window: three boxes to a page, the chosen one framed, its table filled. */
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card {
-  position: relative; width: 576px; height: 358px; box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.5);
+  position: relative; width: 576px; height: 358px; box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.5); zoom: var(--fit-select, 1);
   background: var(--skin-selectwin) left top / 576px 358px no-repeat; image-rendering: pixelated;
 }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card :is(.brand, h2, .divider, form, .switch) { display: none; }
@@ -1256,7 +1256,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* The make window, over the select window. */
 :root[data-skin="on"][data-skin-make-screen="on"] #screen-characters .make-window:not([hidden]) {
-  display: block; position: absolute; left: calc(50% - 397px); top: calc(50% - 211px); z-index: 2; width: 794px; height: 422px;
+  display: block; position: absolute; left: calc(50% - 397px); top: calc(50% - 211px); z-index: 2; width: 794px; height: 422px; zoom: var(--fit-make, 1);
   background: var(--skin-makewin) left top no-repeat; box-shadow: 1px 2px 10px rgba(0, 0, 0, 0.5); color: #000000;
   font: 12px Tahoma, Verdana, "Segoe UI", sans-serif; image-rendering: pixelated;
 }
@@ -1889,13 +1889,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---- small screens ---- */
 @media (max-width: 760px) {
-  .minimap { width: 150px; }
-  .minimap canvas { width: 130px; height: 130px; }
-  .character-card-hud { width: 210px; }
-  .dock { top: auto; bottom: 230px; flex-direction: row; }
   .chat { height: 170px; }
-  .skillbar { left: 50%; right: auto; bottom: 190px; transform: translateX(-50%); }
-  .skillbar .slot { width: 38px; height: 38px; }
   .hint { top: 170px; max-width: calc(100vw - 16px); }
   .shop, .trade { grid-template-columns: 1fr; }
   .skill-body { grid-template-columns: 1fr; }
@@ -2266,5 +2260,57 @@ button, input, select { font: inherit; color: inherit; }
 .bg-status:empty { display: none; }
 .bg-score { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 4px 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.02em; pointer-events: none; }
 .bg-score[hidden] { display: none; }
+
+/* ---- phones ----
+   A phone held sideways is about 390 pixels tall and one held upright about 375 wide: less than the 600 by 480
+   the game's own interface was laid out for. These rules come last and name the look the same way the looks'
+   own rules do (:root[data-theme] weighs as much as :root[data-theme="night"] or :root[data-skin="on"]), so
+   they win in both looks. The skill bar is zoomed rather than redrawn, so the Original look's pictures keep
+   their pixels; the browser maps touches through the zoom. */
+@media (max-height: 500px) {
+  :root[data-theme] .minimap { width: 132px; }
+  :root[data-theme] .minimap canvas { width: 130px; height: 130px; }
+  :root[data-theme] .chat { width: min(330px, calc(100vw - 8px)); height: 136px; }
+  :root[data-theme] .skillbar:not(.moved), :root[data-skin="on"][data-skin-base="on"] .skillbar:not(.moved) { left: auto; right: 4px; top: auto; bottom: 4px; transform: none; zoom: 1.3; }
+  :root[data-theme] .hint { top: 8px; max-width: calc(100vw - 380px); }
+  :root[data-theme] .quest-progress { bottom: 150px; }
+}
+@media (max-height: 500px) and (max-width: 760px) {
+  :root[data-theme] .chat { width: min(280px, calc(100vw - 8px)); }
+  :root[data-theme] .skillbar:not(.moved), :root[data-skin="on"][data-skin-base="on"] .skillbar:not(.moved) { zoom: 1; }
+}
+@media (max-width: 600px) and (min-height: 501px) {
+  :root[data-theme] .minimap { width: min(142px, calc(100vw - 232px)); }
+  :root[data-theme] .minimap canvas { width: min(140px, calc(100vw - 234px)); height: min(140px, calc(100vw - 234px)); }
+  :root[data-theme] .chat { width: calc(100vw - 8px); height: 170px; }
+  :root[data-theme] .skillbar:not(.moved), :root[data-skin="on"][data-skin-base="on"] .skillbar:not(.moved) { left: 50%; right: auto; top: auto; bottom: 176px; transform: translateX(-50%); }
+  :root[data-theme] .hint { top: auto; bottom: 260px; max-width: calc(100vw - 16px); }
+  :root[data-theme] .quest-progress { bottom: 262px; }
+}
+/* Zoomed bars keep their offsets in their own pixels: 160 of them are 176 on the screen. */
+@media (max-width: 600px) and (min-width: 360px) and (min-height: 501px) {
+  :root[data-theme] .skillbar:not(.moved), :root[data-skin="on"][data-skin-base="on"] .skillbar:not(.moved) { bottom: 160px; zoom: 1.1; }
+}
+
+/* What a finger drags (a window by its title, the skill bar by its grip, the map) is not scrolled by the browser
+   instead, on any screen that takes touch. */
+.win-head, .skillbar .grip, .minimap canvas { touch-action: none; }
+
+/* A finger is wider than a pointer: what is tapped gets room around it. */
+@media (pointer: coarse) {
+  /* A double tap does not zoom the page, and a held finger neither selects words nor opens the browser's own
+     picture menu: holding is the game's right click (client/touch.mjs). */
+  html { touch-action: manipulation; }
+  body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  /* The hint of an aimed skill is tapped to drop the skill, as there is no Esc key. */
+  .hint { pointer-events: auto !important; cursor: pointer; }
+  :root[data-theme] .win-close, :root[data-theme] .win-mini { width: 26px; height: 22px; }
+  :root[data-theme] .minimap .icon-btn { width: 26px; height: 24px; }
+  :root[data-theme] .chat .tabs button { height: 24px; }
+  :root[data-theme] .win .tabs button { min-height: 26px; }
+  :root[data-theme] .win .btn { min-height: 28px; height: auto; }
+  .context-menu button { padding: 11px 14px; }
+}
 
 
