@@ -1,0 +1,69 @@
+//===== Bifrost ==============================================
+//= Spectator cameras (Bifrost's own)
+//===== Description: =========================================
+//= A spectator link (#watch in the client) is watched through a camera: a character the host signs in for
+//= that viewer (server/spectate.mjs), whose account has #BIFROST_SPECTATOR set. Nothing like it exists in
+//= the original game. This script makes such a character invisible the moment it logs in, with the GM
+//= perfect hide (OPTION_INVISIBLE, which no detection skill reveals), and moves it when the host whispers
+//= to npc:BifrostSpectate:
+//=   arenas            answer "bifrost:spectate arenas <map>=<players>,..." for the battleground arenas
+//=   map <map>         go to the middle of a battleground arena (or the lobby, bat_room)
+//=   follow <name>     go to where that character stands, on any map
+//= Other characters' whispers are ignored, so players cannot move themselves with it.
+//============================================================
+
+-	script	BifrostSpectate	-1,{
+	end;
+
+OnInit:
+	// The arenas, and where their fighting happens: the middle of each, between the two bases
+	// (RespawnX/RespawnY in db/battleground_db.yml), on a cell that can be stood on.
+	setarray .maps$[0], "bat_c01", "bat_c02", "bat_c03", "bat_a01", "bat_a02", "bat_b01", "bat_b02", "bat_room";
+	setarray .x[0], 100, 100, 100, 353, 353, 199, 199, 154;
+	setarray .y[0], 92, 92, 92, 197, 197, 150, 150, 150;
+	end;
+
+OnPCLoginEvent:
+	if (#BIFROST_SPECTATOR) setoption OPTION_INVISIBLE, 1;
+	end;
+
+OnWhisperGlobal:
+	if (!#BIFROST_SPECTATOR) end;
+	explode(.@word$, @whispervar0$, " ");
+	.@what$ = .@word$[0];
+	if (.@what$ == "arenas") {
+		.@list$ = "";
+		for (.@i = 0; .@i < getarraysize(.maps$) - 1; .@i++) {
+			// The camera itself is not a player of the match.
+			.@here = getmapusers(.maps$[.@i]);
+			if (strcharinfo(3) == .maps$[.@i]) .@here--;
+			.@list$ = .@list$ + (.@i ? "," : "") + .maps$[.@i] + "=" + .@here;
+		}
+		dispbottom "bifrost:spectate arenas " + .@list$;
+		end;
+	}
+	if (.@what$ == "map") {
+		for (.@i = 0; .@i < getarraysize(.maps$); .@i++) {
+			if (.maps$[.@i] == .@word$[1]) {
+				setoption OPTION_INVISIBLE, 1;
+				warp .maps$[.@i], .x[.@i], .y[.@i];
+				end;
+			}
+		}
+		dispbottom "bifrost:spectate unknown " + .@word$[1];
+		end;
+	}
+	if (.@what$ == "follow") {
+		// The name may have spaces: everything after "follow ".
+		if (getstrlen(@whispervar0$) < 8) end;
+		.@name$ = substr(@whispervar0$, 7, getstrlen(@whispervar0$) - 1);
+		if (getmapxy(.@m$, .@x, .@y, BL_PC, .@name$) != 0) {
+			dispbottom "bifrost:spectate gone " + .@name$;
+			end;
+		}
+		setoption OPTION_INVISIBLE, 1;
+		warp .@m$, .@x, .@y;
+		end;
+	}
+	end;
+}

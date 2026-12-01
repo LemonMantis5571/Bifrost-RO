@@ -357,9 +357,8 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .win .item-grid .slot { width: 32px; height: 32px; border: 0; border-radius: 0; background: none; }
 :root[data-skin="on"] .win .item-grid .slot:hover, :root[data-skin="on"] .win .item-grid .slot.selected { background: rgba(110, 145, 225, 0.28); box-shadow: none; }
 :root[data-skin="on"] .win .item-grid .slot .icon { width: 24px; height: 24px; }
-/* Counts as the game client writes them: black, with a white shadow, at the foot of the cell (roBrowser's
-   Inventory.css and ShortCut.css draw them the same way). Icons are drawn smoothly, so that a zoomed page or a
-   scaled screen does not break their pixels into uneven steps; at their own size they are the same. */
+/* Counts as the game client writes them: black, with a white shadow, at the foot of the cell. Icons are drawn
+   smoothly, so that a zoomed page or a scaled screen does not break their pixels into uneven steps; at their own size they are the same. */
 :root[data-skin="on"] .win .item-grid .slot .count,
 :root[data-skin="on"] .win .trade .slot .count {
   right: 1px; bottom: 1px; color: #000000; font: 400 11px/11px Arial, "Liberation Sans", Arimo, sans-serif; text-shadow: -1px -1px 0 #ffffff;
@@ -2014,6 +2013,27 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .lv-rested { color: #1d2430; }
 :root[data-skin="on"] .lv-warn, :root[data-skin="on"] .lv-aggressive { color: #a8481a; }
 
+/* ---- spectator links (client/ui/spectate.mjs): a viewer watches and cannot act ---- */
+:root[data-spectating="on"] .skillbar, :root[data-spectating="on"] .dock, :root[data-spectating="on"] .dock-toggle,
+:root[data-spectating="on"] .character-card-hud, :root[data-spectating="on"] .chat-form,
+:root[data-spectating="on"] .quest-progress, :root[data-spectating="on"] .instance-pill { display: none !important; }
+.name-tag.team-a { color: #9fd0ff; }
+.name-tag.team-b { color: #ff8a80; }
+.spectate { position: fixed; top: 8px; left: 8px; z-index: 6; width: min(260px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 8px 10px; display: grid; gap: 6px; font-size: 12px; }
+.spectate-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.spectate-play { font-size: 11px; }
+.spectate-status { margin: 0; color: var(--muted); }
+.spectate-arenas { display: flex; flex-wrap: wrap; gap: 4px; }
+.spectate-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.spectate-team { display: grid; gap: 2px; align-content: start; }
+.spectate-team.team-a strong { color: #2f6fd6; }
+.spectate-team.team-b strong { color: #c93434; }
+.spectate-team .link { background: none; border: 0; padding: 1px 0; text-align: left; color: inherit; cursor: pointer; font: inherit; }
+.spectate-team .link:hover, .spectate-team .link.on { text-decoration: underline; }
+.spectate-team .link.dead { opacity: 0.5; text-decoration: line-through; }
+.bg-actions { display: flex; gap: 4px; align-items: center; flex: none; }
+.bg-actions a.btn { text-decoration: none; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each
@@ -2192,8 +2212,7 @@ button, input, select { font: inherit; color: inherit; }
    Measured on the client: Arial 12 pixels, regular, black; the name and job at x 9; HP and SP filled with the
    game's own gauge pieces (gzeblue, gzered when low) over the tracks in the picture at x 35, y 53 and 68, with
    "current / max" in plain numbers over them and the share at their right; Base and Job levels at x 16, 12
-   pixels apart, each with a 110 by 4 bar at x 84 (grey line, white, a blue fill; the sizes roBrowser's
-   BasicInfo.css uses too); weight and Zeny on the stripes
+   pixels apart, each with a 110 by 4 bar at x 84 (grey line, white, a blue fill); weight and Zeny on the stripes
    at the foot, right-aligned 8 pixels from the edge, 18 pixels apart. */
 :root[data-skin="on"][data-skin-base="on"] .character-card-hud { width: 220px; height: 151px; background: var(--skin-basebg) 0 0 / 220px 151px no-repeat; color: #000000; font: 400 12px/14px Arial, "Liberation Sans", Arimo, sans-serif; text-shadow: none; }
 :root[data-skin="on"][data-skin-base="on"] .character-card-hud::before { left: 17px; top: 2px; font: 400 12px/14px Arial, "Liberation Sans", Arimo, sans-serif; }

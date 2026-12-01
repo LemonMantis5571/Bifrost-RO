@@ -12,7 +12,7 @@ import { createWindow } from "./window.mjs"
 // rAthena withdraws the call after 20 seconds (bg_on_ready_expire); answer a little before that.
 const admissionSeconds = 18
 
-export function createBattleground({ state, session, invite, onNotice = () => {} }) {
+export function createBattleground({ state, session, invite, onNotice = () => {}, spectating = false }) {
   const status = el("p", { class: "bg-status", "aria-live": "polite" })
   const list = el("div", { class: "bg-list" })
   const leave = el("button", {
@@ -70,7 +70,13 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
         el("div", { class: "bg-name" },
           el("strong", { textContent: bg.name.replace(/\($/, "") }),
           el("span", { class: "bg-meta", textContent: `${ui.battleground.levels(bg.minLevel, bg.maxLevel)} · ${ui.battleground.teams(bg.teamSize)}` })),
-        join)
+        // Watching opens a spectator link in its own tab, so the player's own game stays as it is.
+        el("div", { class: "bg-actions" },
+          el("a", {
+            class: "btn small", href: `/#invite=${invite}&watch=${bg.map}`, target: "_blank", rel: "noopener",
+            textContent: ui.spectate.watch, title: ui.spectate.watchTitle(bg.name.replace(/\($/, "")),
+          }),
+          join))
     }))
     if (!queue) status.textContent = inBattle ? ui.battleground.inBattle : ""
     else if (queue.status === "refused") status.textContent = ui.battleground.refused[queue.reason] ?? ui.battleground.refusedOther
@@ -82,7 +88,8 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
 
   function renderScore() {
     const { score, camp } = state.battleground
-    scoreboard.hidden = !score || !camp
+    // A spectator has no team of their own and still sees the score.
+    scoreboard.hidden = !score || (!camp && !spectating)
     if (score) scoreboard.textContent = ui.battleground.score(sides.lion, score.lion, sides.eagle, score.eagle)
   }
 

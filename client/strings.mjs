@@ -225,6 +225,16 @@ export const ui = {
       ended: "You are no longer rested.",
     },
   },
+  spectate: {
+    title: "Watching",
+    play: "Play instead",
+    connecting: "Connecting the camera…",
+    watching: map => `Watching ${map}. Pick a fighter to follow.`,
+    following: name => `Following ${name}.`,
+    followAction: "Follow the action",
+    watch: "Watch",
+    watchTitle: name => `Watch ${name} without playing`,
+  },
   battleground: {
     intro: "Fight in teams for Maroll. Join a queue from anywhere; when both teams are full, everyone is asked to enter.",
     levels: (min, max) => (max ? (min ? `Level ${min}–${max}` : `Level ${max} and below`) : `Level ${min} and up`),

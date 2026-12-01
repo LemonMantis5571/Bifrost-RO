@@ -259,6 +259,10 @@ grep -q 'bifrost_party' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost
 cp /usr/local/share/bifrost/tower.txt npc/custom/bifrost_tower.txt
 grep -q 'bifrost_tower' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_tower.txt' >> npc/scripts_custom.conf
 
+# Spectator cameras (server/spectate.mjs): always loaded, and acting only for accounts marked as cameras.
+cp /usr/local/share/bifrost/spectate.txt npc/custom/bifrost_spectate.txt
+grep -q 'bifrost_spectate' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_spectate.txt' >> npc/scripts_custom.conf
+
 # Modular Prontera NPCs & Progression systems. Controlled individually by Admin UI (conf/import/bifrost_npcs.conf)
 # or globally via BIFROST_HELPERS=on. They are Bifrost's additions, so they are off unless the host asks for them.
 sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_warper_towns.txt$/d' \

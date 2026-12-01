@@ -24,6 +24,9 @@ import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { optionEffects, skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
+// The GM perfect hide (rAthena OPTION_INVISIBLE): a spectator's own camera wears it (client/watch-session.mjs).
+const spectatorHide = 0x0040
+
 
 // What the game server calls an NPC but the game does not draw as one: a warp portal, which is drawn as
 // the portal it is, and the unseen ones that scripts hang their triggers on.
@@ -493,6 +496,7 @@ export class Scene {
       id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex, speed: this.selfSpeed,
     })
     actor.look = look ? { ...look } : lookOf(character, character.sex)
+    if (this.spectating) actor.option = spectatorHide
     if (this.partyName) actor.partyName = this.partyName
     if (this.selfGuild) Object.assign(actor, this.selfGuild)
     const keptSpirits = this.spirits.get(accountId)
@@ -1242,6 +1246,8 @@ export class Scene {
 
   #setOptions(actor, option, now, audible = true) {
     const previous = actor.option
+    // A spectator's camera is never drawn, whatever the server says of it before its hide is on.
+    if (actor.self && this.spectating) option |= spectatorHide
     actor.option = option
     for (const key of Object.keys(optionEffects)) {
       const flag = Number(key)
@@ -1810,8 +1816,7 @@ export class Scene {
 
   #markTeam(actor, tag) {
     const side = actor.kind === "player" && !actor.self ? this.sideOf?.(actor.id) : undefined
-    tag.classList.toggle("enemy", side === "enemy")
-    tag.classList.toggle("ally", side === "ally")
+    for (const name of ["enemy", "ally", "team-a", "team-b"]) tag.classList.toggle(name, side === name)
   }
 
   // Party members' name tags carry party styling, their inline party name, and live HP/SP bars.

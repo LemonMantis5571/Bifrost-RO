@@ -32,6 +32,7 @@ import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
 import { openMapCache } from "../server/mapcache.mjs"
 import { startWeb } from "../server/web.mjs"
+import { createSpectateHub } from "../server/spectate.mjs"
 import { qrLines } from "../server/qr.mjs"
 import { lanAddresses, shareFrom, tailscaleName, tailscaleServeArgs } from "../server/sharing.mjs"
 
@@ -286,9 +287,11 @@ async function start() {
       return crew
     },
   })
+  // Spectator links: a hidden camera per viewer, signed in once the bridge is up.
+  const spectate = createSpectateHub({ root, log: console.warn })
   const web = await startWeb({
     assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), hd,
-    battleground: battlegroundCrew, log: console.warn,
+    battleground: battlegroundCrew, spectate, log: console.warn,
   })
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
@@ -311,6 +314,7 @@ async function start() {
     rmSync(hostFile, { force: true })
     bots?.kill()
     battlegroundCrew.close()
+    spectate.close()
     tunnel?.kill()
     bridge.kill()
     admin.close()
@@ -366,6 +370,7 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
     update.then(({ newer, label }) => newer && console.log(`\n${label}`))
     writeHostInfo()
     bridgeAddress = { url, token: bridgeToken }
+    spectate.connect(bridgeAddress)
     readSavedRates(root).then(battlegroundCrew.sync).catch(error => console.warn(error.message))
     // Also watch .bifrost/admin-rates.json so settings saved by a standalone admin process sync battleground bots too.
     const adminRatesPath = path.join(root, ".bifrost", "admin-rates.json")

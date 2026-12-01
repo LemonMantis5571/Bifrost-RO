@@ -12,6 +12,8 @@ import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
 import { GameSession } from "./session.mjs"
+import { WatchSession } from "./watch-session.mjs"
+import { createSpectatePanel, sideOfCamp } from "./ui/spectate.mjs"
 import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
@@ -81,7 +83,17 @@ function readInvite() {
   }
 }
 
+// A spectator link carries `watch` beside the invite: an arena such as bat_c01, a player's name after "@", or
+// "1" for the lobby (client/watch-session.mjs).
+function readWatch() {
+  const value = new URLSearchParams(location.hash.slice(1)).get("watch")
+  if (!value) return undefined
+  if (value.startsWith("@")) return { follow: value.slice(1) }
+  return /^bat_[a-z0-9]+$/i.test(value) ? { arena: value.toLowerCase() } : {}
+}
+
 async function start() {
+  const watching = readWatch()
   const invite = readInvite()
   if (!/^[a-f0-9]{32}$/.test(invite ?? "")) return fail(ui.inviteMissing)
   history.replaceState(null, "", location.pathname + location.search)
@@ -562,9 +574,16 @@ async function start() {
     for (const objective of detail?.done ?? []) tell(ui.quests.huntDone(objective.monster, objective.max))
   })
 
-  const session = new GameSession(loginCodec, event => {
+  const onSessionEvent = event => {
     switch (event.type) {
+      case "spectateArenas":
+        spectatePanel?.setCounts(event.arenas)
+        break
       case "error":
+        if (watching) {
+          leaveGame({ music: false })
+          return fail(event.message)
+        }
         // Losing the game is the first sign of a host that has closed. The music stays as it is until the
         // host has answered: the music of the sign-in screen is for a host that can be signed in to.
         leaveGame({ music: false })
@@ -594,7 +613,10 @@ async function start() {
           else if (event.kind === 0 && event.id !== state.accountId) queuePlayerName(event.id)
         }
     }
-  })
+  }
+  // A viewer of a spectator link has no character: the host's hidden camera plays for it (server/spectate.mjs).
+  const session = watching ? new WatchSession(onSessionEvent, { invite }) : new GameSession(loginCodec, onSessionEvent)
+  let spectatePanel
 
   // The host that served this page may close while the page stays open (client/host-watch.mjs). Then there
   // is nothing to sign in to: the page says so and makes no sound, until the host answers again.
@@ -1103,7 +1125,7 @@ async function start() {
     quests: createQuests({ state, locale, session, tracking }),
     party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     guild: createGuild({ state, locale, session, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
-    battleground: createBattleground({ state, session, invite, onNotice: tell }),
+    battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: Boolean(watching) }),
     leveling: createLeveling({ state, locale }),
     npc: createNpcWindow({ state, session, locale, assets }),
     shop: createShop({ state, locale, assets, session, onInspect: inspectItem }),
@@ -1166,9 +1188,16 @@ async function start() {
   }
   state.on("inventory", showOwnGear)
   // Battleground sides on the name tags; the team of a character can arrive before or after it appears.
-  const showTeams = () => scene.setTeams(id => (state.isEnemy(id) ? "enemy" : state.isTeammate(id) ? "ally" : undefined))
+  const showTeams = () => scene.setTeams(id => {
+    // A spectator sees the two sides in their own colours; a player sees friend and foe.
+    if (watching) {
+      const side = sideOfCamp(state.battleground.camps, id)
+      return side && `team-${side}`
+    }
+    return state.isEnemy(id) ? "enemy" : state.isTeammate(id) ? "ally" : undefined
+  })
   state.on("battleground", showTeams)
-  state.on("entities", entity => { if (entity && state.battleground.camp) showTeams() })
+  state.on("entities", entity => { if (entity && (state.battleground.camp || watching)) showTeams() })
   state.on("party", () => {
     scene.setParty(state.party)
     const count = state.party?.members.size ?? 0
@@ -1219,6 +1248,19 @@ async function start() {
     }),
   }
 
+  if (watching) {
+    // Nobody signs in: the camera's world is shown as it arrives, with the spectator's panel instead of the
+    // player's own bars and buttons.
+    document.documentElement.dataset.spectating = "on"
+    scene.spectating = true
+    character = { name: "", sex: "Male", job: 0, hair: 1, hairColor: 0, clothesColor: 0 }
+    spectatePanel = createSpectatePanel({ state, session })
+    uiRoot.append(spectatePanel.root)
+    boot.hidden = false
+    boot.textContent = ui.spectate.connecting
+    session.start(watching)
+    return
+  }
   boot.hidden = true
   screens.showLogin()
 

@@ -32,10 +32,14 @@ export class GameSession {
   #slots = 0
   #phase = "idle"
   #registering = false
+  #onFrame
 
-  constructor(codec, notify) {
+  // `onFrame(id, bytes)`, when given, also hears every map server packet as it arrived, before it is decoded:
+  // the host's spectator cameras pass them on to viewers unchanged (server/spectate.mjs).
+  constructor(codec, notify, { onFrame } = {}) {
     this.#codec = codec
     this.#notify = notify
+    this.#onFrame = onFrame
   }
 
   // With `register` ("Male" or "Female") the login server creates the account first and signs the player in.
@@ -338,6 +342,7 @@ export class GameSession {
   }
 
   #world({ id, bytes }) {
+    this.#onFrame?.(id, bytes)
     const data = view(bytes)
     switch (id) {
       case 0x006a:
