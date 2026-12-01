@@ -1,6 +1,7 @@
 # Bifrost
 
 [![CI](https://github.com/LemonMantis5571/Bifrost-RO/actions/workflows/ci.yml/badge.svg)](https://github.com/LemonMantis5571/Bifrost-RO/actions/workflows/ci.yml)
+[![Status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/LemonMantis5571/Bifrost-RO/issues)
 
 Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost and sends the invite link. Everyone else just needs a browser.
 
