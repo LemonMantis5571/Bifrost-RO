@@ -62,7 +62,8 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
   const win = createWindow({
     name: "skills", title: ui.windows.skills, hint: ui.windows.shortcuts.skills, x: 240, y: 60, width: 780, onOpen: () => render(),
     // The grid on the left, tall enough for a whole tree; what is read about a skill on the right.
-    content: el("div", { class: "skill-window" }, tabs, note, el("div", { class: "skill-body" }, grid, info)),
+    // The note and the body make one panel, which the Original look frames as the game's list.
+    content: el("div", { class: "skill-window" }, tabs, el("div", { class: "skill-panel" }, note, el("div", { class: "skill-body" }, grid, info))),
     footer: el("div", { class: "skill-foot" }, points, el("span", { class: "faint skill-hint", textContent: ui.skills.useHint }), planBar),
   })
 

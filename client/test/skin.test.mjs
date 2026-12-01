@@ -114,3 +114,17 @@ test("the screens before the game take the later client's windows only once all 
   }
   assert.ok(skin.includes(`[["login_interface/chk_saveon", 0, 10]]`), "only the tick of the save box")
 })
+
+test("the Skill Tree takes the game's list frame and Lv UP button only once all of those pictures were found", () => {
+  for (const piece of ["skilltop", "skillfoot", "skillup"]) {
+    assert.ok(skin.includes(`  ${piece}: [`), `${piece} is read`)
+    assert.ok(css.includes(`var(--skin-${piece})`), `${piece} is used`)
+  }
+  assert.ok(skin.includes("root.dataset.skinSkilltree = "), "the Skill Tree has its own flag")
+  // Every Original-look rule for the tree waits for that flag; Bifrost's own look keeps its panel out of the way.
+  const parts = [".skill-", ".win-skills"]
+  const rules = css.split("\n").filter(line => line.startsWith(":root[data-skin=") && parts.some(part => line.includes(part)))
+  assert.ok(rules.length > 25)
+  for (const line of rules) assert.ok(line.startsWith(`:root[data-skin="on"][data-skin-skilltree="on"] `), `gated: ${line.slice(0, 90)}`)
+  assert.ok(css.includes(".skill-panel { display: contents; }"))
+})

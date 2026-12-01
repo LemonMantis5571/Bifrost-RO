@@ -59,6 +59,15 @@ const extraPieces = {
   gzeblue: ["gzeblue_left", "gzeblue_mid", "gzeblue_right"],
   gzered: ["gzered_left", "gzered_mid", "gzered_right"],
   invrail: ["btnbar_mid2"],
+  // The Skill Tree's list: a striped strip along its top and a striped foot under it (20 and 32 pixels tall,
+  // rounded at the outer corners), with a double grey line down each side between them; and the "Lv UP"
+  // button that raises a skill (24 by 24: normal, pointed at and pressed). The tree's Apply and Reset
+  // pictures have Korean words, so those stay the shared buttons.
+  skilltop: ["skill_upbar_left", "skill_upbar_mid", "skill_upbar_right"],
+  skillfoot: ["skill_botbar_left", "skill_botbar_mid", "skill_botbar_right"],
+  skillup: ["skill_up_a"],
+  "skillup-over": ["skill_up_b"],
+  "skillup-press": ["skill_up_c"],
 }
 
 // The whole backgrounds of the Status, Equipment, Trade and Quest windows, drawn by the game with its labels
@@ -243,6 +252,7 @@ export async function loadSkin(assets, root = document.documentElement, extraArt
   root.dataset.skinGauge = ["gzeblue", "gzered"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinChrome = ["sysbase", "sysmini"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinInvrail = loaded.has("invrail") ? "on" : "off"
+  root.dataset.skinSkilltree = ["skilltop", "skillfoot", "skillup", "skillup-over", "skillup-press"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinStat = loaded.has("statbg") ? "on" : "off"
   root.dataset.skinEquip = loaded.has("equipbg") ? "on" : "off"
   root.dataset.skinTrade = loaded.has("tradebg") ? "on" : "off"

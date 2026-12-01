@@ -1516,6 +1516,7 @@ button, input, select { font: inherit; color: inherit; }
 /* The Skill Tree: the game's own grid, seven skills wide. A row with nothing in it keeps its height, so
    that every skill sits where a player of the game expects it. */
 .skill-window { display: grid; gap: 8px; }
+.skill-panel { display: contents; }
 .skill-window .tabs { margin-bottom: 0; }
 /* The grid on the left, as tall as the tallest tree (seven rows) where the screen has the room, so that a
    whole tree is in view at once; what is read about a skill on the right, as tall as the grid. */
@@ -1587,6 +1588,62 @@ button, input, select { font: inherit; color: inherit; }
 .skill-needs .unmet { color: var(--bad); font-weight: 600; }
 .skill-foot { display: flex; width: 100%; justify-content: space-between; gap: 10px; }
 .skill-points.some { color: var(--accent-strong); font-weight: 700; }
+
+/* The Skill Tree in the Original look: the job tabs above a list framed as the game frames it, the striped
+   strip along its top (where the note about a closed tab is written), a double grey line down each side,
+   and the striped foot with the points and the buttons (skilltop and skillfoot in ui/skin.mjs). Each skill
+   sits in a dashed slot with its name under it, and "Lv UP" beside the slot raises it. */
+:root[data-skin="on"][data-skin-skilltree="on"] .win-skills .win-body { padding-bottom: 0; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-window { gap: 0; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-panel {
+  position: relative; display: block; padding-top: 20px; background: #ffffff; border: 3px double #c2c2c2; border-top: 0; border-bottom: 0;
+}
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-panel::before {
+  content: ""; position: absolute; left: -3px; right: -3px; top: 0; height: 20px; box-sizing: border-box; pointer-events: none;
+  border: solid transparent; border-width: 0 calc(var(--skin-skilltop-r) * 1px) 0 calc(var(--skin-skilltop-l) * 1px);
+  border-image: var(--skin-skilltop) 0 var(--skin-skilltop-r) 0 var(--skin-skilltop-l) fill / 0 calc(var(--skin-skilltop-r) * 1px) 0 calc(var(--skin-skilltop-l) * 1px) stretch;
+  image-rendering: pixelated;
+}
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-note {
+  position: absolute; left: 10px; right: 10px; top: 0; z-index: 1; height: 20px; padding: 0 2px; border: 0; border-radius: 0; background: none;
+  color: #8a5a00; font-size: 11px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-body { gap: 0; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-grid { grid-auto-rows: 64px; gap: 2px 0; padding: 6px 4px; border: 0; border-radius: 0; background: none; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-info { padding: 6px 8px; border: 0; border-left: 1px solid #d6d6d6; border-radius: 0; background: none; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-info h3 { color: #0c1a3a; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-info p { color: #2a2a2a; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-cell { grid-template-rows: 30px 1fr; padding: 4px 1px 0; border: 0; border-radius: 0; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-cell:hover { border: 0; background: rgba(110, 145, 225, 0.12); }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-cell.selected { border: 0; background: rgba(110, 145, 225, 0.28); }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-cell.planned { border: 0; background: rgba(98, 200, 130, 0.18); }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-icon { width: 30px; height: 30px; border: 1px dashed #b8b8b8; border-radius: 5px; background: #ffffff; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-cell.learned .skill-icon { border-color: #9aa6bf; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-icon .icon { width: 24px; height: 24px; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-level {
+  left: auto; top: auto; right: 1px; bottom: -1px; padding: 0; border-radius: 0; background: none; color: #000000;
+  font-size: 9px; font-weight: 700; line-height: 11px; text-shadow: 1px 0 #ffffff, -1px 0 #ffffff, 0 1px #ffffff, 0 -1px #ffffff;
+}
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-cell.planned .skill-level { background: none; color: #17803a; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-name { color: #000000; font-size: 10px; line-height: 11px; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-cell.locked .skill-name { color: #9a9a9a; }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-plus,
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-plus:hover {
+  left: calc(50% + 16px); top: 7px; z-index: 1; width: 24px; height: 24px; border: 0; border-radius: 0; box-shadow: none; filter: none;
+  background: var(--skin-skillup) left top no-repeat; color: transparent; font-size: 0;
+}
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-plus:hover { background-image: var(--skin-skillup-over); }
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-plus:active { background-image: var(--skin-skillup-press); }
+/* Taking a planned level back is Bifrost's own: a small button to the left of the slot. */
+:root[data-skin="on"][data-skin-skilltree="on"] .skill-minus { left: calc(50% - 33px); right: auto; top: 4px; width: 14px; height: 14px; font-size: 11px; }
+:root[data-skin="on"][data-skin-skilltree="on"] .win-skills .win-foot {
+  min-height: calc(var(--skin-skillfoot-h) * 1px); margin: 0 7px 7px; padding: 0 2px;
+  border: solid transparent; border-width: 0 calc(var(--skin-skillfoot-r) * 1px) 0 calc(var(--skin-skillfoot-l) * 1px);
+  border-image: var(--skin-skillfoot) 0 var(--skin-skillfoot-r) 0 var(--skin-skillfoot-l) fill / 0 calc(var(--skin-skillfoot-r) * 1px) 0 calc(var(--skin-skillfoot-l) * 1px) stretch;
+}
+:root[data-skin="on"][data-skin-skilltree="on"] .win-skills .skill-points { color: #000000; }
+:root[data-skin="on"][data-skin-skilltree="on"] .win-skills .skill-points.some { color: #0c3a9a; }
+:root[data-skin="on"][data-skin-skilltree="on"] .win-skills .skill-hint { color: #6a6a6a; font-size: 11px; }
 
 .quest { margin-bottom: 8px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--raised); border: 1px solid var(--line); }
 .quest h3 { margin: 0 0 4px; font-size: 13px; }
