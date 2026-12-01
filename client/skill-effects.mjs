@@ -703,5 +703,5 @@ export const unitEffects = {
   0xc3: groundField([0.56, 0.24, 0.82, 0.34], { mote: "devil_fire01.bmp", moteColor: [0.75, 0.32, 1], moteW: 0.24, moteAlpha: 0.34 }), // Death Wave
   0xc6: { builtin: "earthquake_cell" }, // Earthquake
   0xc7: groundField([0.58, 0.12, 0.42, 0.38], { mote: "devil_fire01.bmp", moteColor: [0.85, 0.18, 0.48], moteW: 0.26, moteAlpha: 0.36 }), // Evil Land
-  0xfd: { builtin: "fog_wall", tint: [0.46, 0.86, 0.32], floorAlpha: 0.26, puffAlpha: 0.46 }, // Venom Fog
+  0xfd: { builtin: "fog_wall", tint: [0.46, 0.86, 0.32], floorAlpha: 0.9, puffAlpha: 1 }, // Venom Fog
 }

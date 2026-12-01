@@ -1235,14 +1235,19 @@ export class Effects {
         return
       }
       case "fog_wall": {
-        // Wall of Fog (PF_FOGWALL) / Venom Fog: soft normal-alpha rolling GRF mist clouds (fog1..3.tga).
+        // Wall of Fog (PF_FOGWALL) / Venom Fog: soft normal-alpha rolling GRF mist clouds (fog1..3.tga). Those
+        // pictures carry their own faint alpha (at most 80 of 255), made to be layered, so they are drawn at full
+        // strength and the overlapping puffs of the fifteen cells add up to a mist the fighters show through.
+        // Until a picture is read nothing is drawn: Bifrost's round glow in its place turned the whole wall into
+        // an opaque white block on the pale KVM floors.
         const cfg = effect.appearance ?? {}
         const cellHash = scatter(Math.round(origin[0]), Math.round(origin[2]))
-        const tint = cfg.tint ?? [0.86, 0.91, 0.97]
-        const floorAlpha = cfg.floorAlpha ?? 0.2
-        const puffAlpha = cfg.puffAlpha ?? 0.42
+        const tint = cfg.tint ?? [0.93, 0.95, 0.98]
+        const floorAlpha = cfg.floorAlpha ?? 0.8
+        const puffAlpha = cfg.puffAlpha ?? 1
         const fogName = ["fog1.tga", "fog2.tga", "fog3.tga"][Math.floor(cellHash * 3) % 3]
-        const fogTex = this.#effectTex(fogName) ?? this.glow
+        const fogTex = this.#effectTex(fogName)
+        if (!fogTex) return
         this.#emitRing(quads, origin, fogTex, {
           radius: 0.56, yOffset: 0.06, spin: cellHash * 6 + now * 0.00025,
           blend: [5, 6], discardBlack: false, underfoot: true, glow: false,
