@@ -344,6 +344,10 @@ export const officialTransitNpcs = Object.freeze([
 const blockedTransitPattern = /^(que_|job_|pvp_|arena_|bat_|gld_|airplane|airport|turbo_|sec_|new_zone)|(_cas\d|_gld$|_airport$|_in\d*$|_church$|_castle$)/i
 const allowedTransitRooms = new Set(["in_orcs01", "gef_tower"])
 
+// The War of Emperium castles and the guild realm fields their gates stand in (npc/warps/guildcastles.txt).
+const castleMap = /^(prtg|payg|gefg|aldeg)_cas0[1-5]$/i
+const guildRealm = /^(prt|pay|gef|alde)_gld$/i
+
 export function isTransitBlocked(map) {
   const clean = normalizeMapName(map)
   if (!clean) return true
@@ -480,6 +484,7 @@ export function planWorldRoute(graph, fromMap, toMap, {
 
   // Outside Endless Tower, any floor 2@tower..6@tower is entered through 1@tower first.
   const goal = !isTowerMap(start) && isTowerMap(rawGoal) ? "1@tower" : rawGoal
+  const castleJourney = castleMap.test(goal) || castleMap.test(start)
   if ((goal === "e_tower" || isTowerMap(goal)) && !isTowerMap(start) && towerCooldownBlocked) return undefined
 
   // Build any extra one-hop edges available right from `start` (Butterfly Wing & visible Warper shortcut).
@@ -532,7 +537,8 @@ export function planWorldRoute(graph, fromMap, toMap, {
 
     const neighbors = map === start ? [...(graph.get(map) ?? []), ...startExtras] : (graph.get(map) ?? [])
     for (const edge of neighbors) {
-      if (edge.to !== goal && isTransitBlocked(edge.to)) continue
+      // Guild realms are passable for journeys into or out of castles.
+      if (edge.to !== goal && isTransitBlocked(edge.to) && !(castleJourney && guildRealm.test(normalizeMapName(edge.to)))) continue
       if (blockedEdges.size && blockedEdges.has(edgeKey(edge, map))) continue
       if (towerCooldownBlocked && (edge.to === "e_tower" || isTowerMap(edge.to))) continue
       // Don't route through another town's Kafra if Butterfly Wing from start can jump directly in 1 step.

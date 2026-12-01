@@ -140,6 +140,8 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
     const onFrame = (id, bytes) => {
       if (unrelayed.has(id)) return
       const event = decodeMapPacket(id, bytes)
+      // rAthena tells a character that takes the GM hide "Invisible: On"; a viewer has no use for it.
+      if (event?.type === "message" && /^Invisible: (On|Off)\.?$/.test(String(event.text ?? "").trim())) return
       if (event?.type === "message" && String(event.text ?? "").startsWith(replyPrefix)) {
         const arenas = parseArenas(event.text)
         if (arenas) send(viewer, "arenas", JSON.stringify(arenas))

@@ -737,6 +737,8 @@ export async function runBots({
             position: pos,
             hp: event.hp, maxHp: event.maxHp, dead: event.dead, sitting: event.sitting,
             opt1: event.opt1, opt2: event.opt2,
+            // A player's guild, for telling friend from foe in the War of Emperium (bots/siege.mjs).
+            guildId: event.guildId ?? this.units.get(event.id)?.guildId,
           })
           if (event.kind === 0) {
             const member = this.party?.members.get(event.id)

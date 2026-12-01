@@ -568,6 +568,22 @@ test("bots travel by portals, Kafras and ships, and plan around a door that stay
   assert.equal(seen.steps[0].kind, "warper")
 })
 
+test("castle routes pass through guild realms without opening them to ordinary transit", async () => {
+  const { buildTravelGraph, planWorldRoute, isTransitBlocked } = await import("../bots/travel.mjs")
+  for (const [realm, castle] of [["prt_gld", "prtg_cas01"], ["pay_gld", "payg_cas05"], ["gef_gld", "gefg_cas03"], ["alde_gld", "aldeg_cas02"]]) {
+    const graph = buildTravelGraph({
+      field: [[10, 10, realm]],
+      [realm]: [[20, 20, castle], [30, 30, "other_field"], [10, 10, "field"]],
+      [castle]: [[40, 40, realm]],
+    })
+    assert.deepEqual(planWorldRoute(graph, "field", `${castle}.gat`).steps.map(step => step.to), [realm, castle])
+    assert.deepEqual(planWorldRoute(graph, castle, "field").steps.map(step => step.to), [realm, "field"])
+    assert.equal(planWorldRoute(graph, "field", "other_field"), undefined)
+    assert.equal(isTransitBlocked(realm), true)
+    assert.equal(isTransitBlocked(castle), true)
+  }
+})
+
 test("High-Class combat AI uses weapon-valid signature skills (Paladin, LK, HW, Professor, Dancer, Blacksmith)", () => {
   const mk = (jobName, extra = {}) => {
     const job = jobOf(jobName)

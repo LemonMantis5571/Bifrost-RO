@@ -165,7 +165,7 @@ The admin panel can also put Bifrost's **Battleground Recruiter** beside the Kaf
 
 ### In the War of Emperium
 
-Invite a bot by name to your guild (Guild window, `Alt+G`) and it joins, if it is in no guild yet. Invite it to your party too, and it follows you to the castles. In a castle during the War of Emperium, a guild's bots fight players of every other guild (allied guilds and guildless players excepted), and hit the Emperium and guardians as rAthena allows.
+Invite a bot by name to your guild (Guild window, `Alt+G`) and it joins, if it is in no guild yet. Invite it to your party too, and it follows you to the castles. In a castle during the War of Emperium, a guild's bots fight players of every other guild (allied guilds and guildless players excepted), and hit the Emperium and guardians as rAthena allows. They fight nearby enemy players before attacking the Emperium. Your guild needs **Official Guild Approval** to damage the Emperium.
 
 rAthena's War of Emperium runs at its usual weekly times (Tuesday and Thursday 21:00 to 23:00, Saturday 16:00 to 18:00, by the game server's clock). To practise now, open the admin panel's **Battlegrounds** tab, **War of Emperium**, and start a practice one for 5 to 180 minutes. Castles change hands as in a scheduled War of Emperium. **End it now** ends whichever War of Emperium is running, a scheduled one too.
 

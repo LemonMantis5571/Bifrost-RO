@@ -27,6 +27,25 @@ test("in a castle, players of other guilds are fought and everyone else is left 
   assert.equal(view.units.get(14).kind, 5)
   assert.equal(view.stance, "aggressive")
 
+  // Close defenders come first: the Emperium is out of sight until they are dealt with.
+  const near = new Map([
+    [11, { id: 11, kind: 0, guildId: 8, position: { x: 5, y: 5 } }],
+    [14, { id: 14, kind: 5, job: emperiumId, position: { x: 8, y: 8 } }],
+  ])
+  const placed = { ...ctx, units: near, self: { accountId: 1, position: { x: 1, y: 1 } } }
+  assert.equal(siegeView(placed, { guildId: 7 }).units.has(14), false)
+  const far = new Map([...near, [11, { ...near.get(11), position: { x: 40, y: 40 } }]])
+  assert.equal(siegeView({ ...placed, units: far }, { guildId: 7 }).units.has(14), true)
+  const fallen = new Map([...near, [11, { ...near.get(11), dead: true }]])
+  assert.equal(siegeView({ ...placed, units: fallen }, { guildId: 7 }).units.has(14), true)
+
+  // Guildmates, allies and guildless bystanders do not distract from the Emperium.
+  for (const guildId of [0, 7, 9]) {
+    const friendly = new Map([...near, [11, { ...near.get(11), guildId }]])
+    assert.equal(siegeView({ ...placed, units: friendly }, { guildId: 7, allies: new Set([9]) }).units.has(14), true)
+  }
+  assert.equal(near.has(14), true, "the original world view is unchanged")
+
   // A bot in no guild, or anywhere but a castle, sees the world as it is.
   assert.equal(siegeView(ctx, { guildId: 0 }), ctx)
   assert.equal(siegeView({ ...ctx, map: "prontera" }, { guildId: 7 }).units, units)

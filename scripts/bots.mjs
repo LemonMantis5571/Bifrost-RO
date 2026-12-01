@@ -69,7 +69,7 @@ async function main() {
   process.on("SIGUSR2", () => {
     for (const bot of crew.bots) {
       const at = bot.position ? `${bot.position.x},${bot.position.y}` : "?"
-      log(`${bot.plan.name} (${bot.plan.job}): ${bot.map} ${at}, hp ${bot.hp}/${bot.maxHp}${bot.dead ? ", dead" : ""}${bot.camp ? `, team ${bot.camp}` : ""}${bot.plan.role === "battleground" ? `, queue ${bot.queue}` : ""}${bot.session.idle ? ", signed out" : ""}`)
+      log(`${bot.plan.name} (${bot.plan.job}): ${bot.map} ${at}, hp ${bot.hp}/${bot.maxHp}${bot.dead ? ", dead" : ""}${bot.camp ? `, team ${bot.camp}` : ""}${bot.guildId ? `, guild ${bot.guildId}` : ""}${bot.plan.role === "battleground" ? `, queue ${bot.queue}` : ""}${bot.session.idle ? ", signed out" : ""}`)
     }
   })
   // Started by the host: leave with it, even when it did not get the chance to say so.
