@@ -1,6 +1,6 @@
 // One view over a Ragnarok installation: loose files first, then its archives in the order the client reads them.
 // That order comes from DATA.INI; without a readable one (a launcher may keep it encrypted), every GRF beside the
-// game is read smallest first, so patch archives sit in front of data.grf, as roBrowser does with a folder of GRFs.
+// game is read smallest first, so patch archives sit in front of data.grf.
 import { readFile, readdir, stat } from "node:fs/promises"
 import path from "node:path"
 import { normalizeName, openGrf } from "./grf.mjs"

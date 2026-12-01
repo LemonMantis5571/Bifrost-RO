@@ -10,7 +10,7 @@
 // (GAT cell corners at even coordinates equal the GND cube corners), so `heights` here is converted to
 // world altitude (up positive, divided by 5) like everything else in this library.
 //
-// Cell types, following rAthena's map_gat2cell (the same table roBrowser uses):
+// Cell types, following rAthena's map_gat2cell:
 //   0 walkable ground         1 blocked              2 walkable (unknown "???" type)
 //   3 walkable water          4 walkable (unknown)   5 blocked but shootable (snipable)
 //   6 walkable (unknown)      7+ (never seen) are stored capped to 255 and treated as blocked.

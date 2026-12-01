@@ -15,7 +15,7 @@
 //     2 light : name[80], f32 position[3], f32 colour[3] (0..1), f32 range
 //     3 sound : name[80], file[80], f32 position[3], f32 volume, i32 width, i32 height, f32 range,
 //               (v2.0+) f32 cycle
-//     4 effect: name[80], f32 position[3], i32 id, f32 delay (raw; roBrowser multiplies by 10), f32 param[4]
+//     4 effect: name[80], f32 position[3], i32 id, f32 delay (raw), f32 param[4]
 //   followed by a quadtree that is ignored.
 //
 // Positions are stored relative to the map centre, in RO units, in Ragnarok's own frame (Y down, Z north).

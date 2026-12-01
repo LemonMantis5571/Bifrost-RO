@@ -1022,7 +1022,7 @@ export class Effects {
     // Two families named with their file. "sprite:<name>" plays one of the game's effect sprites once (Close
     // Confine's aura, Pang Voice's sound rings, Final Strike's slash); "thrown:<picture>" flies an item's own picture
     // at the target, turning, as the original client throws a stone, a Venom Knife or a Kunai (a 3D effect of 200 ms
-    // on the item's picture: EF_THROWITEM and its kin in roBrowser's EffectTable.js).
+    // on the item's picture: EF_THROWITEM and its kin in the client's effect table).
     if (effect.name.startsWith("sprite:")) return this.#spriteOnce(effect, origin, camera, age, quads)
     if (effect.name.startsWith("thrown:")) return this.#thrownItem(effect, origin, camera, age, quads)
     switch (effect.name) {

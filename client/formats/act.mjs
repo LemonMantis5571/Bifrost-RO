@@ -16,7 +16,7 @@
 //   v2.2+: one f32 delay per action
 //
 // Timing: the per-action delay is in units of 24 ms (the original client's tick), so `interval` is
-// `delay * 24` milliseconds per frame. roBrowser uses 25 instead; the difference is 4%. Files older than
+// `delay * 24` milliseconds per frame. Files older than
 // v2.2 carry no delay and get DEFAULT_INTERVAL_MS. The action count is not necessarily a multiple of 8.
 import { Reader } from "./binary.mjs"
 

@@ -7,7 +7,7 @@
 //   565/other via bit masks), 24 bit, 32 bit (BI_RGB or bit masks), RLE8 and RLE4; bottom-up (positive
 //   height) and top-down (negative height). Rows are padded to 4 bytes.
 //   Colour key: Ragnarok marks transparent texels with magenta; pixels with r > 230, g < 20 and b > 230
-//   (roBrowser's tolerance, which also catches near-magenta left over from editing) become fully
+//   (a tolerance that also catches near-magenta left over from editing) become fully
 //   transparent black (a texel that keeps its pink colour would bleed pink under bilinear filtering).
 //   32-bit BMPs use their 4th byte as alpha only when at least one pixel has a non-zero alpha; most RO files
 //   just leave it zero. Pass { colorKey: false } to keep magenta opaque.

@@ -4,7 +4,6 @@ host/bin/
 
 # dependencies
 node_modules/
-/.robrowser/
 
 # local settings and secrets
 .env

@@ -308,7 +308,7 @@ function readNode(reader, version) {
 // node has keyframes (the pose at the start of the animation) and otherwise the axis/angle pair, and S is the
 // stored scale. A child's transform is its parent's (without the parent's offset) times its own. The vertices
 // of a node are placed by  node * T(offset) * M3  where M3 is the offset matrix; T(offset) is skipped for
-// single-node models. This is the layout roBrowser/the original client use for RSM 1.x.
+// single-node models. This is the layout the original client uses for RSM 1.x.
 //
 // The baked vertices are then divided by 5 (RO units -> world units) and rewritten from RO axes to Bifrost axes
 // (x, y, z) -> (x, -y, -z): the model is Y up, its base at minimum Y. Triangles keep their file winding

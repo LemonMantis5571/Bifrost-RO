@@ -27,7 +27,7 @@ export function areaCells(cell, radius, width = Infinity, height = Infinity) {
 }
 
 // The size of the game's turning cast circle (magic_target.tga) on a spot a skill is cast at: the game
-// keeps an area for each skill (the 2025 client's table, as roBrowser records it), the same for every
+// keeps an area for each skill (the 2025 client's table), the same for every
 // level and every caster, and draws a square `area + 2` cells across. A skill it does not list has area 0;
 // area -2 draws nothing.
 const castAreas = {

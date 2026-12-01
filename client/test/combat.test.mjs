@@ -732,7 +732,7 @@ test("Taekwon, Soul Linker, Gunslinger and Ninja effects sit on the skill ids rA
   scene.effects.quads(scene.camera, 400)
   assert.ok(!playing(skillEffects[524].projectile), "the Kunai is gone once it lands")
 
-  // Pang Voice's notes only show when it works (successEffectId in roBrowser's SkillEffect.js).
+  // Pang Voice's notes only show when it works, as in the original client.
   sounds.length = 0
   scene.handle({ type: "skillEffect", skill: 1010, source: 1, target: 2, ok: false }, 500)
   assert.ok(!playing("sprite:fvoice"), "a failed Pang Voice shows nothing")

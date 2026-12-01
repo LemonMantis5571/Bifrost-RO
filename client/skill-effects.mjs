@@ -105,7 +105,7 @@ const gsGround = u(0xadf8, 0xb77c, 0xc6b4, 0xb4dc) // Ground Drift
 const hwMagicCrash = u(0xb9e4, 0xc9c1, 0x20, 0xd06c, 0xb798, 0xc26c) // Stave Crasher
 
 // Item pictures the original client throws (data/texture/<interface>/item/<this>.bmp): a stone, a Venom Knife, a
-// Shuriken, a poisoned Kunai and a Huuma Shuriken (effects 308, 600, 613, 614 and 615 in roBrowser's EffectTable.js).
+// Shuriken, a poisoned Kunai and a Huuma Shuriken (the client's effects 308, 600, 613, 614 and 615).
 const thrownStone = u(0xb3cc)
 const thrownVenomKnife = u(0xbca0, 0xb118, 0xb098, 0xc774, 0xd504)
 const thrownShuriken = u(0xc218, 0xb9ac, 0xac80)
@@ -153,8 +153,8 @@ export const skillEffects = {
   52: { hit: "poison", sound: `${fx}thief_invenom` }, // Envenom
   53: { target: "detoxication", sound: `${fx}ef_detoxication` }, // Detoxify
   54: { target: "resurrection", element: "holy", sound: `${fx}priest_resurrection` }, // Resurrection
-  // ---- effects the game's files hold for skills that had none; "effect N" is the id roBrowser's
-  // SkillEffect.js gives the skill and EffectTable.js maps to the file ----
+  // ---- effects the game's files hold for skills that had none; "effect N" is the original client's effect
+  // id for the skill, which names the file ----
   152: { projectile: `thrown:${thrownStone}` }, // Stone Fling: the stone flies (effect 308)
   495: { self: "twohand", sound: `${fx}knight_twohandquicken` }, // Onehand Quicken: as Two-Hand Quicken
   1013: { sound: `${fx}ef_entry` }, // Greed (ef_greed_sound)
