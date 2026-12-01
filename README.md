@@ -68,6 +68,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Walk, fight, talk to NPCs, pick up loot | Left-click the ground, monster, NPC or item |
 | Rotate or zoom the camera | Right-drag or scroll |
 | Open Inventory, Skill Tree, Quest Log, Party (and Friends), Guild or Options | `Alt+E`, `Alt+S`, `Alt+U`, `Alt+Z`, `Alt+G`, `Alt+O` |
+| Find a good place to level (when the host has the guide on) | `Alt+L` or `/guide` |
 | Use a skill from the hotbar | Click it or use its assigned key |
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel; start a line with `%` for the party or `$` for the guild |
 | Found a guild | `/guild` and its name, with an Emperium in the bag; `/help` lists the other chat commands |
@@ -78,6 +79,7 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 
 - Open the local **Admin panel** link to change rates, helper NPCs and sign-up settings or manage accounts and characters. Some settings restart the game server. The admin page is accessible only from the host.
 - Bifrost's helper NPCs in Prontera (Trainer, Warper, Healer, shops and progression boards) are off by default, so the game plays like the original. Turn them all on with `./start.sh --helpers on` (or `npm start -- --helpers on`), and off again with `--helpers off`; the choice is remembered. To pick them one by one, use the admin panel's **NPCs** tab.
+- Leveling help for new players, also Bifrost's own and off by default (admin panel, **NPCs** tab, Progression): **Rested EXP**, which builds while a character is logged out (faster in a town, up to one and a half levels) and makes monsters give double EXP until it is used up, shown as a lighter stretch of the EXP bar and a Rested badge; and the **Where to Level** guide (`Alt+L`), which shows the fields and dungeons that suit the character's level, with the monsters to hunt, what hurts them, which attack on sight and the way there from Prontera. The guide is built from the game server's own Pre-Renewal monster spawns, so it fits whatever the server runs.
 - Battlegrounds: players open the **Battlegrounds** window (`Alt+B`, or the Battle button) to queue for KVM, Tierra Gorge or Flavius from anywhere, and accept when the match is ready. Teams keep the official sizes: KVM 5 vs 5, Tierra Gorge and Flavius 10 vs 10.
 - To add bot players, to the world or to the battlegrounds, see [Bot players](#bot-players).
 - Press **Ctrl+C** in the launch terminal to stop Bifrost and close the invite. Stop the database and game containers with `docker compose down`. This keeps the account and character data; `down -v` also deletes the data volumes.

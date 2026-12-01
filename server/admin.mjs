@@ -22,6 +22,8 @@ export const npcCatalog = Object.freeze([
   { key: "milestones", group: "progression", name: "Milestone Rewards Manager", detail: "One-time Lv 10/30/50/70/90/99 & Rebirth packs (prontera 148,185)" },
   { key: "mvpBounty", group: "progression", name: "MVP & Mini-Boss KP Bounties", detail: "Awards Kafra Points on every Pre-RE MVP (40 KP + 20 KP party) & Mini-Boss (10 KP) kill" },
   { key: "cashBoutique", group: "progression", name: "Kafra Reward Boutique", detail: "Earnable Cash Shop replacement using #KAFRAPOINTS (Manuals, Bubble Gum, Gym Pass, Enriched Ores, Headgears; prontera 158,185)" },
+  { key: "restedExp", group: "progression", name: "Rested EXP", detail: "Bifrost's own: time logged out builds a bonus (faster in a town, up to 1.5 levels); monsters give double EXP until it is used up" },
+  { key: "levelingGuide", group: "progression", name: "Where to Level guide", detail: "Bifrost's own: an in-game guide (Alt+L) to the fields and dungeons that suit a character's level, with the monsters, their weaknesses and the way there" },
   { key: "jobMaster", group: "progression", name: "Progressive Job Master", detail: "Changes job at authentic Job 10 / 40-50 / Lv 99 Rebirth milestones without free levels (prontera 153,193)" },
   // Quality of Life
   { key: "warper", group: "qol", name: "Warper NPC", detail: "Town (or Town + Field + Dungeon) warper in Prontera & towns" },
@@ -116,13 +118,13 @@ export const serverPresets = Object.freeze([
   {
     id: "smooth",
     name: "5x with friends",
-    summary: "5x EXP and drops, 3x cards and MVP drops, 20% more EXP for even-share parties. Bounty Board, milestones, Kafra Boutique and helper NPCs; no gear or card shops.",
+    summary: "5x EXP and drops, 3x cards and MVP drops, 20% more EXP for even-share parties. Bounty Board, Rested EXP and the Where to Level guide, milestones, Kafra Boutique and helper NPCs; no gear or card shops.",
     patch: {
       baseExp: 5, jobExp: 5, questExp: 5, mvpExp: 5,
       dropCommon: 5, dropEquip: 5, dropCard: 3, dropMvp: 3, dropHeal: 5, dropUse: 5,
       mvpHpRate: 100, deathPenaltyBase: 1, deathPenaltyJob: 1, partyShareGap: 15, partyEvenBonus: 20,
       startPoint: "prontera", warperMode: "towns_only", helpers: true,
-      npcs: npcsWith(["huntingBoard", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "classSupplies"]),
+      npcs: npcsWith(["huntingBoard", "restedExp", "levelingGuide", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "classSupplies"]),
     },
   },
   {
@@ -134,7 +136,7 @@ export const serverPresets = Object.freeze([
       dropCommon: 10, dropEquip: 10, dropCard: 5, dropMvp: 5, dropHeal: 10, dropUse: 10,
       mvpHpRate: 100, deathPenaltyBase: 0, deathPenaltyJob: 0, partyShareGap: 20, partyEvenBonus: 25,
       startPoint: "prontera", warperMode: "all", helpers: true,
-      npcs: npcsWith(["huntingBoard", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "platinumSkills", "classSupplies", "consumablesShop"]),
+      npcs: npcsWith(["huntingBoard", "restedExp", "levelingGuide", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "platinumSkills", "classSupplies", "consumablesShop"]),
     },
   },
   {

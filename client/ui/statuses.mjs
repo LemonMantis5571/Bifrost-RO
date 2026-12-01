@@ -20,6 +20,19 @@ export const initials = name => name.split(/[^A-Za-z0-9]+/).filter(Boolean).slic
 export function createStatuses({ state, locale, assets, clock = () => Date.now() }) {
   const root = el("div", { class: "statuses", role: "list", "aria-label": ui.statuses.title })
   const shown = new Map()
+  // Badges that are not the server's statuses but sit with them, such as Bifrost's Rested EXP, by name.
+  const extras = new Map()
+
+  function setExtra(key, node) {
+    if (extras.get(key) === node) return
+    extras.get(key)?.remove()
+    extras.delete(key)
+    if (node) {
+      extras.set(key, node)
+      root.prepend(node)
+    }
+    root.hidden = shown.size === 0 && extras.size === 0
+  }
 
   function build(status) {
     const info = locale.status(status.id)
@@ -67,12 +80,12 @@ export function createStatuses({ state, locale, assets, clock = () => Date.now()
       shown.set(status.id, entry)
       root.append(entry.node)
     }
-    root.hidden = shown.size === 0
+    root.hidden = shown.size === 0 && extras.size === 0
     tick()
   }
 
   state.on("statuses", render)
   setInterval(tick, 500)
   render()
-  return { root, render }
+  return { root, render, setExtra }
 }

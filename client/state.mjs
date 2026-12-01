@@ -2,6 +2,7 @@
 // The renderer and the windows subscribe to topics and read plain data; neither parses packets.
 
 import { isMvpMob } from "./mvp.mjs"
+import { parseLeveling } from "./leveling.mjs"
 import { parsePartyVitals } from "./party-vitals.mjs"
 import { parseGates } from "./skill-gates.mjs"
 
@@ -91,6 +92,9 @@ export class GameState {
   // Who the last whisper came from or went to, so it can be answered without typing the name again.
   whisperPartner = ""
   battleground = blankBattleground()
+  // Bifrost's leveling help, as its server script last said (client/leveling.mjs): { guide, rested } where
+  // rested is { pool, cap } or undefined; undefined until the server has answered.
+  leveling = undefined
   // The character in play (its char id): guild notices name members by it.
   characterId = 0
   // The guild the character belongs to: { id, name, emblem, master (this character leads it), mode (its own rights),
@@ -134,8 +138,9 @@ export class GameState {
     this.progress = undefined
     this.instance = undefined
     this.whisperPartner = ""
+    this.leveling = undefined
     this.battleground = blankBattleground()
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -625,6 +630,14 @@ export class GameState {
         if (steps) {
           this.skillGates = { job: this.self.job, steps }
           this.#emit("skills")
+          return true
+        }
+        // Bifrost's leveling script says whether the guide is on and how much Rested EXP is left.
+        const leveling = parseLeveling(event.text)
+        if (leveling) {
+          const before = this.leveling
+          this.leveling = leveling
+          this.#emit("leveling", { before, after: leveling })
           return true
         }
         // Bifrost's party vitals script sends live HP and SP for party members in hidden system lines.

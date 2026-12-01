@@ -11,6 +11,8 @@
 //                          pre-renewal overrides in db/pre-re/map_cache.dat)
 //   npc/warps, npc/pre-re/warps and the two scripts_warps.conf lists: where every map's warp portals are
 //                          (locale/warps.mjs reads them for the dots on the client's map)
+//   npc/pre-re/mobs and npc/pre-re/scripts_monsters.conf: which monsters live on which map, for the
+//                          leveling guide (locale/leveling.mjs)
 //   conf/bifrost.json      { storages } how the Compose game server was set up (compose.yml's environment)
 import { execFile } from "node:child_process"
 import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
@@ -30,6 +32,8 @@ const copies = [
   ["/rathena/npc/pre-re/warps", "npc/pre-re/warps"],
   ["/rathena/npc/scripts_warps.conf", "npc/scripts_warps.conf"],
   ["/rathena/npc/pre-re/scripts_warps.conf", "npc/pre-re/scripts_warps.conf"],
+  ["/rathena/npc/pre-re/mobs", "npc/pre-re/mobs"],
+  ["/rathena/npc/pre-re/scripts_monsters.conf", "npc/pre-re/scripts_monsters.conf"],
 ]
 
 const exists = file => access(file).then(() => true, () => false)

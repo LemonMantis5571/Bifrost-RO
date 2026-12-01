@@ -45,6 +45,8 @@ S_Sync:
 	.@cardShops = 0;
 	.@mvpCardShop = 0;
 	.@bgRecruiter = 0;
+	.@restedExp = 0;
+	.@levelingGuide = 0;
 	.@warperMode$ = "all";
 	.@bgBots = 0;
 	.@bgAnnounce = 1;
@@ -77,12 +79,17 @@ S_Sync:
 		else if (.@key$ == "cardShops") .@cardShops = (.@val$ == "1");
 		else if (.@key$ == "mvpCardShop") .@mvpCardShop = (.@val$ == "1");
 		else if (.@key$ == "bgRecruiter") .@bgRecruiter = (.@val$ == "1");
+		else if (.@key$ == "restedExp") .@restedExp = (.@val$ == "1");
+		else if (.@key$ == "levelingGuide") .@levelingGuide = (.@val$ == "1");
 	}
 	if (.@ver$ != "") .last_ver$ = .@ver$;
 
 	$BIFROST_NPC_MVPBOUNTY = .@mvpBounty;
 	$BIFROST_BG_BOTS = .@bgBots;
 	$BIFROST_BG_ANNOUNCE = .@bgAnnounce;
+	// Bifrost's leveling help (npc/custom/bifrost_leveling.txt) reads these itself; neither is an NPC to show.
+	$BIFROST_RESTED = .@restedExp;
+	$BIFROST_GUIDE = .@levelingGuide;
 
 	if (.@force || .@huntingBoard != .p_huntingBoard) {
 		.p_huntingBoard = .@huntingBoard;

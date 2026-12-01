@@ -1,4 +1,5 @@
 import { gatesQuestion } from "./skill-gates.mjs"
+import { levelingQuestion } from "./leveling.mjs"
 import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
@@ -201,6 +202,8 @@ export class GameSession {
   askSkillGates() { return this.#act(() => whisper(gatesQuestion.to, gatesQuestion.text)) }
   // Asks Bifrost's own server for live party members' HP and SP. The answer comes as a system line.
   askPartyVitals() { return this.#act(() => whisper(partyVitalsQuestion.to, partyVitalsQuestion.text)) }
+  // Asks Bifrost's own server whether the leveling guide is on and how much Rested EXP is left (client/leveling.mjs).
+  askLeveling() { return this.#act(() => whisper(levelingQuestion.to, levelingQuestion.text)) }
   // Battleground queue: join by the battleground's name, leave it, and answer the "match is ready" call.
   battlegroundJoin(name) { return this.#act(() => battlegroundApply(name)) }
   battlegroundLeave(name) { return this.#act(() => battlegroundCancel(name)) }

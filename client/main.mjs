@@ -25,6 +25,7 @@ import { createParty } from "./ui/party.mjs"
 import { createBattleground } from "./ui/battleground.mjs"
 import { createScreens } from "./ui/screens.mjs"
 import { createQuests } from "./ui/quests.mjs"
+import { createLeveling } from "./ui/leveling.mjs"
 import { createQuestTracker } from "./ui/quest-tracker.mjs"
 import { createGuild } from "./ui/guild.mjs"
 import { createEmblems } from "./guild-emblems.mjs"
@@ -174,6 +175,19 @@ async function start() {
   let partyVitalsAskedAt = -Infinity
   let noPartyVitals = false
   let lastPartyMemberCount = 0
+  // And says whether the leveling guide is on and how much Rested EXP a character has (client/leveling.mjs):
+  // asked once a sign-in, and told again by the server after every kill while rested.
+  let levelingAskedAt = -Infinity
+  let noLeveling = false
+  function askLeveling() {
+    if (noLeveling || state.leveling) return
+    try {
+      session.askLeveling()
+      levelingAskedAt = performance.now()
+    } catch {
+      // Not in the game just now: asked again on the next map.
+    }
+  }
   // And notifies everyone when a battleground queue fills up (npc:BifrostBgAnnounce).
   let bgAnnounceAskedAt = -Infinity
   let noBgAnnounce = false
@@ -388,6 +402,12 @@ async function start() {
         if (event.result !== 0 && !noPartyVitals && partyVitalsAskedAt > lastWhisperAt && performance.now() - partyVitalsAskedAt < gatesAnswerMs) {
           noPartyVitals = true
           partyVitalsAskedAt = -Infinity
+          break
+        }
+        // Likewise when a server has no BifrostLeveling script: then there is no guide and no Rested EXP.
+        if (event.result !== 0 && !noLeveling && levelingAskedAt > lastWhisperAt && performance.now() - levelingAskedAt < gatesAnswerMs) {
+          noLeveling = true
+          levelingAskedAt = -Infinity
           break
         }
         // Likewise when an older server lacks BifrostBgAnnounce.
@@ -633,6 +653,7 @@ async function start() {
     }
     scene.setParty(state.party)
     askPartyVitals()
+    askLeveling()
   }
 
   function leaveGame({ music = true } = {}) {
@@ -649,6 +670,8 @@ async function start() {
     partyVitalsAskedAt = -Infinity
     noBgAnnounce = false
     bgAnnounceAskedAt = -Infinity
+    noLeveling = false
+    levelingAskedAt = -Infinity
     lastPartyMemberCount = 0
     guildListed = false
     friendsListedAt = -Infinity
@@ -909,6 +932,10 @@ async function start() {
       hud.clearChat()
       return true
     }
+    if (cmd === "/guide") {
+      windows.leveling.open()
+      return true
+    }
     return originalCommand(raw)
   }
 
@@ -1049,6 +1076,7 @@ async function start() {
     party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     guild: createGuild({ state, locale, session, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, onNotice: tell }),
+    leveling: createLeveling({ state, locale }),
     npc: createNpcWindow({ state, session, locale, assets }),
     shop: createShop({ state, locale, assets, session, onInspect: inspectItem }),
     trade: createTrade({ state, locale, assets, session, onOffer: offerItem, onInspect: inspectItem }),
@@ -1077,7 +1105,20 @@ async function start() {
     canvas, scene, session, state, keys, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "options"]
+  // The guide opens only when the host has it on; otherwise its key and /guide say so.
+  const openGuide = windows.leveling.open
+  windows.leveling.open = () => (state.leveling?.guide ? openGuide() : tell(ui.leveling.off))
+  // Rested EXP is told in the chat as it begins (at sign-in) and as it runs out.
+  state.on("leveling", change => {
+    if (!change) return
+    const { before, after } = change
+    if (!after.guide) windows.leveling.close()
+    const pool = after.rested?.pool ?? 0
+    if (!before && pool > 0) tell(ui.leveling.rested.start(pool.toLocaleString("en-US")))
+    else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
+  })
+  // The windows that have a key say which in their title bar and on their button.
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)

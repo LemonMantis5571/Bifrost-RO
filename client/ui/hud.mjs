@@ -1,10 +1,12 @@
 // The always-visible interface: the character card, the window buttons, the map and the chat.
 import { globalChannels, parseChannel, parseWhisper } from "../chat-commands.mjs"
+import { restedShare } from "../leveling.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { menuIcon } from "./icons.mjs"
 import { createMinimap } from "./minimap.mjs"
 import { createStatuses } from "./statuses.mjs"
+import { attachTooltip } from "./tooltip.mjs"
 
 const percent = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0)
 
@@ -41,6 +43,9 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const hp = bar("hp")
   const sp = bar("sp")
   const baseExp = bar("exp", { thin: true })
+  // Bifrost's Rested EXP: how far past the current EXP monsters give double, as a lighter stretch of the bar.
+  const restedFill = el("div", { class: "rested", hidden: true })
+  baseExp.root.append(restedFill)
   const jobExp = bar("job", { thin: true })
   const basePct = el("span", { class: "pct" })
   const jobPct = el("span", { class: "pct" })
@@ -67,7 +72,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const dockEntries = [
     ["status", ui.windows.status, "Stat"], ["equipment", ui.windows.equipment, "Equip"], ["inventory", ui.windows.inventory, "Items"],
     ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""], ["guild", ui.windows.guild, "Guild"],
-    ["battleground", ui.windows.battleground, "Battle"], ["options", ui.windows.options, ""],
+    ["battleground", ui.windows.battleground, "Battle"], ["leveling", ui.windows.leveling, "Guide"], ["options", ui.windows.options, ""],
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
@@ -98,6 +103,8 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
         onClick: () => windows[key]?.toggle(),
       }, ...content.filter(Boolean))
       dockButtons[key] = button
+      // The guide is Bifrost's own and the host turns it on; until the server says so its button stays away.
+      if (key === "leveling") button.hidden = true
       return button
     })))
   // The key of each window, said when the pointer rests on its button.
@@ -115,6 +122,14 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const minimap = createMinimap({ state, locale, scene, onWalk })
   // Status effects sit right under the map, wherever its lower edge is.
   const statuses = createStatuses({ state, locale, assets })
+  // Rested EXP sits with them as a buff would, a moon where a status has its picture.
+  const restedBadge = el("div", { class: "status buff rested-badge", role: "listitem", "aria-label": ui.leveling.rested.name },
+    el("span", { class: "st-art" }, el("span", { class: "letters moon", textContent: String.fromCodePoint(0x263e), "aria-hidden": "true" })),
+    el("span", { class: "st-meta" }, el("span", { class: "st-name", textContent: ui.leveling.rested.name }), el("span", { class: "time" })))
+  attachTooltip(restedBadge, () => el("div", {},
+    el("h4", { textContent: ui.leveling.rested.name }),
+    el("p", { textContent: ui.leveling.rested.now((state.leveling?.rested?.pool ?? 0).toLocaleString("en-US")) }),
+    el("p", { class: "muted", textContent: ui.leveling.rested.how })))
   const placeStatuses = () => {
     const h = minimap.root.offsetHeight
     if (h >= 30) statuses.root.style.top = `${minimap.root.offsetTop + h + 8}px`
@@ -369,6 +384,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     hp.set(self.hp, self.maxHp)
     sp.set(self.sp, self.maxSp)
     baseExp.set(self.baseExp, self.nextBaseExp)
+    renderLeveling()
     jobExp.set(self.jobExp, self.nextJobExp)
     basePct.textContent = self.nextBaseExp ? `${percent(self.baseExp, self.nextBaseExp).toFixed(1)}%` : ""
     jobPct.textContent = self.nextJobExp ? `${percent(self.jobExp, self.nextJobExp).toFixed(1)}%` : ""
@@ -385,7 +401,20 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     spShare.textContent = self.maxSp > 0 ? `${Math.floor(percent(self.sp, self.maxSp))}%` : ""
   }
 
+  // The guide's button, and Rested EXP on the bar and with the statuses, as Bifrost's leveling script last said.
+  function renderLeveling() {
+    const { self } = state
+    const pool = state.leveling?.rested?.pool ?? 0
+    const share = restedShare(self.baseExp, self.nextBaseExp, pool)
+    restedFill.hidden = !(share > 0)
+    restedFill.style.left = `${percent(self.baseExp, self.nextBaseExp)}%`
+    restedFill.style.width = `${share * 100}%`
+    statuses.setExtra("rested", pool > 0 ? restedBadge : undefined)
+    dockButtons.leveling.hidden = !state.leveling?.guide
+  }
+
   state.on("self", renderSelf)
+  state.on("leveling", renderLeveling)
   state.on("chat", entry => entry && addLine(entry))
   state.on("party", () => { if (!state.party && channel === "party") setChannel("say") })
   state.on("guild", () => { if (!state.guild && channel === "guild") setChannel("say") })

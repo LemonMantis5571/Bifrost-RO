@@ -73,6 +73,19 @@ export class Locale {
     this.#itemIndex = itemIndex
   }
 
+  #leveling
+
+  /**
+   * The leveling guide's places and monsters (leveling.json), fetched the first time the guide opens: most
+   * players never need it. A host whose tables predate the guide has none, and the guide says so.
+   */
+  leveling() {
+    this.#leveling ??= fetch(`${this.#base}leveling.json${this.#built}`)
+      .then(response => (response.ok ? response.json() : { monsters: {}, spots: [] }))
+      .catch(() => ({ monsters: {}, spots: [] }))
+    return this.#leveling
+  }
+
   // ---- skills ----
 
   skill(id) {

@@ -261,11 +261,11 @@ sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_warper
     -e '/^npc: npc.custom.bifrost_cards.txt$/d' -e '/^npc: npc.custom.bifrost_gear.txt$/d' \
     -e '/^npc: npc.custom.bifrost_services.txt$/d' -e '/^npc: npc.custom.bifrost_progression.txt$/d' \
     -e '/^npc: npc.custom.bifrost_cashshop.txt$/d' -e '/^npc: npc.custom.bifrost_npc_control.txt$/d' \
-    -e '/^npc: npc.custom.bifrost_battleground.txt$/d' npc/scripts_custom.conf
+    -e '/^npc: npc.custom.bifrost_battleground.txt$/d' -e '/^npc: npc.custom.bifrost_leveling.txt$/d' npc/scripts_custom.conf
 rm -f npc/custom/bifrost_helper.txt npc/custom/bifrost_supplies.txt npc/custom/bifrost_cards.txt \
     npc/custom/bifrost_gear.txt npc/custom/bifrost_services.txt npc/custom/bifrost_progression.txt \
     npc/custom/bifrost_cashshop.txt npc/custom/bifrost_warper_towns.txt npc/custom/bifrost_npc_control.txt \
-    npc/custom/bifrost_battleground.txt
+    npc/custom/bifrost_battleground.txt npc/custom/bifrost_leveling.txt
 
 helpers="${BIFROST_HELPERS:-off}"
 if [ -f conf/import/bifrost_helpers ]; then
@@ -284,7 +284,7 @@ declare -A NPC=(
     [consumablesShop]=$default_npc
     [trainer]=$default_npc [refineMaster]=$default_npc [itemSearch]=$default_npc
     [gearShops]=$default_npc [cardShops]=$default_npc [mvpCardShop]=$default_npc
-    [bgRecruiter]=$default_npc
+    [bgRecruiter]=$default_npc [restedExp]=$default_npc [levelingGuide]=$default_npc
 )
 warper_mode="all"
 # Whether Bifrost's battleground bots wait in the KVM queue, which the Battleground Recruiter mentions.
@@ -321,6 +321,7 @@ cp /usr/local/share/bifrost/cards.txt npc/custom/bifrost_cards.txt
 cp /usr/local/share/bifrost/services.txt npc/custom/bifrost_services.txt
 cp /usr/local/share/bifrost/progression.txt npc/custom/bifrost_progression.txt
 cp /usr/local/share/bifrost/npc_control.txt npc/custom/bifrost_npc_control.txt
+cp /usr/local/share/bifrost/leveling.txt npc/custom/bifrost_leveling.txt
 cat >> npc/scripts_custom.conf <<'EOF'
 npc: npc/custom/warper.txt
 npc: npc/custom/bifrost_warper_towns.txt
@@ -332,6 +333,7 @@ npc: npc/custom/bifrost_supplies.txt
 npc: npc/custom/bifrost_cards.txt
 npc: npc/custom/bifrost_services.txt
 npc: npc/custom/bifrost_progression.txt
+npc: npc/custom/bifrost_leveling.txt
 npc: npc/custom/bifrost_npc_control.txt
 EOF
 

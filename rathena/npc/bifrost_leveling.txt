@@ -1,0 +1,84 @@
+//===== Bifrost ==============================================
+//= Leveling help (Bifrost's own): Rested EXP, and the switch for the client's "Where to Level" guide
+//===== Description: =========================================
+//= Rested EXP, after the rested bonus of other online games: time logged out builds a pool of bonus EXP,
+//= 5% of the character's current level for every 8 hours logged out in a town (a quarter of that
+//= elsewhere), up to one and a half levels. While the pool lasts, each monster the character kills gives
+//= its base and job EXP once more, and the pool shrinks by the extra base EXP. Nothing like it exists in
+//= the original game, so the host turns it on in the admin page (NPCs, "Rested EXP"); it is off by default.
+//=
+//= The guide itself is the client's (client/ui/leveling.mjs); this script only says whether the host has it
+//= on. The client asks with a whisper of "status" to npc:BifrostLeveling, and is answered, and told again
+//= after every rested kill, in a line it reads and does not show in chat (client/leveling.mjs):
+//=   bifrost:leveling guide=<0|1> rested=<pool>/<cap>       rested=off when Rested EXP is off
+//=
+//= $BIFROST_RESTED and $BIFROST_GUIDE are set by npc/custom/bifrost_npc_control.txt from the admin page.
+//============================================================
+
+-	script	BifrostLeveling	-1,{
+	end;
+
+OnWhisperGlobal:
+	callsub S_Tell;
+	end;
+
+// Where and when the character left, for the rest it builds while away.
+OnPCLogoutEvent:
+	bifrost_rest_out = gettimetick(2);
+	bifrost_rest_town = getmapflag(strcharinfo(3), MF_TOWN);
+	end;
+
+OnPCLoginEvent:
+	if ($BIFROST_RESTED && bifrost_rest_out > 0) {
+		// More than 40 days away fills the pool from anywhere; the count stops there.
+		.@away = gettimetick(2) - bifrost_rest_out;
+		if (.@away > 3456000) .@away = 3456000;
+		// 50 thousandths of a level for every 8 hours (28800 seconds) in a town, a quarter of that elsewhere.
+		.@permille = .@away * 50 / 28800;
+		if (!bifrost_rest_town) .@permille = .@permille / 4;
+		.@next = NextBaseExp;
+		if (.@permille > 0 && .@next > 0) {
+			.@cap = .@next * 3 / 2;
+			bifrost_rested += .@next * .@permille / 1000;
+			if (bifrost_rested > .@cap) bifrost_rested = .@cap;
+		}
+	}
+	bifrost_rest_out = 0;
+	end;
+
+// The killer of a monster, while rested: the kill's EXP once more, as the server's rates give it.
+OnNPCKillEvent:
+	if (!$BIFROST_RESTED || bifrost_rested <= 0) end;
+	if (NextBaseExp <= 0) {
+		// The highest level: nothing left to rest for.
+		bifrost_rested = 0;
+		callsub S_Tell;
+		end;
+	}
+	.@base = getmonsterinfo(killedrid, MOB_BASEEXP) * getbattleflag("base_exp_rate") / 100;
+	.@job = getmonsterinfo(killedrid, MOB_JOBEXP) * getbattleflag("job_exp_rate") / 100;
+	if (.@base <= 0) end;
+	// The last of the pool gives a share of the kill, base and job alike.
+	if (.@base > bifrost_rested) {
+		.@job = .@job * bifrost_rested / .@base;
+		.@base = bifrost_rested;
+	}
+	bifrost_rested -= .@base;
+	// getexp multiplies by the server's quest EXP rate (buildin_getexp); the bonus is a kill's EXP, so that is undone.
+	.@quest = getbattleflag("quest_exp_rate");
+	if (.@quest <= 0) .@quest = 100;
+	.@give_base = .@base * 100 / .@quest;
+	.@give_job = .@job * 100 / .@quest;
+	if (.@give_base > 0 || .@give_job > 0) getexp .@give_base, .@give_job;
+	callsub S_Tell;
+	end;
+
+S_Tell:
+	.@rested$ = "off";
+	if ($BIFROST_RESTED) {
+		.@next = NextBaseExp;
+		.@rested$ = bifrost_rested + "/" + (.@next > 0 ? .@next * 3 / 2 : 0);
+	}
+	dispbottom "bifrost:leveling guide=" + ($BIFROST_GUIDE ? 1 : 0) + " rested=" + .@rested$;
+	return;
+}

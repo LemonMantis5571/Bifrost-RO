@@ -48,6 +48,10 @@
 //   server.json        { storages: number }  how many storages an account has on this server (1: only the Kafra's)
 //   warps.json         { "<map name>": [[x, y, "<map it leads to>"], ...] }  every map's warp portals, from the game
 //                      server's warp scripts (warps.mjs); empty for a server whose scripts were not copied
+//   leveling.json      { monsters: { "<id>": { name, level, hp, baseExp, jobExp, element, elementLevel, race, size,
+//                      aggressive } }, spots: [{ map, kind, monsters: [[id, count]], route: [{ by, to }]] }  where to
+//                      level, from the server's Pre-Renewal spawn scripts and mob_db (leveling.mjs); empty when the
+//                      spawn scripts were not copied
 //   status.json        { "<EFST id>": { id, key, name, description: string[], skill?, icon? } }  icon is the status's
 //                      picture relative to data/texture/ ("effect/<name>.tga"), for the statuses the client shows one for
 import { createHash } from "node:crypto"
@@ -57,6 +61,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { LuaTable, SymbolTable, decoders, loadLua, toJS } from "../lua/index.mjs"
 import { auditFiles, findNonEnglish } from "./audit.mjs"
 import { buildEquipment } from "./equipment.mjs"
+import { loadLeveling } from "./leveling.mjs"
 import { buildAppearance, buildEntities, buildJobs, readEntityNames } from "./jobs.mjs"
 import { buildItems, itemNameIndex, loadItemDatabase, readIdTable, readItemInfo } from "./items.mjs"
 import { buildMaps, readInstanceNames, readMapInfo } from "./maps.mjs"
@@ -71,7 +76,7 @@ import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 import { buildWarps } from "./warps.mjs"
 
-export const localeVersion = 10
+export const localeVersion = 11
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -325,6 +330,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const setup = JSON.parse(await readFile(path.join(rathenaDir, "conf", "bifrost.json"), "utf8").catch(() => "{}"))
   const server = { storages: Number.isInteger(setup.storages) && setup.storages >= 1 ? setup.storages : 1 }
   const warps = await buildWarps({ rathenaDir })
+  const leveling = await loadLeveling({ rathenaDir, mobDb, names: mobById, warps })
 
   // --- quests ----------------------------------------------------------------------------------
   const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub", "system/ongoingquestinfolist_true_en.lub", "system/ongoingquestinfolist_true.lub", "system/ongoingquests.lub"])
@@ -376,6 +382,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   await write("server.json", server)
   await write("skillfx.json", skillEffects)
   await write("warps.json", warps)
+  await write("leveling.json", leveling)
   await write("quests.json", quests)
   await write("status.json", status)
 
@@ -416,6 +423,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
       music: count(sound.music),
       skillEffects: count(skillEffects),
       warpMaps: count(warps),
+      levelingSpots: leveling.spots.length,
       quests: count(quests),
       status: count(status),
     },
