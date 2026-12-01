@@ -576,6 +576,42 @@ export class Effects {
     return this.readyTex.get(key)
   }
 
+  // One run through the first action of an effect sprite, standing where `origin` is (a character's feet: the
+  // sprite's own offsets lift it onto the body). A sprite the game lacks ends the effect after a while.
+  #spriteOnce(effect, origin, camera, age, quads) {
+    const name = effect.name.slice("sprite:".length)
+    const act = this.effectSprites.get(`data/sprite/\uC774\uD329\uD2B8/${name}`)?.act.actions[0]
+    if (act ? age >= act.frames.length * (act.interval || 100) : age > 3000) {
+      effect.done = true
+      return
+    }
+    this.#emitEffectSprite(quads, name, origin, camera, age, 1, [1, 1, 1, 1])
+  }
+
+  // An item's picture (item/<picture>.bmp in the game's interface folder) flying from the thrower to the target, turning.
+  #thrownItem(effect, origin, camera, age, quads) {
+    const target = effect.to?.()
+    const duration = effect.duration || 200
+    if (!target || age >= duration) {
+      effect.done = true
+      return
+    }
+    const path = `data/texture/\uC720\uC800\uC778\uD130\uD398\uC774\uC2A4/item/${effect.name.slice("thrown:".length)}.bmp`
+    const key = path.toLowerCase()
+    this.readyTex ??= new Map()
+    if (!this.readyTex.has(key)) {
+      this.readyTex.set(key, undefined)
+      this.#texture(path).then(texture => { this.readyTex.set(key, texture) })
+    }
+    const texture = this.readyTex.get(key)
+    if (!texture) return
+    const t = age / duration
+    const from = [origin[0], origin[1] + 1.05, origin[2]]
+    const to = [target[0], target[1] + 1.05, target[2]]
+    const at = from.map((value, axis) => value + (to[axis] - value) * t)
+    this.#emitBillboard(quads, at, camera, texture, { hw: 0.3, angle: t * Math.PI * 4, blend: [5, 6], color: [1, 1, 1, 1] })
+  }
+
   #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot } = {}) {
     const path = name.startsWith("data/") ? name : `data/sprite/\uC774\uD329\uD2B8/${name}`
     if (!this.effectSprites.has(path)) {
@@ -983,6 +1019,12 @@ export class Effects {
 
   #builtinQuads(effect, origin, camera, now, quads) {
     const age = now - effect.start
+    // Two families named with their file. "sprite:<name>" plays one of the game's effect sprites once (Close
+    // Confine's aura, Pang Voice's sound rings, Final Strike's slash); "thrown:<picture>" flies an item's own picture
+    // at the target, turning, as the original client throws a stone, a Venom Knife or a Kunai (a 3D effect of 200 ms
+    // on the item's picture: EF_THROWITEM and its kin in roBrowser's EffectTable.js).
+    if (effect.name.startsWith("sprite:")) return this.#spriteOnce(effect, origin, camera, age, quads)
+    if (effect.name.startsWith("thrown:")) return this.#thrownItem(effect, origin, camera, age, quads)
     switch (effect.name) {
       case "arrow_shower": {
         const target = effect.to?.()

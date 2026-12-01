@@ -690,7 +690,7 @@ export class Scene {
             const flight = projectile === "projectile_arrow"
               ? Math.max(24, Math.min(192, Math.hypot(to[0] - from[0], to[2] - from[2]) * 24))
               : projectile === "projectile_spear" || projectile === "projectile_shield" ? 140
-              : projectile === "projectile_shield_chain" ? 290 : 240
+              : projectile === "projectile_shield_chain" ? 290 : projectile.startsWith("thrown:") ? 200 : 240
             const release = projectile === "projectile_arrow" ? hitDelay(event.attackMotion) : 0
             playBuiltin(projectile, () => from, { start: now + release, to: this.#follow(target), duration: flight })
             delay = Math.max(delay, release + flight)

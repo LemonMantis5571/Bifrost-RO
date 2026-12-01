@@ -90,6 +90,7 @@ const njSnow = u(0xbe59, 0xc815, 0xb77d) // Snow Flake Draft
 const njWind = u(0xd48d, 0xc778) // Wind Blade
 
 const gsTriple = u(0xd2b8, 0xb9ac, 0xd50c, 0xc561, 0xc158) // Triple Action
+const gsFlip = u(0xd50c, 0xb9bd) // Flip the Coin
 const gsBullseyeStr = u(0xbd88, 0xc2a4, 0xc544, 0xc774) // Bull's Eye STR
 const gsMagBullet = u(0xb9e4, 0xc9c0, 0xceec, 0xbe14, 0xb9bf) // Magical Bullet
 const gsCracker = u(0xd06c, 0xb798, 0xcee4) // Cracker
@@ -101,6 +102,17 @@ const gsDesperado = u(0xb370, 0xc2a4, 0xd398, 0xb77c, 0xb3c4) // Desperado
 const gsDust = u(0xb354, 0xc2a4, 0xd2b8, 0xc0f7) // Dust
 const gsFullBuster = u(0xd480, 0xbc84, 0xc2a4, 0xd130) // Full Buster
 const gsGround = u(0xadf8, 0xb77c, 0xc6b4, 0xb4dc) // Ground Drift
+const hwMagicCrash = u(0xb9e4, 0xc9c1, 0x20, 0xd06c, 0xb798, 0xc26c) // Stave Crasher
+
+// Item pictures the original client throws (data/texture/<interface>/item/<this>.bmp): a stone, a Venom Knife, a
+// Shuriken, a poisoned Kunai and a Huuma Shuriken (effects 308, 600, 613, 614 and 615 in roBrowser's EffectTable.js).
+const thrownStone = u(0xb3cc)
+const thrownVenomKnife = u(0xbca0, 0xb118, 0xb098, 0xc774, 0xd504)
+const thrownShuriken = u(0xc218, 0xb9ac, 0xac80)
+const thrownKunai = u(0xcfe0, 0xb098, 0xc774, 0x5f, 0xb3c5)
+const thrownHuuma = u(0xd48d, 0xb9c8, 0x5f, 0xb1cc, 0xc6b0)
+// Flip Tatami's sprite has a space in its name that its sound lacks (effect 631).
+const njTatamiSprite = u(0xb2e4, 0xb2e4, 0xbbf8, 0x20, 0xb4a4, 0xc9d1, 0xae30)
 
 export const skillEffects = {
   // ---- 1st jobs ----
@@ -141,6 +153,19 @@ export const skillEffects = {
   52: { hit: "poison", sound: `${fx}thief_invenom` }, // Envenom
   53: { target: "detoxication", sound: `${fx}ef_detoxication` }, // Detoxify
   54: { target: "resurrection", element: "holy", sound: `${fx}priest_resurrection` }, // Resurrection
+  // ---- effects the game's files hold for skills that had none; "effect N" is the id roBrowser's
+  // SkillEffect.js gives the skill and EffectTable.js maps to the file ----
+  152: { projectile: `thrown:${thrownStone}` }, // Stone Fling: the stone flies (effect 308)
+  495: { self: "twohand", sound: `${fx}knight_twohandquicken` }, // Onehand Quicken: as Two-Hand Quicken
+  1013: { sound: `${fx}ef_entry` }, // Greed (ef_greed_sound)
+  1004: { projectile: `thrown:${thrownVenomKnife}` }, // Throw Venom Knife: the knife flies (effect 600)
+  1005: { targetBuiltin: "sprite:cconfine", sound: `${fx}ef_hit6` }, // Close Confine (effect 604)
+  1010: { targetBuiltin: "sprite:fvoice", sound: "amon_ra_die01", notifyOnly: true }, // Pang Voice: only when it works (effect 606)
+  1011: { targetBuiltin: "sprite:wink", notifyOnly: true }, // Wink of Charm: only when it works (effect 607)
+  365: { hit: "hit", sound: `${fx}${hwMagicCrash}` }, // Stave Crasher (effect 380)
+  390: { self: "sword", sound: `${fx}kyrie_guard` }, // Counter Instinct (effect 392)
+  475: { sound: `${fx}black_maximize_power_sword_bic` }, // Preserve (effect 496)
+  444: { quake: 0.3 }, // Union of the Sun Moon and Stars: the screen shakes (its effect 433 has no file)
   // ---- Knight / Priest / Wizard / Blacksmith / Hunter / Assassin ----
   56: { self: "pierce", hit: "earthhit" }, // Pierce
   57: { self: "brandish2", attackTarget: "brandish", sound: `${fx}knight_brandish_spear`, noAura: true, noBar: true }, // Brandish Spear
@@ -335,42 +360,44 @@ export const skillEffects = {
   490: { hit: "firehit2", element: "fire", sound: `${fx}ef_fireball` }, // Acid Demonstration
   // ---- Taekwon / Star Gladiator / Soul Linker ----
   411: { sound: `${fx}${tkRun}` }, // Sprint
-  412: { hit: "hit", sound: `${fx}${tkTornado}` }, // Tornado Kick
-  413: { hit: "hit", sound: `${fx}${tkHeel}` }, // Heel Drop
-  414: { hit: "hit", sound: `${fx}${tkRound}` }, // Roundhouse Kick
-  415: { hit: "hit", sound: `${fx}${tkCounter}` }, // Counter Kick
-  416: { sound: `${fx}${tkTumble}` }, // Tumbling
+  413: { hit: "hit", sound: `${fx}${tkTornado}` }, // Tornado Kick
+  415: { hit: "hit", sound: `${fx}${tkHeel}` }, // Heel Drop
+  417: { hit: "hit", sound: `${fx}${tkRound}` }, // Roundhouse Kick
+  419: { hit: "hit", sound: `${fx}${tkCounter}` }, // Counter Kick
+  420: { sound: `${fx}${tkTumble}` }, // Tumbling
   421: { hit: "hit", sound: `${fx}${tkFly}` }, // Flying Kick
   426: { sound: `${fx}${tkJump}` }, // High Jump
   445: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Alchemist Spirit
-  446: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Monk Spirit
-  447: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Star Gladiator Spirit
-  448: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Sage Spirit
-  449: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Crusader Spirit
-  450: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Super Novice Spirit
-  451: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Knight Spirit
-  452: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Wizard Spirit
-  453: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Priest Spirit
-  454: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Bard & Dancer Spirit
-  455: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Rogue Spirit
-  456: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Assassin Spirit
-  457: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Blacksmith Spirit
-  458: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Hunter Spirit
-  459: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Soul Linker Spirit
-  460: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
-  461: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaizel
+  446: { targetBuiltin: "heal", sound: "_heal_effect" }, // Aid Berserk Potion: as Aid Potion
+  447: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Monk Spirit
+  448: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Star Gladiator Spirit
+  449: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Sage Spirit
+  450: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Crusader Spirit
+  451: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Super Novice Spirit
+  452: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Knight Spirit
+  453: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Wizard Spirit
+  454: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Priest Spirit
+  455: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Bard & Dancer Spirit
+  456: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Rogue Spirit
+  457: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Assassin Spirit
+  458: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Blacksmith Spirit
+  459: { self: "adrenaline", sound: `${fx}black_adrenalinerush` }, // Advanced Adrenaline Rush: as Adrenaline Rush
+  460: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Hunter Spirit
+  461: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Soul Linker Spirit
+  494: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
   462: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaizel
   463: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
-  464: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
-  465: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Estin
-  466: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Esma
-  467: { target: "slowp", element: "ghost", sound: `${fx}${slMagic}` }, // Eswoo
+  464: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaupe
+  465: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
+  467: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Estin
+  468: { hit: "stun", hitSound: `${fx}_stun`, element: "ghost", sound: `${fx}${slMagic}` }, // Estun: stun.str and _stun.wav (ef_sl_stun)
+  469: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Esma
+  470: { target: "slowp", element: "ghost", sound: `${fx}${slMagic}` }, // Eswoo
   // ---- Gunslinger ----
-  501: { sound: `${fx}ef_coin` }, // Flip the Coin
-  499: {}, // Beast Strafing: no dedicated effect
-  502: { hit: "hit", sound: `${fx}ef_coin1` }, // Fling
-  503: { hit: "hit", sound: `${fx}${gsTriple}` }, // Triple Action
-  504: { hit: gsBullseyeStr, sound: `${fx}${gsPiercing}` }, // Bull's Eye
+  500: { sound: `${fx}${gsFlip}` }, // Flip the Coin: the flip sound (gunslinger_coin)
+  501: { hit: "hit", sound: `${fx}ef_coin1` }, // Fling
+  502: { hit: "hit", sound: `${fx}${gsTriple}` }, // Triple Action
+  503: { hit: gsBullseyeStr, sound: `${fx}${gsPiercing}` }, // Bull's Eye
   506: { self: "concentration", sound: `${fx}ac_concentration` }, // Increase Accuracy
   507: { hit: "holyhit", element: "ghost", sound: `${fx}${gsMagBullet}` }, // Magical Bullet
   508: { target: "stun", sound: `${fx}${gsCracker}` }, // Cracker
@@ -384,16 +411,16 @@ export const skillEffects = {
   520: { hit: "hit", sound: `${fx}${gsDust}` }, // Spread Attack
   521: { ground: "blastmine", sound: `${fx}${gsGround}`, area: true }, // Ground Drift
   // ---- Ninja ----
-  522: { sound: `${fx}${njDodge1}` }, // Cicada Skin Shed
-  523: { sound: `${fx}${njDodge2}` }, // Mirror Image
-  525: { hit: "hit", sound: `${fx}${njThrow}` }, // Throw Shuriken
-  526: { hit: "hit", sound: `${fx}${njThrow}` }, // Throw Kunai
-  527: { hit: "hit", sound: `${fx}${njThrow}` }, // Throw Huuma Shuriken
-  528: { hit: "maemor", sound: `${fx}ef_coin` }, // Throw Zeny
-  529: { ground: "crashearth", sound: `${fx}${njTatami}` }, // Flip Tatami
-  530: { hit: "hit", sound: `${fx}${njHaze}` }, // Haze Slasher
-  531: { hit: "sonicblow", sound: `${fx}${njShadow}` }, // Shadow Slash
-  532: { hit: "firehit2", sound: `${fx}${njFinal}` }, // Killing Strike / Final Strike
+  523: { projectile: `thrown:${thrownShuriken}`, hit: "hit", sound: `${fx}${njThrow}` }, // Throw Shuriken
+  524: { projectile: `thrown:${thrownKunai}`, hit: "hit", sound: `${fx}${njThrow}` }, // Throw Kunai
+  525: { projectile: `thrown:${thrownHuuma}`, hit: "hit", sound: `${fx}${njThrow}` }, // Throw Huuma Shuriken
+  526: { hit: "maemor", sound: `${fx}ef_coin` }, // Throw Zeny
+  527: { selfBuiltin: `sprite:${njTatamiSprite}`, sound: `${fx}${njTatami}` }, // Flip Tatami: the mat flips up by the caster (effect 631)
+  528: { hitBuiltin: `sprite:${njHaze}`, sound: `${fx}${njHaze}` }, // Haze Slasher (effect 632)
+  530: { hitBuiltin: `sprite:${njShadow}`, sound: `${fx}${njShadow}` }, // Shadow Slash (effect 630)
+  531: { sound: `${fx}${njDodge1}` }, // Cicada Skin Shed
+  532: { sound: `${fx}${njDodge2}` }, // Mirror Image
+  544: { hitBuiltin: `sprite:${njFinal}`, sound: `${fx}${njFinal}` }, // Final Strike
   534: { hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Crimson Fire Petal
   535: { ground: "firewall", element: "fire", sound: `${fx}${njFireWall}`, area: true }, // Crimson Fire Formation
   536: { ground: "fire dragon", element: "fire", sound: `${fx}${njDragon}` }, // Raging Fire Dragon

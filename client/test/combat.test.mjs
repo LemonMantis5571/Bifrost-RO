@@ -701,6 +701,47 @@ test("corrected skill mappings match Pre-Renewal skill IDs for Alchemist, Sage, 
   assert.ok(scene.effects.quads(scene.camera, 180).length >= 2, "Shield Chain fires staggered shields")
 })
 
+test("Taekwon, Soul Linker, Gunslinger and Ninja effects sit on the skill ids rAthena gives them", async t => {
+  const { skillEffects } = await import("../skill-effects.mjs")
+  // rAthena's skill_db numbers each kick after its stance (TK_READYSTORM 412, TK_STORMKICK 413, ...).
+  for (const kick of [413, 415, 417, 419]) assert.equal(skillEffects[kick].hit, "hit", `${kick} is a kick`)
+  for (const stance of [412, 414, 416, 418]) assert.equal(skillEffects[stance], undefined, `${stance} is a stance`)
+  assert.ok(skillEffects[420].sound, "420 is TK_DODGE")
+  assert.equal(skillEffects[446].targetBuiltin, "heal", "446 is AM_BERSERKPITCHER")
+  assert.equal(skillEffects[459].self, "adrenaline", "459 is BS_ADRENALINE2")
+  assert.equal(skillEffects[494].target, "gloria", "494 is SL_HIGH")
+  assert.equal(skillEffects[466], undefined, "466 is SL_KAINA, a passive")
+  assert.equal(skillEffects[468].hit, "stun", "468 is SL_STUN")
+  assert.equal(skillEffects[470].target, "slowp", "470 is SL_SWOO")
+  assert.equal(skillEffects[501].sound, "effect/ef_coin1", "501 is GS_FLING")
+  assert.equal(skillEffects[504], undefined, "504 is GS_MADNESSCANCEL")
+  assert.equal(skillEffects[522], undefined, "522 is NJ_TOBIDOUGU, a passive")
+  assert.match(skillEffects[524].projectile, /^thrown:/, "524 is NJ_KUNAI")
+  assert.match(skillEffects[527].selfBuiltin, /^sprite:/, "527 is NJ_TATAMIGAESHI")
+  assert.match(skillEffects[544].hitBuiltin, /^sprite:/, "544 is NJ_ISSEN")
+  assert.equal(skillEffects[390].self, "sword", "390 is ST_REJECTSWORD")
+  assert.equal(skillEffects[392], undefined, "392 is CR_ALCHEMY")
+
+  const { scene, sounds } = skillScene(t)
+  const playing = name => scene.effects.playing.some(effect => effect.name === name && !effect.done)
+  scene.handle({ type: "attack", skill: 524, source: 1, target: 2, damage: 50, attackMotion: 300, hits: 1 }, 100)
+  scene.effects.quads(scene.camera, 101)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(playing(skillEffects[524].projectile), "a Kunai is thrown")
+  assert.ok(scene.effects.quads(scene.camera, 200).length > 0, "the Kunai is drawn in flight")
+  scene.effects.quads(scene.camera, 400)
+  assert.ok(!playing(skillEffects[524].projectile), "the Kunai is gone once it lands")
+
+  // Pang Voice's notes only show when it works (successEffectId in roBrowser's SkillEffect.js).
+  sounds.length = 0
+  scene.handle({ type: "skillEffect", skill: 1010, source: 1, target: 2, ok: false }, 500)
+  assert.ok(!playing("sprite:fvoice"), "a failed Pang Voice shows nothing")
+  assert.deepEqual(sounds, [], "and makes no sound")
+  scene.handle({ type: "skillEffect", skill: 1010, source: 1, target: 2, ok: true }, 600)
+  assert.ok(playing("sprite:fvoice"), "a Pang Voice that works shows its notes")
+  assert.deepEqual(sounds, ["amon_ra_die01.wav"])
+})
+
 test("Homunculus packets encode commands and decode stats, GID, params, and skill lists", async () => {
   // Encoders: 0x0232 move (9B), 0x0233 attack (11B), 0x0234 follow (6B), 0x022d menu (5B).
   const mv = homunMove(0x01020304, 150, 200)

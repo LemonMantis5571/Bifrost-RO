@@ -133,4 +133,21 @@ describe("real game files", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is n
     const missing = [...listedSounds(), ...skills].filter(file => !known.has(soundPath(file)))
     assert.deepEqual(missing, [])
   })
+
+  test("every effect picture, effect sprite and thrown item the skill table names is in the installation", () => {
+    const known = new Set(assets.names())
+    // The game's effect sprite and interface folders, spelled from code points so the source stays ASCII.
+    const spriteFolder = `data/sprite/${String.fromCodePoint(0xc774, 0xd329, 0xd2b8)}`
+    const itemFolder = `data/texture/${String.fromCodePoint(0xc720, 0xc800, 0xc778, 0xd130, 0xd398, 0xc774, 0xc2a4)}/item`
+    const files = []
+    for (const look of Object.values(skillEffects)) {
+      for (const key of ["hit", "target", "self", "ground"]) if (typeof look[key] === "string") files.push(`data/texture/effect/${look[key]}.str`)
+      for (const key of ["targetBuiltin", "selfBuiltin", "hitBuiltin", "projectile"]) {
+        const [family, name] = String(look[key]).split(":")
+        if (family === "sprite") files.push(`${spriteFolder}/${name}.spr`, `${spriteFolder}/${name}.act`)
+        if (family === "thrown") files.push(`${itemFolder}/${name}.bmp`)
+      }
+    }
+    assert.deepEqual(files.filter(file => !known.has(file.toLowerCase())), [])
+  })
 })

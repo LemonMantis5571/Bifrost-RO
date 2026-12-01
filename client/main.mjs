@@ -330,7 +330,10 @@ async function start() {
         break
       case "skillFailed": {
         const { basicNeeded, failures, failed } = ui.skills
-        tell(event.cause === 0 ? basicNeeded[event.detail] ?? failed(locale.skill(event.skill).name)
+        // Cause 0 names a Basic Skill limit only when the skill is Basic Skill itself (rAthena's clif_skill_fail: the
+        // number is "only used when skill id = NV_BASIC and cause = 0"); for any other skill it is a plain failure,
+        // such as Final Strike without Ninja Aura.
+        tell(event.cause === 0 && event.skill === 1 ? basicNeeded[event.detail] ?? failed(locale.skill(event.skill).name)
           : failures[event.cause] ?? failed(locale.skill(event.skill).name))
         break
       }
