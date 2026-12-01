@@ -1,5 +1,6 @@
 // Turns packets from the rAthena map server (PACKETVER 20220406) into plain events for the game
 // state. Layouts follow rAthena's packets_struct.hpp; offsets are noted where they are not obvious.
+import { classifyChannelMessage } from "./chat-commands.mjs"
 import { readDestination, readPosition, view } from "./protocol.mjs"
 
 const windows1252 = new TextDecoder("windows-1252")
@@ -296,8 +297,10 @@ export function decodeMapPacket(id, bytes) {
       return { type: "message", channel: "broadcast", text: text(bytes, 4) }
     case 0x01c3:
       return { type: "message", channel: "broadcast", text: text(bytes, 16) }
-    case 0x02c1:
-      return { type: "message", channel: "system", text: text(bytes, 12) }
+    case 0x02c1: {
+      const msg = text(bytes, 12)
+      return { type: "message", channel: classifyChannelMessage(msg), text: msg }
+    }
     case 0x0291:
     case 0x09cd:
       return { type: "clientMessage", id: data.getUint16(2, true) }

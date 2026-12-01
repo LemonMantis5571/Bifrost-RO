@@ -76,15 +76,19 @@ const npcGroupMeta = [
   { id: "progression", title: "Progression", subtitle: "Quests, milestone rewards and the Kafra Boutique, paid for in Kafra points earned in play." },
   { id: "qol", title: "Helpers", subtitle: "Bifrost's conveniences in Prontera. Off by default, so the game plays like the original." },
   { id: "sandbox", title: "Sandbox", subtitle: "Free levels, gear and safe refining, for trying out builds. Turn them off for normal play." },
-  { id: "battleground", title: "Battlegrounds", subtitle: "Bifrost's own NPCs for Maroll's battlegrounds. Maroll's official recruiters in Prontera, Morroc, Aldebaran, Geffen and Payon are always there." },
 ]
+
+function findNpcCheckbox(key) {
+  return document.querySelector(`#npcs-form input[name="npc_${key}"], #bg-form input[name="npc_${key}"]`)
+}
 
 function collectRatesPayload() {
   const ratesForm = $("#rates-form")
   const npcsForm = $("#npcs-form")
+  const bgForm = $("#bg-form")
   const npcs = {}
   for (const item of state.overview?.npcCatalog ?? []) {
-    const input = npcsForm.querySelector(`input[name="npc_${item.key}"]`)
+    const input = findNpcCheckbox(item.key)
     npcs[item.key] = input ? input.checked : Boolean(state.overview?.rates?.npcs?.[item.key])
   }
   const body = {
@@ -93,8 +97,9 @@ function collectRatesPayload() {
     customBattleConf: ratesForm.elements.customBattleConf.value,
     startPoint: npcsForm.elements.startPoint.value,
     warperMode: npcsForm.elements.warperMode.value,
-    battlegroundBots: npcsForm.elements.battlegroundBots.checked,
-    battlegroundTier: npcsForm.elements.battlegroundTier.value,
+    battlegroundBots: bgForm.elements.battlegroundBots.checked,
+    battlegroundTier: bgForm.elements.battlegroundTier.value,
+    battlegroundAnnounce: bgForm.elements.battlegroundAnnounce.checked,
     npcs,
   }
   for (const key of numericRateFields) body[key] = Number(ratesForm.elements[key].value)
@@ -102,13 +107,72 @@ function collectRatesPayload() {
   return body
 }
 
+function updateSaveBar() {
+  const bar = $("#save-bar")
+  const saved = state.overview?.rates
+  if (!bar || !saved) return
+  const draft = collectRatesPayload()
+  const restartKeys = [...numericRateFields, ...boolRateFields, "startPoint", "motd", "customBattleConf"]
+  const needsRestart = restartKeys.some(key => String(draft[key] ?? "").trim() !== String(saved[key] ?? "").trim())
+  const npcsChanged = (state.overview?.npcCatalog ?? []).some(({ key }) => Boolean(draft.npcs[key]) !== Boolean(saved.npcs?.[key]))
+  const liveChanged = npcsChanged
+    || draft.warperMode !== saved.warperMode
+    || draft.battlegroundBots !== Boolean(saved.battlegroundBots)
+    || draft.battlegroundTier !== saved.battlegroundTier
+    || draft.battlegroundAnnounce !== (saved.battlegroundAnnounce !== false)
+  const dirty = needsRestart || liveChanged
+  bar.hidden = !dirty
+  if (!dirty) return
+  const willRestart = needsRestart || (!state.overview?.liveNpcs && (npcsChanged || draft.warperMode !== saved.warperMode))
+  bar.classList.toggle("restart", willRestart)
+  $("#save-bar-text").textContent = willRestart
+    ? "Unsaved changes · Saving will restart the game server"
+    : "Unsaved changes · Applies live (no restart)"
+  $("#btn-save-settings").textContent = willRestart ? "Save and restart" : "Save live"
+}
+
+function filterNpcItems() {
+  const query = ($("#npc-search")?.value ?? "").trim().toLowerCase()
+  document.querySelectorAll("#npc-groups .card").forEach(card => {
+    let shown = 0
+    card.querySelectorAll(".npc-item").forEach(row => {
+      const match = !query || row.textContent.toLowerCase().includes(query)
+      row.hidden = !match
+      if (match) shown++
+    })
+    card.hidden = shown === 0
+  })
+}
+
+function renderBattlegrounds() {
+  const { rates, counts } = state.overview
+  const bgForm = $("#bg-form")
+  bgForm.elements.battlegroundBots.checked = Boolean(rates.battlegroundBots)
+  bgForm.elements.battlegroundTier.value = rates.battlegroundTier || "standard"
+  bgForm.elements.battlegroundAnnounce.checked = rates.battlegroundAnnounce !== false
+  const recruiter = bgForm.elements.npc_bgRecruiter
+  if (recruiter) recruiter.checked = Boolean(rates.npcs?.bgRecruiter)
+
+  const online = Number(counts?.bgBotsOnline ?? 0)
+  const pill = $("#bg-bots-pill")
+  const navBadge = $("#nav-bg-badge")
+  if (rates.battlegroundBots) {
+    pill.textContent = online > 0 ? `${online} bots online (${rates.battlegroundTier})` : `Enabled (${rates.battlegroundTier}) — signing in`
+    pill.className = `pill ${online > 0 ? "ok" : "warn"}`
+    navBadge.textContent = online > 0 ? `${online} bots` : "On"
+    navBadge.hidden = false
+  } else {
+    pill.textContent = "Off"
+    pill.className = "pill"
+    navBadge.hidden = true
+  }
+}
+
 function renderNpcs() {
   const { rates, serverPresets = [], npcCatalog = [] } = state.overview
   const npcsForm = $("#npcs-form")
   npcsForm.elements.startPoint.value = rates.startPoint || "prontera"
   npcsForm.elements.warperMode.value = rates.warperMode || "all"
-  npcsForm.elements.battlegroundBots.checked = Boolean(rates.battlegroundBots)
-  npcsForm.elements.battlegroundTier.value = rates.battlegroundTier || "standard"
 
   const presetHost = $("#server-presets")
   presetHost.replaceChildren(...serverPresets.map(preset => {
@@ -121,7 +185,7 @@ function renderNpcs() {
       for (const [key, value] of Object.entries(preset.patch)) {
         if (key === "npcs") {
           for (const [npcKey, enabled] of Object.entries(value)) {
-            const box = npcsForm.querySelector(`input[name="npc_${npcKey}"]`)
+            const box = findNpcCheckbox(npcKey)
             if (box) box.checked = Boolean(enabled)
           }
         } else if (key === "startPoint" || key === "warperMode") {
@@ -131,7 +195,8 @@ function renderNpcs() {
           else ratesForm.elements[key].value = String(value)
         }
       }
-      showToast(`Filled in "${preset.name}". Save to restart the server with it.`)
+      updateSaveBar()
+      showToast(`Filled in "${preset.name}". Save to apply.`)
     })
     return card
   }))
@@ -164,6 +229,9 @@ function renderNpcs() {
     `
     return card
   }))
+  renderBattlegrounds()
+  filterNpcItems()
+  updateSaveBar()
 }
 
 function renderOverview() {
@@ -174,6 +242,8 @@ function renderOverview() {
   $("#stat-online").textContent = String(counts.online)
   $("#stat-accounts").textContent = String(counts.accounts)
   $("#stat-characters").textContent = String(counts.characters)
+  $("#nav-acc-badge").textContent = String(counts.accounts)
+  $("#nav-char-badge").textContent = String(counts.characters)
   $("#stat-social").textContent = `${counts.guilds ?? 0} / ${counts.parties ?? 0}`
   $("#stat-rates").textContent = `${rates.baseExp}x / ${rates.jobExp}x / ${rates.dropCommon}x`
 
@@ -193,6 +263,7 @@ function renderOverview() {
       for (const [key, value] of Object.entries(preset.rates)) {
         if (form.elements[key]) form.elements[key].value = String(value)
       }
+      updateSaveBar()
       showToast(`Filled in the ${preset.name} rates. Save to restart the server with them.`)
     })
     return btn
@@ -480,25 +551,41 @@ $("#btn-restart").addEventListener("click", async () => {
 
 $("#btn-load-logs").addEventListener("click", loadLogs)
 
-// Save rates, rules, and NPCs
+// Save rates, rules, NPCs, and Battlegrounds
 async function submitSettings(event) {
-  event.preventDefault()
-  const form = event.currentTarget
-  const submit = form.querySelector("button[type=submit]")
-  submit.disabled = true
+  event?.preventDefault?.()
+  const buttons = [
+    ...document.querySelectorAll("#rates-form button[type=submit], #npcs-form button[type=submit], #bg-form button[type=submit]"),
+    $("#btn-save-settings"),
+  ].filter(Boolean)
+  for (const btn of buttons) btn.disabled = true
   try {
-    await api("/api/rates", { method: "PUT", body: collectRatesPayload() })
-    showToast("Settings saved and game server restarted.")
+    const result = await api("/api/rates", { method: "PUT", body: collectRatesPayload() })
+    showToast(result.restarted
+      ? "Settings saved and game server restarted."
+      : "Settings saved and applied live (no restart needed).")
     await refreshAll()
   } catch (error) {
     showToast(error.message, true)
   } finally {
-    submit.disabled = false
+    for (const btn of buttons) btn.disabled = false
   }
 }
 
 $("#rates-form").addEventListener("submit", submitSettings)
 $("#npcs-form").addEventListener("submit", submitSettings)
+$("#bg-form").addEventListener("submit", submitSettings)
+$("#btn-save-settings").addEventListener("click", submitSettings)
+$("#btn-discard-settings").addEventListener("click", () => {
+  renderOverview()
+  renderNpcs()
+  showToast("Unsaved changes discarded.")
+})
+for (const id of ["#rates-form", "#npcs-form", "#bg-form"]) {
+  $(id).addEventListener("input", updateSaveBar)
+  $(id).addEventListener("change", updateSaveBar)
+}
+$("#npc-search").addEventListener("input", filterNpcItems)
 
 $("#npc-groups").addEventListener("click", event => {
   const btn = event.target.closest("button[data-group-toggle]")
@@ -507,6 +594,7 @@ $("#npc-groups").addEventListener("click", event => {
   $("#npc-groups").querySelectorAll(`input[data-npc-group="${btn.dataset.groupToggle}"]`).forEach(box => {
     box.checked = checked
   })
+  updateSaveBar()
 })
 
 // Create account

@@ -27,7 +27,7 @@ Guidance for coding agents working on Bifrost. Read [README.md](README.md) first
 ## Running a host
 
 - `npm start` takes ports 8099 (game) and 8100 (admin) by default. When another host already runs, start yours with `--port` and `--admin-port` and leave the other one alone.
-- **Saving in the admin page restarts the game server**, which signs out everyone online. Change rates and rules there only when nobody is playing.
+- **Saving rates, rules, the start point or the message of the day in the admin page restarts the game server**, which signs out everyone online; change those only when nobody is playing. NPC switches, the Warper mode and the battleground settings apply live (`settingsRequireRestart` in `server/admin.mjs`).
 - A changed NPC script under `rathena/npc/` reaches a running server without a restart: `docker compose cp` it into `/rathena/npc/custom/`, then `@loadnpc` (new file) or `@reloadnpcfile` (changed file) from an administrator account. `docker compose build game` makes the next start include it.
 - `node scripts/account.mjs` creates accounts; give a test account administrator rights (group 99) only while you need `@commands`, then set it back to 0.
 

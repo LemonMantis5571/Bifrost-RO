@@ -2,7 +2,7 @@
 // small rules of how they are shown and typed.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { parseWhisper } from "../chat-commands.mjs"
+import { classifyChannelMessage, parseChannel, parseWhisper } from "../chat-commands.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
 import { Locale } from "../i18n.mjs"
 import { lengths, whisper } from "../protocol.mjs"
@@ -187,4 +187,31 @@ test("whispers are kept in the chat with who they came from or went to", () => {
     { channel: "whisper", text: "over here", from: "Friend", to: undefined },
     { channel: "whisper", text: "coming", from: undefined, to: "Other" },
   ])
+})
+
+test("global chat channels parse #prefixes and classify incoming 0x02c1 channel packets", () => {
+  assert.deepEqual(parseChannel("#g hello world"), { channel: "general", target: "#general", text: "hello world" })
+  assert.deepEqual(parseChannel("#trade S> +7 Jur [3]"), { channel: "trade", target: "#trade", text: "S> +7 Jur [3]" })
+  assert.deepEqual(parseChannel("#t"), { channel: "trade", target: "#trade", text: "" })
+  assert.deepEqual(parseChannel("#lfg LF High Priest"), { channel: "lfg", target: "#lfg", text: "LF High Priest" })
+  assert.deepEqual(parseChannel("#bg KVM 9/10!"), { channel: "bg", target: "#bg", text: "KVM 9/10!" })
+  assert.equal(parseChannel("#unknown hi"), undefined)
+  assert.equal(parseChannel("hello #trade"), undefined)
+
+  assert.equal(classifyChannelMessage("[General] Alice : hi"), "general")
+  assert.equal(classifyChannelMessage("[Trade] Bob : S> Elunium"), "trade")
+  assert.equal(classifyChannelMessage("[LFG] Cara : ET run?"), "lfg")
+  assert.equal(classifyChannelMessage("[BG] Dan : join KVM"), "bg")
+  assert.equal(classifyChannelMessage("Some system notice"), "system")
+
+  const chat02c1 = text => {
+    const body = Buffer.from(`${text}\0`)
+    const bytes = new Uint8Array(12 + body.length)
+    bytes[0] = 0xc1
+    bytes[1] = 0x02
+    bytes.set(body, 12)
+    return decodeMapPacket(0x02c1, bytes)
+  }
+  assert.deepEqual(chat02c1("[Trade] Bob : S> Hydra Card"), { type: "message", channel: "trade", text: "[Trade] Bob : S> Hydra Card" })
+  assert.deepEqual(chat02c1("Welcome!"), { type: "message", channel: "system", text: "Welcome!" })
 })

@@ -86,6 +86,8 @@ export const defaultRates = Object.freeze({
   // Bot players who wait in the KVM (Level 80 and up) queue, so one player joining starts a 5 against 5.
   battlegroundBots: false,
   battlegroundTier: "standard",
+  // Broadcast server-wide announcements when a battleground queue is filling up or starting.
+  battlegroundAnnounce: true,
   motd: "",
   customBattleConf: "",
 })
@@ -287,6 +289,7 @@ export function validateRates(input = {}) {
     helpers: anyNpcEnabled,
     battlegroundBots: bool("battlegroundBots"),
     battlegroundTier: battlegroundTiers.includes(input.battlegroundTier) ? input.battlegroundTier : defaultRates.battlegroundTier,
+    battlegroundAnnounce: bool("battlegroundAnnounce"),
     startPoint,
     warperMode,
     npcs,
@@ -352,7 +355,38 @@ export function formatNpcsConf(rates) {
   const lines = npcCatalog.map(({ key }) => `${key}=${npcs[key] ? 1 : 0}`)
   lines.push(`warperMode=${rates.warperMode === "towns_only" ? "towns_only" : "all"}`)
   lines.push(`battlegroundBots=${rates.battlegroundBots ? 1 : 0}`)
+  lines.push(`battlegroundAnnounce=${rates.battlegroundAnnounce === false ? 0 : 1}`)
   return `${lines.join("\n")}\n`
+}
+
+/**
+ * Whether changing from `before` to `after` requires restarting rAthena.
+ * NPC toggles, Warper mode, and battleground bots apply live via `bifrost_npc_state` and `onSettings`;
+ * battle_conf rates/rules, registration lock, start point, and MOTD still need a restart.
+ */
+export function settingsRequireRestart(before, after) {
+  if (formatBattleConf(before) !== formatBattleConf(after)) return true
+  if (formatLoginConf(before) !== formatLoginConf(after)) return true
+  if (formatCharConf(before) !== formatCharConf(after)) return true
+  if ((before.motd ?? "").trim() !== (after.motd ?? "").trim()) return true
+  return false
+}
+
+/** SQL that updates `bifrost_npc_state` atomically and bumps `_version` so BifrostNpcControl applies it live. */
+export function formatNpcStateSql(rates, version = String(Date.now())) {
+  const npcs = rates.npcs ?? defaultNpcs
+  const rows = [
+    ["warperMode", rates.warperMode === "towns_only" ? "towns_only" : "all"],
+    ["battlegroundBots", rates.battlegroundBots ? "1" : "0"],
+    ["battlegroundAnnounce", rates.battlegroundAnnounce === false ? "0" : "1"],
+    ...npcCatalog.map(({ key }) => [key, npcs[key] ? "1" : "0"]),
+    ["_version", String(version)],
+  ]
+  const values = rows.map(([key, value]) => `(${sqlString(key)}, ${sqlString(value)})`).join(", ")
+  return [
+    "CREATE TABLE IF NOT EXISTS `bifrost_npc_state` (`key` VARCHAR(64) NOT NULL PRIMARY KEY, `value` VARCHAR(64) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+    `INSERT INTO \`bifrost_npc_state\` (\`key\`, \`value\`) VALUES ${values} ON DUPLICATE KEY UPDATE \`value\` = VALUES(\`value\`);`,
+  ].join("\n")
 }
 
 export async function readSavedRates(root) {
@@ -572,38 +606,62 @@ export function createAdminBackend({
     return rows.map(row => Object.values(row)[0]).filter(name => /^storage(_\d+)?$/.test(name))
   }
 
+  // BifrostNpcControl sets `_ready = '1'` in MariaDB once it starts polling `bifrost_npc_state`.
+  // When absent (for example on an older game image before rebuild), NPC changes fall back to a restart.
+  const liveNpcsReady = () => {
+    try {
+      const rows = queryDb("SELECT `value` FROM `bifrost_npc_state` WHERE `key` = '_ready' LIMIT 1;")
+      return rows[0]?.value === "1"
+    } catch {
+      return false
+    }
+  }
+
   return {
     async overview() {
       const rates = await readSavedRates(root)
       const server = getServerStatus()
-      let counts = { accounts: 0, characters: 0, online: 0, guilds: 0, parties: 0 }
+      let counts = { accounts: 0, characters: 0, online: 0, guilds: 0, parties: 0, bgBotsOnline: 0 }
       try {
         const [acc] = queryDb("SELECT COUNT(*) AS n FROM login WHERE account_id >= 2000000;")
         const [ch] = queryDb("SELECT COUNT(*) AS n, COALESCE(SUM(online > 0), 0) AS onl FROM `char`;")
         const [g] = queryDb("SELECT COUNT(*) AS n FROM guild;")
         const [p] = queryDb("SELECT COUNT(*) AS n FROM party;")
+        const [bg] = queryDb("SELECT COALESCE(SUM(c.online > 0), 0) AS onl FROM `char` c JOIN login l ON l.account_id = c.account_id WHERE l.userid LIKE 'botbg%';")
         counts = {
           accounts: Number(acc?.n ?? 0),
           characters: Number(ch?.n ?? 0),
           online: Number(ch?.onl ?? 0),
           guilds: Number(g?.n ?? 0),
           parties: Number(p?.n ?? 0),
+          bgBotsOnline: Number(bg?.onl ?? 0),
         }
       } catch {
         // database may still be starting
       }
-      return { server, counts, rates, presets: ratePresets, serverPresets, npcCatalog, jobs: preRenewalJobs, towns }
+      return { server, counts, rates, liveNpcs: liveNpcsReady(), presets: ratePresets, serverPresets, npcCatalog, jobs: preRenewalJobs, towns }
     },
 
     async updateRates(body) {
+      const previous = await readSavedRates(root)
       const saved = await saveRates(root, body)
       onSettings(saved)
       const apply = body?.apply !== false
+      let restarted = false
       if (apply) {
         writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved))
-        restartGame()
+        const needsRestart = body?.forceRestart === true || settingsRequireRestart(previous, saved)
+        const npcsUnchanged = JSON.stringify(previous.npcs) === JSON.stringify(saved.npcs) && previous.warperMode === saved.warperMode
+        if (!needsRestart && liveNpcsReady()) {
+          queryDb(formatNpcStateSql(saved))
+        } else if (!needsRestart && npcsUnchanged) {
+          // Only battleground bot settings (or nothing) changed; onSettings already applied them live.
+        } else {
+          restartGame()
+          restarted = true
+        }
       }
-      return { rates: saved, applied: apply }
+      return { rates: saved, applied: apply, restarted }
     },
 
     restartServer() {
@@ -1047,6 +1105,23 @@ function sendJson(response, status, payload) {
     "Cache-Control": "no-store",
   })
   response.end(body)
+}
+
+/**
+ * Returns the running host's tokenized admin URL from `.bifrost/host.json` if it responds locally,
+ * so `npm run admin` opens the live host dashboard instead of starting a disconnected second server.
+ */
+export async function findRunningAdmin(root, { fetchImpl = fetch } = {}) {
+  try {
+    const host = JSON.parse(await readFile(path.join(root, ".bifrost", "host.json"), "utf8"))
+    if (typeof host?.admin !== "string") return undefined
+    const probe = new URL("/", host.admin)
+    if (probe.hostname !== "127.0.0.1") return undefined
+    const response = await fetchImpl(probe, { method: "HEAD", signal: AbortSignal.timeout(1000) })
+    return response.ok ? host.admin : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /**

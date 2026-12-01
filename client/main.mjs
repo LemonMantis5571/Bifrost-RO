@@ -167,6 +167,18 @@ async function start() {
   let partyVitalsAskedAt = -Infinity
   let noPartyVitals = false
   let lastPartyMemberCount = 0
+  // And notifies everyone when a battleground queue fills up (npc:BifrostBgAnnounce).
+  let bgAnnounceAskedAt = -Infinity
+  let noBgAnnounce = false
+  function notifyBattleground(kind, name, waiting = 0) {
+    if (noBgAnnounce || !name) return
+    try {
+      session.battlegroundAnnounce(kind, name, waiting)
+      bgAnnounceAskedAt = performance.now()
+    } catch {
+      // Session may be transitioning maps.
+    }
+  }
   function askPartyVitals() {
     if (noPartyVitals || !state.party || hud?.root.hidden) return
     try {
@@ -353,7 +365,19 @@ async function start() {
           partyVitalsAskedAt = -Infinity
           break
         }
+        // Likewise when an older server lacks BifrostBgAnnounce.
+        if (event.result !== 0 && !noBgAnnounce && bgAnnounceAskedAt > lastWhisperAt && performance.now() - bgAnnounceAskedAt < gatesAnswerMs) {
+          noBgAnnounce = true
+          bgAnnounceAskedAt = -Infinity
+          break
+        }
         if (event.result !== 0 && lastWhisper) tell((ui.chat.whisperFailed[event.result] ?? ui.chat.whisperFailed[1])(lastWhisper))
+        break
+      case "battlegroundQueue":
+        notifyBattleground("queue", event.name, event.waiting)
+        break
+      case "battlegroundReady":
+        notifyBattleground("ready", event.name)
         break
       case "partyLeave":
         if (event.result > 1) break
@@ -490,6 +514,8 @@ async function start() {
     playerNameTimer = 0
     noPartyVitals = false
     partyVitalsAskedAt = -Infinity
+    noBgAnnounce = false
+    bgAnnounceAskedAt = -Infinity
     lastPartyMemberCount = 0
     for (const request of requests.splice(0)) request.dismiss()
     state.reset()
@@ -740,6 +766,7 @@ async function start() {
     state, locale, assets, windows, scene,
     onChat: text => session.say(state.self.name, text),
     onPartyChat: text => session.partySay(state.self.name, text),
+    onChannelChat: (target, text) => session.channelSay(target, text),
     onWhisper: sendWhisper,
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
     onSlash: handleSlashCommand,

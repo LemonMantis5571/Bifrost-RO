@@ -486,7 +486,13 @@ export async function runBots({
             log(`${this.plan.name} could not queue for ${event.name}: ${event.result}.`)
           }
           break
+        case "battlegroundQueue":
+          if (this.plan.role === "battleground" && event.waiting > 0) {
+            this.session.battlegroundAnnounce("queue", event.name, event.waiting)
+          }
+          break
         case "battlegroundReady":
+          if (this.plan.role === "battleground") this.session.battlegroundAnnounce("ready", event.name)
           // Accept the call to enter at a human pace, well inside rAthena's 20 seconds.
           this.queue = "entering"
           setTimeout(() => {

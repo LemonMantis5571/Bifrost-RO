@@ -149,6 +149,13 @@ export class GameSession {
   partySay(name, message) { return this.#act(() => partyChat(name, message)) }
   // A private message to one character by name.
   whisper(name, message) { return this.#act(() => whisper(name, message)) }
+  // A message to one of the server's global chat channels (#general, #trade, #lfg, #bg).
+  channelSay(target, message) { return this.#act(() => whisper(target, message)) }
+  // Tells Bifrost's server-side battleground announcer about a filling queue or starting match.
+  battlegroundAnnounce(kind, name, waiting = 0) {
+    const payload = kind === "ready" ? `ready|${name}` : `queue|${name}|${waiting}`
+    return this.#act(() => whisper("npc:BifrostBgAnnounce", payload))
+  }
   // Storage: `index` is the item's index in the bag (put) or in the storage (take).
   storagePut(index, amount) { return this.#act(() => storagePut(index, amount)) }
   storageTake(index, amount) { return this.#act(() => storageTake(index, amount)) }

@@ -1,12 +1,13 @@
 // Admin dashboard backend, validation, security gates (loopback/proxy/token), and API endpoints.
 import assert from "node:assert/strict"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
 import {
-  createAdminBackend, defaultRates, formatBattleConf, formatCharConf, formatLoginConf, formatNpcsConf, parseTsv,
-  readSavedRates, saveRates, serverPresets, startAdmin, validateRates,
+  createAdminBackend, defaultRates, findRunningAdmin, formatBattleConf, formatCharConf, formatLoginConf,
+  formatNpcStateSql, formatNpcsConf, parseTsv, readSavedRates, saveRates, serverPresets, settingsRequireRestart,
+  startAdmin, validateRates,
 } from "../admin.mjs"
 
 async function tempDir(t) {
@@ -67,7 +68,10 @@ test("Bifrost's helper NPCs are off on a new server and every one is on in the S
   const fresh = validateRates({})
   assert.equal(fresh.helpers, false)
   assert.match(formatNpcsConf(fresh), /trainer=0/)
-  assert.doesNotMatch(formatNpcsConf(fresh), /=1/)
+  assert.match(formatNpcsConf(fresh), /battlegroundBots=0/)
+  assert.match(formatNpcsConf(fresh), /battlegroundAnnounce=1/)
+  // Every optional NPC is off by default on a fresh server.
+  assert.doesNotMatch(formatNpcsConf(fresh).replace(/^battlegroundAnnounce=1\n?/m, ""), /=1/)
   // Saved settings from before a new NPC existed leave that NPC off.
   assert.equal(validateRates({ npcs: { warper: true } }).npcs.trainer, false)
   const sandbox = validateRates(serverPresets.find(p => p.id === "sandbox").patch)
@@ -217,4 +221,91 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
   const backup = await fetch(`${base}/api/server/backup`, { headers: auth })
   assert.equal(backup.status, 200)
   assert.equal(await backup.text(), "-- SQL DUMP\n")
+})
+
+test("NPC toggles and Warper mode apply live without restarting when BifrostNpcControl is ready", async t => {
+  const root = await tempDir(t)
+  const queries = []
+  let restarts = 0
+  let ready = true
+  const notified = []
+
+  const queryDb = sql => {
+    queries.push(sql)
+    if (sql.includes("WHERE `key` = '_ready'")) return ready ? [{ value: "1" }] : []
+    return []
+  }
+
+  const backend = createAdminBackend({
+    root,
+    queryDb,
+    writeGameConfig: () => {},
+    restartGame: () => { restarts++ },
+    getServerStatus: () => ({ running: true, status: "running (healthy)" }),
+    onSettings: saved => notified.push(saved),
+  })
+
+  // Turning on NPCs, switching warper mode, and toggling BG broadcasts does not restart rAthena when `_ready = 1`.
+  const npcRes = await backend.updateRates({
+    ...defaultRates,
+    npcs: { ...defaultRates.npcs, trainer: true, warper: true },
+    warperMode: "towns_only",
+    battlegroundBots: true,
+    battlegroundTier: "bis",
+    battlegroundAnnounce: false,
+  })
+  assert.equal(npcRes.restarted, false)
+  assert.equal(restarts, 0)
+  assert.equal(notified.length, 1)
+  assert.ok(queries.some(sql =>
+    sql.includes("INSERT INTO `bifrost_npc_state`")
+    && sql.includes("('trainer', '1')")
+    && sql.includes("('warperMode', 'towns_only')")
+    && sql.includes("('battlegroundAnnounce', '0')"),
+  ))
+
+  // Changing rates or startPoint still restarts the game server.
+  const rateRes = await backend.updateRates({ ...npcRes.rates, baseExp: 5 })
+  assert.equal(rateRes.restarted, true)
+  assert.equal(restarts, 1)
+
+  const startRes = await backend.updateRates({ ...rateRes.rates, startPoint: "novice_grounds" })
+  assert.equal(startRes.restarted, true)
+  assert.equal(restarts, 2)
+
+  // On an older container without BifrostNpcControl (`_ready` absent), NPC toggles fall back to a restart,
+  // while battleground-bots-only changes still apply live.
+  ready = false
+  const bgOnly = await backend.updateRates({ ...startRes.rates, battlegroundTier: "budget" })
+  assert.equal(bgOnly.restarted, false)
+  assert.equal(restarts, 2)
+
+  const fallbackNpc = await backend.updateRates({ ...bgOnly.rates, npcs: { ...bgOnly.rates.npcs, healer: true } })
+  assert.equal(fallbackNpc.restarted, true)
+  assert.equal(restarts, 3)
+
+  assert.equal(settingsRequireRestart(defaultRates, { ...defaultRates, warperMode: "towns_only" }), false)
+  assert.equal(settingsRequireRestart(defaultRates, { ...defaultRates, motd: "Hello" }), true)
+  assert.match(formatNpcStateSql(defaultRates, "42"), /\('_version', '42'\)/)
+})
+
+test("findRunningAdmin returns a live local admin URL from .bifrost/host.json and rejects stale or non-loopback URLs", async t => {
+  const root = await tempDir(t)
+  assert.equal(await findRunningAdmin(root), undefined)
+
+  const admin = await startAdmin({ root, token: "live-token", backend: createAdminBackend({ root, queryDb: () => [] }) })
+  t.after(() => admin.close())
+
+  await mkdir(path.join(root, ".bifrost"), { recursive: true })
+  await writeFile(path.join(root, ".bifrost", "host.json"), JSON.stringify({ admin: admin.url }))
+  assert.equal(await findRunningAdmin(root), admin.url)
+
+  // Reject non-loopback URLs even if written to host.json.
+  await writeFile(path.join(root, ".bifrost", "host.json"), JSON.stringify({ admin: "https://example.com/#admin=x" }))
+  assert.equal(await findRunningAdmin(root), undefined)
+
+  // Closed server returns undefined.
+  await admin.close()
+  await writeFile(path.join(root, ".bifrost", "host.json"), JSON.stringify({ admin: admin.url }))
+  assert.equal(await findRunningAdmin(root), undefined)
 })

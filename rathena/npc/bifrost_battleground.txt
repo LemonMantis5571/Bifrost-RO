@@ -60,3 +60,88 @@ gonryun,162,124,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#gon	728
 ayothaya,215,171,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#ayo	728
 xmas,151,136,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#xmas	728
 moscovia,226,193,4	duplicate(BifrostBgRecruit)	Battleground Recruiter#mos	728
+
+//===== Bifrost ==============================================
+//= Battleground Queue Announcer (Bifrost's own)
+//===== Description: =========================================
+//= Broadcasts server-wide notices when a battleground queue is
+//= filling up or full and starting. Clients and bots whisper
+//= "queue|<bg name>|<waiting>" or "ready|<bg name>" to
+//= "npc:BifrostBgAnnounce"; a 3-second debounce collapses rapid
+//= bot sign-ins into a single clean broadcast, and only the five
+//= Pre-Renewal battlegrounds are accepted.
+//============================================================
+-	script	BifrostBgAnnounce	-1,{
+	end;
+
+OnInit:
+	setarray .names$[0],
+		"KVM (Level 80 and up)",
+		"KVM (Level 60~79)",
+		"KVM (Level 59 and below",
+		"Tierra Gorge",
+		"Flavius";
+	setarray .labels$[0],
+		"KVM (Level 80 and up)",
+		"KVM (Level 60~79)",
+		"KVM (Level 59 and below)",
+		"Tierra Gorge",
+		"Flavius";
+	setarray .max[0], 10, 10, 10, 20, 20;
+	end;
+
+OnWhisperGlobal:
+	if (!$BIFROST_BG_ANNOUNCE) end;
+	.@msg$ = @whispervar0$;
+	if (.@msg$ == "") end;
+	explode(.@parts$, .@msg$, "|");
+	.@kind$ = .@parts$[0];
+	.@name$ = .@parts$[1];
+	.@idx = -1;
+	for (.@i = 0; .@i < getarraysize(.names$); .@i++) {
+		if (.names$[.@i] == .@name$) {
+			.@idx = .@i;
+			break;
+		}
+	}
+	if (.@idx < 0) end;
+	.@now = gettimetick(2);
+
+	if (.@kind$ == "ready") {
+		if (.@now - .last_ready[.@idx] < 30) end;
+		.last_ready[.@idx] = .@now;
+		.pending[.@idx] = 0;
+		.last_count[.@idx] = 0;
+		announce "[Battlegrounds] " + .labels$[.@idx] + " is full and starting!", bc_all, 0xFFB06B;
+		end;
+	}
+
+	if (.@kind$ == "queue") {
+		.@waiting = atoi(.@parts$[2]);
+		if (.@waiting < 1 || .@waiting >= .max[.@idx]) end;
+		if (.@waiting == .last_count[.@idx] && .@now - .last_time[.@idx] < 60) end;
+		.pending[.@idx] = .@waiting;
+		stopnpctimer;
+		initnpctimer;
+		end;
+	}
+	end;
+
+OnTimer3000:
+	stopnpctimer;
+	if (!$BIFROST_BG_ANNOUNCE) end;
+	.@now = gettimetick(2);
+	for (.@i = 0; .@i < getarraysize(.names$); .@i++) {
+		.@waiting = .pending[.@i];
+		if (.@waiting < 1 || .@waiting >= .max[.@i]) continue;
+		.pending[.@i] = 0;
+		if (.@waiting == .last_count[.@i] && .@now - .last_time[.@i] < 60) continue;
+		if (.@now - .last_time[.@i] < 8 && .@waiting < .max[.@i] - 1) continue;
+		.last_count[.@i] = .@waiting;
+		.last_time[.@i] = .@now;
+		.@need = .max[.@i] - .@waiting;
+		.@more$ = (.@need == 1 ? "1 more needed!" : .@need + " more needed");
+		announce "[Battlegrounds] " + .labels$[.@i] + ": " + .@waiting + "/" + .max[.@i] + " queued (" + .@more$ + ") - press Alt+B to join.", bc_all, 0xFFB06B;
+	}
+	end;
+}

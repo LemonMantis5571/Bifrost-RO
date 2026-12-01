@@ -9,7 +9,7 @@
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, rmSync } from "node:fs"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { openAssets } from "../server/assets.mjs"
 import { prepareImages, sourceFingerprint } from "../server/images.mjs"
@@ -266,10 +266,12 @@ async function start() {
   })
   let tunnel
   let bots
+  let ratesWatch
   let stopping = false
   const stop = () => {
     if (stopping) return
     stopping = true
+    clearInterval(ratesWatch)
     rmSync(hostFile, { force: true })
     bots?.kill()
     battlegroundCrew?.kill()
@@ -294,6 +296,27 @@ async function start() {
   readLine(bridge.stdout, /^listening (\S+) token (\S+)$/, ([, address, bridgeToken]) => {
     const invite = new URLSearchParams({ invite: bridgeToken })
     const local = `http://${address}/#${invite}`
+    let publicURL
+    const printLinks = () => {
+      const lines = [
+        "",
+        `  Play here:   ${local}`,
+        `  Admin panel: ${admin.url}  (local host only — never shared)`,
+      ]
+      if (publicURL) lines.push(`  Friends:     ${publicURL}/#${invite}`)
+      console.log(`${lines.join("\n")}\n`)
+    }
+    const url = `http://${address}/`
+    const writeHostInfo = () => {
+      const info = {
+        url, token: bridgeToken, invite: local, admin: admin.url,
+        ...(publicURL ? { friends: `${publicURL}/#${invite}` } : {}),
+        pid: process.pid,
+      }
+      return mkdir(path.dirname(hostFile), { recursive: true })
+        .then(() => writeFile(hostFile, `${JSON.stringify(info, null, 2)}\n`))
+        .catch(error => console.warn(`Could not write ${hostFile}: ${error.message}`))
+    }
     console.log(`
 Bifrost is ready.
 
@@ -301,17 +324,32 @@ Bifrost is ready.
   Admin panel: ${admin.url}  (local host only — never shared)
 
 Everyone signs up on the sign-in screen by choosing "Create an account". Press Ctrl+C here to stop.`)
-    const url = `http://${address}/`
-    mkdir(path.dirname(hostFile), { recursive: true })
-      .then(() => writeFile(hostFile, `${JSON.stringify({ url, token: bridgeToken, invite: local, pid: process.pid }, null, 2)}\n`))
-      .catch(error => console.warn(`Could not write ${hostFile}: ${error.message}`))
+    writeHostInfo()
     bridgeAddress = { url, token: bridgeToken }
     readSavedRates(root).then(syncBattlegroundBots).catch(error => console.warn(error.message))
+    // Also watch .bifrost/admin-rates.json so settings saved by a standalone admin process sync battleground bots too.
+    const adminRatesPath = path.join(root, ".bifrost", "admin-rates.json")
+    let lastRatesMtime = 0
+    ratesWatch = setInterval(async () => {
+      if (stopping) return
+      const info = await stat(adminRatesPath).catch(() => undefined)
+      if (!info || info.mtimeMs === lastRatesMtime) return
+      lastRatesMtime = info.mtimeMs
+      readSavedRates(root).then(syncBattlegroundBots).catch(error => console.warn(error.message))
+    }, 2000)
+    ratesWatch.unref?.()
     if (botCount > 0) {
       console.log(`\nSigning in ${botCount} bot players. The first start makes their characters, which takes a little longer.`)
       bots = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs")], {
-        cwd: root, stdio: ["ignore", "inherit", "inherit"],
+        cwd: root, stdio: ["ignore", "pipe", "inherit"],
         env: { ...process.env, BIFROST_URL: url, BIFROST_TOKEN: bridgeToken, BIFROST_BOTS: String(botCount), BIFROST_PARENT: String(process.pid) },
+      })
+      bots.stdout.pipe(process.stdout)
+      let linksReprinted = false
+      readLine(bots.stdout, /bots are playing across/, () => {
+        if (linksReprinted) return
+        linksReprinted = true
+        printLinks()
       })
       bots.on("exit", code => {
         if (!stopping && code) console.warn(`The bot players stopped (status ${code}).`)
@@ -325,10 +363,10 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
     tunnel = spawn("cloudflared", ["tunnel", "--url", `http://${address}`], {
       cwd: root, stdio: ["ignore", "pipe", "pipe"],
     })
-    let publicURL
     const report = ([url]) => {
       if (publicURL) return
       publicURL = url
+      writeHostInfo()
       console.log(`\n  Friends:     ${url}/#${invite}\n\nSend them that link. It stops working when you stop Bifrost.`)
     }
     const quickURL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i

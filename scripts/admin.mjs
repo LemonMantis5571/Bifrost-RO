@@ -1,9 +1,9 @@
-// Standalone launcher for the local-only Bifrost Admin Dashboard.
+// Standalone launcher (or opener when a host is already running) for the local-only Bifrost Admin Dashboard.
 //
 //   npm run admin
 //   npm run admin -- --port 8100 --no-open
 import path from "node:path"
-import { startAdmin } from "../server/admin.mjs"
+import { findRunningAdmin, startAdmin } from "../server/admin.mjs"
 import { findFreePort, openBrowser } from "../server/launcher.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
@@ -11,6 +11,15 @@ const args = process.argv.slice(2)
 const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 
 const requested = flag("--port")
+if (!requested && !args.includes("--new")) {
+  const running = await findRunningAdmin(root)
+  if (running) {
+    console.log(`Bifrost Admin (running host): ${running}`)
+    if (!args.includes("--no-open")) openBrowser(running)
+    process.exit(0)
+  }
+}
+
 const port = requested ? Number(requested) : await findFreePort(8100)
 const admin = await startAdmin({ root, projectDir: root, port, log: console.warn })
 

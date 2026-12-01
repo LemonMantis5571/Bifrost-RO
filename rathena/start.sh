@@ -23,6 +23,109 @@ fi
 cat > conf/import/map_conf.txt <<'EOF'
 char_ip: 127.0.0.1
 map_ip: 127.0.0.1
+channel_conf: conf/import/channels.conf
+EOF
+# Global server chat channels (rAthena's built-in channel system). Every player auto-joins them quietly on login
+# and talks via whisper to #general, #trade, #lfg or #bg (which the Bifrost client exposes as chat tabs and channels).
+cat > conf/import/channels.conf <<'EOF'
+channel_config: {
+	colors: {
+		Default: "0xffffff"
+		Red: "0xff0000"
+		Blue: "0x83cfe9"
+		Orange: "0xffa85c"
+		Cyan: "0x7de3eb"
+		Yellow: "0xffff90"
+		Green: "0x28bf00"
+		White: "0xFFFFFF"
+		Purple: "0xD67FFF"
+		LightGreen: "0x8ce69c"
+		Normal: "0x00ff00"
+	}
+	private_channel: {
+		allow: true
+		color: "Default"
+		delay: 1000
+		max_member: 1000
+		self_notif: true
+		join_notif: false
+		leave_notif: false
+		ban: true
+		kick: true
+		color_override: false
+		change_delay: false
+	}
+	channels: (
+	{
+		name: "#general"
+		alias: "[General]"
+		color: "White"
+		type: "CHAN_TYPE_PUBLIC"
+		delay: 1000
+		autojoin: true
+		leave: false
+		self_notif: false
+	},
+	{
+		name: "#trade"
+		alias: "[Trade]"
+		color: "LightGreen"
+		type: "CHAN_TYPE_PUBLIC"
+		delay: 1000
+		autojoin: true
+		leave: false
+		self_notif: false
+	},
+	{
+		name: "#lfg"
+		alias: "[LFG]"
+		color: "Cyan"
+		type: "CHAN_TYPE_PUBLIC"
+		delay: 1000
+		autojoin: true
+		leave: false
+		self_notif: false
+	},
+	{
+		name: "#bg"
+		alias: "[BG]"
+		color: "Orange"
+		type: "CHAN_TYPE_PUBLIC"
+		delay: 1000
+		autojoin: true
+		leave: false
+		self_notif: false
+	},
+	{
+		name: "#support"
+		alias: "[Support]"
+		color: "Blue"
+		type: "CHAN_TYPE_PUBLIC"
+		delay: 1000
+		autojoin: false
+	}
+	)
+	ally: {
+		name: "#ally"
+		alias: "[Ally]"
+		color: "Green"
+		type: "CHAN_TYPE_ALLY"
+		delay: 1000
+		autojoin: false
+		leave: true
+		chat: true
+	}
+	map: {
+		name: "#map"
+		alias: "[Map]"
+		color: "Yellow"
+		type: "CHAN_TYPE_MAP"
+		delay: 1000
+		autojoin: false
+		leave: true
+		chat: true
+	}
+}
 EOF
 # Every player reaches the servers from the bridge's one address. rAthena's flood guard takes five connections
 # from one address within three seconds for an attack and then refuses that address for ten minutes, which
@@ -186,6 +289,8 @@ declare -A NPC=(
 warper_mode="all"
 # Whether Bifrost's battleground bots wait in the KVM queue, which the Battleground Recruiter mentions.
 battleground_bots=0
+# Whether filling battleground queues broadcast server-wide announcements.
+battleground_announce=1
 
 if [ -f conf/import/bifrost_npcs.conf ]; then
     while IFS='=' read -r k v; do
@@ -196,87 +301,61 @@ if [ -f conf/import/bifrost_npcs.conf ]; then
             warper_mode="$v"
         elif [ "$k" = "battlegroundBots" ]; then
             battleground_bots="$v"
+        elif [ "$k" = "battlegroundAnnounce" ]; then
+            battleground_announce="$v"
         elif [ -n "${NPC[$k]+x}" ]; then
             NPC[$k]="$v"
         fi
     done < conf/import/bifrost_npcs.conf
 fi
 
-if [ "${NPC[warper]}" = "1" ]; then
-    if [ "$warper_mode" = "towns_only" ]; then
-        cp /usr/local/share/bifrost/warper_towns.txt npc/custom/bifrost_warper_towns.txt
-        echo 'npc: npc/custom/bifrost_warper_towns.txt' >> npc/scripts_custom.conf
-    else
-        echo 'npc: npc/custom/warper.txt' >> npc/scripts_custom.conf
-    fi
-fi
-if [ "${NPC[trainer]}" = "1" ]; then
-    cp /usr/local/share/bifrost/helper.txt npc/custom/bifrost_helper.txt
-    echo 'npc: npc/custom/bifrost_helper.txt' >> npc/scripts_custom.conf
-fi
-if [ "${NPC[gearShops]}" = "1" ]; then
-    cp /usr/local/share/bifrost/gear.txt npc/custom/bifrost_gear.txt
-    echo 'npc: npc/custom/bifrost_gear.txt' >> npc/scripts_custom.conf
-fi
-if [ "${NPC[bgRecruiter]}" = "1" ]; then
-    cp /usr/local/share/bifrost/battleground.txt npc/custom/bifrost_battleground.txt
-    echo 'npc: npc/custom/bifrost_battleground.txt' >> npc/scripts_custom.conf
-fi
-if [ "${NPC[cashBoutique]}" = "1" ]; then
-    cp /usr/local/share/bifrost/cashshop.txt npc/custom/bifrost_cashshop.txt
-    echo 'npc: npc/custom/bifrost_cashshop.txt' >> npc/scripts_custom.conf
-fi
+# Load every modular Bifrost NPC script unconditionally so BifrostNpcControl can enable or disable each one
+# at run time from MariaDB (`bifrost_npc_state`) without restarting the game server.
+cp /usr/local/share/bifrost/warper_towns.txt npc/custom/bifrost_warper_towns.txt
+cp /usr/local/share/bifrost/helper.txt npc/custom/bifrost_helper.txt
+cp /usr/local/share/bifrost/gear.txt npc/custom/bifrost_gear.txt
+cp /usr/local/share/bifrost/battleground.txt npc/custom/bifrost_battleground.txt
+cp /usr/local/share/bifrost/cashshop.txt npc/custom/bifrost_cashshop.txt
+cp /usr/local/share/bifrost/supplies.txt npc/custom/bifrost_supplies.txt
+cp /usr/local/share/bifrost/cards.txt npc/custom/bifrost_cards.txt
+cp /usr/local/share/bifrost/services.txt npc/custom/bifrost_services.txt
+cp /usr/local/share/bifrost/progression.txt npc/custom/bifrost_progression.txt
+cp /usr/local/share/bifrost/npc_control.txt npc/custom/bifrost_npc_control.txt
+cat >> npc/scripts_custom.conf <<'EOF'
+npc: npc/custom/warper.txt
+npc: npc/custom/bifrost_warper_towns.txt
+npc: npc/custom/bifrost_helper.txt
+npc: npc/custom/bifrost_gear.txt
+npc: npc/custom/bifrost_battleground.txt
+npc: npc/custom/bifrost_cashshop.txt
+npc: npc/custom/bifrost_supplies.txt
+npc: npc/custom/bifrost_cards.txt
+npc: npc/custom/bifrost_services.txt
+npc: npc/custom/bifrost_progression.txt
+npc: npc/custom/bifrost_npc_control.txt
+EOF
 
-# Shared multi-NPC files: load file if any member is enabled, then disable unchecked sub-NPCs via OnInit.
-disables=()
-if [ "${NPC[classSupplies]}" = "1" ] || [ "${NPC[consumablesShop]}" = "1" ]; then
-    cp /usr/local/share/bifrost/supplies.txt npc/custom/bifrost_supplies.txt
-    echo 'npc: npc/custom/bifrost_supplies.txt' >> npc/scripts_custom.conf
-    if [ "${NPC[classSupplies]}" != "1" ]; then
-        disables+=("Adventurer Supplies" "Alchemist Supplies" "Archer Supplies" "Assassin Supplies" "Blacksmith Supplies" "Gunslinger Supplies" "Mage Supplies" "Ninja Supplies" "Priest Supplies")
-    fi
-    if [ "${NPC[consumablesShop]}" != "1" ]; then
-        disables+=("Consumables & MVP Shop")
-    fi
-fi
-if [ "${NPC[cardShops]}" = "1" ] || [ "${NPC[mvpCardShop]}" = "1" ]; then
-    cp /usr/local/share/bifrost/cards.txt npc/custom/bifrost_cards.txt
-    echo 'npc: npc/custom/bifrost_cards.txt' >> npc/scripts_custom.conf
-    if [ "${NPC[cardShops]}" != "1" ]; then
-        disables+=("Cards A-F" "Cards G-M" "Cards N-S" "Cards T-Z")
-    fi
-    if [ "${NPC[mvpCardShop]}" != "1" ]; then
-        disables+=("MVP Cards")
-    fi
-fi
-if [ "${NPC[healer]}" = "1" ] || [ "${NPC[refineMaster]}" = "1" ] || [ "${NPC[itemSearch]}" = "1" ] || [ "${NPC[cardRemover]}" = "1" ] || [ "${NPC[stylist]}" = "1" ] || [ "${NPC[platinumSkills]}" = "1" ]; then
-    cp /usr/local/share/bifrost/services.txt npc/custom/bifrost_services.txt
-    echo 'npc: npc/custom/bifrost_services.txt' >> npc/scripts_custom.conf
-    [ "${NPC[healer]}" != "1" ] && disables+=("Healer & Buffer")
-    [ "${NPC[refineMaster]}" != "1" ] && disables+=("Refine Master")
-    [ "${NPC[itemSearch]}" != "1" ] && disables+=("Item Search")
-    [ "${NPC[cardRemover]}" != "1" ] && disables+=("Card Remover")
-    [ "${NPC[stylist]}" != "1" ] && disables+=("Stylist")
-    [ "${NPC[platinumSkills]}" != "1" ] && disables+=("Platinum Skills")
-fi
-if [ "${NPC[huntingBoard]}" = "1" ] || [ "${NPC[milestones]}" = "1" ] || [ "${NPC[mvpBounty]}" = "1" ] || [ "${NPC[jobMaster]}" = "1" ]; then
-    cp /usr/local/share/bifrost/progression.txt npc/custom/bifrost_progression.txt
-    echo 'npc: npc/custom/bifrost_progression.txt' >> npc/scripts_custom.conf
-    [ "${NPC[huntingBoard]}" != "1" ] && disables+=("Bounty Board")
-    [ "${NPC[milestones]}" != "1" ] && disables+=("Milestone Manager")
-    [ "${NPC[jobMaster]}" != "1" ] && disables+=("Job Master")
-fi
-
+# Seed the live NPC state table from conf/import/bifrost_npcs.conf (or BIFROST_HELPERS). `_ready` is reset to 0
+# until BifrostNpcControl's OnInit runs, so the admin backend knows whether live toggling is active.
 {
-    printf -- '-\tscript\tBifrostNpcControl\t-1,{\nOnInit:\n'
-    printf -- '\t$BIFROST_NPC_MVPBOUNTY = %s;\n' "${NPC[mvpBounty]}"
-    printf -- '\t$BIFROST_BG_BOTS = %s;\n' "$([ "$battleground_bots" = "1" ] && echo 1 || echo 0)"
-    for npc_name in "${disables[@]}"; do
-        printf -- '\tdisablenpc "%s";\n' "$npc_name"
+    cat <<'SQL'
+CREATE TABLE IF NOT EXISTS `bifrost_npc_state` (
+  `key` VARCHAR(64) NOT NULL PRIMARY KEY,
+  `value` VARCHAR(64) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+TRUNCATE TABLE `bifrost_npc_state`;
+INSERT INTO `bifrost_npc_state` (`key`, `value`) VALUES
+SQL
+    printf "  ('_version', '1'),\n"
+    printf "  ('_ready', '0'),\n"
+    printf "  ('warperMode', '%s'),\n" "$([ "$warper_mode" = "towns_only" ] && echo towns_only || echo all)"
+    printf "  ('battlegroundBots', '%s'),\n" "$([ "$battleground_bots" = "1" ] && echo 1 || echo 0)"
+    printf "  ('battlegroundAnnounce', '%s')" "$([ "$battleground_announce" = "0" ] && echo 0 || echo 1)"
+    for key in "${!NPC[@]}"; do
+        printf ",\n  ('%s', '%s')" "$key" "$([ "${NPC[$key]}" = "1" ] && echo 1 || echo 0)"
     done
-    printf -- '\tend;\n}\n'
-} > npc/custom/bifrost_npc_control.txt
-echo 'npc: npc/custom/bifrost_npc_control.txt' >> npc/scripts_custom.conf
+    printf ";\n"
+} | MYSQL_PWD=ragnarok mariadb --host=db --user=ragnarok --skip-ssl ragnarok
 
 children=()
 cleanup() {

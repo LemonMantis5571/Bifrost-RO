@@ -1,5 +1,5 @@
 // The always-visible interface: the character card, the window buttons, the map and the chat.
-import { parseWhisper } from "../chat-commands.mjs"
+import { globalChannels, parseChannel, parseWhisper } from "../chat-commands.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { menuIcon } from "./icons.mjs"
@@ -26,7 +26,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick }) {
+export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -143,15 +143,22 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   let tab = "all"
   // Who whispers go to while the whisper channel is chosen.
   let whisperTo = ""
-  const visible = entry => tab === "all" || (tab === "party" || tab === "whisper" ? entry.channel === tab : entry.channel === "system" || entry.channel === "broadcast")
+  const globalByKey = new Map(globalChannels.map(entry => [entry.key, entry]))
+  const channelKeys = ["general", "trade", "lfg", "bg", "party", "whisper"]
+  const visible = entry => {
+    if (tab === "all") return true
+    if (tab === "system") return entry.channel === "system" || entry.channel === "broadcast"
+    return entry.channel === tab
+  }
   const log = el("div", { class: "chat-log", role: "log", "aria-live": "polite" })
   const tabs = el("div", { class: "tabs", role: "tablist" }, ...Object.entries(ui.hud.chatTabs).map(([key, label]) => el("button", {
     type: "button", role: "tab", textContent: label, "aria-selected": String(key === tab), dataset: { tab: key },
     onClick: () => {
       tab = key
       for (const button of tabs.children) button.setAttribute("aria-selected", String(button.dataset.tab === tab))
-      if (key === "party" && state.party) setChannel("party")
-      if (key === "whisper" && (whisperTo || state.whisperPartner)) setChannel("whisper")
+      if (globalByKey.has(key)) setChannel(key)
+      else if (key === "party" && state.party) setChannel("party")
+      else if (key === "whisper" && (whisperTo || state.whisperPartner)) setChannel("whisper")
       redraw()
     },
   })))
@@ -159,15 +166,16 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const channelButton = el("button", { type: "button", class: "channel", title: ui.hud.channelHint, onClick: () => nextChannel() })
   function setChannel(value) {
     if (value === "whisper") whisperTo ||= state.whisperPartner
-    channel = value === "party" && state.party ? "party" : value === "whisper" && whisperTo ? "whisper" : "say"
+    if (globalByKey.has(value)) channel = value
+    else channel = value === "party" && state.party ? "party" : value === "whisper" && whisperTo ? "whisper" : "say"
     channelButton.textContent = ui.hud.channels[channel]
-    channelButton.classList.toggle("party", channel === "party")
-    channelButton.classList.toggle("whisper", channel === "whisper")
-    input.placeholder = channel === "party" ? ui.hud.partyPlaceholder : channel === "whisper" ? ui.hud.whisperPlaceholder(whisperTo) : ui.hud.chatPlaceholder
+    for (const key of channelKeys) channelButton.classList.toggle(key, channel === key)
+    input.placeholder = ui.hud.channelPlaceholders?.[channel]
+      ?? (channel === "party" ? ui.hud.partyPlaceholder : channel === "whisper" ? ui.hud.whisperPlaceholder(whisperTo) : ui.hud.chatPlaceholder)
   }
-  // Say, then the party if there is one, then the last whisper partner if there is one.
+  // Say, global channels, then party and whisper partner if present.
   function nextChannel() {
-    const order = ["say", state.party && "party", (whisperTo || state.whisperPartner) && "whisper"].filter(Boolean)
+    const order = ["say", "general", "trade", "lfg", "bg", state.party && "party", (whisperTo || state.whisperPartner) && "whisper"].filter(Boolean)
     setChannel(order[(order.indexOf(channel) + 1) % order.length])
   }
   function whisperWith(name) {
@@ -182,16 +190,21 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
         event.preventDefault()
         const text = input.value.trim()
         const typed = parseWhisper(text)
-        // "/w Name message" whispers whatever the channel, and "%message" goes to the party, as in the
-        // original game.
+        const typedChannel = parseChannel(text)
+        // "/w Name message" whispers, "#trade message" / "#g message" posts to a global channel,
+        // and "%message" goes to the party, whatever the active channel.
         if (typed) {
           whisperWith(typed.to)
           if (typed.text) onWhisper(typed.to, typed.text)
         } else if (/^[/]w(hisper)?\b/i.test(text)) {
           state.addChat({ channel: "system", text: ui.chat.whisperHelp })
+        } else if (typedChannel) {
+          setChannel(typedChannel.channel)
+          if (typedChannel.text) onChannelChat?.(typedChannel.target, typedChannel.text)
         } else if (text.startsWith("/") && onSlash?.(text)) {
           // Handled as a local/protocol slash command (/sit, /stand, /memo, /where, /clear).
         } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
+        else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel).target, text)
         else if (text && channel === "whisper") onWhisper(whisperTo, text)
         else if (text && channel === "party") onPartyChat(text)
         else if (text) onChat(text)

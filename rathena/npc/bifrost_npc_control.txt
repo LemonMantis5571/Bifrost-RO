@@ -1,0 +1,208 @@
+//===== Bifrost ==============================================
+//= Live NPC Controller (Bifrost's own)
+//===== Description: =========================================
+//= Enables and disables Bifrost's optional NPCs at run time without
+//= restarting the game server. All modular NPC scripts are loaded on
+//= startup; this script reads `bifrost_npc_state` in MariaDB on OnInit
+//= and polls its `_version` row every 2 seconds, calling enablenpc or
+//= disablenpc only for NPCs whose state changed.
+//============================================================
+
+-	script	BifrostNpcControl	-1,{
+OnInit:
+	.last_ver$ = "";
+	callsub S_Sync, 1;
+	query_sql("INSERT INTO `bifrost_npc_state` (`key`, `value`) VALUES ('_ready', '1') ON DUPLICATE KEY UPDATE `value` = '1'");
+	initnpctimer;
+	end;
+
+OnTimer2000:
+	.@rows = query_sql("SELECT `value` FROM `bifrost_npc_state` WHERE `key` = '_version' LIMIT 1", .@ver$);
+	if (.@rows > 0 && .@ver$[0] != "" && .@ver$[0] != .last_ver$) {
+		callsub S_Sync, 0;
+	}
+	initnpctimer;
+	end;
+
+S_Sync:
+	.@force = getarg(0);
+	.@huntingBoard = 0;
+	.@milestones = 0;
+	.@mvpBounty = 0;
+	.@cashBoutique = 0;
+	.@jobMaster = 0;
+	.@warper = 0;
+	.@healer = 0;
+	.@stylist = 0;
+	.@cardRemover = 0;
+	.@platinumSkills = 0;
+	.@classSupplies = 0;
+	.@consumablesShop = 0;
+	.@trainer = 0;
+	.@refineMaster = 0;
+	.@itemSearch = 0;
+	.@gearShops = 0;
+	.@cardShops = 0;
+	.@mvpCardShop = 0;
+	.@bgRecruiter = 0;
+	.@warperMode$ = "all";
+	.@bgBots = 0;
+	.@bgAnnounce = 1;
+	.@ver$ = "";
+
+	.@count = query_sql("SELECT `key`, `value` FROM `bifrost_npc_state`", .@k$, .@v$);
+	for (.@i = 0; .@i < .@count; .@i++) {
+		.@key$ = .@k$[.@i];
+		.@val$ = .@v$[.@i];
+		if (.@key$ == "_version") .@ver$ = .@val$;
+		else if (.@key$ == "warperMode") .@warperMode$ = .@val$;
+		else if (.@key$ == "battlegroundBots") .@bgBots = (.@val$ == "1");
+		else if (.@key$ == "battlegroundAnnounce") .@bgAnnounce = (.@val$ != "0");
+		else if (.@key$ == "huntingBoard") .@huntingBoard = (.@val$ == "1");
+		else if (.@key$ == "milestones") .@milestones = (.@val$ == "1");
+		else if (.@key$ == "mvpBounty") .@mvpBounty = (.@val$ == "1");
+		else if (.@key$ == "cashBoutique") .@cashBoutique = (.@val$ == "1");
+		else if (.@key$ == "jobMaster") .@jobMaster = (.@val$ == "1");
+		else if (.@key$ == "warper") .@warper = (.@val$ == "1");
+		else if (.@key$ == "healer") .@healer = (.@val$ == "1");
+		else if (.@key$ == "stylist") .@stylist = (.@val$ == "1");
+		else if (.@key$ == "cardRemover") .@cardRemover = (.@val$ == "1");
+		else if (.@key$ == "platinumSkills") .@platinumSkills = (.@val$ == "1");
+		else if (.@key$ == "classSupplies") .@classSupplies = (.@val$ == "1");
+		else if (.@key$ == "consumablesShop") .@consumablesShop = (.@val$ == "1");
+		else if (.@key$ == "trainer") .@trainer = (.@val$ == "1");
+		else if (.@key$ == "refineMaster") .@refineMaster = (.@val$ == "1");
+		else if (.@key$ == "itemSearch") .@itemSearch = (.@val$ == "1");
+		else if (.@key$ == "gearShops") .@gearShops = (.@val$ == "1");
+		else if (.@key$ == "cardShops") .@cardShops = (.@val$ == "1");
+		else if (.@key$ == "mvpCardShop") .@mvpCardShop = (.@val$ == "1");
+		else if (.@key$ == "bgRecruiter") .@bgRecruiter = (.@val$ == "1");
+	}
+	if (.@ver$ != "") .last_ver$ = .@ver$;
+
+	$BIFROST_NPC_MVPBOUNTY = .@mvpBounty;
+	$BIFROST_BG_BOTS = .@bgBots;
+	$BIFROST_BG_ANNOUNCE = .@bgAnnounce;
+
+	if (.@force || .@huntingBoard != .p_huntingBoard) {
+		.p_huntingBoard = .@huntingBoard;
+		callsub S_SetNpc, "Bounty Board", .@huntingBoard;
+	}
+	if (.@force || .@milestones != .p_milestones) {
+		.p_milestones = .@milestones;
+		callsub S_SetNpc, "Milestone Manager", .@milestones;
+	}
+	if (.@force || .@cashBoutique != .p_cashBoutique) {
+		.p_cashBoutique = .@cashBoutique;
+		callsub S_SetNpc, "Kafra Boutique", .@cashBoutique;
+	}
+	if (.@force || .@jobMaster != .p_jobMaster) {
+		.p_jobMaster = .@jobMaster;
+		callsub S_SetNpc, "Job Master", .@jobMaster;
+	}
+	if (.@force || .@healer != .p_healer) {
+		.p_healer = .@healer;
+		callsub S_SetNpc, "Healer & Buffer", .@healer;
+	}
+	if (.@force || .@stylist != .p_stylist) {
+		.p_stylist = .@stylist;
+		callsub S_SetNpc, "Stylist", .@stylist;
+	}
+	if (.@force || .@cardRemover != .p_cardRemover) {
+		.p_cardRemover = .@cardRemover;
+		callsub S_SetNpc, "Card Remover", .@cardRemover;
+	}
+	if (.@force || .@platinumSkills != .p_platinumSkills) {
+		.p_platinumSkills = .@platinumSkills;
+		callsub S_SetNpc, "Platinum Skills", .@platinumSkills;
+	}
+	if (.@force || .@trainer != .p_trainer) {
+		.p_trainer = .@trainer;
+		callsub S_SetNpc, "Trainer", .@trainer;
+	}
+	if (.@force || .@refineMaster != .p_refineMaster) {
+		.p_refineMaster = .@refineMaster;
+		callsub S_SetNpc, "Refine Master", .@refineMaster;
+	}
+	if (.@force || .@itemSearch != .p_itemSearch) {
+		.p_itemSearch = .@itemSearch;
+		callsub S_SetNpc, "Item Search", .@itemSearch;
+	}
+	if (.@force || .@consumablesShop != .p_consumablesShop) {
+		.p_consumablesShop = .@consumablesShop;
+		callsub S_SetNpc, "Consumables & MVP Shop", .@consumablesShop;
+	}
+	if (.@force || .@mvpCardShop != .p_mvpCardShop) {
+		.p_mvpCardShop = .@mvpCardShop;
+		callsub S_SetNpc, "MVP Cards", .@mvpCardShop;
+	}
+	if (.@force || .@classSupplies != .p_classSupplies) {
+		.p_classSupplies = .@classSupplies;
+		callsub S_SetNpc, "Adventurer Supplies", .@classSupplies;
+		callsub S_SetNpc, "Alchemist Supplies", .@classSupplies;
+		callsub S_SetNpc, "Archer Supplies", .@classSupplies;
+		callsub S_SetNpc, "Assassin Supplies", .@classSupplies;
+		callsub S_SetNpc, "Blacksmith Supplies", .@classSupplies;
+		callsub S_SetNpc, "Gunslinger Supplies", .@classSupplies;
+		callsub S_SetNpc, "Mage Supplies", .@classSupplies;
+		callsub S_SetNpc, "Ninja Supplies", .@classSupplies;
+		callsub S_SetNpc, "Priest Supplies", .@classSupplies;
+	}
+	if (.@force || .@gearShops != .p_gearShops) {
+		.p_gearShops = .@gearShops;
+		callsub S_SetNpc, "Weapons Shop", .@gearShops;
+		callsub S_SetNpc, "Armor & Gear Shop", .@gearShops;
+		callsub S_SetNpc, "Headgear Shop", .@gearShops;
+	}
+	if (.@force || .@cardShops != .p_cardShops) {
+		.p_cardShops = .@cardShops;
+		callsub S_SetNpc, "Cards A-F", .@cardShops;
+		callsub S_SetNpc, "Cards G-M", .@cardShops;
+		callsub S_SetNpc, "Cards N-S", .@cardShops;
+		callsub S_SetNpc, "Cards T-Z", .@cardShops;
+	}
+	if (.@force || .@bgRecruiter != .p_bgRecruiter) {
+		.p_bgRecruiter = .@bgRecruiter;
+		setarray .@bg_npcs$[0],
+			"Battleground Recruiter#alb", "Battleground Recruiter#moc", "Battleground Recruiter#yuno",
+			"Battleground Recruiter#lhz", "Battleground Recruiter#ein", "Battleground Recruiter#ra",
+			"Battleground Recruiter#com", "Battleground Recruiter#um", "Battleground Recruiter#lou",
+			"Battleground Recruiter#ama", "Battleground Recruiter#gon", "Battleground Recruiter#ayo",
+			"Battleground Recruiter#xmas", "Battleground Recruiter#mos";
+		for (.@i = 0; .@i < getarraysize(.@bg_npcs$); .@i++) {
+			callsub S_SetNpc, .@bg_npcs$[.@i], .@bgRecruiter;
+		}
+	}
+
+	.@townWarper = (.@warper && .@warperMode$ == "towns_only");
+	.@allWarper = (.@warper && .@warperMode$ != "towns_only");
+	if (.@force || .@townWarper != .p_townWarper) {
+		.p_townWarper = .@townWarper;
+		callsub S_SetNpc, "Town Warper", .@townWarper;
+	}
+	if (.@force || .@allWarper != .p_allWarper) {
+		.p_allWarper = .@allWarper;
+		setarray .@warpers$[0],
+			"Warper#tre", "Warper#alb", "Warper#alde", "Warper#ama", "Warper#ayo",
+			"Warper#com", "Warper#einbe", "Warper#einbr", "Warper#orc", "Warper#gef",
+			"Warper#glh", "Warper#gon", "Warper#hug", "Warper#izd", "Warper#izl",
+			"Warper#jaw", "Warper#lhz", "Warper#lou", "Warper#man", "Warper#mid",
+			"Warper#mjo", "Warper#moc", "Warper#mor", "Warper#mos", "Warper#nam",
+			"Warper#nif", "Warper#arc", "Warper#pay", "Warper#prt", "Warper#cul",
+			"Warper#rac", "Warper#spl", "Warper#thor", "Warper#umb", "Warper#ve",
+			"Warper#xmas", "Warper#yuno", "Warper#bra", "Warper#dew", "Warper#dic",
+			"Warper#ecl", "Warper#las", "Warper#mal", "Warper#ma", "Warper#mora";
+		for (.@i = 0; .@i < getarraysize(.@warpers$); .@i++) {
+			callsub S_SetNpc, .@warpers$[.@i], .@allWarper;
+		}
+	}
+	return;
+
+S_SetNpc:
+	.@name$ = getarg(0);
+	.@on = getarg(1);
+	if (!getnpcid(0, .@name$)) return;
+	if (.@on) enablenpc .@name$;
+	else disablenpc .@name$;
+	return;
+}

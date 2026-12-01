@@ -35,16 +35,27 @@
       </div>
     </header>
 
-    <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="rates" role="tab" aria-selected="true" type="button">Rates and rules</button>
-      <button class="tab" data-tab="npcs" role="tab" aria-selected="false" type="button">NPCs</button>
-      <button class="tab" data-tab="accounts" role="tab" aria-selected="false" type="button">Accounts</button>
-      <button class="tab" data-tab="characters" role="tab" aria-selected="false" type="button">Characters</button>
-      <button class="tab" data-tab="social" role="tab" aria-selected="false" type="button">Guilds and parties</button>
-      <button class="tab" data-tab="logs" role="tab" aria-selected="false" type="button">Server log</button>
-    </nav>
+    <div class="shell">
+      <aside class="sidebar" aria-label="Admin sections">
+        <div class="nav-group">
+          <span class="nav-label">Server</span>
+          <button class="tab active" data-tab="rates" role="tab" aria-selected="true" type="button">Rates &amp; rules</button>
+          <button class="tab" data-tab="npcs" role="tab" aria-selected="false" type="button">NPCs &amp; travel</button>
+          <button class="tab" data-tab="battlegrounds" role="tab" aria-selected="false" type="button"><span>Battlegrounds</span><span id="nav-bg-badge" class="nav-badge" hidden></span></button>
+        </div>
+        <div class="nav-group">
+          <span class="nav-label">Players</span>
+          <button class="tab" data-tab="accounts" role="tab" aria-selected="false" type="button"><span>Accounts</span><span id="nav-acc-badge" class="nav-badge">0</span></button>
+          <button class="tab" data-tab="characters" role="tab" aria-selected="false" type="button"><span>Characters</span><span id="nav-char-badge" class="nav-badge">0</span></button>
+          <button class="tab" data-tab="social" role="tab" aria-selected="false" type="button">Guilds &amp; parties</button>
+        </div>
+        <div class="nav-group">
+          <span class="nav-label">Diagnostics</span>
+          <button class="tab" data-tab="logs" role="tab" aria-selected="false" type="button">Server log</button>
+        </div>
+      </aside>
 
-    <main class="content">
+      <main class="content">
       <p class="status-line">
         <span><b id="stat-online">0</b> online</span>
         <span><b id="stat-accounts">0</b> accounts</span>
@@ -146,8 +157,32 @@
           </div>
 
           <div class="card">
-            <h2>Battleground bots</h2>
-            <p class="hint">Bot players wait in the KVM (Level 80 and up) queue, nine of them, so a 5 against 5 starts as soon as one player joins from the Battlegrounds window (Alt+B). They are Bifrost's own and take effect without a restart.</p>
+            <div class="card-head">
+              <h2>Helper &amp; progression NPCs</h2>
+              <input id="npc-search" class="search" type="search" placeholder="Filter NPCs by name or detail...">
+            </div>
+            <p class="hint">NPC toggles and Warper mode apply live without restarting. Changing the starting map or rates restarts the game server.</p>
+          </div>
+
+          <div id="npc-groups" class="stack"></div>
+
+          <div class="card">
+            <div class="form-actions">
+              <button class="btn primary" type="submit">Save</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- BATTLEGROUNDS TAB (single unified tab) -->
+      <section id="panel-battlegrounds" class="panel-view" hidden>
+        <form id="bg-form" class="stack">
+          <div class="card">
+            <div class="card-head">
+              <h2>Battleground bots</h2>
+              <span id="bg-bots-pill" class="pill">Off</span>
+            </div>
+            <p class="hint">Nine bot players wait in the KVM (Level 80 and up) queue so a 5 against 5 match starts as soon as one player joins from the Battlegrounds window (Alt+B). Applies live without restarting.</p>
             <div class="form-grid two-col">
               <label class="check-row"><input name="battlegroundBots" type="checkbox"><span>Bots fill KVM (Level 80 and up)</span></label>
               <label class="field">
@@ -161,11 +196,27 @@
             </div>
           </div>
 
-          <div id="npc-groups" class="stack"></div>
-
           <div class="card">
+            <h2>Queue broadcasts &amp; recruiter NPC</h2>
+            <p class="hint">Announce filling battleground queues across the server and optionally place Bifrost's Battleground Recruiter beside the Kafra in 14 extra towns. Maroll's official recruiters in Prontera, Morroc, Aldebaran, Geffen and Payon are always there.</p>
+            <div class="npc-list">
+              <label class="npc-item">
+                <input type="checkbox" name="battlegroundAnnounce">
+                <div class="npc-meta">
+                  <strong>Broadcast filling battlegrounds</strong>
+                  <span>Sends a server-wide notice when a battleground queue is filling up or full and starting</span>
+                </div>
+              </label>
+              <label class="npc-item">
+                <input type="checkbox" name="npc_bgRecruiter">
+                <div class="npc-meta">
+                  <strong>Battleground Recruiter NPC</strong>
+                  <span>Beside the Kafra of 14 towns without Maroll's own recruiter: warps to the lobby and explains Alt+B</span>
+                </div>
+              </label>
+            </div>
             <div class="form-actions">
-              <button class="btn primary" type="submit">Save and restart</button>
+              <button class="btn primary" type="submit">Save live</button>
             </div>
           </div>
         </form>
@@ -317,7 +368,16 @@
           <pre id="logs-output" class="logs-box">Reload to show the game server's latest output.</pre>
         </div>
       </section>
-    </main>
+      </main>
+    </div>
+
+    <div id="save-bar" class="save-bar" hidden>
+      <span id="save-bar-text" class="save-bar-text">Unsaved changes</span>
+      <div class="save-bar-actions">
+        <button id="btn-discard-settings" class="btn" type="button">Discard</button>
+        <button id="btn-save-settings" class="btn primary" type="button">Save</button>
+      </div>
+    </div>
   </div>
 
   <!-- EDIT CHARACTER MODAL -->
