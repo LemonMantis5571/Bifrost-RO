@@ -5,14 +5,14 @@ import { test } from "node:test"
 import {
   battleView, battlegroundQueues, chooseFocus, chooseForQueue, dangerAt, dutyFor, dutyPoint, enemyBaseFor, escapeCell, freshFieldState,
   freshTeamPlan, inMatch, isBattlegroundMap, nearestEnemy, nearestHealer, nearestSighting, noteAnnouncement, noteDanger, noteSightings,
-  objectiveFocus, ownBaseFor, queueForMap, queueWants, raiderReach, sideFor, withBattlefieldWalls,
+  objectiveFocus, ownBaseFor, penAt, queueForMap, queueWants, raiderReach, sideFor, withBattlefieldWalls,
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
 import {
-  battlegroundGroups, battlegroundRosterSize, buildInventory, costumeFor, costumes, efst, gearForTier, gearTiers, jobOf, jobs,
+  battlegroundGroups, battlegroundRosterSize, buildInventory, buildSkills, costumeFor, costumes, efst, gearForTier, gearTiers, jobOf, jobs,
   planBattlegroundRoster, planRoster, wear,
 } from "../bots/builds.mjs"
-import { followRoute, planWalk } from "../bots/navigation.mjs"
+import { followRoute, kiteCell, planWalk } from "../bots/navigation.mjs"
 import { readFileSync } from "node:fs"
 import YAML from "yaml"
 
@@ -209,7 +209,77 @@ test("in Tierra Gorge a bot marches on the other camp's Food Depot around the ba
   assert.equal(walled.cells[129 * 400 + 177], 0)
   assert.equal(walled.cells[266 * 400 + 190], 0)
   assert.equal(grid.cells[129 * 400 + 177], 1, "the map cache's own grid is untouched")
-  assert.equal(withBattlefieldWalls("bat_c01", grid), grid)
+  assert.equal(withBattlefieldWalls("prontera", grid), grid)
+})
+
+// KVM's field around Guillaume's pen as the map cache has it (bat_c01): the pen at 50-57,124-131 with a ledge
+// at 58-59,128-131, a ledge under it at 50-53,122-123, and the map's edges west of x 50 and north of y 131.
+function kvmCorner() {
+  const grid = { width: 200, height: 180, cells: new Uint8Array(200 * 180) }
+  for (let y = 53; y <= 131; y++) for (let x = 50; x <= 152; x++) grid.cells[y * 200 + x] = 1
+  for (let y = 122; y <= 123; y++) for (let x = 50; x <= 53; x++) grid.cells[y * 200 + x] = 0
+  for (let y = 128; y <= 131; y++) for (let x = 58; x <= 59; x++) grid.cells[y * 200 + x] = 0
+  return grid
+}
+
+test("in KVM a player who falls waits out the match in a walled pen, which no bot walks, hits or heals into", () => {
+  // The setwall lines that close each pen are walls on the bot's map too.
+  const walled = withBattlefieldWalls("bat_c01", kvmCorner())
+  const wall = cell => walled.cells[cell.y * 200 + cell.x] === 0
+  assert.deepEqual([{ x: 54, y: 122 }, { x: 59, y: 127 }, { x: 55, y: 122 }, { x: 59, y: 126 }, { x: 140, y: 56 }, { x: 144, y: 61 }].map(wall), [true, true, true, true, true, true])
+  assert.equal(wall({ x: 60, y: 127 }), false)
+  // A Hunter pressed into the pocket under Guillaume's pen kited and escaped into it, and the server refused
+  // those walks while the other team hit it: it walked 49 of 997 such moves in three matches.
+  const pressed = { x: 51, y: 121 }
+  const threat = [{ position: { x: 53, y: 119 } }]
+  const rear = { anchor: { x: 61, y: 120 }, desired: 8 }
+  assert.deepEqual(kiteCell(kvmCorner(), pressed, threat, rear), { x: 57, y: 127 }, "behind the wall")
+  assert.deepEqual(kiteCell(walled, pressed, threat, rear), { x: 58, y: 124 })
+
+  assert.equal(penAt("bat_c01", { x: 52, y: 129 }), 0, "Guillaume's respawn point")
+  assert.equal(penAt("bat_c01", { x: 58, y: 127 }), 0)
+  assert.equal(penAt("bat_c03", { x: 147, y: 55 }), 1, "Croix's")
+  assert.equal(penAt("bat_c01", { x: 61, y: 120 }), -1, "where Guillaume comes onto the field")
+  assert.equal(penAt("bat_c01", { x: 52, y: 121 }), -1, "the pocket under the pen is field")
+  assert.equal(penAt("bat_a01", { x: 52, y: 129 }), -1)
+
+  // A team marches on the other team's way onto the field, not on its walled respawn point, and backs off towards
+  // its own (kvm01.txt OnTimer61000).
+  assert.deepEqual(enemyBaseFor("bat_c01", { x: 53, y: 128 }), { x: 138, y: 63 })
+  assert.deepEqual(ownBaseFor("bat_c01", { x: 53, y: 128 }), { x: 61, y: 120 })
+  assert.deepEqual(enemyBaseFor("bat_c02", { x: 146, y: 55 }), { x: 61, y: 120 })
+
+  // A Croix bot at the mouth of Guillaume's pen leaves out everyone who fell: the Guillaume player in that pen is
+  // no target, and the Croix teammate back in Croix's pen is neither healed nor followed, though the minimap shows it.
+  const units = new Map([
+    [10, { id: 10, kind: 0, name: "Foe", job: 4009, position: { x: 66, y: 126 } }],
+    [11, { id: 11, kind: 0, name: "Fallen foe", job: 4009, position: { x: 53, y: 129 } }],
+    [3, { id: 3, kind: 0, name: "Friend", job: 4008, position: { x: 68, y: 122 } }],
+    [6, { id: 6, kind: 0, name: "Fallen friend", job: 4012, position: { x: 147, y: 54 } }],
+  ])
+  const camps = new Map([[1, 8], [3, 8], [4, 8], [5, 8], [6, 8], [10, 7], [11, 7]])
+  const minimap = new Map([[4, { position: { x: 146, y: 56 }, job: 4009, name: "Fallen priest" }], [5, { position: { x: 80, y: 110 }, job: 4010, name: "Wizard" }]])
+  const at = position => ({ map: "bat_c01", units, self: { accountId: 1, name: "Me", position }, party: undefined })
+  const field = battleView(at({ x: 64, y: 124 }), { camp: 8, camps, teamPositions: minimap })
+  assert.deepEqual([...field.units.keys()].sort((a, b) => a - b), [3, 10])
+  assert.deepEqual([...field.party.members.keys()].sort((a, b) => a - b), [1, 3, 5])
+  // In its own pen, during the minute of preparation or after its own fall, a bot keeps its pen-mates.
+  const penned = battleView(at({ x: 146, y: 55 }), { camp: 8, camps, teamPositions: minimap })
+  assert.deepEqual([...penned.units.keys()], [6])
+  assert.deepEqual([...penned.party.members.keys()].sort((a, b) => a - b), [1, 4, 6])
+
+  // A High Priest heals a hurt teammate on the field, and leaves alone one in the pen: it walked up to the wall to
+  // heal it, and a Champion beside the pen healed one there for 80 seconds while the fight went on next to it.
+  const job = jobOf("High Priest")
+  const priest = position => battleView({
+    now: 1000, map: "bat_c01", job, party: undefined, stance: "balanced", inventory: new Map(), cooldowns: new Map(), aggroTargets: new Map(),
+    failedResTargets: new Map(), learnedSkills: new Map(buildSkills(job)),
+    statuses: new Map([[1, new Map([efst.blessing, efst.incAgi, efst.magnificat, efst.kyrie].map(status => [status, Infinity]))]]),
+    units: new Map([[6, { id: 6, kind: 0, name: "Sniper", job: 4012, position }]]),
+    self: { accountId: 1, name: "Me", jobId: job.id, position: { x: 64, y: 124 }, hp: 9000, maxHp: 9000, sp: 600, maxSp: 600, dead: false },
+  }, { camp: 8, camps, teamHealth: new Map([[6, { hp: 3000, maxHp: 9000 }]]) })
+  assert.deepEqual(decideAction(priest({ x: 66, y: 126 })), { type: "useSkill", skill: 28, level: 10, targetId: 6 })
+  assert.equal(decideAction(priest({ x: 54, y: 130 })), undefined)
 })
 
 test("a long walk keeps its route and follows it leg by leg", () => {
@@ -226,11 +296,11 @@ test("a long walk keeps its route and follows it leg by leg", () => {
 
 test("in a battleground the other team looks like monsters and the own team like a party", () => {
   const units = new Map([
-    [2, { id: 2, kind: 0, name: "Foe", position: { x: 60, y: 120 } }],
-    [3, { id: 3, kind: 0, name: "Friend", position: { x: 53, y: 128 }, job: 4009 }],
-    [4, { id: 4, kind: 0, name: "Stranger", position: { x: 54, y: 127 } }],
+    [2, { id: 2, kind: 0, name: "Foe", position: { x: 78, y: 101 } }],
+    [3, { id: 3, kind: 0, name: "Friend", position: { x: 71, y: 109 }, job: 4009 }],
+    [4, { id: 4, kind: 0, name: "Stranger", position: { x: 72, y: 108 } }],
   ])
-  const ctx = { map: "bat_c01", units, self: { accountId: 1, name: "Me", position: { x: 52, y: 129 } }, party: undefined, stance: "balanced" }
+  const ctx = { map: "bat_c01", units, self: { accountId: 1, name: "Me", position: { x: 70, y: 110 } }, party: undefined, stance: "balanced" }
   const camps = new Map([[1, 7], [2, 8], [3, 7]])
   const view = battleView(ctx, { camp: 7, camps, teamHealth: new Map([[3, { hp: 500, maxHp: 9000 }]]) })
   assert.equal(view.units.get(2).kind, 5)
@@ -244,8 +314,8 @@ test("in a battleground the other team looks like monsters and the own team like
   // Outside a battleground nothing changes.
   assert.equal(battleView(ctx, { camp: 0, camps }), ctx)
 
-  assert.deepEqual(enemyBaseFor("bat_c01", { x: 52, y: 129 }), { x: 147, y: 55 })
-  assert.deepEqual(enemyBaseFor("bat_c01.gat", { x: 147, y: 55 }), { x: 52, y: 129 })
+  assert.deepEqual(enemyBaseFor("bat_c01", { x: 52, y: 129 }), { x: 138, y: 63 })
+  assert.deepEqual(enemyBaseFor("bat_c01.gat", { x: 147, y: 55 }), { x: 61, y: 120 })
   assert.equal(enemyBaseFor("prontera", { x: 1, y: 1 }), undefined)
   assert.equal(isBattlegroundMap("bat_c01"), true)
   assert.equal(isBattlegroundMap("bat_room"), false)
@@ -302,7 +372,7 @@ test("a bot player goes after the enemy who casts or heals, not the tank in fron
   assert.equal(dangerAt(slow, { x: 18, y: 10 }, now, 0, { soft: false }), undefined)
   assert.equal(chooseFocus(casting, { now, melee: true, dangers: slow }), 4)
   assert.deepEqual(nearestHealer(casting), { x: 9, y: 9 }, "a badly hurt bot falls back to its own healer")
-  assert.deepEqual(ownBaseFor("bat_c01", { x: 52, y: 129 }), { x: 52, y: 129 })
+  assert.deepEqual(ownBaseFor("bat_c01", { x: 52, y: 129 }), { x: 61, y: 120 })
 })
 
 test("the class AI hits the enemy it has chosen", () => {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   battleSpot, battleView, chooseFocus, dutyFor, dutyPoint, freshFieldState, freshTeamPlan, noteAnnouncement, noteArea, noteOpened,
-  retreating, teamFocus, teamShape,
+  refugeFor, retreating, teamFocus, teamShape,
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
 import { buildSkills, consumables, efst, jobOf, jobs, skills } from "../bots/builds.mjs"
@@ -127,6 +127,14 @@ test("a hurt bot backs off at its playbook's share of HP and goes back in once h
   assert.equal(retreating(true, 0.6, 0.3, "bat_a01"), true, "still healing")
   assert.equal(retreating(true, 0.8, 0.3, "bat_a01"), false)
   assert.equal(retreating(false, 0.35, 0.3, "bat_c01"), true, "sooner in KVM, where a death is not undone")
+
+  // It backs off to its team's healer; a healer backs off to its team's rear; with no healer on the field a bot
+  // has nobody to back off to and fights on, drinking its potions.
+  const rear = { x: 30, y: 50 }
+  const units = [player(4, 4009, 42, 50), player(2, 4008, 50, 49)]
+  assert.deepEqual(refugeFor(battleView(fight({ x: 48, y: 50 }, units), { camp: 1, camps }), "front", rear), { x: 42, y: 50 })
+  assert.deepEqual(refugeFor(battleView(fight({ x: 48, y: 50 }, units), { camp: 1, camps }), "back", rear), { x: 30, y: 50 })
+  assert.equal(refugeFor(battleView(fight({ x: 48, y: 50 }, [player(2, 4008, 50, 49)]), { camp: 1, camps }), "mid", rear), undefined)
 })
 
 // A bot in a fight for battleMove and nextBuff: `foes` are enemy players as the battle view shows them.
@@ -153,7 +161,12 @@ test("a Bard plays Bragi among its team once a fight is on, not on the march, wh
 test("a Champion keeps its spheres and Fury, then Asura Strikes the target the team opened", () => {
   const knight = [foe(20, 4008, 11, 10)]
   const team = freshTeamPlan()
-  assert.deepEqual(cast(battleMove(fighter("Champion", { foes: knight }), playbooks.Champion, { focus: 20, team })), { skill: skills.zen, target: 1 })
+  // Out of the enemy's reach it calls its spheres with Zen; with a knight next to it, which would break Zen's
+  // two-second cast, it leaves them to its class AI's Call Spirits.
+  assert.deepEqual(cast(battleMove(fighter("Champion", { foes: [foe(20, 4008, 22, 10)] }), playbooks.Champion, { focus: 20, team })), { skill: skills.zen, target: 1 })
+  assert.equal(battleMove(fighter("Champion", { foes: knight }), playbooks.Champion, { focus: 20, team }), undefined)
+  const pressed = { ...fighter("Champion", { foes: knight }), stance: "aggressive", inventory: new Map(), aggroTargets: new Map(), failedResTargets: new Map(), focus: 20 }
+  assert.deepEqual(cast(decideAction(pressed)), { skill: skills.callSpirits, target: 1 })
   assert.deepEqual(cast(nextBuff(fighter("Champion", { spirits: 5, foes: knight }), playbooks.Champion, { fighting: true })), { skill: skills.explosionSpirits, target: 1 })
   const ready = fighter("Champion", { spirits: 5, mine: [efst.explosionSpirits], foes: knight })
   assert.deepEqual(cast(battleMove(ready, playbooks.Champion, { focus: 20, team })), { skill: skills.investigate, target: 20 }, "a knight that is not opened")
@@ -218,6 +231,20 @@ test("an Assassin Cross coats its blade before a fight, opens with Soul Breaker 
   assert.equal(nextBuff(fighter("Assassin Cross"), playbooks["Assassin Cross"], { fighting: true }), undefined, "no Poison Bottle")
   assert.deepEqual(cast(battleMove(fighter("Assassin Cross", { foes: [foe(60, 4009, 15, 10)] }), playbooks["Assassin Cross"], { focus: 60 })), { skill: skills.soulBreaker, target: 60 })
   assert.deepEqual(cast(battleMove(fighter("Assassin Cross", { foes: [foe(60, 4009, 11, 10)] }), playbooks["Assassin Cross"], { focus: 60 })), { skill: skills.sonicBlow, target: 60 })
+  // The server takes no second Soul Breaker for 3.5 seconds, and the bot holds it that long after sending one: in
+  // between, neither its move nor its class AI sends it again, and the class AI walks it in for Sonic Blow.
+  const held = fighter("Assassin Cross", { foes: [foe(60, 4009, 15, 10)] })
+  held.cooldowns.set(skills.soulBreaker, NOW + 2500)
+  assert.equal(battleMove(held, playbooks["Assassin Cross"], { focus: 60 }), undefined)
+  const job = jobOf("Assassin Cross")
+  const diver = cooldowns => battleView({
+    now: NOW, map: "bat_c01", job, stance: "balanced", inventory: new Map(), aggroTargets: new Map(), failedResTargets: new Map(),
+    grid: { width: 40, height: 40, cells: new Uint8Array(1600).fill(1) }, party: undefined, cooldowns, statuses: new Map(),
+    self: { accountId: 1, name: "Me", jobId: job.id, position: { x: 10, y: 10 }, hp: 9000, maxHp: 9000, sp: 600, maxSp: 600, dead: false },
+    units: new Map([player(20, 4009, 15, 10)]), learnedSkills: new Map(buildSkills(job)),
+  }, { camp: 1, camps: new Map([[1, 1], [20, 2]]), focus: 20 })
+  assert.deepEqual(decideAction(diver(new Map())), { type: "useSkill", skill: skills.soulBreaker, level: 10, targetId: 20 })
+  assert.deepEqual(decideAction(diver(new Map([[skills.soulBreaker, NOW + 2500]]))), { type: "move", x: 14, y: 10 })
   // A Lord Knight walks in with Two-Hand Quicken and Aura Blade up, and puts Parrying up once the fight is on.
   assert.deepEqual(cast(nextBuff(fighter("Lord Knight"), playbooks["Lord Knight"])), { skill: skills.twoHandQuicken, target: 1 })
   const quick = fighter("Lord Knight", { mine: [efst.twoHandQuicken, efst.auraBlade] })

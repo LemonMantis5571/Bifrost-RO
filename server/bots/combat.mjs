@@ -23,6 +23,15 @@ export function findItem(inventory, itemId) {
   return undefined
 }
 
+/**
+ * How long after a bot sends one of these skills the server takes it again, which no packet tells the bot: the
+ * skill's cast and after-cast delay in rAthena's db/pre-re/skill_db.yml. The bot holds the skill that long (its
+ * `cooldowns`), so that it does something else meanwhile. Soul Breaker at level 10 is a 0.7-second cast and 2.8
+ * seconds of delay; an Assassin Cross that sent it again at every turn its target stood off a cell or more got one
+ * in six off and stood at range for minutes, where it should close in for Sonic Blow.
+ */
+export const reuseDelays = new Map([[skills.soulBreaker, 3500]])
+
 /** Whether a bot currently knows `skillId` at level >= 1 and is not on cooldown for it. */
 export function canCast(ctx, skillId, minSp = 0) {
   const { self, learnedSkills, cooldowns, now } = ctx
@@ -779,7 +788,10 @@ function decideMelee(ctx, allies, mobs) {
   if (isMonk) {
     const spheres = self.spirits ?? 0
     if (spheres < 5) {
-      if (canCast(ctx, skills.zen, 20)) return { type: "useSkill", skill: skills.zen, level: 1, targetId: self.accountId }
+      // Zen's two-second cast breaks on any hit (CastCancel is skill_db's default) and Call Spirits' does not:
+      // with an enemy in reach the spheres come from Call Spirits, or a Champion recast Zen for minutes.
+      const threatened = mobs.some(m => distance(self.position, m.position) <= 9)
+      if (!threatened && canCast(ctx, skills.zen, 20)) return { type: "useSkill", skill: skills.zen, level: 1, targetId: self.accountId }
       if (canCast(ctx, skills.callSpirits, 8)) return { type: "useSkill", skill: skills.callSpirits, level: 5, targetId: self.accountId }
     }
     if ((isBoss || tough || mobs.length >= 2) && !hasStatus(statuses, self.accountId, efst.explosionSpirits, now) && spheres >= 5 && canCast(ctx, skills.explosionSpirits, 15)) {

@@ -116,6 +116,14 @@ export function chooseFocus(view, { now, previous, melee = false, dangers, range
   return best?.id
 }
 
+/**
+ * Where a bot of formation `line` that is backing off goes: a healer to `rear`, its team's rear, where it heals
+ * itself; any other bot to its team's nearest healer, and nowhere when its team has no healer left on the field.
+ * With nothing to heal it, a bot that backed off to the rear anyway stood there 20 seconds at a time, waiting for
+ * HP that did not come, while its team fought on; it drinks and fights instead.
+ */
+export const refugeFor = (view, line, rear) => (line === "back" ? rear : nearestHealer(view))
+
 /** Where a badly hurt bot falls back to: its team's nearest living healer, if one is on the field. */
 export function nearestHealer(view) {
   let best
@@ -129,13 +137,39 @@ export function nearestHealer(view) {
   return best?.at
 }
 
-// The two team bases of each arena (RespawnX/RespawnY in rAthena's db/battleground_db.yml): KVM's, and where
-// Tierra Gorge and Flavius send each team at the start (bg_warp in npc/battleground/tierra/tierra01.txt and
-// flavius/flavius01.txt).
+// KVM (npc/battleground/kvm/kvm01.txt; kvm02.txt and kvm03.txt raise the same walls on bat_c02 and bat_c03). Each
+// team waits out the minute of preparation in a pen around its respawn point (RespawnX/RespawnY in
+// db/battleground_db.yml: 52,129 and 147,55), whose mouth OnInit closes for good with two setwall lines running
+// north-east (direction 7). When the fight starts, bg_warp puts the teams on the field in front of their pens
+// (OnTimer61000), and a player who dies there comes back in the pen, out of the fight until the next match. The
+// map cache knows none of it: bots marched on the other team's respawn point, and a team pushed back to its pen
+// kited, dodged and fell back into it; the server refused 19 in 20 of those walks while the other team hit them.
+const northEast = (x, y, size) => Array.from({ length: size }, (_, step) => ({ x: x + step, y: y + step }))
+const kvm = {
+  entries: [{ x: 61, y: 120 }, { x: 138, y: 63 }],
+  walls: [...northEast(54, 122, 6), ...northEast(55, 122, 5), ...northEast(140, 56, 6), ...northEast(140, 57, 5)],
+  // The cells behind the walls: Guillaume's pen north-west of the line y - x = 68 that the wall from 54,122 runs
+  // along, Croix's south-east of the line x - y = 84 from 140,56.
+  pens: [({ x, y }) => x <= 59 && y >= 122 && y - x > 68, ({ x, y }) => x >= 140 && y <= 61 && x - y > 84],
+}
+const kvmMaps = new Set(["bat_c01", "bat_c02", "bat_c03"])
+
+/**
+ * Which side of KVM's walls `cell` is on: the pen it lies in (0 for Guillaume's, 1 for Croix's) or -1 for the
+ * field, and -1 everywhere on another map.
+ */
+export function penAt(map, cell) {
+  if (!cell || !kvmMaps.has(mapKey(map))) return -1
+  return kvm.pens.findIndex(inPen => inPen(cell))
+}
+
+// The two team bases of each arena: in KVM where each team comes onto the field (its respawn point is walled
+// off), and where Tierra Gorge and Flavius send each team at the start (bg_warp in
+// npc/battleground/tierra/tierra01.txt and flavius/flavius01.txt).
 const bases = Object.freeze({
-  bat_c01: [{ x: 52, y: 129 }, { x: 147, y: 55 }],
-  bat_c02: [{ x: 52, y: 129 }, { x: 147, y: 55 }],
-  bat_c03: [{ x: 52, y: 129 }, { x: 147, y: 55 }],
+  bat_c01: kvm.entries,
+  bat_c02: kvm.entries,
+  bat_c03: kvm.entries,
   bat_a01: [{ x: 352, y: 342 }, { x: 353, y: 52 }],
   bat_a02: [{ x: 352, y: 342 }, { x: 353, y: 52 }],
   bat_b01: [{ x: 87, y: 75 }, { x: 311, y: 224 }],
@@ -390,11 +424,13 @@ export function nearestSighting(sightings, from, now, maxAge = 30000) {
 /** `grid` with the walls a battleground's script raises and the map cache does not show. */
 export function withBattlefieldWalls(map, grid) {
   const field = battlefields[mapKey(map)]
-  if (!grid || !field?.walls.length) return grid
+  const kvmWalls = kvmMaps.has(mapKey(map)) ? kvm.walls : []
+  if (!grid || (!field?.walls.length && !kvmWalls.length)) return grid
   const cells = new Uint8Array(grid.cells)
-  for (const wall of field.walls) {
+  for (const wall of field?.walls ?? []) {
     for (let x = wall.from; x <= wall.to; x++) cells[wall.y * grid.width + x] = 0
   }
+  for (const { x, y } of kvmWalls) cells[y * grid.width + x] = 0
   return { ...grid, cells }
 }
 
@@ -446,8 +482,13 @@ export function battleView(ctx, {
   const origin = around ?? ctx.self.position
   const units = new Map()
   const members = new Map([[ctx.self.accountId, { accountId: ctx.self.accountId, name: ctx.self.name, online: true, map: ctx.map, leader: false }]])
+  // A player on the other side of KVM's walls is out of this bot's reach: one who fell waits out the match in its
+  // pen, where nobody can hit, heal or join it. A Champion healed a teammate in there for 80 seconds.
+  const pen = penAt(ctx.map, ctx.self.position)
+  const across = position => penAt(ctx.map, position) !== pen
   for (const [id, unit] of ctx.units) {
     const side = camps.get(id)
+    if (unit.kind === 0 && across(unit.position)) continue
     if (unit.kind === 0 && side && side !== camp) {
       // An enemy player, shown to the class AI as a monster it may fight; a raider (`reach`) only fights the
       // ones that stand in its way, a defender the ones that come at its post.
@@ -474,7 +515,7 @@ export function battleView(ctx, {
   // Teammates out of sight, known from the minimap: where they are and what they play, so the rows can follow a
   // front line that is out of view. Their HP is left out, so nobody heals or resurrects someone it cannot see.
   for (const [id, { position, job, name = "" }] of teamPositions) {
-    if (id === ctx.self.accountId || members.has(id) || ctx.units.has(id)) continue
+    if (id === ctx.self.accountId || members.has(id) || ctx.units.has(id) || across(position)) continue
     members.set(id, { accountId: id, name, online: true, map: ctx.map, leader: false, job, x: position.x, y: position.y, dead: false })
   }
   const learnedSkills = ctx.learnedSkills && new Map([...ctx.learnedSkills].filter(([skill]) => !forbiddenInBattle.has(skill) && !spares.includes(skill)))

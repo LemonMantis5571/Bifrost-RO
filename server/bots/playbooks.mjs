@@ -201,7 +201,8 @@ export const playbooks = Object.freeze({
     ],
   },
   // Assassin Crosses coat their blade with Enchant Deadly Poison before they dive, open from range with Soul
-  // Breaker, and hunt the healers and casters with Sonic Blow; Meteor Assault when a clump is on them.
+  // Breaker, and hunt the healers and casters with Sonic Blow; Meteor Assault when a clump is on them. Between two
+  // Soul Breakers, which the server takes once in 3.5 seconds (combat.mjs reuseDelays), they close in.
   "Assassin Cross": {
     line: "front", reach: 1, picks: "own", prey: diveTheBack, retreatAt: 0.35,
     buffs: [buff(skills.edp, 5, efst.edp, 60000, 100, { fight: true, needs: [consumables.poisonBottle] })],
@@ -218,11 +219,14 @@ export const playbooks = Object.freeze({
   // Champions keep five spirit spheres and Fury up, then Asura Strike a target that is opened: frozen,
   // stunned, asleep, stone cursed or under the team's Lex Aeterna; a healer or caster also folds to one. Finger
   // Offensive at level 5 spends all five spheres from range, so a Champion that threw it never got to Asura.
+  // Zen's two-second cast breaks on any hit (CastCancel is skill_db's default), so a Champion calls its spheres
+  // with it out of the enemy's reach: one that cast it in the thick of a fight sent it 369 times in a match, got
+  // 11 off and stood next to the enemy for minutes. In a fight its class AI calls them with Call Spirits.
   Champion: {
     line: "front", reach: 1, picks: "team", prey: backLineFirst, retreatAt: 0.35, spares: [skills.fingerOffensive],
     buffs: [buff(skills.explosionSpirits, 5, efst.explosionSpirits, 180000, 15, { fight: true, spheres: 5 })],
     moves: [
-      { skill: skills.zen, level: 1, on: "self", below: 5, sp: 20 },
+      { skill: skills.zen, level: 1, on: "self", if: "calm", below: 5, sp: 20 },
       { skill: skills.asuraStrike, level: 5, on: "focus", if: ["opened", "magic"], range: 2, spheres: 5, fury: true, spShare: 0.4 },
       { skill: skills.investigate, level: 5, on: "focus", range: 2, spheres: 1, sp: 40 },
     ],
@@ -325,6 +329,8 @@ const checks = {
   tank: unit => roleOf.get(unit.job) === "tank",
   clump: (unit, ctx) => enemiesOf(ctx).filter(other => distance(other.position, unit.position) <= 2).length >= 2,
   pressed: (_, ctx) => enemiesOf(ctx).some(enemy => distance(enemy.position, ctx.self.position) <= 2.5),
+  // No enemy in reach to break a cast.
+  calm: (_, ctx) => !enemiesOf(ctx).some(enemy => distance(enemy.position, ctx.self.position) <= 9),
   wizards: (_, ctx) => enemiesOf(ctx).some(enemy => roleOf.get(enemy.job) === "caster" && distance(enemy.position, ctx.self.position) <= 14),
 }
 const passes = (entry, unit, ctx, team) => {
@@ -367,6 +373,7 @@ export function battleMove(ctx, playbook, { focus, team, lastMoves } = {}) {
         return { type: "useSkillAt", skill: entry.skill, level: entry.level, x: spot.x, y: spot.y, area: Boolean(entry.spread) }
       }
       case "self": {
+        if (!passes(entry, undefined, ctx, team)) continue
         if (entry.min && enemies.filter(enemy => distance(self.position, enemy.position) <= entry.near).length < entry.min) continue
         if (entry.company) {
           const near = [...(ctx.party?.members.values() ?? [])].filter(member => member.accountId !== self.accountId && !member.dead

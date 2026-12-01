@@ -18,11 +18,11 @@ import {
 } from "./bots/builds.mjs"
 import {
   battleSpot, battleView, battlegroundQueues, chooseForQueue, dangerAt, defenderReach, dutyFor, dutyPoint, enemyBaseFor,
-  escapeCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy, nearestHealer,
-  nearestSighting, noteAnnouncement, noteArea, noteDanger, noteOpened, noteSightings, objectiveFocus, openCellNear, ownBaseFor,
-  queueForMap, queueWants, raiderReach, retreating, sideFor, teamFocus, teamShape, withBattlefieldWalls,
+  escapeCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy, nearestSighting,
+  noteAnnouncement, noteArea, noteDanger, noteOpened, noteSightings, objectiveFocus, openCellNear, ownBaseFor, queueForMap,
+  queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape, withBattlefieldWalls,
 } from "./bots/battle.mjs"
-import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
+import { decideAction, decideHomunculus, decideSurvival, findItem, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
@@ -624,6 +624,14 @@ export async function runBots({
           if (event.values.sp !== undefined) this.sp = event.values.sp
           if (event.values.maxSp !== undefined) this.maxSp = event.values.maxSp
           break
+        case "recovery": {
+          // A potion, Indulge or another heal shown to the player comes as the amount gained, with no new total
+          // (client/state.mjs reads it the same way). A Professor whose SP was filled so still counted it low and
+          // sent Indulge for minutes, which rAthena refuses without a word while SP is full.
+          const limit = event.stat === "sp" ? this.maxSp : this.maxHp
+          this[event.stat] = Math.min(limit || Infinity, this[event.stat] + Math.max(0, event.amount))
+          break
+        }
         case "spirits":
           if (event.id === this.accountId) this.spirits = event.count
           break
@@ -1433,6 +1441,8 @@ export async function runBots({
           if (unit?.position) this.#face(unit.position)
           this.session.useSkill(action.skill, action.level, action.targetId)
           this.lastSkillSent = { skill: action.skill, targetId: action.targetId, at: now }
+          const reuse = reuseDelays.get(action.skill)
+          if (reuse) this.cooldowns.set(action.skill, Math.max(this.cooldowns.get(action.skill) ?? 0, now + reuse))
           this.lastActionAt = now
           if (action.tracksStatus !== undefined) this.#setStatus(action.targetId, action.tracksStatus, true, action.statusMs)
           if (action.tag === "magnificat") this.lastMagniAt = now
@@ -2244,14 +2254,13 @@ export async function runBots({
         this.#executeAction(survival, now)
         return this.#pause(300)
       }
-      // Hurt: back off to the team's healer (a healer to the rear of its team) until healed, then go back in. Not to
-      // the base: KVM walls it off during a match (setwall in rAthena's kvm scripts), which the map cache does not
-      // show, so a bot sent there stood at the wall for the rest of the match. A fall-back that gets nowhere, or
-      // takes longer than 20 seconds, is given up for a while. A raider drinks and presses on: its healers are
-      // back in the middle, and a death costs it only the wait for the next respawn wave.
+      // Hurt: back off to the team's healer (a healer to the rear of its team) until healed, then go back in. A
+      // fall-back that gets nowhere, or takes longer than 20 seconds, is given up for a while. A raider drinks and
+      // presses on: its healers are back in the middle, and a death costs it only the wait for the next respawn
+      // wave. So does a bot whose team has no healer left on the field (refugeFor).
       const health = this.maxHp > 0 ? this.hp / this.maxHp : 1
       this.backingOff = !raider && retreating(this.backingOff, health, playbook.retreatAt, this.map)
-      const refuge = this.backingOff && now >= this.fallBackAfter ? (playbook.line === "back" ? rear : nearestHealer(view) ?? rear) : undefined
+      const refuge = this.backingOff && now >= this.fallBackAfter ? refugeFor(view, playbook.line, rear) : undefined
       if (refuge) {
         if (!this.fallingBack) this.fallingBack = { at: now, from: here, since: now }
         else if ((now - this.fallingBack.at > 4000 && distance(this.fallingBack.from, here) < 2 && distance(here, refuge) > 2) || now - this.fallingBack.since > 20000) {
