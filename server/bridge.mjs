@@ -41,8 +41,9 @@ export async function builtFrom(binary) {
 
 // The release binary for this computer when that release was built from `source`, as { url, sha256, tag }.
 // The release named after this checkout's version comes first, then the newest one: a checkout on main whose
-// host/ has not changed since that release can use it too.
-export async function findPrebuiltBridge({ source, version, key = platformKey(), fetch = globalThis.fetch, repo, timeout = 10_000 }) {
+// host/ has not changed since that release can use it too. `key` is the computer's (platformKey); it has no default,
+// because a default would also stand in for the `undefined` of a computer no release is built for.
+export async function findPrebuiltBridge({ source, version, key, fetch = globalThis.fetch, repo, timeout = 10_000 }) {
   if (!key) return undefined
   const tags = [...new Set([version && `v${version}`, "latest"].filter(Boolean))]
   for (const tag of tags) {
@@ -116,7 +117,7 @@ export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, ru
   const source = await bridgeFingerprint(hostDir)
   if (existsSync(binary) && (await builtFrom(binary)) === source) return "current"
   const inUse = "Another Bifrost on this computer is running the bridge, so the one in place stays until it stops."
-  const prebuilt = await findPrebuiltBridge({ source, version, fetch })
+  const prebuilt = await findPrebuiltBridge({ source, version, key: platformKey(), fetch })
   if (prebuilt) {
     log(`Downloading the prebuilt bridge (${prebuilt.tag})…`)
     try {
@@ -144,7 +145,7 @@ export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, ru
 export async function bridgeCheck({ hostDir, binary, version, fetch, hasGo }) {
   const source = await bridgeFingerprint(hostDir)
   if (existsSync(binary) && (await builtFrom(binary)) === source) return { ok: true, label: "Bridge, built from this host/ source" }
-  const prebuilt = await findPrebuiltBridge({ source, version, fetch })
+  const prebuilt = await findPrebuiltBridge({ source, version, key: platformKey(), fetch })
   if (prebuilt) return { ok: true, label: `Bridge, prebuilt in release ${prebuilt.tag} (downloaded at start)` }
   if (hasGo()) return { ok: true, label: "Go, to build the bridge (no release has one for this host/ source)" }
   if (existsSync(binary)) return { ok: true, label: "Bridge, built earlier (install Go to rebuild it after changes)" }
