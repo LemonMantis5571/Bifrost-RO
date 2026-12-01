@@ -494,6 +494,7 @@ export class Scene {
     })
     actor.look = look ? { ...look } : lookOf(character, character.sex)
     if (this.partyName) actor.partyName = this.partyName
+    if (this.selfGuild) Object.assign(actor, this.selfGuild)
     const keptSpirits = this.spirits.get(accountId)
     if (keptSpirits) actor.spirits = { ...keptSpirits }
     this.actors.set(accountId, actor)
@@ -561,6 +562,12 @@ export class Scene {
             actor.look = look
             this.#dress(actor)
           }
+        }
+        if (kind === "player" && !actor.self && event.guildId !== undefined && (actor.guildId !== event.guildId || actor.emblem !== event.emblem)) {
+          actor.guildId = event.guildId
+          actor.emblem = event.emblem
+          if (!event.guildId) Object.assign(actor, { guildName: "", guildPosition: "" })
+          this.#tag(actor)
         }
         actor.intravision = this.actors.get(this.selfId)?.buffs.has(clairvoyanceStatus) ?? false
         if (fresh && this.performanceCells.has(actor.id)) actor.startPerformance(now)
@@ -1064,8 +1071,25 @@ export class Scene {
         if (actor) {
           actor.name = event.name
           if (event.party !== undefined && (actor.self || actor.kind === "player")) actor.partyName = event.party
+          if (event.guild !== undefined && actor.kind === "player" && !actor.self) {
+            actor.guildName = event.guild
+            actor.guildPosition = event.position ?? actor.guildPosition
+          }
           this.#tag(actor)
         }
+        break
+      }
+      // A character nearby joined or left a guild, its emblem changed, or it was given another position.
+      case "guildChange":
+      case "guildTitle": {
+        const actor = this.actors.get(event.id)
+        if (!actor || actor.self || actor.kind !== "player") break
+        if (event.type === "guildTitle") actor.guildPosition = event.position
+        else {
+          Object.assign(actor, { guildId: event.guildId, emblem: event.emblem })
+          if (!event.guildId) Object.assign(actor, { guildName: "", guildPosition: "" })
+        }
+        this.#tag(actor)
         break
       }
       case "chat": {
@@ -1650,7 +1674,44 @@ export class Scene {
     } else {
       partyBadge?.remove()
     }
+    this.#guildLine(tag, line, actor)
     this.#updateAilmentTag(actor)
+  }
+
+  // The guild under a player's name, "Guild [Position]", with the guild's emblem before it, as the original
+  // client draws it. The emblem is asked for once per guild (client/guild-emblems.mjs).
+  #guildLine(tag, line, actor) {
+    let row = tag.querySelector(".guild-line")
+    if (actor.kind !== "player" || !actor.guildName) {
+      row?.remove()
+      return
+    }
+    if (!row) {
+      row = document.createElement("span")
+      row.className = "guild-line"
+      row.append(Object.assign(document.createElement("img"), { className: "emblem", alt: "" }), document.createElement("span"))
+      line.after(row)
+    }
+    const [emblem, words] = row.children
+    const text = actor.guildPosition ? `${actor.guildName} [${actor.guildPosition}]` : actor.guildName
+    if (words.textContent !== text) words.textContent = text
+    const url = this.emblems?.get(actor.guildId, actor.emblem)
+    emblem.hidden = !url
+    if (url && emblem.getAttribute("src") !== url) emblem.src = url
+  }
+
+  // An emblem arrived: the name tags of that guild's members show it.
+  showEmblem(guildId) {
+    for (const actor of this.actors.values()) if (actor.guildId === guildId) this.#tag(actor)
+  }
+
+  // The character's own guild line: { guildName, guildPosition, guildId, emblem }, kept across maps.
+  setSelfGuild(guild) {
+    this.selfGuild = guild
+    const self = this.actors.get(this.selfId)
+    if (!self) return
+    Object.assign(self, guild ?? { guildName: "", guildPosition: "", guildId: 0, emblem: 0 })
+    this.#tag(self)
   }
 
   // Shows active debuff badges (CURSE, POISON, SILENCE, STUN, etc.) directly above an afflicted actor's name.

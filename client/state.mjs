@@ -91,10 +91,21 @@ export class GameState {
   // Who the last whisper came from or went to, so it can be answered without typing the name again.
   whisperPartner = ""
   battleground = blankBattleground()
+  // The character in play (its char id): guild notices name members by it.
+  characterId = 0
+  // The guild the character belongs to: { id, name, emblem, master (this character leads it), mode (its own rights),
+  // level, online, max, members: Map(charId -> member), positions: Map(id -> position), notice, relations, skills, bans,
+  // places: Map(accountId -> {x, y}) }.
+  guild = undefined
+  // Friends: Map(charId -> { accountId, charId, name, online }).
+  friends = new Map()
 
   reset(accountId = 0) {
     this.self = blankSelf()
     this.accountId = accountId
+    this.characterId = 0
+    this.guild = undefined
+    this.friends = new Map()
     this.map = ""
     this.items = new Map()
     this.skills = new Map()
@@ -124,7 +135,7 @@ export class GameState {
     this.instance = undefined
     this.whisperPartner = ""
     this.battleground = blankBattleground()
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -193,6 +204,7 @@ export class GameState {
         this.entities.clear()
         this.bossMark = undefined
         this.minimapMarks.clear()
+        this.guild?.places.clear()
         // The server tells the team again on arrival; a map without one is not a battleground.
         this.battleground = { ...blankBattleground(), queue: this.battleground.queue }
         this.#emit("battleground")
@@ -512,9 +524,92 @@ export class GameState {
         for (const quest of event.quests) this.quests.set(quest.id, { ...this.quests.get(quest.id), ...quest })
         this.#emit("quests")
         return true
+      case "questHunts": {
+        // A hunt is named by quest id * 1000 + its place in the quest (clif_quest_update_objective).
+        const done = []
+        for (const hunt of event.hunts) {
+          const objective = this.quests.get(hunt.quest ?? Math.floor(hunt.hunt / 1000))?.objectives?.find(entry => entry.hunt === hunt.hunt)
+          if (!objective) continue
+          const before = objective.count
+          objective.count = hunt.count
+          if (hunt.max) objective.max = hunt.max
+          if (objective.max > 0 && before < objective.max && objective.count >= objective.max) done.push(objective)
+        }
+        this.#emit("quests", { done })
+        return true
+      }
+      case "questState": {
+        const quest = this.quests.get(event.id)
+        if (!quest) return false
+        quest.active = event.active
+        this.#emit("quests")
+        return true
+      }
       case "questRemoved":
         this.quests.delete(event.id)
         this.#emit("quests")
+        return true
+      // ---- guilds and friends ----
+      case "guildBelong":
+      case "guildInfo":
+      case "guildMembers":
+      case "guildPositions":
+      case "guildMemberPositions":
+      case "guildMemberOnline":
+      case "guildNotice":
+      case "guildLeave":
+      case "guildBroken":
+      case "guildRelations":
+      case "guildRelationRemoved":
+      case "guildSkills":
+      case "guildBans":
+      case "guildMemberPlace":
+      case "guildMenu":
+        return this.#guildEvent(event)
+      case "guildChat":
+        this.addChat({ channel: "guild", text: event.text })
+        return true
+      case "guildChange": {
+        // Someone nearby joined or left a guild, or its emblem changed.
+        const entity = this.entities.get(event.id)
+        if (entity) {
+          Object.assign(entity, { guildId: event.guildId, emblem: event.emblem })
+          if (!event.guildId) Object.assign(entity, { guild: "", position: "" })
+          this.#emit("entities", entity)
+        }
+        if (event.id === this.accountId && this.guild && event.guildId === this.guild.id) {
+          this.guild.emblem = event.emblem
+          this.#emit("guild")
+        }
+        return true
+      }
+      case "guildTitle": {
+        const entity = this.entities.get(event.id)
+        if (entity) {
+          entity.position = event.position
+          this.#emit("entities", entity)
+        }
+        return true
+      }
+      case "friends":
+        this.friends = new Map(event.friends.map(entry => [entry.charId, { ...entry, online: this.friends.get(entry.charId)?.online ?? false }]))
+        this.#emit("friends")
+        return true
+      case "friendOnline": {
+        const known = this.friends.get(event.charId)
+        this.friends.set(event.charId, { ...known, accountId: event.accountId, charId: event.charId, name: event.name || known?.name || "", online: event.online })
+        this.#emit("friends", { ...event, name: event.name || known?.name || "" })
+        return true
+      }
+      case "friendAdded":
+        if (event.result === 0) {
+          this.friends.set(event.charId, { accountId: event.accountId, charId: event.charId, name: event.name, online: true })
+          this.#emit("friends")
+        }
+        return true
+      case "friendRemoved":
+        if (!this.friends.delete(event.charId)) return false
+        this.#emit("friends")
         return true
       case "chat":
         this.addChat({ channel: event.self ? "self" : "public", text: event.text, id: event.id })
@@ -604,6 +699,7 @@ export class GameState {
           entity.name = event.name
           if (event.party !== undefined) entity.party = event.party
           if (event.guild !== undefined) entity.guild = event.guild
+          if (event.position !== undefined) entity.position = event.position
           entity.title = event.title ?? entity.title
           this.#emit("entities", entity)
         }
@@ -820,6 +916,106 @@ export class GameState {
     }
     this.#emit("battleground", event)
     return true
+  }
+
+  // The guild packets (map-events.mjs decodeGuildPacket). The detail sent with the "guild" topic names what
+  // happened to whom, for the chat log.
+  #guildEvent(event) {
+    const blank = () => ({
+      id: 0, name: "", emblem: 0, master: false, mode: 0, members: new Map(), positions: new Map(), places: new Map(),
+      notice: undefined, relations: [], skills: undefined, bans: [],
+    })
+    let detail
+    switch (event.type) {
+      case "guildBelong": {
+        const guild = this.guild?.id === event.guildId ? this.guild : blank()
+        this.guild = Object.assign(guild, { id: event.guildId, name: event.name, emblem: event.emblem, mode: event.mode, master: event.master, masterCharId: event.masterCharId })
+        break
+      }
+      case "guildInfo": {
+        const guild = this.guild?.id === event.guildId ? this.guild : { ...blank(), ...this.guild }
+        const { type, guildId, ...info } = event
+        this.guild = Object.assign(guild, info, { id: guildId })
+        break
+      }
+      case "guildMenu":
+        if (!this.guild) return false
+        this.guild.menu = event.flags
+        break
+      case "guildMembers": {
+        if (!this.guild) return false
+        this.guild.members = new Map(event.members.map(member => [member.charId, member]))
+        break
+      }
+      case "guildPositions": {
+        if (!this.guild) return false
+        for (const position of event.positions) this.guild.positions.set(position.id, { ...this.guild.positions.get(position.id), ...position })
+        break
+      }
+      case "guildMemberPositions": {
+        if (!this.guild) return false
+        for (const entry of event.members) {
+          const member = this.guild.members.get(entry.charId)
+          if (member) member.position = entry.position
+        }
+        break
+      }
+      case "guildMemberOnline": {
+        const member = this.guild?.members.get(event.charId)
+        if (!member) return false
+        if (member.online === event.online) return true
+        member.online = event.online
+        detail = { type: "online", name: member.name, online: event.online }
+        break
+      }
+      case "guildNotice":
+        if (!this.guild) return false
+        this.guild.notice = { subject: event.subject, notice: event.notice }
+        break
+      case "guildLeave": {
+        if (!this.guild) return false
+        const self = event.charId === this.characterId
+        const member = this.guild.members.get(event.charId)
+        detail = { type: event.expelled ? "expelled" : "left", self, name: self ? this.self.name : member?.name ?? "", reason: event.reason }
+        if (self) this.guild = undefined
+        else this.guild.members.delete(event.charId)
+        break
+      }
+      case "guildBroken":
+        if (event.result !== 0) return false
+        this.guild = undefined
+        detail = { type: "broken" }
+        break
+      case "guildRelations":
+        if (!this.guild) return false
+        this.guild.relations = event.relations
+        break
+      case "guildRelationRemoved":
+        if (!this.guild) return false
+        this.guild.relations = this.guild.relations.filter(entry => entry.guildId !== event.guildId || entry.relation !== event.relation)
+        break
+      case "guildSkills":
+        if (!this.guild) return false
+        this.guild.skills = { points: event.points, list: event.skills }
+        break
+      case "guildBans":
+        if (!this.guild) return false
+        this.guild.bans = event.bans
+        break
+      case "guildMemberPlace":
+        // Sent every time a member on the map moves: the minimap reads it, the guild window need not be redrawn.
+        if (!this.guild) return false
+        if (event.x < 0 || event.y < 0) this.guild.places.delete(event.accountId)
+        else this.guild.places.set(event.accountId, { x: event.x, y: event.y })
+        return true
+    }
+    this.#emit("guild", detail)
+    return true
+  }
+
+  // The position a member holds in the guild, by name.
+  guildPositionOf(member) {
+    return this.guild?.positions.get(member?.position)?.name ?? ""
   }
 
   // In a battleground: whether `id` fights for the other team, or for this character's own.

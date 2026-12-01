@@ -19,12 +19,17 @@ import { ui } from "./strings.mjs"
 import { createDeathWindow, reviveTokenIds } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
 import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, usable, wearLocation } from "./ui/inventory.mjs"
-import { ask, askAmount, chooseOption, openMenu } from "./ui/menu.mjs"
+import { ask, askAmount, askText, chooseOption, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createParty } from "./ui/party.mjs"
 import { createBattleground } from "./ui/battleground.mjs"
 import { createScreens } from "./ui/screens.mjs"
 import { createQuests } from "./ui/quests.mjs"
+import { createQuestTracker } from "./ui/quest-tracker.mjs"
+import { createGuild } from "./ui/guild.mjs"
+import { createEmblems } from "./guild-emblems.mjs"
+import { createQuestTracking } from "./quest-tracking.mjs"
+import { parseSlash } from "./chat-commands.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
@@ -111,6 +116,8 @@ async function start() {
   }
   applyDisplay(display.settings)
   display.onChange(applyDisplay)
+  // /emblem hides or shows the guild emblems on name tags, and is remembered.
+  try { document.documentElement.dataset.emblems = localStorage.getItem("bifrost.emblems") === "off" ? "off" : "on" } catch { /* private mode */ }
   loadSkin(assets).then(ready => {
     skinReady = ready
     applySkin(display.settings)
@@ -230,6 +237,24 @@ async function start() {
   }
   const nameOf = id => locale.item(id).name
   let choosingArrowMaterial = false
+  // Which quests are kept on screen, per character (client/quest-tracking.mjs).
+  const tracking = createQuestTracking()
+  // Guild emblems, asked for once per guild and drawn on name tags and in the Guild window.
+  const emblems = createEmblems({
+    request: guildId => { try { session.guildEmblem(guildId) } catch { /* between maps: asked again on sight */ } },
+    toUrl: ({ width, height, rgba }) => {
+      const picture = document.createElement("canvas")
+      Object.assign(picture, { width, height })
+      picture.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0)
+      return picture.toDataURL()
+    },
+  })
+  scene.emblems = emblems
+  emblems.onChange(guildId => scene.showEmblem(guildId))
+  // The friends the server lists at sign-in are reported online right after; only later changes are told.
+  let friendsListedAt = -Infinity
+  // The guild's member list is asked for once a sign-in, for the character's own position under its name.
+  let guildListed = false
 
   // Things that happen to the player and deserve a line in the chat log, or a question.
   function narrate(event) {
@@ -384,9 +409,116 @@ async function start() {
         if (event.accountId === state.accountId) tell(ui.party.youLeft)
         else tell(event.result === 1 ? ui.party.expelled(event.name) : ui.party.left(event.name))
         break
+      // ---- quests ----
+      case "quests":
+        if (event.replace) tracking.seed(event.quests)
+        if (event.added) {
+          for (const quest of event.quests) {
+            tracking.set(quest.id, true)
+            tell(ui.quests.added(locale.quest(quest.id).title))
+          }
+        }
+        break
+      // ---- guilds ----
+      case "guildCreated":
+        if (event.result === 0) {
+          tell(ui.guild.created)
+          windows.guild.open()
+        } else tell(ui.guild.createFailed[event.result] ?? ui.guild.createFailed[2])
+        break
+      case "guildBelong":
+        if (!guildListed) {
+          guildListed = true
+          try { session.guildPage(1) } catch { /* asked again when the window opens */ }
+        }
+        break
+      case "guildInvite": {
+        requests.push(ask(ui.guild.asks(event.name), {
+          accept: ui.guild.accept, decline: ui.guild.decline,
+          onAccept: () => session.guildReply(event.guildId, true),
+          onDecline: () => session.guildReply(event.guildId, false),
+        }))
+        break
+      }
+      case "guildInviteResult":
+        tell(ui.guild.inviteResults[event.result] ?? ui.guild.inviteResults[1])
+        break
+      case "guildBroken":
+        if (event.result !== 0) tell(ui.guild.breakFailed[event.result] ?? ui.guild.breakFailed[1])
+        break
+      case "guildNotice":
+        if (event.subject || event.notice) tell(ui.guild.noticeLine(event.subject, event.notice))
+        break
+      case "guildAllyRequest": {
+        requests.push(ask(ui.guild.allyAsks(event.name), {
+          accept: ui.guild.allyAccept, decline: ui.guild.decline,
+          onAccept: () => session.guildAllyReply(event.accountId, true),
+          onDecline: () => session.guildAllyReply(event.accountId, false),
+        }))
+        break
+      }
+      case "guildAllyResult":
+        tell(ui.guild.allyResults[event.result] ?? ui.guild.allyResults[1])
+        if (event.result === 2) session.guildPage(0)
+        break
+      case "guildOppositionResult":
+        tell(ui.guild.oppositionResults[event.result] ?? ui.guild.oppositionResults[3])
+        if (event.result === 0) session.guildPage(0)
+        break
+      case "guildEmblem":
+        emblems.receive(event)
+        break
+      // ---- friends ----
+      case "friends":
+        friendsListedAt = performance.now()
+        break
+      case "friendRequest": {
+        requests.push(ask(ui.friends.asks(event.name), {
+          accept: ui.friends.accept, decline: ui.friends.decline,
+          onAccept: () => session.friendReply(event.accountId, event.charId, true),
+          onDecline: () => session.friendReply(event.accountId, event.charId, false),
+        }))
+        break
+      }
+      case "friendAdded":
+        tell((ui.friends.results[event.result] ?? ui.friends.results[1])(event.name))
+        break
+      case "friendOnline":
+        if (performance.now() - friendsListedAt > 5000 && event.name) tell(event.online ? ui.friends.signedIn(event.name) : ui.friends.signedOut(event.name))
+        break
+      // ---- the original client's chat commands ----
+      case "userCount":
+        tell(ui.commands.who(event.count))
+        break
+      case "whisperBlock":
+        if (event.result !== 0) tell(ui.commands.blockFailed[event.result] ?? ui.commands.blockFailed[1])
+        else if (event.all) tell(event.allow ? ui.commands.unblockedAll : ui.commands.blockedAll)
+        else tell(event.allow ? ui.commands.unblocked(lastBlocked) : ui.commands.blocked(lastBlocked))
+        break
+      case "whisperBlockList":
+        tell(ui.commands.blockList(event.names))
+        break
       default:
     }
   }
+  // The server answers /ex and /in without the name, so the last one is remembered.
+  let lastBlocked = ""
+
+  // What changed in the guild, for the chat log, and the character's own guild line under its name.
+  state.on("guild", detail => {
+    if (detail?.type === "online") tell(detail.online ? ui.guild.signedIn(detail.name) : ui.guild.signedOut(detail.name))
+    else if (detail?.type === "left" || detail?.type === "expelled") {
+      if (detail.self) tell(detail.type === "expelled" ? ui.guild.youExpelled(detail.reason) : ui.guild.youLeft)
+      else tell((detail.type === "expelled" ? ui.guild.expelled : ui.guild.left)(detail.name, detail.reason))
+    } else if (detail?.type === "broken") tell(ui.guild.broken)
+    const guild = state.guild
+    scene.setSelfGuild(guild?.name
+      ? { guildName: guild.name, guildPosition: state.guildPositionOf(guild.members.get(state.characterId)), guildId: guild.id, emblem: guild.emblem }
+      : undefined)
+  })
+  state.on("quests", detail => {
+    for (const objective of detail?.done ?? []) tell(ui.quests.huntDone(objective.monster, objective.max))
+  })
 
   const session = new GameSession(loginCodec, event => {
     switch (event.type) {
@@ -447,6 +579,7 @@ async function start() {
     const token = (entering = Symbol())
     const sameMap = !boot.hidden ? false : scene.map !== undefined && scene.map === event.map.replace(/[.]gat$/i, "")
     state.accountId = session.accountId
+    state.characterId = session.characterId ?? 0
     state.apply({ type: "changeMap", map: event.map })
     state.position = event.position
     controls.reset()
@@ -517,6 +650,9 @@ async function start() {
     noBgAnnounce = false
     bgAnnounceAskedAt = -Infinity
     lastPartyMemberCount = 0
+    guildListed = false
+    friendsListedAt = -Infinity
+    scene.setSelfGuild(undefined)
     for (const request of requests.splice(0)) request.dismiss()
     state.reset()
     for (const window of Object.values(windows)) window.close()
@@ -546,6 +682,7 @@ async function start() {
     },
     onSelect(entry) {
       character = entry
+      tracking.use(entry.name)
       state.reset(session.accountId)
       state.chooseCharacter(entry)
       session.select(entry.slot)
@@ -719,6 +856,7 @@ async function start() {
     if (actor.kind !== "player" || actor.self) return
     const entity = state.entities.get(actor.id)
     const partyLeader = !state.party || state.party.members.get(state.accountId)?.leader
+    const guild = state.guild
     openMenu(x, y, [
       { label: ui.world.whisper(name), action: () => hud.whisperTo(name) },
       !state.trade && {
@@ -731,6 +869,18 @@ async function start() {
         label: ui.party.invitePlayer(name), action: () => {
           if (!state.party) return tell(ui.party.none)
           session.partyInvite(name)
+        },
+      },
+      // A guild's master, or a member whose position may invite (the 0x01 right), asks a player from outside it.
+      guild && (guild.master || guild.mode & 0x01) && !actor.guildId && {
+        label: ui.guild.invitePlayer(name), action: () => session.guildInvite(name),
+      },
+      guild?.master && actor.guildId && actor.guildId !== guild.id && { label: ui.guild.allyPlayer(name), action: () => session.guildAlly(actor.id) },
+      guild?.master && actor.guildId && actor.guildId !== guild.id && { label: ui.guild.opposePlayer(name), action: () => session.guildOppose(actor.id) },
+      ![...state.friends.values()].some(entry => entry.name === name) && {
+        label: ui.friends.addPlayer(name), action: () => {
+          session.friendAdd(name)
+          tell(ui.friends.asked(name))
         },
       },
     ], name)
@@ -759,13 +909,114 @@ async function start() {
       hud.clearChat()
       return true
     }
-    return false
+    return originalCommand(raw)
   }
 
+  // The original client's chat commands for parties, guilds, friends and whispers, and a few of Bifrost's own
+  // (/friend, /guildinvite, /savechat, /help). A command that needs a name and has none says how it is typed.
+  function originalCommand(raw) {
+    const typed = parseSlash(raw)
+    if (!typed) return false
+    const { command, argument: name } = typed
+    const needs = usage => {
+      if (name) return true
+      tell(ui.commands.usage(usage))
+      return false
+    }
+    switch (command) {
+      case "who":
+        session.userCount()
+        return true
+      case "organize":
+        if (needs("/organize and the party's name")) session.partyCreate(name)
+        return true
+      case "invite":
+        if (needs("/invite and a character's name")) session.partyInvite(name)
+        return true
+      case "leave":
+        if (state.party) session.partyLeave()
+        else tell(ui.party.none)
+        return true
+      case "expel": {
+        if (!needs("/expel and a party member's name")) return true
+        const member = [...(state.party?.members.values() ?? [])].find(entry => entry.name.toLowerCase() === name.toLowerCase())
+        if (member) session.partyExpel(member.accountId, member.name)
+        else tell(state.party ? ui.chat.whisperFailed[1](name) : ui.party.none)
+        return true
+      }
+      case "guild":
+        if (!name) windows.guild.open()
+        else if (state.guild) tell(ui.guild.createFailed[1])
+        else session.guildCreate(name)
+        return true
+      case "guildinvite":
+        if (!needs("/guildinvite and a character's name")) return true
+        if (state.guild) session.guildInvite(name)
+        else tell(ui.guild.none)
+        return true
+      case "breakguild":
+        if (!needs("/breakguild and your guild's name")) return true
+        if (state.guild) session.guildBreak(name)
+        else tell(ui.guild.none)
+        return true
+      case "emblem": {
+        const hidden = document.documentElement.dataset.emblems !== "off"
+        document.documentElement.dataset.emblems = hidden ? "off" : "on"
+        try { localStorage.setItem("bifrost.emblems", hidden ? "off" : "on") } catch { /* private mode */ }
+        tell(hidden ? ui.commands.emblemsOff : ui.commands.emblemsOn)
+        return true
+      }
+      case "friend":
+        if (needs("/friend and a character's name")) {
+          session.friendAdd(name)
+          tell(ui.friends.asked(name))
+        }
+        return true
+      case "ex":
+        if (!name) session.whisperBlockList()
+        else {
+          lastBlocked = name
+          session.whisperBlock(name, false)
+        }
+        return true
+      case "in":
+        if (needs("/in and a character's name")) {
+          lastBlocked = name
+          session.whisperBlock(name, true)
+        }
+        return true
+      case "exall":
+        session.whisperBlockAll(false)
+        return true
+      case "inall":
+        session.whisperBlockAll(true)
+        return true
+      case "savechat": {
+        const lines = state.chat.map(entry => `[${new Date(entry.time).toLocaleTimeString()}] ${entry.from ? `${entry.from}: ` : entry.to ? `> ${entry.to}: ` : ""}${entry.text}`)
+        const link = Object.assign(document.createElement("a"), {
+          href: URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain" })),
+          download: `chat-${state.self.name || "bifrost"}-${new Date().toISOString().slice(0, 10)}.txt`,
+        })
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+        tell(ui.commands.chatSaved)
+        return true
+      }
+      case "help":
+      case "?":
+        tell(ui.commands.help)
+        return true
+      default:
+        return false
+    }
+  }
+
+  const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
   hud = createHud(uiRoot, {
-    state, locale, assets, windows, scene,
+    state, locale, assets, windows, scene, questTracker,
     onChat: text => session.say(state.self.name, text),
     onPartyChat: text => session.partySay(state.self.name, text),
+    onGuildChat: text => session.guildSay(state.self.name, text),
     onChannelChat: (target, text) => session.channelSay(target, text),
     onWhisper: sendWhisper,
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
@@ -794,8 +1045,9 @@ async function start() {
     skills: createSkills({
       state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill), onAskGates: askSkillGates,
     }),
-    quests: createQuests({ state, locale }),
-    party: createParty({ state, locale, session }),
+    quests: createQuests({ state, locale, session, tracking }),
+    party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
+    guild: createGuild({ state, locale, session, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, onNotice: tell }),
     npc: createNpcWindow({ state, session, locale, assets }),
     shop: createShop({ state, locale, assets, session, onInspect: inspectItem }),
@@ -825,7 +1077,7 @@ async function start() {
     canvas, scene, session, state, keys, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "battleground", "options"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "options"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)
@@ -892,6 +1144,9 @@ async function start() {
       statuses: [...state.statuses.values()].map(status => ({ ...status, name: locale.status(status.id).name })),
       storage: state.storage && { name: state.storage.name, count: state.storage.count, max: state.storage.max, ready: state.storage.ready, items: [...state.storage.items.values()] },
       party: state.party && { name: state.party.name, members: [...state.party.members.values()] },
+      quests: [...state.quests.values()],
+      guild: state.guild && { ...state.guild, members: [...state.guild.members.values()], positions: [...state.guild.positions.values()], places: [...state.guild.places] },
+      friends: [...state.friends.values()],
     }),
   }
 

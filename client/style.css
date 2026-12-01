@@ -1616,6 +1616,92 @@ button, input, select { font: inherit; color: inherit; }
   .skill-info { height: auto; min-height: 78px; max-height: 150px; }
 }
 
+/* ---- Quest Log lists, hunts that move, and the quests kept on screen (ui/quests.mjs, ui/quest-tracker.mjs) ---- */
+.quest-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.quest .time, .quest-tracker .time { color: var(--warn); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.quest .brief { color: var(--text); font-weight: 600; }
+.quest.tracked { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.quest-hunt-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
+.quest-hunt-row .monster { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quest-hunt-row .gauge { height: 5px; border-radius: 3px; background: var(--sunken); border: 1px solid var(--line); overflow: hidden; }
+.quest-hunt-row .gauge i { display: block; height: 100%; background: var(--accent); }
+.quest-hunt-row .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.quest-hunt-row.done .gauge i { background: var(--good); }
+.quest-hunt-row.done .count { color: var(--good); font-weight: 700; }
+.quest-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.quest-tracker { position: absolute; right: 10px; top: 430px; width: 214px; padding: 5px 9px 7px; font-size: 12px; pointer-events: auto; }
+.quest-tracker-head { display: block; width: 100%; padding: 1px 0 3px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.quest-tracker-head::after { content: " \25BE"; }
+.quest-tracker-head[aria-expanded="false"]::after { content: " \25B8"; }
+.quest-tracker-list { display: grid; gap: 6px; max-height: 38vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.quest-tracker-entry { display: grid; gap: 1px; min-width: 0; }
+.quest-tracker-entry .title { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quest-tracker-entry .title:hover { text-decoration: underline; }
+.quest-tracker-entry .hunt { display: flex; justify-content: space-between; gap: 6px; padding-left: 8px; color: var(--muted); }
+.quest-tracker-entry .hunt .count { font-variant-numeric: tabular-nums; }
+.quest-tracker-entry .hunt.done { color: var(--good); }
+.quest-tracker-entry .brief, .quest-tracker-entry .time { padding-left: 8px; color: var(--faint); font-size: 11px; white-space: normal; }
+:root[data-skin="on"] .quest-tracker {
+  right: 4px; width: 206px; padding: 3px 6px 5px; border: 1px solid #8f96a8; border-radius: 3px; background: rgba(255, 255, 255, 0.88);
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35); backdrop-filter: none; -webkit-backdrop-filter: none; color: #000000; font: 11px/14px Arial, "Segoe UI", sans-serif;
+}
+:root[data-skin="on"] .quest-tracker::before { display: none; }
+:root[data-skin="on"] .quest-tracker-head { color: #1a3a8a; }
+:root[data-skin="on"] .quest-tracker-entry .title { color: #000000; }
+:root[data-skin="on"] .quest-tracker-entry .hunt { color: #3b3b3b; }
+:root[data-skin="on"] .quest-tracker-entry .hunt.done { color: #1c7c3a; }
+:root[data-skin="on"] .quest-tracker-entry .brief, :root[data-skin="on"] .quest-tracker-entry .time { color: #5a5a5a; }
+/* The Original look's quest sheet keeps its list chooser above the picture and its buttons in the foot. */
+:root[data-skin="on"][data-skin-quest="on"] .win-quests .quest-tabs { margin: 0; }
+:root[data-skin="on"][data-skin-quest="on"] .win-quests .quest-pager { flex-wrap: wrap; row-gap: 4px; }
+
+/* ---- the Guild window (ui/guild.mjs) and the Party window's friends tab ---- */
+.guild-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.guild-head h3 { margin: 0; font-size: 14px; }
+.guild-head p { margin: 0; font-size: 12px; }
+.guild-emblem { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border: 1px solid var(--line-strong); background: var(--sunken); }
+.guild-emblem img { width: 24px; height: 24px; image-rendering: pixelated; }
+.guild-facts { display: grid; gap: 3px; margin-bottom: 8px; }
+.guild-facts .fact { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.guild-facts .fact .label { color: var(--muted); }
+.guild-exp { align-self: center; width: 140px; height: 6px; border-radius: 3px; background: var(--sunken); border: 1px solid var(--line); overflow: hidden; }
+.guild-exp i { display: block; height: 100%; background: var(--accent); }
+.guild-notice { margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); font-size: 12px; }
+.guild-notice p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.guild-relations h4 { margin: 6px 0 2px; color: var(--muted); font-size: 12px; }
+.guild-relations ul { margin: 0; padding: 0; list-style: none; }
+.guild-relations li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 1px 0; font-size: 12px; }
+.guild-relations p { margin: 0; font-size: 12px; }
+.guild-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.guild-members { max-height: 330px; margin-bottom: 8px; overflow-y: auto; }
+.guild-members .member select { max-width: 130px; min-height: 22px; padding: 0 4px; font-size: 11px; }
+.guild-members .member .state { color: var(--faint); }
+.guild-positions { display: block; max-height: 360px; overflow-y: auto; border-collapse: collapse; font-size: 11.5px; }
+.guild-positions th { padding: 2px 3px; color: var(--muted); font-weight: 600; text-align: left; }
+.guild-positions td { padding: 1px 3px; }
+.guild-positions td.num { color: var(--faint); text-align: right; }
+.guild-positions .input.small { min-height: 22px; padding: 1px 5px; font-size: 11.5px; }
+.guild-positions .input.num { width: 52px; }
+.guild-points { margin: 0 0 6px; font-weight: 700; }
+.guild-skills { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.guild-skills li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; font-size: 12px; }
+.guild-skills .level { color: var(--muted); }
+.guild-page .field { display: grid; gap: 3px; margin-bottom: 6px; font-size: 12px; }
+.guild-page textarea.input { resize: vertical; min-height: 70px; }
+.guild-none .small { font-size: 11px; }
+.party-tabs { margin-bottom: 6px; }
+.friends-list { margin-bottom: 8px; }
+:root[data-skin="on"] .win-guild, :root[data-skin="on"] .win-party { color: #000000; font-size: 11px; }
+:root[data-skin="on"] .guild-emblem { border-color: #8f96a8; background: #ffffff; }
+
+/* ---- guild chat and the guild line under a member's name ---- */
+.chat-log .guild { color: #b4ffb4; }
+.chat-form .channel.guild { color: #b4ffb4; border-color: rgba(180, 255, 180, 0.45); }
+:root[data-skin="on"] .chat-form .channel.guild { color: #1f7a2e; }
+.name-tag .guild-line { display: flex; align-items: center; justify-content: center; gap: 3px; margin-top: 1px; color: #d6f5c8; font-size: 10.5px; font-weight: 500; }
+.name-tag .guild-line .emblem { width: 18px; height: 18px; image-rendering: pixelated; }
+.name-tag .guild-line .emblem[hidden], :root[data-emblems="off"] .name-tag .guild-line .emblem { display: none; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each
@@ -1862,3 +1948,4 @@ button, input, select { font: inherit; color: inherit; }
 .bg-status:empty { display: none; }
 .bg-score { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 4px 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.02em; pointer-events: none; }
 .bg-score[hidden] { display: none; }
+

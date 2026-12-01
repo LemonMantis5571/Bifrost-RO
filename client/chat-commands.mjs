@@ -38,3 +38,13 @@ export function classifyChannelMessage(text) {
   }
   return "system"
 }
+
+// "/guild Name", '/invite "Two Words"' or "/who": the command (lower case, without the slash) and what follows it,
+// with quotes around a name taken off, as the original client lets a name of several words be quoted.
+export function parseSlash(text) {
+  const match = /^[/]([a-z?]+)(?:\s+([^]*))?$/i.exec(text.trim())
+  if (!match) return undefined
+  const rest = (match[2] ?? "").trim()
+  const quoted = /^"([^"]*)"$/.exec(rest)
+  return { command: match[1].toLowerCase(), argument: (quoted ? quoted[1] : rest).trim() }
+}

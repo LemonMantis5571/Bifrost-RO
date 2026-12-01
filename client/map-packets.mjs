@@ -180,4 +180,39 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x09de, -1], // ZC_WHISPER
   [0x09df, 7], // ZC_ACK_WHISPER
   [0x0b44, 58], // ZC_ADD_ITEM_TO_STORE
+  // ---- quests, guilds, /who and whisper blocking (decoded in map-events.mjs) ----
+  [0x014c, -1], // ZC_MYGUILD_BASIC_INFO
+  [0x014e, 6], // ZC_ACK_GUILD_MENUINTERFACE
+  [0x0152, -1], // ZC_GUILD_EMBLEM_IMG
+  [0x0156, -1], // ZC_ACK_REQ_CHANGE_MEMBERS
+  [0x015e, 6], // ZC_ACK_DISORGANIZE_GUILD_RESULT
+  [0x0160, -1], // ZC_POSITION_INFO
+  [0x0162, -1], // ZC_GUILD_SKILLINFO
+  [0x0166, -1], // ZC_POSITION_ID_NAME_INFO
+  [0x0167, 3], // ZC_RESULT_MAKE_GUILD
+  [0x0169, 3], // ZC_ACK_REQ_JOIN_GUILD
+  [0x016a, 30], // ZC_REQ_JOIN_GUILD
+  [0x016d, 14], // ZC_UPDATE_CHARSTAT
+  [0x016f, 182], // ZC_GUILD_NOTICE
+  [0x0171, 30], // ZC_REQ_ALLY_GUILD
+  [0x0173, 3], // ZC_ACK_REQ_ALLY_GUILD
+  [0x0174, -1], // ZC_ACK_CHANGE_GUILD_POSITIONINFO
+  [0x017f, -1], // ZC_GUILD_CHAT
+  [0x0181, 3], // ZC_ACK_REQ_HOSTILE_GUILD
+  [0x0184, 10], // ZC_DELETE_RELATED_GUILD
+  [0x01eb, 10], // ZC_NOTIFY_POSITION_TO_GUILDM
+  [0x01f2, 20], // ZC_UPDATE_CHARSTAT2
+  [0x02b7, 7], // ZC_ACTIVE_QUEST
+  [0x02f7, 47], // ZC_UPDATE_GDID
+  [0x0a82, 46], // ZC_ACK_BAN_GUILD3
+  [0x0a83, 46], // ZC_ACK_LEAVE_GUILD2
+  [0x0afd, -1], // ZC_GUILD_POSITION
+  [0x0b47, 14], // ZC_CHANGE_GUILD
+  [0x0b7b, 118], // ZC_GUILD_INFO
+  [0x0b7c, -1], // ZC_BAN_LIST
+  [0x0b7d, -1], // ZC_MEMBERMGR_INFO
+  [0x00c2, 6], // ZC_USER_COUNT
+  [0x00d1, 4], // ZC_SETTING_WHISPER_PC
+  [0x00d2, 4], // ZC_SETTING_WHISPER_STATE
+  [0x00d4, -1], // ZC_WHISPER_LIST
 ])

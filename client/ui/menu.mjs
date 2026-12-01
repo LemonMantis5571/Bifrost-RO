@@ -76,6 +76,39 @@ export function askAmount(question, max, { initial = max } = {}) {
   })
 }
 
+// Asks for a line of text; resolves to it (possibly empty), or undefined when cancelled. `required` refuses an
+// empty answer.
+export function askText(question, { placeholder = "", maxLength = 39, required = false, confirm = ui.dialog.ok } = {}) {
+  return new Promise(resolve => {
+    const input = el("input", { class: "input", type: "text", maxLength, placeholder, autocomplete: "off", spellcheck: false, "aria-label": question })
+    const finish = value => {
+      backdrop.remove()
+      resolve(value)
+    }
+    const form = el("form", {
+      class: "dialog panel", role: "dialog", "aria-label": question,
+      onSubmit: event => {
+        event.preventDefault()
+        const value = input.value.trim()
+        if (required && !value) return input.focus()
+        finish(value)
+      },
+    },
+    el("h3", { textContent: question }),
+    input,
+    el("div", { class: "actions" },
+      el("button", { class: "btn", type: "button", textContent: ui.dialog.cancel, onClick: () => finish(undefined) }),
+      el("button", { class: "btn primary", type: "submit", textContent: confirm })))
+    form.addEventListener("keydown", event => {
+      event.stopPropagation()
+      if (event.key === "Escape") finish(undefined)
+    })
+    const backdrop = el("div", { class: "modal-backdrop", onPointerdown: event => { if (event.target === backdrop) finish(undefined) } }, form)
+    document.body.append(backdrop)
+    input.focus()
+  })
+}
+
 export function chooseOption(title, options) {
   return new Promise(resolve => {
     const choose = el("select", { "aria-label": title }, ...options.map(({ label, value }) =>

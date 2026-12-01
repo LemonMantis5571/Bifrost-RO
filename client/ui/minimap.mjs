@@ -96,6 +96,11 @@ export function createMinimap({ state, locale, scene, onWalk }) {
       if (member.accountId === state.accountId || !member.online || member.map !== state.map || member.x === undefined) continue
       dot(member, "#8fd0ff", 4)
     }
+    // Guild members on this map (ZC_NOTIFY_POSITION_TO_GUILDM is only sent for the same map), party members first.
+    for (const [accountId, place] of state.guild?.places ?? []) {
+      if (accountId === state.accountId || partyIds.has(accountId)) continue
+      dot(place, "#b6f27a", 3.4)
+    }
     // NPC Guide compass markers (0x0144).
     const wallNow = Date.now()
     for (const [id, mark] of state.minimapMarks ?? []) {

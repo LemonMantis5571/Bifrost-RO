@@ -20,7 +20,7 @@ export const pictureAllowed = path => typeof path === "string" && !path.includes
 
 const menuIcons = {
   status: "status", equipment: "equip", inventory: "item", skills: "skill", quests: "quest",
-  party: "party", battleground: "battle", options: "option",
+  party: "party", guild: "guild", battleground: "battle", options: "option",
 }
 
 // An item's or a skill's picture is 24 pixels square and is shown larger than that. Stretched by the

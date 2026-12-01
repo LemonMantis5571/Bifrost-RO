@@ -108,6 +108,9 @@ function entity(id, bytes) {
     // Only the "already standing there" packet says whether the unit is lying dead (1) or sitting (2).
     dead: id === 0x09ff && bytes[68] === 1,
     sitting: id === 0x09ff && bytes[68] === 2,
+    // A player's guild and the version of its emblem (GUID and GEmblemVer of ZC_SET_UNIT_IDLE).
+    guildId: data.getUint32(at(49, 49, 53), true),
+    emblem: data.getInt16(at(53, 53, 57), true),
     level: data.getInt16(at(69, 68, 75), true),
     maxHp: data.getInt32(at(73, 72, 79), true),
     hp: data.getInt32(at(77, 76, 83), true),
@@ -145,7 +148,8 @@ export function decodeMapPacket(id, bytes) {
       return { type: "name", id: data.getUint32(2, true), name: text(bytes, 6, 30) }
     case 0x0195:
     case 0x0a30:
-      return { type: "name", id: data.getUint32(2, true), name: text(bytes, 6, 30), party: text(bytes, 30, 54), guild: text(bytes, 54, 78) }
+      // ZC_ACK_REQNAMEALL2: <id>.L <name>.24B <party>.24B <guild>.24B <position in the guild>.24B <title>.L
+      return { type: "name", id: data.getUint32(2, true), name: text(bytes, 6, 30), party: text(bytes, 30, 54), guild: text(bytes, 54, 78), position: text(bytes, 78, 102) }
     case 0x0adf:
       return { type: "name", id: data.getUint32(2, true), name: text(bytes, 10, 34), title: text(bytes, 34, 58) }
     case 0x00bd:
@@ -339,24 +343,56 @@ export function decodeMapPacket(id, bytes) {
       return { type: "look", id: data.getUint32(2, true), part: bytes[6], value: data.getUint32(7, true), value2: data.getUint32(11, true) }
     case 0x00c0:
       return { type: "emote", id: data.getUint32(2, true), emote: bytes[6] }
+    // ZC_ALL_QUEST_LIST3 (clif_quest_send_list): { <quest>.L <active>.B <time left>.L <ends at>.L <hunts>.W
+    // { <hunt id>.L <mob type>.L <mob>.L <min level>.W <max level>.W <killed>.W <total>.W <name>.24B }* }*
     case 0x09f8: {
       const quests = []
       let start = 8
       for (let i = 0; i < data.getInt32(4, true) && start + 15 <= bytes.length; i++) {
         const count = data.getUint16(start + 13, true)
         const objectives = []
-        // Observed on the live server: four 32-bit ids, the two counters, then a 24 byte monster name.
         for (let j = 0; j < count && start + 15 + (j + 1) * 44 <= bytes.length; j++) {
           const at = start + 15 + j * 44
-          objectives.push({ monster: text(bytes, at + 20, at + 44), count: data.getUint16(at + 16, true), max: data.getUint16(at + 18, true) })
+          objectives.push({
+            hunt: data.getUint32(at, true), mob: data.getUint32(at + 8, true), monster: text(bytes, at + 20, at + 44),
+            count: data.getUint16(at + 16, true), max: data.getUint16(at + 18, true),
+          })
         }
-        quests.push({ id: data.getUint32(start, true), active: bytes[start + 4] === 1, expires: data.getInt32(start + 9, true), objectives })
+        quests.push({ id: data.getUint32(start, true), active: bytes[start + 4] === 1, expires: data.getUint32(start + 9, true), objectives })
         start += 15 + count * 44
       }
       return { type: "quests", replace: true, quests }
     }
-    case 0x09f9:
-      return { type: "quests", replace: false, quests: [{ id: data.getUint32(2, true), active: bytes[6] === 1, expires: data.getInt32(11, true), objectives: [] }] }
+    // ZC_ADD_QUEST_EX (clif_quest_add): <quest>.L <active>.B ... <ends at>.L (at 11) <hunts>.W, then three
+    // { <hunt id>.L <mob type>.L <mob>.L <min level>.W <max level>.W <killed>.W <name>.24B }. The totals come
+    // in the ZC_HUNTING_QUEST_INFO that follows it.
+    case 0x09f9: {
+      const objectives = []
+      for (let j = 0; j < data.getUint16(15, true) && 17 + (j + 1) * 42 <= bytes.length; j++) {
+        const at = 17 + j * 42
+        objectives.push({ hunt: data.getUint32(at, true), mob: data.getUint32(at + 8, true), monster: text(bytes, at + 18, at + 42), count: data.getUint16(at + 16, true), max: 0 })
+      }
+      return { type: "quests", replace: false, added: true, quests: [{ id: data.getUint32(2, true), active: bytes[6] === 1, expires: data.getUint32(11, true), objectives }] }
+    }
+    // ZC_HUNTING_QUEST_INFO: { <hunt id>.L <mob>.L <total>.W <killed>.W }*
+    case 0x08fe: {
+      const hunts = []
+      for (let at = 4; at + 12 <= bytes.length; at += 12) {
+        hunts.push({ hunt: data.getUint32(at, true), max: data.getUint16(at + 8, true), count: data.getUint16(at + 10, true) })
+      }
+      return { type: "questHunts", hunts }
+    }
+    // ZC_UPDATE_MISSION_HUNT_EX (clif_quest_update_objective): <hunts>.W { <quest>.L <hunt id>.L <total>.W <killed>.W }*
+    case 0x09fa: {
+      const hunts = []
+      for (let at = 6; at + 12 <= bytes.length; at += 12) {
+        hunts.push({ quest: data.getUint32(at, true), hunt: data.getUint32(at + 4, true), max: data.getUint16(at + 8, true), count: data.getUint16(at + 10, true) })
+      }
+      return { type: "questHunts", hunts }
+    }
+    // ZC_ACTIVE_QUEST: the answer to CZ_ACTIVE_QUEST, a quest put on hold or taken up again.
+    case 0x02b7:
+      return { type: "questState", id: data.getUint32(2, true), active: bytes[6] === 1 }
     case 0x02b4:
       return { type: "questRemoved", id: data.getUint32(2, true) }
     case 0x0977:
@@ -695,6 +731,190 @@ export function decodeMapPacket(id, bytes) {
     // ZC_ENTRY_QUEUE_INIT (0x090e): the queue is over for this player, joined or not.
     case 0x090e:
       return { type: "battlegroundQueueEnded" }
+    default:
+      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data)
+  }
+}
+
+// Guilds, as rAthena's clif.cpp sends them to a PACKETVER 20220406 client (clif_guild_*; layouts from
+// packets.hpp and packets_struct.hpp at the pinned commit).
+function decodeGuildPacket(id, bytes, data) {
+  switch (id) {
+    // ZC_RESULT_MAKE_GUILD: 0 made, 1 already in a guild, 2 the name is taken, 3 no Emperium.
+    case 0x0167:
+      return { type: "guildCreated", result: bytes[2] }
+    // ZC_UPDATE_GDID: the character belongs to this guild (main clients from 2022-02-16 add the master's char id).
+    case 0x02f7:
+      return {
+        type: "guildBelong", guildId: data.getUint32(2, true), emblem: data.getInt32(6, true), mode: data.getUint32(10, true),
+        master: bytes[14] === 1, name: text(bytes, 19, 43), masterCharId: data.getUint32(43, true),
+      }
+    // ZC_ACK_GUILD_MENUINTERFACE: which tabs of the guild window this member may open (0xd7 for the master).
+    case 0x014e:
+      return { type: "guildMenu", flags: data.getInt32(2, true) }
+    // ZC_GUILD_INFO (0x0b7b from 2020-09-02).
+    case 0x0b7b:
+      return {
+        type: "guildInfo", guildId: data.getUint32(2, true), level: data.getInt32(6, true), online: data.getInt32(10, true),
+        max: data.getInt32(14, true), averageLevel: data.getInt32(18, true), exp: data.getInt32(22, true), nextExp: data.getInt32(26, true),
+        tax: data.getInt32(30, true), emblem: data.getInt32(42, true), name: text(bytes, 46, 70), territory: text(bytes, 70, 86),
+        masterCharId: data.getUint32(90, true), masterName: text(bytes, 94, 118),
+      }
+    // ZC_MEMBERMGR_INFO (0x0b7d): 58 bytes a member.
+    case 0x0b7d: {
+      const members = []
+      for (let at = 4; at + 58 <= bytes.length; at += 58) {
+        members.push({
+          accountId: data.getUint32(at, true), charId: data.getUint32(at + 4, true), hair: data.getInt16(at + 8, true),
+          hairColor: data.getInt16(at + 10, true), sex: data.getInt16(at + 12, true), job: data.getInt16(at + 14, true),
+          level: data.getInt16(at + 16, true), exp: data.getInt32(at + 18, true), online: data.getInt32(at + 22, true) === 1,
+          position: data.getInt32(at + 26, true), lastLogin: data.getUint32(at + 30, true), name: text(bytes, at + 34, at + 58),
+        })
+      }
+      return { type: "guildMembers", members }
+    }
+    // ZC_POSITION_ID_NAME_INFO: { <position>.L <name>.24B }*
+    case 0x0166: {
+      const positions = []
+      for (let at = 4; at + 28 <= bytes.length; at += 28) positions.push({ id: data.getInt32(at, true), name: text(bytes, at + 4, at + 28) })
+      return { type: "guildPositions", positions }
+    }
+    // ZC_POSITION_INFO: { <position>.L <rights>.L <ranking>.L <tax>.L }*; rights: 0x01 may invite, 0x10 may expel.
+    case 0x0160: {
+      const positions = []
+      for (let at = 4; at + 16 <= bytes.length; at += 16) {
+        positions.push({ id: data.getInt32(at, true), mode: data.getInt32(at + 4, true), ranking: data.getInt32(at + 8, true), tax: data.getInt32(at + 12, true) })
+      }
+      return { type: "guildPositions", positions }
+    }
+    // ZC_ACK_CHANGE_GUILD_POSITIONINFO: the same with the name, sent to the whole guild after a change.
+    case 0x0174: {
+      const positions = []
+      for (let at = 4; at + 40 <= bytes.length; at += 40) {
+        positions.push({
+          id: data.getInt32(at, true), mode: data.getInt32(at + 4, true), ranking: data.getInt32(at + 8, true),
+          tax: data.getInt32(at + 12, true), name: text(bytes, at + 16, at + 40),
+        })
+      }
+      return { type: "guildPositions", positions }
+    }
+    // ZC_ACK_REQ_CHANGE_MEMBERS: { <account>.L <char>.L <position>.L }*
+    case 0x0156: {
+      const members = []
+      for (let at = 4; at + 12 <= bytes.length; at += 12) {
+        members.push({ accountId: data.getUint32(at, true), charId: data.getUint32(at + 4, true), position: data.getInt32(at + 8, true) })
+      }
+      return { type: "guildMemberPositions", members }
+    }
+    // ZC_UPDATE_CHARSTAT (0x016d, sent several to a frame at sign-in) and ZC_UPDATE_CHARSTAT2 (0x01f2): 1 online.
+    case 0x016d:
+    case 0x01f2:
+      return { type: "guildMemberOnline", accountId: data.getUint32(2, true), charId: data.getUint32(6, true), online: data.getUint32(10, true) === 1 }
+    // ZC_GUILD_NOTICE: <subject>.60B <notice>.120B
+    case 0x016f:
+      return { type: "guildNotice", subject: text(bytes, 2, 62), notice: text(bytes, 62, 182) }
+    // ZC_REQ_JOIN_GUILD: an invitation.
+    case 0x016a:
+      return { type: "guildInvite", guildId: data.getUint32(2, true), name: text(bytes, 6, 30) }
+    // ZC_ACK_REQ_JOIN_GUILD: 0 already in a guild, 1 turned down, 2 joined, 3 the guild is full.
+    case 0x0169:
+      return { type: "guildInviteResult", result: bytes[2] }
+    // ZC_ACK_LEAVE_GUILD2 (0x0a83): <char>.L <reason>.40B
+    case 0x0a83:
+      return { type: "guildLeave", charId: data.getUint32(2, true), reason: text(bytes, 6, 46), expelled: false }
+    // ZC_ACK_BAN_GUILD3 (0x0a82): <reason>.40B <char>.L
+    case 0x0a82:
+      return { type: "guildLeave", charId: data.getUint32(42, true), reason: text(bytes, 2, 42), expelled: true }
+    // ZC_GUILD_CHAT: "<name> : <message>"
+    case 0x017f:
+      return { type: "guildChat", text: text(bytes, 4) }
+    // ZC_ACK_DISORGANIZE_GUILD_RESULT: 0 disbanded, 1 the name typed was not the guild's, 2 members are left.
+    case 0x015e:
+      return { type: "guildBroken", result: data.getInt32(2, true) }
+    // ZC_MYGUILD_BASIC_INFO: { <relation>.L <guild>.L <name>.24B }*; relation 0 ally, 1 antagonist.
+    case 0x014c: {
+      const relations = []
+      for (let at = 4; at + 32 <= bytes.length; at += 32) {
+        relations.push({ relation: data.getInt32(at, true), guildId: data.getUint32(at + 4, true), name: text(bytes, at + 8, at + 32) })
+      }
+      return { type: "guildRelations", relations }
+    }
+    case 0x0171:
+      return { type: "guildAllyRequest", accountId: data.getUint32(2, true), name: text(bytes, 6, 30) }
+    // ZC_ACK_REQ_ALLY_GUILD: 0 already allied, 1 turned down, 2 allied, 3 they have too many, 4 you have too many.
+    case 0x0173:
+      return { type: "guildAllyResult", result: bytes[2] }
+    case 0x0184:
+      return { type: "guildRelationRemoved", guildId: data.getUint32(2, true), relation: data.getUint32(6, true) }
+    // ZC_ACK_REQ_HOSTILE_GUILD: 0 set, 1 too many, 2 already set.
+    case 0x0181:
+      return { type: "guildOppositionResult", result: bytes[2] }
+    // ZC_CHANGE_GUILD (0x0b47): a character nearby joined or left a guild, or its emblem changed.
+    case 0x0b47:
+      return { type: "guildChange", guildId: data.getUint32(2, true), emblem: data.getUint32(6, true), id: data.getUint32(10, true) }
+    // ZC_GUILD_EMBLEM_IMG: <guild>.L <emblem version>.L <zlib-packed bitmap>
+    case 0x0152:
+      return { type: "guildEmblem", guildId: data.getUint32(4, true), emblem: data.getUint32(8, true), data: bytes.slice(12) }
+    // ZC_GUILD_POSITION: the position a character holds, shown under its name.
+    case 0x0afd:
+      return { type: "guildTitle", id: data.getUint32(4, true), position: text(bytes, 8) }
+    // ZC_NOTIFY_POSITION_TO_GUILDM: where a guild member on the same map stands; -1 when it left.
+    case 0x01eb:
+      return { type: "guildMemberPlace", accountId: data.getUint32(2, true), x: data.getInt16(6, true), y: data.getInt16(8, true) }
+    // ZC_GUILD_SKILLINFO: <points>.W { <skill>.W <kind>.L <level>.W <sp>.W <range>.W <name>.24B <upgradable>.B }*
+    case 0x0162: {
+      const skills = []
+      for (let at = 6; at + 37 <= bytes.length; at += 37) {
+        skills.push({ id: data.getUint16(at, true), level: data.getUint16(at + 6, true), upgradable: bytes[at + 36] === 1 })
+      }
+      return { type: "guildSkills", points: data.getInt16(4, true), skills }
+    }
+    // ZC_BAN_LIST (0x0b7c): { <char>.L <reason>.40B <name>.24B }*
+    case 0x0b7c: {
+      const bans = []
+      for (let at = 4; at + 68 <= bytes.length; at += 68) bans.push({ charId: data.getUint32(at, true), reason: text(bytes, at + 4, at + 44), name: text(bytes, at + 44, at + 68) })
+      return { type: "guildBans", bans }
+    }
+    default:
+      return undefined
+  }
+}
+
+// The friends list (clif_friendslist_* in rAthena's clif.cpp).
+function decodeFriendPacket(id, bytes, data) {
+  switch (id) {
+    // ZC_FRIENDS_LIST: { <account>.L <char>.L <name>.24B }* (the name is back from 2020-09-02).
+    case 0x0201: {
+      const friends = []
+      for (let at = 4; at + 32 <= bytes.length; at += 32) friends.push({ accountId: data.getUint32(at, true), charId: data.getUint32(at + 4, true), name: text(bytes, at + 8, at + 32) })
+      return { type: "friends", friends }
+    }
+    // ZC_FRIENDS_STATE: <account>.L <char>.L <offline>.B <name>.24B
+    case 0x0206:
+      return { type: "friendOnline", accountId: data.getUint32(2, true), charId: data.getUint32(6, true), online: bytes[10] === 0, name: text(bytes, 11, 35) }
+    // ZC_REQ_ADD_FRIENDS: someone asks to be friends.
+    case 0x0207:
+      return { type: "friendRequest", accountId: data.getUint32(2, true), charId: data.getUint32(6, true), name: text(bytes, 10, 34) }
+    // ZC_ADD_FRIENDS_LIST: 0 friends now, 1 turned down, 2 your list is full, 3 their list is full.
+    case 0x0209:
+      return { type: "friendAdded", result: data.getUint16(2, true), accountId: data.getUint32(4, true), charId: data.getUint32(8, true), name: text(bytes, 12, 36) }
+    // ZC_DELETE_FRIENDS: a friend took this character off their list (and so off this one).
+    case 0x020a:
+      return { type: "friendRemoved", accountId: data.getUint32(2, true), charId: data.getUint32(6, true) }
+    // ZC_USER_COUNT: the answer to /who.
+    case 0x00c2:
+      return { type: "userCount", count: data.getInt32(2, true) }
+    // ZC_SETTING_WHISPER_PC (/ex, /in) and ZC_SETTING_WHISPER_STATE (/exall, /inall): <kind>.B <result>.B, kind 0
+    // blocks and 1 allows; result 0 done, 1 failed, 2 the block list is full.
+    case 0x00d1:
+    case 0x00d2:
+      return { type: "whisperBlock", all: id === 0x00d2, allow: bytes[2] === 1, result: bytes[3] }
+    // ZC_WHISPER_LIST: the names whose whispers are blocked.
+    case 0x00d4: {
+      const names = []
+      for (let at = 4; at + 24 <= bytes.length; at += 24) names.push(text(bytes, at, at + 24))
+      return { type: "whisperBlockList", names }
+    }
     default:
       return undefined
   }

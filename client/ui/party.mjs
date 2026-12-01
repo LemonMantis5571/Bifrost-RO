@@ -1,6 +1,8 @@
 // The Party window, laid out like the game's own: one compact line for each member (the leader first, marked
 // with a crown) with their job and level, the map they are on and a thin health bar; inviting and leaving
-// sit small at the foot.
+// sit small at the foot. Its second tab is the friends list, as in the original client's party window: who is
+// online, a whisper or a removal from the right-click menu, and a friend added by name (rAthena's
+// clif_parse_FriendsListAdd; the other player is asked).
 import { shortMap } from "../i18n.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -8,14 +10,52 @@ import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createParty({ state, locale, session }) {
+export function createParty({ state, locale, session, onWhisper, onNotice }) {
   const content = el("div")
   let memberBars = new Map()
   let lastStructureKey = ""
+  // "party" or "friends".
+  let view = "party"
+  const viewTabs = el("div", { class: "tabs party-tabs", role: "tablist" }, ...[["party", ui.party.tab], ["friends", ui.friends.tab]].map(([key, label]) => el("button", {
+    type: "button", role: "tab", class: "party-tab", textContent: label, "aria-selected": String(key === view), dataset: { view: key },
+    onClick: () => {
+      view = key
+      for (const button of viewTabs.children) button.setAttribute("aria-selected", String(button.dataset.view === view))
+      lastStructureKey = ""
+      render(true)
+    },
+  })))
   const win = createWindow({
     name: "party", title: ui.windows.party, hint: ui.windows.shortcuts.party, x: Math.max(20, innerWidth - 500), y: 230, width: 250,
-    content, onOpen: () => render(true),
+    content: el("div", {}, viewTabs, content), onOpen: () => render(true),
   })
+
+  function renderFriends() {
+    const friends = [...state.friends.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
+    const online = friends.filter(entry => entry.online).length
+    win.setTitle(`${ui.friends.tab} (${online}/${friends.length})`)
+    content.replaceChildren(
+      friends.length
+        ? el("div", { class: "party-list friends-list" }, ...friends.map(entry => {
+          const node = el("div", { class: `member${entry.online ? "" : " offline"}` },
+            el("div", { class: "name" }, el("span", { textContent: entry.name })),
+            el("div", { class: "map", textContent: entry.online ? ui.friends.online : ui.friends.offline }))
+          node.addEventListener("contextmenu", event => {
+            event.preventDefault()
+            openMenu(event.clientX, event.clientY, [
+              entry.online && { label: ui.friends.whisper, action: () => onWhisper?.(entry.name) },
+              { label: ui.friends.remove, danger: true, action: () => session.friendRemove(entry.accountId, entry.charId) },
+            ], entry.name)
+          })
+          if (entry.online) node.addEventListener("dblclick", () => onWhisper?.(entry.name))
+          return node
+        }))
+        : el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.friends.none }),
+      form(ui.friends.addName, ui.friends.add, name => {
+        session.friendAdd(name)
+        onNotice?.(ui.friends.asked(name))
+      }, ui.friends.addName))
+  }
 
   const form = (label, button, onSubmit, placeholder) => {
     const input = el("input", { class: "input", maxLength: 23, placeholder, "aria-label": label, autocomplete: "off", spellcheck: false })
@@ -62,6 +102,7 @@ export function createParty({ state, locale, session }) {
 
   function render(force = false) {
     if (!win.isOpen) return
+    if (view === "friends") return renderFriends()
     const party = state.party
     if (!party) {
       memberBars = new Map()
@@ -126,10 +167,11 @@ export function createParty({ state, locale, session }) {
         el("button", { class: "btn danger small leave", type: "button", textContent: ui.party.leave, onClick: () => session.partyLeave() })))
   }
 
-  state.on("party", () => render())
+  state.on("party", () => { if (view === "party") render() })
+  state.on("friends", () => { if (view === "friends") render() })
   // Update own HP/SP bars in-place so regen ticks never wipe the invite input field.
   state.on("self", () => {
-    if (!win.isOpen || !state.party) return
+    if (!win.isOpen || !state.party || view !== "party") return
     updateVitalsInPlace(state.party)
   })
   return win

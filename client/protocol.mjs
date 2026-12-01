@@ -483,6 +483,170 @@ export function partyChat(name, message) {
   return bytes
 }
 
+// ---- quests ----
+
+// CZ_ACTIVE_QUEST (0x02b6): puts a quest on hold (false) or takes it up again (true).
+export function questActive(questId, active) {
+  const bytes = withId(0x02b6, questId, 1)
+  bytes[6] = active ? 1 : 0
+  return bytes
+}
+
+// ---- guilds (rAthena clif_parse_Guild*; ids from clif_packetdb.hpp and packets.hpp at PACKETVER 20220406) ----
+
+// CZ_REQ_MAKE_GUILD (0x0165): <char id>.L <guild name>.24B. The server takes an Emperium from the bag.
+export function guildCreate(charId, name) {
+  const bytes = withId(0x0165, charId, 24)
+  name24(bytes, 6, name)
+  return bytes
+}
+// CZ_REQ_GUILD_MENUINTERFACE: which tabs of the guild window this member may see.
+export const guildMenu = () => packet(0x014d, 2)
+// CZ_REQ_GUILD_MENU: 0 the guild and its allies, 1 the members, 2 the positions, 3 the skills, 4 the expelled.
+export const guildPage = page => withId(0x014f, page)
+// CZ_REQ_GUILD_EMBLEM_IMG
+export const guildEmblem = guildId => withId(0x0151, guildId)
+// CZ_REGISTER_GUILD_EMBLEM_IMG: <length>.W <zlib-packed bitmap> (the master's new emblem, client/guild-emblems.mjs).
+export function guildEmblemUpload(packed) {
+  const bytes = packet(0x0153, 4 + packed.length)
+  view(bytes).setUint16(2, bytes.length, true)
+  bytes.set(packed, 4)
+  return bytes
+}
+// CZ_REQ_JOIN_GUILD2: invites a character by name (/guildinvite).
+export function guildInvite(characterName) {
+  const bytes = packet(0x0916, 26)
+  name24(bytes, 2, characterName)
+  return bytes
+}
+// CZ_JOIN_GUILD: <guild>.L <answer>.L, 1 joins.
+export function guildReply(guildId, accept) {
+  const bytes = withId(0x016b, guildId, 4)
+  view(bytes).setInt32(6, accept ? 1 : 0, true)
+  return bytes
+}
+// CZ_REQ_LEAVE_GUILD (0x0159) and CZ_REQ_BAN_GUILD (0x015b): <guild>.L <account>.L <char>.L <reason>.40B
+function guildMember(code, guildId, accountId, charId, reason) {
+  const bytes = withId(code, guildId, 48)
+  view(bytes).setUint32(6, accountId, true)
+  view(bytes).setUint32(10, charId, true)
+  bytes.set(latin1(reason).subarray(0, 39), 14)
+  return bytes
+}
+export const guildLeave = (guildId, accountId, charId, reason) => guildMember(0x0159, guildId, accountId, charId, reason)
+export const guildExpel = (guildId, accountId, charId, reason) => guildMember(0x015b, guildId, accountId, charId, reason)
+// CZ_GUILD_NOTICE: <guild>.L <subject>.60B <notice>.120B
+export function guildNotice(guildId, subject, notice) {
+  const bytes = withId(0x016e, guildId, 180)
+  bytes.set(latin1(subject).subarray(0, 59), 6)
+  bytes.set(latin1(notice).subarray(0, 119), 66)
+  return bytes
+}
+// CZ_REG_CHANGE_GUILD_POSITIONINFO: { <position>.L <rights>.L <ranking>.L <tax>.L <name>.24B }*
+export function guildPositions(positions) {
+  const bytes = packet(0x0161, 4 + positions.length * 40)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  positions.forEach(({ id, mode, ranking = id, tax = 0, name }, slot) => {
+    const at = 4 + slot * 40
+    data.setInt32(at, id, true)
+    data.setInt32(at + 4, mode, true)
+    data.setInt32(at + 8, ranking, true)
+    data.setInt32(at + 12, tax, true)
+    name24(bytes, at + 16, name)
+  })
+  return bytes
+}
+// CZ_REQ_CHANGE_MEMBERPOS: { <account>.L <char>.L <position>.L }*
+export function guildMemberPositions(members) {
+  const bytes = packet(0x0155, 4 + members.length * 12)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  members.forEach(({ accountId, charId, position }, slot) => {
+    data.setUint32(4 + slot * 12, accountId, true)
+    data.setUint32(8 + slot * 12, charId, true)
+    data.setInt32(12 + slot * 12, position, true)
+  })
+  return bytes
+}
+// CZ_GUILD_CHAT: "<name> : <message>", like the party's.
+export function guildChat(name, message) {
+  const body = latin1(`${name} : ${message}`)
+  if (body.length > 200) throw new Error("Chat messages are limited to 200 characters.")
+  const bytes = packet(0x017e, 5 + body.length)
+  view(bytes).setUint16(2, bytes.length, true)
+  bytes.set(body, 4)
+  return bytes
+}
+// CZ_REQ_DISORGANIZE_GUILD: the guild's name, typed again, disbands it once the master is alone in it.
+export function guildBreak(name) {
+  const bytes = packet(0x015d, 42)
+  bytes.set(latin1(name).subarray(0, 39), 2)
+  return bytes
+}
+// CZ_REQ_ALLY_GUILD: <their account>.L <my account>.L <my char>.L; CZ_ALLY_GUILD: <inviter account>.L <answer>.L
+export function guildAlly(targetId, accountId, charId) {
+  const bytes = withId(0x0170, targetId, 8)
+  view(bytes).setUint32(6, accountId, true)
+  view(bytes).setUint32(10, charId, true)
+  return bytes
+}
+export function guildAllyReply(inviterId, accept) {
+  const bytes = withId(0x0172, inviterId, 4)
+  view(bytes).setInt32(6, accept ? 1 : 0, true)
+  return bytes
+}
+// CZ_REQ_HOSTILE_GUILD: the master of the other guild, nearby.
+export const guildOppose = targetId => withId(0x0180, targetId)
+// CZ_REQ_DELETE_RELATED_GUILD: <guild>.L <relation>.L (0 ally, 1 antagonist)
+export function guildRelationDelete(guildId, relation) {
+  const bytes = withId(0x0183, guildId, 4)
+  view(bytes).setInt32(6, relation, true)
+  return bytes
+}
+
+// ---- friends (clif_parse_FriendsList*) ----
+
+// CZ_ADD_FRIENDS (0x0202 from the 2018-03-07 packet table on).
+export function friendAdd(characterName) {
+  const bytes = packet(0x0202, 26)
+  name24(bytes, 2, characterName)
+  return bytes
+}
+// CZ_ACK_REQ_ADD_FRIENDS: <account>.L <char>.L <answer>.L, 1 accepts.
+export function friendReply(accountId, charId, accept) {
+  const bytes = withId(0x0208, accountId, 8)
+  view(bytes).setUint32(6, charId, true)
+  view(bytes).setInt32(10, accept ? 1 : 0, true)
+  return bytes
+}
+// CZ_DELETE_FRIENDS
+export function friendRemove(accountId, charId) {
+  const bytes = withId(0x0203, accountId, 4)
+  view(bytes).setUint32(6, charId, true)
+  return bytes
+}
+
+// ---- the original client's chat commands ----
+
+// CZ_REQ_USER_COUNT (/who)
+export const userCount = () => packet(0x00c1, 2)
+// CZ_SETTING_WHISPER_PC (/ex name, /in name): <name>.24B <kind>.B, 0 blocks, 1 allows again.
+export function whisperBlock(characterName, allow) {
+  const bytes = packet(0x00cf, 27)
+  name24(bytes, 2, characterName)
+  bytes[26] = allow ? 1 : 0
+  return bytes
+}
+// CZ_SETTING_WHISPER_STATE (/exall, /inall)
+export function whisperBlockAll(allow) {
+  const bytes = packet(0x00d0, 3)
+  bytes[2] = allow ? 1 : 0
+  return bytes
+}
+// CZ_REQ_WHISPER_LIST (/ex alone): the names blocked.
+export const whisperBlockList = () => packet(0x00d3, 2)
+
 // ---- the skill bar, which the server keeps with the character ----
 
 // Slot `index` (0 to 37) of bar `tab`; `skill` false means an item. An empty slot has id 0.

@@ -58,7 +58,7 @@ test("the quest list carries ids, state and hunting progress", () => {
     "f8094300010000004c04000001000000000000000001" + "00e0c810000c0000009a04000000000000070014005a65726f6d" + "00".repeat(19), "hex"))
   const event = decodeMapPacket(0x09f8, bytes)
   assert.equal(event.type, "quests")
-  assert.deepEqual(event.quests, [{ id: 1100, active: true, expires: 0, objectives: [{ monster: "Zerom", count: 7, max: 20 }] }])
+  assert.deepEqual(event.quests, [{ id: 1100, active: true, expires: 0, objectives: [{ hunt: 1100000, mob: 1178, monster: "Zerom", count: 7, max: 20 }] }])
   assert.deepEqual(decodeMapPacket(0x02b4, Uint8Array.of(0xb4, 0x02, 0xe9, 0x03, 0, 0)), { type: "questRemoved", id: 1001 })
 })
 

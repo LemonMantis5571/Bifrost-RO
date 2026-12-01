@@ -3,7 +3,9 @@ import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  battlegroundAdmission, battlegroundApply, battlegroundCancel,
+  battlegroundAdmission, battlegroundApply, battlegroundCancel, friendAdd, friendRemove, friendReply,
+  guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
+  guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
   PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
@@ -24,6 +26,7 @@ export class GameSession {
   #token
   #account
   #map
+  #characterId
   #characters = []
   #slots = 0
   #phase = "idle"
@@ -80,6 +83,8 @@ export class GameSession {
   }
 
   get accountId() { return this.#account?.accountId }
+  /** The character in play (its char id), once the map server has been reached. */
+  get characterId() { return this.#characterId }
 
   /** No connection is open or being opened: the player is at the sign-in screen. */
   get idle() { return this.#phase === "idle" }
@@ -147,6 +152,36 @@ export class GameSession {
   partyLeave() { return this.#act(() => partyLeave()) }
   partyExpel(accountId, characterName) { return this.#act(() => partyExpel(accountId, characterName)) }
   partySay(name, message) { return this.#act(() => partyChat(name, message)) }
+  // Quests: put on hold, or taken up again.
+  questActive(questId, active) { return this.#act(() => questActive(questId, active)) }
+  // Guilds.
+  guildCreate(name) { return this.#act(() => guildCreate(this.#characterId ?? 0, name)) }
+  guildMenu() { return this.#act(() => guildMenu()) }
+  guildPage(page) { return this.#act(() => guildPage(page)) }
+  guildEmblem(guildId) { return this.#act(() => guildEmblem(guildId)) }
+  guildEmblemUpload(packed) { return this.#act(() => guildEmblemUpload(packed)) }
+  guildInvite(characterName) { return this.#act(() => guildInvite(characterName)) }
+  guildReply(guildId, accept) { return this.#act(() => guildReply(guildId, accept)) }
+  guildLeave(guildId, reason = "") { return this.#act(() => guildLeave(guildId, this.#account.accountId, this.#characterId ?? 0, reason)) }
+  guildExpel(guildId, member, reason = "") { return this.#act(() => guildExpel(guildId, member.accountId, member.charId, reason)) }
+  guildNotice(guildId, subject, notice) { return this.#act(() => guildNotice(guildId, subject, notice)) }
+  guildPositions(positions) { return positions.length > 0 && this.#act(() => guildPositions(positions)) }
+  guildMemberPositions(members) { return members.length > 0 && this.#act(() => guildMemberPositions(members)) }
+  guildSay(name, message) { return this.#act(() => guildChat(name, message)) }
+  guildBreak(name) { return this.#act(() => guildBreak(name)) }
+  guildAlly(targetId) { return this.#act(() => guildAlly(targetId, this.#account.accountId, this.#characterId ?? 0)) }
+  guildAllyReply(inviterId, accept) { return this.#act(() => guildAllyReply(inviterId, accept)) }
+  guildOppose(targetId) { return this.#act(() => guildOppose(targetId)) }
+  guildRelationDelete(guildId, relation) { return this.#act(() => guildRelationDelete(guildId, relation)) }
+  // Friends.
+  friendAdd(characterName) { return this.#act(() => friendAdd(characterName)) }
+  friendReply(accountId, charId, accept) { return this.#act(() => friendReply(accountId, charId, accept)) }
+  friendRemove(accountId, charId) { return this.#act(() => friendRemove(accountId, charId)) }
+  // The original client's /who, /ex and /in.
+  userCount() { return this.#act(() => userCount()) }
+  whisperBlock(name, allow) { return this.#act(() => whisperBlock(name, allow)) }
+  whisperBlockAll(allow) { return this.#act(() => whisperBlockAll(allow)) }
+  whisperBlockList() { return this.#act(() => whisperBlockList()) }
   // A private message to one character by name.
   whisper(name, message) { return this.#act(() => whisper(name, message)) }
   // A message to one of the server's global chat channels (#general, #trade, #lfg, #bg).
@@ -289,6 +324,7 @@ export class GameSession {
       case 0x0ac5: {
         const target = readMapServer(bytes)
         this.#map = target.map
+        this.#characterId = target.characterId
         this.#notify({ type: "status", message: `Entering ${this.#map}…` })
         this.#open("map", `${target.ip}:${target.port}`, mapLogin(this.#account, target.characterId, tick()))
         break

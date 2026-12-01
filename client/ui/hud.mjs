@@ -27,7 +27,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, onChat, onPartyChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick }) {
+export function createHud(root, { state, locale, assets, windows, scene, questTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -66,7 +66,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const dockButtons = {}
   const dockEntries = [
     ["status", ui.windows.status, "Stat"], ["equipment", ui.windows.equipment, "Equip"], ["inventory", ui.windows.inventory, "Items"],
-    ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""],
+    ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""], ["guild", ui.windows.guild, "Guild"],
     ["battleground", ui.windows.battleground, "Battle"], ["options", ui.windows.options, ""],
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
@@ -121,6 +121,18 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     else statuses.root.style.top = ""
   }
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(placeStatuses).observe(minimap.root)
+  // The quests kept on screen sit under the status icons, wherever those end.
+  const placeTracker = () => {
+    if (!questTracker) return
+    const below = statuses.root.offsetHeight > 0 ? statuses.root : minimap.root
+    const bottom = below.offsetTop + below.offsetHeight
+    questTracker.root.style.top = bottom >= 30 ? `${bottom + 8}px` : ""
+  }
+  if (questTracker && typeof ResizeObserver !== "undefined") {
+    const watch = new ResizeObserver(placeTracker)
+    watch.observe(minimap.root)
+    watch.observe(statuses.root)
+  }
 
   // ---- chat ----
   let channel = "say"
@@ -128,7 +140,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   // Who whispers go to while the whisper channel is chosen.
   let whisperTo = ""
   const globalByKey = new Map(globalChannels.map(entry => [entry.key, entry]))
-  const channelKeys = ["general", "trade", "lfg", "bg", "party", "whisper"]
+  const channelKeys = ["general", "trade", "lfg", "bg", "party", "guild", "whisper"]
   const visible = entry => {
     if (tab === "all") return true
     if (tab === "system") return entry.channel === "system" || entry.channel === "broadcast"
@@ -142,6 +154,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       for (const button of tabs.children) button.setAttribute("aria-selected", String(button.dataset.tab === tab))
       if (globalByKey.has(key)) setChannel(key)
       else if (key === "party" && state.party) setChannel("party")
+      else if (key === "guild" && state.guild) setChannel("guild")
       else if (key === "whisper" && (whisperTo || state.whisperPartner)) setChannel("whisper")
       redraw()
     },
@@ -151,15 +164,15 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   function setChannel(value) {
     if (value === "whisper") whisperTo ||= state.whisperPartner
     if (globalByKey.has(value)) channel = value
-    else channel = value === "party" && state.party ? "party" : value === "whisper" && whisperTo ? "whisper" : "say"
+    else channel = value === "party" && state.party ? "party" : value === "guild" && state.guild ? "guild" : value === "whisper" && whisperTo ? "whisper" : "say"
     channelButton.textContent = ui.hud.channels[channel]
     for (const key of channelKeys) channelButton.classList.toggle(key, channel === key)
     input.placeholder = ui.hud.channelPlaceholders?.[channel]
       ?? (channel === "party" ? ui.hud.partyPlaceholder : channel === "whisper" ? ui.hud.whisperPlaceholder(whisperTo) : ui.hud.chatPlaceholder)
   }
-  // Say, global channels, then party and whisper partner if present.
+  // Say, global channels, then party, guild and whisper partner if present.
   function nextChannel() {
-    const order = ["say", "general", "trade", "lfg", "bg", state.party && "party", (whisperTo || state.whisperPartner) && "whisper"].filter(Boolean)
+    const order = ["say", "general", "trade", "lfg", "bg", state.party && "party", state.guild && "guild", (whisperTo || state.whisperPartner) && "whisper"].filter(Boolean)
     setChannel(order[(order.indexOf(channel) + 1) % order.length])
   }
   function whisperWith(name) {
@@ -176,7 +189,8 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
         const typed = parseWhisper(text)
         const typedChannel = parseChannel(text)
         // "/w Name message" whispers, "#trade message" / "#g message" posts to a global channel,
-        // and "%message" goes to the party, whatever the active channel.
+        // "%message" goes to the party and "$message" to the guild (as in the original client), whatever the
+        // active channel.
         if (typed) {
           whisperWith(typed.to)
           if (typed.text) onWhisper(typed.to, typed.text)
@@ -188,9 +202,11 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
         } else if (text.startsWith("/") && onSlash?.(text)) {
           // Handled as a local/protocol slash command (/sit, /stand, /memo, /where, /clear).
         } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
+        else if (text.startsWith("$") && state.guild) onGuildChat?.(text.slice(1).trim())
         else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel).target, text)
         else if (text && channel === "whisper") onWhisper(whisperTo, text)
         else if (text && channel === "party") onPartyChat(text)
+        else if (text && channel === "guild") onGuildChat?.(text)
         else if (text) onChat(text)
         input.value = ""
         input.blur()
@@ -217,7 +233,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       })
       return node
     }
-    node.textContent = entry.channel === "broadcast" ? `${ui.chat.broadcast}: ${entry.text}` : entry.channel === "party" ? `[${ui.chat.party}] ${entry.text}` : entry.text
+    node.textContent = entry.channel === "broadcast" ? `${ui.chat.broadcast}: ${entry.text}` : entry.channel === "party" ? `[${ui.chat.party}] ${entry.text}` : entry.channel === "guild" ? `[${ui.chat.guild}] ${entry.text}` : entry.text
     return node
   }
   function redraw() {
@@ -329,7 +345,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   }
 
   const hint = el("p", { class: "hint", role: "status", hidden: true })
-  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, target, instPill, progBox, hint, chat)
+  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, questTracker?.root, target, instPill, progBox, hint, chat)
   root.append(hud)
   setInterval(() => {
     if (!hud.hidden) {
@@ -372,6 +388,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   state.on("self", renderSelf)
   state.on("chat", entry => entry && addLine(entry))
   state.on("party", () => { if (!state.party && channel === "party") setChannel("say") })
+  state.on("guild", () => { if (!state.guild && channel === "guild") setChannel("say") })
   state.on("progress", renderProgress)
   state.on("instance", renderInstance)
 
@@ -389,6 +406,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       renderSelf()
       minimap.render()
       placeStatuses()
+      placeTracker()
     },
     hide() { hud.hidden = true },
     renderLocation: () => minimap.render(),

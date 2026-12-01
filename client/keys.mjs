@@ -14,7 +14,7 @@ export const defaultKeys = Object.freeze({
   slot28: "", slot29: "", slot30: "", slot31: "", slot32: "", slot33: "", slot34: "", slot35: "", slot36: "",
   toggleRows: "F12",
   nextRow: "",
-  inventory: "Alt+E", equipment: "Alt+Q", status: "Alt+A", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", battleground: "Alt+B", options: "Alt+O",
+  inventory: "Alt+E", equipment: "Alt+Q", status: "Alt+A", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", options: "Alt+O",
   sit: "Insert",
 })
 

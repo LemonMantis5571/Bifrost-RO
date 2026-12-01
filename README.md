@@ -43,9 +43,10 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 |---|---|
 | Walk, fight, talk to NPCs, pick up loot | Left-click the ground, monster, NPC or item |
 | Rotate or zoom the camera | Right-drag or scroll |
-| Open Inventory, Skill Tree, Party or Options | `Alt+E`, `Alt+S`, `Alt+Z`, `Alt+O` |
+| Open Inventory, Skill Tree, Quest Log, Party (and Friends), Guild or Options | `Alt+E`, `Alt+S`, `Alt+U`, `Alt+Z`, `Alt+G`, `Alt+O` |
 | Use a skill from the hotbar | Click it or use its assigned key |
-| Chat or switch channels | `Enter` to chat, `Tab` to change channel |
+| Chat or switch channels | `Enter` to chat, `Tab` to change channel; start a line with `%` for the party or `$` for the guild |
+| Found a guild | `/guild` and its name, with an Emperium in the bag; `/help` lists the other chat commands |
 
 Windows are dark by default. Choose **Options → Display → Original (game UI)** to draw the windows, the Basic Information box and the hotkey bar from the game's own interface pictures in the host's GRF, laid out like the game client. Sound, graphics and keys can be set per browser.
 
