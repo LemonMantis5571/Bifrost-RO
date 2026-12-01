@@ -5,8 +5,7 @@
 //   shadows  a soft shadow under every character and monster
 //   glow     the light of skill effects spills over what is around them
 //   hd       map textures the host has made sharper are used where it has them
-//   theme    how the windows look: "night" (dark glass, the default), "classic" (light, after the game's own)
-//            or "original" (built from the game's own interface pictures, ui/skin.mjs)
+//   theme    the interface layout: Night (default), Classic (compact Pre-Renewal), or Original.
 const storageKey = "bifrost.display"
 
 export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "night" })

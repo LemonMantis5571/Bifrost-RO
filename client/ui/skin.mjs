@@ -1,12 +1,4 @@
-// The game's own interface pictures, for the "Original" look (Options, Display, Windows).
-//
-// The classic look draws its windows in CSS. This look builds them from the pieces the game itself
-// builds them from, read from the player's installation: the title bar, the close button, the buttons
-// and tabs, the cell of an item window, the bar at a window's foot, the skill bar, the bar the chat is
-// typed into and the box with the character's name, health and levels. With them the things that are
-// always on the screen stand where the game puts them: that box in the top left corner with the menu in
-// its right column, the skill bar beside it, the map in the top right corner, the chat at the bottom left. Only pieces without lettering are used. Where the game writes Korean into a picture (a tab's name, a button's word), Bifrost writes the
-// English text over a plain piece instead.
+// Loads the host installation's interface art for Bifrost's Original and Classic layouts.
 //
 // Each piece is read like any other picture of the game, so its magenta is see-through. A bar that comes
 // in three parts (left end, middle, right end) is joined into one strip. The strips go to the style sheet
@@ -44,6 +36,19 @@ const pieces = {
   // The bar the chat is typed into. The game's has a small box for a name at its left and a box for the
   // words; this takes the bar's two ends and the box for the words, which is stretched between them.
   chatbar: [["dialog_bg", 0, 3], ["dialog_bg", 107, 3], ["dialog_bg", 300, 1], ["dialog_bg", 568, 2], ["dialog_bg", 596, 4]],
+}
+
+// Optional classic V0 interface pieces (matching Ragexe / roBrowserLegacy V0): titlebar dot and minimize
+// controls, segmented blue/red HP & SP gauge bitmaps, collapsed BasicInfo strip, and Inventory tab rail.
+const classicPieces = {
+  sysbase: ["sys_base_off"],
+  "sysbase-over": ["sys_base_on"],
+  sysmini: ["sys_mini_off"],
+  "sysmini-over": ["sys_mini_on"],
+  gzeblue: ["gzeblue_left", "gzeblue_mid", "gzeblue_right"],
+  gzered: ["gzered_left", "gzered_mid", "gzered_right"],
+  profilemini: ["basewin_mini"],
+  invrail: ["btnbar_mid2"],
 }
 
 // The whole backgrounds of the Status, Equipment, Trade and Quest windows, drawn by the game with its labels
@@ -99,56 +104,54 @@ async function strip(assets, names) {
   const middle = Math.floor(parts.length / 2)
   const widthOf = list => list.reduce((sum, part) => sum + part.width, 0)
   return {
-    url: URL.createObjectURL(blob), height: canvas.height,
+    url: URL.createObjectURL(blob), width: canvas.width, height: canvas.height,
     left: parts.length > 1 ? widthOf(parts.slice(0, middle)) : parts[0].width,
     right: parts.length > 1 ? widthOf(parts.slice(middle + 1)) : 0,
   }
 }
 
-/**
- * Reads the pieces and hands them to the style sheet. Resolves to true when every piece was there; an
- * installation that lacks one keeps the classic look, and nothing is set.
- */
-export async function loadSkin(assets, root = document.documentElement) {
-  const made = await Promise.all(Object.entries(pieces).map(async ([name, names]) => {
-    try {
-      return [name, await strip(assets, names)]
-    } catch {
-      return [name, undefined]
+async function installArt(assets, root, art) {
+  const loaded = new Set()
+  await Promise.all(Object.entries(art).map(async ([name, specification]) => {
+    const { parts, size } = Array.isArray(specification) ? { parts: specification } : specification
+    let piece
+    try { piece = await strip(assets, parts) } catch { return }
+    if (!piece) return
+    if (size && (piece.width !== size[0] || piece.height !== size[1])) {
+      URL.revokeObjectURL(piece.url)
+      return
     }
-  }))
-  if (made.some(([, piece]) => !piece)) {
-    for (const [, piece] of made) if (piece) URL.revokeObjectURL(piece.url)
-    return false
-  }
-  for (const [name, piece] of made) {
     root.style.setProperty(`--skin-${name}`, `url("${piece.url}")`)
     root.style.setProperty(`--skin-${name}-l`, String(piece.left))
     root.style.setProperty(`--skin-${name}-r`, String(piece.right))
+    root.style.setProperty(`--skin-${name}-w`, String(piece.width))
     root.style.setProperty(`--skin-${name}-h`, String(piece.height))
-  }
-  // The whole windows, each only when its picture could be read and is the size the layout was made for.
+    root.setAttribute(`data-skin-${name}`, "on")
+    loaded.add(name)
+  }))
+  return loaded
+}
+
+// Original's shared chrome expects the complete base set. Classic layouts can use each available
+// piece independently, so a missing or incompatible bitmap only affects its own component.
+export async function loadSkin(assets, root = document.documentElement, classicArt = {}) {
   const sizes = {
     statbg: [280, 103], equipbg: [280, 130], tradebg: [280, 103], questbg: [350, 375],
     basebg: [220, 151], menubg: [220, 225], menuclosebg: [219, 9], menuopenbg: [219, 9],
   }
-  let full = true
-  for (const [name, names] of Object.entries(wholeWindows)) {
-    let piece
-    try { piece = await strip(assets, names) } catch { piece = undefined }
-    const [width, height] = sizes[name]
-    if (!piece || piece.left !== width || piece.height !== height) {
-      if (piece) URL.revokeObjectURL(piece.url)
-      full = false
-      continue
-    }
-    root.style.setProperty(`--skin-${name}`, `url("${piece.url}")`)
-  }
-  // Optional NPC dialog frame from the interface root (win_msgbox.bmp, 280x120).
-  try {
-    const msgbox = await strip(assets, ["@win_msgbox"])
-    if (msgbox) root.style.setProperty("--skin-msgbox", `url("${msgbox.url}")`)
-  } catch { /* optional */ }
-  root.dataset.skinFull = full ? "on" : "off"
-  return true
+  const windows = Object.fromEntries(Object.entries(wholeWindows).map(([name, parts]) => [name, { parts, size: sizes[name] }]))
+  const loaded = await installArt(assets, root, {
+    ...pieces, ...classicPieces, ...windows, msgbox: ["@win_msgbox"], ...classicArt,
+  })
+  root.dataset.skinGauge = ["gzeblue", "gzered"].every(name => loaded.has(name)) ? "on" : "off"
+  root.dataset.skinChrome = ["sysbase", "sysmini"].every(name => loaded.has(name)) ? "on" : "off"
+  root.dataset.skinMini = loaded.has("profilemini") ? "on" : "off"
+  root.dataset.skinInvrail = loaded.has("invrail") ? "on" : "off"
+  root.dataset.skinStat = loaded.has("statbg") ? "on" : "off"
+  root.dataset.skinEquip = loaded.has("equipbg") ? "on" : "off"
+  root.dataset.skinTrade = loaded.has("tradebg") ? "on" : "off"
+  root.dataset.skinQuest = loaded.has("questbg") ? "on" : "off"
+  root.dataset.skinBase = ["basebg", "menubg", "menuclosebg", "menuopenbg"].every(k => loaded.has(k)) ? "on" : "off"
+  root.dataset.skinFull = Object.keys(wholeWindows).every(name => loaded.has(name)) ? "on" : "off"
+  return Object.keys(pieces).every(name => loaded.has(name))
 }

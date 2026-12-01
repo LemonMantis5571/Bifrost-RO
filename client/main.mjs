@@ -98,11 +98,11 @@ async function start() {
 
   // How the world is drawn, as the player chose in the Options window.
   const display = createDisplay()
-  // The "Original" look builds its windows from the game's own interface pictures (ui/skin.mjs). Until
-  // they are read, and with an installation that lacks them, that look is drawn as the classic one.
+  // The window layouts are available immediately. Each compatible host bitmap becomes available
+  // once the skin loader has decoded it.
   let skinReady = false
   const applySkin = settings => {
-    document.documentElement.dataset.skin = settings.theme === "original" && skinReady ? "on" : "off"
+    document.documentElement.dataset.skin = (settings.theme === "original" || settings.theme === "classic") && skinReady ? "on" : "off"
   }
   const applyDisplay = settings => {
     scene.setDisplay(settings)

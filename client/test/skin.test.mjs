@@ -4,6 +4,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+import { loadSkin } from "../ui/skin.mjs"
 
 const read = name => readFileSync(new URL(name, import.meta.url), "utf8")
 const skin = read("../ui/skin.mjs")
@@ -25,13 +26,61 @@ test("every whole window has a size that its picture is checked against", () => 
   assert.match(sizes, /basebg: \[220, 151\]/)
 })
 
-test("the whole-window rules only apply once the pictures were found", () => {
+test("the whole-window rules only apply once their own pictures were found", () => {
   const block = css.slice(css.indexOf("the \"Original\" look, whole windows"))
   assert.ok(block.length > 500, "the block of whole-window rules is there")
   const rules = block.split("\n").filter(line => line.startsWith(":root["))
   assert.ok(rules.length > 30)
-  for (const line of rules) assert.match(line, /^:root\[data-skin="on"\]\[data-skin-full="on"\]/, `gated: ${line.slice(0, 70)}`)
-  assert.match(skin, /dataset\.skinFull = full \? "on" : "off"/)
+  for (const line of rules) {
+    assert.match(line, /^:root(?:\[data-theme="original"\])?\[data-skin="on"\]\[data-skin-(?:stat|equip|trade|quest|base)="on"\]/, `gated: ${line.slice(0, 80)}`)
+  }
+  for (const flag of ["skinStat", "skinEquip", "skinTrade", "skinQuest", "skinBase", "skinFull"]) {
+    assert.match(skin, new RegExp(`dataset\\.${flag} =`), `${flag} is set in skin.mjs`)
+  }
+})
+
+test("classic V0 chrome, gauge, mini HUD, and inventory rail pieces are read and used", () => {
+  for (const name of ["sysbase", "sysmini", "gzeblue", "gzered", "profilemini", "invrail"]) {
+    assert.match(skin, new RegExp(`${name}: \\[`), `${name} is read by skin.mjs`)
+    assert.match(css, new RegExp(`var\\(--skin-${name}\\)`), `${name} is used in style.css`)
+  }
+})
+
+test("Classic loads compatible art independently of the Original base set", async t => {
+  const canvas = () => ({
+    getContext: () => ({ putImageData() {}, drawImage() {} }),
+    toBlob: callback => callback(new Blob()),
+  })
+  t.mock.method(URL, "createObjectURL", () => "blob:synthetic")
+  const revoke = t.mock.method(URL, "revokeObjectURL", () => {})
+  const document = globalThis.document
+  const imageData = globalThis.ImageData
+  globalThis.document = { createElement: canvas }
+  globalThis.ImageData = class {}
+  t.after(() => {
+    globalThis.document = document
+    globalThis.ImageData = imageData
+  })
+
+  const styles = new Map()
+  const attributes = new Map()
+  const root = { style: { setProperty: styles.set.bind(styles) }, setAttribute: attributes.set.bind(attributes), dataset: {} }
+  const assets = {
+    image: async name => name.endsWith("/synthetic.bmp")
+      ? { width: 8, height: 4, rgba: new Uint8Array(8 * 4 * 4) }
+      : undefined,
+  }
+  assert.equal(await loadSkin(assets, root, {
+    compatible: { parts: ["synthetic"], size: [8, 4] },
+    incompatible: { parts: ["synthetic"], size: [4, 8] },
+    missing: ["missing"],
+  }), false)
+  assert.equal(attributes.get("data-skin-compatible"), "on")
+  assert.equal(styles.get("--skin-compatible-w"), "8")
+  assert.equal(styles.get("--skin-compatible-h"), "4")
+  assert.equal(attributes.has("data-skin-incompatible"), false)
+  assert.equal(attributes.has("data-skin-missing"), false)
+  assert.equal(revoke.mock.callCount(), 1)
 })
 
 // The quest window's picture carries its title in Korean in its top 17 rows, which is where the window's own

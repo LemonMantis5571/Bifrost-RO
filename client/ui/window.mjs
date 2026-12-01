@@ -31,10 +31,12 @@ globalThis.addEventListener?.("keydown", event => {
 export function createWindow({ name, title, x = 40, y = 80, width = 320, content, footer, hint, onClose, onOpen, canClose }) {
   const saved = remembered(name)
   const body = el("div", { class: "win-body" }, content)
+  const dot = el("span", { class: "win-dot", "aria-hidden": "true" })
+  const mini = el("button", { class: "icon-btn win-mini", type: "button", "aria-label": "Minimize", title: "Minimize", textContent: "_" })
   const close = el("button", { class: "icon-btn win-close", type: "button", "aria-label": ui.windows.close, title: ui.windows.close, textContent: "×" })
   const titleText = el("span", { class: "win-title", textContent: title })
   const hintText = el("span", { class: "win-hint", textContent: hint ?? "" })
-  const head = el("div", { class: "win-head" }, titleText, hintText, close)
+  const head = el("div", { class: "win-head" }, dot, titleText, hintText, mini, close)
   const foot = footer ? el("div", { class: "win-foot" }, footer) : null
   const root = el("section", {
     class: `win panel win-${name}`, role: "dialog", "aria-label": title, hidden: true,
@@ -44,7 +46,7 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
   const raise = () => { root.style.zIndex = ++topLayer }
   // Keeps the title bar reachable after the browser window got smaller.
   const keepOnScreen = () => {
-    const left = Math.min(Math.max(-width + 80, root.offsetLeft), Math.max(0, innerWidth - 80))
+    const left = Math.min(Math.max(-root.offsetWidth + 80, root.offsetLeft), Math.max(0, innerWidth - 80))
     const top = Math.min(Math.max(0, root.offsetTop), Math.max(0, innerHeight - 40))
     root.style.left = `${left}px`
     root.style.top = `${top}px`
@@ -63,10 +65,12 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     const stop = () => {
       removeEventListener("pointermove", move)
       removeEventListener("pointerup", stop)
+      removeEventListener("pointercancel", stop)
       remember(name, { x: root.offsetLeft, y: root.offsetTop })
     }
     addEventListener("pointermove", move)
     addEventListener("pointerup", stop)
+    addEventListener("pointercancel", stop)
   })
 
   const api = {
@@ -78,7 +82,11 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     // The note in the title bar: the key that opens the window.
     setHint(text) { hintText.textContent = text ?? "" },
     open() {
-      if (!root.hidden) return raise()
+      if (!root.hidden) {
+        root.classList.remove("minimized")
+        return raise()
+      }
+      root.classList.remove("minimized")
       root.hidden = false
       open.add(api)
       raise()
@@ -98,6 +106,10 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     },
     toggle() { api.isOpen ? api.close() : api.open() },
   }
+  mini.addEventListener("click", () => {
+    const shaded = root.classList.toggle("minimized")
+    mini.setAttribute("aria-pressed", String(shaded))
+  })
   close.addEventListener("click", () => api.close())
   return api
 }

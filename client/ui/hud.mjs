@@ -51,7 +51,25 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const spShare = el("span", { class: "share" })
   const weightLine = el("span", { class: "line weight-line" })
   const zenyLine = el("span", { class: "line zeny-line-text" })
-  const card = el("section", { class: "character-card-hud panel", "aria-label": ui.hud.card },
+  // Classic Pre-RE V0 BasicInfo controls: left blue dot, minimize button (toggles 280x120 <-> 280x34
+  // basewin_mini.bmp), and compact 3-line summary shown while minimized.
+  const miniName = el("div", { class: "mini-line mini-name" })
+  const miniMeta = el("div", { class: "mini-line mini-meta" })
+  const miniVitals = el("div", { class: "mini-line mini-vitals" })
+  const miniView = el("div", { class: "card-mini-view" }, miniName, miniMeta, miniVitals)
+  const cardMiniState = () => { try { return localStorage.getItem("bifrost.hud.mini") === "true" } catch { return false } }
+  const cardMiniBtn = el("button", {
+    class: "card-mini-btn", type: "button", "aria-label": "Minimize", title: "Minimize",
+    onClick: () => {
+      const next = !card.classList.contains("minimized")
+      card.classList.toggle("minimized", next)
+      dock.classList.toggle("hud-minimized", next)
+      cardMiniBtn.setAttribute("aria-pressed", String(next))
+      try { localStorage.setItem("bifrost.hud.mini", String(next)) } catch { /* private mode */ }
+    },
+  })
+  const card = el("section", { class: `character-card-hud panel${cardMiniState() ? " minimized" : ""}`, "aria-label": ui.hud.card },
+    el("span", { class: "card-dot", "aria-hidden": "true" }), cardMiniBtn, miniView,
     el("div", { class: "who" }, name, level), job,
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.hp }), hp.root, hpShare),
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.sp }), sp.root, spShare),
@@ -84,7 +102,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       try { localStorage.setItem("bifrost.menu", open ? "open" : "closed") } catch { /* private mode */ }
     },
   })
-  const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu, dataset: { open: String(menuState()) } },
+  const dock = el("nav", { class: `dock panel${cardMiniState() ? " hud-minimized" : ""}`, "aria-label": ui.windows.menu, dataset: { open: String(menuState()) } },
     menuToggle,
     el("div", { class: "dock-grid" }, ...dockEntries.map(([key, label, fallback]) => {
       const shortcut = ui.windows.shortcuts[key]
@@ -350,6 +368,9 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     weightLine.textContent = ui.hud.weightLine(carried, limit)
     weightLine.classList.toggle("heavy", limit > 0 && carried >= limit / 2)
     zenyLine.textContent = ui.hud.zenyLine(self.zeny.toLocaleString("en-US"))
+    miniName.textContent = self.name
+    miniMeta.textContent = `Lv.${self.level} / ${locale.jobName(self.job)} / Lv.${self.jobLevel}${self.nextBaseExp ? ` / Exp.${Math.floor(percent(self.baseExp, self.nextBaseExp))}%` : ""}`
+    miniVitals.textContent = `HP. ${self.hp.toLocaleString("en-US")} / ${self.maxHp.toLocaleString("en-US")} | SP. ${self.sp.toLocaleString("en-US")} / ${self.maxSp.toLocaleString("en-US")}`
     hpShare.textContent = self.maxHp > 0 ? `${Math.floor(percent(self.hp, self.maxHp))}%` : ""
     spShare.textContent = self.maxSp > 0 ? `${Math.floor(percent(self.sp, self.maxSp))}%` : ""
   }

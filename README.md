@@ -40,7 +40,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Use a skill from the hotbar | Click it or use its assigned key |
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel |
 
-Windows are dark by default. For the game's own interface art, open **Options → Display → Original**. Sound, graphics and keys can be set per browser.
+Windows are dark by default. Choose **Options → Display → Classic (Pre-Renewal)** for compact Bifrost layouts that use compatible artwork from the host's GRF. Sound, graphics and keys can be set per browser.
 
 ## Manage or stop the host
 
