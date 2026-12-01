@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.2.0 — 2026-12-01
+
+- **Play on a phone.** Held upright or sideways, the windows and hotbar fit the screen; a held finger is a right click, a drag turns the camera and a pinch zooms.
+- **More of the original look.** In **Original**, the login, character select and Make Character screens are the game's own windows over the install's title art, the Skill Tree is framed like the game's list with its Lv UP buttons, and an interface skin from the install's `skin` folder can be picked in Options.
+- **Any Ragnarok install.** Bifrost reads every GRF the original client does (versions 0x101 to 0x103, 0x200 and 0x300, archives signed by GRF Editor, DES-encrypted and stored entries, UTF-8 file names) and takes the archives in `DATA.INI` order, with commented-out lines, subfolders and `.gpf` patches. Without a readable `DATA.INI` it reads every GRF in the folder, smallest first.
+- **Bots that look their own.** Every bot wears its own mix of costume headgear over its build's real gear, so a crowd in Prontera or the battleground lobby never repeats a look.
+- **Help for new players.** Rested EXP and a Where to Level guide, both off until the host turns them on in the admin page.
+- **More skill effects.** Taekwon, Soul Linker, Gunslinger and Ninja skills show their own effects, and thrown items fly to their target.
+- **A welcome.** Players are greeted with Bifrost's welcome and where to report bugs, unless the host wrote a message of the day.
+- **Fixes.** A computer with no prebuilt bridge is never handed another platform's binary, and text typed into the Original look's login boxes stays inside the drawn field.
+
 ## v0.1.0 — 2026-11-30
 
 The first tagged release.
