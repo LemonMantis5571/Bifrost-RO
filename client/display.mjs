@@ -25,21 +25,33 @@ const valid = {
   skin: value => typeof value === "string" && value.length <= 100 && !value.includes("/") && value !== "." && value !== "..",
 }
 
+// Only the settings a player changed are kept, under `version` 2, so that a default changed later reaches
+// everyone who never chose otherwise. Saves from before kept every setting, chosen or not; of those, the look
+// is not taken when it is the Original look, which was the default until Night became it (93818e8), so a
+// browser that only ever had the old default gets the new one.
+const version = 2
+
 function read(storage) {
   const settings = { ...defaultDisplay }
+  const chosen = new Set()
   try {
     const saved = JSON.parse(storage?.getItem(storageKey) ?? "null")
     // "classic" was this look's name for a while (and before that a CSS look of its own).
     if (saved?.theme === "classic") saved.theme = "original"
-    for (const key of Object.keys(valid)) if (valid[key](saved?.[key])) settings[key] = saved[key]
+    if (saved && saved.version !== version && saved.theme === "original") delete saved.theme
+    for (const key of Object.keys(valid)) {
+      if (!valid[key](saved?.[key])) continue
+      settings[key] = saved[key]
+      chosen.add(key)
+    }
   } catch {
     // Nothing saved, or nothing that can be read: the defaults stand.
   }
-  return settings
+  return { settings, chosen }
 }
 
 export function createDisplay({ storage = globalThis.localStorage } = {}) {
-  const settings = read(storage)
+  const { settings, chosen } = read(storage)
   const listeners = new Set()
   return {
     get settings() { return { ...settings } },
@@ -48,8 +60,9 @@ export function createDisplay({ storage = globalThis.localStorage } = {}) {
     set(key, value) {
       if (!valid[key]?.(value) || settings[key] === value) return
       settings[key] = value
+      chosen.add(key)
       try {
-        storage?.setItem(storageKey, JSON.stringify(settings))
+        storage?.setItem(storageKey, JSON.stringify(Object.fromEntries([["version", version], ...[...chosen].map(name => [name, settings[name]])])))
       } catch {
         // A browser that keeps nothing still draws with the new setting.
       }

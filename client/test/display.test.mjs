@@ -90,6 +90,20 @@ test("display settings that were saved wrongly fall back to the defaults, one by
   assert.equal(display.settings.hd, false)
 })
 
+test("only the settings a player changed are kept, and an old save's Original look gives way to Night", () => {
+  const storage = memory()
+  createDisplay({ storage }).set("glow", false)
+  assert.deepEqual(JSON.parse(storage.kept.get("bifrost.display")), { version: 2, glow: false })
+  // Saves from before kept every setting; their Original look was the old default, not a choice.
+  const old = { sharp: true, smooth: 2, shadows: true, glow: true, hd: true, theme: "original" }
+  assert.deepEqual(createDisplay({ storage: memory({ "bifrost.display": JSON.stringify(old) }) }).settings, { ...defaultDisplay, smooth: 2 })
+  assert.equal(createDisplay({ storage: memory({ "bifrost.display": JSON.stringify({ theme: "classic" }) }) }).settings.theme, "night")
+  // Chosen since, it stays.
+  const chosen = memory()
+  createDisplay({ storage: chosen }).set("theme", "original")
+  assert.equal(createDisplay({ storage: chosen }).settings.theme, "original")
+})
+
 test("the smoother doubles a picture and leaves a flat one flat", () => {
   const flat = picture([[W, W], [W, W]])
   const big = scale2x(flat.rgba, 2, 2)
