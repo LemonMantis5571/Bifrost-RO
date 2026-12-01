@@ -295,7 +295,7 @@ async function start() {
   })
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
-  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: battlegroundCrew.sync })
+  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: battlegroundCrew.sync, woe: spectate.woe })
   const maxSessions = Math.max(1024, botCount + 128)
   // On a LAN share the bridge listens on every interface; otherwise only this computer and its tunnel reach it.
   // A page served from another address (a self-run tunnel) must be named to the bridge to open a game session.

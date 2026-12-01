@@ -1137,6 +1137,9 @@ export async function startAdmin({
   port = 0,
   onSettings,
   backend = createAdminBackend({ root, projectDir, onSettings }),
+  // The practice War of Emperium (Bifrost's own): woe(action, minutes) with "status", "start" or "stop" resolves
+  // to whether one is on (server/spectate.mjs). Without it the admin page says it cannot.
+  woe,
   log = () => {},
 } = {}) {
   const server = createServer(async (request, response) => {
@@ -1166,6 +1169,19 @@ export async function startAdmin({
         }
         if (request.method === "PUT" && pathname === "/api/rates") {
           return sendJson(response, 200, await backend.updateRates(await readJsonBody(request)))
+        }
+        if (pathname === "/api/woe" && (request.method === "GET" || request.method === "POST")) {
+          if (!woe) return sendJson(response, 503, { error: "The practice War of Emperium needs the host started with npm start." })
+          const { action, minutes } = request.method === "POST" ? await readJsonBody(request) ?? {} : {}
+          if (request.method === "POST" && action !== "start" && action !== "stop") {
+            return sendJson(response, 400, { error: "The action is start or stop." })
+          }
+          try {
+            const on = await woe(request.method === "POST" ? action : "status", Number(minutes) || 60)
+            return sendJson(response, 200, { on })
+          } catch (error) {
+            return sendJson(response, 503, { error: error.message })
+          }
         }
         if (request.method === "POST" && pathname === "/api/server/restart") {
           return sendJson(response, 200, await backend.restartServer())

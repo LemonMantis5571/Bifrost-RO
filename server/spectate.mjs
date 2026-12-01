@@ -143,6 +143,8 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
       if (event?.type === "message" && String(event.text ?? "").startsWith(replyPrefix)) {
         const arenas = parseArenas(event.text)
         if (arenas) send(viewer, "arenas", JSON.stringify(arenas))
+        const woe = /^bifrost:spectate woe ([01])$/.exec(String(event.text).trim())
+        if (woe) viewer.onWoe?.(woe[1] === "1")
         return
       }
       send(viewer, "", Buffer.from(bytes).toString("base64"))
@@ -298,7 +300,31 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
     return true
   }
 
+  // Asks the camera script about the War of Emperium, or starts or ends a practice one (the admin page's
+  // buttons): a free camera signs in without a viewer, gives the order, hears the answer and signs out.
+  // Resolves to whether a War of Emperium is on.
+  async function woe(action = "status", minutes = 60) {
+    if (!bridge) throw new Error("The host is still starting.")
+    const list = await cameraAccounts()
+    const busy = new Set([...viewers.values()].map(viewer => viewer.camera.username))
+    const camera = list.find(entry => !busy.has(entry.username))
+    if (!camera) throw new Error("Every camera is in use by a spectator. Try again in a moment.")
+    const viewer = { id: `woe-${randomBytes(4).toString("hex")}`, camera, response: { write() {}, end() {} }, closed: false }
+    viewers.set(viewer.id, viewer)
+    try {
+      await startCamera(viewer, camera)
+      return await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("The game server did not answer about the War of Emperium.")), 15000)
+        viewer.onWoe = on => { clearTimeout(timer); resolve(on) }
+        viewer.order(action === "start" ? `woe start ${Math.round(minutes)}` : action === "stop" ? "woe stop" : "woe")
+      })
+    } finally {
+      release(viewer)
+    }
+  }
+
   return {
+    woe,
     connect(address) {
       bridge = address
       // GameSession reaches the bridge through location, as in a browser.

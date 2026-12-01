@@ -919,3 +919,27 @@ if (token) {
 } else {
   showGate()
 }
+
+// ---- the practice War of Emperium (Bifrost's own; server/spectate.mjs answers through a camera) ----
+
+async function refreshWoe(action) {
+  const pill = $("#woe-pill")
+  const buttons = [$("#woe-start"), $("#woe-stop")]
+  buttons.forEach(button => { button.disabled = true })
+  try {
+    const body = action ? { action, minutes: Number($("#woe-minutes").value) || 60 } : undefined
+    const { on } = await api("/api/woe", action ? { method: "POST", body } : {})
+    pill.textContent = on ? "On" : "Off"
+    pill.classList.toggle("on", on)
+    if (action === "start") showToast(on ? "The War of Emperium has begun." : "The War of Emperium did not start.", !on)
+    if (action === "stop") showToast(on ? "The War of Emperium is still on." : "The War of Emperium has ended.", on)
+  } catch (error) {
+    pill.textContent = "?"
+    if (action) showToast(error.message, true)
+  } finally {
+    buttons.forEach(button => { button.disabled = false })
+  }
+}
+$("#woe-start")?.addEventListener("click", () => refreshWoe("start"))
+$("#woe-stop")?.addEventListener("click", () => refreshWoe("stop"))
+document.querySelector('[data-tab="battlegrounds"]')?.addEventListener("click", () => refreshWoe())

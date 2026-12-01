@@ -30,6 +30,7 @@ import {
   portalSprites, stepToward, towerGateFor, wanderTarget,
 } from "./bots/navigation.mjs"
 import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
+import { siegeView } from "./bots/siege.mjs"
 import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadWorldWarps, nearestSpot,
   edgeKey, officialTransitNpcs, planWorldRoute, warperTownPatterns,
@@ -358,6 +359,9 @@ export async function runBots({
     // on the minimap (also out of sight), the other team's base, and where it stands with the queue ("idle",
     // "applying", "waiting" or "entering").
     camp = 0
+    // The War of Emperium: this bot's guild (0 for none) and the guilds allied with it.
+    guildId = 0
+    guildAllies = new Set()
     camps = new Map()
     teamHealth = new Map()
     teamPositions = new Map()
@@ -1082,6 +1086,23 @@ export async function runBots({
             this.party?.members.delete(event.accountId)
           }
           break
+        case "guildInvite":
+          this.#onGuildInvite(event)
+          break
+        case "guildBelong":
+          this.guildId = event.guildId || 0
+          break
+        case "guildRelations":
+          this.guildAllies = new Set(event.relations.filter(entry => entry.relation === 0).map(entry => entry.guildId))
+          break
+        case "guildBroken":
+        case "guildLeave":
+          // guildLeave names the character that left or was expelled; guildBroken is the whole guild gone.
+          if (event.type === "guildBroken" || event.charId === this.session.characterId) {
+            this.guildId = 0
+            this.guildAllies = new Set()
+          }
+          break
         case "partyInvite":
           this.#onPartyInvite(event)
           break
@@ -1171,6 +1192,14 @@ export async function runBots({
         this.session.emote(emotes.music)
         this.say(pick(lines.greetings, this.random).replace("%s", unit.name))
       }, between(1200, 3500, this.random))
+    }
+
+    // A player's guild invitation: a bot in no guild joins and fights for it in the War of Emperium. Battleground
+    // bots fight for whichever team the queue gives them, so they stay out of guilds as they do of parties.
+    #onGuildInvite(event) {
+      const accept = this.plan.role !== "battleground" && !this.guildId
+      this.session.guildReply(event.guildId, accept)
+      if (accept) setTimeout(() => !stopping && this.say(pick(lines.guildJoin, this.random)), between(1500, 3500, this.random))
     }
 
     #onPartyInvite(event) {
@@ -1622,7 +1651,7 @@ export async function runBots({
 
     #combatContext(now, anchor) {
       const livePos = this.#livePosition(now) ?? this.position
-      return {
+      const ctx = {
         now,
         map: this.map,
         grid: this.grid,
@@ -1681,6 +1710,8 @@ export async function runBots({
         forceRes: now < this.forceResUntil,
         forceSp: now < this.forceSpUntil,
       }
+      // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
+      return siegeView(ctx, { guildId: this.guildId, allies: this.guildAllies })
     }
 
     /** Runs the Alchemist/Creator's active Homunculus independently alongside the master's turn. */

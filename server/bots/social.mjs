@@ -42,6 +42,11 @@ export const lines = {
     "Joined! Tell me 'follow', 'stay', 'buff', 'go', or 'et' anytime.",
     "Got your invite, let's do this!",
   ],
+  guildJoin: [
+    "For the guild! Party me too and I'll follow you into the castle.",
+    "Proud to wear the emblem. Call me for the War of Emperium!",
+    "Joined the guild. Invite me to your party and I'll siege with you.",
+  ],
   partyLeave: [
     "Good run everyone, see you in Prontera!",
     "Heading back to town for a breather. gg!",

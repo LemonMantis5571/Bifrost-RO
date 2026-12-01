@@ -9,6 +9,11 @@
 //=   arenas            answer "bifrost:spectate arenas <map>=<players>,..." for the battleground arenas
 //=   map <map>         go to the middle of a battleground arena (or the lobby, bat_room)
 //=   follow <name>     go to where that character stands, on any map
+//=   woe               answer "bifrost:spectate woe <0|1>": whether a War of Emperium is on
+//=   woe start <min>   start a practice War of Emperium for that many minutes (5 to 180), as the admin page asks
+//=   woe stop          end the War of Emperium now
+//= The practice War of Emperium is Bifrost's: rAthena's own weekly schedule (npc/guild/agit_controller.txt)
+//= stays as it is, and a practice one ends like a scheduled one (agitend), so castles change hands the same way.
 //= Other characters' whispers are ignored, so players cannot move themselves with it.
 //============================================================
 
@@ -53,6 +58,16 @@ OnWhisperGlobal:
 		dispbottom "bifrost:spectate unknown " + .@word$[1];
 		end;
 	}
+	if (.@what$ == "woe") {
+		if (.@word$[1] == "start") {
+			$@BIFROST_WOE_MINUTES = cap_value(atoi(.@word$[2]), 5, 180);
+			donpcevent "BifrostWoE::OnBegin";
+		} else if (.@word$[1] == "stop") {
+			donpcevent "BifrostWoE::OnFinish";
+		}
+		dispbottom "bifrost:spectate woe " + (agitcheck() ? 1 : 0);
+		end;
+	}
 	if (.@what$ == "follow") {
 		// The name may have spaces: everything after "follow ".
 		if (getstrlen(@whispervar0$) < 8) end;
@@ -65,5 +80,26 @@ OnWhisperGlobal:
 		warp .@m$, .@x, .@y;
 		end;
 	}
+	end;
+}
+
+// The practice War of Emperium: started and ended by the host through the camera's whispers above.
+-	script	BifrostWoE	-1,{
+	end;
+
+OnBegin:
+	.end = gettimetick(2) + $@BIFROST_WOE_MINUTES * 60;
+	if (!agitcheck()) agitstart;
+	initnpctimer;
+	end;
+
+OnTimer30000:
+	if (gettimetick(2) >= .end) donpcevent "BifrostWoE::OnFinish";
+	else initnpctimer;
+	end;
+
+OnFinish:
+	stopnpctimer;
+	if (agitcheck()) agitend;
 	end;
 }
