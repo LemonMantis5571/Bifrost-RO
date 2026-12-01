@@ -386,38 +386,51 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .win-inventory .item-grid { grid-column: 2; margin: 0 6px; min-height: 160px; }
 :root[data-skin="on"] .win-inventory .win-body > div > p.faint { grid-column: 2; margin: 4px 6px 6px !important; font-size: 10.5px !important; }
 /* The chat: the game's see-through dark box for what is said, over its own bar for what you type. */
-:root[data-skin="on"] .chat { border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* The chat in the Original look: the Night look's slim box at the bottom left, in light colours. The game's own
+   chat window is drawn by the client with lines rather than pictures, so there is nothing to build it from. */
+:root[data-skin="on"] .chat {
+  left: 0; bottom: 0; width: min(440px, calc(100vw - 12px)); border: 0; border-radius: 0; background: none; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none; color: #1b2333; color-scheme: light;
+  --party: #1b6fb5; --whisper: #a0458a; --scroll-thumb: rgba(30, 50, 100, 0.25);
+}
 :root[data-skin="on"] .chat::before, :root[data-skin="on"] .skillbar::before { content: none; }
 :root[data-skin="on"] .chat .tabs { margin: 0; padding: 0; gap: 1px; border-radius: 0; background: none; }
 :root[data-skin="on"] .chat .tabs button {
-  flex: 0 1 auto; min-height: 0; height: 17px; padding: 0 9px; border-radius: 3px 3px 0 0; background: rgba(0, 0, 0, 0.35); color: #c9d2e6;
+  flex: 0 1 auto; min-height: 0; height: 17px; padding: 0 9px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, 0.6); color: #4a5670;
   font-size: 11px; font-weight: 400; box-shadow: none;
 }
-:root[data-skin="on"] .chat .tabs button[aria-selected="true"] { background: rgba(0, 0, 0, 0.55); color: #ffffff; }
-:root[data-skin="on"] .chat-log { padding: 3px 6px; background: rgba(0, 0, 0, 0.5); font-size: 12px; line-height: 1.35; }
+:root[data-skin="on"] .chat .tabs button[aria-selected="true"] { background: rgba(255, 255, 255, 0.92); color: #10182a; }
+:root[data-skin="on"] .chat-log {
+  padding: 4px 7px; background: rgba(255, 255, 255, 0.72); font-size: 12px; line-height: 1.38; border: 1px solid #b9c3d6; border-bottom: 0;
+}
+:root[data-skin="on"] .chat-log .general { color: #2b4c8c; }
+:root[data-skin="on"] .chat-log .trade { color: #1c7c3a; }
+:root[data-skin="on"] .chat-log .lfg { color: #0e6f7a; }
+:root[data-skin="on"] .chat-log .bg { color: #a84d00; }
+:root[data-skin="on"] .chat-log .system { color: #7a5200; }
+:root[data-skin="on"] .chat-log .broadcast { color: #b5530a; }
+:root[data-skin="on"] .chat-log .self { color: #1f7a3a; }
+:root[data-skin="on"] .chat-log .public { color: #1b2333; }
 :root[data-skin="on"] .chat-form {
-  box-sizing: border-box; flex: none; height: calc(var(--skin-chatbar-h) * 1px); gap: 0; padding: 0; align-items: center; background: none;
-  border: solid transparent; border-width: 0 calc(var(--skin-chatbar-r) * 1px) 0 calc(var(--skin-chatbar-l) * 1px);
-  border-image: var(--skin-chatbar) 0 var(--skin-chatbar-r) 0 var(--skin-chatbar-l) fill / 0 calc(var(--skin-chatbar-r) * 1px) 0 calc(var(--skin-chatbar-l) * 1px) stretch;
-  image-rendering: pixelated;
+  height: 24px; gap: 0; padding: 0 4px; align-items: center; background: linear-gradient(180deg, #ffffff, #e6ebf4); border: 1px solid #aab5ca;
 }
 :root[data-skin="on"] .chat-form .channel {
-  min-width: 0; height: 15px; padding: 0 6px 0 1px; border: 0; border-right: 1px solid #b4b4b4; border-radius: 0; background: none;
-  color: #1a3a8a; font-size: 12px; font-weight: 700; line-height: 1;
+  min-width: 0; height: 16px; padding: 0 6px 0 2px; border: 0; border-right: 1px solid #c3cbda; border-radius: 0; background: none;
+  color: #1a3a8a; font-size: 11.5px; font-weight: 700; line-height: 1;
 }
 :root[data-skin="on"] .chat-form .channel.general { color: #2b4c8c; }
 :root[data-skin="on"] .chat-form .channel.trade { color: #1c7c3a; }
 :root[data-skin="on"] .chat-form .channel.lfg { color: #0e6f7a; }
 :root[data-skin="on"] .chat-form .channel.bg { color: #a84d00; }
 :root[data-skin="on"] .chat-form .channel.party { color: #1b6fb5; }
-:root[data-skin="on"] .chat-form .channel.whisper { color: #a05a00; }
+:root[data-skin="on"] .chat-form .channel.whisper { color: #a0458a; }
 :root[data-skin="on"] .chat-form input, :root[data-skin="on"] .chat-form input:focus {
-  min-height: 0; height: 15px; padding: 0 5px; border: 0; border-radius: 0; background: none; box-shadow: none; color: #000000; font-size: 12px;
+  min-height: 0; height: 16px; padding: 0 6px; border: 0; border-radius: 0; background: none; box-shadow: none; color: #10182a; font-size: 12px;
 }
-:root[data-skin="on"] .chat-form input::placeholder { color: #8c8c8c; }
+:root[data-skin="on"] .chat-form input::placeholder { color: #8c95a6; }
 :root[data-skin="on"] .chat-form .btn, :root[data-skin="on"] .chat-form .btn:hover:not(:disabled) {
-  min-height: 0; height: 15px; padding: 0 2px 0 6px; border: 0; border-left: 1px solid #b4b4b4; border-radius: 0; background: none;
-  color: #1a3a8a; font-size: 11px; font-weight: 700; line-height: 1; filter: none; transform: none;
+  min-height: 0; height: 16px; padding: 0 3px 0 7px; border: 0; border-left: 1px solid #c3cbda; border-radius: 0; background: none;
+  color: #1a3a8a; font-size: 11px; filter: none; transform: none;
 }
 /* The skill bar: the game's own bar, tiled vertically for 1 to 4 visible rows. Each cell is 24px square,
    the first 6px in and 2px down, 27px from one to the next; the tenth holds the expand/row control. */
@@ -1637,11 +1650,13 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .label:has(strong:not(.none)) { height: 23px; background: #ffffff; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .label strong {
   display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #000000;
-  font: 10px/12px Tahoma, Arial, sans-serif; white-space: normal; text-overflow: clip; word-break: break-word;
+  font: 10px/11px Tahoma, Arial, sans-serif; white-space: normal; text-overflow: clip; word-break: break-word;
 }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .label strong.none,
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="ammo"] .label { display: none; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .slot { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+/* Worn items at the size the game draws them, inside their cell (the general rule draws icons at 32 pixels). */
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot .slot .icon { width: 24px; height: 24px; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="headTop"] { left: 5px; top: 5px; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="headBottom"] { left: 5px; top: 31px; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="weapon"] { left: 5px; top: 56px; }

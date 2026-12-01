@@ -33,9 +33,6 @@ const pieces = {
   profile: ["basewin_bg"],
   // The back of a gauge, 85 by 9, for the experience of the two levels.
   gauge: ["gze_bg"],
-  // The bar the chat is typed into. The game's has a small box for a name at its left and a box for the
-  // words; this takes the bar's two ends and the box for the words, which is stretched between them.
-  chatbar: [["dialog_bg", 0, 3], ["dialog_bg", 107, 3], ["dialog_bg", 300, 1], ["dialog_bg", 568, 2], ["dialog_bg", 596, 4]],
 }
 
 // Optional pieces, each used when it is there: the title bar's dot and minimize button, the blue and red
