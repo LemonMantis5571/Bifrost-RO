@@ -1,6 +1,6 @@
 // Quest Log window: active quests with their English titles, summaries and hunting progress.
 //
-// The classic and night looks list every quest in one scrolling window. The Original look (ui/skin.mjs) shows
+// The Night look lists every quest in one scrolling window. The Original look (ui/skin.mjs) shows
 // one quest at a time on the game's quest window, with Previous and Next in the foot, as the game does for a
 // quest that is opened from its list. Both are built here and style.css shows one of them.
 import { ui } from "../strings.mjs"

@@ -1,5 +1,5 @@
-/* Shared Bifrost controls and the Night look. The Classic look uses artwork loaded from
-   the host installation where available. Classic's component layouts live in classic*.css. */
+/* Shared Bifrost controls and the Night look. The Original look uses artwork loaded from
+   the host installation where available. */
 
 :root {
   --bg: #070b12;
@@ -68,7 +68,7 @@
   color-scheme: light;
 }
 
-/* The night look. In the classic look it stays for everything that lies over the world, and for the
+/* The night look. In the Original look it stays for everything that lies over the world, and for the
    screens before the game (signing in, making an account, choosing a character), which are Bifrost's own
    and have no counterpart among the game's windows. */
 :root[data-theme="night"], #boot, .screen, .chat, .skillbar, .hint, .target-frame, .statuses, .name-tags {
@@ -279,7 +279,7 @@ button, input, select { font: inherit; color: inherit; }
 .win-head:active { cursor: grabbing; }
 .win-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 700; letter-spacing: 0.02em; }
 .win-hint { color: var(--faint); font-size: 0.85rem; font-weight: 600; }
-/* The classic look closes a window with a small square button. */
+/* A window closes with a small square button. */
 .win-close {
   width: 17px; height: 17px; border-radius: 3px; border: 1px solid var(--head-line); background: linear-gradient(180deg, #ffffff, #dbe4f3);
   color: var(--head-text); font-size: 13px; line-height: 1;
@@ -295,7 +295,7 @@ button, input, select { font: inherit; color: inherit; }
 .win-body::-webkit-scrollbar, .chat-log::-webkit-scrollbar, .scroll::-webkit-scrollbar { width: 8px; }
 .win-body::-webkit-scrollbar-thumb, .chat-log::-webkit-scrollbar-thumb, .scroll::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
 
-/* ---- the "Classic" look: windows built from the game's own pictures (ui/skin.mjs) ----
+/* ---- the "Original" look: windows built from the game's own pictures (ui/skin.mjs) ----
    Each --skin-* picture is a strip: its two ends keep their size (-l and -r, in pixels) and its middle is
    stretched between them. The pictures are drawn at their own size, pixel for pixel. */
 .win-dot, .win-mini, .card-dot { display: none; }
@@ -358,7 +358,7 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .win .item-grid .slot:hover, :root[data-skin="on"] .win .item-grid .slot.selected { background: rgba(110, 145, 225, 0.28); box-shadow: none; }
 :root[data-skin="on"] .win .item-grid .slot .icon { width: 24px; height: 24px; }
 :root[data-skin="on"] .win .item-grid .slot .count { right: 1px; bottom: 0; font-size: 10px; }
-/* Classic InventoryV0 vertical left tab rail (btnbar_mid2.bmp + stacked side tabs, English labels). */
+/* The Inventory's tabs stand on the game's rail at the window's left (btnbar_mid2.bmp), with English labels. */
 :root[data-skin="on"] .win-inventory .win-body { padding: 0; }
 :root[data-skin="on"] .win-inventory .win-body > div { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: stretch; }
 :root[data-skin="on"] .win-inventory .tabs {
@@ -560,7 +560,7 @@ button, input, select { font: inherit; color: inherit; }
 .npc-cutin[data-pos="center"], .npc-cutin[data-pos="modal"] { animation: cutin-fade 0.14s ease-out; }
 @keyframes cutin-fade { from { opacity: 0; } }
 
-/* Original RO NPC dialog: 280px classic Ragexe message box with white parchment body, compact selection
+/* Original RO NPC dialog: 280px Ragexe message box with white parchment body, compact selection
    list with RO sky-blue highlight, and GRF button-bar footer (win_msgbox / btnbar / btn_out). */
 :root[data-skin="on"] .win-npc { width: 282px !important; }
 :root[data-skin="on"] .win-npc:has(.npc-menu[data-columns="2"]),
@@ -1084,8 +1084,8 @@ button, input, select { font: inherit; color: inherit; }
 .dock .party-glyph { font-size: 18px; color: var(--party); }
 .dock .options-glyph { font-size: 20px; color: var(--muted); }
 .dock button[aria-pressed="true"] .options-glyph { color: var(--accent-strong); }
-/* The bar that closes the menu, the gauges' shares and the purse's two lines belong to the Classic
-   (and Night) looks; Classic draws none. */
+/* The bar that closes the menu, the gauges' shares and the purse's two lines belong to the Original
+   (and Night) looks. */
 .dock-grid { display: contents; }
 .dock-toggle, .character-card-hud .share, .character-card-hud .purse .line { display: none; }
 
@@ -1328,7 +1328,7 @@ button, input, select { font: inherit; color: inherit; }
 .quest p { margin: 2px 0; font-size: 12px; color: var(--text-soft); }
 .quest .state { color: var(--faint); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .quest .objective { color: var(--good); font-weight: 600; }
-/* The game's one-quest sheet and its Previous / Next foot belong to the Classic look alone (see the end of
+/* The game's one-quest sheet and its Previous / Next foot belong to the Original look alone (see the end of
    this file); the other looks list every quest. */
 .quest-sheet, .win-quests .win-foot { display: none; }
 
@@ -1581,7 +1581,7 @@ button, input, select { font: inherit; color: inherit; }
   .skill-info { height: auto; min-height: 78px; max-height: 150px; }
 }
 
-/* ---- the "Classic" look, whole windows: Status and Equipment on the game's own backgrounds ----
+/* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each
    picture and gates its window individually via data-skin-stat / equip / trade / quest / base). */
@@ -1606,7 +1606,7 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-stat="on"] .stat-row .cost { position: absolute; left: 89px; top: 0; width: 14px; font-size: 10px; text-align: center; color: #3b4d78; }
 :root[data-skin="on"][data-skin-stat="on"] .stat-row .cost i { display: none; }
 :root[data-skin="on"][data-skin-stat="on"] .stat-row .plus { position: absolute; left: 105px; top: 1px; width: 12px; height: 12px; min-width: 0; padding: 0; font-size: 10px; line-height: 10px; }
-:root[data-skin="on"][data-skin-stat="on"] .derived div { position: absolute; left: 118px; width: 74px; height: 14px; display: block; text-align: right; }
+:root[data-skin="on"][data-skin-stat="on"] .derived div { position: absolute; left: 118px; width: 74px; height: 14px; display: block; text-align: right; font-size: 10px; letter-spacing: -0.3px; }
 :root[data-skin="on"][data-skin-stat="on"] .derived div:nth-child(n + 5) { left: 199px; width: 71px; }
 :root[data-skin="on"][data-skin-stat="on"] .derived div:nth-child(1), :root[data-skin="on"][data-skin-stat="on"] .derived div:nth-child(5) { top: 5px; }
 :root[data-skin="on"][data-skin-stat="on"] .derived div:nth-child(2), :root[data-skin="on"][data-skin-stat="on"] .derived div:nth-child(6) { top: 21px; }
@@ -1622,12 +1622,25 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-equip="on"] .win-equipment .win-body { padding: 0; max-height: none; overflow: visible; }
 :root[data-skin="on"][data-skin-equip="on"] .win-equipment .win-foot { display: none; }
 :root[data-skin="on"][data-skin-equip="on"] .paper-doll {
-  display: block; position: relative; box-sizing: border-box; width: 280px; height: 130px; gap: 0;
-  background: var(--skin-equipbg) 0 0 / 280px 130px no-repeat; image-rendering: pixelated;
+  display: block; position: relative; box-sizing: border-box; width: 280px; height: 157px; gap: 0;
+  background: var(--skin-equipbg) 0 0 / 280px 157px no-repeat; image-rendering: pixelated;
 }
 :root[data-skin="on"][data-skin-equip="on"] .paper-doll .column { display: contents; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot { position: absolute; display: block; width: 24px; height: 24px; margin: 0; padding: 0; }
-:root[data-skin="on"][data-skin-equip="on"] .equip-slot .label { display: none; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot .label {
+  display: block; position: absolute; top: 0; width: 80px; height: 24px; overflow: hidden; font-size: 0;
+}
+/* The name of what is worn stands beside its picture in two lines at most, as the game client writes it; an empty
+   slot shows the picture's own faint label (head, robe, acc.1...). */
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot.left .label { left: 26px; text-align: left; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot.right .label { right: 27px; width: 76px; text-align: right; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot .label:has(strong:not(.none)) { height: 23px; background: #ffffff; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot .label strong {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #000000;
+  font: 10px/12px Tahoma, Arial, sans-serif; white-space: normal; text-overflow: clip; word-break: break-word;
+}
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot .label strong.none,
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="ammo"] .label { display: none; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot .slot { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="headTop"] { left: 5px; top: 5px; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="headBottom"] { left: 5px; top: 31px; }
@@ -1739,56 +1752,56 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-quest="on"] .quest-hunt .kill { left: 186px; width: 68px; text-align: center; }
 :root[data-skin="on"][data-skin-quest="on"] .quest-hunt .limit { left: 261px; width: 68px; text-align: center; }
 
-/* Basic Information (Classic look): 220 by 151 (basewin_bg3) + collapsible 5-column menu panel.
-   Classic (Pre-RE V0) intentionally keeps basewin_bg.bmp (280x120) and basewin_mini.bmp (280x34) above. */
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud { width: 220px; height: 151px; background: var(--skin-basebg) 0 0 / 220px 151px no-repeat; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud::before { left: 4px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .card-dot { display: none; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .who { left: 8px; top: 19px; width: 204px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .name { font-weight: 400; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .job { left: 8px; top: 33px; width: 204px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row { left: 0; width: 220px; height: 9px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row:has(.hp) { top: 53px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row:has(.sp) { top: 68px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row > span:first-child { left: 8px; top: -1px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row .bar { left: 36px; top: 1px; width: 131px; height: 7px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .bar > .fill {
+/* Basic Information as the game client draws it: 220 by 151 (basewin_bg3) and the 5-column menu panel under it,
+   which a bar opens and closes. An install without that picture keeps the 280 by 120 one (basewin_bg) above. */
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud { width: 220px; height: 151px; background: var(--skin-basebg) 0 0 / 220px 151px no-repeat; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud::before { left: 4px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .card-dot { display: none; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .who { left: 8px; top: 19px; width: 204px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .name { font-weight: 400; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .job { left: 8px; top: 33px; width: 204px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row { left: 0; width: 220px; height: 9px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row:has(.hp) { top: 53px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row:has(.sp) { top: 68px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row > span:first-child { left: 8px; top: -1px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .meter-row .bar { left: 36px; top: 1px; width: 131px; height: 7px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .bar > .fill {
   inset: 0 auto 0 0; max-width: 131px; height: 7px; border-radius: 0; background: linear-gradient(180deg, #b9cff9, #7fa2ee 50%, #5b86de);
 }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .bar.low > .fill { background: linear-gradient(180deg, #ffb3b3, #e86a6a 50%, #cc3a3a); }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .bar > .value { inset: -1px 0 auto 0; line-height: 9px; font-size: 10px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .share {
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .bar.low > .fill { background: linear-gradient(180deg, #ffb3b3, #e86a6a 50%, #cc3a3a); }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .bar > .value { inset: -1px 0 auto 0; line-height: 9px; font-size: 10px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .share {
   display: block; position: absolute; left: 170px; top: -2px; width: 40px; text-align: right; color: #000000; font-size: 10px; line-height: 12px;
 }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .exp-rows { left: 6px; top: 86px; width: 209px; gap: 0; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .exp-row { grid-template-columns: 94px 105px 1fr; gap: 0; height: 12px; align-items: center; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .exp-row > span:first-child { padding-left: 12px; font-size: 11px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .exp-row .pct { display: none; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .bar.thin { width: 105px; height: 9px; background: var(--skin-gauge) 0 0 / 100% 9px no-repeat; image-rendering: pixelated; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .bar.thin > .fill { max-width: 103px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .purse { display: block; left: 6px; top: 117px; width: 208px; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .purse > span:not(.line) { display: none; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .purse .line { display: block; color: #000000; font-size: 11px; line-height: 13px; text-align: right; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .character-card-hud .purse .line.heavy { color: #a03a00; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock { left: 0; top: 151px; width: 220px; display: block; padding: 0; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock-toggle, :root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock-toggle:hover {
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .exp-rows { left: 6px; top: 86px; width: 209px; gap: 0; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .exp-row { grid-template-columns: 94px 105px 1fr; gap: 0; height: 12px; align-items: center; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .exp-row > span:first-child { padding-left: 12px; font-size: 11px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .exp-row .pct { display: none; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .bar.thin { width: 105px; height: 9px; background: var(--skin-gauge) 0 0 / 100% 9px no-repeat; image-rendering: pixelated; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .bar.thin > .fill { max-width: 103px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .purse { display: block; left: 6px; top: 117px; width: 208px; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .purse > span:not(.line) { display: none; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .purse .line { display: block; color: #000000; font-size: 11px; line-height: 13px; text-align: right; }
+:root[data-skin="on"][data-skin-base="on"] .character-card-hud .purse .line.heavy { color: #a03a00; }
+:root[data-skin="on"][data-skin-base="on"] .dock { left: 0; top: 151px; width: 220px; display: block; padding: 0; }
+:root[data-skin="on"][data-skin-base="on"] .dock-toggle, :root[data-skin="on"][data-skin-base="on"] .dock-toggle:hover {
   display: block; width: 219px; height: 9px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer;
   background: var(--skin-menuclosebg) 0 0 / 219px 9px no-repeat; image-rendering: pixelated;
 }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock[data-open="false"] .dock-toggle, :root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock[data-open="false"] .dock-toggle:hover {
+:root[data-skin="on"][data-skin-base="on"] .dock[data-open="false"] .dock-toggle, :root[data-skin="on"][data-skin-base="on"] .dock[data-open="false"] .dock-toggle:hover {
   background-image: var(--skin-menuopenbg);
 }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock[data-open="false"] .dock-grid { display: none; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock-grid {
+:root[data-skin="on"][data-skin-base="on"] .dock[data-open="false"] .dock-grid { display: none; }
+:root[data-skin="on"][data-skin-base="on"] .dock-grid {
   display: grid; grid-template-columns: repeat(5, 32px); grid-auto-rows: 34px; gap: 8px 10px; justify-content: start; align-content: start;
   box-sizing: border-box; width: 220px; padding: 8px 10px; border: solid transparent; border-width: 0 2px 2px 0;
   border-image: var(--skin-menubg) 0 2 2 0 fill / 0 2px 2px 0 stretch; image-rendering: pixelated;
 }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock-grid button { width: 32px; height: 34px; border-radius: 0; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock-grid button:hover { background: none; filter: brightness(1.2); }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock-grid button[aria-pressed="true"] { background: none; filter: brightness(1.4); }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .dock .menu-icon { width: 32px; height: 34px; image-rendering: pixelated; }
-:root[data-theme="classic"][data-skin="on"][data-skin-base="on"] .skillbar:not(.moved) { left: 224px; }
+:root[data-skin="on"][data-skin-base="on"] .dock-grid button { width: 32px; height: 34px; border-radius: 0; }
+:root[data-skin="on"][data-skin-base="on"] .dock-grid button:hover { background: none; filter: brightness(1.2); }
+:root[data-skin="on"][data-skin-base="on"] .dock-grid button[aria-pressed="true"] { background: none; filter: brightness(1.4); }
+:root[data-skin="on"][data-skin-base="on"] .dock .menu-icon { width: 32px; height: 34px; image-rendering: pixelated; }
+:root[data-skin="on"][data-skin-base="on"] .skillbar:not(.moved) { left: 224px; }
 
 /* ---- Battlegrounds window and scoreboard (client/ui/battleground.mjs) ---- */
 .bg-window { display: grid; gap: 8px; }

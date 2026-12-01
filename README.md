@@ -47,7 +47,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Use a skill from the hotbar | Click it or use its assigned key |
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel |
 
-Windows are dark by default. Choose **Options → Display → Classic (game art)** to draw the windows, the Basic Information box and the hotkey bar from the game's own interface pictures in the host's GRF, laid out like the game client. Sound, graphics and keys can be set per browser.
+Windows are dark by default. Choose **Options → Display → Original (game UI)** to draw the windows, the Basic Information box and the hotkey bar from the game's own interface pictures in the host's GRF, laid out like the game client. Sound, graphics and keys can be set per browser.
 
 ## Manage or stop the host
 

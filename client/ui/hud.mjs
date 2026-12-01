@@ -45,7 +45,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const jobPct = el("span", { class: "pct" })
   const weight = el("span")
   const zeny = el("span", { class: "zeny" })
-  // The Classic look writes the gauges' shares beside them and the purse in two lines, as the game's
+  // The Original look writes the gauges' shares beside them and the purse in two lines, as the game's
   // Basic Information window does; the other looks show neither.
   const hpShare = el("span", { class: "share" })
   const spShare = el("span", { class: "share" })
@@ -70,7 +70,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
-  // The Classic look shows the buttons in a panel under the character's window, which a bar between them
+  // The Original look shows the buttons in a panel under the character's window, which a bar between them
   // opens and closes, as the game does. The other looks keep the buttons in a column and have no bar.
   const menuState = () => { try { return localStorage.getItem("bifrost.menu") !== "closed" } catch { return true } }
   const menuToggle = el("button", {

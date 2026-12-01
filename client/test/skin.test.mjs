@@ -27,12 +27,12 @@ test("every whole window has a size that its picture is checked against", () => 
 })
 
 test("the whole-window rules only apply once their own pictures were found", () => {
-  const block = css.slice(css.indexOf("the \"Classic\" look, whole windows"))
+  const block = css.slice(css.indexOf("the \"Original\" look, whole windows"))
   assert.ok(block.length > 500, "the block of whole-window rules is there")
   const rules = block.split("\n").filter(line => line.startsWith(":root["))
   assert.ok(rules.length > 30)
   for (const line of rules) {
-    assert.match(line, /^:root(?:\[data-theme="classic"\])?\[data-skin="on"\]\[data-skin-(?:stat|equip|trade|quest|base)="on"\]/, `gated: ${line.slice(0, 80)}`)
+    assert.match(line, /^:root\[data-skin="on"\]\[data-skin-(?:stat|equip|trade|quest|base)="on"\]/, `gated: ${line.slice(0, 80)}`)
   }
   for (const flag of ["skinStat", "skinEquip", "skinTrade", "skinQuest", "skinBase", "skinFull"]) {
     assert.match(skin, new RegExp(`dataset\\.${flag} =`), `${flag} is set in skin.mjs`)

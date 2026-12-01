@@ -1,4 +1,4 @@
-// Loads the host installation's interface art for Bifrost's Classic look.
+// Loads the host installation's interface art for Bifrost's Original look.
 //
 // Each piece is read like any other picture of the game, so its magenta is see-through. A bar that comes
 // in three parts (left end, middle, right end) is joined into one strip. The strips go to the style sheet
@@ -40,7 +40,7 @@ const pieces = {
 
 // Optional pieces, each used when it is there: the title bar's dot and minimize button, the blue and red
 // HP and SP gauges in three parts, the rail the Inventory's tabs stand on, and the later client's hotkey bar.
-const classicPieces = {
+const extraPieces = {
   // One row of the hotkey bar (290 by 34): the row's number in the 15 pixels at its left, nine 26-pixel cells
   // every 29 pixels from x 15 and y 4, and 17 pixels at its right for the up and down arrows that turn the rows.
   hotbar: { parts: ["shortcut/shortcut_frame"], size: [290, 34] },
@@ -66,7 +66,9 @@ const classicPieces = {
 // own title bar (a piece above) stands in their place, and the picture is laid from its row 17 down.
 const wholeWindows = {
   statbg: ["statwin_bg"],
-  equipbg: ["equipwin_bg"],
+  // The later client's Equip window: the five rows of each side, acc.1 and acc.2, and a bar
+  // at its foot, 280 by 157.
+  equipbg: ["equipwin_bg2"],
   tradebg: ["exchange_bg"],
   questbg: ["quest_window"],
   // The character's window, Basic Information: the picture without a gauge for the fourth jobs' AP (220 by
@@ -138,14 +140,14 @@ async function installArt(assets, root, art) {
 
 // The shared chrome expects the complete base set. Every other piece is used on its own when it is there,
 // so a missing or incompatible bitmap only affects its own component.
-export async function loadSkin(assets, root = document.documentElement, classicArt = {}) {
+export async function loadSkin(assets, root = document.documentElement, extraArt = {}) {
   const sizes = {
-    statbg: [280, 103], equipbg: [280, 130], tradebg: [280, 103], questbg: [350, 375],
+    statbg: [280, 103], equipbg: [280, 157], tradebg: [280, 103], questbg: [350, 375],
     basebg: [220, 151], menubg: [220, 225], menuclosebg: [219, 9], menuopenbg: [219, 9],
   }
   const windows = Object.fromEntries(Object.entries(wholeWindows).map(([name, parts]) => [name, { parts, size: sizes[name] }]))
   const loaded = await installArt(assets, root, {
-    ...pieces, ...classicPieces, ...windows, msgbox: ["@win_msgbox"], ...classicArt,
+    ...pieces, ...extraPieces, ...windows, msgbox: ["@win_msgbox"], ...extraArt,
   })
   root.dataset.skinGauge = ["gzeblue", "gzered"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinChrome = ["sysbase", "sysmini"].every(name => loaded.has(name)) ? "on" : "off"

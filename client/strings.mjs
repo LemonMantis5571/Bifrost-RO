@@ -523,7 +523,7 @@ export const ui = {
   },
   display: {
     theme: "Windows",
-    themes: { night: "Night", classic: "Classic (game art)" },
+    themes: { night: "Night", original: "Original (game UI)" },
     sharp: "Crisp sprites",
     smooth: "Smooth sprite edges",
     smoothChoices: { 1: "Off", 2: "2 times", 4: "4 times" },
