@@ -110,6 +110,19 @@ export function chooseFocus(view, { now, previous, melee = false, dangers, range
   return best?.id
 }
 
+/** Where a badly hurt bot falls back to: its team's nearest living healer, if one is on the field. */
+export function nearestHealer(view) {
+  let best
+  for (const member of view.party?.members.values() ?? []) {
+    if (member.accountId === view.self.accountId || member.dead || roleOf.get(member.job) !== "support") continue
+    const at = view.units.get(member.accountId)?.position ?? (member.x || member.y ? { x: member.x, y: member.y } : undefined)
+    if (!at) continue
+    const away = distance(view.self.position, at)
+    if (!best || away < best.away) best = { at, away }
+  }
+  return best?.at
+}
+
 /** Where a healer goes when it has no one to heal: next to the nearest teammate who is not a healer. */
 export function followTeammate(view) {
   let best

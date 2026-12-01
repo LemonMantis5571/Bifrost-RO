@@ -18,7 +18,7 @@ import {
 } from "./bots/builds.mjs"
 import {
   battleView, chooseFocus, dangerAt, enemyBaseFor, escapeCell, followTeammate, isBattlegroundMap, nearestEnemy,
-  noteDanger, ownBaseFor,
+  nearestHealer, noteDanger, ownBaseFor,
 } from "./bots/battle.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
 import {
@@ -326,8 +326,11 @@ export async function runBots({
     focus
     reactionMs = 0
     lane = 0
-    // The last Body Relocation (Snap) sent and where the bot stood then.
+    // The last Body Relocation (Snap) sent and where the bot stood then; when and where it started falling back
+    // to its healer, and until when it does not try again after a fall-back that got nowhere.
     snapTried
+    fallingBack
+    fallBackAfter = 0
     queue = "idle"
     queueSince = 0
     nextQueueAt = 0
@@ -2067,6 +2070,25 @@ export async function runBots({
       if (survival) {
         this.#executeAction(survival, now)
         return this.#pause(300)
+      }
+      // Nearly dead with nothing left to drink: fall back to the team's healer until healed. Not to the base: KVM
+      // walls it off during a match (setwall in rAthena's kvm scripts), which the map cache does not show, so a
+      // bot sent there stood at the wall for the rest of the match. A fall-back that gets nowhere is given up.
+      const health = this.maxHp > 0 ? this.hp / this.maxHp : 1
+      const refuge = this.job.archetype !== "support" && (health < 0.25 || (this.fallingBack && health < 0.5))
+        && now >= this.fallBackAfter ? nearestHealer(view) : undefined
+      if (refuge && distance(here, refuge) > 2) {
+        if (!this.fallingBack) this.fallingBack = { at: now, from: here }
+        else if (now - this.fallingBack.at > 4000 && distance(this.fallingBack.from, here) < 2) {
+          this.fallingBack = undefined
+          this.fallBackAfter = now + 15000
+        } else if (now - this.fallingBack.at > 4000) this.fallingBack = { at: now, from: here }
+        if (this.fallingBack) {
+          this.#walkToward(refuge)
+          return this.#pause(between(450, 750, this.random))
+        }
+      } else if (!refuge) {
+        this.fallingBack = undefined
       }
       if (dangerAt(this.dangers, here, now)) {
         const towards = followTeammate(view) ?? this.ownBase

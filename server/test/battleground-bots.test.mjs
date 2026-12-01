@@ -2,8 +2,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
-  battleView, chooseFocus, dangerAt, enemyBaseFor, escapeCell, followTeammate, isBattlegroundMap, nearestEnemy, noteDanger,
-  ownBaseFor,
+  battleView, chooseFocus, dangerAt, enemyBaseFor, escapeCell, followTeammate, isBattlegroundMap, nearestEnemy, nearestHealer,
+  noteDanger, ownBaseFor,
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
 import { buildInventory, efst, gearForTier, gearTiers, jobOf, planBattlegroundRoster, planRoster } from "../bots/builds.mjs"
@@ -140,6 +140,7 @@ test("a bot player goes after the enemy who casts or heals, not the tank in fron
   noteDanger(dangers, { source: 2, skill: 89, x: 21, y: 10, now })
   assert.equal(chooseFocus(casting, { now, melee: true, dangers }), 3, "a melee bot does not walk into the enemy's Storm Gust")
   assert.deepEqual(followTeammate(casting), { x: 8, y: 12 }, "a healer keeps up with a teammate who fights")
+  assert.deepEqual(nearestHealer(casting), { x: 9, y: 9 }, "a badly hurt bot falls back to its own healer")
   assert.deepEqual(ownBaseFor("bat_c01", { x: 52, y: 129 }), { x: 52, y: 129 })
 })
 
