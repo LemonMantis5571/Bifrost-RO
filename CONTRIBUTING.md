@@ -24,13 +24,13 @@ The first start gets the bridge and the rAthena image and asks for the install f
 1. Branch from `main`.
 2. Keep each pull request to one change, with tests for the behaviour it adds or fixes.
 3. Run `npm test`. For changes to sign-in, sessions or packets, also run the live test: `docker compose up -d --build --wait`, then `npm run test:rathena`.
-4. For anything visible in the game, check it in a running game and add a screenshot to the pull request. Screenshots may show game art; keep them in the pull request, never in the repository.
+4. For anything visible in the game, check it in a running game and add a screenshot to the pull request. Screenshots may show game art; keep them in the pull request, never in the repository. The README's pictures in `docs/media/` are the one exception, chosen by the maintainer.
 
 ## Pull request checklist
 
 - [ ] `npm test` passes, and CI is green.
 - [ ] New client test files are listed in `test:client` in `package.json`.
-- [ ] No game data, screenshots, videos or generated files are committed.
+- [ ] No game data, screenshots, videos or generated files are committed (the README's `docs/media/` is the maintainer's).
 - [ ] Player-facing text is English and comes from the locale tables or `client/strings.mjs`.
 - [ ] Behaviour taken from the original game or rAthena names its source in a comment.
 - [ ] The commit messages start with `feat:`, `fix:`, `docs:`, `test:` or `chore:`.

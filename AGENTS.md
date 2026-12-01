@@ -4,7 +4,7 @@ Guidance for coding agents working on Bifrost. Read [README.md](README.md) first
 
 ## Ground rules
 
-- **Game data stays on the host.** Sprites, maps, sounds, music and text come from the player's own Ragnarok Online install at run time and are never committed. Test fixtures are synthetic bytes or packets captured from a local rAthena. Screenshots and videos go in `recordings/`, which git ignores.
+- **Game data stays on the host.** Sprites, maps, sounds, music and text come from the player's own Ragnarok Online install at run time and are never committed. Test fixtures are synthetic bytes or packets captured from a local rAthena. Screenshots and videos go in `recordings/`, which git ignores. The only exception is the README's pictures in `docs/media/`, which the maintainer approved; replace or add one only when the user says so.
 - **Player-facing text is English and comes from the locale tables** in `.bifrost/locale/en`, built by `server/locale/build.mjs`. `npm run audit:text` (part of `npm test`) fails on Korean, Chinese or Japanese text in the client source. The only Korean allowed is in resource paths, which the client builds from escapes.
 - **Pre-Renewal, as the original game plays it.** When the original client or rAthena has a behaviour, a picture or a rule, match it and name the source in a comment. Bifrost's own additions (bots, the admin page, helper NPCs) say plainly that they are Bifrost's.
 - **Bots are scripted players.** Describe them as bots or bot players, in code and in text.

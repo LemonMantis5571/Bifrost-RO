@@ -6,6 +6,12 @@
 
 Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost and sends the invite link. Everyone else just needs a browser.
 
+<p align="center">
+  <img src="docs/media/prontera-original.jpg" width="49%" alt="Prontera's fountain square in the Original look, crowded with bot players, one of them casting Increase AGI">
+  <img src="docs/media/kvm-battleground.webp" width="49%" alt="Battleground bots of two teams fighting in KVM with skills such as Sanctuary, Quagmire and Soul Destroyer">
+</p>
+<p align="center"><sub>Prontera in the Original look, busy with bot players &nbsp;·&nbsp; Battleground bots fighting in KVM</sub></p>
+
 Bifrost provides its own WebGL 2 client and runs rAthena locally. The host supplies a Ragnarok Online installation with a readable, unencrypted `data.grf`. Game assets are served from that installation; they are not included in this repository.
 
 > [!IMPORTANT]
@@ -216,7 +222,7 @@ Releases are version tags. Pushing a tag such as `v0.2.0` makes `.github/workflo
 | `server/` | Web server, GRF and Lua readers, text table builder (`locale/`), admin page, bots and tests. |
 | `rathena/` | Game server image: Dockerfile, start script, Bifrost's NPC scripts (`npc/`) and items (`db/`). |
 | `scripts/` | Command-line entry points: launcher, setup, build, accounts, bots, admin, director, text audit. |
-| `docs/` | Design notes, such as the study of a Bifrost game server (`server-plan.md`). |
+| `docs/` | Design notes, such as the study of a Bifrost game server (`server-plan.md`), and the pictures at the top of this page (`media/`). |
 
 ## License
 
