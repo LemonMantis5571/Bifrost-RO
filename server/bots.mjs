@@ -30,7 +30,8 @@ import {
   portalSprites, stepToward, towerGateFor, wanderTarget,
 } from "./bots/navigation.mjs"
 import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
-import { siegeView } from "./bots/siege.mjs"
+import { siegeView, isCastleMap, emperiumId } from "./bots/siege.mjs"
+import { castleWaypoint, emperiumSpots, loadCastleWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadWorldWarps, nearestSpot,
   edgeKey, officialTransitNpcs, planWorldRoute, warperTownPatterns,
@@ -100,6 +101,7 @@ export async function runBots({
 
   const worldWarps = warps ?? await loadWorldWarps(root)
   const travelGraph = buildTravelGraph(worldWarps)
+  const castleWarps = await loadCastleWarps(root)
 
   // Battleground bots (`battleground`: { name, tier }) are a roster of their own, kept apart from the world's.
   const file = path.join(root, ".bifrost", battleground ? "bg-bots.json" : "bots.json")
@@ -360,6 +362,7 @@ export async function runBots({
     // "applying", "waiting" or "entering").
     camp = 0
     // The War of Emperium: this bot's guild (0 for none) and the guilds allied with it.
+    guildOrder
     guildId = 0
     guildAllies = new Set()
     camps = new Map()
@@ -1088,10 +1091,18 @@ export async function runBots({
             this.party?.members.delete(event.accountId)
           }
           break
+        case "guildChat":
+          this.#onGuildChat(event)
+          break
         case "guildInvite":
           this.#onGuildInvite(event)
           break
+        case "guildInfo":
         case "guildBelong":
+          if (this.guildId !== (event.guildId || 0)) {
+            this.guildOrder = undefined
+            this.guildAllies = new Set()
+          }
           this.guildId = event.guildId || 0
           break
         case "guildRelations":
@@ -1100,8 +1111,9 @@ export async function runBots({
         case "guildBroken":
         case "guildLeave":
           // guildLeave names the character that left or was expelled; guildBroken is the whole guild gone.
-          if (event.type === "guildBroken" || event.charId === this.session.characterId) {
+          if ((event.type === "guildBroken" && event.result === 0) || event.charId === this.session.characterId) {
             this.guildId = 0
+            this.guildOrder = undefined
             this.guildAllies = new Set()
           }
           break
@@ -1201,6 +1213,12 @@ export async function runBots({
     #onGuildInvite(event) {
       const accept = this.plan.role !== "battleground" && !this.guildId
       this.session.guildReply(event.guildId, accept)
+      // rAthena's guild_member_added sends belonginfo before its cached member position is always ready.
+      // Ask for confirmed guild information after the join rather than treating an accepted invite as proof.
+      if (accept) setTimeout(() => {
+        if (!stopping) { this.session.guildMenu(); this.session.guildPage(0) }
+      }, 1000)
+
       if (accept) setTimeout(() => !stopping && this.say(pick(lines.guildJoin, this.random)), between(1500, 3500, this.random))
     }
 
@@ -1228,6 +1246,35 @@ export async function runBots({
         this.session.emote(emotes.ok)
         if (partyPacer.take(this.plan.name)) this.partySay(pick(lines.partyJoin, this.random))
       }, between(700, 1800, this.random))
+    }
+
+    #onGuildChat(event) {
+      if (!this.guildId || this.plan.role === "battleground") return
+      const order = parseGuildOrder(event.text, this.plan.name, [...names])
+      if (!order) return
+      if (order.action === "cancel") {
+        this.guildOrder = undefined
+      } else if (order.action === "retreat") {
+        this.guildOrder = { action: "retreat", map: "prontera", point: { x: 156, y: 185 } }
+      } else {
+        const sender = [...this.units.values()].find(unit => unit.name === order.sender && unit.guildId === this.guildId)
+        const previousMap = order.action === "rally" && sender ? this.map : this.guildOrder?.map
+        const map = order.map ?? previousMap ?? (sender ? this.map : undefined)
+        const point = order.point ?? (order.action === "rally" ? sender?.position : emperiumSpots[map])
+        if (!isCastleMap(map) || !point || (order.action === "rally" && !order.point && map !== this.map)) {
+          this.session.guildSay(this.plan.name, "Use siege <castle>, defend <castle>, rally <castle> <x> <y>, retreat, or cancel.")
+          return
+        }
+        this.guildOrder = { action: order.action, map, point: { ...point } }
+      }
+      this.route = undefined
+      this.target = undefined
+      if (this.position && !this.dead) this.session.move(this.position.x, this.position.y)
+      if (this.sitting) this.session.sit(false)
+      if (partyPacer.take(this.plan.name)) this.session.guildSay(this.plan.name, this.guildOrder
+        ? `${this.guildOrder.action}: ${this.guildOrder.map}.` : "Guild order cancelled.")
+      log(`${this.plan.name}: guild order ${order.action}${this.guildOrder ? ` ${this.guildOrder.map}` : ""}.`)
+      this.#wake()
     }
 
     #onPartyChat(event) {
@@ -1406,6 +1453,11 @@ export async function runBots({
     }
 
     async signIn({ quiet = false } = {}) {
+      // A disconnected bot may have been expelled while offline. Re-establish membership from server
+      // packets before accepting new orders, rather than retaining a stale guild or its orders.
+      this.guildId = 0
+      this.guildOrder = undefined
+      this.guildAllies = new Set()
       const { plan } = this
       const list = await this.#characters()
       const mine = list.characters.find(character => character.name === plan.name) ?? list.characters[0]
@@ -1602,6 +1654,12 @@ export async function runBots({
 
     /** Walks smoothly toward `target` using multi-leg server-exact A* pathfinding (`nextLeg`). */
     #walkToward(target, { exact = false } = {}) {
+      if (isCastleMap(this.map) && this.grid && this.position) {
+        const next = castleWaypoint(this.grid, this.#livePosition(Date.now()), target, castleWarps.get(this.map))
+        if (!next) return false
+        target = next
+        if (next.portal) exact = true
+      }
       const now = Date.now()
       const here = this.#livePosition(now)
       if (!this.grid || !here || !target) return false
@@ -1952,6 +2010,43 @@ export async function runBots({
       }
 
       return false
+    }
+
+    /** Guild orders take priority over party following, and survive a respawn until cancelled or dismissed. */
+    async #guildTick() {
+      const now = Date.now(), order = this.guildOrder
+      if (!this.position) return this.#pause(500)
+      const traveling = this.map !== order.map || order.action === "retreat"
+      const context = this.#combatContext(now, this.position)
+      if (order.action === "retreat") context.stance = "passive"
+      const survival = decideSurvival({ ...context, traveling })
+      if (survival) {
+        this.#executeAction(survival, now)
+        return this.#pause(500)
+      }
+      if (this.dead || now < this.castingUntil) return this.#pause(500)
+      if (this.map !== order.map) {
+        await this.#followRoute(order.map, now)
+        return this.#pause(650)
+      }
+      // Fight in the current room before moving onward. Retreat skips attacks, while rally and defend
+      // keep combat near the ordered point instead of chasing enemies around the castle.
+      const atGoal = distance(this.position, order.point) <= 6
+      if (order.action !== "retreat" && (order.action === "siege" || atGoal)) {
+        this.#tickHomunculus(now, order.point)
+        const view = this.#combatContext(now, order.point)
+        if (order.action !== "siege") {
+          view.units = new Map([...view.units].filter(([, unit]) => unit.job !== emperiumId
+            && (unit.kind !== 5 || (unit.position && distance(unit.position, order.point) <= 10))))
+        }
+        const action = decideAction(view)
+        if (action) {
+          this.#executeAction(action, now)
+          return this.#pause(450)
+        }
+      }
+      if (!atGoal) this.#walkToward(order.point)
+      return this.#pause(650)
     }
 
     /** One responsive tick (~400ms) while in Party Mode (Endless Tower, MVP hunting, or dungeon co-op). */
@@ -2421,6 +2516,8 @@ export async function runBots({
               continue
             }
             await this.#battleTick()
+          } else if (this.guildOrder && this.guildId) {
+            await this.#guildTick()
           } else if (this.#withParty()) {
             await this.#partyTick()
           } else {

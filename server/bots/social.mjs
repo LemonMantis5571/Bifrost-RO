@@ -43,9 +43,9 @@ export const lines = {
     "Got your invite, let's do this!",
   ],
   guildJoin: [
-    "For the guild! Party me too and I'll follow you into the castle.",
+    "For the guild! Party me to follow, or give me a siege order in guild chat.",
     "Proud to wear the emblem. Call me for the War of Emperium!",
-    "Joined the guild. Invite me to your party and I'll siege with you.",
+    "Joined the guild. Guild chat 'siege prtg_cas01' sends me to Kriemhild.",
   ],
   partyLeave: [
     "Good run everyone, see you in Prontera!",

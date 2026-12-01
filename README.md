@@ -167,6 +167,18 @@ The admin panel can also put Bifrost's **Battleground Recruiter** beside the Kaf
 
 Invite a bot by name to your guild (Guild window, `Alt+G`) and it joins, if it is in no guild yet. Invite it to your party too, and it follows you to the castles. In a castle during the War of Emperium, a guild's bots fight players of every other guild (allied guilds and guildless players excepted), and hit the Emperium and guardians as rAthena allows. They fight nearby enemy players before attacking the Emperium. Your guild needs **Official Guild Approval** to damage the Emperium.
 
+Bifrost's bots also accept orders in **guild chat** (`$` before the message). A guild order takes priority over party following and stays active through a respawn. Bots use the castle's room warps to reach their destination; they use ordinary travel routes and items rather than GM commands.
+
+| Order | What bots do |
+|---|---|
+| `siege prtg_cas01` | Travel to that castle, fight nearby defenders, and advance to the Emperium room |
+| `defend prtg_cas01` | Travel to the Emperium room and fight enemies near it |
+| `rally prtg_cas01 198 184` | Gather at the given castle coordinates and fight nearby enemies |
+| `retreat` | Return to Prontera and stay there until another guild order |
+| `cancel` | Clear the guild order and resume party following or ordinary routines |
+
+Prefix an order with a bot name, for example `Aldric siege prtg_cas01`, to address just that bot. `defend` alone uses its current castle order; `rally` alone uses the sender's position when the sender is visible in the same castle. Leaving the guild clears its orders. These orders are Bifrost's own addition; they do not change rAthena's siege rules.
+
 rAthena's War of Emperium runs at its usual weekly times (Tuesday and Thursday 21:00 to 23:00, Saturday 16:00 to 18:00, by the game server's clock). To practise now, open the admin panel's **Battlegrounds** tab, **War of Emperium**, and start a practice one for 5 to 180 minutes. Castles change hands as in a scheduled War of Emperium. **End it now** ends whichever War of Emperium is running, a scheduled one too.
 
 ### Good to know
@@ -234,7 +246,7 @@ npm run build
 npm test
 ```
 
-`npm test` checks the text, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+`npm test` checks the text, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. The opt-in `npm run test:siege` checks guild and party invitations, castle entry and room travel, rival combat, capture, and guild orders against a running host. Run it outside WoE with Kriemhild unowned and empty; it creates isolated accounts and cleans them up even when an assertion fails. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 Releases are version tags. Pushing a tag such as `v0.2.0` makes `.github/workflows/release.yml` build the bridge for Windows, Linux and macOS and publish it in a GitHub Release, with that version's section of [CHANGELOG.md](CHANGELOG.md) as the notes. CONTRIBUTING.md has the steps.
 

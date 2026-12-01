@@ -2,6 +2,12 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.2.1 — 2026-12-01
+
+- **Guild orders for bot players.** Send `siege`, `defend`, `rally`, `retreat` or `cancel` in guild chat, optionally addressed to one bot. Bots navigate the castle's room warps and retain their orders after respawning.
+- **Reliable guild joining.** Bots request confirmed guild information after accepting an invitation, so they can fight for a new guild immediately.
+- **Live siege regression.** `npm run test:siege` tests invitations, castle entry, interior navigation, rival combat, castle capture and guild orders with isolated accounts and cleanup after failures.
+
 ## v0.2.0 — 2026-12-01
 
 - **Play on a phone.** Held upright or sideways, the windows and hotbar fit the screen; a held finger is a right click, a drag turns the camera and a pinch zooms.
