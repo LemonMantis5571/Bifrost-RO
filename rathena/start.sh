@@ -156,8 +156,13 @@ EOF
 if [ -f conf/import/bifrost_login.txt ]; then
     cat conf/import/bifrost_login.txt >> conf/import/login_conf.txt
 fi
+# The message of the day: the host's own from the admin page, or else Bifrost's greeting in place of rAthena's.
 if [ -f conf/import/bifrost_motd.txt ]; then
     cp conf/import/bifrost_motd.txt conf/motd.txt
+else
+    cat > conf/motd.txt <<'EOF'
+Welcome to Bifrost! Report any bugs you find in the Issues tab: github.com/LemonMantis5571/Bifrost-RO/issues
+EOF
 fi
 
 # Storages. Every account has several (BIFROST_STORAGES of them, 9 unless set otherwise): the ordinary one
