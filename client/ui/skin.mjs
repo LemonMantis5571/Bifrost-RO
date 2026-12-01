@@ -1,4 +1,4 @@
-// Loads the host installation's interface art for Bifrost's Original and Classic layouts.
+// Loads the host installation's interface art for Bifrost's Classic look.
 //
 // Each piece is read like any other picture of the game, so its magenta is see-through. A bar that comes
 // in three parts (left end, middle, right end) is joined into one strip. The strips go to the style sheet
@@ -38,16 +38,20 @@ const pieces = {
   chatbar: [["dialog_bg", 0, 3], ["dialog_bg", 107, 3], ["dialog_bg", 300, 1], ["dialog_bg", 568, 2], ["dialog_bg", 596, 4]],
 }
 
-// Optional classic V0 interface pieces (matching Ragexe / roBrowserLegacy V0): titlebar dot and minimize
-// controls, segmented blue/red HP & SP gauge bitmaps, collapsed BasicInfo strip, and Inventory tab rail.
+// Optional pieces, each used when it is there: the title bar's dot and minimize button, the blue and red
+// HP and SP gauges in three parts, the rail the Inventory's tabs stand on, and the later client's hotkey bar.
 const classicPieces = {
+  // One row of the hotkey bar (290 by 34): the row's number in the 15 pixels at its left, nine 26-pixel cells
+  // every 29 pixels from x 15 and y 4, and 17 pixels at its right for the up and down arrows that turn the rows.
+  hotbar: { parts: ["shortcut/shortcut_frame"], size: [290, 34] },
+  "hotbar-up": ["shortcut/btn_minus_normal"],
+  "hotbar-down": ["shortcut/btn_plus_normal"],
   sysbase: ["sys_base_off"],
   "sysbase-over": ["sys_base_on"],
   sysmini: ["sys_mini_off"],
   "sysmini-over": ["sys_mini_on"],
   gzeblue: ["gzeblue_left", "gzeblue_mid", "gzeblue_right"],
   gzered: ["gzered_left", "gzered_mid", "gzered_right"],
-  profilemini: ["basewin_mini"],
   invrail: ["btnbar_mid2"],
 }
 
@@ -132,8 +136,8 @@ async function installArt(assets, root, art) {
   return loaded
 }
 
-// Original's shared chrome expects the complete base set. Classic layouts can use each available
-// piece independently, so a missing or incompatible bitmap only affects its own component.
+// The shared chrome expects the complete base set. Every other piece is used on its own when it is there,
+// so a missing or incompatible bitmap only affects its own component.
 export async function loadSkin(assets, root = document.documentElement, classicArt = {}) {
   const sizes = {
     statbg: [280, 103], equipbg: [280, 130], tradebg: [280, 103], questbg: [350, 375],
@@ -145,7 +149,6 @@ export async function loadSkin(assets, root = document.documentElement, classicA
   })
   root.dataset.skinGauge = ["gzeblue", "gzered"].every(name => loaded.has(name)) ? "on" : "off"
   root.dataset.skinChrome = ["sysbase", "sysmini"].every(name => loaded.has(name)) ? "on" : "off"
-  root.dataset.skinMini = loaded.has("profilemini") ? "on" : "off"
   root.dataset.skinInvrail = loaded.has("invrail") ? "on" : "off"
   root.dataset.skinStat = loaded.has("statbg") ? "on" : "off"
   root.dataset.skinEquip = loaded.has("equipbg") ? "on" : "off"

@@ -102,7 +102,7 @@ async function start() {
   // once the skin loader has decoded it.
   let skinReady = false
   const applySkin = settings => {
-    document.documentElement.dataset.skin = (settings.theme === "original" || settings.theme === "classic") && skinReady ? "on" : "off"
+    document.documentElement.dataset.skin = settings.theme === "classic" && skinReady ? "on" : "off"
   }
   const applyDisplay = settings => {
     scene.setDisplay(settings)

@@ -5,12 +5,13 @@
 //   shadows  a soft shadow under every character and monster
 //   glow     the light of skill effects spills over what is around them
 //   hd       map textures the host has made sharper are used where it has them
-//   theme    the interface layout: Night (default), Classic (compact Pre-Renewal), or Original.
+//   theme    how the windows look: "night" (Bifrost's dark glass, the default) or "classic" (built from the
+//            game's own interface pictures in the host's install, ui/skin.mjs, laid out like the game client)
 const storageKey = "bifrost.display"
 
 export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "night" })
 export const smoothings = Object.freeze([1, 2, 4])
-export const themes = Object.freeze(["night", "original", "classic"])
+export const themes = Object.freeze(["night", "classic"])
 
 const valid = {
   sharp: value => typeof value === "boolean",
@@ -25,6 +26,8 @@ function read(storage) {
   const settings = { ...defaultDisplay }
   try {
     const saved = JSON.parse(storage?.getItem(storageKey) ?? "null")
+    // "original" was the game-picture look before it and Classic became one theme.
+    if (saved?.theme === "original") saved.theme = "classic"
     for (const key of Object.keys(valid)) if (valid[key](saved?.[key])) settings[key] = saved[key]
   } catch {
     // Nothing saved, or nothing that can be read: the defaults stand.

@@ -45,31 +45,14 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   const jobPct = el("span", { class: "pct" })
   const weight = el("span")
   const zeny = el("span", { class: "zeny" })
-  // The Original look writes the gauges' shares beside them and the purse in two lines, as the game's
+  // The Classic look writes the gauges' shares beside them and the purse in two lines, as the game's
   // Basic Information window does; the other looks show neither.
   const hpShare = el("span", { class: "share" })
   const spShare = el("span", { class: "share" })
   const weightLine = el("span", { class: "line weight-line" })
   const zenyLine = el("span", { class: "line zeny-line-text" })
-  // Classic Pre-RE V0 BasicInfo controls: left blue dot, minimize button (toggles 280x120 <-> 280x34
-  // basewin_mini.bmp), and compact 3-line summary shown while minimized.
-  const miniName = el("div", { class: "mini-line mini-name" })
-  const miniMeta = el("div", { class: "mini-line mini-meta" })
-  const miniVitals = el("div", { class: "mini-line mini-vitals" })
-  const miniView = el("div", { class: "card-mini-view" }, miniName, miniMeta, miniVitals)
-  const cardMiniState = () => { try { return localStorage.getItem("bifrost.hud.mini") === "true" } catch { return false } }
-  const cardMiniBtn = el("button", {
-    class: "card-mini-btn", type: "button", "aria-label": "Minimize", title: "Minimize",
-    onClick: () => {
-      const next = !card.classList.contains("minimized")
-      card.classList.toggle("minimized", next)
-      dock.classList.toggle("hud-minimized", next)
-      cardMiniBtn.setAttribute("aria-pressed", String(next))
-      try { localStorage.setItem("bifrost.hud.mini", String(next)) } catch { /* private mode */ }
-    },
-  })
-  const card = el("section", { class: `character-card-hud panel${cardMiniState() ? " minimized" : ""}`, "aria-label": ui.hud.card },
-    el("span", { class: "card-dot", "aria-hidden": "true" }), cardMiniBtn, miniView,
+  const card = el("section", { class: "character-card-hud panel", "aria-label": ui.hud.card },
+    el("span", { class: "card-dot", "aria-hidden": "true" }),
     el("div", { class: "who" }, name, level), job,
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.hp }), hp.root, hpShare),
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.sp }), sp.root, spShare),
@@ -87,7 +70,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
-  // The Original look shows the buttons in a panel under the character's window, which a bar between them
+  // The Classic look shows the buttons in a panel under the character's window, which a bar between them
   // opens and closes, as the game does. The other looks keep the buttons in a column and have no bar.
   const menuState = () => { try { return localStorage.getItem("bifrost.menu") !== "closed" } catch { return true } }
   const menuToggle = el("button", {
@@ -102,7 +85,7 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
       try { localStorage.setItem("bifrost.menu", open ? "open" : "closed") } catch { /* private mode */ }
     },
   })
-  const dock = el("nav", { class: `dock panel${cardMiniState() ? " hud-minimized" : ""}`, "aria-label": ui.windows.menu, dataset: { open: String(menuState()) } },
+  const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu, dataset: { open: String(menuState()) } },
     menuToggle,
     el("div", { class: "dock-grid" }, ...dockEntries.map(([key, label, fallback]) => {
       const shortcut = ui.windows.shortcuts[key]
@@ -381,9 +364,6 @@ export function createHud(root, { state, locale, assets, windows, scene, onChat,
     weightLine.textContent = ui.hud.weightLine(carried, limit)
     weightLine.classList.toggle("heavy", limit > 0 && carried >= limit / 2)
     zenyLine.textContent = ui.hud.zenyLine(self.zeny.toLocaleString("en-US"))
-    miniName.textContent = self.name
-    miniMeta.textContent = `Lv.${self.level} / ${locale.jobName(self.job)} / Lv.${self.jobLevel}${self.nextBaseExp ? ` / Exp.${Math.floor(percent(self.baseExp, self.nextBaseExp))}%` : ""}`
-    miniVitals.textContent = `HP. ${self.hp.toLocaleString("en-US")} / ${self.maxHp.toLocaleString("en-US")} | SP. ${self.sp.toLocaleString("en-US")} / ${self.maxSp.toLocaleString("en-US")}`
     hpShare.textContent = self.maxHp > 0 ? `${Math.floor(percent(self.hp, self.maxHp))}%` : ""
     spShare.textContent = self.maxSp > 0 ? `${Math.floor(percent(self.sp, self.maxSp))}%` : ""
   }

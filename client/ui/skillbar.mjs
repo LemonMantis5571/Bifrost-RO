@@ -93,7 +93,7 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
       rowSlots.push(node)
     }
     slotGrid.push(rowSlots)
-    rowNodes.push(el("div", { class: "slots", dataset: { row: r } }, ...rowSlots))
+    rowNodes.push(el("div", { class: "slots", dataset: { row: r, label: r + 1 } }, ...rowSlots))
   }
 
   const rowLabel = el("span", { class: "row-badge", textContent: String(visibleRows) })
