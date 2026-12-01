@@ -178,6 +178,44 @@ test("real rAthena lets a player walk up to a monster and fight it to the death"
   assert.deepEqual(health, health.toSorted((a, b) => b - a), "the Poring's health only went down")
 })
 
+// Knockback is the server's: it slides the target and tells every client where it now stands (clif_blown sends
+// ZC_HIGHJUMP, then ZC_STOPMOVE). rAthena turns it off on battleground and War of Emperium maps, as the original
+// game does (unit_blown_immune in src/map/unit.cpp: "No knocking back in WoE / BG").
+test("real rAthena: Jupitel Thunder knocks a monster back in a field and not in a battleground", { timeout: 120000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const name = `BifrostK${randomBytes(4).toString("hex")}`
+  const wizard = await enter(t, token, name, { group: 99 })
+  t.after(() => setAccountGroup(name, 0))
+  const self = wizard.map.accountId
+  // The job is the look's part 0; the skill list the server sends on arriving would not say the job changed.
+  await command(wizard, name, "@job 9", event => event.type === "look" && event.id === self && event.part === 0 && event.value === 9)
+  await command(wizard, name, "@allskill", event => event.type === "skills" && event.skills.some(skill => skill.id === 84))
+  await command(wizard, name, "@blvl 98", event => event.type === "parameter" && event.values.baseLevel >= 99)
+
+  // Casts Jupitel Thunder at level 1 on a Poring spawned beside the wizard; gives the Poring's slides.
+  const thunderOn = async () => {
+    let cursor = wizard.count()
+    let poring
+    for (let attempt = 0; attempt < 8 && !poring; attempt++) {
+      wizard.session.say(name, "@monster 1002 1")
+      await new Promise(resolve => setTimeout(resolve, 700))
+      poring = wizard.events.slice(cursor).find(event => event.type === "entity" && event.kind === 5 && event.job === 1002)
+    }
+    assert.ok(poring, "a Poring appeared next to the wizard")
+    cursor = wizard.count()
+    wizard.session.useSkill(84, 1, poring.id)
+    await wizard.until(event => event.type === "attack" && event.skill === 84 && event.source === self && event.target === poring.id, "the thunder landing", cursor, 20000)
+    await new Promise(resolve => setTimeout(resolve, 800))
+    return wizard.events.slice(cursor).filter(event => event.type === "jump" && event.id === poring.id)
+  }
+
+  assert.ok((await thunderOn()).length > 0, "in Prontera Field the Poring is thrown back")
+  await command(wizard, name, "@warp bat_a01 167 107", event => event.type === "changeMap" || event.type === "map")
+  assert.deepEqual(await thunderOn(), [], "in Tierra Gorge it stays where it was hit")
+})
+
 // Sends an @command until the server has taken it (it ignores commands while a character is arriving).
 async function command(player, name, text, done) {
   for (let attempt = 0; attempt < 10; attempt++) {
