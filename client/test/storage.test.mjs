@@ -238,3 +238,16 @@ test("stopping takes effect before the next load, with everything in a storage",
   assert.deepEqual(contents(), [{ 909: 100 }, { 909: 150 }])
   assert.equal(state.items.size, 0)
 })
+
+test("the guild's storage is told from the account's own storages by the name rAthena lists it under", () => {
+  const state = new GameState()
+  state.reset(1)
+  state.apply({ type: "inventoryStart", inventory: 2, name: "Guild Storage" })
+  state.apply({ type: "inventoryItems", inventory: 2, items: [{ index: 1, id: 714, count: 2, kind: 3 }] })
+  state.apply({ type: "inventoryEnd", inventory: 2 })
+  assert.equal(state.storage.guild, true)
+  assert.equal(state.storage.items.get(1).id, 714)
+  state.apply({ type: "storageClosed" })
+  state.apply({ type: "inventoryStart", inventory: 2, name: "Storage 2" })
+  assert.equal(state.storage.guild, false)
+})

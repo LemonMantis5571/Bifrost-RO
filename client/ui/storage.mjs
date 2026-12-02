@@ -69,7 +69,8 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
     canClose: () => !busy,
   })
 
-  const current = () => (state.storage ? storageNumber(state.storage.name) : awaited)
+  // The guild's storage has no number: it is not one of the account's storages and has no tab of its own.
+  const current = () => (state.storage ? (state.storage.guild ? undefined : storageNumber(state.storage.name)) : awaited)
 
   function switchTo(number) {
     if (busy || number === current()) return
@@ -95,6 +96,9 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
     const number = current()
     for (const button of tabs.children) button.setAttribute("aria-selected", String(Number(button.dataset.number) === number))
     tidy.textContent = busy ? ui.storage.stop : ui.storage.tidy
+    const guild = Boolean(storage?.guild)
+    tabs.hidden = guild || locale.storages < 2
+    tidy.hidden = guild || locale.storages < 2
     content.classList.toggle("busy", Boolean(busy))
     note.hidden = !busy && storage?.ready !== false && Boolean(storage)
     note.textContent = busy || (storage ? ui.storage.reading : ui.storage.opening(number ?? 1))
@@ -104,7 +108,7 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
       grid.replaceChildren()
       return
     }
-    win.setTitle(locale.storages > 1 ? ui.storage.number(number) : ui.windows.storage)
+    win.setTitle(guild ? ui.storage.guild : locale.storages > 1 ? ui.storage.number(number) : ui.windows.storage)
     count.textContent = ui.storage.count(storage.count, storage.max)
     const items = [...storage.items.values()]
     const ids = items.flatMap(item => [item.id, ...(item.cards ?? []).filter(id => id > 0 && id !== 254 && id !== 255)])
@@ -130,7 +134,7 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
 
   state.on("storage", () => {
     if (state.storage) {
-      if (awaited !== undefined && storageNumber(state.storage.name) === awaited) {
+      if (awaited !== undefined && !state.storage.guild && storageNumber(state.storage.name) === awaited) {
         awaited = undefined
         clearTimeout(awaitTimer)
       }

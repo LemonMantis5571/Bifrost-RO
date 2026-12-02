@@ -14,6 +14,8 @@ import { createWindow } from "./window.mjs"
 // The rights in a position's mode (e_guild_permission in rAthena's guild.hpp).
 const mayInvite = 0x01
 const mayExpel = 0x10
+// May open the guild's storage: rAthena asks for it from clients of 2014-02-05 on (storage_guild_storageopen).
+const mayStore = 0x100
 // What CZ_REQ_GUILD_MENU asks for, by tab.
 const pages = { info: 0, members: 1, positions: 2, skills: 3 }
 
@@ -227,17 +229,18 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
       const name = el("input", { class: "input small", maxLength: 23, value: position.name ?? "", disabled: !editable, "aria-label": words.positionName })
       const invite = el("input", { type: "checkbox", checked: Boolean(position.mode & mayInvite), disabled: !editable || position.id === 0, "aria-label": words.rightInvite })
       const expelRight = el("input", { type: "checkbox", checked: Boolean(position.mode & mayExpel), disabled: !editable || position.id === 0, "aria-label": words.rightExpel })
+      const storeRight = el("input", { type: "checkbox", checked: Boolean(position.mode & mayStore), disabled: !editable || position.id === 0, "aria-label": words.rightStorage })
       const tax = el("input", { class: "input small num", type: "number", min: 0, max: 50, value: position.tax ?? 0, disabled: !editable, "aria-label": words.tax })
-      for (const input of [name, invite, expelRight, tax]) {
+      for (const input of [name, invite, expelRight, storeRight, tax]) {
         input.addEventListener("keydown", event => event.stopPropagation())
         input.addEventListener("input", () => { positionDraft = true })
       }
-      return { position, row: el("tr", {}, el("td", { class: "num", textContent: String(position.id + 1) }), el("td", {}, name), el("td", {}, invite), el("td", {}, expelRight), el("td", {}, tax)), name, invite, expelRight, tax }
+      return { position, row: el("tr", {}, el("td", { class: "num", textContent: String(position.id + 1) }), el("td", {}, name), el("td", {}, invite), el("td", {}, expelRight), el("td", {}, storeRight), el("td", {}, tax)), name, invite, expelRight, storeRight, tax }
     })
     const save = () => {
-      const changed = rows.map(({ position, name, invite, expelRight, tax }) => ({
+      const changed = rows.map(({ position, name, invite, expelRight, storeRight, tax }) => ({
         id: position.id, ranking: position.ranking ?? position.id, name: name.value.trim() || position.name,
-        mode: (position.mode & ~(mayInvite | mayExpel)) | (invite.checked ? mayInvite : 0) | (expelRight.checked ? mayExpel : 0),
+        mode: (position.mode & ~(mayInvite | mayExpel | mayStore)) | (invite.checked ? mayInvite : 0) | (expelRight.checked ? mayExpel : 0) | (storeRight.checked ? mayStore : 0),
         tax: Math.max(0, Math.min(50, Math.floor(Number(tax.value) || 0))),
       })).filter(entry => {
         const old = guild.positions.get(entry.id)
@@ -253,7 +256,7 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
     return [
       el("table", { class: "guild-positions" },
         el("thead", {}, el("tr", {}, el("th", { textContent: "#" }), el("th", { textContent: words.positionName }),
-          el("th", { textContent: words.rightInvite }), el("th", { textContent: words.rightExpel }), el("th", { textContent: words.tax }))),
+          el("th", { textContent: words.rightInvite }), el("th", { textContent: words.rightExpel }), el("th", { textContent: words.rightStorage }), el("th", { textContent: words.tax }))),
         el("tbody", {}, ...rows.map(entry => entry.row))),
       editable
         ? el("div", { class: "guild-actions" }, el("button", { class: "btn primary small", type: "button", textContent: words.save, onClick: save }))

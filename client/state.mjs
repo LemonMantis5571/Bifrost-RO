@@ -12,6 +12,8 @@ export const equipSlots = {
 }
 
 const chatLimit = 300
+// The name rAthena gives the guild's storage when it lists it (clif_storagelist in storage.cpp).
+export const guildStorageName = "Guild Storage"
 export const hotkeyCount = 38
 // Equipment item kinds that never stack (armor, weapon, pet egg, pet armor, shadowgear). Ammo (10) stacks.
 const nonStackableKinds = new Set([4, 5, 7, 8, 12])
@@ -70,7 +72,8 @@ export class GameState {
   // Status effects on the character: Map(status id -> { id, since, until, total }), times in Date.now()
   // milliseconds; `until` is undefined for a status without an end.
   statuses = new Map()
-  // The storage that is open: { name, items: Map(index -> item), count, max, ready }.
+  // The storage that is open: { name, items: Map(index -> item), count, max, ready, guild }. `guild` is the guild's
+  // own storage, which rAthena lists as a storage called "Guild Storage" (storage_guild_storageopen).
   storage = undefined
   // Active card compounding flow: { cardIndex, targets: number[] | undefined }.
   cardCompound = undefined
@@ -274,7 +277,7 @@ export class GameState {
           return true
         }
         if (event.inventory === 2) {
-          this.storage = { name: event.name || "Storage", items: new Map(), count: 0, max: 0, ready: false }
+          this.storage = { name: event.name || "Storage", items: new Map(), count: 0, max: 0, ready: false, guild: event.name === guildStorageName }
           this.#emit("storage")
           return true
         }

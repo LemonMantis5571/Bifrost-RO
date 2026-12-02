@@ -489,6 +489,7 @@ export const ui = {
     positionName: "Name",
     rightInvite: "May invite",
     rightExpel: "May expel",
+    rightStorage: "Guild storage",
     tax: "EXP tax %",
     save: "Save",
     saved: "The guild's changes were sent.",
@@ -789,6 +790,7 @@ export const ui = {
   },
   storage: {
     number: number => `Storage ${number}`,
+    guild: "Guild Storage",
     tabs: "Storages",
     count: (count, max) => `${count} / ${max}`,
     search: "Search",
