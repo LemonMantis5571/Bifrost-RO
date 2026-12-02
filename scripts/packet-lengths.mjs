@@ -3,8 +3,8 @@
 //
 //   node scripts/packet-lengths.mjs <folder with rAthena's src/map and src/common headers> [--write]
 //
-// The folder needs packets.hpp, packets_struct.hpp and mmo.hpp from the rAthena commit that
-// rathena/Dockerfile pins. Without --write the script only reports what it would add.
+// The folder needs packets.hpp, packets_struct.hpp, mmo.hpp and map.hpp from the rAthena commit that
+// rathena/Dockerfile pins (map.hpp defines MESSAGE_SIZE and TALKBOX_MESSAGE_SIZE). Without --write the script only reports what it would add.
 //
 // rAthena declares most newer packets as packed C structs behind preprocessor conditions on PACKETVER.
 // This script evaluates those conditions, measures the structs and reads the header ids. A packet whose
@@ -200,6 +200,7 @@ const notForTheClient = /^(CZ|CH|CA|HC|AC|ZH|HZ|ZI|IZ|AH|HA|ZW|WZ|CS|SC)_/
 export function serverPacketLengths(folder) {
   const read = name => readFileSync(path.join(folder, name), "utf8")
   preprocess(read("mmo.hpp"))
+  preprocess(read("map.hpp"))
   const text = `${preprocess(read("packets_struct.hpp"))}\n${preprocess(read("packets.hpp"))}`
   const structs = readStructs(text)
   const lengths = new Map()
@@ -230,7 +231,7 @@ const hex = id => id.toString(16).padStart(4, "0")
 async function main() {
   const [folder, flag] = process.argv.slice(2)
   if (!folder) {
-    console.error("Usage: node scripts/packet-lengths.mjs <folder with packets.hpp, packets_struct.hpp and mmo.hpp> [--write]")
+    console.error("Usage: node scripts/packet-lengths.mjs <folder with packets.hpp, packets_struct.hpp, mmo.hpp and map.hpp> [--write]")
     process.exitCode = 1
     return
   }

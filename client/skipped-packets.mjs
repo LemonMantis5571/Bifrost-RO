@@ -2,6 +2,9 @@
 // rAthena's packet table and packet structs (PACKETVER 20220406); scripts/packet-lengths.mjs adds the
 // struct ones. A packet listed here is skipped, not interpreted; a negative size means the length is
 // stored at offset 2.
+//
+// 0x0131 and 0x0814 (a vending or buying shop's sign) carry an 80-byte name: MESSAGE_SIZE is defined in map.hpp,
+// which scripts/packet-lengths.mjs does not read, so it measured them at 6.
 export const skippedPacketLengths = new Map([
   [0x0064, 55],
   [0x0065, 17],
@@ -122,7 +125,7 @@ export const skippedPacketLengths = new Map([
   [0x012e, 2],
   [0x012f, -1],
   [0x0130, 6],
-  [0x0131, 6],
+  [0x0131, 86],
   [0x0132, 6],
   [0x0134, -1],
   [0x0135, 7],
@@ -659,7 +662,7 @@ export const skippedPacketLengths = new Map([
   [0x0811, -1],
   [0x0812, 8],
   [0x0813, -1],
-  [0x0814, 6],
+  [0x0814, 86],
   [0x0815, -1],
   [0x0816, 6],
   [0x0817, 2],

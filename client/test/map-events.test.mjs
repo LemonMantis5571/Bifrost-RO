@@ -121,3 +121,11 @@ test("cutins (0x01b3), spirit spheres (0x01d0/0x01e1/0x08cf), and special effect
   assert.equal(lengths.map.get(0x0229), 15)
   assert.deepEqual(decodeMapPacket(0x0229, Uint8Array.of(0x29, 0x02, 0x01, 0x00, 0x02, 0x00, 2, 0, 1, 0, 4, 0, 0, 0, 0)), { type: "stateChange", id: 0x00020001, opt1: 2, opt2: 1, option: 4 })
 })
+
+test("signs and the talkie box have the lengths rAthena sends at this version", () => {
+  // A vending or buying shop's sign carries an 80-byte name (MESSAGE_SIZE); the talkie box 21 bytes since 2019-09-04.
+  assert.equal(lengths.map.get(0x0131), 86)
+  assert.equal(lengths.map.get(0x0814), 86)
+  assert.equal(lengths.map.get(0x0191), 27)
+  assert.deepEqual(decodeMapPacket(0x0191, Uint8Array.of(0x91, 0x01, 1, 0, 0, 0, ...Array.from("Hello", c => c.charCodeAt(0)), ...new Array(16).fill(0))), { type: "talkieBox", id: 1, text: "Hello" })
+})

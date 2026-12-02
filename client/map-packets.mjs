@@ -61,7 +61,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x017b, -1], // ZC_ITEMCOMPOSITION_LIST (eligible gear for a card)
   [0x017d, 7], // ZC_ACK_ITEMCOMPOSITION (card compounding result)
   [0x018b, 4], // DisconnectResponsePacket
-  [0x0191, 86], // ZC_TALKBOX_CHATCONTENTS
+  [0x0191, 27], // ZC_TALKBOX_CHATCONTENTS: <unit>.L <message>.21B (TALKBOX_MESSAGE_SIZE is 21 from 2019-09-04)
   [0x01b9, 6], // ZC_DISPEL (cast cancelled)
   [0x0192, 24], // ChangeMapCellPacket
   [0x0195, 102], // ZC_ACK_REQNAMEALL: a name with party and guild (older servers)
