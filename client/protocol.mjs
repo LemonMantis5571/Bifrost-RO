@@ -750,3 +750,41 @@ export function battlegroundAdmission(accept, name, lobby = name) {
   return bytes
 }
 
+
+// ---- chat rooms (rAthena chat.cpp; clif_parse_CreateChatRoom and its neighbours in clif.cpp) ----
+
+// CZ_CREATE_CHATROOM (0x00d5) and CZ_CHANGE_CHATROOM (0x00de): <length>.W <limit>.W <public>.B <password>.8B <title>.?B,
+// the title without its terminating zero (rAthena reads packetSize - 15 bytes of it).
+function chatRoomSettings(code, { title, limit, pub, password = "" }) {
+  const name = latin1(title).subarray(0, 36)
+  const bytes = packet(code, 15 + name.length)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  data.setUint16(4, Math.max(2, Math.min(20, limit)), true)
+  bytes[6] = pub ? 1 : 0
+  bytes.set(latin1(password).subarray(0, 8), 7)
+  bytes.set(name, 15)
+  return bytes
+}
+export const chatRoomCreate = settings => chatRoomSettings(0x00d5, settings)
+export const chatRoomChange = settings => chatRoomSettings(0x00de, settings)
+// CZ_REQ_ENTER_ROOM: <chat id>.L <password>.8B
+export function chatRoomJoin(chatId, password = "") {
+  const bytes = withId(0x00d9, chatId, 8)
+  bytes.set(latin1(password).subarray(0, 8), 6)
+  return bytes
+}
+// CZ_REQ_ROLE_CHANGE: <role>.L <name>.24B, role 0 makes that member the owner.
+export function chatRoomOwner(name) {
+  const bytes = withId(0x00e0, 0, 24)
+  name24(bytes, 6, name)
+  return bytes
+}
+// CZ_REQ_EXPEL_MEMBER: <name>.24B
+export function chatRoomKick(name) {
+  const bytes = packet(0x00e2, 26)
+  name24(bytes, 2, name)
+  return bytes
+}
+// CZ_EXIT_ROOM
+export const chatRoomLeave = () => packet(0x00e3, 2)

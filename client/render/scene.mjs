@@ -126,6 +126,10 @@ export class Scene {
     this.selfId = undefined
     this.frame = undefined
     this.tags = new Map()
+    // Signs over characters (a chat room's title, a vending shop's name): Map(actor id -> { text, kind, closed }), kept
+    // while the character is out of sight. `onSign(id)` hears a click on one.
+    this.signs = new Map()
+    this.onSign = undefined
     this.corpses = []
     this.groundItems = new Map()
     this.floaters = []
@@ -1694,6 +1698,36 @@ export class Scene {
     }
     this.#guildLine(tag, line, actor)
     this.#updateAilmentTag(actor)
+    this.#signLine(tag, actor)
+  }
+
+  // A sign over a character, as the original client draws a chat room's or a shop's board over its owner: clicking it
+  // joins the room or opens the shop. `sign` is { text, kind: "room" | "shop", closed } or undefined to take it down.
+  setSign(id, sign) {
+    if (sign) this.signs.set(id, sign)
+    else if (!this.signs.delete(id)) return
+    const actor = this.actors.get(id)
+    if (actor && this.tags.has(id)) this.#tag(actor)
+  }
+
+  #signLine(tag, actor) {
+    const sign = this.signs.get(actor.id)
+    let board = tag.querySelector(".sign")
+    if (!sign) {
+      board?.remove()
+      return
+    }
+    if (!board) {
+      board = document.createElement("button")
+      board.type = "button"
+      board.addEventListener("click", event => {
+        event.stopPropagation()
+        this.onSign?.(actor.id)
+      })
+      tag.prepend(board)
+    }
+    board.className = `sign ${sign.kind}${sign.closed ? " closed" : ""}`
+    if (board.textContent !== sign.text) board.textContent = sign.text
   }
 
   // The guild under a player's name, "Guild [Position]", with the guild's emblem before it, as the original

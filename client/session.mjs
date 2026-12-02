@@ -4,7 +4,7 @@ import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  battlegroundAdmission, battlegroundApply, battlegroundCancel, friendAdd, friendRemove, friendReply,
+  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, friendAdd, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
   PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
@@ -189,6 +189,13 @@ export class GameSession {
   whisperBlock(name, allow) { return this.#act(() => whisperBlock(name, allow)) }
   whisperBlockAll(allow) { return this.#act(() => whisperBlockAll(allow)) }
   whisperBlockList() { return this.#act(() => whisperBlockList()) }
+  // Chat rooms: `settings` is { title, limit, pub, password }.
+  chatRoomCreate(settings) { return this.#act(() => chatRoomCreate(settings)) }
+  chatRoomChange(settings) { return this.#act(() => chatRoomChange(settings)) }
+  chatRoomJoin(chatId, password) { return this.#act(() => chatRoomJoin(chatId, password)) }
+  chatRoomOwner(name) { return this.#act(() => chatRoomOwner(name)) }
+  chatRoomKick(name) { return this.#act(() => chatRoomKick(name)) }
+  chatRoomLeave() { return this.#act(() => chatRoomLeave()) }
   // A private message to one character by name.
   whisper(name, message) { return this.#act(() => whisper(name, message)) }
   // A message to one of the server's global chat channels (#general, #trade, #lfg, #bg).

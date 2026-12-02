@@ -36,6 +36,7 @@ import { parseSlash } from "./chat-commands.mjs"
 import { emotionCommand, emotionPauseMs } from "./emotions.mjs"
 import { createEmotions } from "./ui/emotions.mjs"
 import { createToggles } from "./toggles.mjs"
+import { createChatRoom } from "./ui/chatroom.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
@@ -590,6 +591,37 @@ async function start() {
       ? { guildName: guild.name, guildPosition: state.guildPositionOf(guild.members.get(state.characterId)), guildId: guild.id, emblem: guild.emblem }
       : undefined)
   })
+  // Chat rooms: what happened to this character, and the rooms' signs over their owners (client/ui/chatroom.mjs).
+  const roomSigns = new Set()
+  state.on("chatRoom", detail => {
+    if (detail?.type === "createFailed") tell(ui.chatRoom.createFailed[detail.result] ?? ui.chatRoom.createFailed[1])
+    else if (detail?.type === "refused") tell(ui.chatRoom.refused[detail.result] ?? ui.chatRoom.refused[0])
+    else if (detail?.type === "kicked") tell(ui.chatRoom.kicked)
+    else if (detail?.type === "left") tell(ui.chatRoom.left)
+    // The server tells a room's members nothing more of its sign (clif_dispchat sends to AREA_WOSC), so the sign of the
+    // room this character is in is drawn from the room itself, over whoever owns it now.
+    const own = state.chatRoom
+    const signs = new Map([...state.chatRooms.values()].filter(room => room.kind !== 3 && room.id !== own?.id).map(room => [room.owner, room]))
+    if (own) {
+      const owner = own.members.find(member => member.owner)?.name
+      const ownerId = owner === state.self.name ? state.accountId : [...state.entities.values()].find(entity => entity.kind === 0 && entity.name === owner)?.id
+      if (ownerId !== undefined) signs.set(ownerId, { ...own, users: own.members.length })
+    }
+    for (const id of roomSigns) if (!signs.has(id)) scene.setSign(id, undefined)
+    roomSigns.clear()
+    for (const [id, room] of signs) {
+      roomSigns.add(id)
+      scene.setSign(id, { kind: "room", closed: room.kind === 0, text: ui.chatRoom.sign(room.title, room.users, room.limit) })
+    }
+  })
+  // A click on a sign over someone: into the chat room, with its password when it has one.
+  scene.onSign = async id => {
+    const room = state.chatRooms.get(id)
+    if (!room || id === state.accountId || state.chatRoom) return
+    if (room.kind !== 0) return session.chatRoomJoin(room.id, "")
+    const password = await askText(ui.chatRoom.askPassword(room.title), { maxLength: 8, required: true, confirm: ui.chatRoom.join })
+    if (password) session.chatRoomJoin(room.id, password)
+  }
   state.on("quests", detail => {
     for (const objective of detail?.done ?? []) tell(ui.quests.huntDone(objective.monster, objective.max))
   })
@@ -623,7 +655,8 @@ async function start() {
         break
       default:
         state.apply(event)
-        scene.handle(event)
+        // What is said in a chat room is the room's, shown in its window and not over heads (client/ui/chatroom.mjs).
+        if (!(event.type === "chat" && state.chatRoom)) scene.handle(event)
         controls.handle(event)
         narrate(event)
         if (event.type === "equipResult" && event.ok) audio.play(uiSounds.equip, { volume: 0.8 })
@@ -1106,6 +1139,13 @@ async function start() {
       case "emotion":
         windows.emotions.open()
         return true
+      case "chat":
+        windows.chatroom.open()
+        return true
+      case "q":
+        if (state.chatRoom) session.chatRoomLeave()
+        else tell(ui.chatRoom.none)
+        return true
       case "loginout":
       case "monsterhp":
       case "notrade":
@@ -1182,6 +1222,7 @@ async function start() {
     death: createDeathWindow({ state, session, locale }),
     options: createOptions({ audio, display, keys, skins }),
     emotions: createEmotions({ assets, keys, onEmote: showEmotion }),
+    chatroom: createChatRoom({ state, session }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,
@@ -1214,7 +1255,7 @@ async function start() {
     else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)

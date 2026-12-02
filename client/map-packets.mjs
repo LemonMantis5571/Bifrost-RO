@@ -215,4 +215,14 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x00d1, 4], // ZC_SETTING_WHISPER_PC
   [0x00d2, 4], // ZC_SETTING_WHISPER_STATE
   [0x00d4, -1], // ZC_WHISPER_LIST
+  // ---- chat rooms ----
+  [0x00d6, 3], // ZC_ACK_CREATE_CHATROOM
+  [0x00d7, -1], // ZC_ROOM_NEWENTRY
+  [0x00d8, 6], // ZC_DESTROY_ROOM
+  [0x00da, 3], // ZC_REFUSE_ENTER_ROOM
+  [0x00db, -1], // ZC_ENTER_ROOM
+  [0x00dc, 28], // ZC_MEMBER_NEWENTRY
+  [0x00dd, 29], // ZC_MEMBER_EXIT
+  [0x00df, -1], // ZC_CHANGE_CHATROOM
+  [0x00e1, 30], // ZC_ROLE_CHANGE
 ])

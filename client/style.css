@@ -2050,6 +2050,28 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-showname="2"] .name-tag { font-weight: 400; letter-spacing: 0.01em; }
 :root[data-monsterhp="off"] .name-tag.monster .health { display: none; }
 
+/* ---- chat rooms (client/ui/chatroom.mjs) and the signs over their owners ---- */
+.name-tag .sign { display: block; max-width: 220px; margin: 0 auto 3px; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; border: 1px solid #7c8db1; border-radius: 3px; background: rgba(244, 246, 252, 0.94); color: #1d2433; font: 600 11px/14px var(--font); text-shadow: none; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.name-tag .sign:hover { border-color: var(--accent); background: #ffffff; }
+.name-tag .sign.room.closed { border-color: #b0646a; color: #5c1f27; }
+.chatroom-form { display: grid; gap: 6px; }
+.chatroom-form .field { display: grid; gap: 3px; font-size: 12px; }
+.chatroom-form .check { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.chatroom-options { display: grid; grid-template-columns: 70px 1fr 1fr; align-items: end; gap: 8px; }
+.chatroom-form .actions, .chatroom-window > .actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.chatroom-window > .actions .faint { margin-right: auto; font-size: 11px; }
+.chatroom-head { display: flex; justify-content: space-between; margin-bottom: 4px; color: var(--muted); font-size: 11.5px; }
+.chatroom-body { display: grid; grid-template-columns: 110px 1fr; gap: 6px; margin-bottom: 6px; }
+.chatroom-members { margin: 0; padding: 4px 6px; max-height: 190px; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sunken); font-size: 12px; }
+.chatroom-members li { display: flex; align-items: center; gap: 3px; padding: 1px 0; overflow: hidden; white-space: nowrap; }
+.chatroom-members li.owner { font-weight: 700; }
+.chatroom-members .crown { color: #d9a92c; }
+.chatroom-log { height: 190px; padding: 4px 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sunken); font-size: 12px; }
+.chatroom-log p { margin: 0 0 2px; overflow-wrap: anywhere; }
+.chatroom-log p.self { color: var(--accent); }
+.chatroom-log p.note { color: var(--faint); font-style: italic; }
+.chatroom-window .row-form { margin-bottom: 6px; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each

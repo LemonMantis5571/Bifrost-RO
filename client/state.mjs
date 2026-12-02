@@ -103,6 +103,14 @@ export class GameState {
   guild = undefined
   // Friends: Map(charId -> { accountId, charId, name, online }).
   friends = new Map()
+  // The chat room signs over characters nearby: Map(owner account id -> { owner, id, limit, users, kind, title }), kind 0
+  // private, 1 public, 2 an NPC's waiting room, 3 one that cannot be clicked.
+  chatRooms = new Map()
+  // The chat room this character is in: { id (0 until the server names it), title, limit, kind, users,
+  // members: [{ name, owner }], lines: [{ text, self }] }.
+  chatRoom = undefined
+  // The room this character asked to open, until the server answers.
+  #pendingRoom
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -110,6 +118,9 @@ export class GameState {
     this.characterId = 0
     this.guild = undefined
     this.friends = new Map()
+    this.chatRooms = new Map()
+    this.chatRoom = undefined
+    this.#pendingRoom = undefined
     this.map = ""
     this.items = new Map()
     this.skills = new Map()
@@ -140,7 +151,7 @@ export class GameState {
     this.whisperPartner = ""
     this.leveling = undefined
     this.battleground = blankBattleground()
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -212,6 +223,13 @@ export class GameState {
         this.bossMark = undefined
         this.minimapMarks.clear()
         this.guild?.places.clear()
+        // A character that leaves the map leaves its chat room too (pc_setpos calls chat_leavechat).
+        this.chatRooms.clear()
+        if (this.chatRoom) {
+          this.chatRoom = undefined
+          this.#emit("chatRoom", { type: "left" })
+        }
+        this.#emit("chatRoom")
         // The server tells the team again on arrival; a map without one is not a battleground. A respawn moves
         // the character on the same map and keeps team and score: Flavius and Tierra Gorge send the score only
         // when a round ends (bg_updatescore in npc/battleground/flavius/flavius01.txt).
@@ -623,7 +641,22 @@ export class GameState {
         return true
       case "chat":
         this.addChat({ channel: event.self ? "self" : "public", text: event.text, id: event.id })
+        // In a chat room everything said reaches only its members (rAthena sends it to CHAT_WOS), so every line is the room's.
+        if (this.chatRoom) {
+          this.chatRoom.lines.push({ text: event.text, self: Boolean(event.self) })
+          if (this.chatRoom.lines.length > 100) this.chatRoom.lines.shift()
+          this.#emit("chatRoom")
+        }
         return true
+      case "chatRoomCreated":
+      case "chatRoom":
+      case "chatRoomGone":
+      case "chatRoomRefused":
+      case "chatRoomEntered":
+      case "chatRoomJoined":
+      case "chatRoomLeft":
+      case "chatRoomRole":
+        return this.#roomEvent(event)
       case "message": {
         // Bifrost's own server answers a question about the Skill Tree's tabs in a line that is not for reading.
         const steps = parseGates(event.text)
@@ -742,6 +775,7 @@ export class GameState {
           return true
         }
         this.entities.delete(event.id)
+        if (this.chatRooms.delete(event.id)) this.#emit("chatRoom")
         this.#emit("entities", { id: event.id, vanished: true })
         return true
       case "revive":
@@ -1029,6 +1063,87 @@ export class GameState {
     }
     this.#emit("guild", detail)
     return true
+  }
+
+  // Chat rooms. The detail sent with the "chatRoom" topic says what happened to this character, for the chat log.
+  #roomEvent(event) {
+    let detail
+    const room = this.chatRoom
+    switch (event.type) {
+      case "chatRoomCreated":
+        // The owner is told only that it worked; what the room is like is what it asked for.
+        if (event.result === 0 && this.#pendingRoom) {
+          const { title, limit, pub } = this.#pendingRoom
+          this.chatRoom = { id: 0, title, limit, kind: pub ? 1 : 0, users: 1, members: [{ name: this.self.name, owner: true }], lines: [] }
+          detail = { type: "opened" }
+        } else if (event.result !== 0) detail = { type: "createFailed", result: event.result }
+        this.#pendingRoom = undefined
+        break
+      case "chatRoom": {
+        const { type, ...sign } = event
+        for (const [owner, other] of this.chatRooms) if (other.id === sign.id) this.chatRooms.delete(owner)
+        this.chatRooms.set(sign.owner, sign)
+        if (room && (room.id === sign.id || (!room.id && sign.owner === this.accountId))) {
+          Object.assign(room, { id: sign.id, title: sign.title, limit: sign.limit, kind: sign.kind, users: sign.users })
+        }
+        break
+      }
+      case "chatRoomGone":
+        for (const [owner, other] of this.chatRooms) if (other.id === event.id) this.chatRooms.delete(owner)
+        break
+      case "chatRoomRefused":
+        detail = { type: "refused", result: event.result }
+        break
+      case "chatRoomEntered": {
+        const sign = [...this.chatRooms.values()].find(other => other.id === event.id)
+        this.chatRoom = {
+          id: event.id, title: sign?.title ?? "", limit: sign?.limit ?? event.members.length, kind: sign?.kind ?? 1,
+          users: event.members.length, members: event.members, lines: [],
+        }
+        detail = { type: "joined" }
+        break
+      }
+      case "chatRoomJoined":
+        if (!room) return false
+        room.members = [...room.members.filter(member => member.name !== event.name), { name: event.name, owner: false }]
+        room.users = event.users
+        detail = { type: "memberJoined", name: event.name }
+        break
+      case "chatRoomLeft":
+        if (!room) return false
+        if (event.name === this.self.name) {
+          this.chatRoom = undefined
+          detail = { type: event.kicked ? "kicked" : "left" }
+        } else {
+          room.members = room.members.filter(member => member.name !== event.name)
+          room.users = event.users
+          detail = { type: event.kicked ? "memberKicked" : "memberLeft", name: event.name }
+        }
+        break
+      case "chatRoomRole": {
+        const member = room?.members.find(entry => entry.name === event.name)
+        if (!member) return false
+        member.owner = event.owner
+        // The owner is listed first, as the server keeps them.
+        room.members = [...room.members.filter(entry => entry.owner), ...room.members.filter(entry => !entry.owner)]
+        if (event.owner) detail = { type: "owner", name: event.name }
+        break
+      }
+    }
+    // Comings and goings are written into the room's own lines, as the original client's room window shows them.
+    if (["memberJoined", "memberLeft", "memberKicked", "owner"].includes(detail?.type)) this.chatRoom?.lines.push({ note: detail })
+    this.#emit("chatRoom", detail)
+    return true
+  }
+
+  // The room this character just asked the server to open: { title, limit, pub }.
+  requestChatRoom(settings) {
+    this.#pendingRoom = settings
+  }
+
+  // Whether this character owns the chat room it is in.
+  get ownsChatRoom() {
+    return Boolean(this.chatRoom?.members.find(member => member.name === this.self.name)?.owner)
   }
 
   // The position a member holds in the guild, by name.

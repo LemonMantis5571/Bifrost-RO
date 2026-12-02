@@ -732,7 +732,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x090e:
       return { type: "battlegroundQueueEnded" }
     default:
-      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data)
+      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data)
   }
 }
 
@@ -915,6 +915,48 @@ function decodeFriendPacket(id, bytes, data) {
       for (let at = 4; at + 24 <= bytes.length; at += 24) names.push(text(bytes, at, at + 24))
       return { type: "whisperBlockList", names }
     }
+    default:
+      return undefined
+  }
+}
+
+// Chat rooms (clif_createchat, clif_dispchat and their neighbours in rAthena's clif.cpp).
+// A room's kind: 0 private (a password), 1 public, 2 an NPC's waiting room, 3 one that cannot be clicked.
+function decodeRoomPacket(id, bytes, data) {
+  switch (id) {
+    // ZC_ACK_CREATE_CHATROOM: 0 made (the window opens), 1 too many rooms, 2 the same room is there already.
+    case 0x00d6:
+      return { type: "chatRoomCreated", result: bytes[2] }
+    // ZC_ROOM_NEWENTRY (a room's sign over its owner, for those nearby) and ZC_CHANGE_CHATROOM (the same, for those in
+    // it, after the owner changed it): <owner>.L <chat id>.L <limit>.W <users>.W <kind>.B <title>.?B (not zero-ended).
+    case 0x00d7:
+    case 0x00df:
+      return {
+        type: "chatRoom", owner: data.getUint32(4, true), id: data.getUint32(8, true), limit: data.getUint16(12, true),
+        users: data.getUint16(14, true), kind: bytes[16], title: text(bytes, 17),
+      }
+    // ZC_DESTROY_ROOM
+    case 0x00d8:
+      return { type: "chatRoomGone", id: data.getUint32(2, true) }
+    // ZC_REFUSE_ENTER_ROOM: 0 full, 1 wrong password, 2 kicked before, 4 too little Zeny, 5 level too low, 6 too high,
+    // 7 not for this job.
+    case 0x00da:
+      return { type: "chatRoomRefused", result: bytes[2] }
+    // ZC_ENTER_ROOM: <chat id>.L { <role>.L <name>.24B }*, role 0 the owner.
+    case 0x00db: {
+      const members = []
+      for (let at = 8; at + 28 <= bytes.length; at += 28) members.push({ name: text(bytes, at + 4, at + 28), owner: data.getUint32(at, true) === 0 })
+      return { type: "chatRoomEntered", id: data.getUint32(4, true), members }
+    }
+    // ZC_MEMBER_NEWENTRY: <users>.W <name>.24B
+    case 0x00dc:
+      return { type: "chatRoomJoined", users: data.getUint16(2, true), name: text(bytes, 4, 28) }
+    // ZC_MEMBER_EXIT: <users>.W <name>.24B <kicked>.B
+    case 0x00dd:
+      return { type: "chatRoomLeft", users: data.getUint16(2, true), name: text(bytes, 4, 28), kicked: bytes[28] === 1 }
+    // ZC_ROLE_CHANGE: <role>.L <name>.24B, role 0 the new owner.
+    case 0x00e1:
+      return { type: "chatRoomRole", owner: data.getUint32(2, true) === 0, name: text(bytes, 6, 30) }
     default:
       return undefined
   }
