@@ -144,6 +144,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     const chase = pursuit.chase?.() ?? goal
     if (cellDistance(here, goal) <= range) {
       if (pursuit.engaged || now - pursuit.actedAt < retryMs) return
+      // Starting a conversation while an old leg is still walking can carry the player out of NPC range.
+      if (pursuit.standing && !scene.selfStanding) return
       pursuit.actedAt = now
       pursuit.attempts++
       pursuit.act()
@@ -177,6 +179,11 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       target: actor.id, goal: () => livingCell(actor.id), chase: () => actorChaseCell(actor.id), range: () => state.attackRange,
       act: () => session.attack(actor.id),
     })
+  }
+
+  function talk(id) {
+    if (state.self.dead || state.npc) return
+    pursue({ once: true, standing: true, target: id, goal: () => actorCell(id), range: () => 3, act: () => session.talkToNpc(id) })
   }
 
   function take(item) {
@@ -259,7 +266,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   }
 
   canvas.addEventListener("click", event => {
-    if (state.self.dead) return
+    if (state.self.dead || state.npc) return
     const target = scene.pick(event.clientX, event.clientY, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap" })
     if (aiming) return cast(target)
     if (!target) return
@@ -269,7 +276,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       take(target.item)
     } else if (target.actor.kind === "npc") {
       const { id } = target.actor
-      pursue({ once: true, target: id, goal: () => actorCell(id), range: () => 12, act: () => session.talkToNpc(id) })
+      talk(id)
     } else if (hostile(target.actor)) {
       attack(target.actor)
     } else {
@@ -394,11 +401,17 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       stopAiming()
     },
     attack,
+    talk,
     take,
     walkTo,
     get journeying() { return Boolean(journey) },
     // Map events the controls react to.
     handle(event) {
+      if (["npcSay", "npcNext", "npcMenu", "npcInput", "shopChoice", "shopGoods"].includes(event.type)) {
+        pursuit = undefined
+        journey = undefined
+        stopAiming()
+      }
       if (event.type === "attackOutOfRange" && pursuit?.target === event.target) {
         // The server's idea of where both stand is the one that counts: walk from there.
         pursuit.engaged = false

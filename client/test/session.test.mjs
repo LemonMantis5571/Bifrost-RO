@@ -68,6 +68,8 @@ test("the client moves through login, character selection and a split map respon
   assert.deepEqual([...map.sent.at(-1)], [0x7d, 0])
   session.move(156, 185)
   assert.equal(map.sent.at(-1)[0], 0x5f)
+  session.battlegroundJoin("KVM (Level 80 and up)", 2)
+  assert.equal(new DataView(map.sent.at(-1).buffer).getUint16(2, true), 2)
 
   const peer = new Uint8Array(114)
   peer.set([0xfd, 0x09, 114, 0, 0, 43, 0, 0, 0])

@@ -185,7 +185,9 @@ S_Sync:
 	.@allWarper = (.@warper && .@warperMode$ != "towns_only");
 	if (.@force || .@townWarper != .p_townWarper) {
 		.p_townWarper = .@townWarper;
-		callsub S_SetNpc, "Town Warper", .@townWarper;
+		setarray .@townWarpers$[0], "Town Warper", "Town Warper#alb", "Town Warper#alde", "Town Warper#ama", "Town Warper#ayo", "Town Warper#com", "Town Warper#einbe", "Town Warper#einbr", "Town Warper#gef", "Town Warper#gon", "Town Warper#hug", "Town Warper#izl", "Town Warper#lhz", "Town Warper#lou", "Town Warper#mor", "Town Warper#mos", "Town Warper#nif", "Town Warper#pay", "Town Warper#rac", "Town Warper#umb", "Town Warper#ve", "Town Warper#xmas", "Town Warper#yuno";
+		for (.@i = 0; .@i < getarraysize(.@townWarpers$); .@i++)
+			callsub S_SetNpc, .@townWarpers$[.@i], .@townWarper;
 	}
 	if (.@force || .@allWarper != .p_allWarper) {
 		.p_allWarper = .@allWarper;

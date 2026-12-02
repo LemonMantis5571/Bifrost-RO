@@ -129,3 +129,14 @@ test("signs and the talkie box have the lengths rAthena sends at this version", 
   assert.equal(lengths.map.get(0x0191), 27)
   assert.deepEqual(decodeMapPacket(0x0191, Uint8Array.of(0x91, 0x01, 1, 0, 0, 0, ...Array.from("Hello", c => c.charCodeAt(0)), ...new Array(16).fill(0))), { type: "talkieBox", id: 1, text: "Hello" })
 })
+
+test("NPC menus retain empty slots so selecting a destination never answers another option", () => {
+  const choices = new TextEncoder().encode(":Towns::Dungeons:Goodbye:\0")
+  const bytes = new Uint8Array(8 + choices.length)
+  const view = new DataView(bytes.buffer)
+  view.setUint16(0, 0x00b7, true)
+  view.setUint16(2, bytes.length, true)
+  view.setUint32(4, 42, true)
+  bytes.set(choices, 8)
+  assert.deepEqual(decodeMapPacket(0x00b7, bytes).options, ["", "Towns", "", "Dungeons", "Goodbye", ""])
+})

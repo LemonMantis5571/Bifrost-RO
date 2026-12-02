@@ -26,6 +26,8 @@ async function start(t, { battleground } = {}) {
   await writeFile(path.join(locale, "en", "manifest.json"), JSON.stringify({ generatedAt: "2026-01-01T00:00:00.000Z" }))
   const files = new Map([
     ["data/prontera.gat", Buffer.from("GRAT")],
+    ["data/prontera.gnd", Buffer.from("ground".repeat(20000))],
+    ["data/sprite/test.spr", Buffer.from("sprite".repeat(20000))],
     ["data/sprite/인간족/몸통/남/초보자_남.spr", Buffer.from("SP")],
   ])
   const assets = { read: async name => files.get(name) }
@@ -163,4 +165,24 @@ test("the install's interface skins are listed with their pictures and served to
   assert.equal(picture.status, 200)
   assert.equal(await picture.text(), "BM")
   assert.equal((await fetch(`${base}/assets/${token}/skin/${encodeURIComponent("blue sky")}/readme.exe`)).status, 404)
+})
+
+// Binary game files compress well but Cloudflare does not infer compression for octet-stream responses.
+test("maps and sprites use gzip over the wire and preserve their decoded bytes", async t => {
+  const base = await start(t)
+  for (const [name, body] of [["data/prontera.gnd", "ground".repeat(20000)], ["data/sprite/test.spr", "sprite".repeat(20000)]]) {
+    const url = `${base}/assets/${token}/${name}`
+    const compressed = await fetch(url, { headers: { "accept-encoding": "gzip" } })
+    assert.equal(compressed.headers.get("content-encoding"), "gzip")
+    assert.equal(compressed.headers.get("vary"), "Accept-Encoding")
+    assert.ok(Number(compressed.headers.get("content-length")) < body.length / 10)
+    assert.equal(await compressed.text(), body)
+    const raw = await fetch(url, { headers: { "accept-encoding": "identity" } })
+    assert.equal(raw.headers.get("content-encoding"), null)
+    assert.equal(raw.headers.get("vary"), "Accept-Encoding")
+    assert.equal(await raw.text(), body)
+    const head = await fetch(url, { method: "HEAD", headers: { "accept-encoding": "gzip" } })
+    assert.equal(head.headers.get("content-length"), compressed.headers.get("content-length"))
+    assert.equal((await head.arrayBuffer()).byteLength, 0)
+  }
 })

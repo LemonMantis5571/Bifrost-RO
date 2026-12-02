@@ -2377,7 +2377,7 @@ button, input, select { font: inherit; color: inherit; }
 .bg-list { display: grid; gap: 4px; }
 .bg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 4px; }
 .bg-row.queued { border-color: var(--accent); }
-.bg-row.locked { opacity: 0.55; }
+.bg-row.locked .bg-name { opacity: 0.55; }
 .bg-name { display: grid; min-width: 0; }
 .bg-name strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bg-meta { font-size: 11px; color: var(--muted); }
@@ -2445,3 +2445,9 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 
+
+/* Native questinfo indicators are specific to the viewing character, above the NPC's name. */
+.name-tag .quest-marker { display: block; width: 22px; height: 26px; margin: 0 auto 5px; color: #ffdd63; font: bold 27px/26px Georgia, serif; text-shadow: 0 2px 2px #301e05, 0 0 5px #000; }
+.name-tag .quest-marker[data-color="1"] { color: #ffc34d; }
+.name-tag .quest-marker[data-color="2"] { color: #83ed9a; }
+.name-tag .quest-marker[data-color="3"] { color: #d9a0ff; }

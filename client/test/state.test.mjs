@@ -318,3 +318,12 @@ test("party vitals lines update party HP/SP silently and name events keep party 
   assert.equal(state.entities.get(2000099).party, "OtherSquad")
   assert.equal(state.entities.get(2000099).guild, "Knights")
 })
+
+test("a new menu from the same NPC reopens after a previous close", () => {
+  const state = new GameState()
+  state.apply({ type: "npcSay", id: 7, text: "Goodbye" })
+  state.apply({ type: "npcClose", id: 7 })
+  state.apply({ type: "npcMenu", id: 7, options: ["Towns", "Dungeons"] })
+  assert.equal(state.npc.closed, false)
+  assert.deepEqual(state.npc.menu, ["Towns", "Dungeons"])
+})

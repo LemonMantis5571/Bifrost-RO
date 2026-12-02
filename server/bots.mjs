@@ -24,7 +24,7 @@ import {
   battleSpot, battleView, battlegroundQueues, chooseForQueue, dangerAt, defenderReach, dutyFor, dutyPoint, enemyBaseFor,
   castWindowMs, escapeCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy, nearestSighting,
   noteAnnouncement, noteArea, noteDanger, noteOpened, noteSightings, objectiveFocus, openCellNear, ownBaseFor, queueForMap,
-  queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape, withBattlefieldWalls,
+  queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape, marchIndependently, withBattlefieldWalls,
 } from "./bots/battle.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
@@ -40,6 +40,8 @@ import {
 import {
   applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, questItems, sparedMonsters,
 } from "./bots/quests.mjs"
+import { routineRole } from "./bots/world.mjs"
+import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./bots/adventures.mjs"
 import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
 import { siegeView, isCastleMap, emperiumId } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, parseGuildOrder } from "./bots/castles.mjs"
@@ -324,6 +326,7 @@ export async function runBots({
     target
     units = new Map()
     groundItems = new Map()
+    lootAttempts = new Map()
     inventory = new Map()
     learnedSkills = new Map()
     statuses = new Map()
@@ -407,6 +410,9 @@ export async function runBots({
     // (npc name -> until), such as one that did not hand out its quest.
     questLog = new Map()
     spared = new Set()
+    adventureProgress
+    nextAdventureAt = 0
+    lastHuntWake = 0
     nextQuestAt = 0
     giversOff = new Map()
 
@@ -444,6 +450,9 @@ export async function runBots({
     spot
     regroupUntil = 0
     waitingSince = 0
+    march = {}
+    marchPatience = 5000
+    independentFocus = false
     lastMoves = new Map()
     // When something last hit this bot or cut its cast off (battle.mjs castWindowMs), how long each skill's cast
     // bar lasted last time (combat.mjs castWouldBreak), and the status a skill it is casting was counted on to give
@@ -471,9 +480,11 @@ export async function runBots({
       // Seeded from the whole name, so no two bots move in step.
       this.random = seeded([...plan.name].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619), 2166136261) ^ Date.now())
       this.reactionMs = between(250, 750, this.random)
-      this.lane = Math.round((this.random() - 0.5) * 8)
+      this.lane = Math.round((this.random() - 0.5) * 12)
+      this.marchPatience = between(2500, 6500, this.random)
+      this.independentFocus = this.random() < 0.55
       // The first errand comes a few minutes in, at a different moment for each bot, so a town does not empty at once.
-      this.nextErrandAt = Date.now() + between(60000, 6 * 60000, this.random)
+      this.nextErrandAt = Date.now() + between(15000, 90000, this.random)
       this.huntLengthMs = between(10 * 60000, 30 * 60000, this.random)
       this.session = new GameSession(loginCodec, event => this.#event(event))
     }
@@ -566,6 +577,7 @@ export async function runBots({
       this.#clearWalk(position)
       this.units.clear()
       this.groundItems.clear()
+      this.lootAttempts.clear()
       this.aggroTargets.clear()
       this.failedResTargets.clear()
       this.dead = false
@@ -599,6 +611,8 @@ export async function runBots({
         this.ownBase = ownBaseFor(map, position)
       }
       this.longWalk = undefined
+      this.march = {}
+      this.waitingSince = 0
       this.backingOff = false
       // Every arrival in a match (its start, a respawn, the Battle Therapist's release of a respawn wave) is a
       // moment to gather and buff before going in.
@@ -857,6 +871,10 @@ export async function runBots({
             // A player's guild, for telling friend from foe in the War of Emperium (bots/siege.mjs).
             guildId: event.guildId ?? this.units.get(event.id)?.guildId,
           })
+          if (event.kind === 5 && !event.dead && !this.busyDialog && this.plan.role !== "battleground" && now - this.lastHuntWake >= 700) {
+            this.lastHuntWake = now
+            this.#wake()
+          }
           if (event.kind === 0) {
             const member = this.party?.members.get(event.id)
             if (member) {
@@ -1067,6 +1085,7 @@ export async function runBots({
           break
         case "groundItemGone":
           this.groundItems.delete(event.id)
+          this.lootAttempts.delete(event.id)
           break
         case "mvp":
           if (this.party && partyPacer.take(this.plan.name)) {
@@ -1277,7 +1296,10 @@ export async function runBots({
         case "chat":
           if (!event.self && !this.#withParty()) this.#onPublicChat(event)
           break
-        case "message":
+        case "message": {
+          const progress = parseAdventureProgress(event.text)
+          if (progress) { this.adventureProgress = progress; break }
+        }
           // Flavius tells the map when a Crystal loses its Guardians and when a round ends.
           if (this.plan.role === "battleground" && hasObjectives(this.map) && noteAnnouncement(this.field, event.text)) {
             this.longWalk = undefined
@@ -1758,7 +1780,7 @@ export async function runBots({
     }
 
     /** Talks to an NPC through Next/Menu/Close steps using regex matchers on menu options (coalesce-safe queue). */
-    async #talkNpc(npcId, matchers = [], { repeatLast = false } = {}) {
+    async #talkNpc(npcId, matchers = [], { repeatLast = false, readDelay = false } = {}) {
       if (this.busyDialog) return { ok: false, text: "" }
       this.busyDialog = true
       this.npcQueue = []
@@ -1782,7 +1804,7 @@ export async function runBots({
         this.session.talkToNpc(npcId)
         // Only answers count towards the limit: a long story (Captain Janssen's runs to a dozen pages of
         // several lines each) sends far more lines of text than it asks for clicks.
-        for (let step = 0, events = 0; step < 40 && events < 400 && !stopping; events++) {
+        for (let step = 0, events = 0; step < (readDelay ? 120 : 40) && events < (readDelay ? 1200 : 400) && !stopping; events++) {
           const event = await nextEvent(3500)
           if (!event) {
             this.session.npcCancel(npcId)
@@ -1795,6 +1817,8 @@ export async function runBots({
           step++
           if (event.type === "map" || event.type === "changeMap") return { ok: true, warped: true, text: transcript }
           if (event.type === "npcNext") {
+            if (readDelay) await sleep(between(700, 1500, this.random))
+            if (stopping) return { ok: false, text: transcript }
             this.session.npcContinue(event.id)
             continue
           }
@@ -1950,7 +1974,7 @@ export async function runBots({
         forceSp: now < this.forceSpUntil,
         // A hunting quest (bots/quests.mjs): monsters it forbids, and while its hunt is on, the one it counts.
         spare: this.spared.size ? this.spared : undefined,
-        quarry: this.errand?.kind === "quest" && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
+        quarry: ["quest", "adventure"].includes(this.errand?.kind) && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
       }
       // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
       return siegeView(ctx, { guildId: this.guildId, allies: this.guildAllies })
@@ -2346,10 +2370,13 @@ export async function runBots({
     /** Picks up a nearby ground item when safe and not in combat. */
     #maybeLoot() {
       if (!this.position || this.groundItems.size === 0) return false
+      const now = Date.now()
+      const here = this.#livePosition(now)
       let best
       let bestDist = 7
       for (const drop of this.groundItems.values()) {
-        const d = distance(this.position, drop)
+        if ((this.lootAttempts.get(drop.id)?.after ?? 0) > now) continue
+        const d = distance(here, drop)
         if (d < bestDist) {
           best = drop
           bestDist = d
@@ -2357,8 +2384,15 @@ export async function runBots({
       }
       if (!best) return false
       if (bestDist <= 2) {
-        this.session.pickUp(best.id)
-        this.groundItems.delete(best.id)
+        if (now - (this.lastLootAt ?? 0) >= 800) {
+          if (this.sitting) this.session.sit(false)
+          this.session.pickUp(best.id)
+          this.lastLootAt = now
+          const attempts = (this.lootAttempts.get(best.id)?.count ?? 0) + 1
+          // Another player's drop may still be protected. Try other work before coming back to it.
+          this.lootAttempts.set(best.id, { count: attempts % 4, after: now + (attempts >= 4 ? 10000 : 800) })
+        }
+        // Keep the drop until ZC_ITEM_DISAPPEAR confirms pickup; a request can be refused while walking.
         return true
       }
       this.#walkToward(best)
@@ -2370,7 +2404,9 @@ export async function runBots({
     /** Item ids of this bot's own build (gear, costumes and supplies): never sold or stored. */
     #keep() {
       this.keepIds ??= new Set([...buildInventory(this.plan).map(([id]) => id), ...Object.values(consumables), ...healingPotions])
-      return this.keepIds
+      const progress = this.adventureProgress
+      const story = this.errand?.kind === "adventure" || (progress && ((progress.moscovia > 0 && progress.moscovia < 4) || (progress.biolab > 0 && progress.biolab < 6)))
+      return story ? new Set([...this.keepIds, ...adventureItems]) : this.keepIds
     }
 
     /** The town this bot runs its errands in: its home, or for a hunter the town with a Tool Dealer nearest its hunting ground. */
@@ -2405,6 +2441,21 @@ export async function runBots({
 
     /** Starts the errand `chooseErrand` picks, if there is one; otherwise decides when to think about it again. */
     #startErrand(now) {
+      // A few bots take real story chapters; the rest keep their town, hunting and repeatable-quest routines.
+      if (now >= this.nextAdventureAt && !this.party && !this.guildOrder && this.plan.role !== "buffer"
+        && potionCount(this.inventory) >= 15 && bots.filter(bot => bot.errand?.kind === "adventure").length < Math.max(1, Math.floor(bots.length / 25))
+        && this.random() < 0.3) {
+        this.nextAdventureAt = now + between(10 * 60000, 25 * 60000, this.random)
+        const story = chooseAdventure({ level: levelOf(this.plan), progress: this.adventureProgress, random: this.random,
+          cost: map => map === this.map ? 0 : planWorldRoute(travelGraph, this.map, map, { maxCost: 6, visibleWarper: this.#visibleWarper() })?.cost })
+        if (story) {
+          this.errand = { kind: "adventure", story, since: now, query: true, tries: 0 }
+          this.route = undefined
+          if (this.sitting) this.session.sit(false)
+          this.#questNews(`sets out for ${story.title}.`)
+          return true
+        }
+      }
       const town = this.#errandTown()
       const keep = this.#keep()
       const quest = this.#questOffer(now)
@@ -2479,6 +2530,7 @@ export async function runBots({
       if (this.errand.kind === "town") return this.#townErrandTick(now)
       if (this.errand.kind === "party") return this.#leadPartyTick(now)
       if (this.errand.kind === "quest") return this.#questTick(now)
+      if (this.errand.kind === "adventure") return this.#adventureTick(now)
       return this.#memberTick(now)
     }
 
@@ -2929,6 +2981,72 @@ export async function runBots({
       return this.#pause(between(1000, 2500, this.random))
     }
 
+    /** A native story chapter: its NPC conversations and real drop requirements, persisted by rAthena. */
+    async #adventureTick(now) {
+      const errand = this.errand
+      if (now - errand.since > 90 * 60000 || this.dead || potionCount(this.inventory) < 10) return this.#endErrand()
+      // Login NPCs briefly own the character after every map change, so do not whisper into their script.
+      if (now - this.enteredMapAt < 2500) return this.#pause(700)
+      if (errand.query || !this.adventureProgress) {
+        const previous = this.adventureProgress?.[errand.story.key]
+        const reply = this.until(event => event.type === "message" && parseAdventureProgress(event.text), "native quest progress", 6000)
+        this.session.whisper("npc:BifrostAdventure", "state")
+        try { await reply } catch { return this.#endErrand() }
+        errand.query = false
+        const current = this.adventureProgress[errand.story.key]
+        const said = current > previous && adventureLine(errand.story.key, current)
+        if (said && pacerFor(this.map).take(this.plan.name)) this.say(said)
+        errand.startedProgress ??= current
+      }
+      const step = adventureStep(errand.story.key, this.adventureProgress, this.inventory)
+      const key = `${step.type}:${step.npc ?? step.item ?? ""}`
+      if (key !== errand.step) {
+        errand.step = key
+        errand.tries = 0
+        this.route = undefined
+        if (step.type === "gather" && pacerFor(this.map).take(this.plan.name)) this.say(`I need ${step.needed} ${step.name} for ${errand.story.key === "biolab" ? "Fishbone" : "Ibanoff"}. Time to hunt.`)
+      }
+      if (step.type === "complete") {
+        if (this.adventureProgress[errand.story.key] === errand.startedProgress) return this.#endErrand()
+        this.#questNews(`finished the opening chapter of ${errand.story.title}.`)
+        if (pacerFor(this.map).take(this.plan.name)) this.say(errand.story.key === "biolab"
+          ? "Fishbone took the Jellopy. He is preparing a way into Regenschirm."
+          : "Ibanoff has the materials. His ship is ready; the tides will decide when it sails.")
+        return this.#endErrand()
+      }
+      errand.stage = step.type === "gather" ? "hunt" : "talk"
+      errand.quarry = step.type === "gather" ? new Set([step.mob]) : undefined
+      if (this.map !== step.map) {
+        if (this.#defendOnTheWay(now)) return this.#pause(600)
+        if (await this.#followRoute(step.map, now)) return this.#pause(between(600, 1000, this.random))
+        return this.#endErrand()
+      }
+      if (step.type === "gather") {
+        // Pick up drops before chasing another monster, or the bot leaves its quest materials behind.
+        if (this.#maybeLoot()) return this.#pause(800)
+        if (now < this.castingUntil) return this.#pause(350)
+        const action = decideAction(this.#combatContext(now, this.position))
+        if (action) { this.#executeAction(action, now); return this.#pause(between(650, 1000, this.random)) }
+        if (distance(this.#livePosition(now), step) > 18 && this.#walkToward(step)) return this.#pause(800)
+        this.#walkRandom(this.random() < 0.5 ? step : this.position, 28)
+        return this.#pause(between(1000, 2200, this.random))
+      }
+      const npc = findNamedNpc(this.units.values(), { namePattern: new RegExp(`^${step.npc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(#|$)`), near: step, maxDist: 8 })
+      if (distance(this.#livePosition(now), step) > 3) {
+        if (!this.#walkToward(step) && ++errand.tries > 10) return this.#endErrand()
+        return this.#pause(700)
+      }
+      if (!npc) return ++errand.tries > 6 ? this.#endErrand() : this.#pause(1000)
+      if (this.walkConfirmed && now < this.walkEnd) return this.#pause(300)
+      if (++errand.tries > 12) return this.#endErrand()
+      const before = this.adventureProgress[errand.story.key]
+      const result = await this.#talkNpc(npc.id, step.menus, { repeatLast: true, readDelay: true })
+      errand.query = true
+      if (!result.ok && errand.tries > 3) return this.#endErrand()
+      this.#questNews(`spoke to ${step.npc} for ${errand.story.title} (stage ${before}).`)
+      return this.#pause(between(1200, 2500, this.random))
+    }
+
     /** Hunting the quest's monster where it lives, until the Quest Log counts them all. */
     async #questHunt(now) {
       const errand = this.errand
@@ -3027,7 +3145,9 @@ export async function runBots({
         }
         this.homeUnreachableUntil = now + 300000
       }
-      const role = this.plan.role === "hunter" && this.map !== homeZone.map ? "wanderer" : this.plan.role
+      // A hunter between homes, or a town wanderer who reached a field, still fights there. The old
+      // role switch made an unreachable home turn a field bot into a permanent peaceful wanderer.
+      const role = routineRole(this.plan.role, this.map)
 
       if (role === "hunter") {
         // Real tactical combat across all 58 Pre-Renewal fields & dungeons (calm pacing scales smoothly to 500 bots).
@@ -3052,7 +3172,7 @@ export async function runBots({
         const anchor = this.random() >= 0.55 ? homeAnchor : this.position
         this.#walkRandom(anchor, Math.min(18, homeZone.radius ?? 16))
         this.#chat(0.08)
-        return this.#pause(between(4000, 9000, this.random))
+        return this.#pause(between(1000, 2200, this.random))
       }
 
       if (role === "buffer") {
@@ -3170,7 +3290,7 @@ export async function runBots({
       // The team's called target (or the bot's own pick, for a front line or an assassin); with no enemy player in
       // reach, the other camp's object (Tierra Gorge, Flavius).
       const focusId = teamFocus(team, seen, {
-        now, picks: playbook.picks, prey: playbook.prey, melee, dangers: this.dangers, range: raider ? raidReach : 14, previous: this.focus,
+        now, picks: this.independentFocus ? "own" : playbook.picks, prey: playbook.prey, melee, dangers: this.dangers, range: raider ? raidReach : 14, previous: this.focus,
       }) ?? objectiveFocus(seen, { map: this.map, side: this.side, state: this.field })
       if (focusId !== this.focus?.id) this.focus = focusId === undefined ? undefined : { id: focusId, until: now + between(3000, 6000, this.random) }
       // The team's shape and this bot's spot in it. A raider has none: it slips past on its own; nor has a defender
@@ -3180,7 +3300,8 @@ export async function runBots({
       // player is taken for one of the main body.
       const party = duty => (duty === "raid" || duty === "defend" ? duty : "body")
       const shape = teamShape(seen, playbook.line, { with: member => party(team.duties.get(member.name)) === party(this.duty) })
-      const spot = raider || (post && distance(here, post) > defenderReach) ? undefined
+      const advancing = !shape.enemy && marchIndependently(this.march, { front: shape.front, goal, now, patience: this.marchPatience })
+      const spot = raider || advancing || (post && distance(here, post) > defenderReach) ? undefined
         : battleSpot({ line: playbook.line, reach: playbook.reach, front: shape.front, enemy: shape.enemy, goal, self: here, home: this.ownBase, slot: shape.slot, slots: shape.slots })
       const rear = battleSpot({ line: "back", reach: 10, front: shape.front, enemy: shape.enemy, goal, self: here, home: this.ownBase }) ?? this.ownBase
       this.spot = spot
@@ -3246,7 +3367,7 @@ export async function runBots({
           return this.#pause(between(600, 900, this.random))
         }
         const wave = [...(view.party?.members.values() ?? [])].filter(member => (member.x || member.y) && !member.dead && distance(here, member) <= 6).length
-        if (wave < 3) return this.#pause(between(700, 1100, this.random))
+        if (wave < 2) return this.#pause(between(700, 1100, this.random))
         this.regroupUntil = 0
       }
       // A caster, archer or healer that an enemy reaches steps back towards its rows (a priest first puts down
@@ -3306,7 +3427,7 @@ export async function runBots({
       const marching = !enemy && playbook.line === "front" && (this.duty === "attack" || this.duty === "hold")
       if (marching && shape.rows > 10) {
         this.waitingSince ||= now
-        if (now - this.waitingSince < 8000) return this.#pause(between(700, 1100, this.random))
+        if (now - this.waitingSince < this.marchPatience) return this.#pause(between(700, 1100, this.random))
       } else {
         this.waitingSince = 0
       }

@@ -4,6 +4,7 @@
 // Below the queues, players pick the gear of the host's battleground bots (Bifrost's own, battleground-mode.mjs).
 import { askBotMode, botModeView, chooseBotMode } from "../battleground-mode.mjs"
 import { battlegroundNamed, battlegrounds, isBattlegroundMap, levelAllows, sides } from "../battlegrounds.mjs"
+import { battlegroundQueueKinds } from "../protocol.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { ask } from "./menu.mjs"
@@ -60,11 +61,13 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
     list.replaceChildren(...battlegrounds.map(bg => {
       const allowed = levelAllows(bg, state.self.level)
       const queuedHere = queue?.name === bg.name && queue.status !== "refused"
+      const inParty = Boolean(state.party)
+      const partyLeader = state.party?.members.get(state.accountId)?.leader
       const join = el("button", {
-        type: "button", class: "btn primary small", textContent: ui.battleground.join,
-        disabled: !allowed || inBattle || Boolean(queue && queue.status !== "refused"),
-        title: !allowed ? ui.battleground.wrongLevel : inBattle ? ui.battleground.inBattle : "",
-        onClick: () => session.battlegroundJoin(bg.name),
+        type: "button", class: "btn primary small", textContent: inParty ? ui.battleground.joinParty : ui.battleground.join,
+        disabled: spectating || !allowed || inBattle || (inParty && !partyLeader) || Boolean(queue && queue.status !== "refused"),
+        title: !allowed ? ui.battleground.wrongLevel : inBattle ? ui.battleground.inBattle : inParty ? ui.battleground.partyQueue : "",
+        onClick: () => session.battlegroundJoin(bg.name, inParty ? battlegroundQueueKinds.party : battlegroundQueueKinds.solo),
       })
       return el("div", { class: `bg-row${queuedHere ? " queued" : ""}${allowed ? "" : " locked"}` },
         el("div", { class: "bg-name" },
@@ -118,6 +121,7 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
     else renderScore()
   })
   state.on("self", () => { if (win.isOpen) render() })
+  state.on("party", () => { if (win.isOpen) render() })
 
   return Object.assign(win, { scoreboard })
 }

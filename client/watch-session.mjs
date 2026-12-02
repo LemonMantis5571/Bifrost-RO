@@ -76,7 +76,7 @@ export class WatchSession {
     source.addEventListener("error", () => {
       // The browser retries a dropped stream by itself, which would sign in a new camera; a viewer starts again
       // from the page instead.
-      if (source.readyState === 2 || this.#phase !== "connecting") this.#lose("The spectator stream ended.")
+      this.#lose("The spectator stream ended.")
     })
   }
 

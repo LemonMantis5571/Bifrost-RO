@@ -1,5 +1,6 @@
 // Spectator links (Bifrost's own): the camera script's answers, whom an unguided camera keeps in view, and the
 // hub's refusals before any camera is signed in.
+import { EventEmitter } from "node:events"
 import assert from "node:assert/strict"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -52,4 +53,31 @@ test("the hub answers nothing until the bridge is up, and orders for unknown vie
   await hub.handle(request("GET"), unknown, "elsewhere", new URL("http://x/"))
   assert.equal(unknown.status, 404)
   assert.equal(hub.watching, 0)
+})
+
+// A completed incoming GET is different from the viewer closing its streaming response.
+test("a spectator keeps its camera after the request closes and releases it on response disconnect", async t => {
+  let closed = 0
+  const hub = createSpectateHub({
+    root: "/unused",
+    provisionCameras: async () => [{ username: "test-camera" }],
+    connectCamera: async viewer => {
+      viewer.session = { close() { closed++ } }
+      viewer.order = () => {}
+    },
+  })
+  t.after(() => hub.close())
+  const location = globalThis.location
+  t.after(() => { globalThis.location = location })
+  hub.connect({ url: "http://localhost:8099/", token: "test" })
+  const request = Object.assign(new EventEmitter(), { method: "GET" })
+  const response = Object.assign(new EventEmitter(), { writeHead() {}, write() {}, end() {} })
+  await hub.handle(request, response, "stream", new URL("http://x/watch/test/stream?arena=bat_c01"))
+  assert.equal(hub.watching, 1)
+  request.emit("close")
+  assert.equal(hub.watching, 1)
+  assert.equal(closed, 0)
+  response.emit("close")
+  assert.equal(hub.watching, 0)
+  assert.equal(closed, 1)
 })

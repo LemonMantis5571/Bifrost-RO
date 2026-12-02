@@ -255,6 +255,7 @@ grep -q 'bifrost_skills' npc/scripts_custom.conf || echo 'npc: npc/custom/bifros
 # Party members' live HP/SP vitals for the Bifrost client (npc/custom/bifrost_party.txt).
 cp /usr/local/share/bifrost/party.txt npc/custom/bifrost_party.txt
 grep -q 'bifrost_party' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_party.txt' >> npc/scripts_custom.conf
+grep -q 'bifrost_adventure' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_adventure.txt' >> npc/scripts_custom.conf
 # A server restart must not cost a party its Endless Tower week (npc/custom/bifrost_tower.txt).
 cp /usr/local/share/bifrost/tower.txt npc/custom/bifrost_tower.txt
 grep -q 'bifrost_tower' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_tower.txt' >> npc/scripts_custom.conf
@@ -325,6 +326,9 @@ fi
 
 # Load every modular Bifrost NPC script unconditionally so BifrostNpcControl can enable or disable each one
 # at run time from MariaDB (`bifrost_npc_state`) without restarting the game server.
+# The pinned Warper ships Renewal Izlude coordinates; Bifrost always runs its Pre-Renewal map.
+sed -i 's/^izlude,134,150,4/izlude,132,120,4/' npc/custom/warper.txt
+cp /usr/local/share/bifrost/adventure.txt npc/custom/bifrost_adventure.txt
 cp /usr/local/share/bifrost/warper_towns.txt npc/custom/bifrost_warper_towns.txt
 cp /usr/local/share/bifrost/helper.txt npc/custom/bifrost_helper.txt
 cp /usr/local/share/bifrost/gear.txt npc/custom/bifrost_gear.txt

@@ -1,0 +1,333 @@
+[
+  {
+    "file": "npc/pre-re/quests/collection/quest_fabre.txt",
+    "name": "Langry",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60107,HUNTING) == 2 || checkquest(60108,HUNTING) == 2 || checkquest(60109,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 2 && BaseLevel <= 20)) && checkquest(60107) == -1 && checkquest(60108) == -1 && checkquest(60109) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_pupa.txt",
+    "name": "Halgus",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60110,HUNTING) == 2 || checkquest(60111,HUNTING) == 2 || checkquest(60112,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 2 && BaseLevel <= 20)) && checkquest(60110) == -1 && checkquest(60111) == -1 && checkquest(60112) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_pecopeco.txt",
+    "name": "Gregor",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60101,HUNTING) == 2 || checkquest(60102,HUNTING) == 2 || checkquest(60103,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 10 && BaseLevel <= 30)) && checkquest(60101) == -1 && checkquest(60102) == -1 && checkquest(60103) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_creamy.txt",
+    "name": "Laertes",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60122,HUNTING) == 2 || checkquest(60123,HUNTING) == 2 || checkquest(60124,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 15 && BaseLevel <= 44)) && checkquest(60122) == -1 && checkquest(60123) == -1 && checkquest(60124) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_coco.txt",
+    "name": "Nutters",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60113,HUNTING) == 2 || checkquest(60114,HUNTING) == 2 || checkquest(60115,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 18 && BaseLevel <= 59)) && checkquest(60113) == -1 && checkquest(60114) == -1 && checkquest(60115) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_caramel.txt",
+    "name": "Yullo",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60116,HUNTING) == 2 || checkquest(60117,HUNTING) == 2 || checkquest(60118,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 24 && BaseLevel <= 60)) && checkquest(60116) == -1 && checkquest(60117) == -1 && checkquest(60118) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_hode.txt",
+    "name": "Shone",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60104,HUNTING) == 2 || checkquest(60105,HUNTING) == 2 || checkquest(60106,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 25 && BaseLevel <= 60)) && checkquest(60104) == -1 && checkquest(60105) == -1 && checkquest(60106) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_golem.txt",
+    "name": "Private Jeremy",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60140,HUNTING) == 2 || checkquest(60141,HUNTING) == 2 || checkquest(60142,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 25 && BaseLevel <= 60)) && checkquest(60140) == -1 && checkquest(60141) == -1 && checkquest(60142) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_frilldora.txt",
+    "name": "Lemly",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60134,HUNTING) == 2 || checkquest(60135,HUNTING) == 2 || checkquest(60136,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 30 && BaseLevel <= 65)) && checkquest(60134) == -1 && checkquest(60135) == -1 && checkquest(60136) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_dokebi.txt",
+    "name": "Li",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60128,HUNTING) == 2 || checkquest(60129,HUNTING) == 2 || checkquest(60130,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 35 && BaseLevel <= 70)) && checkquest(60128) == -1 && checkquest(60129) == -1 && checkquest(60130) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_leafcat.txt",
+    "name": "Lella",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60143,HUNTING) == 2 || checkquest(60144,HUNTING) == 2 || checkquest(60145,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 36 && BaseLevel <= 65)) && checkquest(60143) == -1 && checkquest(60144) == -1 && checkquest(60145) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_alligator.txt",
+    "name": "Cuir",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60119,HUNTING) == 2 || checkquest(60120,HUNTING) == 2 || checkquest(60121,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 45 && BaseLevel <= 80)) && checkquest(60119) == -1 && checkquest(60120) == -1 && checkquest(60121) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_demonpungus.txt",
+    "name": "Local Villager",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60125,HUNTING) == 2 || checkquest(60126,HUNTING) == 2 || checkquest(60127,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 60 && BaseLevel <= 74)) && checkquest(60125) == -1 && checkquest(60126) == -1 && checkquest(60127) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_dryad.txt",
+    "name": "Lilla",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60131,HUNTING) == 2 || checkquest(60132,HUNTING) == 2 || checkquest(60133,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 60 && BaseLevel <= 85)) && checkquest(60131) == -1 && checkquest(60132) == -1 && checkquest(60133) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_goat.txt",
+    "name": "Vegetable Farmer",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60137,HUNTING) == 2 || checkquest(60138,HUNTING) == 2 || checkquest(60139,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 70 && BaseLevel <= 84)) && checkquest(60137) == -1 && checkquest(60138) == -1 && checkquest(60139) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_mantis.txt",
+    "name": "Mantis Researcher",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60179,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 35 && BaseLevel <= 70)) && checkquest(60179) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_zhupolong.txt",
+    "name": "Dragon Hunter",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60182,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 50 && BaseLevel <= 90)) && checkquest(60182) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/pre-re/quests/collection/quest_disguiseloliruri.txt",
+    "name": "Deadman",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "checkquest(60173,HUNTING) == 2 || checkquest(60176,HUNTING) == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "((BaseLevel >= 60 && BaseLevel <= 90) || (BaseLevel >= 91 && BaseLevel <= 98)) && checkquest(60173) == -1 && checkquest(60176) == -1"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_lighthalzen.txt",
+    "name": "Fishbone",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "(BaseLevel >= 60 || lhz_boss == 6) && lhz_sincube < 5 && !(MISC_QUEST&512)"
+      },
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "(BaseLevel >= 60 || lhz_boss == 6) && lhz_sincube == 5 && countitem(909) >= 20 && !(MISC_QUEST&512)"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_moscovia.txt",
+    "name": "Berbayeff#npc",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "mos_whale_edq == 0"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_moscovia.txt",
+    "name": "Mr. Ibanoff#npc",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "mos_whale_edq == 1 || mos_whale_edq == 2"
+      },
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "mos_whale_edq == 3 && countitem(7167) >= 10 && countitem(7317) >= 10 && countitem(7325) >= 5 && countitem(7312) >= 10"
+      }
+    ]
+  }
+]

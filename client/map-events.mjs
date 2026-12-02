@@ -312,6 +312,9 @@ export function decodeMapPacket(id, bytes) {
       return { type: "clientMessage", id: data.getUint16(2, true), value: data.getInt32(4, true) }
     case 0x07e6:
       return { type: "clientMessage", id: data.getUint32(4, true), skill: data.getUint16(2, true) }
+    // PACKETVER 20220406 uses QTYPE_QUEST=0, QTYPE_QUEST2=1 and QTYPE_NONE=9999 (script.hpp).
+    case 0x0446:
+      return { type: "questMarker", id: data.getUint32(2, true), x: data.getUint16(6, true), y: data.getUint16(8, true), effect: data.getUint16(10, true), color: data.getUint16(12, true) }
     case 0x00b4:
       return { type: "npcSay", id: data.getUint32(4, true), text: text(bytes, 8) }
     case 0x00b5:
@@ -319,7 +322,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x00b6:
       return { type: "npcClose", id: data.getUint32(2, true) }
     case 0x00b7:
-      return { type: "npcMenu", id: data.getUint32(4, true), options: text(bytes, 8).split(":").filter(Boolean) }
+      return { type: "npcMenu", id: data.getUint32(4, true), options: text(bytes, 8).split(":") }
     case 0x0142:
       return { type: "npcInput", id: data.getUint32(2, true), kind: "number" }
     case 0x01d4:

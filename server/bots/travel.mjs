@@ -135,6 +135,14 @@ export const kafraTeleports = Object.freeze({
   },
 })
 
+// rAthena npc/custom/warper.txt at RATHENA_REF: D2 offers Abyss Lakes floors 1–3 in Pre-Renewal.
+// These shortcuts exist only while the full Warper is actually visible, never in towns-only mode.
+export const warperDungeonMenus = Object.freeze({
+  abyss_01: [/Dungeons/i, /^Abyss Lakes$/i, /^Abyss Lakes 1$/i],
+  abyss_02: [/Dungeons/i, /^Abyss Lakes$/i, /^Abyss Lakes 2$/i],
+  abyss_03: [/Dungeons/i, /^Abyss Lakes$/i, /^Abyss Lakes 3$/i],
+})
+
 // Official Pre-Renewal boats, ferries, and instance entrances (always present with zero custom NPCs).
 export const officialTransitNpcs = Object.freeze([
   {
@@ -509,6 +517,13 @@ export function planWorldRoute(graph, fromMap, toMap, {
         matchers: [/Instances/i, /Endless Tower/i],
         cost: 0.9,
       })
+    }
+    if (visibleWarper.mode === "all") {
+      for (const [to, matchers] of Object.entries(warperDungeonMenus)) {
+        if (to === start || blockedShortcuts.has(`${keyBase}:${to}`)) continue
+        startExtras.push({ kind: "warper", shortcutKey: `${keyBase}:${to}`, to,
+          npcId: visibleWarper.id, spot: visibleWarper.position, matchers, cost: 0.9 })
+      }
     }
     for (const [townMap, pattern] of Object.entries(warperTownPatterns)) {
       if (townMap === start || blockedShortcuts.has(`${keyBase}:${townMap}`)) continue

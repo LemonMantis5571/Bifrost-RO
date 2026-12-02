@@ -14,10 +14,12 @@ ARG BIFROST_SOURCE=
 LABEL io.bifrost.source="$BIFROST_SOURCE" org.opencontainers.image.source="https://github.com/LemonMantis5571/Bifrost-RO"
 
 FROM source AS build
-RUN apk add --no-cache bash cmake gcc g++ make mariadb-dev zlib-dev linux-headers
-COPY patches/battleground-requeue.patch patches/battleground-support-balance.patch /tmp/
-RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch /tmp/battleground-support-balance.patch \
-    && git apply /tmp/battleground-requeue.patch && git apply /tmp/battleground-support-balance.patch
+RUN apk add --no-cache bash cmake gcc g++ make mariadb-dev zlib-dev linux-headers python3
+COPY quest-markers.py quest-markers.json /tmp/
+COPY patches/battleground-requeue.patch patches/battleground-support-balance.patch patches/battleground-party.patch /tmp/
+RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch /tmp/battleground-support-balance.patch /tmp/battleground-party.patch \
+    && git apply /tmp/battleground-requeue.patch && git apply /tmp/battleground-support-balance.patch && git apply /tmp/battleground-party.patch \
+    && python3 /tmp/quest-markers.py /rathena /tmp/quest-markers.json
 # OFFICIAL_GUILD_STORAGE (config/packets.hpp, on for PACKETVER >= 20131223) makes a guild's storage need the guild
 # skill GD_GUILD_STORAGE, which only Renewal's skill_db has, so on Pre-Renewal no guild could ever open its storage.
 # The guild storage is Bifrost's addition here (the original Pre-Renewal game had none; npc/bifrost_storage.txt
@@ -47,6 +49,7 @@ COPY npc/bifrost_helper.txt /usr/local/share/bifrost/helper.txt
 COPY npc/bifrost_supplies.txt /usr/local/share/bifrost/supplies.txt
 COPY npc/bifrost_skills.txt /usr/local/share/bifrost/skills.txt
 COPY npc/bifrost_party.txt /usr/local/share/bifrost/party.txt
+COPY npc/bifrost_adventure.txt /usr/local/share/bifrost/adventure.txt
 COPY npc/bifrost_cards.txt /usr/local/share/bifrost/cards.txt
 COPY npc/bifrost_gear.txt /usr/local/share/bifrost/gear.txt
 COPY npc/bifrost_services.txt /usr/local/share/bifrost/services.txt
@@ -63,7 +66,7 @@ COPY db/bifrost_item_db.yml /rathena/db/import/item_db.yml
 COPY db/bifrost_battleground_db.yml /rathena/db/import/battleground_db.yml
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
-        /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt /usr/local/share/bifrost/party.txt \
+        /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt /usr/local/share/bifrost/party.txt /usr/local/share/bifrost/adventure.txt \
         /usr/local/share/bifrost/cards.txt /usr/local/share/bifrost/gear.txt /usr/local/share/bifrost/services.txt \
         /usr/local/share/bifrost/progression.txt /usr/local/share/bifrost/cashshop.txt /usr/local/share/bifrost/warper_towns.txt /usr/local/share/bifrost/tower.txt /usr/local/share/bifrost/spectate.txt /usr/local/share/bifrost/bg_supplies.txt /usr/local/share/bifrost/battleground.txt /usr/local/share/bifrost/npc_control.txt /usr/local/share/bifrost/leveling.txt \
         /rathena/db/import/item_db.yml /rathena/db/import/battleground_db.yml \

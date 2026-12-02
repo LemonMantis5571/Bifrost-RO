@@ -145,3 +145,10 @@ test("typing leaves the choices that have every word, and the arrows move over t
   assert.equal(moveMark(2, "Enter", 6, 3), 2)
   assert.equal(moveMark(0, "ArrowDown", 0, 1), 0)
 })
+
+test("hidden NPC menu slots preserve the original response numbers", () => {
+  const layout = layOut(["", " ~ Towns", "", "Dungeons", "Goodbye", ""])
+  assert.deepEqual(layout.choices.map(choice => [choice.label, choice.index + 1]), [["Towns", 2], ["Dungeons", 4]])
+  assert.equal(layout.out.label, "Goodbye")
+  assert.equal(layout.out.index + 1, 5)
+})

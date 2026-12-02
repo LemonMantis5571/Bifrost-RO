@@ -1054,7 +1054,7 @@ async function start() {
     if (target.kind !== "actor") return
     const { actor } = target
     const name = actor.name.split("#")[0]
-    if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => session.talkToNpc(actor.id) }], name)
+    if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => controls.talk(actor.id) }], name)
     if (!actor.dead && (actor.kind === "monster" || (actor.kind === "player" && !actor.self && state.isEnemy(actor.id)))) {
       return openMenu(x, y, [{ label: ui.world.attack(name), action: () => controls.attack(actor) }], name)
     }

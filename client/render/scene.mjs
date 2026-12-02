@@ -126,6 +126,7 @@ export class Scene {
     this.selfId = undefined
     this.frame = undefined
     this.tags = new Map()
+    this.questMarkers = new Map()
     // Signs over characters (a chat room's title, a vending shop's name): Map(actor id -> { text, kind, closed }), kept
     // while the character is out of sight. `onSign(id)` hears a click on one.
     this.signs = new Map()
@@ -258,6 +259,7 @@ export class Scene {
     this.#dropTextures()
     for (const actor of this.actors.values()) this.#removeTag(actor.id)
     this.actors.clear()
+    this.questMarkers.clear()
     this.#clearUnits()
     this.selfDead = false
     this.map = map
@@ -449,7 +451,17 @@ export class Scene {
 
   async #sheetFor(path, palettePath) {
     const key = `${path}|${palettePath ?? ""}`
-    if (!this.sheets.has(key)) this.sheets.set(key, loadSheet(this.gl, this.assets, path, palettePath, this.display.smooth).catch(() => undefined))
+    if (!this.sheets.has(key)) {
+      this.sheets.set(key, loadSheet(this.gl, this.assets, path, palettePath, this.display.smooth).then(sheet => {
+        if (!sheet) console.warn(`Missing sprite files: ${path}`)
+        return sheet
+      }).catch(error => {
+        // A failed download must be allowed another try when this look is requested again.
+        this.sheets.delete(key)
+        console.warn(`Could not load sprite ${path}: ${error.message}`)
+        return undefined
+      }))
+    }
     return this.sheets.get(key)
   }
 
@@ -1086,6 +1098,13 @@ export class Scene {
         if (actor) actor.dashTo(event.position, now)
         break
       }
+      case "questMarker": {
+        if (event.effect === 9999) this.questMarkers.delete(event.id)
+        else this.questMarkers.set(event.id, event)
+        const actor = this.actors.get(event.id)
+        if (actor) this.#tag(actor)
+        break
+      }
       case "name": {
         const actor = this.actors.get(event.id)
         if (actor) {
@@ -1684,6 +1703,20 @@ export class Scene {
       line.prepend(label)
     }
     label.textContent = GameState.displayName(actor.name)
+    const quest = this.questMarkers?.get(actor.id)
+    let marker = tag.querySelector(".quest-marker")
+    if (quest && actor.kind === "npc") {
+      if (!marker) {
+        marker = document.createElement("span")
+        marker.className = "quest-marker"
+        tag.prepend(marker)
+      }
+      const question = [1, 3, 5].includes(quest.effect)
+      marker.textContent = question ? "?" : "!"
+      marker.dataset.color = String(quest.color)
+      marker.title = question ? ui.quests.returnToNpc : ui.quests.questNpc
+      marker.setAttribute("aria-label", marker.title)
+    } else marker?.remove()
     const partyText = (actor.self || actor.kind === "player") && actor.partyName ? `(${actor.partyName})` : ""
     let partyBadge = line.querySelector(".party-name")
     if (partyText) {

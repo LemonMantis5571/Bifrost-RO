@@ -56,7 +56,7 @@ export function pickSubject(units, camps, from) {
  * The hub. `root` is the checkout (for the camera accounts and the database), `maxViewers` how many cameras
  * may be signed in at once. `connect({ url, token })` is called when the bridge is up.
  */
-export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = () => Date.now() }) {
+export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = () => Date.now(), provisionCameras, connectCamera }) {
   const file = path.join(root, ".bifrost", "cameras.json")
   const viewers = new Map()
   let bridge
@@ -259,7 +259,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
       response.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" })
       return response.end("The host is still starting.")
     }
-    const list = await cameraAccounts()
+    const list = await (provisionCameras ?? cameraAccounts)()
     const busy = new Set([...viewers.values()].map(viewer => viewer.camera.username))
     const camera = list.find(entry => !busy.has(entry.username))
     if (!camera) {
@@ -270,12 +270,14 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
     const viewer = { id: randomBytes(8).toString("hex"), camera, response, closed: false }
     viewers.set(viewer.id, viewer)
     viewer.heartbeat = setInterval(() => !viewer.closed && response.write(": still here\n\n"), 15000)
-    request.on("close", () => release(viewer))
+    // IncomingMessage can close when the GET has been read while its SSE response is still open.
+    // The camera belongs to the response, and is released only when that connection ends.
+    response.on("close", () => release(viewer))
     send(viewer, "hello", JSON.stringify({ viewer: viewer.id }))
     const arena = url.searchParams.get("arena")
     const follow = url.searchParams.get("follow")
     try {
-      await startCamera(viewer, camera)
+      await (connectCamera ?? startCamera)(viewer, camera)
       if (follow) control(viewer, { follow })
       else if (spectatorArenas.includes(arena)) control(viewer, { arena })
     } catch (error) {
@@ -307,14 +309,14 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
   // Resolves to whether a War of Emperium is on.
   async function woe(action = "status", minutes = 60) {
     if (!bridge) throw new Error("The host is still starting.")
-    const list = await cameraAccounts()
+    const list = await (provisionCameras ?? cameraAccounts)()
     const busy = new Set([...viewers.values()].map(viewer => viewer.camera.username))
     const camera = list.find(entry => !busy.has(entry.username))
     if (!camera) throw new Error("Every camera is in use by a spectator. Try again in a moment.")
     const viewer = { id: `woe-${randomBytes(4).toString("hex")}`, camera, response: { write() {}, end() {} }, closed: false }
     viewers.set(viewer.id, viewer)
     try {
-      await startCamera(viewer, camera)
+      await (connectCamera ?? startCamera)(viewer, camera)
       return await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("The game server did not answer about the War of Emperium.")), 15000)
         viewer.onWoe = on => { clearTimeout(timer); resolve(on) }

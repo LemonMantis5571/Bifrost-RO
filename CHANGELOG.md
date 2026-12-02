@@ -2,6 +2,16 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.2.2 — 2026-12-02
+
+- **Faster guest loading.** Compress map and sprite downloads, retry temporary tunnel failures, and allow failed graphics to load again.
+- **Reliable NPC conversations.** Preserve hidden menu slots so a destination does not select Goodbye, finish approaching an NPC before talking, and prevent duplicate cancellation and repeated-key answers.
+- **Walking and quests.** Keep walking stride consistent across skipped frames. Display native, character-specific quest indicators, with offers and turn-ins added to 21 hunting and story NPCs.
+- **Party battleground queues and spectating.** Queue a party together, let idle bot fillers make room before a match, and avoid resetting existing entrants' timers. Keep spectator cameras alive until the viewer disconnects and leave Watch available at every level.
+- **Travel and bot activity.** Add return Warpers throughout the 23 supported towns in towns-only mode, correct Pre-Renewal Izlude placement, and let followers use the Warper to reach Abyss Lake 3. Field bots keep hunting away from home, solo priests can fight, and loot waits for server confirmation.
+- **More independent battleground bots.** Vary targeting and patience, and let bots advance when a melee teammate stays still.
+- **Native story chapters for world bots.** Add Fishbone's Jellopy favor and Moscovia's introduction and ship repairs using real dialogue, drops and saved progress. The laboratory puzzle and ship minigame are not automated.
+
 ## v0.2.1 — 2026-12-01
 
 - **Guild orders for bot players.** Send `siege`, `defend`, `rally`, `retreat` or `cancel` in guild chat, optionally addressed to one bot. Bots navigate the castle's room warps and retain their orders after respawning.

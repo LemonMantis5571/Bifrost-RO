@@ -109,3 +109,23 @@ test("a quest's time left is written the short way", () => {
   assert.equal(questTimeLine({ expires: 1000 + 90 }, ui.quests, 1000 * 1000), "Ends in 1m")
   assert.equal(questTimeLine({ expires: 999 }, ui.quests, 1000 * 1000), ui.quests.timeUp)
 })
+
+test("native quest indicators include zero-valued exclamations and a distinct removal effect", () => {
+  const marker = effect => packet(0x0446, 14, data => {
+    data.setUint32(2, 77, true); data.setUint16(6, 171, true); data.setUint16(8, 71, true)
+    data.setUint16(10, effect, true); data.setUint16(12, 2, true)
+  })
+  assert.equal(lengths.map.get(0x0446), 14)
+  assert.deepEqual(marker(0), { type: "questMarker", id: 77, x: 171, y: 71, effect: 0, color: 2 })
+  const state = new GameState()
+  state.reset(1)
+  state.apply(marker(0))
+  assert.equal(state.questMarkers.get(77).effect, 0)
+  state.apply(marker(1))
+  assert.equal(state.questMarkers.get(77).effect, 1)
+  state.apply(marker(9999))
+  assert.equal(state.questMarkers.size, 0)
+  state.apply(marker(0))
+  state.apply({ type: "map", map: "prontera.gat", position: { x: 1, y: 1 }, accountId: 1 })
+  assert.equal(state.questMarkers.size, 0)
+})

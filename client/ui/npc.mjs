@@ -38,6 +38,7 @@ export function createNpcWindow({ state, session, locale, assets }) {
   let marked = 0
   // Whose picture the canvas holds, by the NPC's id.
   let drawn
+  let cancelledMenu = false
 
   // NPC Cutin illustration overlay (ZC_SHOW_IMAGE2 / 0x01b3), drawn behind the dialog just like Ragexe.
   const cutinLayer = el("div", { class: "npc-cutin", hidden: true, "aria-hidden": "true" })
@@ -79,7 +80,8 @@ export function createNpcWindow({ state, session, locale, assets }) {
   // the player busy until the client answers with its close packet, so every way of ending sends it.
   const finish = () => {
     const npc = state.npc
-    if (npc) session.npcCancel(npc.id)
+    if (npc && !cancelledMenu) session.npcCancel(npc.id)
+    cancelledMenu = false
     state.npc = undefined
     if (state.cutin) {
       state.cutin = undefined
@@ -106,6 +108,9 @@ export function createNpcWindow({ state, session, locale, assets }) {
     render()
   }
   const cancel = npc => {
+    if (answered === npc.menu) return
+    answered = npc.menu
+    cancelledMenu = true
     session.npcSelect(npc.id, 255)
     win.close()
   }
@@ -262,7 +267,7 @@ export function createNpcWindow({ state, session, locale, assets }) {
   // The keyboard, while a conversation is open and nothing is being typed anywhere.
   addEventListener("keydown", event => {
     const npc = state.npc
-    if (!npc || !win.isOpen || event.ctrlKey || event.altKey || event.metaKey) return
+    if (event.repeat || !npc || !win.isOpen || event.ctrlKey || event.altKey || event.metaKey) return
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
     const handled = () => { event.preventDefault(); event.stopPropagation() }
     if (npc.menu && answered !== npc.menu) {

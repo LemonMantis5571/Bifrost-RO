@@ -249,7 +249,7 @@ export class GameSession {
   // Asks Bifrost's own server whether the leveling guide is on and how much Rested EXP is left (client/leveling.mjs).
   askLeveling() { return this.#act(() => whisper(levelingQuestion.to, levelingQuestion.text)) }
   // Battleground queue: join by the battleground's name, leave it, and answer the "match is ready" call.
-  battlegroundJoin(name) { return this.#act(() => battlegroundApply(name)) }
+  battlegroundJoin(name, kind) { return this.#act(() => battlegroundApply(name, kind)) }
   battlegroundLeave(name) { return this.#act(() => battlegroundCancel(name)) }
   battlegroundAnswer(accept, name, lobby) { return this.#act(() => battlegroundAdmission(accept, name, lobby)) }
 

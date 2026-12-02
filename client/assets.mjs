@@ -6,6 +6,27 @@ const imageTypes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" }
 // The interface folder, whose pictures a skin replaces (its name is Korean, spelled with code points).
 const interfacePrefix = `data/texture/${String.fromCodePoint(0xc720, 0xc800, 0xc778, 0xd130, 0xd398, 0xc774, 0xc2a4)}/`
 
+// A busy tunnel can fail a request briefly. Retry those failures before a sprite is omitted, and bound
+// each attempt (including its body) so a stalled download cannot leave the map spinner up forever.
+async function fetchBytes(url) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
+      if (response.status === 404) return undefined
+      if (!response.ok) {
+        const error = new Error(`Could not load ${url} (${response.status}).`)
+        error.retryable = [408, 429, 500, 502, 503, 504].includes(response.status)
+        await response.body?.cancel()
+        throw error
+      }
+      return new Uint8Array(await response.arrayBuffer())
+    } catch (error) {
+      if (attempt >= 2 || error.retryable === false) throw error
+      await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt))
+    }
+  }
+}
+
 export class Assets {
   #base
   #bytes = new Map()
@@ -23,10 +44,8 @@ export class Assets {
   // The game server's own walkable cells of a map, or undefined when the host has none for it (another
   // server than Bifrost's own). The server plans walks on these, not on the installation's map file.
   async serverCells(map) {
-    const response = await fetch(this.#cells + encodeURIComponent(map.toLowerCase()))
-    if (!response.ok) return undefined
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    if (bytes.length < 4) return undefined
+    const bytes = await fetchBytes(this.#cells + encodeURIComponent(map.toLowerCase()))
+    if (!bytes || bytes.length < 4) return undefined
     const width = bytes[0] | (bytes[1] << 8)
     const height = bytes[2] | (bytes[3] << 8)
     if (bytes.length < 4 + width * height) return undefined
@@ -70,11 +89,7 @@ export class Assets {
     const key = hd ? `${name}?hd` : name
     let pending = this.#bytes.get(key)
     if (!pending) {
-      pending = fetch(this.url(this.#source(name)) + (hd ? "?hd=1" : "")).then(async response => {
-        if (response.status === 404) return undefined
-        if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`)
-        return new Uint8Array(await response.arrayBuffer())
-      })
+      pending = fetchBytes(this.url(this.#source(name)) + (hd ? "?hd=1" : ""))
       this.#bytes.set(key, pending)
       pending.catch(() => this.#bytes.delete(key))
     }
@@ -83,10 +98,7 @@ export class Assets {
 
   // Like bytes(), but the result is not kept: for files the caller decodes and keeps itself (sounds).
   async load(path) {
-    const response = await fetch(this.url(path.toLowerCase()))
-    if (response.status === 404) return undefined
-    if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`)
-    return new Uint8Array(await response.arrayBuffer())
+    return fetchBytes(this.url(path.toLowerCase()))
   }
 
   // Decodes BMP, TGA, JPG and PNG into straight RGBA, applying the colour-key transparency Ragnarok uses.
@@ -97,6 +109,7 @@ export class Assets {
     if (!pending) {
       pending = this.bytes(name, { hd }).then(bytes => (bytes ? decodeImage(name, bytes) : undefined))
       this.#images.set(key, pending)
+      pending.catch(() => this.#images.delete(key))
     }
     return pending
   }

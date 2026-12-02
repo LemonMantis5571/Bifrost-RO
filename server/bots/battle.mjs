@@ -562,6 +562,19 @@ export function teamShape(view, line, { range = 18, follow = 45, with: alongside
 }
 
 /**
+ * A row follows a moving front, but never appoints a stationary player as a permanent leader. Each bot has
+ * its own patience; after that it advances independently until the front catches up or the map changes.
+ */
+export function marchIndependently(memory, { front, goal, now, patience = 5000 }) {
+  if (!front || !goal) return true
+  if (!memory.front || distance(memory.front, front) >= 2) {
+    memory.front = { ...front }
+    memory.since = now
+  }
+  return now - memory.since >= patience
+}
+
+/**
  * Where a bot of the "mid" or "back" row stands (undefined for the front row, which walks into the fight).
  * Facing the enemy, or with none in sight the `goal` the team walks to: a caster or archer stands `reach` cells
  * short of the enemy but never ahead of its front line, a healer `reach` cells behind the front line, and on the

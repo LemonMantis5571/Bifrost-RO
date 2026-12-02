@@ -246,6 +246,8 @@ export const ui = {
     levels: (min, max) => (max ? (min ? `Level ${min}–${max}` : `Level ${max} and below`) : `Level ${min} and up`),
     teams: size => `${size} vs ${size}`,
     join: "Join",
+    joinParty: "Join party",
+    partyQueue: "The party leader queues all online members together. Each member must accept the entry call.",
     leave: "Leave queue",
     waiting: (name, count) => `Waiting for ${name}: ${count} in the queue.`,
     ready: name => `${name} is ready. Enter the battle?`,
@@ -973,6 +975,8 @@ export const ui = {
     text: "Enter some text",
   },
   quests: {
+    questNpc: "Quest available",
+    returnToNpc: "Quest to turn in or continue",
     empty: "You have no quests.",
     emptyActive: "You have no active quests.",
     emptyHold: "You have no quests on hold.",

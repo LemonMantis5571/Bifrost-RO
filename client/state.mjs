@@ -52,6 +52,7 @@ export class GameState {
   skills = new Map()
   // When the tabs of the Skill Tree open, as the server last said: { job, steps } (client/skill-gates.mjs).
   skillGates = undefined
+  questMarkers = new Map()
   quests = new Map()
   chat = []
   entities = new Map()
@@ -151,6 +152,7 @@ export class GameState {
     this.items = new Map()
     this.skills = new Map()
     this.skillGates = undefined
+    this.questMarkers = new Map()
     this.quests = new Map()
     this.chat = []
     this.entities = new Map()
@@ -246,6 +248,7 @@ export class GameState {
         const sameMap = map === this.map
         this.map = map
         this.entities.clear()
+        this.questMarkers.clear()
         this.bossMark = undefined
         this.minimapMarks.clear()
         this.guild?.places.clear()
@@ -625,6 +628,11 @@ export class GameState {
         while (this.hotkeys.length < hotkeyCount) this.hotkeys.push(null)
         this.#emit("hotkeys")
         return true
+      case "questMarker":
+        if (event.effect === 9999) this.questMarkers.delete(event.id)
+        else this.questMarkers.set(event.id, event)
+        this.#emit("questMarkers", event)
+        return true
       case "quests":
         if (event.replace) this.quests.clear()
         for (const quest of event.quests) this.quests.set(quest.id, { ...this.quests.get(quest.id), ...quest })
@@ -798,7 +806,7 @@ export class GameState {
         this.#emit("npc")
         return true
       case "npcMenu":
-        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false, page: 0 }), menu: event.options, input: undefined, waiting: false, turnOnNextSay: false }
+        this.npc = { ...(this.npc?.id === event.id ? this.npc : { id: event.id, lines: [], closed: false, page: 0 }), menu: event.options, input: undefined, waiting: false, closed: false, turnOnNextSay: false }
         this.#emit("npc")
         return true
       case "npcClose":
@@ -1025,6 +1033,11 @@ export class GameState {
         bg.score = { lion: event.lion, eagle: event.eagle }
         break
       case "battlegroundApplied":
+        // A late duplicate reply must not overwrite an existing ready call or accepted entry.
+        if (event.result === "duplicate") {
+          if (!bg.queue || bg.queue.status === "refused") bg.queue = { name: event.name, status: "waiting", since: now }
+          break
+        }
         bg.queue = event.result === "accepted"
           ? { name: event.name, status: "waiting", waiting: bg.queue?.waiting ?? 1, since: now }
           : { name: event.name, status: "refused", reason: event.result, since: now }

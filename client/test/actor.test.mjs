@@ -334,3 +334,18 @@ test("performers loop the three playing frames and Sonic Blow restarts each swin
   frame(3620)
   assert.equal(actor.action, "ready")
 })
+
+test("stride follows the entire route even when rendering skips corners or whole walk legs", () => {
+  const actor = actorAt(0)
+  actor.walk([{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 2 }], 0)
+  actor.position(150)
+  assert.equal(actor.walkDist, 1.5)
+  const sampled = actor.walkDist
+  actor.position(150)
+  assert.equal(actor.walkDist, sampled, "labels and input do not add extra animation distance")
+  actor.position(200)
+  assert.equal(actor.walkDist, 2)
+  actor.walk([{ x: 1, y: 2 }, { x: 2, y: 2 }], 200)
+  actor.position(300)
+  assert.equal(actor.walkDist, 3, "an entire leg between rendered frames still contributes its stride")
+})

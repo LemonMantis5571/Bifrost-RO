@@ -880,3 +880,18 @@ test("Homunculus AI casts species skills (Caprice, Moonlight, Defense, Healing T
   idle.homun.position = { x: 30, y: 20 }
   assert.deepEqual(decideHomunculus(idle), { type: "homunFollow", gid: 80001 })
 })
+
+test("a full visible Warper can take party followers directly to Abyss Lake 3", async () => {
+  const { buildTravelGraph, planWorldRoute } = await import("../bots/travel.mjs")
+  const graph = buildTravelGraph({})
+  const visibleWarper = { id: 9, position: { x: 159, y: 192 }, mode: "all" }
+  const plan = planWorldRoute(graph, "prontera", "abyss_03.gat", { visibleWarper })
+  assert.equal(plan.steps.length, 1)
+  const step = plan.steps[0]
+  assert.equal(step.to, "abyss_03")
+  assert.equal(step.npcId, 9)
+  assert.ok(step.matchers.every((matcher, i) => matcher.test([" ~ Dungeons", "Abyss Lakes", "Abyss Lakes 3"][i])))
+  assert.equal(planWorldRoute(graph, "prontera", "abyss_03"), undefined)
+  assert.equal(planWorldRoute(graph, "prontera", "abyss_03", { visibleWarper: { ...visibleWarper, mode: "towns_only" } }), undefined)
+  assert.equal(planWorldRoute(graph, "prontera", "abyss_03", { visibleWarper, blockedShortcuts: new Set([step.shortcutKey]) }), undefined)
+})

@@ -5,9 +5,15 @@ import { createReadStream } from "node:fs"
 import { readFile, stat } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
-import { gzipSync } from "node:zlib"
+import { promisify } from "node:util"
+import { gzip } from "node:zlib"
 import { battlegroundTiers } from "./admin.mjs"
 import { normalizeName } from "./grf.mjs"
+
+const compressBytes = promisify(gzip)
+// Encoded copies follow the lifetime of the raw cache entries; concurrent guests share the same work.
+const compressedBytes = new WeakMap()
+const compressedAssets = new Set([".act", ".bmp", ".gat", ".gnd", ".lub", ".lua", ".pal", ".rsm", ".rsm2", ".rsw", ".spr", ".str", ".tga", ".txt", ".xml"])
 
 const staticTypes = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
@@ -99,12 +105,21 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
     response.end(message)
   }
 
-  function sendBytes(request, response, bytes, type, cacheControl, { compress = /^(?:text|application\/json)/.test(type) } = {}) {
+  async function sendBytes(request, response, bytes, type, cacheControl, { compress = /^(?:text|application\/json)/.test(type) } = {}) {
     const headers = { "Content-Type": type, "Cache-Control": cacheControl }
+    if (compress) headers.Vary = "Accept-Encoding"
     if (compress && /\bgzip\b/.test(request.headers["accept-encoding"] ?? "") && bytes.length > 1024) {
-      bytes = gzipSync(bytes)
-      headers["Content-Encoding"] = "gzip"
-      headers.Vary = "Accept-Encoding"
+      let encoded = compressedBytes.get(bytes)
+      if (!encoded) {
+        encoded = compressBytes(bytes)
+        compressedBytes.set(bytes, encoded)
+        encoded.catch(() => compressedBytes.delete(bytes))
+      }
+      const compressed = await encoded
+      if (compressed.length < bytes.length) {
+        bytes = compressed
+        headers["Content-Encoding"] = "gzip"
+      }
     }
     headers["Content-Length"] = bytes.length
     response.writeHead(200, headers)
@@ -139,7 +154,7 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
         // The install's skins and what each has, for the Options window's Skin choice.
         if (name === "skin/list.json") {
           const list = Buffer.from(JSON.stringify({ skins: assets.skins?.() ?? [] }))
-          return sendBytes(request, response, list, "application/json; charset=utf-8", "private, no-cache")
+          return await sendBytes(request, response, list, "application/json; charset=utf-8", "private, no-cache")
         }
         if (!assetRoots.test(name) || !assetExtensions.has(path.posix.extname(name))) return notFound(response)
         // A player who wants the host's sharper map textures asks with ?hd=1 and gets one where the host
@@ -151,11 +166,11 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
             sharper = await hd.read(name)
             if (sharper) cache.set(key, sharper)
           }
-          if (sharper) return sendBytes(request, response, sharper, assetTypes[".png"], "private, max-age=86400")
+          if (sharper) return await sendBytes(request, response, sharper, assetTypes[".png"], "private, max-age=86400")
         }
         const bytes = await readAsset(name)
         if (!bytes) return notFound(response, "Asset not found")
-        return sendBytes(request, response, bytes, assetTypes[path.posix.extname(name)] ?? "application/octet-stream", "private, max-age=86400")
+        return await sendBytes(request, response, bytes, assetTypes[path.posix.extname(name)] ?? "application/octet-stream", "private, max-age=86400", { compress: compressedAssets.has(path.posix.extname(name)) })
       }
       // The server's walkable cells of a map: u16 width, u16 height, then one byte per cell (1 = walkable),
       // row by row from the south-west corner.
@@ -171,7 +186,7 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
         body.writeUInt16LE(map.width, 0)
         body.writeUInt16LE(map.height, 2)
         body.set(map.cells, 4)
-        return sendBytes(request, response, body, "application/octet-stream", "private, max-age=3600", { compress: true })
+        return await sendBytes(request, response, body, "application/octet-stream", "private, max-age=3600", { compress: true })
       }
       if (pathname.startsWith("/locale/")) {
         if (!pathname.startsWith(localePrefix) || !/^[a-z0-9_/-]+\.json$/i.test(pathname.slice(localePrefix.length))) {
@@ -238,7 +253,7 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
     if (!path.resolve(file).startsWith(root + path.sep)) return notFound(response)
     const info = await stat(file).catch(() => null)
     if (!info?.isFile()) return notFound(response)
-    return sendBytes(request, response, await readFile(file), staticTypes[".json"], "private, max-age=3600")
+    return await sendBytes(request, response, await readFile(file), staticTypes[".json"], "private, max-age=3600")
   }
 
   await new Promise((resolve, reject) => {

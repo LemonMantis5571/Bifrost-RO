@@ -32,7 +32,8 @@ export const leaves = text => wayOut.test(tidyChoice(text))
  * type in.
  */
 export function layOut(options) {
-  const entries = options.map((text, index) => ({ index, label: tidyChoice(text), text }))
+  // Empty script slots still count in CZ_CHOOSE_MENU, even though the window hides them.
+  const entries = options.map((text, index) => ({ index, label: tidyChoice(text), text })).filter(entry => entry.label.trim())
   const out = entries.length > 1 && leaves(entries.at(-1).text) ? entries.at(-1) : undefined
   const choices = out ? entries.slice(0, -1) : entries
   const longest = Math.max(0, ...choices.map(choice => choice.label.length))

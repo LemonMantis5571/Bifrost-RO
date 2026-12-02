@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   battleSpot, battleView, chooseFocus, castWindowMs, dutyFor, dutyPoint, freshFieldState, freshTeamPlan, noteAnnouncement, noteArea, noteOpened,
-  refugeFor, retreating, teamFocus, teamShape,
+  refugeFor, retreating, teamFocus, teamShape, marchIndependently,
 } from "../bots/battle.mjs"
 import { canCast, decideAction } from "../bots/combat.mjs"
 import { buildSkills, consumables, efst, jobOf, jobs, skills } from "../bots/builds.mjs"
@@ -303,4 +303,19 @@ test("every job a battleground bot plays has a playbook of skills its build lear
       assert.ok(!forbiddenInBattle.has(entry.skill), `${job.name} skill ${entry.skill}`)
     }
   }
+})
+
+test("casters and healers advance when their melee teammate stays still, with individual patience", () => {
+  const goal = { x: 100, y: 50 }
+  const front = { x: 30, y: 50 }
+  const impatient = {}, patient = {}
+  for (const [memory, patience] of [[impatient, 2500], [patient, 6500]]) {
+    assert.equal(marchIndependently(memory, { front, goal, now: 1000, patience }), false)
+  }
+  assert.equal(marchIndependently(impatient, { front, goal, now: 4000, patience: 2500 }), true)
+  assert.equal(marchIndependently(patient, { front, goal, now: 4000, patience: 6500 }), false)
+  assert.equal(marchIndependently(patient, { front, goal, now: 8000, patience: 6500 }), true)
+  // A moving front can be followed again; no front at all also permits an independent advance.
+  assert.equal(marchIndependently(impatient, { front: { x: 34, y: 50 }, goal, now: 8100 }), false)
+  assert.equal(marchIndependently({}, { goal, now: 1000 }), true)
 })

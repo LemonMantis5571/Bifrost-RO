@@ -19,15 +19,39 @@ prontera,159,193,4	script	Town Warper	721,{
 		"amatsu", "gonryun", "louyang", "ayothaya", "moscovia",
 		"einbroch", "einbech", "lighthalzen", "hugel", "rachel", "veins", "niflheim";
 	setarray .@x[1],
-		155, 128, 152, 119, 156, 117,
+		155, 128, 179, 119, 156, 28,
 		140, 157, 209, 97, 147,
-		198, 160, 217, 150, 223,
+		198, 160, 217, 208, 223,
 		64, 63, 158, 96, 130, 216, 202;
 	setarray .@y[1],
-		185, 114, 230, 59, 93, 56,
-		131, 182, 143, 153, 134,
-		84, 120, 100, 163, 184,
+		185, 114, 100, 59, 93, 234,
+		131, 51, 143, 153, 134,
+		84, 120, 100, 166, 184,
 		200, 35, 92, 145, 110, 123, 174;
 	warp .@maps$[.@pick], .@x[.@pick], .@y[.@pick];
 	end;
 }
+
+// Every town in this menu has a return Warper, at the pinned full Warper locations (Pre-Renewal Izlude).
+alberta,28,240,4	duplicate(Town Warper)	Town Warper#alb	721
+aldebaran,145,118,4	duplicate(Town Warper)	Town Warper#alde	721
+amatsu,203,87,4	duplicate(Town Warper)	Town Warper#ama	721
+ayothaya,209,169,4	duplicate(Town Warper)	Town Warper#ayo	721
+comodo,194,158,4	duplicate(Town Warper)	Town Warper#com	721
+einbech,59,38,4	duplicate(Town Warper)	Town Warper#einbe	721
+einbroch,69,202,4	duplicate(Town Warper)	Town Warper#einbr	721
+geffen,124,72,4	duplicate(Town Warper)	Town Warper#gef	721
+gonryun,162,122,4	duplicate(Town Warper)	Town Warper#gon	721
+hugel,101,151,4	duplicate(Town Warper)	Town Warper#hug	721
+izlude,132,120,4	duplicate(Town Warper)	Town Warper#izl	721
+lighthalzen,162,102,4	duplicate(Town Warper)	Town Warper#lhz	721
+louyang,208,103,4	duplicate(Town Warper)	Town Warper#lou	721
+morocc,159,97,4	duplicate(Town Warper)	Town Warper#mor	721
+moscovia,229,191,4	duplicate(Town Warper)	Town Warper#mos	721
+niflheim,205,179,4	duplicate(Town Warper)	Town Warper#nif	721
+payon,182,108,4	duplicate(Town Warper)	Town Warper#pay	721
+rachel,135,116,4	duplicate(Town Warper)	Town Warper#rac	721
+umbala,106,150,4	duplicate(Town Warper)	Town Warper#umb	721
+veins,214,123,4	duplicate(Town Warper)	Town Warper#ve	721
+xmas,150,136,4	duplicate(Town Warper)	Town Warper#xmas	721
+yuno,162,47,4	duplicate(Town Warper)	Town Warper#yuno	721

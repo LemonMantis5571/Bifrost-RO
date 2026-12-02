@@ -1000,7 +1000,15 @@ export function decideAction(ctx) {
   const allies = partyAllies(ctx)
   const mobs = visibleMonsters(ctx, ctx.stance === "aggressive" ? 18 : 13)
   switch (ctx.job.archetype) {
-    case "support": return decideSupport(ctx, allies, mobs)
+    case "support": {
+      // A solo questing priest must eventually fight its quarry. The party support routine only
+      // heals, buffs and kites, so using it alone made priest hunters wander forever without a kill.
+      if (ctx.party) return decideSupport(ctx, allies, mobs)
+      const aid = decideSupport(ctx, allies, [])
+      if (aid) return aid
+      const target = pickTarget(ctx, mobs, allies)
+      return target ? moveIntoRange(ctx, target.position, 1) ?? { type: "attack", targetId: target.id } : undefined
+    }
     case "tank": return decideTank(ctx, allies, mobs)
     case "caster": return decideCaster(ctx, allies, mobs)
     case "ranged": return decideRanged(ctx, allies, mobs)

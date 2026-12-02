@@ -113,6 +113,8 @@ test("the game state knows each side, the queue and the score, and forgets the t
   assert.equal(state.battleground.queue.waiting, 9)
   state.apply({ type: "battlegroundReady", name: kvm, lobby: kvm })
   assert.equal(state.battleground.queue.status, "ready")
+  state.apply({ type: "battlegroundApplied", result: "duplicate", name: kvm })
+  assert.equal(state.battleground.queue.status, "ready")
 
   state.apply({ type: "map", map: "bat_room.gat", position: { x: 154, y: 150 }, accountId: 100 })
   assert.equal(state.battleground.camp, 0)
@@ -125,4 +127,15 @@ test("the game state knows each side, the queue and the score, and forgets the t
 
   state.apply({ type: "battlegroundApplied", result: "level", name: kvm })
   assert.deepEqual([state.battleground.queue.status, state.battleground.queue.reason], ["refused", "level"])
+})
+
+test("a duplicate application recovers a queue whose original acceptance was missed", async () => {
+  const { GameState } = await import("../state.mjs")
+  const state = new GameState()
+  state.reset(100)
+  state.apply({ type: "battlegroundApplied", result: "duplicate", name: kvm })
+  assert.equal(state.battleground.queue.name, kvm)
+  assert.equal(state.battleground.queue.status, "waiting")
+  state.apply({ type: "battlegroundCancelled", ok: true, name: kvm })
+  assert.equal(state.battleground.queue, undefined)
 })

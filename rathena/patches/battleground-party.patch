@@ -1,0 +1,85 @@
+Admit parties atomically, let idle Bifrost fillers yield, and notify only new late joiners.
+
+--- a/src/map/battleground.cpp
++++ b/src/map/battleground.cpp
+@@ -1222,31 +1222,50 @@
+ 		return;
+ 	}
+ 
++	// Validate the complete application before assigning anyone: a party enters together or nobody does.
++	for (auto *member : list) {
++		if (!member || member->bg_queue_id > 0 || !bg_queue_check_joinable(bg, member, name)) {
++			clif_bg_queue_apply_result(BG_APPLY_INVALID_APP, name, sd);
++			return;
++		}
++	}
++
+ 	for (const auto &queue : bg_queues) {
+ 		if (queue->id != bg->id || queue->state == QUEUE_STATE_SETUP_DELAY || queue->state == QUEUE_STATE_ENDED)
+ 			continue;
+ 
+-		// Make sure there's enough space on one side to join as a party/guild in this queue
+-		if (queue->teama_members.size() + list.size() > bg->max_players && queue->teamb_members.size() + list.size() > bg->max_players) {
+-			break;
+-		}
+-
+-		bool r = rnd_chance(50, 100);
+-		std::vector<map_session_data *> *team = r ? &queue->teamb_members : &queue->teama_members;
+-
+-		if (queue->state == QUEUE_STATE_ACTIVE) {
+-			// If one team has lesser members try to balance (on an active BG)
+-			if (r && queue->teama_members.size() < queue->teamb_members.size())
+-				team = &queue->teama_members;
+-			else if (!r && queue->teamb_members.size() < queue->teama_members.size())
+-				team = &queue->teamb_members;
+-			if (list.size() == 1)
+-				team = bg_queue_support_team(list.front(), queue, team, bg->max_players);
+-		} else {
+-			// If the designated team is full, put the player into the other team
+-			if (team->size() + list.size() > bg->required_players)
+-				team = r ? &queue->teama_members : &queue->teamb_members;
+-		}
++		// Bifrost's lobby fillers yield to a player's party before a match is called. The stock variable
++		// is provisioned only for battleground bots (bifrost_bg_supplies.txt), never ordinary players.
++		const auto filler = [](map_session_data *member) {
++			return pc_readreg(member, add_str("BIFROST_BG_STOCK")) > 0;
++		};
++		const bool may_yield = queue->state == QUEUE_STATE_SETUP && list.size() > 1 && !filler(sd);
++		const auto room = [&](const std::vector<map_session_data *> &members) {
++			const size_t yielding = may_yield ? std::count_if(members.begin(), members.end(), filler) : 0;
++			return members.size() - yielding + list.size() <= bg->max_players;
++		};
++		const bool fits_a = room(queue->teama_members), fits_b = room(queue->teamb_members);
++		if (!fits_a && !fits_b)
++			continue;
++
++		// Keep every applicant on one side, including active-match late joins. Never truncate a party.
++		const bool choose_a = fits_a && (!fits_b || queue->teama_members.size() < queue->teamb_members.size()
++			|| (queue->teama_members.size() == queue->teamb_members.size() && rnd_chance(50, 100)));
++		auto *team = choose_a ? &queue->teama_members : &queue->teamb_members;
++		if (queue->state == QUEUE_STATE_ACTIVE && list.size() == 1)
++			team = bg_queue_support_team(list.front(), queue, team, bg->max_players);
++		if (team->size() + list.size() > bg->max_players) {
++			const auto previous = *team;
++			for (auto *member : previous) {
++				if (team->size() + list.size() <= bg->max_players)
++					break;
++				if (filler(member)) {
++					bg_queue_leave(member, false);
++					clif_bg_queue_entry_init(member);
++				}
++			}
++		}
++		const auto joined = list;
+ 
+ 		while (!list.empty() && team->size() < bg->max_players) {
+ 			map_session_data *sd2 = list.back();
+@@ -1266,7 +1285,7 @@
+ 		}
+ 
+ 		if (queue->state == QUEUE_STATE_ACTIVE) { // Battleground is already active
+-			for (auto &pl_sd : *team) {
++			for (auto *pl_sd : joined) {
+ 				if (queue->map->mapindex == pl_sd->mapindex)
+ 					continue;
+ 

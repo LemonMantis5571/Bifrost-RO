@@ -798,3 +798,39 @@ test("Homunculus packets encode commands and decode stats, GID, params, and skil
     assert.ok(skillEffects[id], `skillEffects[${id}] should be defined`)
   }
 })
+
+test("distant NPC clicks finish walking before talking and conversation packets end pursuit", t => {
+  const oldDoc = globalThis.document, oldAdd = globalThis.addEventListener
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  t.after(() => { globalThis.document = oldDoc; globalThis.addEventListener = oldAdd })
+  const timers = []
+  t.mock.method(globalThis, "setInterval", fn => { timers.push(fn); return { unref() {} } })
+  const handlers = new Map(), moves = [], talks = []
+  let here = { x: 1, y: 1 }, standing = true
+  const npc = { id: 77, kind: "npc", position: () => ({ x: 20, y: 1 }) }
+  const canvas = { dataset: {}, addEventListener: (type, fn) => handlers.set(type, fn) }
+  const scene = {
+    map: "prontera", actors: new Map([[77, npc]]),
+    get selfCell() { return here }, get selfStanding() { return standing ? here : undefined },
+    isWalkable: () => true, destinationFor: cell => cell, pick: () => ({ kind: "actor", actor: npc }),
+    setAim() {}, setHover() {}, setCursorCell() {}, setTarget() {}, markCell() {},
+  }
+  const state = { self: { dead: false }, attackRange: 1 }
+  const controls = createControls({ canvas, scene, state, session: { move: (x, y) => moves.push({ x, y }), talkToNpc: id => talks.push(id) } })
+  handlers.get("click")({ clientX: 1, clientY: 1 })
+  assert.deepEqual(moves, [{ x: 18, y: 1 }])
+  assert.deepEqual(talks, [])
+  here = { x: 18, y: 1 }; standing = false
+  timers[0]()
+  assert.deepEqual(talks, [], "walking within range does not start the dialogue early")
+  standing = true
+  timers[0]()
+  assert.deepEqual(talks, [77])
+  assert.equal(controls.pursuing, false)
+  state.npc = { id: 77 }
+  handlers.get("click")({ clientX: 1, clientY: 1 })
+  assert.deepEqual(talks, [77], "repeated world clicks cannot restart the conversation")
+  controls.handle({ type: "npcMenu", id: 77, options: ["Yes", "No"] })
+  assert.equal(controls.journeying, false)
+})

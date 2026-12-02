@@ -275,6 +275,8 @@ export class Actor {
     this.sitting = false
     this.path = steps.map(step => ({ ...step }))
     this.pathStart = now
+    this.walkStartDist = this.walkDist
+    this.walkLengths = [0]
     this.segments = []
     let total = 0
     for (let i = 1; i < steps.length; i++) {
@@ -282,6 +284,7 @@ export class Actor {
       const dy = steps[i].y - steps[i - 1].y
       total += i === 1 && firstMs !== undefined ? firstMs : this.speed * stepCost(dx, dy)
       this.segments.push(total)
+      this.walkLengths.push(this.walkLengths.at(-1) + Math.hypot(dx, dy))
     }
     this.setState("walk", now)
   }
@@ -322,6 +325,8 @@ export class Actor {
     this.path = [{ ...current }, { x: cell.x, y: cell.y }]
     this.pathStart = now
     this.segments = [duration]
+    this.walkStartDist = this.walkDist
+    this.walkLengths = [0, Math.hypot(dx, dy)]
     this.setState("walk", now)
   }
 
@@ -332,6 +337,7 @@ export class Actor {
     const elapsed = Math.max(0, now - this.pathStart)
     const last = this.segments.at(-1)
     if (elapsed >= last) {
+      this.walkDist = this.walkStartDist + this.walkLengths.at(-1)
       this.cell = { ...this.path.at(-1) }
       this.path = undefined
       this.setState("idle", now)
@@ -344,11 +350,11 @@ export class Actor {
     const to = this.path[index + 1]
     const facing = directionOf(to.x - from.x, to.y - from.y)
     if (facing !== undefined) this.direction = facing
-    const prevX = this.cell.x
-    const prevY = this.cell.y
     const nextX = from.x + (to.x - from.x) * ratio
     const nextY = from.y + (to.y - from.y) * ratio
-    this.walkDist += Math.hypot(nextX - prevX, nextY - prevY)
+    // Derive stride from path progress, not how often labels, input or rendering sample position.
+    this.walkDist = this.walkStartDist + this.walkLengths[index]
+      + (this.walkLengths[index + 1] - this.walkLengths[index]) * ratio
     this.cell = { x: nextX, y: nextY }
     return this.cell
   }
