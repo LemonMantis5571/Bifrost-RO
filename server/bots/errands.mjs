@@ -1,5 +1,6 @@
 // Errands world bots run between fights, as players do in Pre-Renewal: selling loot and buying potions at a Tool
-// Dealer, putting cards in Kafra storage, saving at a Kafra, and going out to hunt in small parties of bots. The
+// Dealer, putting cards in Kafra storage, saving at a Kafra, going out to hunt in small parties of bots, and taking
+// hunting quests from the NPCs on the fields (bots/quests.mjs). The
 // NPCs are rAthena's own (npc/kafras/kafras.txt, npc/merchants/shops.txt); this module only decides, so that the
 // choices can be tested without a server. server/bots.mjs walks the bots there and talks to the NPCs.
 
@@ -137,9 +138,10 @@ export function townServices(town) {
  * The errand a world bot runs next, or undefined to carry on with its part (hunting, wandering, sitting, buffing).
  * `state`: the bot's `role`, its errand `town` (its home for town parts, the town nearest its hunting ground for
  * hunters), `saveMap`, `weight`/`maxWeight`, healing `potions`, Butterfly `wings`, `loot` and `cards` (stacks to
- * sell and to store), `huntedMs` since its last trip to town and `huntLengthMs`, and whether it may lead a hunting
- * party now (`partyOk`). Returns { kind: "town", town, steps } with steps "save", "storage" and "shop" in the
- * order a player does them, or { kind: "party" }.
+ * sell and to store), `huntedMs` since its last trip to town and `huntLengthMs`, whether it may lead a hunting
+ * party now (`partyOk`), and whether a quest is there for it (`questOk`, bots/quests.mjs chooseQuest) and already
+ * in its Quest Log (`questOpen`). Returns { kind: "town", town, steps } with steps "save", "storage" and "shop" in
+ * the order a player does them, { kind: "party" } or { kind: "quest" }.
  */
 export function chooseErrand(state, random = Math.random) {
   const { role, town } = state
@@ -150,7 +152,8 @@ export function chooseErrand(state, random = Math.random) {
     const heavy = state.maxWeight > 0 && state.weight / state.maxWeight >= 0.42
     const low = state.potions < 12 || state.wings < 2
     const done = state.huntedMs >= state.huntLengthMs
-    if (!heavy && !low && !done) return undefined
+    // Well supplied, a hunter goes for a quest now and then instead of its usual ground: one it is on, most times.
+    if (!heavy && !low && !done) return state.questOk && random() < (state.questOpen ? 0.7 : 0.35) ? { kind: "quest" } : undefined
     if (needsSave) steps.push("save")
     if (kafra && state.cards > 0) steps.push("storage")
     // A bag heavy with its own supplies, not loot, is no reason to see the Tool Dealer.
@@ -163,6 +166,7 @@ export function chooseErrand(state, random = Math.random) {
   // to do is rarer, and "stay" keeps it at its part (wandering, sitting, buffing) a while longer.
   const options = []
   if (state.partyOk && role !== "buffer") options.push(["party", role === "wanderer" ? 3 : 1.5])
+  if (state.questOk && role !== "buffer") options.push(["quest", state.questOpen ? 4 : 2])
   if (shop) options.push(["shop", state.potions < 25 || state.wings < 5 || state.loot > 0 ? 4 : 0.5])
   if (kafra) options.push(["storage", state.cards > 0 ? 3 : 0.4])
   if (!options.length) return undefined
@@ -172,7 +176,8 @@ export function chooseErrand(state, random = Math.random) {
     roll -= weight
     if (roll > 0) continue
     if (kind === "stay") return undefined
-    return kind === "party" ? { kind: "party" } : { kind: "town", town, steps: [kind] }
+    if (kind === "party" || kind === "quest") return { kind }
+    return { kind: "town", town, steps: [kind] }
   }
   return undefined
 }

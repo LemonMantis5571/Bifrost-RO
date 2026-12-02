@@ -117,6 +117,16 @@ export const lines = {
   partyHunt: ["Pull them to me!", "Nice, this spot is good.", "Watch your HP, everyone."],
   partyReturn: ["Bags are getting heavy, back to town!", "Good run, let's head back.", "That's enough for now, back to town."],
   partyThanks: ["Thanks for the party, see you around!", "gg everyone, that was fun!", "Good hunt, thanks all!"],
+  // Quests (bots/quests.mjs): %s is the quest giver's name, %m the monster.
+  questOff: [
+    "Off to see %s, they need a hand.",
+    "%s has work for me, back later.",
+    "Heading out for %s's hunting job.",
+  ],
+  questTaken: ["Alright %s, leave the %m to me.", "On it!", "Consider it done."],
+  questHunt: ["%m down. Still a way to go.", "More %m over here.", "Counting every %m..."],
+  questDone: ["That's the last %m, back to %s!", "Done hunting, time to see %s."],
+  questThanks: ["Pleasure doing business, %s.", "Easy EXP!", "Thanks, %s. Same again?"],
   helpReply: "Party commands: follow, stay, aggressive/push, passive/defensive, buff, heal, res, go/portal, et/tower, reset, status, leave.",
 }
 

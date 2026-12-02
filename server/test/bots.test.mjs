@@ -85,9 +85,10 @@ test("bots take turns to talk, and each waits a while before speaking again", ()
 })
 
 test("the setup gives every bot carded BIS gear, Basic Skill Lv.9, class skills, and weight-safe supplies", () => {
-  const [knight, priest] = planRoster(2)
+  // At level 99, the top of the world bots' levels, a bot wears its whole build (builds.mjs gearForLevel).
+  const [knight, priest] = planRoster(2).map(bot => ({ ...bot, level: 99 }))
   const sql = setupStatements(knight, 150300, { map: "prontera", x: 156, y: 185 })
-  assert.match(sql, /class=7, base_level=99, job_level=50/)
+  assert.match(sql, /class=7, base_level=99, base_exp=0, job_level=50/)
   assert.match(sql, /last_map='prontera', last_x=156, last_y=185/)
   assert.match(sql, /WHERE char_id=150300;/)
   // +10 Zweihander [2x Abysmal Knight] in both hands (34), carded armor, pots, Tokens of Siegfried, Basic Skill 9, Bowling Bash.
@@ -383,7 +384,7 @@ test("500-bot world roster produces unique names, spans all 80 maps, and builds 
   assert.match(accSql, /INSERT INTO login/)
   const charSql = batchCharacterStatements(
     [{ bot: roster[0], accountId: 2000001, spawn: { map: "prontera", x: 156, y: 185 } }],
-    [{ bot: roster[1], charId: 150002 }],
+    [{ bot: { ...roster[1], level: 99 }, charId: 150002 }],
   )
   assert.match(charSql, /INSERT INTO `char`/)
   assert.match(charSql, /UPDATE `char` SET/)

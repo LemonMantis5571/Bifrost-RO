@@ -7,16 +7,17 @@
 //     Tank aggro peeling & Devotion, High Wizard AoE clusters, Sniper kiting, Professor SP battery & Spell Breaker,
 //     Champion Zen->Fury->Asura, and emergency potions / Token of Siegfried).
 //   - Errands with rAthena's own NPCs (bots/errands.mjs): saving and storage at a Kafra, selling loot and buying
-//     wings and potions at a Tool Dealer, and hunting parties of bots that go out from town and come back.
+//     wings and potions at a Tool Dealer, hunting parties of bots that go out from town and come back, and
+//     hunting quests from the NPCs on the fields, counted in the Quest Log (bots/quests.mjs).
 import { spawnSync } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { isMvpMob } from "../client/mvp.mjs"
 import {
   accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames, buffs,
-  buildInventory, buildSkills, buildVersion, cards, consumables, efst, emotes, homunculusSpecFor, homunculusStatements,
-  homunculusTemplates, huntZones, jobOf, jobs, places, planBattlegroundRoster, planRoster, quote, roles, seeded,
-  setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
+  buildInventory, buildSkills, buildVersion, cards, consumables, efst, emotes, fitsLevel, homunculusSpecFor,
+  homunculusStatements, homunculusTemplates, huntZones, jobOf, jobs, levelOf, places, planBattlegroundRoster,
+  planRoster, quote, roles, seeded, setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
 } from "./bots/builds.mjs"
 import {
   battleSpot, battleView, battlegroundQueues, chooseForQueue, dangerAt, defenderReach, dutyFor, dutyPoint, enemyBaseFor,
@@ -35,6 +36,9 @@ import {
   baseTownFor, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyGroundFor, partyName, pickCompanions,
   potionCount, sellable, shoppingList, storable, toolDealers,
 } from "./bots/errands.mjs"
+import {
+  applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, questItems, sparedMonsters,
+} from "./bots/quests.mjs"
 import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
 import { siegeView, isCastleMap, emperiumId } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, parseGuildOrder } from "./bots/castles.mjs"
@@ -397,6 +401,13 @@ export async function runBots({
     huntLengthMs = 0
     baseTown
     keepIds
+    // Quests (bots/quests.mjs): the Quest Log as the server sends it (quest id -> { objectives }), the monsters its
+    // quests forbid killing, when the next quest may be looked for, and quest givers left alone for a while
+    // (npc name -> until), such as one that did not hand out its quest.
+    questLog = new Map()
+    spared = new Set()
+    nextQuestAt = 0
+    giversOff = new Map()
 
     // Battleground state: this bot's team (the server's bg_id), everyone's team, teammates' HP and their places
     // on the minimap (also out of sight), the other team's base, and where it stands with the queue ("idle",
@@ -685,6 +696,17 @@ export async function runBots({
           if (event.values.zeny !== undefined) this.zeny = event.values.zeny
           if (event.values.weight !== undefined) this.weight = event.values.weight
           if (event.values.maxWeight !== undefined) this.maxWeight = event.values.maxWeight
+          // A bot grows as a player does (its hunts and quests give EXP): the roster keeps the level it has reached.
+          if (event.values.baseLevel > 0 && this.plan.role !== "battleground" && event.values.baseLevel !== this.plan.level) {
+            this.plan.level = event.values.baseLevel
+            saveSoon()
+          }
+          break
+        case "quests":
+        case "questHunts":
+        case "questRemoved":
+          applyQuestEvent(this.questLog, event)
+          this.spared = sparedMonsters(this.questLog)
           break
         case "recovery": {
           // A potion, Indulge or another heal shown to the player comes as the amount gained, with no new total
@@ -1853,6 +1875,9 @@ export async function runBots({
         forceHeal: now < this.forceHealUntil,
         forceRes: now < this.forceResUntil,
         forceSp: now < this.forceSpUntil,
+        // A hunting quest (bots/quests.mjs): monsters it forbids, and while its hunt is on, the one it counts.
+        spare: this.spared.size ? this.spared : undefined,
+        quarry: this.errand?.kind === "quest" && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
       }
       // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
       return siegeView(ctx, { guildId: this.guildId, allies: this.guildAllies })
@@ -1990,7 +2015,7 @@ export async function runBots({
 
     /** A hunting ground (or, for town roles, a town) this bot can walk, sail or teleport to from here, near ones first. */
     #reachableHome() {
-      const zones = this.plan.role === "hunter" ? huntZones : townZones
+      const zones = this.plan.role === "hunter" ? huntZones.filter(zone => fitsLevel(zone.map, levelOf(this.plan))) : townZones
       const options = []
       for (const zone of zones) {
         if (zone.map === this.map) {
@@ -2309,7 +2334,8 @@ export async function runBots({
     #startErrand(now) {
       const town = this.#errandTown()
       const keep = this.#keep()
-      const errand = town && chooseErrand({
+      const quest = this.#questOffer(now)
+      const errand = (town || quest) && chooseErrand({
         role: this.plan.role,
         town,
         saveMap: this.plan.saveMap ?? "prontera",
@@ -2317,17 +2343,33 @@ export async function runBots({
         maxWeight: this.maxWeight,
         potions: potionCount(this.inventory),
         wings: findItem(this.inventory, consumables.butterflyWing)?.count ?? 0,
-        loot: sellable(this.inventory, keep).length,
+        loot: sellable(this.inventory, keep, questItems(this.questLog)).length,
         cards: storable(this.inventory, keep).length,
         huntedMs: now - this.huntStartedAt,
         huntLengthMs: this.huntLengthMs,
         partyOk: this.#mayLeadParty(),
+        questOk: Boolean(quest),
+        questOpen: Boolean(quest?.resume),
       }, this.random)
+      // A quest turned down for now is looked at again in a while, not at every thought.
+      if (quest && errand?.kind !== "quest") this.nextQuestAt = now + between(4 * 60000, 12 * 60000, this.random)
       if (!errand) {
         this.nextErrandAt = now + (this.plan.role === "hunter" ? 20000 : between(3 * 60000, 8 * 60000, this.random))
         return false
       }
       this.errand = { ...errand, since: now, stage: errand.kind === "party" ? "recruit" : "go", tries: 0, stuck: 0, reentries: 0, settleTries: 0 }
+      if (errand.kind === "quest") {
+        // A quest already under way goes straight back to its hunt; a new one starts at its giver.
+        const open = this.questLog.get(quest.id)
+        Object.assign(this.errand, {
+          giver: quest.giver, id: quest.id, count: quest.count, quarry: new Set([quest.giver.mob]), handedIn: 0,
+          npcPattern: new RegExp(`^${quest.giver.npc}(#|$)`),
+          stage: open && !questDone(open) && !questFailed(quest.giver, this.questLog) ? "hunt" : "go",
+          huntUntil: now + between(25 * 60000, 50 * 60000, this.random),
+        })
+        this.#questNews(quest.resume ? `goes back to ${quest.giver.npc}'s hunt (quest ${quest.id}).` : `heads for ${quest.giver.npc} on ${quest.giver.map} (${quest.count} ${quest.giver.monster}).`)
+        if (!quest.resume && this.random() < 0.4 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questOff, this.random).replace("%s", quest.giver.npc))
+      }
       this.route = undefined
       this.townGoal = undefined
       if (this.sitting) this.session.sit(false)
@@ -2356,12 +2398,14 @@ export async function runBots({
         this.huntStartedAt = now
         this.huntLengthMs = between(15 * 60000, 30 * 60000, this.random)
       }
+      if (errand.kind === "quest") this.nextQuestAt = now + between(10 * 60000, 25 * 60000, this.random)
       this.nextErrandAt = now + (this.plan.role === "hunter" ? 20000 : between(3 * 60000, 8 * 60000, this.random))
     }
 
     #errandTick(now) {
       if (this.errand.kind === "town") return this.#townErrandTick(now)
       if (this.errand.kind === "party") return this.#leadPartyTick(now)
+      if (this.errand.kind === "quest") return this.#questTick(now)
       return this.#memberTick(now)
     }
 
@@ -2464,7 +2508,7 @@ export async function runBots({
         await done
         this.session.shopClose()
       }
-      const loot = sellable(this.inventory, this.#keep())
+      const loot = sellable(this.inventory, this.#keep(), questItems(this.questLog))
       if (loot.length) {
         const offer = await open(true)
         const takes = new Set(offer.items.map(item => item.index))
@@ -2535,7 +2579,9 @@ export async function runBots({
             2 + Math.floor(this.random() * 2),
             this.random,
           )
-          const grounds = huntZones.map(zone => ({ ...zone, cost: planWorldRoute(travelGraph, this.map, zone.map, { maxCost: 5 })?.cost }))
+          // Ground the party's weakest can hold: monsters not far above its level (world.mjs fitsLevel).
+          const weakest = Math.min(levelOf(this.plan), ...chosen.map(entry => levelOf(entry.bot.plan)))
+          const grounds = huntZones.filter(zone => fitsLevel(zone.map, weakest)).map(zone => ({ ...zone, cost: planWorldRoute(travelGraph, this.map, zone.map, { maxCost: 5 })?.cost }))
           const ground = partyGroundFor(grounds, this.random)
           if (!chosen.length || !ground) return this.#endErrand()
           errand.ground = ground
@@ -2678,6 +2724,199 @@ export async function runBots({
         return this.#pause(600)
       }
       return this.#partyTick()
+    }
+
+    // ---- hunting quests (bots/quests.mjs) ----
+
+    /** A line for the host's terminal about this bot's quests, when there are few enough bots to follow. */
+    #questNews(text) {
+      if (!stopping && roster.length <= 16) log(`${this.plan.name} (Lv ${levelOf(this.plan)} ${this.plan.job}) ${text}`)
+    }
+
+    /** The quest this bot would go for now (bots/quests.mjs chooseQuest), or undefined; looked for every few minutes. */
+    #questOffer(now) {
+      if (now < this.nextQuestAt || this.plan.role === "buffer" || this.plan.role === "battleground") return undefined
+      if (this.party || this.guildOrder || !this.position || this.dead) return undefined
+      const costs = new Map()
+      const cost = (map, giver) => {
+        if ((this.giversOff.get(giver) ?? 0) > now) return undefined
+        if (map === this.map) return 0
+        if (!costs.has(map)) costs.set(map, planWorldRoute(travelGraph, this.map, map, { position: this.position, maxCost: 8, blockedEdges: this.blockedEdges })?.cost)
+        return costs.get(map)
+      }
+      const reach = (from, to) => Boolean(planWorldRoute(travelGraph, from, to, { maxCost: 8 }))
+      const offer = chooseQuest({ level: levelOf(this.plan), log: this.questLog, cost, reach, random: this.random })
+      if (!offer) this.nextQuestAt = now + between(8 * 60000, 15 * 60000, this.random)
+      return offer
+    }
+
+    /** Leaves a quest giver alone for half an hour (no way there, not in its place, or no quest from it), and ends the errand. */
+    #questGiveUp(now, why) {
+      this.giversOff.set(this.errand.giver, now + 30 * 60000)
+      this.#questNews(`gives up on ${this.errand.giver.npc}: ${why}.`)
+      return this.#endErrand()
+    }
+
+    /**
+     * A hunting quest: to its giver's field, take the quest there (or hand in one that is done), hunt its monster
+     * where it lives while the server counts the kills in the Quest Log, and back for the reward; most times the
+     * same again. A hunt broken off (a heavy bag, low potions, enough for now) stays in the Quest Log, and the next
+     * quest errand takes it up where it was.
+     */
+    async #questTick(now) {
+      const errand = this.errand
+      if (now - errand.since > 90 * 60000) return this.#endErrand()
+      if (this.dead) return this.#pause(1000)
+      if (errand.stage === "hunt") return this.#questHunt(now)
+      if (errand.stage === "talk") return this.#questTalk(now)
+      const { giver } = errand
+      if (this.#defendOnTheWay(now)) return this.#pause(600)
+      if (this.map !== giver.map) {
+        if (await this.#followRoute(giver.map, now)) return this.#pause(between(600, 900, this.random))
+        return this.#questGiveUp(now, `no way to ${giver.map}`)
+      }
+      const spot = { x: giver.x, y: giver.y }
+      if (distance(this.#livePosition(now), spot) > 4) {
+        if (this.#walkToward(spot)) {
+          errand.stuck = 0
+          return this.#pause(between(700, 1100, this.random))
+        }
+        if (++errand.stuck > 10) return this.#questGiveUp(now, "cannot walk to the quest giver")
+        return this.#pause(800)
+      }
+      if (this.walkConfirmed && now < this.walkEnd) return this.#pause(300)
+      errand.stage = "talk"
+      errand.tries = 0
+      return this.#pause(between(600, 1400, this.random))
+    }
+
+    /** At the quest giver: hand in a finished quest, the items it takes, and take its quest (again). */
+    async #questTalk(now) {
+      const errand = this.errand
+      const { giver } = errand
+      const npc = findNamedNpc(this.units.values(), { namePattern: errand.npcPattern, near: { x: giver.x, y: giver.y }, maxDist: 8 })
+      if (!npc) {
+        if (++errand.tries > 6) return this.#questGiveUp(now, "not at its place")
+        return this.#pause(1000)
+      }
+      this.#face(npc.position)
+      const name = giver.npc
+      const entry = this.questLog.get(errand.id)
+      const failed = questFailed(giver, this.questLog)
+      if (entry && (questDone(entry) || failed)) {
+        // Its reward (EXP; Myu's hairpin) and the quest leaves the Quest Log; a spoiled favor only leaves it.
+        await this.#talkNpc(npc.id, giver.turnIn ? [giver.turnIn] : [], { repeatLast: true })
+        await this.#pause(1200)
+        if (this.questLog.has(errand.id)) {
+          if (++errand.tries > 3) return this.#questGiveUp(now, "it did not take the quest back")
+          return this.#pause(1500)
+        }
+        if (!failed) {
+          errand.handedIn++
+          this.#questNews(`handed in quest ${errand.id} to ${name} (${errand.count} ${giver.monster}).`)
+          if (this.random() < 0.6 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questThanks, this.random).replace("%s", name))
+        } else {
+          this.#questNews(`spoiled ${name}'s favor and starts over.`)
+        }
+      } else if (entry) {
+        errand.stage = "hunt"
+        return this.#pause(500)
+      }
+      const level = levelOf(this.plan)
+      const offered = level >= giver.levels[0] && level <= giver.levels[1]
+      // Items the giver takes for EXP, picked up on the way ("Gather Items"); the quest log kept them from the Tool Dealer.
+      const item = giver.item
+      const carried = item ? [...this.inventory.values()].reduce((sum, stack) => sum + (stack.id === item.id ? stack.count : 0), 0) : 0
+      if (offered && item && carried >= item.count) {
+        await this.#talkNpc(npc.id, [giver.gather], { repeatLast: true })
+        this.#questNews(`gave ${name} ${item.count} of item ${item.id} for EXP.`)
+        await this.#pause(between(1000, 2000, this.random))
+      }
+      // Again, most times: a bot comes back for a few rounds, as a player who found a good spot does.
+      const heavy = this.maxWeight > 0 && this.weight / this.maxWeight >= 0.42
+      const again = errand.handedIn === 0 || (errand.handedIn < 3 && this.random() < 0.6)
+      if (!offered || !again || heavy || potionCount(this.inventory) < 15) return this.#endErrand()
+      if (errand.handedIn) {
+        errand.count = pickCount(giver, this.random)
+        errand.id = giver.quests[errand.count]
+        errand.huntUntil = now + between(25 * 60000, 50 * 60000, this.random)
+      }
+      await this.#talkNpc(npc.id, [giver.take(errand.count)], { repeatLast: true })
+      await this.#pause(1200)
+      if (!this.questLog.has(errand.id)) {
+        if (++errand.tries > 2) return this.#questGiveUp(now, `it gave no quest ${errand.id}`)
+        return this.#pause(2000)
+      }
+      this.#questNews(`took quest ${errand.id} from ${name}: ${errand.count} ${giver.monster}.`)
+      if (this.random() < 0.5 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questTaken, this.random).replace("%s", name).replace("%m", giver.monster))
+      errand.stage = "hunt"
+      errand.spot = undefined
+      errand.settled = false
+      errand.settleTries = 0
+      return this.#pause(between(1000, 2500, this.random))
+    }
+
+    /** Hunting the quest's monster where it lives, until the Quest Log counts them all. */
+    async #questHunt(now) {
+      const errand = this.errand
+      const { giver } = errand
+      const entry = this.questLog.get(errand.id)
+      // Gone from the Quest Log (given up at the NPC by a player's hand, or the server forgot it): nothing to hunt for.
+      if (!entry) return this.#endErrand()
+      if (questDone(entry) || questFailed(giver, this.questLog)) {
+        if (questDone(entry)) {
+          this.#questNews(`has all ${errand.count} ${giver.monster} for ${giver.npc}.`)
+          if (this.random() < 0.5 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questDone, this.random).replace("%s", giver.npc).replace("%m", giver.monster))
+        }
+        errand.stage = "go"
+        errand.stuck = 0
+        this.route = undefined
+        return this.#pause(800)
+      }
+      // A heavy bag, low potions, or enough for now: the quest waits in the Quest Log while the bot sees to the rest.
+      const heavy = this.maxWeight > 0 && this.weight / this.maxWeight >= 0.45
+      if (now >= errand.huntUntil || heavy || potionCount(this.inventory) < 10) {
+        this.#questNews(`breaks off ${giver.npc}'s hunt for now.`)
+        return this.#endErrand()
+      }
+      errand.spot ??= huntFor(giver, (from, to) => Boolean(planWorldRoute(travelGraph, from, to, { maxCost: 8 })))
+      const spot = errand.spot
+      if (!spot) return this.#questGiveUp(now, `no way to where the ${giver.monster} live`)
+      if (this.map !== spot.map) {
+        errand.settled = false
+        errand.settleTries = 0
+        if (this.#defendOnTheWay(now)) return this.#pause(600)
+        if (await this.#followRoute(spot.map, now)) return this.#pause(between(600, 900, this.random))
+        return this.#questGiveUp(now, `no way to ${spot.map}`)
+      }
+      const anchor = { x: spot.x, y: spot.y }
+      // Out into the field first, away from the edge it came in by.
+      if (!errand.settled) {
+        if (distance(this.#livePosition(now), anchor) <= 12 || ++errand.settleTries > 80) errand.settled = true
+        else {
+          if (this.#defendOnTheWay(now)) return this.#pause(600)
+          if (!this.#walkToward(anchor)) errand.settled = true
+          return this.#pause(between(700, 1000, this.random))
+        }
+      }
+      this.#tickHomunculus(now, anchor)
+      if (now < this.castingUntil) return this.#pause(300)
+      const action = decideAction(this.#combatContext(now, anchor))
+      if (action) {
+        this.#executeAction(action, now)
+        return this.#pause(action.type === "useItem" ? 350 : between(600, 1000, this.random))
+      }
+      if (this.#maybeLoot()) return this.#pause(800)
+      if (this.maxSp > 0 && this.sp / this.maxSp < 0.4 && !this.sitting) {
+        this.session.sit(true)
+        await this.#pause(between(4000, 7000, this.random))
+        if (!stopping) this.session.sit(false)
+        return
+      }
+      // None of its monsters in sight: look further, round the spot where they live.
+      this.#walkRandom(this.random() < 0.5 ? anchor : this.position, 30)
+      if (this.random() < 0.03 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questHunt, this.random).replace("%m", giver.monster))
+      return this.#pause(between(2000, 3500, this.random))
     }
 
     /** Human-like solo routines when not in a party (world-wide towns, fountain buffs, and dungeon/field hunting). */

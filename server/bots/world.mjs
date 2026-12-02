@@ -131,69 +131,71 @@ export const townZones = [
   { map: "moscovia", x: 223, y: 184, radius: 14, kind: "town" },
 ]
 
-// Verified walkable Pre-Renewal fields (16) and classic dungeons (42) = 58 hunting zones.
+// Verified walkable Pre-Renewal fields (16) and classic dungeons (43) = 59 hunting zones. `level` is the level of
+// its monsters: four in five of those that live there are this level or lower (npc/pre-re/mobs and db/pre-re/
+// mob_db.yml, as the leveling guide reads them, server/locale/leveling.mjs).
 export const huntZones = [
   // Fields
-  { map: "prt_fild08", x: 200, y: 200, radius: 30, kind: "field" },
-  { map: "prt_fild01", x: 155, y: 141, radius: 28, kind: "field" },
-  { map: "prt_fild05", x: 250, y: 200, radius: 28, kind: "field" },
-  { map: "prt_fild06", x: 150, y: 180, radius: 28, kind: "field" },
-  { map: "pay_fild01", x: 200, y: 200, radius: 28, kind: "field" },
-  { map: "pay_fild08", x: 150, y: 150, radius: 28, kind: "field" },
-  { map: "gef_fild07", x: 200, y: 200, radius: 28, kind: "field" },
-  { map: "gef_fild10", x: 141, y: 191, radius: 28, kind: "field" },
-  { map: "moc_fild07", x: 200, y: 200, radius: 28, kind: "field" },
-  { map: "mjolnir_02", x: 180, y: 180, radius: 28, kind: "field" },
-  { map: "cmd_fild02", x: 181, y: 177, radius: 28, kind: "field" },
-  { map: "yuno_fild04", x: 180, y: 180, radius: 28, kind: "field" },
-  { map: "ein_fild04", x: 183, y: 177, radius: 28, kind: "field" },
-  { map: "lhz_fild01", x: 200, y: 200, radius: 28, kind: "field" },
-  { map: "ra_fild08", x: 180, y: 180, radius: 28, kind: "field" },
-  { map: "ve_fild03", x: 180, y: 180, radius: 28, kind: "field" },
+  { map: "prt_fild08", x: 200, y: 200, radius: 30, kind: "field", level: 3 },
+  { map: "prt_fild01", x: 155, y: 141, radius: 28, kind: "field", level: 3 },
+  { map: "prt_fild05", x: 250, y: 200, radius: 28, kind: "field", level: 3 },
+  { map: "prt_fild06", x: 150, y: 180, radius: 28, kind: "field", level: 3 },
+  { map: "pay_fild01", x: 200, y: 200, radius: 28, kind: "field", level: 16 },
+  { map: "pay_fild08", x: 150, y: 150, radius: 28, kind: "field", level: 16 },
+  { map: "gef_fild07", x: 200, y: 200, radius: 28, kind: "field", level: 4 },
+  { map: "gef_fild10", x: 141, y: 191, radius: 28, kind: "field", level: 31 },
+  { map: "moc_fild07", x: 200, y: 200, radius: 28, kind: "field", level: 3 },
+  { map: "mjolnir_02", x: 180, y: 180, radius: 28, kind: "field", level: 44 },
+  { map: "cmd_fild02", x: 181, y: 177, radius: 28, kind: "field", level: 61 },
+  { map: "yuno_fild04", x: 180, y: 180, radius: 28, kind: "field", level: 3 },
+  { map: "ein_fild04", x: 183, y: 177, radius: 28, kind: "field", level: 56 },
+  { map: "lhz_fild01", x: 200, y: 200, radius: 28, kind: "field", level: 36 },
+  { map: "ra_fild08", x: 180, y: 180, radius: 28, kind: "field", level: 23 },
+  { map: "ve_fild03", x: 180, y: 180, radius: 28, kind: "field", level: 40 },
   // Classic Dungeons
-  { map: "prt_sewb1", x: 130, y: 240, radius: 24, kind: "dungeon" },
-  { map: "prt_sewb2", x: 100, y: 100, radius: 24, kind: "dungeon" },
-  { map: "prt_maze01", x: 100, y: 100, radius: 24, kind: "dungeon" },
-  { map: "iz_dun00", x: 168, y: 168, radius: 24, kind: "dungeon" },
-  { map: "iz_dun01", x: 253, y: 252, radius: 24, kind: "dungeon" },
-  { map: "iz_dun02", x: 236, y: 204, radius: 24, kind: "dungeon" },
-  { map: "iz_dun03", x: 104, y: 88, radius: 24, kind: "dungeon" },
-  { map: "pay_dun00", x: 54, y: 144, radius: 22, kind: "dungeon" },
-  { map: "pay_dun01", x: 88, y: 112, radius: 24, kind: "dungeon" },
-  { map: "pay_dun02", x: 94, y: 94, radius: 24, kind: "dungeon" },
-  { map: "pay_dun03", x: 150, y: 150, radius: 24, kind: "dungeon" },
-  { map: "orcsdun01", x: 85, y: 115, radius: 24, kind: "dungeon" },
-  { map: "orcsdun02", x: 100, y: 100, radius: 24, kind: "dungeon" },
-  { map: "gef_dun00", x: 104, y: 99, radius: 22, kind: "dungeon" },
-  { map: "gef_dun01", x: 115, y: 236, radius: 24, kind: "dungeon" },
-  { map: "gef_dun02", x: 106, y: 132, radius: 24, kind: "dungeon" },
-  { map: "moc_pryd01", x: 190, y: 90, radius: 22, kind: "dungeon" },
-  { map: "moc_pryd02", x: 100, y: 100, radius: 22, kind: "dungeon" },
-  { map: "in_sphinx1", x: 200, y: 100, radius: 24, kind: "dungeon" },
-  { map: "in_sphinx2", x: 150, y: 150, radius: 24, kind: "dungeon" },
-  { map: "anthell01", x: 100, y: 100, radius: 24, kind: "dungeon" },
-  { map: "c_tower1", x: 200, y: 160, radius: 24, kind: "dungeon" },
-  { map: "c_tower2", x: 138, y: 138, radius: 24, kind: "dungeon" },
-  { map: "c_tower3", x: 100, y: 100, radius: 24, kind: "dungeon" },
-  { map: "alde_dun01", x: 150, y: 150, radius: 24, kind: "dungeon" },
-  { map: "gl_church", x: 156, y: 100, radius: 24, kind: "dungeon" },
-  { map: "gl_chyard", x: 147, y: 149, radius: 24, kind: "dungeon" },
-  { map: "gl_cas01", x: 199, y: 100, radius: 24, kind: "dungeon" },
-  { map: "gl_knt01", x: 144, y: 144, radius: 24, kind: "dungeon" },
-  { map: "gl_prison", x: 97, y: 97, radius: 22, kind: "dungeon" },
-  { map: "gl_sew02", x: 150, y: 150, radius: 24, kind: "dungeon" },
-  { map: "xmas_dun01", x: 202, y: 97, radius: 24, kind: "dungeon" },
-  { map: "xmas_dun02", x: 130, y: 130, radius: 24, kind: "dungeon" },
-  { map: "mag_dun01", x: 125, y: 97, radius: 24, kind: "dungeon" },
-  { map: "mag_dun02", x: 103, y: 97, radius: 24, kind: "dungeon" },
-  { map: "tur_dun01", x: 154, y: 150, radius: 24, kind: "dungeon" },
-  { map: "tur_dun02", x: 148, y: 150, radius: 24, kind: "dungeon" },
-  { map: "lhz_dun01", x: 150, y: 150, radius: 24, kind: "dungeon" },
-  { map: "lhz_dun02", x: 150, y: 150, radius: 24, kind: "dungeon" },
-  { map: "abbey01", x: 114, y: 184, radius: 24, kind: "dungeon" },
-  { map: "odin_tem01", x: 150, y: 150, radius: 24, kind: "dungeon" },
-  { map: "thor_v01", x: 147, y: 151, radius: 24, kind: "dungeon" },
-  { map: "ra_san01", x: 140, y: 135, radius: 24, kind: "dungeon" },
+  { map: "prt_sewb1", x: 130, y: 240, radius: 24, kind: "dungeon", level: 6 },
+  { map: "prt_sewb2", x: 100, y: 100, radius: 24, kind: "dungeon", level: 11 },
+  { map: "prt_maze01", x: 100, y: 100, radius: 24, kind: "dungeon", level: 25 },
+  { map: "iz_dun00", x: 168, y: 168, radius: 24, kind: "dungeon", level: 21 },
+  { map: "iz_dun01", x: 253, y: 252, radius: 24, kind: "dungeon", level: 19 },
+  { map: "iz_dun02", x: 236, y: 204, radius: 24, kind: "dungeon", level: 31 },
+  { map: "iz_dun03", x: 104, y: 88, radius: 24, kind: "dungeon", level: 36 },
+  { map: "pay_dun00", x: 54, y: 144, radius: 22, kind: "dungeon", level: 15 },
+  { map: "pay_dun01", x: 88, y: 112, radius: 24, kind: "dungeon", level: 31 },
+  { map: "pay_dun02", x: 94, y: 94, radius: 24, kind: "dungeon", level: 32 },
+  { map: "pay_dun03", x: 150, y: 150, radius: 24, kind: "dungeon", level: 33 },
+  { map: "orcsdun01", x: 85, y: 115, radius: 24, kind: "dungeon", level: 24 },
+  { map: "orcsdun02", x: 100, y: 100, radius: 24, kind: "dungeon", level: 31 },
+  { map: "gef_dun00", x: 104, y: 99, radius: 22, kind: "dungeon", level: 42 },
+  { map: "gef_dun01", x: 115, y: 236, radius: 24, kind: "dungeon", level: 40 },
+  { map: "gef_dun02", x: 106, y: 132, radius: 24, kind: "dungeon", level: 49 },
+  { map: "moc_pryd01", x: 190, y: 90, radius: 22, kind: "dungeon", level: 14 },
+  { map: "moc_pryd02", x: 100, y: 100, radius: 22, kind: "dungeon", level: 37 },
+  { map: "in_sphinx1", x: 200, y: 100, radius: 24, kind: "dungeon", level: 35 },
+  { map: "in_sphinx2", x: 150, y: 150, radius: 24, kind: "dungeon", level: 35 },
+  { map: "anthell01", x: 100, y: 100, radius: 24, kind: "dungeon", level: 19 },
+  { map: "c_tower1", x: 200, y: 160, radius: 24, kind: "dungeon", level: 59 },
+  { map: "c_tower2", x: 138, y: 138, radius: 24, kind: "dungeon", level: 60 },
+  { map: "c_tower3", x: 100, y: 100, radius: 24, kind: "dungeon", level: 58 },
+  { map: "alde_dun01", x: 150, y: 150, radius: 24, kind: "dungeon", level: 59 },
+  { map: "gl_church", x: 156, y: 100, radius: 24, kind: "dungeon", level: 58 },
+  { map: "gl_chyard", x: 147, y: 149, radius: 24, kind: "dungeon", level: 53 },
+  { map: "gl_cas01", x: 199, y: 100, radius: 24, kind: "dungeon", level: 71 },
+  { map: "gl_knt01", x: 144, y: 144, radius: 24, kind: "dungeon", level: 59 },
+  { map: "gl_prison", x: 97, y: 97, radius: 22, kind: "dungeon", level: 71 },
+  { map: "gl_sew02", x: 150, y: 150, radius: 24, kind: "dungeon", level: 56 },
+  { map: "xmas_dun01", x: 202, y: 97, radius: 24, kind: "dungeon", level: 28 },
+  { map: "xmas_dun02", x: 130, y: 130, radius: 24, kind: "dungeon", level: 38 },
+  { map: "mag_dun01", x: 125, y: 97, radius: 24, kind: "dungeon", level: 77 },
+  { map: "mag_dun02", x: 103, y: 97, radius: 24, kind: "dungeon", level: 78 },
+  { map: "tur_dun01", x: 154, y: 150, radius: 24, kind: "dungeon", level: 61 },
+  { map: "tur_dun02", x: 148, y: 150, radius: 24, kind: "dungeon", level: 70 },
+  { map: "lhz_dun01", x: 150, y: 150, radius: 24, kind: "dungeon", level: 59 },
+  { map: "lhz_dun02", x: 150, y: 150, radius: 24, kind: "dungeon", level: 62 },
+  { map: "abbey01", x: 114, y: 184, radius: 24, kind: "dungeon", level: 81 },
+  { map: "odin_tem01", x: 150, y: 150, radius: 24, kind: "dungeon", level: 56 },
+  { map: "thor_v01", x: 147, y: 151, radius: 24, kind: "dungeon", level: 76 },
+  { map: "ra_san01", x: 140, y: 135, radius: 24, kind: "dungeon", level: 62 },
 ]
 
 const nonPronteraTowns = townZones.filter(z => !z.hub)
@@ -225,21 +227,30 @@ export function homeLoad() {
   }
 }
 
+// How far above its own level a bot hunts: its gear is a player's best, so a little over its level is fair game.
+const levelReach = 5
+
+/** Whether a bot of `level` can hold its own on `map`: a hunting zone whose monsters are not far above it. */
+export function fitsLevel(map, level = 99) {
+  const zone = huntZones.find(entry => entry.map === map)
+  return !zone || zone.level <= level + levelReach
+}
+
 /**
- * A home for the bot at `index` with `role` and `job`, given who already lives where (`load`, from `homeLoad`).
- * The first 12 bots keep Prontera and its south field busy, so a small world is lively at once. Every other bot
- * goes to the town (or, for hunters, the field or dungeon) with the fewest bots so far, counting a bot of its own
- * job there as two more: so each place fills evenly and with a mix of jobs, as a real server's towns look. The
- * four Prontera districts count three quarters of a town each, so the capital stays the busiest town. Returns the
- * zone and records the bot in `load`.
+ * A home for the bot at `index` with `role`, `job` and Base Level `level`, given who already lives where (`load`,
+ * from `homeLoad`). The first 12 bots keep Prontera and its south field busy, so a small world is lively at once.
+ * Every other bot goes to the town (or, for hunters, the field or dungeon its level can hold) with the fewest bots
+ * so far, counting a bot of its own job there as two more: so each place fills evenly and with a mix of jobs, as a
+ * real server's towns look. The four Prontera districts count three quarters of a town each, so the capital stays
+ * the busiest town. Returns the zone and records the bot in `load`.
  */
-export function placeHome(index, role, job, load) {
+export function placeHome(index, role, job, load, level = 99) {
   let zone
   if (index < 12) {
     zone = role === "hunter" ? huntZones[0] : pronteraHubs[0]
   } else {
     let bestScore = Infinity
-    const zones = role === "hunter" ? huntZones : townZones
+    const zones = role === "hunter" ? huntZones.filter(candidate => fitsLevel(candidate.map, level)) : townZones
     for (const [order, candidate] of zones.entries()) {
       const entry = load.of(candidate)
       // Ties, and places a bot apart, go by a jitter fixed for each bot and place. In list order instead, the

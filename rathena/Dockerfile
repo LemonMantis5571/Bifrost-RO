@@ -29,6 +29,12 @@ COPY --from=build /rathena/login-server /rathena/char-server /rathena/map-server
 COPY --from=build /rathena/conf ./conf
 COPY --from=build /rathena/db ./db
 COPY --from=build /rathena/npc ./npc
+# The iRO repeatable hunting quests (npc/pre-re/quests/collection: Langry and the Fabres, Gregor and the Peco
+# Pecos and fifteen more NPCs on the fields, each asking for 50 to 150 of one monster for EXP, again and again).
+# rAthena ships them commented out in npc/pre-re/scripts_athena.conf because they are iRO's own; Bifrost loads
+# them so players and its world bots have repeatable quests between levels 2 and 98.
+RUN sed -i 's#^//\(npc: npc/pre-re/quests/collection/\)#\1#' npc/pre-re/scripts_athena.conf \
+    && grep -c '^npc: npc/pre-re/quests/collection/' npc/pre-re/scripts_athena.conf | grep -qx 18
 COPY start.sh /usr/local/bin/start-rathena
 COPY npc/bifrost_storage.txt /usr/local/share/bifrost/storage.txt
 COPY npc/bifrost_helper.txt /usr/local/share/bifrost/helper.txt

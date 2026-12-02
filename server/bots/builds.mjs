@@ -5,11 +5,12 @@
 // (including Basic Skill Lv.9 so bots can sit, emote, join parties, and trade), and a weight-safe
 // supply kit (<50% weight even for low-STR casters so natural HP/SP regeneration stays active).
 import { randomBytes } from "node:crypto"
-import { battlegroundNames, botNames, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor } from "./world.mjs"
+import { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor } from "./world.mjs"
 
-export { battlegroundNames, botNames, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor }
+export { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor }
 
-export const buildVersion = 9
+// 10: world bots have levels of their own (levelFor) with the stats and gear of that level.
+export const buildVersion = 10
 
 // Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
 export const wear = {
@@ -600,7 +601,8 @@ const orleansServer = gear(2123, 9, cards.hodremlin)      // +9 Orleans's Server
 // shield from the `shield` column of `char` when it signs in, and only sets it again when a shield is equipped
 // in play; a bot whose shield was put on in the database counted as shieldless, so Auto Guard, Shield
 // Boomerang and Shield Chain (State: Shield in skill_db) always failed and no shield was drawn on it.
-const shieldLooks = new Map([[2115, 4], [2123, 4]])
+// Each shield's look (View in db/pre-re/item_db_equip.yml): Guard, Buckler, Valkyrja's Shield, Orleans's Server.
+const shieldLooks = new Map([[2102, 1], [2104, 2], [2115, 4], [2123, 4]])
 const shieldLook = job => shieldLooks.get(job.shield?.id) ?? 0
 const nydhorggGarb = gear(2554, 9, cards.raydric)         // +9 Nydhorgg's Shadow Garb [Raydric] (Upper)
 const skinOfVentus = gear(2536, 9, cards.raydric)         // +9 Skin of Ventus [Raydric] (Cls: All)
@@ -954,6 +956,140 @@ export function costumeFor(name) {
   return { top: chance(0.9, costumes.top), mid: chance(0.45, costumes.mid), low: chance(0.55, costumes.low) }
 }
 
+// ---- world bots' levels ----
+
+/**
+ * The status points a character has had by `level` (rAthena db/pre-re/statpoint.yml): 48 at level 1, then
+ * (level + 15) / 5 at every level up, 1273 by 99. A transcendent character starts with 52 more
+ * (conf/battle/player.conf, transcendent_status_points).
+ */
+export function statusPoints(level, transcendent = false) {
+  let points = 48
+  for (let at = 1; at < level; at++) points += Math.floor((at + 15) / 5)
+  return points + (transcendent ? 52 : 0)
+}
+
+/** What a spread of stats cost from 1 each: a point above x costs (x - 1) / 10 + 2 (rAthena PC_STATUS_POINT_COST). */
+export function statCost(stats) {
+  let total = 0
+  for (const value of stats) for (let at = 1; at < value; at++) total += Math.floor((at - 1) / 10) + 2
+  return total
+}
+
+export const isTranscendent = job => job.id >= 4001
+
+/**
+ * A job's stats at `level`: its level-99 spread, every stat brought down alike towards 1 until the spread costs
+ * the same share of the level's status points as the full spread costs of 99's.
+ */
+export function statsForLevel(job, level) {
+  if (level >= 99) return [...job.stats]
+  const transcendent = isTranscendent(job)
+  const allowed = (statCost(job.stats) * statusPoints(level, transcendent)) / statusPoints(99, transcendent)
+  const scaled = share => job.stats.map(value => Math.max(1, Math.round(1 + (value - 1) * share)))
+  let low = 0
+  let high = 1
+  for (let step = 0; step < 24; step++) {
+    const middle = (low + high) / 2
+    if (statCost(scaled(middle)) <= allowed) low = middle
+    else high = middle
+  }
+  return scaled(low)
+}
+
+// How world bots' levels spread (Bifrost's own): a live server has characters at every stage, so most are on
+// the way up and some are at the top. A second job comes at Job Level 40 to 50 of a first, near Base Level 50;
+// a transcendent one after a rebirth at 99, near Base Level 70. [lowest, highest, share of bots].
+const levelBands = Object.freeze({
+  second: [[50, 64, 0.3], [65, 79, 0.3], [80, 98, 0.25], [99, 99, 0.15]],
+  transcendent: [[70, 84, 0.35], [85, 98, 0.4], [99, 99, 0.25]],
+})
+
+/** The lowest Base Level a world bot of `job` has. */
+export const lowestLevel = job => levelBands[isTranscendent(job) ? "transcendent" : "second"][0][0]
+
+/** A world bot's Base Level, the same every time for the same name and job. */
+export function levelFor(name, jobName) {
+  const job = jobOf(jobName)
+  const random = seeded(nameSeed(`level:${name}`))
+  let roll = random()
+  for (const [low, high, share] of levelBands[job && isTranscendent(job) ? "transcendent" : "second"]) {
+    if (roll < share) return low + Math.floor(random() * (high - low + 1))
+    roll -= share
+  }
+  return 99
+}
+
+// The Base Level the builds' gear needs, where it is above 45 (EquipLevelMin in db/pre-re/item_db_equip.yml at
+// the pinned commit). rAthena takes off at sign-in what a character is too low to wear (pc_checkitem).
+export const equipLevels = Object.freeze({
+  1171: 48, 1181: 90, 1285: 50, 1420: 65, 1544: 50, 1572: 60, 1624: 70, 1631: 70, 1647: 50, 1745: 50, 1922: 65,
+  1976: 65, 2115: 65, 2123: 55, 2367: 50, 2373: 60, 2374: 55, 2375: 55, 2376: 80, 2377: 80, 2378: 80, 2379: 80,
+  2423: 85, 2435: 80, 2436: 80, 2536: 60, 2554: 90, 2621: 90, 2624: 90, 2671: 65, 2701: 90, 2720: 70, 2721: 70,
+  2722: 70, 2723: 70, 2724: 70, 2725: 70, 2789: 60, 5123: 65, 5361: 60, 5463: 90, 13413: 75,
+})
+
+// Which first job each bot job grew from, for the gear its line may wear (Jobs in item_db_equip.yml).
+const jobLines = Object.freeze({
+  Knight: "swordman", Crusader: "swordman", "Lord Knight": "swordman", Paladin: "swordman",
+  Blacksmith: "merchant", Alchemist: "merchant", Creator: "merchant",
+  Assassin: "thief", Rogue: "thief", "Assassin Cross": "thief",
+  Priest: "acolyte", Monk: "acolyte", "High Priest": "acolyte", Champion: "acolyte",
+  Wizard: "mage", Sage: "mage", "High Wizard": "mage", Professor: "mage",
+  Hunter: "archer", Bard: "archer", Dancer: "archer", Sniper: "archer",
+})
+const lineIs = (...lines) => job => lines.includes(jobLines[job.name])
+
+// What a bot too low for a piece of its build wears in its place, the first that fits: shop gear of the same slot
+// that its job may wear (Jobs and Classes in item_db_equip.yml), with the piece's refine and as many of its cards
+// as there are slots. A weapon stays the kind its skills need: a Bard's instrument, a Dancer's whip.
+const standIn = (id, slots, fits = () => true) => ({ id, slots, fits })
+const levelStandIns = Object.freeze({
+  weapon: [
+    standIn(1611, 2, job => job.name === "Priest" || job.name === "Sage"), // Arc Wand [2] (Level 24)
+    standIn(1912, 2, job => job.name === "Bard"), // Guh Moon Goh [2] (27)
+    standIn(1961, 2, job => job.name === "Dancer"), // Whip [2] (30)
+    standIn(1171, 2, job => job.name === "Lord Knight"), // Zweihander [2] (48)
+    standIn(1127, 3, job => job.name === "Creator"), // Saber [3] (27)
+  ],
+  shield: [standIn(2104, 1, job => jobLines[job.name] !== "mage"), standIn(2102, 1)], // Buckler [1], Guard [1]
+  armor: [
+    standIn(2317, 1, lineIs("swordman")), // Plate Armor [1] (40)
+    standIn(2315, 1, lineIs("merchant")), // Chain Mail [1]
+    standIn(2336, 1, lineIs("thief")), // Thief Clothes [1]
+    standIn(2326, 1, lineIs("acolyte")), // Saint's Robe [1]
+    standIn(2333, 1, lineIs("mage")), // Silver Robe [1]
+    standIn(2331, 1, lineIs("archer")), // Tights [1] (45)
+  ],
+  garment: [standIn(2536, 1), standIn(2506, 1, lineIs("swordman", "merchant", "thief")), standIn(2504, 1)], // Skin of Ventus (60), Manteau [1], Muffler [1]
+  shoes: [standIn(2433, 1, isTranscendent), standIn(2406, 1, lineIs("swordman", "merchant", "thief", "archer")), standIn(2404, 1)], // Diabolus Boots, Boots [1], Shoes [1]
+  accessory: [standIn(2729, 1, isTranscendent), standIn(2607, 1)], // Diabolus Ring, Clip
+})
+const standInSlot = { weapon: "weapon", shield: "shield", armor: "armor", garment: "garment", shoes: "shoes", accLeft: "accessory", accRight: "accessory", acc: "accessory" }
+
+/**
+ * `job`'s build as a character of `level` may wear it: each piece above its level swapped for the first stand-in
+ * that fits, or left off where there is none (headgear: the bot's own look-only headgear shows instead).
+ */
+export function gearForLevel(job, level = 99) {
+  if (!job) return job
+  const out = { ...job }
+  for (const key of [...Object.keys(standInSlot), "headTop", "headMid", "headLow"]) {
+    const piece = job[key]
+    if (!piece) continue
+    const id = typeof piece === "number" ? piece : piece.id
+    if ((equipLevels[id] ?? 0) <= level) continue
+    const entry = (levelStandIns[standInSlot[key]] ?? []).find(option => (equipLevels[option.id] ?? 0) <= level && option.fits(job))
+    out[key] = entry
+      ? { ...(typeof piece === "number" ? { refine: 0, cards: [] } : piece), id: entry.id, cards: (piece.cards ?? []).slice(0, entry.slots) }
+      : undefined
+  }
+  return out
+}
+
+/** A bot's Base Level: its plan's, or 99 for bots without one (battleground bots fight at the top, KVM is 80 and up). */
+export const levelOf = bot => (Number.isInteger(bot?.level) ? Math.max(1, Math.min(99, bot.level)) : 99)
+
 // What each solo role does, and the places they anchor to.
 export const roles = ["wanderer", "buffer", "sitter", "hunter"]
 export const places = {
@@ -990,17 +1126,19 @@ const pick = (list, random) => list[Math.floor(random() * list.length)]
  * account, character and job; new ones are added after them and spread across all 80 Pre-Renewal world maps.
  * Homes are dealt by job (world.mjs `placeHome`), so every town and hunting ground has a mix of jobs. A saved
  * bot whose home was dealt by an older layout gets a new one, marked `relocate` when it moves to another map, so
- * that the host puts its character there before it signs in (bots.mjs).
+ * that the host puts its character there before it signs in (bots.mjs). Every bot has a Base Level (`levelFor`;
+ * a saved bot keeps the one it has grown to), and a hunter whose ground is too strong for it is moved as well.
  */
 export function planRoster(count, saved = []) {
   const load = homeLoad()
-  const kept = saved.slice(0, count)
-  // Bots already on this layout stay where they are; the others are placed around them.
-  for (const bot of kept) if (bot.layout === homeLayout && bot.home) load.add(bot.home, bot.job)
+  const kept = saved.slice(0, count).map(bot => ({ ...bot, level: Number.isInteger(bot.level) ? bot.level : levelFor(bot.name, bot.job) }))
+  const stays = bot => bot.layout === homeLayout && bot.home && (bot.role !== "hunter" || fitsLevel(bot.home.map, bot.level))
+  // Bots already on this layout, on ground they can hold, stay where they are; the others are placed around them.
+  for (const bot of kept) if (stays(bot)) load.add(bot.home, bot.job)
   const roster = kept.map((bot, index) => {
     const entry = { ...bot, costume: bot.costume ?? costumeFor(bot.name) }
-    if (bot.layout === homeLayout && bot.home) return entry
-    const zone = placeHome(index, bot.role, bot.job, load)
+    if (stays(bot)) return entry
+    const zone = placeHome(index, bot.role, bot.job, load, bot.level)
     entry.home = { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius }
     entry.layout = homeLayout
     if (bot.home?.map !== zone.map || bot.relocate) entry.relocate = true
@@ -1021,12 +1159,14 @@ export function planRoster(count, saved = []) {
       // otherwise the same eleven jobs would always hunt and the other eleven never leave town.
       role = (index + Math.floor(index / jobs.length)) % 2 === 1 ? "hunter" : index % 5 === 0 ? "sitter" : "wanderer"
     }
-    const zone = placeHome(index, role, job.name, load)
+    const level = levelFor(name, job.name)
+    const zone = placeHome(index, role, job.name, load, level)
     roster.push({
       name,
       username: `bot${name.toLowerCase()}`,
       password: randomBytes(10).toString("hex"),
       job: job.name,
+      level,
       role,
       home: { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius },
       layout: homeLayout,
@@ -1181,7 +1321,7 @@ export function accountStatements(bot) {
  * `[itemId, amount, equipMask, refine, card0, card1, card2, card3]`.
  */
 export function buildInventory(bot, job = jobOf(bot.job)) {
-  job = gearForTier(job, bot.gearTier)
+  job = gearForLevel(gearForTier(job, bot.gearTier), levelOf(bot))
   const items = []
   const addGear = (entry, equipMask, defaultRefine = 0) => {
     if (!entry) return
@@ -1314,7 +1454,8 @@ export function homunculusStatements(entries) {
  */
 export function setupStatements(bot, charId, spawn, { preserveMap = false } = {}) {
   const job = jobOf(bot.job)
-  const [str, agi, vit, int, dex, luk] = job.stats
+  const level = levelOf(bot)
+  const [str, agi, vit, int, dex, luk] = statsForLevel(job, level)
   const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
   const items = buildInventory(bot, job)
   const skillRows = buildSkills(job)
@@ -1323,8 +1464,8 @@ export function setupStatements(bot, charId, spawn, { preserveMap = false } = {}
     : `, last_map=${quote(spawn.map)}, last_x=${spawn.x}, last_y=${spawn.y}, save_map='prontera', save_x=156, save_y=185`
 
   const statements = [
-    `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
-      + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(job)},`
+    `UPDATE \`char\` SET class=${job.id}, base_level=${level}, base_exp=0, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
+      + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(gearForLevel(job, level))},`
       + ` zeny=5000000, hp=99999, sp=99999${mapClause} WHERE char_id=${charId};`,
     `DELETE FROM inventory WHERE char_id=${charId};`,
     `INSERT INTO inventory (char_id, nameid, amount, equip, identify, refine, card0, card1, card2, card3) VALUES ${items.map(row => inventoryValue(charId, row)).join(", ")};`,
@@ -1352,9 +1493,10 @@ export function batchCharacterStatements(creates, updates) {
     const chunk = creates.slice(i, i + chunkSize)
     const values = chunk.map(({ bot, accountId, spawn }) => {
       const job = jobOf(bot.job)
-      const [str, agi, vit, int, dex, luk] = job.stats
+      const level = levelOf(bot)
+      const [str, agi, vit, int, dex, luk] = statsForLevel(job, level)
       const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
-      return `(${accountId}, 0, ${quote(bot.name)}, ${quote(bot.sex)}, ${job.id}, 99, ${job.jobLevel},`
+      return `(${accountId}, 0, ${quote(bot.name)}, ${quote(bot.sex)}, ${job.id}, ${level}, ${job.jobLevel},`
         + ` ${str}, ${agi}, ${vit}, ${int}, ${dex}, ${luk}, 0, 0, ${bot.hair}, ${bot.hairColor}, ${clothesColor}, ${shieldLook(job)},`
         + ` 5000000, 99999, 99999, 99999, 99999, ${quote(spawn.map)}, ${spawn.x}, ${spawn.y}, 'prontera', 156, 185)`
     })
@@ -1366,13 +1508,14 @@ export function batchCharacterStatements(creates, updates) {
   }
   for (const { bot, charId, spawn } of updates) {
     const job = jobOf(bot.job)
-    const [str, agi, vit, int, dex, luk] = job.stats
+    const level = levelOf(bot)
+    const [str, agi, vit, int, dex, luk] = statsForLevel(job, level)
     const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
     // A bot given a new home (planRoster `relocate`) starts there; its save point stays Prontera's.
     const moved = spawn ? `, last_map=${quote(spawn.map)}, last_x=${spawn.x}, last_y=${spawn.y}` : ""
     statements.push(
-      `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
-        + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(job)},`
+      `UPDATE \`char\` SET class=${job.id}, base_level=${level}, base_exp=0, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
+        + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(gearForLevel(job, level))},`
       + ` zeny=5000000, hp=99999, sp=99999${moved} WHERE char_id=${charId};`,
     )
   }

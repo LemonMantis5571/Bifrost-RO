@@ -65,13 +65,19 @@ export function hasSoftAilment(unit, statuses, now) {
     || hasStatus(statuses, unit.id, efst.curse, now)
 }
 
-/** Returns visible, living monsters (kind === 5) reachable in the current room within `range`. */
+/**
+ * Returns visible, living monsters (kind === 5) reachable in the current room within `range`. A bot on a hunting
+ * quest (bots/quests.mjs) leaves alone what the quest forbids (`ctx.spare`, monster ids: Myu's Wild Roses) and,
+ * while it hunts for one (`ctx.quarry`), every other monster that is not attacking it.
+ */
 export function visibleMonsters(ctx, range = 16) {
-  const { self, units, grid, map } = ctx
+  const { self, units, grid, map, spare, quarry, aggroTargets } = ctx
   const inInstance = isInstanceMap(map)
   const mobs = []
   for (const unit of units.values()) {
     if (unit.kind !== 5 || unit.dead || !unit.position) continue
+    if (spare?.has(unit.job)) continue
+    if (quarry?.size && !quarry.has(unit.job) && aggroTargets?.get(unit.id) !== self.accountId) continue
     if (distance(self.position, unit.position) > range) continue
     if (inInstance && grid && !canReach(grid, self.position, unit.position, 4000)) continue
     mobs.push(unit)
