@@ -84,6 +84,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Show an emotion over your head | `/!`, `/?`, `/ok`, `/lv` and the original game's other emotion commands; `Alt+M` lists them all, and `Alt+1` to `Alt+0` send the lines set there |
 | Open a chat room, or join one | `Alt+C` or `/chat`; click the room's sign over its owner to come in, `/q` to leave |
 | Vend, or buy from a vendor | A merchant with a cart (`Alt+W`) uses **Vending** and picks the cart's items and prices; click a shop's sign over its owner to buy |
+| Send and read mail, with Zeny and items | `/mail` |
 
 On a phone, held either way, the windows and the hotbar fit the screen. A tap is a click. Hold a finger still for a right click: a menu for what is under it, or **Sit down** on your own character. Drag one finger to turn the camera and pinch to zoom. Tap the hint of an aimed skill to drop it.
 

@@ -4,7 +4,7 @@ import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, cartPut, cartTake, friendAdd, friendRemove, friendReply,
+  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
   PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
@@ -205,6 +205,21 @@ export class GameSession {
   vendingClose() { return this.#act(() => vendingClose()) }
   vendingBrowse(accountId) { return this.#act(() => vendingBrowse(accountId)) }
   vendingBuy(accountId, shopId, items) { return items.length > 0 && this.#act(() => vendingBuy(accountId, shopId, items)) }
+  // Mail (RODEX): the mailbox, reading and taking what came with a mail, and writing one.
+  mailOpen() { return this.#act(() => mailOpen()) }
+  mailRefresh() { return this.#act(() => mailRefresh()) }
+  mailClose() { return this.#act(() => mailClose()) }
+  mailRead(mailId, inbox) { return this.#act(() => mailRead(mailId, inbox)) }
+  mailDelete(mailId, inbox) { return this.#act(() => mailDelete(mailId, inbox)) }
+  mailTakeZeny(mailId, inbox) { return this.#act(() => mailTakeZeny(mailId, inbox)) }
+  mailTakeItems(mailId, inbox) { return this.#act(() => mailTakeItems(mailId, inbox)) }
+  mailWrite(receiver) { return this.#act(() => mailWrite(receiver)) }
+  mailCancel() { return this.#act(() => mailCancel()) }
+  mailCheckName(name) { return this.#act(() => mailCheckName(name)) }
+  mailAttach(index, amount) { return this.#act(() => mailAttach(index, amount)) }
+  mailDetach(index, amount) { return this.#act(() => mailDetach(index, amount)) }
+  // `mail` is { receiver, zeny, title, text, receiverId }; the sender is this character.
+  mailSend(sender, mail) { return this.#act(() => mailSend({ ...mail, sender })) }
   // A private message to one character by name.
   whisper(name, message) { return this.#act(() => whisper(name, message)) }
   // A message to one of the server's global chat channels (#general, #trade, #lfg, #bg).

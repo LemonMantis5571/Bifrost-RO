@@ -239,4 +239,16 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0b3d, -1], // ZC_PC_PURCHASE_ITEMLIST_FROMMC
   [0x0b40, -1], // ZC_PC_PURCHASE_MYITEMLIST
   [0x0b45, 58], // ZC_ADD_ITEM_TO_CART
+  // ---- mail (RODEX) ----
+  [0x09ed, 3], // ZC_ACK_WRITE_MAIL
+  [0x09f2, 12], // ZC_ACK_ZENY_FROM_MAIL
+  [0x09f4, 12], // ZC_ACK_ITEM_FROM_MAIL
+  [0x09f6, 11], // ZC_ACK_DELETE_MAIL
+  [0x0a07, 9], // ZC_ACK_REMOVE_ITEM_MAIL
+  [0x0a12, 27], // ZC_ACK_OPEN_WRITE_MAIL
+  [0x0a32, 2], // ZC_OPEN_RODEX_THROUGH_NPC_ONLY
+  [0x0a51, 34], // ZC_CHECK_RECEIVE_CHARACTER_NAME2
+  [0x0ac2, -1], // ZC_ACK_MAIL_LIST3 (clif_Mail_refreshinbox builds it by hand, so the struct reader never saw it)
+  [0x0b3f, 64], // ZC_ACK_ADD_ITEM_RODEX
+  [0x0b63, -1], // ZC_ACK_READ_RODEX
 ])

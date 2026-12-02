@@ -124,6 +124,10 @@ export class GameState {
   // Another player's shop being looked at: { owner, shopId, title, items }.
   browsing = undefined
   #pendingShopTitle = ""
+  // The mailbox: { unread, mails: [{ inbox, id, read, zeny, items, npc, from, expires, title }], reading (the mail open:
+  // { inbox, id, text, zeny, items }), writing (a mail being written: { items: Map(bag index -> item), weight,
+  // receiver: { charId, job, level, name } once the name was checked }) }.
+  mail = { unread: false, mails: [], reading: undefined, writing: undefined }
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -138,6 +142,7 @@ export class GameState {
     this.vending = undefined
     this.shops = new Map()
     this.browsing = undefined
+    this.mail = { unread: false, mails: [], reading: undefined, writing: undefined }
     this.map = ""
     this.items = new Map()
     this.skills = new Map()
@@ -168,7 +173,7 @@ export class GameState {
     this.whisperPartner = ""
     this.leveling = undefined
     this.battleground = blankBattleground()
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom", "cart", "vending"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom", "cart", "vending", "mail"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -350,6 +355,18 @@ export class GameState {
       case "vendingList":
       case "vendingBuyFailed":
         return this.#vendingEvent(event)
+      case "mailUnread":
+      case "mailList":
+      case "mailRead":
+      case "mailSent":
+      case "mailWriting":
+      case "mailReceiver":
+      case "mailAttached":
+      case "mailDetached":
+      case "mailTaken":
+      case "mailDeleted":
+      case "mailNpcOnly":
+        return this.#mailEvent(event)
       case "storageClosed":
         this.storage = undefined
         this.#emit("storage")
@@ -1265,6 +1282,91 @@ export class GameState {
     }
     this.#emit("vending", detail)
     return true
+  }
+
+  // Mail. The detail of the "mail" topic says what happened, for the chat log.
+  #mailEvent(event) {
+    const mail = this.mail
+    let detail
+    switch (event.type) {
+      case "mailUnread":
+        if (event.unread && !mail.unread) detail = { type: "unread" }
+        mail.unread = event.unread
+        break
+      case "mailList":
+        mail.mails = event.mails
+        break
+      case "mailRead": {
+        const { type, ...reading } = event
+        mail.reading = reading
+        const listed = mail.mails.find(entry => entry.id === event.id)
+        if (listed) listed.read = true
+        break
+      }
+      case "mailTaken":
+        if (event.result !== 0) {
+          detail = { type: "takeFailed", what: event.what, result: event.result }
+          break
+        }
+        if (mail.reading?.id === event.id) {
+          if (event.what === "zeny") mail.reading.zeny = 0
+          else mail.reading.items = []
+        }
+        for (const entry of mail.mails) if (entry.id === event.id) entry[event.what] = false
+        detail = { type: "taken", what: event.what }
+        break
+      case "mailDeleted":
+        mail.mails = mail.mails.filter(entry => entry.id !== event.id)
+        if (mail.reading?.id === event.id) mail.reading = undefined
+        detail = { type: "deleted" }
+        break
+      case "mailWriting":
+        if (event.ok) mail.writing = { items: new Map(), weight: 0, receiver: mail.writing?.receiver }
+        else detail = { type: "writeRefused" }
+        break
+      case "mailReceiver":
+        if (!mail.writing) return false
+        mail.writing.receiver = event.charId ? { charId: event.charId, job: event.job, level: event.level, name: event.name } : undefined
+        if (!event.charId) detail = { type: "noReceiver" }
+        break
+      case "mailAttached": {
+        const writing = mail.writing
+        if (!writing) return false
+        if (event.result !== 0) {
+          detail = { type: "attachFailed", result: event.result }
+          break
+        }
+        const known = writing.items.get(event.item.index)
+        writing.items.set(event.item.index, known ? { ...known, count: known.count + event.item.count } : event.item)
+        writing.weight = event.weight
+        break
+      }
+      case "mailDetached": {
+        const writing = mail.writing
+        const known = writing?.items.get(event.index)
+        if (!known || !event.ok) return false
+        if (known.count > event.count) writing.items.set(event.index, { ...known, count: known.count - event.count })
+        else writing.items.delete(event.index)
+        writing.weight = event.weight
+        break
+      }
+      case "mailSent":
+        if (event.result === 0) mail.writing = undefined
+        detail = { type: event.result === 0 ? "sent" : "sendFailed", result: event.result }
+        break
+      case "mailNpcOnly":
+        detail = { type: "npcOnly" }
+        break
+    }
+    this.#emit("mail", detail)
+    return true
+  }
+
+  // The player stopped writing a mail (the server is told by mailCancel).
+  stopWritingMail() {
+    if (!this.mail.writing) return
+    this.mail.writing = undefined
+    this.#emit("mail")
   }
 
   // The name of the shop this character is opening (the server does not repeat it to its owner).

@@ -732,7 +732,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x090e:
       return { type: "battlegroundQueueEnded" }
     default:
-      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data) ?? decodeVendingPacket(id, bytes, data)
+      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data) ?? decodeVendingPacket(id, bytes, data) ?? decodeMailPacket(id, bytes, data)
   }
 }
 
@@ -1034,6 +1034,84 @@ function decodeVendingPacket(id, bytes, data) {
     // 6 the shop changed, 7 nothing on sale.
     case 0x0135:
       return { type: "vendingBuyFailed", index: data.getUint16(2, true), amount: data.getUint16(4, true), result: bytes[6] }
+    default:
+      return undefined
+  }
+}
+
+// Mail (RODEX), as rAthena sends it to clients from 2017-04-19 on (clif_Mail_* in clif.cpp). A mail's number is 64
+// bits wide; the server's are small, so a plain number holds them. `inbox` is 0 for the character's own mail, 1 for
+// mail to the account and 2 for mail sent back.
+const mailKinds = { zeny: 0x2, items: 0x4, npc: 0x8 }
+function decodeMailPacket(id, bytes, data) {
+  switch (id) {
+    // ZC_NOTIFY_UNREADMAIL: 1 there is mail not read yet.
+    case 0x09e7:
+      return { type: "mailUnread", unread: bytes[2] === 1 }
+    // ZC_ACK_MAIL_LIST3: <length>.W <unknown>.B { <inbox>.B <mail>.Q <read>.B <kind>.B <sender>.24B <seconds left>.L
+    // <title length>.W <title>.?B }*
+    case 0x0ac2: {
+      const mails = []
+      for (let at = 5; at + 41 <= bytes.length;) {
+        const titleLength = data.getUint16(at + 39, true)
+        const kind = bytes[at + 10]
+        mails.push({
+          inbox: bytes[at], id: Number(data.getBigUint64(at + 1, true)), read: bytes[at + 9] === 1,
+          zeny: Boolean(kind & mailKinds.zeny), items: Boolean(kind & mailKinds.items), npc: Boolean(kind & mailKinds.npc),
+          from: text(bytes, at + 11, at + 35), expires: data.getUint32(at + 35, true), title: text(bytes, at + 41, at + 41 + titleLength),
+        })
+        at += 41 + titleLength
+      }
+      return { type: "mailList", mails }
+    }
+    // ZC_ACK_READ_RODEX (0x0b63): <length>.W <inbox>.B <mail>.Q <text length>.W <zeny>.Q <items>.B <text>.?B, then
+    // { <amount>.W <item>.L <identified>.B <damaged>.B <cards>.16B <location>.L <kind>.B <look>.W <bound>.W
+    // <options>.25B <refine>.B <grade>.B }*
+    case 0x0b63: {
+      const textLength = data.getUint16(13, true)
+      const items = []
+      for (let at = 24 + textLength, count = 0; count < bytes[23] && at + 60 <= bytes.length; at += 60, count++) {
+        items.push({
+          count: data.getUint16(at, true), id: data.getUint32(at + 2, true), identified: bytes[at + 6] === 1, damaged: bytes[at + 7] === 1,
+          cards: [0, 1, 2, 3].map(slot => data.getUint32(at + 8 + slot * 4, true)), location: data.getUint32(at + 24, true), kind: bytes[at + 28], refine: bytes[at + 58],
+        })
+      }
+      return { type: "mailRead", inbox: bytes[4], id: Number(data.getBigUint64(5, true)), zeny: Number(data.getBigUint64(15, true)), text: text(bytes, 24, 24 + textLength), items }
+    }
+    // ZC_ACK_WRITE_MAIL: 0 sent, 1 failed, 2 too many mails today, 3 an item could not go, 4 no such character, 5 they
+    // take no whispers or mail from this one.
+    case 0x09ed:
+      return { type: "mailSent", result: bytes[2] }
+    // ZC_ACK_OPEN_WRITE_MAIL: <receiver>.24B <ok>.B
+    case 0x0a12:
+      return { type: "mailWriting", receiver: text(bytes, 2, 26), ok: bytes[26] === 1 }
+    // ZC_CHECK_RECEIVE_CHARACTER_NAME2: <char>.L <job>.W <level>.W <name>.24B; char 0 when there is nobody of that name.
+    case 0x0a51:
+      return { type: "mailReceiver", charId: data.getUint32(2, true), job: data.getInt16(6, true), level: data.getInt16(8, true), name: text(bytes, 10, 34) }
+    // ZC_ACK_ADD_ITEM_RODEX (0x0b3f): <result>.B <bag index>.W <amount>.W <item>.L <kind>.B <identified>.B <damaged>.B
+    // <cards>.16B <options>.25B <weight>.W <favourite>.B <location>.L <refine>.B <grade>.B; result 0 attached, 1 too
+    // heavy, 2 failed, 3 no room, 4 cannot be traded.
+    case 0x0b3f:
+      return {
+        type: "mailAttached", result: bytes[2], weight: data.getInt16(55, true),
+        item: {
+          index: data.getUint16(3, true), count: data.getUint16(5, true), id: data.getUint32(7, true), kind: bytes[11], identified: bytes[12] === 1,
+          damaged: bytes[13] === 1, cards: [0, 1, 2, 3].map(slot => data.getUint32(14 + slot * 4, true)), location: data.getUint32(58, true), refine: bytes[62],
+        },
+      }
+    // ZC_ACK_REMOVE_ITEM_MAIL: <ok>.B <bag index>.W <amount>.W <weight>.W
+    case 0x0a07:
+      return { type: "mailDetached", ok: bytes[2] === 1, index: data.getUint16(3, true), count: data.getUint16(5, true), weight: data.getInt16(7, true) }
+    // ZC_ACK_ZENY_FROM_MAIL and ZC_ACK_ITEM_FROM_MAIL: <mail>.Q <inbox>.B <result>.B, 0 taken.
+    case 0x09f2:
+    case 0x09f4:
+      return { type: "mailTaken", what: id === 0x09f2 ? "zeny" : "items", id: Number(data.getBigUint64(2, true)), inbox: bytes[10], result: bytes[11] }
+    // ZC_ACK_DELETE_MAIL: <inbox>.B <mail>.Q
+    case 0x09f6:
+      return { type: "mailDeleted", inbox: bytes[2], id: Number(data.getBigUint64(3, true)) }
+    // ZC_OPEN_RODEX_THROUGH_NPC_ONLY
+    case 0x0a32:
+      return { type: "mailNpcOnly" }
     default:
       return undefined
   }

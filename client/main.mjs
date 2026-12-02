@@ -39,6 +39,7 @@ import { createToggles } from "./toggles.mjs"
 import { createChatRoom } from "./ui/chatroom.mjs"
 import { createCart } from "./ui/cart.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
+import { createMail } from "./ui/mail.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
@@ -640,6 +641,22 @@ async function start() {
     }
   })
   state.on("cart", detail => { if (detail?.type === "refused") tell(ui.cart.refused[detail.result] ?? ui.cart.refused[0]) })
+  // Mail: what happened, told in the chat.
+  state.on("mail", detail => {
+    const words = ui.mail
+    switch (detail?.type) {
+      case "unread": if (!windows.mail.isOpen) tell(words.unread); break
+      case "sent": tell(words.sent); break
+      case "sendFailed": tell(words.sendFailed[detail.result] ?? words.sendFailed[1]); break
+      case "noReceiver": tell(words.noReceiver); break
+      case "writeRefused": tell(words.writeRefused); break
+      case "attachFailed": tell(words.attachFailed[detail.result] ?? words.attachFailed[2]); break
+      case "taken": tell(words.taken[detail.what]); break
+      case "takeFailed": tell(words.takeFailed[detail.what]); break
+      case "deleted": tell(words.deleted); break
+      case "npcOnly": tell(words.npcOnly); break
+    }
+  })
   // A click on a sign over someone: the merchant's own shop, another's shop, or into a chat room (with its password
   // when it has one).
   scene.onSign = async id => {
@@ -895,6 +912,15 @@ async function start() {
     if (amount && state.cart) session.cartTake(carted.index, amount)
   }
 
+  // ---- mail ----
+
+  async function attachToMail(item) {
+    if (!item || item.equipped || !windows.mail.writing) return
+    await locale.prepareItems([item.id])
+    const amount = item.count > 1 ? await askAmount(ui.mail.attachHow(nameOf(item.id)), item.count) : 1
+    if (amount && windows.mail.writing) session.mailAttach(item.index, amount)
+  }
+
   // ---- storage ----
 
   async function takeFromStorage(stored) {
@@ -956,6 +982,7 @@ async function start() {
     if (state.trade?.phase === "open") return offerItem(item)
     if (state.storage) return storeItem(item)
     if (state.cart && windows.cart.isOpen && !item.equipped) return putInCart(item)
+    if (windows.mail.writing && !item.equipped) return attachToMail(item)
     if (reviveTokenIds.has(item.id)) {
       if (state.self.dead) session.autoRevive()
       return
@@ -989,6 +1016,7 @@ async function start() {
       state.trade?.phase === "open" && !item.equipped && { label: ui.inventory.offer, action: () => offerItem(item) },
       state.storage && !item.equipped && { label: ui.storage.store, action: () => storeItem(item) },
       state.cart && !item.equipped && { label: ui.cart.put, action: () => putInCart(item) },
+      windows.mail.writing && !item.equipped && { label: ui.mail.attach, action: () => attachToMail(item) },
       !item.equipped && { label: ui.inventory.drop, danger: true, action: () => dropItem(item) },
     ], itemDisplayName(info, item))
   }
@@ -1189,6 +1217,9 @@ async function start() {
       case "chat":
         windows.chatroom.open()
         return true
+      case "mail":
+        windows.mail.open()
+        return true
       case "q":
         if (state.chatRoom) session.chatRoomLeave()
         else tell(ui.chatRoom.none)
@@ -1273,6 +1304,7 @@ async function start() {
     cart: createCart({ state, locale, assets, onTake: carted => takeFromCart(carted), onPut: index => putInCart(state.items.get(index)), onInspect: inspectItem }),
     vending: createVending({ state, locale, assets, session, onInspect: inspectItem }),
     shopbrowse: createShopBrowser({ state, locale, assets, session, onInspect: inspectItem }),
+    mail: createMail({ state, locale, assets, session, onAttach: index => attachToMail(state.items.get(index)), onInspect: inspectItem }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,

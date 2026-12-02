@@ -832,3 +832,72 @@ export function vendingBuy(accountId, shopId, items) {
   })
   return bytes
 }
+
+// ---- mail (RODEX; clif_parse_Mail_* in rAthena's clif.cpp for clients from 2017-04-19 on) ----
+
+// A mail's number is 64 bits wide on the wire.
+function withMail(code, size, mailId, inbox, inboxFirst) {
+  const bytes = packet(code, size)
+  const data = view(bytes)
+  if (inboxFirst) {
+    bytes[2] = inbox
+    data.setBigUint64(3, BigInt(mailId), true)
+  } else {
+    data.setBigUint64(2, BigInt(mailId), true)
+    bytes[10] = inbox
+  }
+  return bytes
+}
+// CZ_OPEN_MAILBOX2 (0x0ac0) and CZ_REQ_REFRESH_MAIL_LIST2 (0x0ac1): <mail id>.Q <unknown>.16B; the server answers with
+// every mail (ZC_ACK_MAIL_LIST3).
+export const mailOpen = () => packet(0x0ac0, 26)
+export const mailRefresh = () => packet(0x0ac1, 26)
+// CZ_CLOSE_MAILBOX
+export const mailClose = () => packet(0x09e9, 2)
+// CZ_REQ_READ_MAIL and CZ_REQ_DELETE_MAIL: <inbox>.B <mail id>.Q
+export const mailRead = (mailId, inbox = 0) => withMail(0x09ea, 11, mailId, inbox, true)
+export const mailDelete = (mailId, inbox = 0) => withMail(0x09f5, 11, mailId, inbox, true)
+// CZ_REQ_ZENY_FROM_MAIL and CZ_REQ_ITEM_FROM_MAIL: <mail id>.Q <inbox>.B
+export const mailTakeZeny = (mailId, inbox = 0) => withMail(0x09f1, 11, mailId, inbox, false)
+export const mailTakeItems = (mailId, inbox = 0) => withMail(0x09f3, 11, mailId, inbox, false)
+// CZ_REQ_OPEN_WRITE_MAIL: <receiver>.24B, which has to come before anything is attached or sent.
+export function mailWrite(receiver) {
+  const bytes = packet(0x0a08, 26)
+  name24(bytes, 2, receiver)
+  return bytes
+}
+// CZ_REQ_CANCEL_WRITE_MAIL
+export const mailCancel = () => packet(0x0a03, 2)
+// CZ_CHECKNAME2 (0x0b97): <name>.24B <own character>.B; ZC_CHECKNAME answers with the character's job and level.
+export function mailCheckName(name) {
+  const bytes = packet(0x0b97, 27)
+  name24(bytes, 2, name)
+  return bytes
+}
+// CZ_REQ_ADD_ITEM_TO_MAIL and CZ_REQ_REMOVE_ITEM_MAIL: <bag index>.W <amount>.W
+function mailItem(code, index, amount) {
+  const bytes = packet(code, 6)
+  view(bytes).setUint16(2, index, true)
+  view(bytes).setUint16(4, amount, true)
+  return bytes
+}
+export const mailAttach = (index, amount) => mailItem(0x0a04, index, amount)
+export const mailDetach = (index, amount) => mailItem(0x0a06, index, amount)
+// CZ_REQ_WRITE_MAIL2 (0x0a6e): <length>.W <receiver>.24B <sender>.24B <zeny>.Q <title length>.W <text length>.W
+// <receiver's char>.L <title>.?B <text>.?B. Both lengths count the closing zero (rAthena copies one byte less).
+export function mailSend({ receiver, sender, zeny = 0, title, text = "", receiverId = 0 }) {
+  const head = latin1(title).subarray(0, 39)
+  const body = latin1(text).subarray(0, 499)
+  const bytes = packet(0x0a6e, 68 + head.length + 1 + body.length + 1)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  name24(bytes, 4, receiver)
+  name24(bytes, 28, sender)
+  data.setBigUint64(52, BigInt(Math.max(0, Math.floor(zeny))), true)
+  data.setUint16(60, head.length + 1, true)
+  data.setUint16(62, body.length + 1, true)
+  data.setUint32(64, receiverId, true)
+  bytes.set(head, 68)
+  bytes.set(body, 68 + head.length + 1)
+  return bytes
+}

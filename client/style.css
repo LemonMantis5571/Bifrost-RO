@@ -2097,6 +2097,32 @@ button, input, select { font: inherit; color: inherit; }
 .guild-bans .name { font-weight: 700; }
 .guild-bans .reason { color: var(--muted); overflow-wrap: anywhere; }
 
+/* ---- the mailbox (client/ui/mail.mjs) ---- */
+.mail-tools { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11.5px; }
+.mail-list { display: grid; gap: 3px; max-height: 210px; margin: 0 0 8px; padding: 0; overflow-y: auto; list-style: none; }
+.mail-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); font-size: 12px; cursor: pointer; }
+.mail-list li:hover, .mail-list li.open { border-color: var(--accent); background: var(--accent-soft); }
+.mail-list li.unread .title { font-weight: 700; }
+.mail-list .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-list .from, .mail-list .left { color: var(--muted); font-size: 11px; }
+.mail-list .marks { color: var(--accent); font-size: 11px; text-align: right; }
+.mail-list .left { text-align: right; }
+.mail-read { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sunken); font-size: 12px; }
+.mail-read header { display: flex; justify-content: space-between; gap: 8px; }
+.mail-text { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mail-take { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+.mail-items { min-height: 0; }
+.mail-drop { min-height: 50px; padding: 4px; border: 1px dashed var(--line); border-radius: var(--radius-sm); }
+.mail-page .field { display: grid; gap: 3px; margin-bottom: 6px; font-size: 12px; }
+.mail-page textarea.input { resize: vertical; min-height: 70px; }
+.mail-page h4 { margin: 6px 0 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.mail-receiver, .mail-zeny { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.mail-who, .mail-cost { padding-bottom: 10px; font-size: 11px; }
+.mail-cost { color: var(--muted); }
+.mail-cost.short { color: #e0483f; }
+.mail-page .actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
+.mail-page .actions .faint { margin-right: auto; font-size: 11px; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each
