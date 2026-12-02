@@ -236,3 +236,20 @@ test("a picture the master picks becomes the 24-bit bitmap rAthena accepts, see-
   const back = await decodeEmblem(await deflateZlib(bitmap))
   assert.deepEqual([...back.rgba.subarray(0, 8)], [10, 20, 30, 255, 0, 0, 0, 0])
 })
+
+test("the guild's expel history comes as ZC_BAN_LIST: a character, a reason and a name each", () => {
+  const entry = (charId, reason, name) => [
+    charId & 0xff, (charId >> 8) & 0xff, (charId >> 16) & 0xff, charId >>> 24,
+    ...Array.from(reason, c => c.charCodeAt(0)), ...new Array(40 - reason.length).fill(0),
+    ...Array.from(name, c => c.charCodeAt(0)), ...new Array(24 - name.length).fill(0),
+  ]
+  const body = [...entry(150399, "Testing the expel list", "Sigrun"), ...entry(7, "", "Old")]
+  const bytes = Uint8Array.from([0x7c, 0x0b, (body.length + 4) & 0xff, (body.length + 4) >> 8, ...body])
+  const event = decodeMapPacket(0x0b7c, bytes)
+  assert.deepEqual(event, { type: "guildBans", bans: [{ charId: 150399, reason: "Testing the expel list", name: "Sigrun" }, { charId: 7, reason: "", name: "Old" }] })
+  const state = new GameState()
+  state.reset(1)
+  state.apply({ type: "guildBelong", guildId: 3, emblem: 0, mode: 0x111, master: true, name: "Halvard Hall", masterCharId: 2 })
+  state.apply(event)
+  assert.equal(state.guild.bans.length, 2)
+})

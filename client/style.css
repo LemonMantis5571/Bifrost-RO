@@ -2088,6 +2088,15 @@ button, input, select { font: inherit; color: inherit; }
 .vending-foot > span { margin-right: auto; font-size: 11.5px; }
 .vending-total.short { color: #e0483f; }
 
+/* ---- the guild's Expel History (client/ui/guild.mjs) ---- */
+/* Six tabs do not fit the window's width in one row: they wrap onto a second. */
+.guild-tabs { flex-wrap: wrap; }
+.guild-tabs button { flex: 1 0 auto; padding: 2px 7px; }
+.guild-bans { display: grid; gap: 4px; margin: 0; padding: 0; max-height: 330px; overflow-y: auto; list-style: none; }
+.guild-bans li { display: grid; gap: 1px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); font-size: 12px; }
+.guild-bans .name { font-weight: 700; }
+.guild-bans .reason { color: var(--muted); overflow-wrap: anywhere; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each

@@ -1,7 +1,8 @@
 // The Guild window (Alt+G), with the tabs of the original client's guild window: Guild Info (the guild, its
 // emblem, master, members, level, territory, notice, allies and antagonists), Members (online state, position, and
 // for those with the right, a position to give or an expulsion), Positions (names and rights, which the master sets),
-// Skills (the guild's skills, which the master raises) and Notice (which the master posts). The server answers each
+// Skills (the guild's skills, which the master raises), Notice (which the master posts) and Expel History (who was
+// expelled, and why: ZC_BAN_LIST, clif_guild_expulsionlist). The server answers each
 // tab when it is opened (CZ_REQ_GUILD_MENU, clif_parse_GuildRequestInfo in rAthena's clif.cpp).
 //
 // Without a guild it offers to found one: rAthena takes an Emperium from the bag for it (guild_create, guild.cpp).
@@ -17,7 +18,7 @@ const mayExpel = 0x10
 // May open the guild's storage: rAthena asks for it from clients of 2014-02-05 on (storage_guild_storageopen).
 const mayStore = 0x100
 // What CZ_REQ_GUILD_MENU asks for, by tab.
-const pages = { info: 0, members: 1, positions: 2, skills: 3 }
+const pages = { info: 0, members: 1, positions: 2, skills: 3, expelled: 4 }
 
 export function createGuild({ state, locale, session, emblems, onWhisper, onNotice }) {
   const words = ui.guild
@@ -41,6 +42,7 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
     session.guildPage(pages.members)
     if (tab === "positions") session.guildPage(pages.positions)
     if (tab === "skills") session.guildPage(pages.skills)
+    if (tab === "expelled") session.guildPage(pages.expelled)
   }
 
   const myMode = () => (state.guild?.master ? 0xff : state.guild?.mode ?? 0)
@@ -65,7 +67,7 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
     })))
     if (tab === "positions" && positionDraft) return
     if (tab === "notice" && noticeDraft) return
-    content.replaceChildren(...{ info, members, positions, skills, notice }[tab](guild))
+    content.replaceChildren(...{ info, members, positions, skills, notice, expelled }[tab](guild))
   }
 
   function foundGuild() {
@@ -276,6 +278,14 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
           ? el("button", { class: "btn small", type: "button", textContent: words.learn, onClick: () => { session.addSkillPoint(skill.id); setTimeout(() => session.guildPage(pages.skills), 400) } })
           : null))),
     ]
+  }
+
+  // The characters expelled from the guild, newest last, with the reason the one who expelled them gave.
+  function expelled(guild) {
+    if (!guild.bans.length) return [el("p", { class: "muted", textContent: words.noBans })]
+    return [el("ul", { class: "guild-bans" }, ...guild.bans.map(ban => el("li", {},
+      el("span", { class: "name", textContent: ban.name }),
+      el("span", { class: "reason", textContent: ban.reason || words.noReason }))))]
   }
 
   function notice(guild) {
