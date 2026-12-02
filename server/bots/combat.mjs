@@ -6,6 +6,7 @@
 import { isMvpMob } from "../../client/mvp.mjs"
 import { approachCell } from "../../client/controls.mjs"
 import { consumables, efst, emotes, skills } from "./builds.mjs"
+import { healingPotions } from "./errands.mjs"
 import { canReach, distance, findDenseCluster, hasLineOfSight, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
 
 // opt1 values in rAthena (entity / stateChange): 1=Stone, 2=Freeze, 3=Stun, 4=Sleep, 6=Petrifying.
@@ -179,9 +180,9 @@ export function decideSurvival(ctx) {
     const berry = findItem(inventory, consumables.yggBerry) ?? findItem(inventory, consumables.yggSeed)
     if (berry) return { type: "useItem", index: berry.index, itemId: berry.id, urgent: true }
   }
-  // Regular heal potion.
+  // Regular heal potion: the build's own first, then what a Tool Dealer sold the bot (errands.mjs healingPotions).
   if (self.maxHp > 0 && hpRatio < potThreshold) {
-    const pot = findItem(inventory, consumables.whitePot) ?? findItem(inventory, consumables.mastela)
+    const pot = healingPotions.map(id => findItem(inventory, id)).find(Boolean)
     if (pot) return { type: "useItem", index: pot.index, itemId: pot.id }
   }
   // Cure silence/blind/poison/curse on self so casting and attacks aren't blocked.

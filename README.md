@@ -118,11 +118,13 @@ Bifrost can fill the world with bot players: scripted characters that sign in th
 | Add bots to a host that is already running | `npm run bots -- --count 8` |
 | Stop them | They stop with the host (**Ctrl+C**). |
 
-Up to 500 bots can play. They are level 99 characters of 22 jobs, from Knights and Priests to High Wizards, Snipers and Creators, with full Pre-Renewal builds: their class skills, +7 to +10 carded gear and a weight-safe bag of potions, gemstones and arrows. The first dozen keep Prontera lively; larger numbers spread over the towns, fields and dungeons and travel between them on foot, by Kafra and by ship, as players do. Each bot has a part to play:
+Up to 500 bots can play. They are level 99 characters of 22 jobs, from Knights and Priests to High Wizards, Snipers and Creators, with full Pre-Renewal builds: their class skills, +7 to +10 carded gear and a weight-safe bag of potions, gemstones and arrows. The first dozen keep Prontera lively; larger numbers spread over the towns, fields and dungeons and travel between them on foot, by Kafra and by ship, as players do. Homes are dealt out by job, so every town and hunting ground has a mix of classes. Each bot has a part to play:
 
-- **Hunters** fight monsters in the fields and dungeons with their class's skills, loot, and rest when their SP runs low.
+- **Hunters** fight monsters in the fields and dungeons with their class's skills, loot, and rest when their SP runs low. When the bag gets heavy, the potions run low or the hunt has gone on a while, they go back to the nearest town: they save there with the Kafra on the first trip, put the cards they found in Kafra storage, sell the loot and buy wings and potions at the Tool Dealer, then head out again (a Butterfly Wing takes them to the town they saved in).
 - **Buffers** (Priests) heal and bless the players around them in town.
 - **Wanderers** and **sitters** walk the town squares, sit and chat, and greet the players who pass by.
+
+Between those, town bots run errands with the game's own NPCs: they make their town their save point at its Kafra, visit Kafra storage, and walk into the Tool Dealer's shop to sell and restock. Now and then one calls a few bots nearby into a party, a healer and a front line first, leads them to a field or dungeon near town, hunts there for a while and brings them back.
 
 ### In your party
 

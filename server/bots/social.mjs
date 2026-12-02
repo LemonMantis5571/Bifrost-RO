@@ -35,7 +35,7 @@ export const lines = {
     "Lunatics are cute until they bite.",
     "Warming up my aim before an MVP run.",
   ],
-  greetings: ["Hi, %s!", "Hello, %s!", "Welcome to Prontera, %s!", "Hey %s, nice to see you."],
+  greetings: ["Hi, %s!", "Hello, %s!", "Good to see you, %s!", "Hey %s, nice to see you."],
   partyJoin: [
     "Count me in! Ready whenever you are.",
     "On my way! Just say the word for Endless Tower or hunting.",
@@ -86,6 +86,37 @@ export const lines = {
   cooldownBlocked: [
     "My Endless Tower cooldown is still active, I can't enter yet!",
   ],
+  // Errands (bots/errands.mjs), said in public as a player says what they are up to.
+  errandShop: [
+    "Off to the Tool Dealer, back in a bit.",
+    "Need to restock potions.",
+    "Time to sell all this loot.",
+    "Running low on wings, quick shop trip.",
+  ],
+  errandStorage: [
+    "Dropping my cards off at the Kafra.",
+    "Kafra run, brb.",
+    "Bag's a mess, storing a few things.",
+  ],
+  errandSave: [
+    "Saving my respawn point here.",
+    "I'll make this town home, saving with the Kafra.",
+  ],
+  backToTown: [
+    "Bag's full, heading back to town.",
+    "Almost out of potions, going to restock.",
+    "Heading to town to sell the loot.",
+  ],
+  partyRecruit: [
+    "Putting a party together for %s! %n, coming?",
+    "Party heading to %s, who's in? %n?",
+    "Anyone up for %s? %n, let's go!",
+  ],
+  partyAccept: ["Count me in!", "Sure, I'm in.", "On my way!", "Let's do it!"],
+  partyOff: ["Everyone here? Off to %s, stay close!", "Let's go, %s isn't far.", "Follow me to %s!"],
+  partyHunt: ["Pull them to me!", "Nice, this spot is good.", "Watch your HP, everyone."],
+  partyReturn: ["Bags are getting heavy, back to town!", "Good run, let's head back.", "That's enough for now, back to town."],
+  partyThanks: ["Thanks for the party, see you around!", "gg everyone, that was fun!", "Good hunt, thanks all!"],
   helpReply: "Party commands: follow, stay, aggressive/push, passive/defensive, buff, heal, res, go/portal, et/tower, reset, status, leave.",
 }
 

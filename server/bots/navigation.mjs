@@ -46,6 +46,27 @@ export function wanderTarget(grid, home, radius, random = Math.random, tries = 4
   return undefined
 }
 
+/**
+ * `grid` with the cells of every warp portal of the map closed, for walking about. A bot crossing a town to its
+ * Kafra otherwise steps on a shop's door or a town gate on the way and finds itself elsewhere. `portals` are
+ * [x, y, width, height] (locale/warps.mjs buildPortalAreas), or [x, y, ...] from warps.json, taken as a door's
+ * three by three. A walk onto a portal on purpose uses the map's own grid.
+ */
+export function withoutDoors(grid, portals = []) {
+  if (!grid || !portals?.length) return grid
+  const cells = Uint8Array.from(grid.cells)
+  for (const [px, py, width, height] of portals) {
+    const across = Number.isInteger(width) ? width : 1
+    const down = Number.isInteger(height) ? height : 1
+    for (let y = py - down; y <= py + down; y++) {
+      for (let x = px - across; x <= px + across; x++) {
+        if (x >= 0 && y >= 0 && x < grid.width && y < grid.height) cells[y * grid.width + x] = 0
+      }
+    }
+  }
+  return { ...grid, cells }
+}
+
 /** The closest unit that passes `filter` within `range` cells of `from`. */
 export function nearest(units, from, filter, range = Infinity) {
   let best

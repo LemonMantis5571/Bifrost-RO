@@ -5,9 +5,9 @@
 // (including Basic Skill Lv.9 so bots can sit, emote, join parties, and trade), and a weight-safe
 // supply kit (<50% weight even for low-STR casters so natural HP/SP regeneration stays active).
 import { randomBytes } from "node:crypto"
-import { battlegroundNames, botNames, huntZones, townZones, worldZoneFor } from "./world.mjs"
+import { battlegroundNames, botNames, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor } from "./world.mjs"
 
-export { battlegroundNames, botNames, huntZones, townZones, worldZoneFor }
+export { battlegroundNames, botNames, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor }
 
 export const buildVersion = 9
 
@@ -988,11 +988,23 @@ const pick = (list, random) => list[Math.floor(random() * list.length)]
 /**
  * The plan for `count` bots: who they are, where they live, and what they do. Bots already saved keep their
  * account, character and job; new ones are added after them and spread across all 80 Pre-Renewal world maps.
+ * Homes are dealt by job (world.mjs `placeHome`), so every town and hunting ground has a mix of jobs. A saved
+ * bot whose home was dealt by an older layout gets a new one, marked `relocate` when it moves to another map, so
+ * that the host puts its character there before it signs in (bots.mjs).
  */
 export function planRoster(count, saved = []) {
-  const roster = saved.slice(0, count).map((bot, index) => {
-    const zone = bot.home ?? worldZoneFor(index, bot.role)
-    return { ...bot, home: { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius }, costume: bot.costume ?? costumeFor(bot.name) }
+  const load = homeLoad()
+  const kept = saved.slice(0, count)
+  // Bots already on this layout stay where they are; the others are placed around them.
+  for (const bot of kept) if (bot.layout === homeLayout && bot.home) load.add(bot.home, bot.job)
+  const roster = kept.map((bot, index) => {
+    const entry = { ...bot, costume: bot.costume ?? costumeFor(bot.name) }
+    if (bot.layout === homeLayout && bot.home) return entry
+    const zone = placeHome(index, bot.role, bot.job, load)
+    entry.home = { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius }
+    entry.layout = homeLayout
+    if (bot.home?.map !== zone.map || bot.relocate) entry.relocate = true
+    return entry
   })
   for (let index = roster.length; index < count; index++) {
     const name = botNames[index % botNames.length] + (index >= botNames.length ? String(Math.floor(index / botNames.length) + 1) : "")
@@ -1005,9 +1017,11 @@ export function planRoster(count, saved = []) {
     } else if (index < 12) {
       role = index % 4 === 3 ? "hunter" : index % 3 === 0 ? "sitter" : "wanderer"
     } else {
-      role = index % 2 === 1 ? "hunter" : index % 5 === 0 ? "sitter" : "wanderer"
+      // Every other bot hunts. Jobs come round every 22 bots, an even number, so the turn flips with each round:
+      // otherwise the same eleven jobs would always hunt and the other eleven never leave town.
+      role = (index + Math.floor(index / jobs.length)) % 2 === 1 ? "hunter" : index % 5 === 0 ? "sitter" : "wanderer"
     }
-    const zone = worldZoneFor(index, role)
+    const zone = placeHome(index, role, job.name, load)
     roster.push({
       name,
       username: `bot${name.toLowerCase()}`,
@@ -1015,6 +1029,7 @@ export function planRoster(count, saved = []) {
       job: job.name,
       role,
       home: { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius },
+      layout: homeLayout,
       sex: job.sex ?? (random() < 0.5 ? "M" : "F"),
       hair: 1 + Math.floor(random() * 17),
       hairColor: Math.floor(random() * 9),
@@ -1349,14 +1364,16 @@ export function batchCharacterStatements(creates, updates) {
         + ` last_map, last_x, last_y, save_map, save_x, save_y) VALUES ${values.join(", ")};`,
     )
   }
-  for (const { bot, charId } of updates) {
+  for (const { bot, charId, spawn } of updates) {
     const job = jobOf(bot.job)
     const [str, agi, vit, int, dex, luk] = job.stats
     const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
+    // A bot given a new home (planRoster `relocate`) starts there; its save point stays Prontera's.
+    const moved = spawn ? `, last_map=${quote(spawn.map)}, last_x=${spawn.x}, last_y=${spawn.y}` : ""
     statements.push(
       `UPDATE \`char\` SET class=${job.id}, base_level=99, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
         + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(job)},`
-      + ` zeny=5000000, hp=99999, sp=99999 WHERE char_id=${charId};`,
+      + ` zeny=5000000, hp=99999, sp=99999${moved} WHERE char_id=${charId};`,
     )
   }
   return statements.join("\n")

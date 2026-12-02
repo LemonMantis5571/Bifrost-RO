@@ -13,14 +13,23 @@ import { readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 
 const tab = String.fromCharCode(9)
-const portalLine = new RegExp(`^([A-Za-z0-9_@-]+),(\\d+),(\\d+)(?:,\\d+)?${tab}+warp2?(?:\\([^)]*\\))?${tab}+[^${tab}]+${tab}+\\d+,\\d+,([A-Za-z0-9_@-]+),\\d+,\\d+`)
+const portalLine = new RegExp(`^([A-Za-z0-9_@-]+),(\\d+),(\\d+)(?:,\\d+)?${tab}+warp2?(?:\\([^)]*\\))?${tab}+[^${tab}]+${tab}+(\\d+),(\\d+),([A-Za-z0-9_@-]+),\\d+,\\d+`)
 
-/** The portals a warp script makes: [{ map, x, y, to }]. */
+/**
+ * The portals a warp script makes: [{ map, x, y, to, width, height }]. A portal is stepped into anywhere `width`
+ * cells either side of x and `height` either side of y (rAthena npc.cpp, npc_touch_area): a town gate spans many
+ * cells, a door three.
+ */
 export function parseWarps(text) {
   const portals = []
   for (const line of text.split(/\r?\n/)) {
     const match = portalLine.exec(line)
-    if (match) portals.push({ map: match[1].toLowerCase(), x: Number(match[2]), y: Number(match[3]), to: match[4].toLowerCase() })
+    if (match) {
+      portals.push({
+        map: match[1].toLowerCase(), x: Number(match[2]), y: Number(match[3]), to: match[6].toLowerCase(),
+        width: Number(match[4]), height: Number(match[5]),
+      })
+    }
   }
   return portals
 }
@@ -41,28 +50,45 @@ async function scriptsUnder(directory) {
   return files
 }
 
-/**
- * { "<map>": [[x, y, "<map it leads to>"], ...] } from the warp scripts copied out of the game server
- * (rathena-data.mjs). A server whose scripts were not copied gives an empty table.
- */
-export async function buildWarps({ rathenaDir }) {
+/** Every portal of the warp scripts the server loads, each spot once. */
+async function readPortals(rathenaDir) {
   const read = file => readFile(file, "utf8").catch(() => undefined)
   const lists = (await Promise.all(["npc/scripts_warps.conf", "npc/pre-re/scripts_warps.conf"].map(file => read(path.join(rathenaDir, file))))).filter(text => text !== undefined)
   // Without the lists, every script in the two folders counts.
   const files = lists.length
     ? lists.flatMap(listedScripts).map(file => path.join(rathenaDir, file))
     : [...await scriptsUnder(path.join(rathenaDir, "npc", "warps")), ...await scriptsUnder(path.join(rathenaDir, "npc", "pre-re", "warps"))]
-  const warps = {}
+  const portals = []
   const seen = new Set()
   for (const file of files) {
     const text = await read(file)
     if (text === undefined) continue
-    for (const { map, x, y, to } of parseWarps(text)) {
-      const key = `${map},${x},${y}`
+    for (const portal of parseWarps(text)) {
+      const key = `${portal.map},${portal.x},${portal.y}`
       if (seen.has(key)) continue
       seen.add(key)
-      ;(warps[map] ??= []).push([x, y, to])
+      portals.push(portal)
     }
   }
+  return portals
+}
+
+/**
+ * { "<map>": [[x, y, "<map it leads to>"], ...] } from the warp scripts copied out of the game server
+ * (rathena-data.mjs). A server whose scripts were not copied gives an empty table.
+ */
+export async function buildWarps({ rathenaDir }) {
+  const warps = {}
+  for (const { map, x, y, to } of await readPortals(rathenaDir)) (warps[map] ??= []).push([x, y, to])
   return warps
+}
+
+/**
+ * { "<map>": [[x, y, width, height], ...] }: the cells each portal covers, for bot players that keep off doors
+ * and gates while walking about (server/bots/navigation.mjs withoutDoors).
+ */
+export async function buildPortalAreas({ rathenaDir }) {
+  const areas = {}
+  for (const { map, x, y, width, height } of await readPortals(rathenaDir)) (areas[map] ??= []).push([x, y, width, height])
+  return areas
 }

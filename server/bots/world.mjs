@@ -200,7 +200,65 @@ const nonPronteraTowns = townZones.filter(z => !z.hub)
 const pronteraHubs = townZones.filter(z => z.hub)
 
 /**
- * Deterministically assigns a home zone across all 80 Pre-Renewal maps.
+ * The version of the way homes are dealt out. A saved bot whose `layout` is older gets a new home the next time
+ * the roster is planned (its account, character and job stay). Layout 1 handed out towns in a cycle of 42 bots
+ * while jobs came round every 21, so every town got one job only (all Bards in Payon, all Assassin Crosses in
+ * Geffen); layout 2 deals homes by job (`placeHome`).
+ */
+export const homeLayout = 2
+
+const zoneKey = zone => `${zone.map}:${zone.x}:${zone.y}`
+
+/** How many bots, and of which jobs, live in each zone so far: what `placeHome` balances. */
+export function homeLoad() {
+  const zones = new Map()
+  return {
+    add(zone, job) {
+      const entry = zones.get(zoneKey(zone)) ?? { total: 0, jobs: new Map() }
+      entry.total++
+      entry.jobs.set(job, (entry.jobs.get(job) ?? 0) + 1)
+      zones.set(zoneKey(zone), entry)
+    },
+    of(zone) {
+      return zones.get(zoneKey(zone)) ?? { total: 0, jobs: new Map() }
+    },
+  }
+}
+
+/**
+ * A home for the bot at `index` with `role` and `job`, given who already lives where (`load`, from `homeLoad`).
+ * The first 12 bots keep Prontera and its south field busy, so a small world is lively at once. Every other bot
+ * goes to the town (or, for hunters, the field or dungeon) with the fewest bots so far, counting a bot of its own
+ * job there as two more: so each place fills evenly and with a mix of jobs, as a real server's towns look. The
+ * four Prontera districts count three quarters of a town each, so the capital stays the busiest town. Returns the
+ * zone and records the bot in `load`.
+ */
+export function placeHome(index, role, job, load) {
+  let zone
+  if (index < 12) {
+    zone = role === "hunter" ? huntZones[0] : pronteraHubs[0]
+  } else {
+    let bestScore = Infinity
+    const zones = role === "hunter" ? huntZones : townZones
+    for (const [order, candidate] of zones.entries()) {
+      const entry = load.of(candidate)
+      // Ties, and places a bot apart, go by a jitter fixed for each bot and place. In list order instead, the
+      // bots of one round of jobs filled the first towns and the next round's the rest, so towns came out in two
+      // sets of jobs that never met (Payon and Geffen one, Amatsu the other).
+      const jitter = (Math.imul(index + 1, 2654435761) ^ Math.imul(order + 1, 40503)) >>> 0
+      const score = entry.total / (candidate.hub ? 0.75 : 1) + 2 * (entry.jobs.get(job) ?? 0) + (jitter / 4294967296) * 0.9
+      if (score < bestScore) {
+        zone = candidate
+        bestScore = score
+      }
+    }
+  }
+  load.add(zone, job)
+  return zone
+}
+
+/**
+ * The layout-1 home of the bot at `index`, kept for tools that place a single bot without a roster.
  * - First 12 bots stay in the Prontera hub (`prontera` / `prt_fild08`) so small sessions feel lively immediately.
  * - Beyond 12, Prontera stays capped around ~24-30 bots while the remaining hundreds spread across all 22 towns,
  *   16 fields, and 42 classic dungeons!

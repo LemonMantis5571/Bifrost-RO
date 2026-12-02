@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
-import { buildWarps, listedScripts, parseWarps } from "../locale/warps.mjs"
+import { buildPortalAreas, buildWarps, listedScripts, parseWarps } from "../locale/warps.mjs"
 
 const tab = String.fromCharCode(9)
 const line = (...parts) => parts.join(tab)
@@ -21,9 +21,9 @@ test("a warp script gives a portal for every warp line and nothing for the rest"
     "prontera,10,10,0 warp spaces 1,1,prt_in,1,1",
   ].join("\r\n")
   assert.deepEqual(parseWarps(script), [
-    { map: "prontera", x: 156, y: 22, to: "prt_fild08" },
-    { map: "prontera", x: 22, y: 203, to: "prt_fild05" },
-    { map: "prt_in", x: 60, y: 140, to: "prontera" },
+    { map: "prontera", x: 156, y: 22, to: "prt_fild08", width: 1, height: 1 },
+    { map: "prontera", x: 22, y: 203, to: "prt_fild05", width: 2, height: 2 },
+    { map: "prt_in", x: 60, y: 140, to: "prontera", width: 1, height: 1 },
   ])
 })
 
@@ -43,6 +43,8 @@ test("without the lists every warp script counts, and a server without scripts h
   await writeFile(path.join(directory, "npc", "warps", "readme.md"), line("izlude,1,1,0", "warp", "no", "1,1,prontera,1,1"))
   // The same spot named twice is one portal.
   assert.deepEqual(await buildWarps({ rathenaDir: directory }), { izlude: [[30, 78, "prt_fild08"], [100, 100, "izlude_in"]] })
+  // Bot players get the cells each portal covers, from the same scripts.
+  assert.deepEqual(await buildPortalAreas({ rathenaDir: directory }), { izlude: [[30, 78, 1, 1], [100, 100, 1, 1]] })
   // A list that names a script that is not there does no harm.
   await writeFile(path.join(directory, "npc", "scripts_warps.conf"), "npc: npc/warps/cities/izlude.txt\nnpc: npc/warps/cities/gone.txt\n")
   assert.deepEqual(await buildWarps({ rathenaDir: directory }), { izlude: [[30, 78, "prt_fild08"]] })

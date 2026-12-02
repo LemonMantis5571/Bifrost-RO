@@ -11,7 +11,7 @@
 //      seamlessly falling back to Kafra + boats + portals when disabled (`warper=0`) or locked (`towns_only`).
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { buildWarps } from "../locale/warps.mjs"
+import { buildPortalAreas, buildWarps } from "../locale/warps.mjs"
 import { distance, isTowerMap, normalizeMapName } from "./navigation.mjs"
 
 // Official Kafra Employee sprites across Pre-Renewal towns.
@@ -366,6 +366,11 @@ export async function loadWorldWarps(root) {
     } catch { /* fall back to scripts */ }
   }
   return buildWarps({ rathenaDir: path.join(root, ".bifrost", "rathena") }).catch(() => ({}))
+}
+
+/** The cells each portal covers, from the warp scripts copied out of the game server (none when they are not there). */
+export function loadPortalAreas(root) {
+  return buildPortalAreas({ rathenaDir: path.join(root, ".bifrost", "rathena") }).catch(() => ({}))
 }
 
 /**
