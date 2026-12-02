@@ -3,7 +3,8 @@
 // for those with the right, a position to give or an expulsion), Positions (names and rights, which the master sets),
 // Skills (the guild's skills, which the master raises), Notice (which the master posts) and Expel History (who was
 // expelled, and why: ZC_BAN_LIST, clif_guild_expulsionlist). The server answers each
-// tab when it is opened (CZ_REQ_GUILD_MENU, clif_parse_GuildRequestInfo in rAthena's clif.cpp).
+// tab when it is opened (CZ_REQ_GUILD_MENU, clif_parse_GuildRequestInfo in rAthena's clif.cpp). Guild Info also has
+// Bifrost's own Guild Storage button for positions with the storage right (rathena/npc/bifrost_storage.txt).
 //
 // Without a guild it offers to found one: rAthena takes an Emperium from the bag for it (guild_create, guild.cpp).
 import { deflateZlib, encodeEmblemBitmap } from "../guild-emblems.mjs"
@@ -45,7 +46,15 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
     if (tab === "expelled") session.guildPage(pages.expelled)
   }
 
-  const myMode = () => (state.guild?.master ? 0xff : state.guild?.mode ?? 0)
+  // The character's own rights. Its position's, when known: a change to a position reaches every member
+  // (clif_guild_positionchanged), while ZC_UPDATE_GDID's mode is only sent on arriving.
+  const myMode = () => {
+    const guild = state.guild
+    if (!guild) return 0
+    if (guild.master) return mayInvite | mayExpel | mayStore
+    const position = guild.members.get(state.characterId)?.position
+    return guild.positions.get(position)?.mode ?? guild.mode ?? 0
+  }
 
   function render() {
     if (!win.isOpen) return
@@ -142,6 +151,7 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
         : el("p", { class: "muted", textContent: words.noNotice })),
       relation(0), relation(1),
       el("div", { class: "guild-actions" },
+        myMode() & mayStore ? el("button", { class: "btn small", type: "button", textContent: words.storage, title: words.storageHint, onClick: () => session.guildStorageOpen() }) : null,
         guild.master ? el("button", { class: "btn small", type: "button", textContent: words.emblem, title: words.emblemHint, onClick: () => emblemFile.click() }) : null,
         guild.master ? emblemFile : null,
         guild.master

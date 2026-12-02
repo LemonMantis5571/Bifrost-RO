@@ -494,6 +494,8 @@ export const ui = {
     rightInvite: "May invite",
     rightExpel: "May expel",
     rightStorage: "Guild storage",
+    storage: "Guild Storage",
+    storageHint: "Opens the guild's storage. It opens in a town.",
     tax: "EXP tax %",
     save: "Save",
     saved: "The guild's changes were sent.",

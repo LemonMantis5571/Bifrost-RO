@@ -20,9 +20,9 @@ RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch /tmp/battleground-support-b
     && git apply /tmp/battleground-requeue.patch && git apply /tmp/battleground-support-balance.patch
 # OFFICIAL_GUILD_STORAGE (config/packets.hpp, on for PACKETVER >= 20131223) makes a guild's storage need the guild
 # skill GD_GUILD_STORAGE, which only Renewal's skill_db has, so on Pre-Renewal no guild could ever open its storage.
-# The original Pre-Renewal game needed no guild skill for it; without the define every guild gets the fixed
-# MAX_GUILD_STORAGE (600 slots, inter_guild_storagemax in char/int_guild.cpp). config/core.hpp includes
-# defines_post.hpp after packets.hpp, so these #undefs win.
+# The guild storage is Bifrost's addition here (the original Pre-Renewal game had none; npc/bifrost_storage.txt
+# opens it): without the define every guild gets the fixed MAX_GUILD_STORAGE (600 slots, inter_guild_storagemax in
+# char/int_guild.cpp). config/core.hpp includes defines_post.hpp after packets.hpp, so these #undefs win.
 RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n#undef OFFICIAL_GUILD_STORAGE\n' >> src/custom/defines_post.hpp \
     && ./configure --enable-prere=yes --enable-packetver=20220406 \
     && make -j"$(nproc)" server

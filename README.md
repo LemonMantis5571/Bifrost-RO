@@ -81,6 +81,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Use a skill from the hotbar | Click it or use its assigned key |
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel; start a line with `%` for the party or `$` for the guild |
 | Found a guild | `/guild` and its name, with an Emperium in the bag; `/help` lists the other chat commands |
+| Open the guild's storage (Bifrost's addition) | **Guild Storage** on the Guild window's Guild Info tab, in a town; the master gives positions the right on the Positions tab |
 | Show an emotion over your head | `/!`, `/?`, `/ok`, `/lv` and the original game's other emotion commands; `Alt+M` lists them all, and `Alt+1` to `Alt+0` send the lines set there |
 | Open a chat room, or join one | `Alt+C` or `/chat`; click the room's sign over its owner to come in, `/q` to leave |
 | Vend, or buy from a vendor | A merchant with a cart (`Alt+W`) uses **Vending** and picks the cart's items and prices; click a shop's sign over its owner to buy |

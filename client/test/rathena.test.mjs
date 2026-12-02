@@ -402,6 +402,83 @@ test("real rAthena: two players whisper, and one fills storages and has them tid
   await settled(() => !state.storage, "the storage closing")
 })
 
+// The guild's storage is Bifrost's addition on Pre-Renewal: rathena/Dockerfile turns off OFFICIAL_GUILD_STORAGE (its
+// guild skill is Renewal's) and rathena/npc/bifrost_storage.txt opens it in a town. rAthena lets in positions with
+// the storage right, one member at a time (storage_guild_storageopen).
+test("real rAthena: a guild's master and a member given the right share the guild storage", { timeout: 120000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const suffix = randomBytes(4).toString("hex")
+  const [nameA, nameB] = [`BifrostG${suffix}`, `BifrostM${suffix}`]
+  // A is an administrator, so that the test can found the guild without an Emperium and hand out potions.
+  const a = await enter(t, token, nameA, { group: 99 })
+  const b = await enter(t, token, nameB)
+  t.after(() => setAccountGroup(nameA, 0))
+  const stateA = a.follow()
+  const stateB = b.follow()
+  const settled = async (done, what) => {
+    for (let waited = 0; waited < 8000; waited += 50) {
+      if (done()) return
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    throw new Error(`Timed out waiting for ${what}.`)
+  }
+  // Asks for the guild storage until the server's storage script answers with a line (dispbottom, ZC_NPC_CHAT); it
+  // ignores a character that is still arriving.
+  const refused = async (player, pattern) => {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const mark = player.count()
+      player.session.guildStorageOpen()
+      await new Promise(resolve => setTimeout(resolve, 500))
+      if (player.events.slice(mark).some(event => event.type === "message" && pattern.test(event.text))) return
+    }
+    throw new Error(`The storage script never said ${pattern}.`)
+  }
+
+  await refused(b, /not in a guild/)
+  await command(a, nameA, `@guild Hall${suffix}`, event => event.type === "guildBelong" && event.master)
+  let mark = b.count()
+  a.session.guildInvite(nameB)
+  const invite = await b.until(event => event.type === "guildInvite", "the guild's invitation", mark)
+  b.session.guildReply(invite.guildId, true)
+  // A new member hears of its guild through ZC_GUILD_INFO; ZC_UPDATE_GDID only comes on arriving.
+  await settled(() => stateB.guild?.id === invite.guildId, "joining the guild")
+  await refused(b, /does not have the right/)
+
+  // The master opens it: 600 slots, and named so that the client shows it as the guild's.
+  a.session.guildStorageOpen()
+  await settled(() => stateA.storage?.ready, "the guild storage opening")
+  assert.equal(stateA.storage.name, "Guild Storage")
+  assert.equal(stateA.storage.guild, true)
+  assert.equal(stateA.storage.max, 600)
+  await command(a, nameA, "@item 501 4", event => event.type === "itemAdded" && event.item.id === 501)
+  const potion = [...stateA.items.values()].find(item => item.id === 501)
+  a.session.storagePut(potion.index, 4)
+  await settled(() => stateA.storage.count === 1, "the potions going in")
+
+  // The master gives the member's position the storage right; the whole guild hears of the change.
+  a.session.guildPage(1)
+  a.session.guildPage(2)
+  await settled(() => [...(stateA.guild.members.values())].some(member => member.name === nameB), "the member list")
+  const position = [...stateA.guild.members.values()].find(member => member.name === nameB).position
+  await settled(() => stateA.guild.positions.get(position)?.mode !== undefined && stateA.guild.positions.get(position)?.name, "the positions")
+  const old = stateA.guild.positions.get(position)
+  a.session.guildPositions([{ ...old, mode: old.mode | 0x100 }])
+  await settled(() => (stateB.guild?.positions.get(position)?.mode ?? 0) & 0x100, "the member hearing of the new right")
+
+  // One member at a time: while the master has it open, the member is turned away.
+  await refused(b, /already open, or another guild member is using it/)
+  a.session.storageClose()
+  await settled(() => !stateA.storage, "the master closing it")
+  b.session.guildStorageOpen()
+  await settled(() => stateB.storage?.ready, "the member opening it")
+  assert.equal(stateB.storage.guild, true)
+  assert.deepEqual([...stateB.storage.items.values()].map(item => [item.id, item.count]), [[501, 4]])
+  b.session.storageClose()
+  await settled(() => !stateB.storage, "the member closing it")
+})
+
 test("real rAthena: the Trainer takes an ordinary player to 99 and 50 in another job", { timeout: 120000 }, async t => {
   const { url, token } = await startBridge(t)
   globalThis.location = url

@@ -240,6 +240,8 @@ export class GameSession {
   storageClose() { return this.#act(() => storageClose()) }
   // Asks the server's Bifrost storage script for storage `number` (1 is the ordinary one).
   storageOpen(number) { return this.#act(() => whisper("npc:BifrostStorage", String(number))) }
+  // Asks the same script for the guild's storage, Bifrost's addition; when it says no, it says why in a system line.
+  guildStorageOpen() { return this.#act(() => whisper("npc:BifrostStorage", "guild")) }
   // Asks Bifrost's own server when the tabs of the Skill Tree open. The answer comes as a system line.
   askSkillGates() { return this.#act(() => whisper(gatesQuestion.to, gatesQuestion.text)) }
   // Asks Bifrost's own server for live party members' HP and SP. The answer comes as a system line.

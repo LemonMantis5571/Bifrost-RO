@@ -4,10 +4,36 @@
 // script opens it. Number 1 is the ordinary storage that a Kafra opens; the others are rAthena's extra
 // storages, declared in conf/import/inter_server.yml by rathena/start.sh. A storage only opens in a
 // town, like a Kafra's.
+//
+// The client whispers "guild" for the guild's storage. That is Bifrost's addition: the original Pre-Renewal
+// game had no guild storage (it came with the guild skill GD_GUILD_STORAGE, which only Renewal has, and the
+// Guild Warehouse Manager that checks for it), and no Pre-Renewal NPC opens one. rathena/Dockerfile turns the
+// skill check off; rAthena still lets only positions with the storage right in (storage_guild_storageopen).
 -	script	BifrostStorage	-1,{
 	end;
 
 OnWhisperGlobal:
+	if (@whispervar0$ == "guild") {
+		if (!getmapflag(strcharinfo(3), mf_town)) {
+			dispbottom "The guild storage can only be opened in a town.";
+			end;
+		}
+		switch (guildopenstorage()) {
+		case GSTORAGE_NO_GUILD:
+			dispbottom "You are not in a guild.";
+			break;
+		case GSTORAGE_NO_PERMISSION:
+			dispbottom "Your guild position does not have the right to use the guild storage.";
+			break;
+		case GSTORAGE_ALREADY_OPEN:
+			dispbottom "The guild storage is already open, or another guild member is using it.";
+			break;
+		case GSTORAGE_STORAGE_ALREADY_OPEN:
+			dispbottom "Close your storage first.";
+			break;
+		}
+		end;
+	}
 	.@number = atoi(@whispervar0$);
 	if (.@number < 1 || .@number > __STORAGES__)
 		end;
