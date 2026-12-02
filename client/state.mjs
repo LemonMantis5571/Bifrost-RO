@@ -16,7 +16,7 @@ const chatLimit = 300
 export const guildStorageName = "Guild Storage"
 export const hotkeyCount = 38
 // Equipment item kinds that never stack (armor, weapon, pet egg, pet armor, shadowgear). Ammo (10) stacks.
-const nonStackableKinds = new Set([4, 5, 7, 8, 12])
+export const nonStackableKinds = new Set([4, 5, 7, 8, 12])
 
 const emptyOffer = () => ({ items: [], zeny: 0, locked: false })
 const blankCombat = () => ({

@@ -9,8 +9,8 @@ import {
 } from "../bots/battle.mjs"
 import { decideAction } from "../bots/combat.mjs"
 import {
-  battlegroundGroups, battlegroundRosterSize, buildInventory, buildSkills, costumeFor, costumes, efst, gearForTier, gearTiers, jobOf, jobs,
-  planBattlegroundRoster, planRoster, wear,
+  batchLoadoutStatements, battlegroundGroups, battlegroundRosterSize, battlegroundStockStatements, buildInventory, buildSkills, buildSupplies,
+  costumeFor, costumes, efst, gearForTier, gearTiers, jobOf, jobs, planBattlegroundRoster, planRoster, wear,
 } from "../bots/builds.mjs"
 import { followRoute, kiteCell, planWalk } from "../bots/navigation.mjs"
 import { readFileSync } from "node:fs"
@@ -59,6 +59,27 @@ test("a bot's inventory follows its gear tier", () => {
   assert.equal(weaponOf("budget")[3], 4)
   assert.deepEqual(weaponOf("standard").slice(4, 6), [hydra, hydra])
   assert.equal(weaponOf(undefined)[4], abysmalKnight)
+})
+
+test("a battleground bot's supplies are written to the variables the lobby refills them from, and nobody else's", () => {
+  const supplies = buildSupplies({ job: "Sniper" }).map(([id, amount, equip]) => [id, amount, equip])
+  assert.deepEqual(supplies, [
+    [547, 35, 0], [522, 6, 0], [505, 10, 0], [506, 8, 0], [607, 4, 0], [602, 5, 0], [7621, 5, 0],
+    [1750, 2000, wear.arrow], [1751, 300, 0], [1752, 200, 0], [1757, 150, 0],
+  ])
+  assert.deepEqual(buildInventory({ job: "Sniper", gearTier: "standard" }).slice(-11).map(([id, amount]) => [id, amount]), supplies.map(([id, amount]) => [id, amount]))
+  assert.equal(battlegroundStockStatements([
+    { bot: { job: "Lord Knight", role: "battleground" }, charId: 7 },
+    { bot: { job: "Lord Knight", role: "hunter" }, charId: 8 },
+  ]), [
+    "DELETE FROM char_reg_num WHERE char_id IN (7) AND `key` IN ('BIFROST_BG_STOCK', 'BIFROST_BG_STOCK_AMOUNT');",
+    "INSERT INTO char_reg_num (char_id, `key`, `index`, value) VALUES (7, 'BIFROST_BG_STOCK', 0, 547), (7, 'BIFROST_BG_STOCK_AMOUNT', 0, 35),"
+      + " (7, 'BIFROST_BG_STOCK', 1, 522), (7, 'BIFROST_BG_STOCK_AMOUNT', 1, 6), (7, 'BIFROST_BG_STOCK', 2, 505), (7, 'BIFROST_BG_STOCK_AMOUNT', 2, 10),"
+      + " (7, 'BIFROST_BG_STOCK', 3, 506), (7, 'BIFROST_BG_STOCK_AMOUNT', 3, 8), (7, 'BIFROST_BG_STOCK', 4, 607), (7, 'BIFROST_BG_STOCK_AMOUNT', 4, 4),"
+      + " (7, 'BIFROST_BG_STOCK', 5, 602), (7, 'BIFROST_BG_STOCK_AMOUNT', 5, 5), (7, 'BIFROST_BG_STOCK', 6, 7621), (7, 'BIFROST_BG_STOCK_AMOUNT', 6, 5);",
+  ].join("\n"))
+  assert.equal(battlegroundStockStatements([{ bot: { job: "Lord Knight", role: "hunter" }, charId: 8 }]), "", "a world bot has no stock to refill")
+  assert.match(batchLoadoutStatements([{ bot: { job: "Lord Knight", role: "battleground" }, charId: 7 }]), /'BIFROST_BG_STOCK_AMOUNT', 6, 5\);$/)
 })
 
 test("a battleground roster is its own, in the lobby, and is geared again when the tier changes", () => {

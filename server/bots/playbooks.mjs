@@ -10,6 +10,7 @@
 // is one the job's build in builds.mjs learns; ranges, costs and catalysts are those of rAthena's
 // db/pre-re/skill_db.yml at the commit rathena/Dockerfile pins.
 import { consumables, efst, jobs, skills } from "./builds.mjs"
+import { castWouldBreak } from "./combat.mjs"
 import { distance, findDenseCluster } from "./navigation.mjs"
 
 // Skills rAthena refuses on a battleground map (flag 8 in db/pre-re/skill_nocast_db.txt) that a bot build learns:
@@ -293,6 +294,7 @@ const statusOn = (ctx, id, status) => {
 const ready = (ctx, entry, lastMoves) => {
   const { self, learnedSkills, cooldowns, now } = ctx
   if (learnedSkills?.size && !learnedSkills.has(entry.skill)) return false
+  if (castWouldBreak(ctx, entry.skill)) return false
   if (now < (cooldowns?.get(entry.skill) ?? 0)) return false
   if (entry.every && now - (lastMoves?.get(entry.skill) ?? -Infinity) < entry.every) return false
   if (self.maxSp > 0 && self.sp < (entry.sp ?? 0)) return false

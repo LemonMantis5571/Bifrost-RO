@@ -641,6 +641,23 @@ export function retreating(was, health, at, map) {
   return was ? health < 0.75 : health < threshold
 }
 
+/**
+ * How long a cast by this bot can last before a hit likely cuts it off (combat.mjs castWouldBreak), in
+ * milliseconds. None while something has hit it in the last 2 seconds or cut its cast off (`lastHitAt`): the next
+ * hit is a moment away. About a second while an enemy archer or performer stands within the 9 cells its shots
+ * reach (Range of Double Strafe, Sharp Shooting, Musical Strike and Throw Arrow in db/pre-re/skill_db.yml): it
+ * turns on a player who starts to cast, and in recorded matches its shot cut a Jupitel Thunder off a median 1.05
+ * seconds into the cast. Otherwise any cast. An enemy merely standing next to the bot is no reason: a wizard
+ * there does not hit, and in recorded KVM, Tierra Gorge and Flavius matches the hits alone told the casts that
+ * were cut off.
+ */
+export function castWindowMs(view, { now, lastHitAt = 0 }) {
+  if (now - lastHitAt < 2000) return 0
+  const archer = [...view.units.values()].some(unit => unit.player && !unit.dead && unit.position
+    && roleOf.get(unit.job) === "ranged" && distance(view.self.position, unit.position) <= 9)
+  return archer ? 1000 : Infinity
+}
+
 /** The nearest living enemy player this bot can see, for walking towards when the class AI has nothing to do. */
 export function nearestEnemy(view, range = 30) {
   let best

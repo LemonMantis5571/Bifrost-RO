@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { isMvpMob } from "../client/mvp.mjs"
+import { nonStackableKinds } from "../client/state.mjs"
 import {
   accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames, buffs,
   buildInventory, buildSkills, buildVersion, cards, consumables, efst, emotes, fitsLevel, homunculusSpecFor,
@@ -21,11 +22,11 @@ import {
 } from "./bots/builds.mjs"
 import {
   battleSpot, battleView, battlegroundQueues, chooseForQueue, dangerAt, defenderReach, dutyFor, dutyPoint, enemyBaseFor,
-  escapeCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy, nearestSighting,
+  castWindowMs, escapeCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy, nearestSighting,
   noteAnnouncement, noteArea, noteDanger, noteOpened, noteSightings, objectiveFocus, openCellNear, ownBaseFor, queueForMap,
   queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape, withBattlefieldWalls,
 } from "./bots/battle.mjs"
-import { decideAction, decideHomunculus, decideSurvival, findItem, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
+import { decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
@@ -444,6 +445,12 @@ export async function runBots({
     regroupUntil = 0
     waitingSince = 0
     lastMoves = new Map()
+    // When something last hit this bot or cut its cast off (battle.mjs castWindowMs), how long each skill's cast
+    // bar lasted last time (combat.mjs castWouldBreak), and the status a skill it is casting was counted on to give
+    // (a Devotion, a buff), taken back if the cast is cut off or refused.
+    lastHitAt = 0
+    castTimes = new Map()
+    pendingMark
     queue = "idle"
     queueSince = 0
     nextQueueAt = 0
@@ -483,6 +490,27 @@ export async function runBots({
         const until = remaining && remaining > 0 && remaining !== 9999 ? Date.now() + remaining : Infinity
         table.set(statusId, until)
       }
+    }
+
+    // A skill the server refused for want of an item (a gemstone, arrows) waits until an item comes into the bag,
+    // as a player stops pressing it. A battleground bot gets its supplies back between matches
+    // (rathena/npc/bifrost_bg_supplies.txt).
+    #holdUntilRestocked(skill) {
+      this.cooldowns.set(skill, Infinity)
+    }
+
+    #restocked() {
+      for (const [skill, until] of this.cooldowns) if (until === Infinity) this.cooldowns.delete(skill)
+    }
+
+    // The status a cast was counted on to give, taken back when the cast is cut off or refused: a Devotion that
+    // never landed left its teammate marked as guarded for 75 seconds, so no Crusader tried it again.
+    #takeBackMark() {
+      const mark = this.pendingMark
+      if (!mark) return
+      this.pendingMark = undefined
+      this.#setStatus(mark.targetId, mark.status, false)
+      if (mark.guards && isBattlegroundMap(this.map)) teamPlanFor(this.map, this.camp).guarded.delete(mark.targetId)
     }
 
     #pause(ms) {
@@ -549,6 +577,8 @@ export async function runBots({
         this.homun.target = undefined
       }
       this.castingUntil = 0
+      this.lastHitAt = 0
+      this.pendingMark = undefined
       this.floorCleared = false
       this.portalRequested = false
       this.townGoal = undefined
@@ -725,11 +755,18 @@ export async function runBots({
         case "inventoryItems":
           if (event.inventory === 0) {
             for (const item of event.items) this.inventory.set(item.index, { ...item })
+            this.#restocked()
           }
           break
-        case "itemAdded":
-          this.inventory.set(event.item.index, { ...event.item })
+        case "itemAdded": {
+          // The server sends how many were added: a stackable item joins its stack, as in the player's own
+          // inventory (client/state.mjs), which keeps the count and the arrows worn in the ammunition slot.
+          const known = this.inventory.get(event.item.index)
+          const stacks = known?.id === event.item.id && !nonStackableKinds.has(event.item.kind)
+          this.inventory.set(event.item.index, stacks ? { ...known, count: known.count + event.item.count } : { ...event.item })
+          this.#restocked()
           break
+        }
         case "itemUsed":
           if (event.user === this.accountId && event.ok) {
             const entry = this.inventory.get(event.index)
@@ -883,6 +920,7 @@ export async function runBots({
           const until = now + Math.max(400, event.duration || 800)
           if (event.source === this.accountId) {
             this.castingUntil = until
+            this.castTimes.set(event.skill, event.duration)
           } else {
             const unit = this.units.get(event.source)
             if (unit) unit.castingUntil = until
@@ -894,16 +932,24 @@ export async function runBots({
           break
         }
         case "castCancel":
-          if (event.id === this.accountId) this.castingUntil = 0
-          else {
+          if (event.id === this.accountId) {
+            this.castingUntil = 0
+            // Something hit the bot: it holds its long casts until it is clear (combat.mjs castWouldBreak), so it
+            // does not start the same one again at once from the same spot.
+            this.lastHitAt = now
+            this.#takeBackMark()
+          } else {
             const unit = this.units.get(event.id)
             if (unit) unit.castingUntil = 0
           }
           break
         case "skillFailed":
           this.castingUntil = 0
+          if (event.skill === this.pendingMark?.skill) this.#takeBackMark()
           if (event.skill) {
-            if (event.skill === skills.resurrection && this.lastSkillSent?.skill === skills.resurrection && now - this.lastSkillSent.at < 3000) {
+            if (missingItemCauses.has(event.cause)) {
+              this.#holdUntilRestocked(event.skill)
+            } else if (event.skill === skills.resurrection && this.lastSkillSent?.skill === skills.resurrection && now - this.lastSkillSent.at < 3000) {
               // Mark only this target as briefly failed so the Priest rotates to other dead teammates or walks closer!
               this.failedResTargets.set(this.lastSkillSent.targetId, now + 6000)
               this.cooldowns.set(event.skill, Math.max(this.cooldowns.get(event.skill) ?? 0, now + 700))
@@ -913,10 +959,25 @@ export async function runBots({
             }
           }
           break
+        case "actionFailure":
+          // 0 is rAthena's ARROWFAIL_NO_AMMO (clif_arrow_fail): nothing in the ammunition slot, sent for a shot or,
+          // as its cast ends, for a skill that shoots. A player puts on another kind of arrow it carries; with none
+          // left, the skill waits until the bot is restocked.
+          if (event.reason === 0) {
+            // The skill whose cast just ended, or one without a cast bar (Arrow Shower) sent a moment ago.
+            const sent = this.lastSkillSent
+            const casting = sent && ((this.castingUntil && now <= this.castingUntil + 1000) || now - sent.at < 500) ? sent.skill : undefined
+            this.castingUntil = 0
+            const spare = [...this.inventory.values()].find(item => item.location === wear.arrow && !item.equipped && item.count > 0)
+            if (spare) this.session.equip(spare.index, wear.arrow)
+            else if (casting) this.#holdUntilRestocked(casting)
+          }
+          break
         case "skillEffect":
         case "groundSkill":
           if (event.source === this.accountId) {
             this.castingUntil = 0
+            if (event.skill === this.pendingMark?.skill) this.pendingMark = undefined
             // Amplify Magic Power is consumed on the next offensive spell cast.
             if (event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
           } else {
@@ -930,8 +991,10 @@ export async function runBots({
         case "attack": {
           if (event.source === this.accountId && event.skill) {
             this.castingUntil = 0
+            if (event.skill === this.pendingMark?.skill) this.pendingMark = undefined
             if (event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
           }
+          if (event.target === this.accountId && event.source !== this.accountId) this.lastHitAt = now
           const attacker = this.units.get(event.source)
           // Whom each monster, or in a battleground each enemy player, is hitting, so tanks can peel it off.
           if ((attacker?.kind === 5 || this.#isEnemy(event.source)) && event.target) this.aggroTargets.set(event.source, event.target)
@@ -1624,7 +1687,10 @@ export async function runBots({
           const reuse = reuseDelays.get(action.skill)
           if (reuse) this.cooldowns.set(action.skill, Math.max(this.cooldowns.get(action.skill) ?? 0, now + reuse))
           this.lastActionAt = now
-          if (action.tracksStatus !== undefined) this.#setStatus(action.targetId, action.tracksStatus, true, action.statusMs)
+          if (action.tracksStatus !== undefined) {
+            this.#setStatus(action.targetId, action.tracksStatus, true, action.statusMs)
+            this.pendingMark = { skill: action.skill, targetId: action.targetId, status: action.tracksStatus, guards: Boolean(action.guards) }
+          }
           if (action.tag === "magnificat") this.lastMagniAt = now
           if (action.tag === "lex") this.lastLexAt = now
           if (action.tag === "exhale") this.lastExhaleAt = now
@@ -1659,6 +1725,7 @@ export async function runBots({
           if (this.sitting) this.session.sit(false)
           this.#face(action)
           this.session.useSkillAt(action.skill, action.level, action.x, action.y)
+          this.lastSkillSent = { skill: action.skill, at: now }
           this.lastActionAt = now
           if (action.tag === "safetyWall") this.lastSafetyWallAt = now
           if (action.tag === "sanctuary") this.lastSanctuaryAt = now
@@ -3114,6 +3181,10 @@ export async function runBots({
       const view = { ...battleView(context, { ...sides, focus: focusId, spares: playbook.spares }), anchor: spot ?? rear }
       const enemies = [...view.units.values()].filter(unit => unit.player && !unit.dead && unit.position)
       const within = cells => enemies.filter(unit => distance(here, unit.position) <= cells)
+      // A cast that lasts longer than this would likely be cut off, so the bot holds it (combat.mjs castWouldBreak).
+      view.castWindowMs = castWindowMs(view, { now, lastHitAt: this.lastHitAt })
+      view.castTimes = this.castTimes
+      const exposed = view.castWindowMs < Infinity
       // Only the spells that hurt hard are stepped out of or kept clear of; Quagmire and the like are walked through.
       const hard = { soft: false }
 
@@ -3158,10 +3229,14 @@ export async function runBots({
       // an enemy is already on it.
       const tactics = { focus: focusId, team, lastMoves: this.lastMoves }
       if (now < this.regroupUntil && !within(10).length) {
+        // Devotion too, on the casters and healers gathering with it: once the enemy is on a Crusader, its
+        // three-second cast is cut off.
         const buff = nextBuff(view, playbook, { lastMoves: this.lastMoves })
+          ?? battleMove(view, { moves: playbook.moves.filter(move => move.on === "guard") }, tactics)
         if (buff) {
           this.#executeAction(buff, now)
           this.lastMoves.set(buff.skill, now)
+          if (buff.guards) team.guarded.set(buff.targetId, now + buff.statusMs)
           return this.#pause(between(600, 900, this.random))
         }
         const wave = [...(view.party?.members.values() ?? [])].filter(member => (member.x || member.y) && !member.dead && distance(here, member) <= 6).length
@@ -3192,8 +3267,9 @@ export async function runBots({
       const target = action?.targetId !== undefined ? view.units.get(action.targetId) : undefined
       const intoDanger = (action?.type === "move" && dangerAt(this.dangers, action, now, 0, hard))
         || (melee && target?.player && target.position && distance(here, target.position) > 2 && dangerAt(this.dangers, target.position, now, 0, hard))
+      // Under attack or in an enemy archer's shot, it steps back towards its rows instead (below).
       const strays = playbook.line !== "front" && (
-        (action?.type === "move" && enemies.some(unit => distance(action, unit.position) < 4))
+        (action?.type === "move" && (exposed || enemies.some(unit => distance(action, unit.position) < 4)))
         || (action?.type === "attack" && target?.player && target.position && distance(here, target.position) > (this.job.archetype === "ranged" ? 9 : 2)))
       if (action && !intoDanger && !strays) {
         this.#executeAction(action, now)
@@ -3211,7 +3287,11 @@ export async function runBots({
       // chasing players across the field.
       const enemy = nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30)
       if (spot && playbook.line !== "front") {
-        const cell = openCellNear(this.grid, spot, this.dangers, now)
+        // Under attack or in an archer's shot with nothing to cast that a hit would not cut off: back towards its rows
+        // and away from the enemy first, as a player steps behind the front line, and in again once it is clear.
+        const cell = exposed
+          ? kiteCell(this.grid, here, within(12), { anchor: rear, desired: playbook.reach }) ?? openCellNear(this.grid, rear, this.dangers, now)
+          : openCellNear(this.grid, spot, this.dangers, now)
         if (cell && distance(here, cell) > 1.5) this.#walkToward(cell)
         return this.#pause(between(600, 1000, this.random))
       }

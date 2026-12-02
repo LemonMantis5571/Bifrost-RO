@@ -263,6 +263,11 @@ grep -q 'bifrost_tower' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost
 cp /usr/local/share/bifrost/spectate.txt npc/custom/bifrost_spectate.txt
 grep -q 'bifrost_spectate' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_spectate.txt' >> npc/scripts_custom.conf
 
+# Battleground bots' supplies between matches (npc/custom/bifrost_bg_supplies.txt): always loaded, and acting only
+# for characters the host marked as battleground bots.
+cp /usr/local/share/bifrost/bg_supplies.txt npc/custom/bifrost_bg_supplies.txt
+grep -q 'bifrost_bg_supplies' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_bg_supplies.txt' >> npc/scripts_custom.conf
+
 # Modular Prontera NPCs & Progression systems. Controlled individually by Admin UI (conf/import/bifrost_npcs.conf)
 # or globally via BIFROST_HELPERS=on. They are Bifrost's additions, so they are off unless the host asks for them.
 sed -i -e '/^npc: npc.custom.warper.txt$/d' -e '/^npc: npc.custom.bifrost_warper_towns.txt$/d' \

@@ -33,10 +33,51 @@ export function findItem(inventory, itemId) {
  */
 export const reuseDelays = new Map([[skills.soulBreaker, 3500]])
 
-/** Whether a bot currently knows `skillId` at level >= 1 and is not on cooldown for it. */
+/**
+ * The long casts a hit cuts off: the skills bots use whose CastTime, at the level they learn them, is a second or
+ * more, and whose CastCancel is not false, in rAthena's db/pre-re/skill_db.yml. Shorter ones (Spell Breaker, Soul
+ * Breaker, Meteor Assault, Magic Power) are left out: they are over before most hits land, in recorded matches
+ * seven times in ten. Any damage that is not passive cuts a long cast (status_damage calls unit_skillcastcancel),
+ * and the Phen card does not help on a battleground map (unit_skillcastcancel). The value is that base cast time,
+ * before DEX and gear shorten it. Grand Cross, Pressure, Bowling Bash, Call Spirits, Investigate, Finger Offensive
+ * and Steel Body are left out too: skill_db says no hit cuts them.
+ */
+export const breakableCasts = new Map([
+  [skills.safetyWall, 1000], [skills.coldBolt, 7000], [skills.fireBolt, 7000], [skills.lightningBolt, 7000],
+  [skills.agility, 1000], [skills.resurrection, 2000], [skills.sanctuary, 5000], [skills.kyrie, 2000],
+  [skills.magnificat, 4000], [skills.meteorStorm, 15000], [skills.jupitelThunder, 7000], [skills.lordOfVermilion, 10500],
+  [skills.stormGust, 15000], [skills.earthSpike, 3500], [skills.heavensDrive, 5000], [skills.energyCoat, 5000],
+  [skills.demonstration, 1000], [skills.acidTerror, 1000], [skills.cpWeapon, 2000], [skills.cpShield, 2000],
+  [skills.cpArmor, 2000], [skills.cpHelm, 2000], [skills.resurrectHomun, 2000], [skills.devotion, 3000],
+  [skills.absorbSpirits, 2000], [skills.asuraStrike, 2000], [skills.landProtector, 5000], [skills.dispell, 2000],
+  [skills.musicalStrike, 1500], [skills.throwArrow, 1500], [skills.soulChange, 3000], [skills.sharpShooting, 2000],
+  [skills.windWalk, 5600], [skills.napalmVulcan, 1000], [skills.zen, 2000], [skills.memorize, 5000],
+  [skills.slimPitcher, 1000], [skills.fullProtection, 2000], [skills.shieldChain, 1000], [skills.doubleCasting, 2000],
+  [skills.gravitationField, 5000], [skills.acidDemo, 1000],
+])
+
+/**
+ * Whether a hit would likely cut `skillId` off if the bot cast it now: a cast in breakableCasts that lasts longer
+ * than `ctx.castWindowMs` (battle.mjs castWindowMs, which only a battleground bot's view has). How long it lasts is
+ * what the bot's own cast bar showed last time (`ctx.castTimes`, after DEX and gear), or else skill_db's.
+ */
+export function castWouldBreak(ctx, skillId) {
+  const base = breakableCasts.get(skillId)
+  return base !== undefined && (ctx.castTimes?.get(skillId) ?? base) > (ctx.castWindowMs ?? Infinity)
+}
+
+/**
+ * Why rAthena refused a skill for want of an item (useskill_fail_cause in clif.hpp): too few of an item (3), no
+ * Red Gemstone (7), Blue Gemstone (8) or Holy Water (13), or another item (71). skill_check_condition_castend
+ * looks only when the cast ends, so every try costs the whole cast.
+ */
+export const missingItemCauses = new Set([3, 7, 8, 13, 71])
+
+/** Whether a bot currently knows `skillId` at level >= 1, is not on cooldown for it, and no hit is about to cut it off. */
 export function canCast(ctx, skillId, minSp = 0) {
   const { self, learnedSkills, cooldowns, now } = ctx
   if (learnedSkills?.size && !learnedSkills.has(skillId)) return false
+  if (castWouldBreak(ctx, skillId)) return false
   if (self.maxSp > 0 && self.sp < minSp) return false
   const readyAt = cooldowns?.get(skillId) ?? 0
   return now >= readyAt

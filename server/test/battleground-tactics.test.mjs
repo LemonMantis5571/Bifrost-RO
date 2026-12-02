@@ -3,10 +3,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
-  battleSpot, battleView, chooseFocus, dutyFor, dutyPoint, freshFieldState, freshTeamPlan, noteAnnouncement, noteArea, noteOpened,
+  battleSpot, battleView, chooseFocus, castWindowMs, dutyFor, dutyPoint, freshFieldState, freshTeamPlan, noteAnnouncement, noteArea, noteOpened,
   refugeFor, retreating, teamFocus, teamShape,
 } from "../bots/battle.mjs"
-import { decideAction } from "../bots/combat.mjs"
+import { canCast, decideAction } from "../bots/combat.mjs"
 import { buildSkills, consumables, efst, jobOf, jobs, skills } from "../bots/builds.mjs"
 import { battleMove, forbiddenInBattle, nextBuff, playbooks } from "../bots/playbooks.mjs"
 
@@ -223,6 +223,35 @@ test("a Paladin Devotes its casters and knocks an enemy out of a cast", () => {
   team.guarded.set(5, NOW + 60000)
   const priest = { accountId: 6, job: 4009, x: 9, y: 11, dead: false }
   assert.deepEqual(cast(battleMove(fighter("Paladin", { foes: caster, members: [wizard, priest] }), playbooks.Paladin, { focus: 50, team })), { skill: skills.devotion, target: 6 })
+})
+
+test("a bot can cast at will until something hits it or an archer has it in shot", () => {
+  const at = foes => fighter("High Wizard", { foes })
+  assert.equal(castWindowMs(at([]), { now: NOW, lastHitAt: NOW - 5000 }), Infinity)
+  assert.equal(castWindowMs(at([]), { now: NOW, lastHitAt: NOW - 1000 }), 0)
+  assert.equal(castWindowMs(at([foe(20, 4008, 11, 10)]), { now: NOW }), Infinity, "a Lord Knight next to it that has not hit it")
+  assert.equal(castWindowMs(at([foe(21, 4012, 19, 10)]), { now: NOW }), 1000, "a Sniper nine cells off")
+  assert.equal(castWindowMs(at([foe(21, 4012, 20, 10)]), { now: NOW }), Infinity, "a Sniper ten cells off")
+  assert.equal(castWindowMs(at([foe(21, 4012, 19, 10, { dead: true })]), { now: NOW }), Infinity, "a fallen Sniper")
+})
+
+test("a bot holds the long casts a hit would cut off, and uses what no hit cuts", () => {
+  const team = freshTeamPlan()
+  const paladin = fighter("Paladin", { foes: [foe(20, 4008, 12, 10)] })
+  assert.deepEqual(cast(battleMove(paladin, playbooks.Paladin, { focus: 20, team })), { skill: skills.shieldChain, target: 20 })
+  assert.equal(battleMove({ ...paladin, castWindowMs: 0 }, playbooks.Paladin, { focus: 20, team }), undefined)
+  assert.equal(canCast({ ...paladin, castWindowMs: 0 }, skills.grandCross), true, "skill_db says no hit cuts Grand Cross")
+  const wizard = fighter("High Wizard", { mine: [efst.magicPower], foes: [foe(30, 4009, 16, 10, { opt1: 2 }), foe(31, 4010, 17, 11)] })
+  assert.deepEqual(cast(battleMove(wizard, playbooks["High Wizard"], { focus: 30, team })), { skill: skills.jupitelThunder, target: 30 })
+  assert.deepEqual(cast(battleMove({ ...wizard, castWindowMs: 0 }, playbooks["High Wizard"], { focus: 30, team })), { skill: skills.quagmire, target: "16,10" })
+  // An archer in shot leaves about a second: its own cast bar says Kyrie Eleison takes 0.9 seconds and Magnificat 2.1.
+  const priest = { ...fighter("High Priest"), castTimes: new Map([[skills.kyrie, 883], [skills.magnificat, 2100]]) }
+  assert.equal(canCast({ ...priest, castWindowMs: 0 }, skills.heal), true)
+  assert.equal(canCast({ ...priest, castWindowMs: 0 }, skills.kyrie), false)
+  assert.equal(canCast({ ...priest, castWindowMs: 1000 }, skills.kyrie), true)
+  assert.equal(canCast({ ...priest, castWindowMs: 1000 }, skills.magnificat), false)
+  assert.equal(canCast(priest, skills.magnificat), true)
+  assert.equal(canCast({ ...fighter("High Priest"), castWindowMs: 1000 }, skills.kyrie), false, "before its first Kyrie it goes by skill_db's two seconds")
 })
 
 test("an Assassin Cross coats its blade before a fight, opens with Soul Breaker and finishes with Sonic Blow", () => {

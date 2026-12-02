@@ -1,0 +1,53 @@
+//===== Bifrost ==============================================
+//= Battleground bot supplies (Bifrost's own)
+//===== Description: =========================================
+//= Bifrost's battleground bots (server/bots/battle.mjs) use up arrows, gemstones and potions in a match as
+//= players do, under the battleground's own limits. Between matches this script fills a bot's stock back up to
+//= its loadout. That refill is Bifrost's rule, not the original game's: without it a Sniper ran out of arrows
+//= after about 20 matches. It happens when the bot signs in, which always puts it outside a match; when it comes
+//= back to the battleground lobby (bat_room, where every battleground sends its players at the end); and when it
+//= first arrives in a match, which catches a bot that was still on the field when its next match called it in.
+//= A respawn in the same match keeps its team (getcharid(4)), so nothing is refilled during a match.
+//=
+//= The loadout is in the character's BIFROST_BG_STOCK (item ids) and BIFROST_BG_STOCK_AMOUNT (how many of
+//= each), which the host writes only while the bot is signed out (battlegroundStockStatements in
+//= server/bots/builds.mjs). Players have neither variable, so this script never touches their items.
+//============================================================
+
+bat_room	mapflag	loadevent
+bat_a01	mapflag	loadevent
+bat_a02	mapflag	loadevent
+bat_b01	mapflag	loadevent
+bat_b02	mapflag	loadevent
+bat_c01	mapflag	loadevent
+bat_c02	mapflag	loadevent
+bat_c03	mapflag	loadevent
+
+-	script	BifrostBgSupplies	-1,{
+	end;
+
+OnPCLoadMapEvent:
+	if (!getarraysize(BIFROST_BG_STOCK)) end;
+	if (strcharinfo(3) == "bat_room") callsub S_Refill;
+	else if (getcharid(4) && getcharid(4) != @bifrost_bg_team) {
+		@bifrost_bg_team = getcharid(4);
+		callsub S_Refill;
+	}
+	end;
+
+OnPCLoginEvent:
+	if (getarraysize(BIFROST_BG_STOCK)) callsub S_Refill;
+	end;
+
+S_Refill:
+	.@ammo = 0;
+	for (.@i = 0; .@i < getarraysize(BIFROST_BG_STOCK); .@i++) {
+		.@id = BIFROST_BG_STOCK[.@i];
+		.@short = BIFROST_BG_STOCK_AMOUNT[.@i] - countitem(.@id);
+		if (.@short > 0) getitem .@id, .@short;
+		if (!.@ammo && getiteminfo(.@id, ITEMINFO_TYPE) == IT_AMMO) .@ammo = .@id;
+	}
+	// The last arrow of a stack takes the stack out of the ammunition slot: the first kind in the loadout goes back.
+	if (.@ammo && getequipid(EQI_AMMO) < 0) equip .@ammo;
+	return;
+}

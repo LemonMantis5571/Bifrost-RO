@@ -15,8 +15,9 @@ LABEL io.bifrost.source="$BIFROST_SOURCE" org.opencontainers.image.source="https
 
 FROM source AS build
 RUN apk add --no-cache bash cmake gcc g++ make mariadb-dev zlib-dev linux-headers
-COPY patches/battleground-requeue.patch /tmp/battleground-requeue.patch
-RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch && git apply /tmp/battleground-requeue.patch
+COPY patches/battleground-requeue.patch patches/battleground-support-balance.patch /tmp/
+RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch /tmp/battleground-support-balance.patch \
+    && git apply /tmp/battleground-requeue.patch && git apply /tmp/battleground-support-balance.patch
 RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n' >> src/custom/defines_post.hpp \
     && ./configure --enable-prere=yes --enable-packetver=20220406 \
     && make -j"$(nproc)" server
@@ -49,6 +50,7 @@ COPY npc/bifrost_cashshop.txt /usr/local/share/bifrost/cashshop.txt
 COPY npc/bifrost_warper_towns.txt /usr/local/share/bifrost/warper_towns.txt
 COPY npc/bifrost_tower.txt /usr/local/share/bifrost/tower.txt
 COPY npc/bifrost_spectate.txt /usr/local/share/bifrost/spectate.txt
+COPY npc/bifrost_bg_supplies.txt /usr/local/share/bifrost/bg_supplies.txt
 COPY npc/bifrost_battleground.txt /usr/local/share/bifrost/battleground.txt
 COPY npc/bifrost_npc_control.txt /usr/local/share/bifrost/npc_control.txt
 COPY npc/bifrost_leveling.txt /usr/local/share/bifrost/leveling.txt
@@ -58,7 +60,7 @@ RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
         /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt /usr/local/share/bifrost/party.txt \
         /usr/local/share/bifrost/cards.txt /usr/local/share/bifrost/gear.txt /usr/local/share/bifrost/services.txt \
-        /usr/local/share/bifrost/progression.txt /usr/local/share/bifrost/cashshop.txt /usr/local/share/bifrost/warper_towns.txt /usr/local/share/bifrost/tower.txt /usr/local/share/bifrost/spectate.txt /usr/local/share/bifrost/battleground.txt /usr/local/share/bifrost/npc_control.txt /usr/local/share/bifrost/leveling.txt \
+        /usr/local/share/bifrost/progression.txt /usr/local/share/bifrost/cashshop.txt /usr/local/share/bifrost/warper_towns.txt /usr/local/share/bifrost/tower.txt /usr/local/share/bifrost/spectate.txt /usr/local/share/bifrost/bg_supplies.txt /usr/local/share/bifrost/battleground.txt /usr/local/share/bifrost/npc_control.txt /usr/local/share/bifrost/leveling.txt \
         /rathena/db/import/item_db.yml /rathena/db/import/battleground_db.yml \
     && chown -R rathena:rathena /rathena
 USER rathena

@@ -10,7 +10,9 @@ import { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones
 export { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor }
 
 // 10: world bots have levels of their own (levelFor) with the stats and gear of that level.
-export const buildVersion = 10
+// 11: battleground bots carry the stock that rathena/npc/bifrost_bg_supplies.txt refills between matches. A new version
+// provisions every bot again when it is next signed out.
+export const buildVersion = 11
 
 // Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
 export const wear = {
@@ -1332,7 +1334,6 @@ export function buildInventory(bot, job = jobOf(bot.job)) {
     const [c0 = 0, c1 = 0, c2 = 0, c3 = 0] = entry.cards ?? []
     items.push([entry.id, 1, entry.equip ?? equipMask, entry.refine ?? defaultRefine, c0, c1, c2, c3])
   }
-  const addItem = (id, amount, equipMask = 0) => items.push([id, amount, equipMask, 0, 0, 0, 0, 0])
 
   addGear(job.weapon, job.weapon?.equip ?? wear.rightHand, 9)
   addGear(job.shield, wear.leftHand, 9)
@@ -1352,6 +1353,16 @@ export function buildInventory(bot, job = jobOf(bot.job)) {
   addGear(bot.costume?.top, wear.costumeTop, 0)
   addGear(bot.costume?.mid, wear.costumeMid, 0)
   addGear(bot.costume?.low, wear.costumeLow, 0)
+  return [...items, ...buildSupplies(bot, job)]
+}
+
+/**
+ * The consumables a bot carries, as inventory rows like buildInventory's: potions, wings, arrows (the Neutral
+ * Arrows worn in the ammunition slot), gemstones, bottles and its homunculus's food.
+ */
+export function buildSupplies(bot, job = jobOf(bot.job)) {
+  const items = []
+  const addItem = (id, amount, equipMask = 0) => items.push([id, amount, equipMask, 0, 0, 0, 0, 0])
 
   // Weight-safe battle supplies (<48% weight across all 22 jobs so natural HP/SP regeneration stays active).
   addItem(consumables.whitePot, job.extraPots || job.bottles ? 50 : 35)
@@ -1547,6 +1558,26 @@ export function batchLoadoutStatements(entries) {
     if (skillRows.length) statements.push(`INSERT INTO skill (char_id, id, lv, flag) VALUES ${skillRows.join(", ")};`)
     const homSql = homunculusStatements(chunk)
     if (homSql) statements.push(homSql)
+    const stockSql = battlegroundStockStatements(chunk)
+    if (stockSql) statements.push(stockSql)
   }
   return statements.join("\n")
+}
+
+/**
+ * SQL that writes each battleground bot's supplies (buildSupplies) into its character variables BIFROST_BG_STOCK
+ * (item ids) and BIFROST_BG_STOCK_AMOUNT (amounts), from which rathena/npc/bifrost_bg_supplies.txt fills its
+ * stock back up between matches, a Bifrost rule. The bot must be signed out, so that it cannot change them.
+ */
+export function battlegroundStockStatements(entries) {
+  const bots = entries.filter(({ bot }) => bot.role === "battleground")
+  if (!bots.length) return ""
+  const rows = bots.flatMap(({ bot, charId }) => buildSupplies(bot).flatMap(([id, amount], index) => [
+    `(${charId}, 'BIFROST_BG_STOCK', ${index}, ${id})`,
+    `(${charId}, 'BIFROST_BG_STOCK_AMOUNT', ${index}, ${amount})`,
+  ]))
+  return [
+    "DELETE FROM char_reg_num WHERE char_id IN (" + bots.map(({ charId }) => charId).join(", ") + ") AND `key` IN ('BIFROST_BG_STOCK', 'BIFROST_BG_STOCK_AMOUNT');",
+    "INSERT INTO char_reg_num (char_id, `key`, `index`, value) VALUES " + rows.join(", ") + ";",
+  ].join("\n")
 }

@@ -1,0 +1,127 @@
+Spread the healers, performers and sages evenly over the two teams of a battleground, at its start and as players join it (a Bifrost rule).
+
+--- a/src/map/battleground.cpp
++++ b/src/map/battleground.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "battleground.hpp"
+ 
++#include <algorithm>
+ #include <unordered_map>
+ 
+ #include <common/cbasetypes.hpp>
+@@ -1153,6 +1154,50 @@
+ 	}
+ }
+ 
++// Bifrost: the support part a player plays, for spreading each over the two teams: 1 for healers (Acolyte,
++// Priest, High Priest), 2 for performers (Bard, Dancer, Clown, Gypsy), 3 for sages (Sage, Professor) and 0 for
++// any other job.
++static int32 bg_support_part(const map_session_data* sd)
++{
++	switch (sd->class_ & MAPID_SECONDMASK) {
++		case MAPID_ACOLYTE:
++		case MAPID_PRIEST:
++			return 1;
++		case MAPID_BARDDANCER:
++			return 2;
++		case MAPID_SAGE:
++			return 3;
++		default:
++			return 0;
++	}
++}
++
++// Bifrost: how many players of a team play support part `part`.
++static size_t bg_queue_count_part(const std::vector<map_session_data*>& team, int32 part)
++{
++	return std::count_if(team.begin(), team.end(), [part](const map_session_data* sd) { return bg_support_part(sd) == part; });
++}
++
++// Bifrost: a support player who queues alone while the battleground is on joins the team with fewer of its part,
++// if that team has room, a Bifrost rule. rAthena sends every such player to the smaller team or a random one,
++// which spread the healers of a Tierra Gorge or Flavius filling up from 6 to 10 a side however it fell.
++static std::vector<map_session_data*>* bg_queue_support_team(const map_session_data* sd, std::shared_ptr<s_battleground_queue> queue, std::vector<map_session_data*>* team, size_t max_players)
++{
++	int32 part = bg_support_part(sd);
++
++	if (part == 0)
++		return team;
++
++	size_t a = bg_queue_count_part(queue->teama_members, part);
++	size_t b = bg_queue_count_part(queue->teamb_members, part);
++
++	if (a < b && queue->teama_members.size() < max_players)
++		return &queue->teama_members;
++	if (b < a && queue->teamb_members.size() < max_players)
++		return &queue->teamb_members;
++	return team;
++}
++
+ /**
+  * Join multiple players onto the same side of a Battleground
+  * @param name: Battleground name
+@@ -1195,6 +1240,8 @@
+ 				team = &queue->teama_members;
+ 			else if (!r && queue->teamb_members.size() < queue->teama_members.size())
+ 				team = &queue->teamb_members;
++			if (list.size() == 1)
++				team = bg_queue_support_team(list.front(), queue, team, bg->max_players);
+ 		} else {
+ 			// If the designated team is full, put the player into the other team
+ 			if (team->size() + list.size() > bg->required_players)
+@@ -1544,6 +1591,45 @@
+ 	}
+ }
+ 
++// Bifrost: whether a party or guild mate of sd is on the same team. bg_queue_join_party and bg_queue_join_guild
++// put them there together, and they stay together.
++static bool bg_queue_has_mate(const map_session_data* sd, const std::vector<map_session_data*>& team)
++{
++	for (const auto& other : team) {
++		if (other == sd)
++			continue;
++		if ((sd->status.party_id && other->status.party_id == sd->status.party_id) || (sd->status.guild_id && other->status.guild_id == sd->status.guild_id))
++			return true;
++	}
++	return false;
++}
++
++// Bifrost: spreads the healers, performers and sages evenly over the two teams as the battleground starts, a
++// Bifrost rule and not the original game's. bg_queue_join_multi puts every player who queues alone on a random
++// team, so one team could get all the healers and the other none, and a match between them ran out the clock.
++// A support player moves from the team with two or more of its part than the other, in exchange for a player of
++// no support part, so the teams keep their size; a player who queued with a party or guild is not moved.
++static void bg_queue_balance_support(std::shared_ptr<s_battleground_queue> queue)
++{
++	for (int32 part = 1; part <= 3; part++) {
++		while (true) {
++			bool a_more = bg_queue_count_part(queue->teama_members, part) > bg_queue_count_part(queue->teamb_members, part);
++			std::vector<map_session_data*>& more = a_more ? queue->teama_members : queue->teamb_members;
++			std::vector<map_session_data*>& fewer = a_more ? queue->teamb_members : queue->teama_members;
++
++			if (bg_queue_count_part(more, part) < bg_queue_count_part(fewer, part) + 2)
++				break;
++
++			auto from = std::find_if(more.begin(), more.end(), [&](const map_session_data* sd) { return bg_support_part(sd) == part && !bg_queue_has_mate(sd, more); });
++			auto to = std::find_if(fewer.begin(), fewer.end(), [&](const map_session_data* sd) { return bg_support_part(sd) == 0 && !bg_queue_has_mate(sd, fewer); });
++
++			if (from == more.end() || to == fewer.end())
++				break;
++			std::swap(*from, *to);
++		}
++	}
++}
++
+ /**
+  * Begin the Battleground from the given queue
+  * @param queue: Battleground queue
+@@ -1565,6 +1651,8 @@
+ 	if (battle_config.bgqueue_nowarp_mapflag > 0 && bg_mapflag_check(queue))
+ 		return;
+ 
++	bg_queue_balance_support(queue);
++
+ 	uint16 map_idx = queue->map->mapindex;
+ 	int32 bg_team_1 = bg_create(map_idx, &queue->map->team1);
+ 	int32 bg_team_2 = bg_create(map_idx, &queue->map->team2);
