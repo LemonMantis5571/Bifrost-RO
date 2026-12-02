@@ -225,4 +225,18 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x00dd, 29], // ZC_MEMBER_EXIT
   [0x00df, -1], // ZC_CHANGE_CHATROOM
   [0x00e1, 30], // ZC_ROLE_CHANGE
+  // ---- the cart and vending ----
+  [0x0121, 14], // ZC_NOTIFY_CARTITEM_COUNTINFO
+  [0x0125, 8], // ZC_DELETE_ITEM_FROM_CART
+  [0x012b, 2], // ZC_CARTOFF
+  [0x012c, 3], // ZC_ACK_ADDITEM_TO_CART
+  [0x012d, 4], // ZC_OPENSTORE
+  [0x0131, 86], // ZC_STORE_ENTRY: <account>.L <shop name>.80B
+  [0x0132, 6], // ZC_DISAPPEAR_ENTRY
+  [0x0135, 7], // ZC_PC_PURCHASE_RESULT_FROMMC
+  [0x09e5, 18], // ZC_DELETEITEM_FROM_MCSTORE2
+  [0x0a28, 3], // ZC_ACK_OPENSTORE2
+  [0x0b3d, -1], // ZC_PC_PURCHASE_ITEMLIST_FROMMC
+  [0x0b40, -1], // ZC_PC_PURCHASE_MYITEMLIST
+  [0x0b45, 58], // ZC_ADD_ITEM_TO_CART
 ])

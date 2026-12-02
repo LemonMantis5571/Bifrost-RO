@@ -788,3 +788,47 @@ export function chatRoomKick(name) {
 }
 // CZ_EXIT_ROOM
 export const chatRoomLeave = () => packet(0x00e3, 2)
+
+// ---- the cart and vending (rAthena vending.cpp; clif_parse_OpenVending and its neighbours in clif.cpp) ----
+
+// CZ_MOVE_ITEM_FROM_BODY_TO_CART and CZ_MOVE_ITEM_FROM_CART_TO_BODY: <index>.W <amount>.L, the bag's or the cart's index.
+export const cartPut = (index, amount) => moveItem(0x0126, index, amount)
+export const cartTake = (index, amount) => moveItem(0x0127, index, amount)
+
+// CZ_REQ_OPENSTORE2 (0x01b2): <length>.W <shop name>.80B <open>.B { <cart index>.W <amount>.W <price>.L }*. The
+// shop opens with 1; 0 with no name gives up the shop the Vending skill offered (rAthena stops at the empty name).
+export function vendingOpen(title, items) {
+  const bytes = packet(0x01b2, 85 + items.length * 8)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  bytes.set(latin1(title).subarray(0, 79), 4)
+  bytes[84] = 1
+  items.forEach(({ index, amount, price }, slot) => {
+    data.setUint16(85 + slot * 8, index, true)
+    data.setUint16(87 + slot * 8, amount, true)
+    data.setUint32(89 + slot * 8, price, true)
+  })
+  return bytes
+}
+export function vendingCancel() {
+  const bytes = packet(0x01b2, 85)
+  view(bytes).setUint16(2, bytes.length, true)
+  return bytes
+}
+// CZ_REQ_CLOSESTORE
+export const vendingClose = () => packet(0x012e, 2)
+// CZ_REQ_BUY_FROMMC: <vendor's account>.L, which answers with the shop's goods.
+export const vendingBrowse = accountId => withId(0x0130, accountId)
+// CZ_PC_PURCHASE_ITEMLIST_FROMMC2 (0x0801): <length>.W <vendor's account>.L <shop number>.L { <amount>.W <cart index>.W }*
+export function vendingBuy(accountId, shopId, items) {
+  const bytes = packet(0x0801, 12 + items.length * 4)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  data.setUint32(4, accountId, true)
+  data.setUint32(8, shopId, true)
+  items.forEach(({ index, amount }, slot) => {
+    data.setUint16(12 + slot * 4, amount, true)
+    data.setUint16(14 + slot * 4, index, true)
+  })
+  return bytes
+}

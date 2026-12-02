@@ -2072,6 +2072,22 @@ button, input, select { font: inherit; color: inherit; }
 .chatroom-log p.note { color: var(--faint); font-style: italic; }
 .chatroom-window .row-form { margin-bottom: 6px; }
 
+/* ---- the cart (client/ui/cart.mjs) and vending (client/ui/vending.mjs) ---- */
+.cart-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11.5px; }
+.cart-count { font-variant-numeric: tabular-nums; }
+.name-tag .sign.shop { border-color: #b08a3c; background: rgba(255, 247, 222, 0.95); color: #4a3510; }
+.vending-window h4 { margin: 8px 0 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.vending-window .field { display: grid; gap: 3px; font-size: 12px; }
+.vending-window p { margin: 4px 0 6px; }
+.vending-list { display: grid; gap: 4px; max-height: 320px; overflow: auto; padding-right: 2px; align-content: start; }
+.vending-list .ware { cursor: default; }
+.vending-pick { display: flex; align-items: center; gap: 4px; }
+.vending-pick .input.num { width: 82px; min-height: 24px; padding: 1px 5px; }
+.vending-sales { margin: 0; padding-left: 18px; max-height: 110px; overflow-y: auto; font-size: 12px; }
+.vending-foot { display: flex; width: 100%; justify-content: flex-end; align-items: center; gap: 8px; }
+.vending-foot > span { margin-right: auto; font-size: 11.5px; }
+.vending-total.short { color: #e0483f; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each

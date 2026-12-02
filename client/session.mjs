@@ -4,7 +4,7 @@ import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, friendAdd, friendRemove, friendReply,
+  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, cartPut, cartTake, friendAdd, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
   PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
@@ -12,7 +12,7 @@ import {
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
   tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
-  storageClose, storagePut, storageTake, whisper,
+  storageClose, storagePut, storageTake, vendingBrowse, vendingBuy, vendingCancel, vendingClose, vendingOpen, whisper,
 } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
 
@@ -196,6 +196,15 @@ export class GameSession {
   chatRoomOwner(name) { return this.#act(() => chatRoomOwner(name)) }
   chatRoomKick(name) { return this.#act(() => chatRoomKick(name)) }
   chatRoomLeave() { return this.#act(() => chatRoomLeave()) }
+  // The cart: `index` is the item's index in the bag (put) or in the cart (take).
+  cartPut(index, amount) { return this.#act(() => cartPut(index, amount)) }
+  cartTake(index, amount) { return this.#act(() => cartTake(index, amount)) }
+  // Vending: a merchant's shop from the cart, and buying from another's.
+  vendingOpen(title, items) { return items.length > 0 && this.#act(() => vendingOpen(title, items)) }
+  vendingCancel() { return this.#act(() => vendingCancel()) }
+  vendingClose() { return this.#act(() => vendingClose()) }
+  vendingBrowse(accountId) { return this.#act(() => vendingBrowse(accountId)) }
+  vendingBuy(accountId, shopId, items) { return items.length > 0 && this.#act(() => vendingBuy(accountId, shopId, items)) }
   // A private message to one character by name.
   whisper(name, message) { return this.#act(() => whisper(name, message)) }
   // A message to one of the server's global chat channels (#general, #trade, #lfg, #bg).

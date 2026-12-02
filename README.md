@@ -83,6 +83,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Found a guild | `/guild` and its name, with an Emperium in the bag; `/help` lists the other chat commands |
 | Show an emotion over your head | `/!`, `/?`, `/ok`, `/lv` and the original game's other emotion commands; `Alt+M` lists them all, and `Alt+1` to `Alt+0` send the lines set there |
 | Open a chat room, or join one | `Alt+C` or `/chat`; click the room's sign over its owner to come in, `/q` to leave |
+| Vend, or buy from a vendor | A merchant with a cart (`Alt+W`) uses **Vending** and picks the cart's items and prices; click a shop's sign over its owner to buy |
 
 On a phone, held either way, the windows and the hotbar fit the screen. A tap is a click. Hold a finger still for a right click: a menu for what is under it, or **Sit down** on your own character. Drag one finger to turn the camera and pinch to zoom. Tap the hint of an aimed skill to drop it.
 
@@ -120,13 +121,15 @@ Bifrost can fill the world with bot players: scripted characters that sign in th
 | Add bots to a host that is already running | `npm run bots -- --count 8` |
 | Stop them | They stop with the host (**Ctrl+C**). |
 
-Up to 500 bots can play. They are level 99 characters of 22 jobs, from Knights and Priests to High Wizards, Snipers and Creators, with full Pre-Renewal builds: their class skills, +7 to +10 carded gear and a weight-safe bag of potions, gemstones and arrows. The first dozen keep Prontera lively; larger numbers spread over the towns, fields and dungeons and travel between them on foot, by Kafra and by ship, as players do. Homes are dealt out by job, so every town and hunting ground has a mix of classes. Each bot has a part to play:
+Up to 500 bots can play. They are characters of 22 jobs, from Knights and Priests to High Wizards, Snipers and Creators, with full Pre-Renewal builds: their class skills, +7 to +10 carded gear and a weight-safe bag of potions, gemstones and arrows. Their levels spread as on a live server, from second jobs at level 50 and transcendent ones at 70 up to 99; a lower level has the build's stats in proportion and wears shop gear in place of what it is too low for, and a bot grows with the EXP it earns. The first dozen keep Prontera lively; larger numbers spread over the towns, fields and dungeons and travel between them on foot, by Kafra and by ship, as players do. Homes are dealt out by job, so every town and hunting ground has a mix of classes. Each bot has a part to play:
 
-- **Hunters** fight monsters in the fields and dungeons with their class's skills, loot, and rest when their SP runs low. When the bag gets heavy, the potions run low or the hunt has gone on a while, they go back to the nearest town: they save there with the Kafra on the first trip, put the cards they found in Kafra storage, sell the loot and buy wings and potions at the Tool Dealer, then head out again (a Butterfly Wing takes them to the town they saved in).
+- **Hunters** fight monsters in the fields and dungeons their level can hold with their class's skills, loot, and rest when their SP runs low. When the bag gets heavy, the potions run low or the hunt has gone on a while, they go back to the nearest town: they save there with the Kafra on the first trip, put the cards they found in Kafra storage, sell the loot and buy wings and potions at the Tool Dealer, then head out again (a Butterfly Wing takes them to the town they saved in).
 - **Buffers** (Priests) heal and bless the players around them in town.
 - **Wanderers** and **sitters** walk the town squares, sit and chat, and greet the players who pass by.
 
 Between those, town bots run errands with the game's own NPCs: they make their town their save point at its Kafra, visit Kafra storage, and walk into the Tool Dealer's shop to sell and restock. Now and then one calls a few bots nearby into a party, a healer and a front line first, leads them to a field or dungeon near town, hunts there for a while and brings them back.
+
+Bots also take hunting quests, hunters and town bots alike. Each walks to a quest NPC on the fields, takes a quest so it shows in its Quest Log, hunts that monster while the server counts the kills, and comes back for the EXP, often for another round. The NPCs are the game's own: the 18 iRO repeatable hunting quests for levels 2 to 98 (Langry and the Fabres near Geffen, Gregor and the Peco Pecos near Morocc, and more; rAthena ships them switched off, Bifrost's game server loads them, so players can take them too), and Myu's Favor on a Geffen field, a thousand Kobold Archers and not one Wild Rose, for level 99. A hunt broken off for town stays in the Quest Log and is taken up again.
 
 ### In your party
 

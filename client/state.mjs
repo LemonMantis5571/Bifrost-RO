@@ -111,6 +111,16 @@ export class GameState {
   chatRoom = undefined
   // The room this character asked to open, until the server answers.
   #pendingRoom
+  // The character's cart, while it has one: { items: Map(index -> item), count, max, weight, maxWeight, ready }.
+  cart = undefined
+  // The shop this character sets up or runs from its cart: { phase: "setup", slots } after the Vending skill, then
+  // { phase: "open", title, items: [{ index, id, count, price, ... }], sales: [{ id, amount, zeny }] }.
+  vending = undefined
+  // Shop signs nearby: Map(owner account id -> title).
+  shops = new Map()
+  // Another player's shop being looked at: { owner, shopId, title, items }.
+  browsing = undefined
+  #pendingShopTitle = ""
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -121,6 +131,10 @@ export class GameState {
     this.chatRooms = new Map()
     this.chatRoom = undefined
     this.#pendingRoom = undefined
+    this.cart = undefined
+    this.vending = undefined
+    this.shops = new Map()
+    this.browsing = undefined
     this.map = ""
     this.items = new Map()
     this.skills = new Map()
@@ -151,7 +165,7 @@ export class GameState {
     this.whisperPartner = ""
     this.leveling = undefined
     this.battleground = blankBattleground()
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom", "cart", "vending"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -230,6 +244,10 @@ export class GameState {
           this.#emit("chatRoom", { type: "left" })
         }
         this.#emit("chatRoom")
+        this.shops.clear()
+        this.browsing = undefined
+        this.vending = undefined
+        this.#emit("vending")
         // The server tells the team again on arrival; a map without one is not a battleground. A respawn moves
         // the character on the same map and keeps team and score: Flavius and Tierra Gorge send the score only
         // when a round ends (bg_updatescore in npc/battleground/flavius/flavius01.txt).
@@ -250,6 +268,11 @@ export class GameState {
       // The server lists the character's own bag and a storage with the same packets; `inventory` tells
       // them apart (0 the bag, 2 a storage). A storage's list must never touch the bag.
       case "inventoryStart":
+        if (event.inventory === 1) {
+          this.cart = { count: 0, max: 0, weight: 0, maxWeight: 0, ...this.cart, items: new Map(), ready: false }
+          this.#emit("cart")
+          return true
+        }
         if (event.inventory === 2) {
           this.storage = { name: event.name || "Storage", items: new Map(), count: 0, max: 0, ready: false }
           this.#emit("storage")
@@ -260,6 +283,10 @@ export class GameState {
         this.inventoryReady = false
         return false
       case "inventoryItems":
+        if (event.inventory === 1 && this.cart) {
+          for (const item of event.items) this.cart.items.set(item.index, item)
+          return true
+        }
         if (event.inventory === 2 && this.storage) {
           for (const item of event.items) this.storage.items.set(item.index, item)
           return true
@@ -269,6 +296,11 @@ export class GameState {
         this.#emit("inventory")
         return true
       case "inventoryEnd":
+        if (event.inventory === 1) {
+          if (this.cart) this.cart.ready = true
+          this.#emit("cart")
+          return true
+        }
         if (event.inventory === 2) {
           if (this.storage) this.storage.ready = true
           this.#emit("storage")
@@ -300,6 +332,21 @@ export class GameState {
         this.#emit("storage")
         return true
       }
+      case "cartInfo":
+      case "cartAdded":
+      case "cartRemoved":
+      case "cartOff":
+      case "cartRefused":
+        return this.#cartEvent(event)
+      case "vendingSetup":
+      case "vendingOpened":
+      case "vendingResult":
+      case "vendingSold":
+      case "vendingSign":
+      case "vendingSignGone":
+      case "vendingList":
+      case "vendingBuyFailed":
+        return this.#vendingEvent(event)
       case "storageClosed":
         this.storage = undefined
         this.#emit("storage")
@@ -776,6 +823,7 @@ export class GameState {
         }
         this.entities.delete(event.id)
         if (this.chatRooms.delete(event.id)) this.#emit("chatRoom")
+        if (this.shops.delete(event.id)) this.#emit("vending")
         this.#emit("entities", { id: event.id, vanished: true })
         return true
       case "revive":
@@ -1134,6 +1182,105 @@ export class GameState {
     if (["memberJoined", "memberLeft", "memberKicked", "owner"].includes(detail?.type)) this.chatRoom?.lines.push({ note: detail })
     this.#emit("chatRoom", detail)
     return true
+  }
+
+  // The cart. The detail of the "cart" topic names a refusal, for the chat log.
+  #cartEvent(event) {
+    let detail
+    switch (event.type) {
+      case "cartInfo": {
+        const { type, ...info } = event
+        this.cart = Object.assign(this.cart ?? { items: new Map(), ready: false }, info)
+        break
+      }
+      case "cartAdded": {
+        if (!this.cart) return false
+        const known = this.cart.items.get(event.item.index)
+        const stackable = !nonStackableKinds.has(event.item.kind)
+        this.cart.items.set(event.item.index, known && known.id === event.item.id && stackable ? { ...known, count: known.count + event.item.count } : event.item)
+        break
+      }
+      case "cartRemoved": {
+        const known = this.cart?.items.get(event.index)
+        if (!known) return false
+        if (known.count > event.amount) this.cart.items.set(event.index, { ...known, count: known.count - event.amount })
+        else this.cart.items.delete(event.index)
+        break
+      }
+      case "cartOff":
+        this.cart = undefined
+        break
+      case "cartRefused":
+        detail = { type: "refused", result: event.result }
+        break
+    }
+    this.#emit("cart", detail)
+    return true
+  }
+
+  // Vending. The detail of the "vending" topic says what happened, for the chat log.
+  #vendingEvent(event) {
+    let detail
+    switch (event.type) {
+      case "vendingSetup":
+        this.vending = { phase: "setup", slots: event.slots }
+        detail = { type: "setup" }
+        break
+      case "vendingOpened":
+        this.vending = { phase: "open", title: this.#pendingShopTitle, items: event.items, sales: [] }
+        detail = { type: "opened" }
+        break
+      case "vendingResult":
+        if (event.result === 0) return false
+        this.vending = undefined
+        detail = { type: "failed", result: event.result }
+        break
+      case "vendingSold": {
+        const shop = this.vending
+        const ware = shop?.items.find(item => item.index === event.index)
+        if (!ware) return false
+        ware.count -= event.amount
+        shop.items = shop.items.filter(item => item.count > 0)
+        shop.sales.push({ id: ware.id, amount: event.amount, zeny: event.zeny })
+        detail = { type: "sold", item: ware, amount: event.amount, zeny: event.zeny, soldOut: shop.items.length === 0 }
+        break
+      }
+      case "vendingSign":
+        this.shops.set(event.owner, event.title)
+        break
+      case "vendingSignGone":
+        if (!this.shops.delete(event.owner)) return false
+        if (this.browsing?.owner === event.owner) this.browsing = undefined
+        break
+      case "vendingList":
+        this.browsing = { owner: event.owner, shopId: event.shopId, title: this.shops.get(event.owner) ?? "", items: event.items }
+        detail = { type: "browsing" }
+        break
+      case "vendingBuyFailed":
+        detail = { type: "buyFailed", result: event.result }
+        break
+    }
+    this.#emit("vending", detail)
+    return true
+  }
+
+  // The name of the shop this character is opening (the server does not repeat it to its owner).
+  openingShop(title) {
+    this.#pendingShopTitle = title
+  }
+
+  // This character gave up the shop it was setting up, or closed the one it ran (the server tells its owner nothing).
+  stopVending() {
+    if (!this.vending) return
+    this.vending = undefined
+    this.#emit("vending", { type: "closed" })
+  }
+
+  // The player stopped looking at another's shop.
+  stopBrowsing() {
+    if (!this.browsing) return
+    this.browsing = undefined
+    this.#emit("vending")
   }
 
   // The room this character just asked the server to open: { title, limit, pub }.

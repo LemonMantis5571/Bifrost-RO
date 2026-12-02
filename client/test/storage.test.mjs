@@ -58,9 +58,11 @@ test("a storage's list fills the storage and leaves the bag alone", () => {
   assert.equal(state.storage.items.get(1).count, 30)
   state.apply({ type: "storageRemoved", index: 2, amount: 1 })
   assert.equal(state.storage.items.has(2), false)
-  // A cart's list (1) is neither the bag's nor a storage's.
-  assert.equal(state.apply({ type: "inventoryStart", inventory: 1, name: "" }), false)
+  // A cart's list (1) is neither the bag's nor a storage's: it is the cart's.
+  state.apply({ type: "inventoryStart", inventory: 1, name: "" })
   assert.equal(state.items.size, 1)
+  assert.equal(state.storage.items.size, 1)
+  assert.ok(state.cart)
   state.apply({ type: "storageClosed" })
   assert.equal(state.storage, undefined)
   assert.ok(told >= 6)

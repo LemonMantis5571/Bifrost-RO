@@ -732,7 +732,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x090e:
       return { type: "battlegroundQueueEnded" }
     default:
-      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data)
+      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data) ?? decodeVendingPacket(id, bytes, data)
   }
 }
 
@@ -957,6 +957,83 @@ function decodeRoomPacket(id, bytes, data) {
     // ZC_ROLE_CHANGE: <role>.L <name>.24B, role 0 the new owner.
     case 0x00e1:
       return { type: "chatRoomRole", owner: data.getUint32(2, true) === 0, name: text(bytes, 6, 30) }
+    default:
+      return undefined
+  }
+}
+
+// The four cards of an item, from `at`.
+const cardsAt = (data, at) => [0, 1, 2, 3].map(slot => data.getUint32(at + slot * 4, true))
+
+// The cart and vending (clif_cart_additem, clif_vendinglist and their neighbours in rAthena's clif.cpp, with the
+// 20220406 layouts of packets_struct.hpp). Cart indexes are the server's plus 2, as the bag's are.
+function decodeVendingPacket(id, bytes, data) {
+  switch (id) {
+    // ZC_NOTIFY_CARTITEM_COUNTINFO: the character has a cart: <items>.W <most items>.W <weight>.L <most weight>.L
+    case 0x0121:
+      return { type: "cartInfo", count: data.getInt16(2, true), max: data.getInt16(4, true), weight: data.getInt32(6, true), maxWeight: data.getInt32(10, true) }
+    // ZC_ADD_ITEM_TO_CART: <index>.W <amount>.L <item>.L <kind>.B <identified>.B <damaged>.B <cards>.16B <options>.25B <refine>.B
+    case 0x0b45:
+      return {
+        type: "cartAdded",
+        item: {
+          index: data.getUint16(2, true), count: data.getInt32(4, true), id: data.getUint32(8, true), kind: bytes[12],
+          identified: bytes[13] === 1, damaged: bytes[14] === 1, cards: cardsAt(data, 15), refine: bytes[56], equipped: 0, location: 0,
+        },
+      }
+    // ZC_DELETE_ITEM_FROM_CART: <index>.W <amount>.L
+    case 0x0125:
+      return { type: "cartRemoved", index: data.getUint16(2, true), amount: data.getInt32(4, true) }
+    // ZC_ACK_ADDITEM_TO_CART: 0 too heavy, 1 the cart is full.
+    case 0x012c:
+      return { type: "cartRefused", result: bytes[2] }
+    // ZC_CARTOFF: the cart was taken off.
+    case 0x012b:
+      return { type: "cartOff" }
+    // ZC_OPENSTORE: the Vending skill worked; the shop may hold this many kinds of item.
+    case 0x012d:
+      return { type: "vendingSetup", slots: data.getUint16(2, true) }
+    // ZC_PC_PURCHASE_MYITEMLIST (0x0b40): the shop that just opened: { <price>.L <cart index>.W <amount>.W <kind>.B
+    // <item>.L <identified>.B <damaged>.B <cards>.16B <options>.25B <refine>.B <grade>.B }*
+    case 0x0b40: {
+      const items = []
+      for (let at = 8; at + 58 <= bytes.length; at += 58) {
+        items.push({
+          price: data.getUint32(at, true), index: data.getUint16(at + 4, true), count: data.getUint16(at + 6, true), kind: bytes[at + 8],
+          id: data.getUint32(at + 9, true), identified: bytes[at + 13] === 1, damaged: bytes[at + 14] === 1, cards: cardsAt(data, at + 15), refine: bytes[at + 56],
+        })
+      }
+      return { type: "vendingOpened", items }
+    }
+    // ZC_ACK_OPENSTORE2: 0 the shop is open, anything else it is not.
+    case 0x0a28:
+      return { type: "vendingResult", result: bytes[2] }
+    // ZC_DELETEITEM_FROM_MCSTORE2: something sold: <cart index>.W <amount>.W <buyer's char>.L <time>.L <zeny>.L
+    case 0x09e5:
+      return { type: "vendingSold", index: data.getUint16(2, true), amount: data.getUint16(4, true), zeny: data.getInt32(14, true) }
+    // ZC_STORE_ENTRY: a shop's sign over its owner, <account>.L <name>.80B; ZC_DISAPPEAR_ENTRY takes it down.
+    case 0x0131:
+      return { type: "vendingSign", owner: data.getUint32(2, true), title: text(bytes, 6, 86) }
+    case 0x0132:
+      return { type: "vendingSignGone", owner: data.getUint32(2, true) }
+    // ZC_PC_PURCHASE_ITEMLIST_FROMMC (0x0b3d): another's shop: <owner>.L <shop number>.L { <price>.L <amount>.W
+    // <cart index>.W <kind>.B <item>.L <identified>.B <damaged>.B <cards>.16B <options>.25B <location>.L <look>.W
+    // <refine>.B <grade>.B }*
+    case 0x0b3d: {
+      const items = []
+      for (let at = 12; at + 64 <= bytes.length; at += 64) {
+        items.push({
+          price: data.getUint32(at, true), count: data.getUint16(at + 4, true), index: data.getUint16(at + 6, true), kind: bytes[at + 8],
+          id: data.getUint32(at + 9, true), identified: bytes[at + 13] === 1, damaged: bytes[at + 14] === 1, cards: cardsAt(data, at + 15),
+          location: data.getUint32(at + 56, true), refine: bytes[at + 62],
+        })
+      }
+      return { type: "vendingList", owner: data.getUint32(4, true), shopId: data.getUint32(8, true), items }
+    }
+    // ZC_PC_PURCHASE_RESULT_FROMMC: a purchase that failed: 1 too little Zeny, 2 too heavy, 4 sold out, 5 trading,
+    // 6 the shop changed, 7 nothing on sale.
+    case 0x0135:
+      return { type: "vendingBuyFailed", index: data.getUint16(2, true), amount: data.getUint16(4, true), result: bytes[6] }
     default:
       return undefined
   }

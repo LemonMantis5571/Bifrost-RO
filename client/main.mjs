@@ -37,6 +37,8 @@ import { emotionCommand, emotionPauseMs } from "./emotions.mjs"
 import { createEmotions } from "./ui/emotions.mjs"
 import { createToggles } from "./toggles.mjs"
 import { createChatRoom } from "./ui/chatroom.mjs"
+import { createCart } from "./ui/cart.mjs"
+import { createShopBrowser, createVending } from "./ui/vending.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
@@ -614,8 +616,35 @@ async function start() {
       scene.setSign(id, { kind: "room", closed: room.kind === 0, text: ui.chatRoom.sign(room.title, room.users, room.limit) })
     }
   })
-  // A click on a sign over someone: into the chat room, with its password when it has one.
+  // Vending: the shops' signs over their owners, the merchant's own among them, and what happened to its shop.
+  const shopSigns = new Set()
+  state.on("vending", detail => {
+    if (detail?.type === "failed") tell(ui.vending.failed)
+    else if (detail?.type === "buyFailed") tell(ui.vending.buyFailed[detail.result] ?? ui.vending.buyFailed[6])
+    else if (detail?.type === "sold") {
+      locale.prepareItems([detail.item.id]).then(() => tell(ui.vending.sold(itemDisplayName(locale.item(detail.item.id), detail.item), detail.amount, ui.shop.price(detail.zeny))))
+      // The original client closes a shop that has sold everything (rAthena does it only for autotraders).
+      if (detail.soldOut) {
+        session.vendingClose()
+        state.stopVending()
+        tell(ui.vending.soldOut)
+      }
+    }
+    const signs = new Map(state.shops)
+    if (state.vending?.phase === "open") signs.set(state.accountId, state.vending.title)
+    for (const id of shopSigns) if (!signs.has(id)) scene.setSign(id, undefined)
+    shopSigns.clear()
+    for (const [id, title] of signs) {
+      shopSigns.add(id)
+      scene.setSign(id, { kind: "shop", text: title })
+    }
+  })
+  state.on("cart", detail => { if (detail?.type === "refused") tell(ui.cart.refused[detail.result] ?? ui.cart.refused[0]) })
+  // A click on a sign over someone: the merchant's own shop, another's shop, or into a chat room (with its password
+  // when it has one).
   scene.onSign = async id => {
+    if (id === state.accountId && state.vending?.phase === "open") return windows.vending.open()
+    if (state.shops.has(id)) return session.vendingBrowse(id)
     const room = state.chatRooms.get(id)
     if (!room || id === state.accountId || state.chatRoom) return
     if (room.kind !== 0) return session.chatRoomJoin(room.id, "")
@@ -850,6 +879,22 @@ async function start() {
     if (amount) session.drop(item.index, amount)
   }
 
+  // ---- the cart ----
+
+  async function putInCart(item) {
+    if (!item || item.equipped || !state.cart) return
+    await locale.prepareItems([item.id])
+    const amount = item.count > 1 ? await askAmount(ui.cart.putHow(nameOf(item.id)), item.count) : 1
+    if (amount && state.cart) session.cartPut(item.index, amount)
+  }
+
+  async function takeFromCart(carted) {
+    if (!carted || !state.cart) return
+    await locale.prepareItems([carted.id])
+    const amount = carted.count > 1 ? await askAmount(ui.cart.takeHow(nameOf(carted.id)), carted.count) : 1
+    if (amount && state.cart) session.cartTake(carted.index, amount)
+  }
+
   // ---- storage ----
 
   async function takeFromStorage(stored) {
@@ -910,6 +955,7 @@ async function start() {
   function activateItem(item) {
     if (state.trade?.phase === "open") return offerItem(item)
     if (state.storage) return storeItem(item)
+    if (state.cart && windows.cart.isOpen && !item.equipped) return putInCart(item)
     if (reviveTokenIds.has(item.id)) {
       if (state.self.dead) session.autoRevive()
       return
@@ -942,6 +988,7 @@ async function start() {
       },
       state.trade?.phase === "open" && !item.equipped && { label: ui.inventory.offer, action: () => offerItem(item) },
       state.storage && !item.equipped && { label: ui.storage.store, action: () => storeItem(item) },
+      state.cart && !item.equipped && { label: ui.cart.put, action: () => putInCart(item) },
       !item.equipped && { label: ui.inventory.drop, danger: true, action: () => dropItem(item) },
     ], itemDisplayName(info, item))
   }
@@ -1223,20 +1270,24 @@ async function start() {
     options: createOptions({ audio, display, keys, skins }),
     emotions: createEmotions({ assets, keys, onEmote: showEmotion }),
     chatroom: createChatRoom({ state, session }),
+    cart: createCart({ state, locale, assets, onTake: carted => takeFromCart(carted), onPut: index => putInCart(state.items.get(index)), onInspect: inspectItem }),
+    vending: createVending({ state, locale, assets, session, onInspect: inspectItem }),
+    shopbrowse: createShopBrowser({ state, locale, assets, session, onInspect: inspectItem }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,
     }),
   })
-  // An item dragged from the storage onto the bag is taken out.
+  // An item dragged from the storage or the cart onto the bag is taken out.
   windows.inventory.root.addEventListener("dragover", event => {
-    if (readDrag(event)?.kind === "stored") event.preventDefault()
+    if (["stored", "carted"].includes(readDrag(event)?.kind)) event.preventDefault()
   })
   windows.inventory.root.addEventListener("drop", event => {
     const payload = readDrag(event)
-    if (payload?.kind !== "stored") return
+    if (payload?.kind === "stored") takeFromStorage(state.storage?.items.get(payload.index))
+    else if (payload?.kind === "carted") takeFromCart(state.cart?.items.get(payload.index))
+    else return
     event.preventDefault()
-    takeFromStorage(state.storage?.items.get(payload.index))
   })
   controls = createControls({
     canvas, scene, session, state, keys, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
@@ -1255,7 +1306,7 @@ async function start() {
     else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)
@@ -1298,7 +1349,8 @@ async function start() {
     const action = keys.actionFor(event)
     if (keyedWindows.includes(action)) {
       event.preventDefault()
-      windows[action].toggle()
+      if (action === "cart" && !state.cart && !windows.cart.isOpen) tell(ui.cart.none)
+      else windows[action].toggle()
     } else if (action?.startsWith("macro")) {
       // Alt+1 to Alt+0: the line set for it in the Emotions window, sent as if typed.
       event.preventDefault()
