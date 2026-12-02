@@ -1,0 +1,41 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { createToggles, defaultToggles, readToggles } from "../toggles.mjs"
+import { ui } from "../strings.mjs"
+
+const memory = (entries = {}) => {
+  const data = new Map(Object.entries(entries))
+  return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), data }
+}
+
+test("the switches start as the original game has them", () => {
+  assert.deepEqual(readToggles(memory()), { loginout: true, showname: 1, monsterhp: true, notrade: false })
+  assert.deepEqual(readToggles(memory({ "bifrost.toggles": "{broken" })), { ...defaultToggles })
+  assert.deepEqual(readToggles(memory({ "bifrost.toggles": JSON.stringify({ notrade: "yes", showname: 7 }) })), { ...defaultToggles })
+})
+
+test("a switch turns over, is kept and shows on the page's root element", () => {
+  const storage = memory()
+  const root = { dataset: {} }
+  const toggles = createToggles({ storage, root })
+  assert.equal(root.dataset.showname, "1")
+  assert.equal(root.dataset.monsterhp, "on")
+  assert.equal(toggles.flip("showname"), 2)
+  assert.equal(toggles.flip("monsterhp"), false)
+  assert.equal(toggles.flip("notrade"), true)
+  assert.equal(toggles.flip("loginout"), false)
+  assert.equal(root.dataset.showname, "2")
+  assert.equal(root.dataset.monsterhp, "off")
+  assert.deepEqual(readToggles(storage), { loginout: false, showname: 2, monsterhp: false, notrade: true })
+  assert.equal(toggles.flip("showname"), 1)
+  assert.throws(() => toggles.flip("nothing"))
+})
+
+test("each switch says what it now does", () => {
+  for (const name of ["loginout", "monsterhp", "notrade"]) {
+    assert.match(ui.commands[name](true), new RegExp(`/${name} ON`))
+    assert.match(ui.commands[name](false), new RegExp(`/${name} OFF`))
+  }
+  assert.match(ui.commands.showname(2), /type 2/)
+  assert.match(ui.commands.help, /[/]notrade/)
+})

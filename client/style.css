@@ -2034,6 +2034,22 @@ button, input, select { font: inherit; color: inherit; }
 .bg-actions { display: flex; gap: 4px; align-items: center; flex: none; }
 .bg-actions a.btn { text-decoration: none; }
 
+/* ---- the Emotions window and its chat shortcuts (client/ui/emotions.mjs) ---- */
+.emotions-window h4 { margin: 10px 0 2px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.emotions-window p { margin: 0 0 6px; }
+.emotion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; max-height: 260px; overflow-y: auto; }
+.emotion { display: grid; justify-items: center; gap: 1px; padding: 3px 2px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); color: inherit; font-size: 10.5px; cursor: pointer; }
+.emotion:hover, .emotion:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.emotion canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.macro-lines { display: grid; gap: 3px; }
+.macro-line { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; font-size: 11.5px; }
+.macro-line .key { color: var(--muted); font-variant-numeric: tabular-nums; }
+.macro-line .input.small { min-height: 22px; padding: 1px 6px; font-size: 12px; }
+
+/* ---- /showname type 2 and /monsterhp off (client/toggles.mjs) ---- */
+:root[data-showname="2"] .name-tag { font-weight: 400; letter-spacing: 0.01em; }
+:root[data-monsterhp="off"] .name-tag.monster .health { display: none; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each
@@ -2285,18 +2301,6 @@ button, input, select { font: inherit; color: inherit; }
 .bg-bots-note:empty, .bg-bots-status:empty { display: none; }
 .bg-score { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 4px 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.02em; pointer-events: none; }
 .bg-score[hidden] { display: none; }
-
-/* ---- the Emotions window and its chat shortcuts (client/ui/emotions.mjs) ---- */
-.emotions-window h4 { margin: 10px 0 2px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
-.emotions-window p { margin: 0 0 6px; }
-.emotion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; max-height: 260px; overflow-y: auto; }
-.emotion { display: grid; justify-items: center; gap: 1px; padding: 3px 2px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); color: inherit; font-size: 10.5px; cursor: pointer; }
-.emotion:hover, .emotion:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
-.emotion canvas { width: 40px; height: 40px; image-rendering: pixelated; }
-.macro-lines { display: grid; gap: 3px; }
-.macro-line { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; font-size: 11.5px; }
-.macro-line .key { color: var(--muted); font-variant-numeric: tabular-nums; }
-.macro-line .input.small { min-height: 22px; padding: 1px 6px; font-size: 12px; }
 
 /* ---- phones ----
    A phone held sideways is about 390 pixels tall and one held upright about 375 wide: less than the 600 by 480

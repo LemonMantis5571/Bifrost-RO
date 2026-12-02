@@ -1,0 +1,49 @@
+// Switches the original client turns on and off from the chat box, kept between visits:
+//   /loginout   guild members and friends signing in and out are told in the chat (on at first);
+//   /showname   names over characters in the normal font (type 1) or a thin one (type 2), as the original
+//               client's msgstringtable describes its two types (lines 722 and 723);
+//   /monsterhp  the health bar under a hurt monster (on at first);
+//   /notrade    trade requests are turned down without asking (off at first).
+// The look of names and monster bars is set on the page's root element (data-showname, data-monsterhp) for the
+// style sheet; the other two are read where the chat lines and trade requests are handled (client/main.mjs).
+
+const storageKey = "bifrost.toggles"
+
+export const defaultToggles = Object.freeze({ loginout: true, showname: 1, monsterhp: true, notrade: false })
+
+export function readToggles(storage = globalThis.localStorage) {
+  const toggles = { ...defaultToggles }
+  try {
+    const saved = JSON.parse(storage?.getItem(storageKey) ?? "null") ?? {}
+    for (const name of ["loginout", "monsterhp", "notrade"]) if (typeof saved[name] === "boolean") toggles[name] = saved[name]
+    if (saved.showname === 1 || saved.showname === 2) toggles.showname = saved.showname
+  } catch {
+    // Nothing saved, or nothing readable: the switches as the game starts.
+  }
+  return toggles
+}
+
+export function createToggles({ storage = globalThis.localStorage, root = globalThis.document?.documentElement } = {}) {
+  const toggles = readToggles(storage)
+  const show = () => {
+    if (!root) return
+    root.dataset.showname = String(toggles.showname)
+    root.dataset.monsterhp = toggles.monsterhp ? "on" : "off"
+  }
+  show()
+  return {
+    get: name => toggles[name],
+    // Turns a switch over (/showname goes from one type to the other) and answers its new setting.
+    flip(name) {
+      if (!(name in toggles)) throw new Error(`No switch called ${name}.`)
+      toggles[name] = name === "showname" ? 3 - toggles.showname : !toggles[name]
+      try {
+        storage?.setItem(storageKey, JSON.stringify(toggles))
+      } catch {
+        // A browser that keeps nothing keeps the switch until the page closes.
+      }
+      show()
+      return toggles[name]
+    },
+  }
+}

@@ -35,6 +35,7 @@ import { createQuestTracking } from "./quest-tracking.mjs"
 import { parseSlash } from "./chat-commands.mjs"
 import { emotionCommand, emotionPauseMs } from "./emotions.mjs"
 import { createEmotions } from "./ui/emotions.mjs"
+import { createToggles } from "./toggles.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
@@ -156,6 +157,8 @@ async function start() {
   addEventListener("resize", () => fitScreens())
   // Which key does what, as the player set it in Options, and the pointers over what can be acted on.
   const keys = createKeys()
+  // The original client's /loginout, /showname, /monsterhp and /notrade (client/toggles.mjs).
+  const toggles = createToggles()
   installCursors()
   // A finger held still is a right click everywhere (client/touch.mjs).
   installLongPress()
@@ -382,6 +385,13 @@ async function start() {
         if (event.action === "sell" && event.result === 0) windows.shop.close()
         break
       case "tradeRequest": {
+        if (toggles.get("notrade")) {
+          session.tradeReply(false)
+          state.dropTrade()
+          tell(ui.commands.tradeRefused(event.name))
+          refusedQuietly = true
+          break
+        }
         const request = ask(ui.trade.asks(event.name, event.level), {
           accept: ui.trade.accept, decline: ui.trade.decline,
           onAccept: () => session.tradeReply(true),
@@ -394,6 +404,11 @@ async function start() {
         break
       }
       case "tradeReply":
+        // The server also answers the one who refused; after a /notrade refusal that has been said already.
+        if (event.result === 4 && refusedQuietly) {
+          refusedQuietly = false
+          break
+        }
         if (event.result !== 3) tell(ui.trade.replies[event.result] ?? ui.trade.failed)
         break
       case "tradeItemAck":
@@ -540,7 +555,7 @@ async function start() {
         tell((ui.friends.results[event.result] ?? ui.friends.results[1])(event.name))
         break
       case "friendOnline":
-        if (performance.now() - friendsListedAt > 5000 && event.name) tell(event.online ? ui.friends.signedIn(event.name) : ui.friends.signedOut(event.name))
+        if (performance.now() - friendsListedAt > 5000 && event.name && toggles.get("loginout")) tell(event.online ? ui.friends.signedIn(event.name) : ui.friends.signedOut(event.name))
         break
       // ---- the original client's chat commands ----
       case "userCount":
@@ -559,11 +574,14 @@ async function start() {
   }
   // The server answers /ex and /in without the name, so the last one is remembered.
   let lastBlocked = ""
+  // A trade request /notrade turned down, whose answer from the server is not told again.
+  let refusedQuietly = false
 
   // What changed in the guild, for the chat log, and the character's own guild line under its name.
   state.on("guild", detail => {
-    if (detail?.type === "online") tell(detail.online ? ui.guild.signedIn(detail.name) : ui.guild.signedOut(detail.name))
-    else if (detail?.type === "left" || detail?.type === "expelled") {
+    if (detail?.type === "online") {
+      if (toggles.get("loginout")) tell(detail.online ? ui.guild.signedIn(detail.name) : ui.guild.signedOut(detail.name))
+    } else if (detail?.type === "left" || detail?.type === "expelled") {
       if (detail.self) tell(detail.type === "expelled" ? ui.guild.youExpelled(detail.reason) : ui.guild.youLeft)
       else tell((detail.type === "expelled" ? ui.guild.expelled : ui.guild.left)(detail.name, detail.reason))
     } else if (detail?.type === "broken") tell(ui.guild.broken)
@@ -1087,6 +1105,12 @@ async function start() {
         return true
       case "emotion":
         windows.emotions.open()
+        return true
+      case "loginout":
+      case "monsterhp":
+      case "notrade":
+      case "showname":
+        tell(ui.commands[command](toggles.flip(command)))
         return true
       default:
         return emotionLine(raw)

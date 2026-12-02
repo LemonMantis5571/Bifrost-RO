@@ -588,8 +588,14 @@ export const ui = {
     emblemsOn: "Guild emblems are shown.",
     emblemsOff: "Guild emblems are hidden.",
     chatSaved: "The chat log was saved.",
+    // The original client's switches (client/toggles.mjs), told with the switch's state as the original does.
+    loginout: on => (on ? "Guild members and friends signing in and out are shown in the chat. [/loginout ON]" : "Guild members and friends signing in and out are no longer shown in the chat. [/loginout OFF]"),
+    showname: type => (type === 2 ? "Names are drawn in a thin font. [/showname type 2]" : "Names are drawn in the normal font. [/showname type 1]"),
+    monsterhp: on => (on ? "Hurt monsters show a health bar. [/monsterhp ON]" : "Monsters show no health bar. [/monsterhp OFF]"),
+    notrade: on => (on ? "Trade requests are turned down without asking. [/notrade ON]" : "You are asked about trade requests again. [/notrade OFF]"),
+    tradeRefused: name => `Turned down a trade with ${name} (/notrade is on).`,
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /loginout /showname /monsterhp /notrade. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
   },
   // The Emotions window and its chat shortcuts (client/ui/emotions.mjs).
   emotions: {
