@@ -1627,7 +1627,13 @@ export async function runBots({
       this.assignment = undefined
       this.leavingSince = 0
       this.session.select(mine.slot)
-      await this.until(event => event.type === "map", "the map")
+      // A character server that never sends the bot on to the map (seen when 500 bots signed in again at once after
+      // a game server restart) left the session between servers, neither playing nor idle, so `live` never signed
+      // the bot in again. Closing it makes the next turn of `live` start afresh.
+      await this.until(event => event.type === "map", "the map").catch(error => {
+        this.session.close()
+        throw error
+      })
       this.#setGrid(this.map, await cells(this.map))
       if (!quiet) log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}/${this.job.archetype}).`)
     }
