@@ -588,6 +588,19 @@ export class Effects {
     this.#emitEffectSprite(quads, name, origin, camera, age, 1, [1, 1, 1, 1])
   }
 
+  // An emotion over a head (client/emotions.mjs): one run through action N of the game's emotion sprite, drawn
+  // as the original client attaches it, at the top of the character with the sprite's own offsets, in plain
+  // (not glowing) colours. `origin` is the head point the scene gives, so it follows a character that walks.
+  #emotionOnce(effect, origin, camera, age, quads) {
+    const action = Number(effect.name.slice("emotion:".length))
+    const act = this.effectSprites.get(`data/sprite/\uC774\uD329\uD2B8/emotion`)?.act.actions[action]
+    if (act ? age >= act.frames.length * (act.interval || 100) : age > 3000) {
+      effect.done = true
+      return
+    }
+    this.#emitEffectSprite(quads, "emotion", origin, camera, age, 1, [1, 1, 1, 1], { action, normal: true, glow: false })
+  }
+
   // An item's picture (item/<picture>.bmp in the game's interface folder) flying from the thrower to the target, turning.
   #thrownItem(effect, origin, camera, age, quads) {
     const target = effect.to?.()
@@ -1024,6 +1037,7 @@ export class Effects {
     // at the target, turning, as the original client throws a stone, a Venom Knife or a Kunai (a 3D effect of 200 ms
     // on the item's picture: EF_THROWITEM and its kin in the client's effect table).
     if (effect.name.startsWith("sprite:")) return this.#spriteOnce(effect, origin, camera, age, quads)
+    if (effect.name.startsWith("emotion:")) return this.#emotionOnce(effect, origin, camera, age, quads)
     if (effect.name.startsWith("thrown:")) return this.#thrownItem(effect, origin, camera, age, quads)
     switch (effect.name) {
       case "arrow_shower": {

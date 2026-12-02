@@ -2,6 +2,7 @@
 // everything every frame: actors, fallen monsters, dropped items and the numbers that float up from a hit.
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
+import { emotionAction } from "../emotions.mjs"
 import { isMvpMob } from "../mvp.mjs"
 import { areaCells, areaRadius, castTargetSize } from "../skill-area.mjs"
 import { ui } from "../strings.mjs"
@@ -14,7 +15,7 @@ import { findPath, nextLeg } from "../pathfinding.mjs"
 import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
 import { textureFromRgba } from "./gl.mjs"
-import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet } from "./sprites.mjs"
+import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet, spritePixelSize } from "./sprites.mjs"
 import { lookOf, lookPalettes, lookSprites } from "./look.mjs"
 import { WorldMesh } from "./terrain.mjs"
 import { WaterSurface } from "./water.mjs"
@@ -35,6 +36,9 @@ const unseenJobs = new Set([111, 139, 32767])
 const performingStatus = 69 // EFST_BDPLAYING
 const clairvoyanceStatus = 184 // EFST_CLAIRVOYANCE
 
+// How far above the top of a character an emotion's balloon is centred: about half the balloon's height, so it sits
+// on the head as the original client draws it.
+const emotionLift = 18 * spritePixelSize
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus" }
 
 // The parts of a player's look that ZC_SPRITE_CHANGE can change, by its part number.
@@ -947,6 +951,14 @@ export class Scene {
       case "skillUnitGone": {
         const unit = this.units.get(event.id)
         if (unit) this.#removeSkillUnit(event.id, unit)
+        break
+      }
+      // ZC_EMOTION: a face over someone's head (client/emotions.mjs), for one run of its picture.
+      case "emote": {
+        const actor = this.actors.get(event.id)
+        const action = emotionAction(event.emote)
+        if (!actor || action === undefined) break
+        this.effects.playBuiltin(`emotion:${action}`, () => actor.headPoint(this.camera, this.heightAt, performance.now(), emotionLift), { start: now })
         break
       }
       case "talkieBox": {

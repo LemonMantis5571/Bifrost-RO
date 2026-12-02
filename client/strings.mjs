@@ -178,6 +178,7 @@ export const ui = {
     battleground: "Battlegrounds",
     leveling: "Where to Level",
     options: "Options",
+    emotions: "Emotions",
     storage: "Storage",
     shop: "Shop",
     trade: "Trade",
@@ -188,7 +189,7 @@ export const ui = {
     warp: "Warp Destination",
     menu: "Menu",
     close: "Close",
-    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O" },
+    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O", emotions: "Alt+M" },
   },
   // Bifrost's leveling help (client/leveling.mjs), which a host turns on in the admin page.
   leveling: {
@@ -588,7 +589,16 @@ export const ui = {
     emblemsOff: "Guild emblems are hidden.",
     chatSaved: "The chat log was saved.",
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide. Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+  },
+  // The Emotions window and its chat shortcuts (client/ui/emotions.mjs).
+  emotions: {
+    hint: "Click a face to show it over your head, or type its command in the chat.",
+    shortcuts: "Chat shortcuts",
+    shortcutsHint: "Each line is sent as if typed when its key is pressed: an emotion such as /ok, another command, or a line of chat.",
+    slot: key => `Line sent by ${key}`,
+    empty: "Nothing",
+    noKey: "No key",
   },
   world: {
     pickUp: "Pick up",
@@ -737,8 +747,10 @@ export const ui = {
       slot33: "Skill bar Row 4, slot 6", slot34: "Skill bar Row 4, slot 7", slot35: "Skill bar Row 4, slot 8", slot36: "Skill bar Row 4, slot 9",
       toggleRows: "Skill bar, show 1–4 rows",
       nextRow: "Skill bar, cycle row (when 1 row)",
-      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options",
+      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions",
       sit: "Sit down, stand up",
+      macro1: "Chat shortcut 1", macro2: "Chat shortcut 2", macro3: "Chat shortcut 3", macro4: "Chat shortcut 4", macro5: "Chat shortcut 5",
+      macro6: "Chat shortcut 6", macro7: "Chat shortcut 7", macro8: "Chat shortcut 8", macro9: "Chat shortcut 9", macro10: "Chat shortcut 10",
     },
   },
   sound: {

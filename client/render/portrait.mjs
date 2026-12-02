@@ -80,6 +80,18 @@ export async function drawCreature(canvas, { assets, sprite }) {
   return frame ? paint(canvas, layerDraws(sheet, frame, [0, 0])) : false
 }
 
+/**
+ * Draws one frame of one action of a sprite (its path under data/sprite) into `canvas`, fitted to it: the
+ * Emotions window shows each emotion this way. Without `frame` the middle of the action is drawn, where an
+ * emotion is whole. Resolves to false when the game files lack the sprite or the action.
+ */
+export async function drawSpriteFrame(canvas, { assets, sprite, action = 0, frame }) {
+  const sheet = await loadSprite(assets, sprite)
+  const frames = sheet?.act.actions[action]?.frames ?? []
+  const shown = frames[frame ?? frames.length >> 1]
+  return shown ? paint(canvas, layerDraws(sheet, shown, [0, 0])) : false
+}
+
 // The pictures one frame of a sprite is made of, each with where it goes from the feet.
 function layerDraws(sheet, frame, offset) {
   const draws = []

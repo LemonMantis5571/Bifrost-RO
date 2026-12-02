@@ -81,6 +81,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Use a skill from the hotbar | Click it or use its assigned key |
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel; start a line with `%` for the party or `$` for the guild |
 | Found a guild | `/guild` and its name, with an Emperium in the bag; `/help` lists the other chat commands |
+| Show an emotion over your head | `/!`, `/?`, `/ok`, `/lv` and the original game's other emotion commands; `Alt+M` lists them all, and `Alt+1` to `Alt+0` send the lines set there |
 
 On a phone, held either way, the windows and the hotbar fit the screen. A tap is a click. Hold a finger still for a right click: a menu for what is under it, or **Sit down** on your own character. Drag one finger to turn the camera and pinch to zoom. Tap the hint of an aimed skill to drop it.
 

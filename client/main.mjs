@@ -33,6 +33,8 @@ import { createGuild } from "./ui/guild.mjs"
 import { createEmblems } from "./guild-emblems.mjs"
 import { createQuestTracking } from "./quest-tracking.mjs"
 import { parseSlash } from "./chat-commands.mjs"
+import { emotionCommand, emotionPauseMs } from "./emotions.mjs"
+import { createEmotions } from "./ui/emotions.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
@@ -993,7 +995,7 @@ async function start() {
   // (/friend, /guildinvite, /savechat, /help). A command that needs a name and has none says how it is typed.
   function originalCommand(raw) {
     const typed = parseSlash(raw)
-    if (!typed) return false
+    if (!typed) return emotionLine(raw)
     const { command, argument: name } = typed
     const needs = usage => {
       if (name) return true
@@ -1083,9 +1085,28 @@ async function start() {
       case "?":
         tell(ui.commands.help)
         return true
+      case "emotion":
+        windows.emotions.open()
+        return true
       default:
-        return false
+        return emotionLine(raw)
     }
+  }
+
+  // /!, /ok, /lv2 and the rest: a face over the character's head. False for a line that is no emotion.
+  function emotionLine(raw) {
+    const emotion = emotionCommand(raw)
+    if (emotion === undefined) return false
+    showEmotion(emotion)
+    return true
+  }
+
+  // Shows an emotion, at most one a second as the server takes them (client/emotions.mjs).
+  let emotedAt = -Infinity
+  function showEmotion(id) {
+    if (performance.now() - emotedAt < emotionPauseMs) return
+    emotedAt = performance.now()
+    session.emote(id)
   }
 
   const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
@@ -1136,6 +1157,7 @@ async function start() {
     warp: createWarpWindow({ state, locale, session }),
     death: createDeathWindow({ state, session, locale }),
     options: createOptions({ audio, display, keys, skins }),
+    emotions: createEmotions({ assets, keys, onEmote: showEmotion }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,
@@ -1168,7 +1190,7 @@ async function start() {
     else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)
@@ -1212,6 +1234,10 @@ async function start() {
     if (keyedWindows.includes(action)) {
       event.preventDefault()
       windows[action].toggle()
+    } else if (action?.startsWith("macro")) {
+      // Alt+1 to Alt+0: the line set for it in the Emotions window, sent as if typed.
+      event.preventDefault()
+      hud.send(windows.emotions.macro(Number(action.slice(5)) - 1))
     } else if (event.key === "Enter") {
       event.preventDefault()
       hud.focusChat()

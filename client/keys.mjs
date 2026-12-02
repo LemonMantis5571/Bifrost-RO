@@ -14,8 +14,11 @@ export const defaultKeys = Object.freeze({
   slot28: "", slot29: "", slot30: "", slot31: "", slot32: "", slot33: "", slot34: "", slot35: "", slot36: "",
   toggleRows: "F12",
   nextRow: "",
-  inventory: "Alt+E", equipment: "Alt+Q", status: "Alt+A", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O",
+  inventory: "Alt+E", equipment: "Alt+Q", status: "Alt+A", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O", emotions: "Alt+M",
   sit: "Insert",
+  // The original client's chat shortcuts: Alt+1 to Alt+0 send the lines set in the Emotions window.
+  macro1: "Alt+1", macro2: "Alt+2", macro3: "Alt+3", macro4: "Alt+4", macro5: "Alt+5",
+  macro6: "Alt+6", macro7: "Alt+7", macro8: "Alt+8", macro9: "Alt+9", macro10: "Alt+0",
 })
 
 // Keys that keep their meaning everywhere and cannot be given to an action.

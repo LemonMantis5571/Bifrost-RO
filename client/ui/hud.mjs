@@ -195,34 +195,38 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     setChannel("whisper")
   }
   setChannel("say")
+  // A line from the chat box, or one sent for it (a chat shortcut): a whisper, a channel, a command or talk.
+  function sendLine(text) {
+    const typed = parseWhisper(text)
+    const typedChannel = parseChannel(text)
+    // "/w Name message" whispers, "#trade message" / "#g message" posts to a global channel,
+    // "%message" goes to the party and "$message" to the guild (as in the original client), whatever the
+    // active channel.
+    if (typed) {
+      whisperWith(typed.to)
+      if (typed.text) onWhisper(typed.to, typed.text)
+    } else if (/^[/]w(hisper)?\b/i.test(text)) {
+      state.addChat({ channel: "system", text: ui.chat.whisperHelp })
+    } else if (typedChannel) {
+      setChannel(typedChannel.channel)
+      if (typedChannel.text) onChannelChat?.(typedChannel.target, typedChannel.text)
+    } else if (text.startsWith("/") && onSlash?.(text)) {
+      // Handled as a local/protocol slash command (/sit, /stand, /memo, /where, /clear).
+    } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
+    else if (text.startsWith("$") && state.guild) onGuildChat?.(text.slice(1).trim())
+    else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel).target, text)
+    else if (text && channel === "whisper") onWhisper(whisperTo, text)
+    else if (text && channel === "party") onPartyChat(text)
+    else if (text && channel === "guild") onGuildChat?.(text)
+    else if (text) onChat(text)
+  }
   const chat = el("section", { class: "chat panel", "aria-label": "Chat" }, tabs, log,
     el("form", {
       class: "chat-form",
       onSubmit: event => {
         event.preventDefault()
         const text = input.value.trim()
-        const typed = parseWhisper(text)
-        const typedChannel = parseChannel(text)
-        // "/w Name message" whispers, "#trade message" / "#g message" posts to a global channel,
-        // "%message" goes to the party and "$message" to the guild (as in the original client), whatever the
-        // active channel.
-        if (typed) {
-          whisperWith(typed.to)
-          if (typed.text) onWhisper(typed.to, typed.text)
-        } else if (/^[/]w(hisper)?\b/i.test(text)) {
-          state.addChat({ channel: "system", text: ui.chat.whisperHelp })
-        } else if (typedChannel) {
-          setChannel(typedChannel.channel)
-          if (typedChannel.text) onChannelChat?.(typedChannel.target, typedChannel.text)
-        } else if (text.startsWith("/") && onSlash?.(text)) {
-          // Handled as a local/protocol slash command (/sit, /stand, /memo, /where, /clear).
-        } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
-        else if (text.startsWith("$") && state.guild) onGuildChat?.(text.slice(1).trim())
-        else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel).target, text)
-        else if (text && channel === "whisper") onWhisper(whisperTo, text)
-        else if (text && channel === "party") onPartyChat(text)
-        else if (text && channel === "guild") onGuildChat?.(text)
-        else if (text) onChat(text)
+        sendLine(text)
         input.value = ""
         input.blur()
       },
@@ -425,6 +429,8 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   return {
     root: hud,
     focusChat: () => input.focus(),
+    // Sends a line as if it had been typed in the chat box (Alt+1 to Alt+0, client/emotions.mjs).
+    send: text => { if (text?.trim()) sendLine(text.trim()) },
     // Chooses the whisper channel for one player and puts the cursor in the chat box.
     whisperTo(name) {
       whisperWith(name)
