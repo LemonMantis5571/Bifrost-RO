@@ -4,7 +4,7 @@
 // Frames and labels use HTML and CSS. Only item art and the fixed set of text-free HUD buttons are
 // displayed from the game's files.
 import { imageToCanvas } from "../assets.mjs"
-import { enlarge } from "../formats/scale2x.mjs"
+import { enlarge } from "../formats/xbrz.mjs"
 import { el } from "./dom.mjs"
 
 // The UI texture folder is named with Korean characters; they are spelled as code points to keep this
@@ -27,8 +27,8 @@ const menuIcons = {
 
 // An item's or a skill's picture is 24 pixels square and is shown larger than that. Stretched by the
 // browser it comes out blurred, or with pixels of uneven size. So it is first made twice as large by the
-// sprite smoother (formats/scale2x.mjs), which keeps its edges and invents no colour, and the browser
-// fits that to the slot: a small step down or up from a picture with enough in it.
+// sprite smoother (formats/xbrz.mjs), which rounds its stair-steps and keeps its edges sharp, and the
+// browser fits that to the slot: a small step down or up from a picture with enough in it.
 const iconTimes = 2
 // Pictures up to this size are smoothed; a larger one (a button of the menu) is shown as it is.
 const smoothUpTo = 32

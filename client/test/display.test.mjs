@@ -5,7 +5,7 @@ import { test } from "node:test"
 import { Assets, imageKind } from "../assets.mjs"
 import { createDisplay, defaultDisplay } from "../display.mjs"
 import { spreadEdgeColour } from "../formats/edges.mjs"
-import { enlarge, scale2x } from "../formats/scale2x.mjs"
+import { enlarge, xbrz } from "../formats/xbrz.mjs"
 import { SpriteSheet, packFrames } from "../render/sprites.mjs"
 import { gridPlaces, skillColumns } from "../skill-grid.mjs"
 import { onDark, onLight } from "../ui/dom.mjs"
@@ -106,15 +106,15 @@ test("only the settings a player changed are kept, and an old save's Original lo
 
 test("the smoother doubles a picture and leaves a flat one flat", () => {
   const flat = picture([[W, W], [W, W]])
-  const big = scale2x(flat.rgba, 2, 2)
+  const big = xbrz(flat.rgba, 2, 2, 2)
   assert.equal(big.width, 4)
   assert.equal(big.height, 4)
   // Outside the picture there is nothing, so its four outermost corners are rounded off like any other
-  // outline; everything else of a flat picture stays as it is.
+  // outline: a little see-through, still white. Everything else of a flat picture stays as it is.
   for (let y = 0; y < 4; y++) {
     for (let x = 0; x < 4; x++) {
       const corner = (x === 0 || x === 3) && (y === 0 || y === 3)
-      assert.deepEqual(pixelOf(big, x, y), corner ? none : W, `pixel ${x},${y}`)
+      assert.deepEqual(pixelOf(big, x, y), corner ? [255, 255, 255, 201] : W, `pixel ${x},${y}`)
     }
   }
 })
@@ -125,60 +125,55 @@ test("the smoother turns a stair-step into a slope", () => {
     [K, K, W],
     [K, K, K],
   ])
-  const big = scale2x(steps.rgba, 3, 3)
+  const big = xbrz(steps.rgba, 3, 3, 2)
   // The white pixel in the middle of the top row lies in the corner of a step: black to its left and
-  // below. Its lower left quarter turns black, the other three stay white.
-  assert.deepEqual(pixelOf(big, 2, 1), K)
+  // below. Along the slope its quarter is shaded half way; the rest of it stays white.
+  assert.deepEqual(pixelOf(big, 2, 1), [128, 128, 128, 255])
   assert.deepEqual(pixelOf(big, 2, 0), W)
-  assert.deepEqual(pixelOf(big, 3, 0), W)
   assert.deepEqual(pixelOf(big, 3, 1), W)
   // A pixel in the middle of a straight edge is left alone.
+  assert.deepEqual(pixelOf(big, 1, 1), K)
   assert.deepEqual(pixelOf(big, 0, 2), K)
   assert.deepEqual(pixelOf(big, 1, 3), K)
 })
 
 test("the smoother rounds an outline: see-through pixels are alike whatever colour they carry", () => {
   const pink = [255, 0, 255, 0]
-  const corner = picture([
+  const square = picture([
     [none, pink, none],
     [pink, K, K],
     [none, K, K],
   ])
-  const big = scale2x(corner.rgba, 3, 3)
-  // The corner pixel of the black square loses the quarter that points outwards.
-  assert.equal(pixelOf(big, 2, 2)[3], 0)
+  const big = xbrz(square.rgba, 3, 3, 2)
+  // The square's corners lose a little of the quarter that points outwards, and keep their colour.
+  assert.deepEqual(pixelOf(big, 2, 2), [0, 0, 0, 201])
+  assert.deepEqual(pixelOf(big, 5, 5), [0, 0, 0, 201])
   assert.deepEqual(pixelOf(big, 3, 2), K)
-  assert.deepEqual(pixelOf(big, 2, 3), K)
   assert.deepEqual(pixelOf(big, 3, 3), K)
-  // A lone pixel is not eaten away.
-  const lone = scale2x(picture([[none, none, none], [none, K, none], [none, none, none]]).rgba, 3, 3)
-  for (const [x, y] of [[2, 2], [3, 2], [2, 3], [3, 3]]) assert.deepEqual(pixelOf(lone, x, y), K)
+  // A see-through pink is the same nothing as a see-through black.
+  const plain = picture([[none, none, none], [none, K, K], [none, K, K]])
+  assert.deepEqual([...big.rgba], [...xbrz(plain.rgba, 3, 3, 2).rgba])
+  // A lone pixel is rounded, not eaten away: four times as large, its middle stays solid.
+  const lone = xbrz(picture([[none, none, none], [none, K, none], [none, none, none]]).rgba, 3, 3, 4)
+  for (const [x, y] of [[5, 5], [6, 5], [5, 6], [6, 6]]) assert.deepEqual(pixelOf(lone, x, y), K)
+  assert.deepEqual(pixelOf(lone, 4, 4), [0, 0, 0, 82])
+  assert.deepEqual(pixelOf(lone, 7, 7), [0, 0, 0, 82])
 })
 
-test("the smoother takes close tones for one colour, unless told to be exact", () => {
-  const dark = [40, 30, 20, 255]
-  const darker = [34, 26, 18, 255]
-  const steps = picture([
-    [dark, W, W],
-    [K, darker, W],
-    [K, K, K],
-  ])
-  // Left of the middle white pixel is `dark`, below it `darker`: alike enough for a slope.
-  assert.deepEqual(pixelOf(scale2x(steps.rgba, 3, 3), 2, 1), dark)
-  assert.deepEqual(pixelOf(scale2x(steps.rgba, 3, 3, { tolerance: 0 }), 2, 1), W)
-})
-
-test("enlarging four times is twice two times, and once is the picture itself", () => {
+test("enlarging once is the picture itself; two, three and four times are that much larger", () => {
   const frame = picture([[K, W], [W, K]])
   assert.equal(enlarge(frame, 1).rgba, frame.rgba)
-  const four = enlarge(frame, 4)
-  assert.equal(four.width, 8)
-  assert.equal(four.height, 8)
-  assert.equal(four.rgba.length, 8 * 8 * 4)
+  for (const times of [2, 3, 4]) {
+    const big = enlarge(frame, times)
+    assert.equal(big.width, 2 * times)
+    assert.equal(big.height, 2 * times)
+    assert.equal(big.rgba.length, 4 * times * times * 4)
+  }
+  assert.throws(() => xbrz(frame.rgba, 2, 2, 5), RangeError)
   // The smoother also reads pictures that do not start on a four-byte boundary of their buffer.
   const shifted = new Uint8Array(new ArrayBuffer(17), 1, 16)
   shifted.set(frame.rgba)
-  assert.deepEqual([...scale2x(shifted, 2, 2).rgba], [...scale2x(frame.rgba, 2, 2).rgba])
+  assert.deepEqual([...xbrz(shifted, 2, 2, 2).rgba], [...xbrz(frame.rgba, 2, 2, 2).rgba])
 })
 
 test("a cut-out texture's holes take the colour of their edge and stay holes", () => {

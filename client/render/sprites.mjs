@@ -1,7 +1,7 @@
 // Ragnarok sprites: SPR images are packed into one texture per sprite, ACT animations pick frames and
 // layers, and a billboard renderer draws every visible actor sorted back to front.
 import { parseAct } from "../formats/act.mjs"
-import { enlarge } from "../formats/scale2x.mjs"
+import { enlarge } from "../formats/xbrz.mjs"
 import { parseSpr } from "../formats/spr.mjs"
 import { createProgram, textureFromRgba } from "./gl.mjs"
 
@@ -61,7 +61,7 @@ function premultiply(pixels) {
 
 export class SpriteSheet {
   // `smooth` is 1 for the pictures as they are, or 2 or 4 to keep them that many times larger with their
-  // stair-steps smoothed (client/formats/scale2x.mjs).
+  // stair-steps smoothed (client/formats/xbrz.mjs).
   constructor(gl, spr, act, smooth = 1) {
     this.gl = gl
     this.act = act
