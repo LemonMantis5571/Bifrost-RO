@@ -901,3 +901,41 @@ export function mailSend({ receiver, sender, zeny = 0, title, text = "", receive
   bytes.set(body, 68 + head.length + 1)
   return bytes
 }
+
+// ---- the party booking board (clif_parse_PartyBooking* in rAthena's clif.cpp, party_booking_* in party.cpp) ----
+
+// A job a party asks for is a job id; an empty place is -1.
+const bookingJobs = jobs => Array.from({ length: 6 }, (_, slot) => jobs[slot] ?? -1)
+
+// CZ_PARTY_BOOKING_REQ_REGISTER (0x0802): <level>.W <map>.W { <job>.W }*6. The packet table of this client version
+// names only the first two positions, but rAthena keeps the jobs' position from the 2009 table, and reads them
+// right (checked against the live server).
+export function bookingRegister(level, map, jobs = []) {
+  const bytes = packet(0x0802, 18)
+  const data = view(bytes)
+  data.setInt16(2, level, true)
+  data.setInt16(4, map, true)
+  bookingJobs(jobs).forEach((job, slot) => data.setInt16(6 + slot * 2, job, true))
+  return bytes
+}
+// CZ_PARTY_BOOKING_REQ_UPDATE (0x0808): { <job>.W }*6
+export function bookingUpdate(jobs = []) {
+  const bytes = packet(0x0808, 14)
+  const data = view(bytes)
+  bookingJobs(jobs).forEach((job, slot) => data.setInt16(2 + slot * 2, job, true))
+  return bytes
+}
+// CZ_PARTY_BOOKING_REQ_SEARCH (0x0804): <level>.W <map>.W <job>.W <from index>.L <how many>.W. Level 0, map 0 and job
+// -1 match anything; rAthena matches a map or a job, never both at once.
+export function bookingSearch({ level = 0, map = 0, job = -1, from = 0, count = 10 } = {}) {
+  const bytes = packet(0x0804, 14)
+  const data = view(bytes)
+  data.setInt16(2, level, true)
+  data.setInt16(4, map, true)
+  data.setInt16(6, job, true)
+  data.setUint32(8, from, true)
+  data.setInt16(12, count, true)
+  return bytes
+}
+// CZ_PARTY_BOOKING_REQ_DELETE (0x0806)
+export const bookingDelete = () => packet(0x0806, 2)

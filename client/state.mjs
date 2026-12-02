@@ -128,6 +128,9 @@ export class GameState {
   // { inbox, id, text, zeny, items }), writing (a mail being written: { items: Map(bag index -> item), weight,
   // receiver: { charId, job, level, name } once the name was checked }) }.
   mail = { unread: false, mails: [], reading: undefined, writing: undefined }
+  // The party booking board, as far as this character has seen it: { ads: Map(number -> { index, name, posted, level,
+  // map, jobs }), more (the last search had more to show), mine (the number of this character's own entry) }.
+  booking = { ads: new Map(), more: false, mine: undefined }
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -143,6 +146,7 @@ export class GameState {
     this.shops = new Map()
     this.browsing = undefined
     this.mail = { unread: false, mails: [], reading: undefined, writing: undefined }
+    this.booking = { ads: new Map(), more: false, mine: undefined }
     this.map = ""
     this.items = new Map()
     this.skills = new Map()
@@ -173,7 +177,7 @@ export class GameState {
     this.whisperPartner = ""
     this.leveling = undefined
     this.battleground = blankBattleground()
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom", "cart", "vending", "mail"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom", "cart", "vending", "mail", "booking"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -367,6 +371,13 @@ export class GameState {
       case "mailDeleted":
       case "mailNpcOnly":
         return this.#mailEvent(event)
+      case "bookingPosted":
+      case "bookingList":
+      case "bookingTakenDown":
+      case "bookingAdded":
+      case "bookingChanged":
+      case "bookingRemoved":
+        return this.#bookingEvent(event)
       case "storageClosed":
         this.storage = undefined
         this.#emit("storage")
@@ -1360,6 +1371,50 @@ export class GameState {
     }
     this.#emit("mail", detail)
     return true
+  }
+
+  // The party booking board. The detail of the "booking" topic says what happened to this character's own entry.
+  #bookingEvent(event) {
+    const booking = this.booking
+    let detail
+    switch (event.type) {
+      case "bookingPosted":
+        detail = { type: event.result === 0 ? "posted" : "postFailed", result: event.result }
+        break
+      case "bookingList":
+        for (const ad of event.ads) booking.ads.set(ad.index, ad)
+        booking.more = event.more
+        break
+      case "bookingTakenDown":
+        if (event.result <= 1 && booking.mine !== undefined) booking.ads.delete(booking.mine)
+        if (event.result !== 2) booking.mine = undefined
+        detail = { type: event.result <= 1 ? "takenDown" : "takeDownFailed", result: event.result }
+        break
+      case "bookingAdded":
+        booking.ads.set(event.ad.index, event.ad)
+        if (event.ad.name === this.self.name) booking.mine = event.ad.index
+        break
+      case "bookingChanged": {
+        const ad = booking.ads.get(event.index)
+        if (!ad) return false
+        ad.jobs = event.jobs
+        break
+      }
+      case "bookingRemoved":
+        if (!booking.ads.delete(event.index) && booking.mine !== event.index) return false
+        if (booking.mine === event.index) booking.mine = undefined
+        break
+    }
+    this.#emit("booking", detail)
+    return true
+  }
+
+  // A new search of the booking board starts from nothing but this character's own entry.
+  clearBooking() {
+    const own = this.booking.ads.get(this.booking.mine)
+    this.booking.ads = new Map(own ? [[own.index, own]] : [])
+    this.booking.more = false
+    this.#emit("booking")
   }
 
   // The player stopped writing a mail (the server is told by mailCancel).

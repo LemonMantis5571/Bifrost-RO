@@ -40,6 +40,7 @@ import { createChatRoom } from "./ui/chatroom.mjs"
 import { createCart } from "./ui/cart.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
 import { createMail } from "./ui/mail.mjs"
+import { createBooking } from "./ui/booking.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
@@ -641,6 +642,14 @@ async function start() {
     }
   })
   state.on("cart", detail => { if (detail?.type === "refused") tell(ui.cart.refused[detail.result] ?? ui.cart.refused[0]) })
+  // The party booking board: what happened to this character's own entry.
+  state.on("booking", detail => {
+    const words = ui.booking
+    if (detail?.type === "posted") tell(words.posted)
+    else if (detail?.type === "postFailed") tell(words.postFailed[detail.result] ?? words.postFailed[1])
+    else if (detail?.type === "takenDown") tell(words.takenDown)
+    else if (detail?.type === "takeDownFailed") tell(words.takeDownFailed)
+  })
   // Mail: what happened, told in the chat.
   state.on("mail", detail => {
     const words = ui.mail
@@ -1220,6 +1229,9 @@ async function start() {
       case "mail":
         windows.mail.open()
         return true
+      case "booking":
+        windows.booking.open()
+        return true
       case "q":
         if (state.chatRoom) session.chatRoomLeave()
         else tell(ui.chatRoom.none)
@@ -1286,7 +1298,7 @@ async function start() {
       state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill), onAskGates: askSkillGates,
     }),
     quests: createQuests({ state, locale, session, tracking }),
-    party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
+    party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open() }),
     guild: createGuild({ state, locale, session, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: Boolean(watching) }),
     leveling: createLeveling({ state, locale }),
@@ -1305,6 +1317,7 @@ async function start() {
     vending: createVending({ state, locale, assets, session, onInspect: inspectItem }),
     shopbrowse: createShopBrowser({ state, locale, assets, session, onInspect: inspectItem }),
     mail: createMail({ state, locale, assets, session, onAttach: index => attachToMail(state.items.get(index)), onInspect: inspectItem }),
+    booking: createBooking({ state, locale, session, onWhisper: name => hud.whisperTo(name) }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,
@@ -1338,7 +1351,7 @@ async function start() {
     else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "booking"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)

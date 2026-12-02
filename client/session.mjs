@@ -4,7 +4,7 @@ import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
+  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
   PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
@@ -220,6 +220,11 @@ export class GameSession {
   mailDetach(index, amount) { return this.#act(() => mailDetach(index, amount)) }
   // `mail` is { receiver, zeny, title, text, receiverId }; the sender is this character.
   mailSend(sender, mail) { return this.#act(() => mailSend({ ...mail, sender })) }
+  // The party booking board: post a party looking for members, change the jobs it wants, take it down, look.
+  bookingRegister(level, map, jobs) { return this.#act(() => bookingRegister(level, map, jobs)) }
+  bookingUpdate(jobs) { return this.#act(() => bookingUpdate(jobs)) }
+  bookingDelete() { return this.#act(() => bookingDelete()) }
+  bookingSearch(filter) { return this.#act(() => bookingSearch(filter)) }
   // A private message to one character by name.
   whisper(name, message) { return this.#act(() => whisper(name, message)) }
   // A message to one of the server's global chat channels (#general, #trade, #lfg, #bg).

@@ -10,7 +10,7 @@ import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createParty({ state, locale, session, onWhisper, onNotice }) {
+export function createParty({ state, locale, session, onWhisper, onNotice, onBooking }) {
   const content = el("div")
   let memberBars = new Map()
   let lastStructureKey = ""
@@ -111,7 +111,9 @@ export function createParty({ state, locale, session, onWhisper, onNotice }) {
       content.replaceChildren(
         el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.party.none }),
         el("label", { class: "field" }, el("span", { textContent: ui.party.name })),
-        form(ui.party.name, ui.party.create, name => session.partyCreate(name), ui.party.name))
+        form(ui.party.name, ui.party.create, name => session.partyCreate(name), ui.party.name),
+        onBooking ? el("p", { class: "muted small" }, ui.booking.lookHint, " ",
+          el("button", { class: "btn small", type: "button", textContent: ui.windows.booking, onClick: () => onBooking() })) : null)
       win.setTitle(ui.windows.party)
       return
     }
@@ -164,6 +166,7 @@ export function createParty({ state, locale, session, onWhisper, onNotice }) {
       })),
       el("div", { class: "party-actions" },
         form(ui.party.inviteName, ui.party.invite, name => session.partyInvite(name), ui.party.inviteName),
+        onBooking ? el("button", { class: "btn small", type: "button", textContent: ui.windows.booking, onClick: () => onBooking() }) : null,
         el("button", { class: "btn danger small leave", type: "button", textContent: ui.party.leave, onClick: () => session.partyLeave() })))
   }
 

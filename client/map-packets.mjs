@@ -251,4 +251,11 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0ac2, -1], // ZC_ACK_MAIL_LIST3 (clif_Mail_refreshinbox builds it by hand, so the struct reader never saw it)
   [0x0b3f, 64], // ZC_ACK_ADD_ITEM_RODEX
   [0x0b63, -1], // ZC_ACK_READ_RODEX
+  // ---- the party booking board ----
+  [0x0803, 4], // ZC_PARTY_BOOKING_ACK_REGISTER
+  [0x0805, -1], // ZC_PARTY_BOOKING_ACK_SEARCH
+  [0x0807, 4], // ZC_PARTY_BOOKING_ACK_DELETE
+  [0x0809, 50], // ZC_PARTY_BOOKING_NOTIFY_INSERT
+  [0x080a, 18], // ZC_PARTY_BOOKING_NOTIFY_UPDATE
+  [0x080b, 6], // ZC_PARTY_BOOKING_NOTIFY_DELETE
 ])

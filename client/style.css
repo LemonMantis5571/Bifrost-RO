@@ -2123,6 +2123,23 @@ button, input, select { font: inherit; color: inherit; }
 .mail-page .actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
 .mail-page .actions .faint { margin-right: auto; font-size: 11px; }
 
+/* ---- the party booking board (client/ui/booking.mjs) ---- */
+.booking-window h4 { margin: 8px 0 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.booking-window .field { display: grid; gap: 3px; font-size: 11.5px; }
+.booking-window .input.small, .booking-window select { min-height: 24px; padding: 1px 5px; font-size: 12px; }
+.booking-search { display: grid; grid-template-columns: 70px 1fr 1fr auto; align-items: end; gap: 6px; margin-bottom: 8px; }
+.booking-list { display: grid; gap: 4px; max-height: 260px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.booking-list li { display: grid; gap: 2px; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); font-size: 12px; }
+.booking-list .who { display: flex; justify-content: space-between; gap: 8px; }
+.booking-list .wants { color: var(--text); }
+.booking-list .row { display: flex; justify-content: space-between; align-items: center; }
+.booking-own { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; }
+.booking-own p { margin: 0 0 6px; }
+.booking-post { display: grid; grid-template-columns: 90px 1fr; gap: 6px; margin-bottom: 6px; }
+.booking-jobs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.booking-window .actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 6px; }
+.booking-window .actions .faint { margin-right: auto; font-size: 11px; }
+
 /* ---- the "Original" look, whole windows: Status and Equipment on the game's own backgrounds ----
    The game draws these windows on one picture each, with the labels in it (Str, Agi, Atk, R-hand...).
    The numbers and the slots stand where the game puts them, one pixel to one pixel (ui/skin.mjs reads each

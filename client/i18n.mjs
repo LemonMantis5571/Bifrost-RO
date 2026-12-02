@@ -262,6 +262,11 @@ export class Locale {
     return this.#t.sound?.title ?? undefined
   }
 
+  /** Every map the host's table names (maps.json), as lower-case file names without ".gat". */
+  mapList() {
+    return Object.keys(this.#t.maps)
+  }
+
   mapName(map) {
     return this.#t.maps[map.toLowerCase().replace(/\.gat$/, "")] ?? `Unnamed map (${map.toLowerCase().replace(".gat", "")})`
   }

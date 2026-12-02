@@ -732,7 +732,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x090e:
       return { type: "battlegroundQueueEnded" }
     default:
-      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data) ?? decodeVendingPacket(id, bytes, data) ?? decodeMailPacket(id, bytes, data)
+      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data) ?? decodeVendingPacket(id, bytes, data) ?? decodeMailPacket(id, bytes, data) ?? decodeBookingPacket(id, bytes, data)
   }
 }
 
@@ -1112,6 +1112,54 @@ function decodeMailPacket(id, bytes, data) {
     // ZC_OPEN_RODEX_THROUGH_NPC_ONLY
     case 0x0a32:
       return { type: "mailNpcOnly" }
+    default:
+      return undefined
+  }
+}
+
+// The party booking board (clif_PartyBooking* in rAthena's clif.cpp). An advertisement: <number>.L <poster>.24B
+// <posted at>.L <level>.W <map>.W { <job>.W }*6, a job of -1 being an empty place.
+function bookingAd(data, bytes, at) {
+  const jobs = []
+  for (let slot = 0; slot < 6; slot++) {
+    const job = data.getInt16(at + 36 + slot * 2, true)
+    if (job >= 0) jobs.push(job)
+  }
+  return { index: data.getUint32(at, true), name: text(bytes, at + 4, at + 28), posted: data.getUint32(at + 28, true), level: data.getInt16(at + 32, true), map: data.getInt16(at + 34, true), jobs }
+}
+function decodeBookingPacket(id, bytes, data) {
+  switch (id) {
+    // ZC_PARTY_BOOKING_ACK_REGISTER: 0 posted, 1 failed, 2 this character has posted already.
+    case 0x0803:
+      return { type: "bookingPosted", result: data.getInt16(2, true) }
+    // ZC_PARTY_BOOKING_ACK_SEARCH: <length>.W <more>.B { advertisement }*. rAthena steps through the entries by the size
+    // of its own struct, which is 56 bytes on a 64-bit server (its numbers are C longs) and 48 on a 32-bit one; only
+    // the first 48 of each are written.
+    case 0x0805: {
+      const room = bytes.length - 5
+      const stride = room % 56 === 0 ? 56 : 48
+      const ads = []
+      for (let at = 5; at + 48 <= bytes.length; at += stride) ads.push(bookingAd(data, bytes, at))
+      return { type: "bookingList", more: bytes[4] === 1, ads }
+    }
+    // ZC_PARTY_BOOKING_ACK_DELETE: 0 and 1 taken down, 2 failed, 3 nothing was posted.
+    case 0x0807:
+      return { type: "bookingTakenDown", result: data.getInt16(2, true) }
+    // ZC_PARTY_BOOKING_NOTIFY_INSERT, sent to everyone: a new advertisement.
+    case 0x0809:
+      return { type: "bookingAdded", ad: bookingAd(data, bytes, 2) }
+    // ZC_PARTY_BOOKING_NOTIFY_UPDATE: <number>.L { <job>.W }*6
+    case 0x080a: {
+      const jobs = []
+      for (let slot = 0; slot < 6; slot++) {
+        const job = data.getInt16(6 + slot * 2, true)
+        if (job >= 0) jobs.push(job)
+      }
+      return { type: "bookingChanged", index: data.getUint32(2, true), jobs }
+    }
+    // ZC_PARTY_BOOKING_NOTIFY_DELETE: <number>.L
+    case 0x080b:
+      return { type: "bookingRemoved", index: data.getUint32(2, true) }
     default:
       return undefined
   }
