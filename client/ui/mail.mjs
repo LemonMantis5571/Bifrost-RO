@@ -55,7 +55,7 @@ export function createMail({ state, locale, assets, session, onAttach, onInspect
       type: "button", role: "tab", textContent: key === "inbox" && state.mail.unread ? `${label} •` : label, "aria-selected": String(tab === key), onClick: () => choose(key),
     })))
     const page = tab === "inbox" ? await inbox() : await write()
-    if (token === drawing) content.replaceChildren(...page)
+    if (token === drawing) content.replaceChildren(...page.filter(Boolean))
   }
 
   async function inbox() {
