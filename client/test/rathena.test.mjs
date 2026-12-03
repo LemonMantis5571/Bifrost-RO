@@ -321,6 +321,7 @@ test("real rAthena: two players shop, trade and form a party", { timeout: 150000
     try { profile = await preferences.read(ticket) } catch (error) { if (error.status !== 425) throw error }
   }
   assert.equal(profile?.accountId, a.map.accountId)
+  assert.equal((await preferences.verify(ticket)).characterId, a.session.characterId)
 })
 
 test("real rAthena: two players whisper, and one fills storages and has them tidied", { timeout: 150000 }, async t => {

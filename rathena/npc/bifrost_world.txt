@@ -1,0 +1,35 @@
+// Bifrost's market carts are restricted to provisioned bot accounts and the official Merchant class family.
+-	script	BifrostBotWorld	-1,{
+	end;
+OnWhisperGlobal:
+	if (@whispervar0$ != "cart") end;
+	query_sql "SELECT COUNT(*) FROM bifrost_world_bots WHERE account_id=" + getcharid(3), .@known;
+	if (!.@known) end;
+	if (Class != JOB_MERCHANT && Class != JOB_BLACKSMITH && Class != JOB_WHITESMITH && Class != JOB_ALCHEMIST && Class != JOB_CREATOR) end;
+	if (getskilllv("MC_PUSHCART") < 10) skill "MC_PUSHCART",10,0;
+	if (getskilllv("MC_VENDING") < 10) skill "MC_VENDING",10,0;
+	setcart 1;
+	end;
+}
+
+// Hiring is paid by the attached real player, using a server-issued receipt rather than a client-supplied price.
+-	script	BifrostWorldHire	-1,{
+	end;
+OnInit:
+	query_sql "CREATE TABLE IF NOT EXISTS bifrost_world_hires (code CHAR(32) PRIMARY KEY,account_id INT NOT NULL,character_id INT NOT NULL,bot VARCHAR(32) NOT NULL,fee INT NOT NULL,item_id INT NOT NULL,item_count INT NOT NULL,paid TINYINT NOT NULL DEFAULT 0,consumed TINYINT NOT NULL DEFAULT 0,expires INT NOT NULL)";
+	query_sql "DELETE FROM bifrost_world_hires WHERE expires < UNIX_TIMESTAMP() - 86400";
+	end;
+OnWhisperGlobal:
+	if (@whispervar0$ != "hire" || getstrlen(@whispervar1$) != 32) end;
+	.@rows = query_sql("SELECT fee,item_id,item_count,paid FROM bifrost_world_hires WHERE code='" + escape_sql(@whispervar1$) + "' AND account_id=" + getcharid(3) + " AND character_id=" + getcharid(0) + " AND consumed=0 AND expires >= UNIX_TIMESTAMP()", .@fee,.@item,.@count,.@paid);
+	if (!.@rows || .@paid) end;
+	if (Zeny < .@fee || (.@item && countitem(.@item) < .@count)) {
+		dispbottom "You do not have the companion hiring fee.";
+		end;
+	}
+	Zeny -= .@fee;
+	if (.@item && .@count) delitem .@item,.@count;
+	query_sql "UPDATE bifrost_world_hires SET paid=1 WHERE code='" + escape_sql(@whispervar1$) + "'";
+	dispbottom "Companion hiring fee paid.";
+	end;
+}

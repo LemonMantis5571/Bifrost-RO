@@ -50,6 +50,7 @@ COPY npc/bifrost_supplies.txt /usr/local/share/bifrost/supplies.txt
 COPY npc/bifrost_skills.txt /usr/local/share/bifrost/skills.txt
 COPY npc/bifrost_party.txt /usr/local/share/bifrost/party.txt
 COPY npc/bifrost_adventure.txt /usr/local/share/bifrost/adventure.txt
+COPY npc/bifrost_world.txt /usr/local/share/bifrost/world.txt
 COPY npc/bifrost_preferences.txt /usr/local/share/bifrost/preferences.txt
 COPY npc/bifrost_cards.txt /usr/local/share/bifrost/cards.txt
 COPY npc/bifrost_gear.txt /usr/local/share/bifrost/gear.txt
@@ -67,7 +68,7 @@ COPY db/bifrost_item_db.yml /rathena/db/import/item_db.yml
 COPY db/bifrost_battleground_db.yml /rathena/db/import/battleground_db.yml
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
-        /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt /usr/local/share/bifrost/party.txt /usr/local/share/bifrost/adventure.txt /usr/local/share/bifrost/preferences.txt \
+        /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt /usr/local/share/bifrost/party.txt /usr/local/share/bifrost/adventure.txt /usr/local/share/bifrost/preferences.txt /usr/local/share/bifrost/world.txt \
         /usr/local/share/bifrost/cards.txt /usr/local/share/bifrost/gear.txt /usr/local/share/bifrost/services.txt \
         /usr/local/share/bifrost/progression.txt /usr/local/share/bifrost/cashshop.txt /usr/local/share/bifrost/warper_towns.txt /usr/local/share/bifrost/tower.txt /usr/local/share/bifrost/spectate.txt /usr/local/share/bifrost/bg_supplies.txt /usr/local/share/bifrost/battleground.txt /usr/local/share/bifrost/npc_control.txt /usr/local/share/bifrost/leveling.txt \
         /rathena/db/import/item_db.yml /rathena/db/import/battleground_db.yml \

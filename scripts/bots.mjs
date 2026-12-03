@@ -10,6 +10,7 @@
 //
 // They join through the host's bridge with its invite, read from the environment (BIFROST_URL and
 // BIFROST_TOKEN, which `npm start` sets) or from .bifrost/host.json, which a running host writes.
+import { customMapCells } from "../server/world/maps.mjs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { runBots } from "../server/bots.mjs"
@@ -47,12 +48,12 @@ async function main() {
   const rathena = path.join(root, ".bifrost", "rathena")
   const mapCache = await openMapCache(["db/import/map_cache.dat", "db/pre-re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
   const crew = await runBots({
-    url, token, count, root, log, cells: name => mapCache.cells(name),
+    url, token, count, root, log, cells: async name => await customMapCells(root,name) ?? mapCache.cells(name),
     battleground: battleground ? { tier } : undefined,
   })
 
-  const stop = () => {
-    crew.stop()
+  const stop = async () => {
+    await crew.stop()
     log("The bots have signed out.")
     setTimeout(() => process.exit(0), 300)
   }

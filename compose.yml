@@ -26,6 +26,8 @@ services:
       target: game
       args:
         BIFROST_SOURCE: "${BIFROST_SOURCE:-}"
+    volumes:
+      - ./.bifrost/world/runtime:/bifrost-world:ro
     init: true
     # How many storages every account has, and whether Bifrost's helper NPCs (the Trainer, the supply
     # sellers, the Warper and the rest; see rathena/start.sh) stand in the world. Helpers are off unless

@@ -21,9 +21,9 @@ function lookupAccount(root, ticket) {
     child.stdout.on("data", bytes => { output += bytes })
     child.stderr.resume()
     child.on("error", reject)
-    child.on("close", code => code ? reject(new Error("Preference verification unavailable")) : resolve(Number(output.trim()) || undefined))
+    child.on("close", code => code ? reject(new Error("Preference verification unavailable")) : resolve(output.trim() ? (() => { const [accountId, characterId] = output.trim().split(/\s+/).map(Number); return { accountId, characterId } })() : undefined))
     child.stdin.on("error", () => {})
-    child.stdin.end(`SELECT account_id FROM bifrost_preference_sessions WHERE ticket='${ticket}' AND claimed_at > DATE_SUB(NOW(), INTERVAL 1 DAY);`)
+    child.stdin.end(`SELECT account_id,character_id FROM bifrost_preference_sessions WHERE ticket='${ticket}' AND claimed_at > DATE_SUB(NOW(), INTERVAL 1 DAY);`)
   })
 }
 
@@ -44,9 +44,11 @@ export function createPlayerPreferences({ root, lookup = ticket => lookupAccount
     const session = tickets.get(ticket)
     if (!session || session.expires <= now()) throw fail(401, "Preference session expired")
     if (!session.accountId) {
-      const id = await lookup(ticket)
+      const identity = await lookup(ticket)
+      const id = typeof identity === "number" ? identity : identity?.accountId
       if (!Number.isSafeInteger(id) || id <= 0) throw fail(425, "Waiting for game account verification")
       session.accountId = id
+      session.characterId = identity?.characterId ?? 0
     }
     return session.accountId
   }
@@ -75,6 +77,7 @@ export function createPlayerPreferences({ root, lookup = ticket => lookupAccount
   }
   return {
     issue, read, save,
+    async verify(ticket) { const accountId = await account(ticket); return { accountId, characterId: tickets.get(ticket).characterId } },
     async handle(request, response, suffix) {
       const reply = (status, data) => {
         response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })

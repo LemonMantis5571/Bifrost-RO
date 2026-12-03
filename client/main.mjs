@@ -24,6 +24,9 @@ import { createHud } from "./ui/hud.mjs"
 import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, usable, wearLocation } from "./ui/inventory.mjs"
 import { ask, askAmount, askText, chooseOption, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
+import { createWorldClient } from "./world-api.mjs"
+import { createWorldNavigation } from "./world-navigation.mjs"
+import { createWorldWindow } from "./ui/world.mjs"
 import { createParty } from "./ui/party.mjs"
 import { createBattleground } from "./ui/battleground.mjs"
 import { createScreens } from "./ui/screens.mjs"
@@ -107,6 +110,7 @@ async function start() {
   if (!/^[a-f0-9]{32}$/.test(invite ?? "")) return fail(ui.inviteMissing)
   history.replaceState(null, "", location.pathname + location.search)
 
+  const worldApi = createWorldClient(invite)
   const assets = new Assets(invite)
   const locale = await Locale.load(invite)
   if (!(await assets.bytes("data/prontera.gat"))) return fail(ui.inviteInvalid)
@@ -749,13 +753,14 @@ async function start() {
     else audio.stopMusic()
   }
 
-  const preferenceSync = createPreferenceSync({ invite, whisper: (name, text) => { if (!state.npc) session.whisper(name, text) } })
+  const preferenceSync = createPreferenceSync({ invite, onAuthenticated: ticket => { worldApi.authenticate(ticket); if(ticket && windows.world?.isOpen)windows.world.refresh() }, whisper: (name, text) => { if (!state.npc) session.whisper(name, text) } })
   addEventListener("pagehide", () => preferenceSync.flush())
 
   async function enterMap(event) {
     const token = (entering = Symbol())
     const sameMap = !boot.hidden ? false : scene.map !== undefined && scene.map === event.map.replace(/[.]gat$/i, "")
     state.accountId = session.accountId
+    worldApi.request("quests").then(value => locale.addWorldQuests(value)).catch(() => {})
     state.characterId = session.characterId ?? 0
     state.apply({ type: "changeMap", map: event.map })
     state.position = event.position
@@ -811,11 +816,13 @@ async function start() {
     scene.setParty(state.party)
     askPartyVitals()
     askLeveling()
-    if (!watching) preferenceSync.start(session.accountId)
+    if (!watching) preferenceSync.start(session.accountId, { characterId: session.characterId })
   }
 
   function leaveGame({ music = true } = {}) {
     preferenceSync.stop()
+    assets.invalidateGenerated()
+    worldNavigation?.stop()
     entering = undefined
     scene.stop()
     scene.map = undefined
@@ -1270,6 +1277,7 @@ async function start() {
     session.emote(id)
   }
 
+  const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })
   const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
   hud = createHud(uiRoot, {
     state, locale, assets, windows, scene, questTracker, onCancelAim: () => controls?.cancelAim(),
@@ -1289,6 +1297,7 @@ async function start() {
   })
   hud.root.append(skillbar.root)
   Object.assign(windows, {
+    world: createWorldWindow({ state, session, locale, assets, api: worldApi, navigation: worldNavigation, onNotice: tell }),
     inventory: createInventory({
       state, locale, assets, onActivate: activateItem, onMenu: itemMenu, onInspect: inspectItem,
       onCompoundDrop: (cardIndex, equipIndex) => compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),

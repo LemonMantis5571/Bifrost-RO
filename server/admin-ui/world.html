@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bifrost World Studio</title><link rel="stylesheet" href="/admin.css"><style>
+body{padding:20px}.studio{display:grid;grid-template-columns:minmax(320px,640px) minmax(260px,1fr);gap:18px;align-items:start}.studio canvas{width:100%;image-rendering:pixelated;touch-action:none;background:#111827}.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fields label{display:grid;gap:4px}.panel{padding:16px;border:1px solid #475569;border-radius:8px}input,select,textarea{max-width:100%;padding:6px}textarea{width:100%;min-height:80px}.wide{grid-column:1/-1}#status{min-height:24px}button{cursor:pointer}#entities{max-height:260px;overflow:auto}#entities button{margin:4px}@media(max-width:800px){.studio{grid-template-columns:1fr}}
+</style></head><body>
+<header><a href="/" class="btn">Admin</a><h1>World studio</h1><p>Create places, quests and shops as portable content packs. Saving prepares the next server start; it does not interrupt current players.</p></header>
+<div class="toolbar"><select id="packs" aria-label="Content pack"></select><button id="new-pack" class="btn">New pack</button><button id="save" class="btn primary">Save pack</button><button id="export" class="btn">Export pack</button><label class="btn">Import pack <input id="import" type="file" accept="application/json,.json" hidden></label><button id="delete" class="btn">Delete pack</button></div>
+<p id="status" role="status"></p>
+<div class="studio"><section class="panel">
+<div class="fields"><label>Pack id<input id="pack-id" pattern="[-a-z0-9]+"></label><label>Pack name<input id="pack-name"></label><label><input id="enabled" type="checkbox" checked> Enabled</label></div>
+<div class="toolbar"><input id="map-name" list="maps" placeholder="prontera" aria-label="Map name"><datalist id="maps"></datalist><button id="load-map" class="btn">Open map</button><button id="new-map" class="btn">New terrain</button></div>
+<div class="toolbar"><select id="tool" aria-label="Canvas tool"><option value="select">Inspect</option><option value="walk">Walkable</option><option value="block">Blocked</option><option value="raise">Raise terrain</option><option value="lower">Lower terrain</option><option value="npc">Place NPC</option><option value="monster">Place monsters</option><option value="warp">Place warp</option><option value="shop">Place shop</option></select><span id="coords"></span></div>
+<canvas id="map" width="640" height="640" aria-label="Map terrain and content canvas"></canvas>
+<p>Click to place content. Drag to paint custom terrain. Existing maps keep their original terrain; create a new terrain map to sculpt and paint walkability.</p>
+<div id="entities"></div>
+</section><section class="panel"><h2 id="entity-title">Placement</h2>
+<form id="entity"><div class="fields">
+<label>X<input id="x" type="number" min="0" max="1023" value="10"></label><label>Y<input id="y" type="number" min="0" max="1023" value="10"></label>
+<label>Name<input id="name" maxlength="22" value="Villager"></label><label>Sprite id<input id="sprite" type="number" value="90"></label>
+<label class="wide">Dialogue<textarea id="dialogue">Welcome. This place has a story of its own.</textarea></label>
+<label>Monster / shop item id<input id="item" type="number" value="1002"></label><label>Count / shop price<input id="count" type="number" value="5"></label>
+<label>Destination map<input id="to" value="prontera"></label><label>Destination X,Y<input id="to-pos" value="156,185"></label>
+<label><input id="quest" type="checkbox"> Collection quest</label><label>Required item id<input id="quest-item" type="number" value="909"></label>
+<label>Required amount<input id="quest-count" type="number" value="20"></label><label>Reward item id<input id="reward-item" type="number" value="512"></label>
+<label>Reward amount<input id="reward-count" type="number" value="1"></label><label>Base EXP reward<input id="reward-exp" type="number" value="100"></label>
+</div><p><button class="btn" type="submit">Add placement</button></p></form>
+<h2>Bot economy</h2><p>Market bots sell their actual loot and spend their own Zeny. Prices are bounded against native item values.</p><label><input id="market" type="checkbox"> Enable bot markets</label><label> Purchases per bot per hour <input id="customers" type="number" min="0" max="60" value="3"></label><button id="save-market" class="btn">Save economy</button>
+<h2>Companion hiring</h2><label>Zeny per level <input id="hire-zeny" type="number" min="0" value="0"></label><label>Fee item id <input id="hire-item" type="number" min="0" value="0"></label><label>Item amount <input id="hire-count" type="number" min="0" value="0"></label><button id="save-hiring" class="btn">Save hiring rules</button><p>Zero fees keep recruitment free. Fees are paid in the game by the recruiting character.</p><h2>Current world</h2><p id="population"></p><p>Use the game's Field Journal to recruit and manage companions, search the atlas and read observed world news.</p>
+</section></div><script type="module" src="/world.js"></script></body></html>

@@ -317,7 +317,7 @@ function decideSupport(ctx, allies, mobs) {
   }
 
   // 5. Top-off Heal (< 86% HP) or Sanctuary when multiple allies are injured.
-  const injured = allies.filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < (forceHeal ? 0.96 : 0.86) && distance(self.position, a.position) <= 12)
+  const injured = allies.filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < (forceHeal ? 0.96 : (ctx.healAt ?? 0.86)) && distance(self.position, a.position) <= 12)
   if (injured.length >= 2 && spareGems && canCast(ctx, skills.sanctuary, 45) && now - (ctx.lastSanctuaryAt ?? 0) > 12000) {
     const spot = injured[0].position
     return { type: "useSkillAt", skill: skills.sanctuary, level: 7, x: spot.x, y: spot.y, tag: "sanctuary" }
@@ -393,7 +393,7 @@ function pickTarget(ctx, mobs, allies) {
   if (!mobs.length) return undefined
   const { self, job, aggroTargets } = ctx
   // Tanks prioritize peeling monsters that are hitting non-tank party members.
-  if (job.archetype === "tank" && aggroTargets?.size) {
+  if ((job.archetype === "tank" || ctx.companionDuty === "tank") && aggroTargets?.size) {
     const peeling = mobs.find(m => {
       const victimId = aggroTargets.get(m.id)
       if (!victimId || victimId === self.accountId) return false
@@ -999,6 +999,14 @@ export function decideAction(ctx) {
   }
   const allies = partyAllies(ctx)
   const mobs = visibleMonsters(ctx, ctx.stance === "aggressive" ? 18 : 13)
+  if(ctx.companionDuty === "support") {
+    const aid=decideSupport(ctx,allies,mobs)
+    if(aid)return aid
+  }
+  if(ctx.companionDuty === "attacker" && ctx.job.archetype === "support") {
+    const target=pickTarget(ctx,mobs,allies)
+    return target ? moveIntoRange(ctx,target.position,1) ?? {type:"attack",targetId:target.id} : undefined
+  }
   switch (ctx.job.archetype) {
     case "support": {
       // A solo questing priest must eventually fight its quarry. The party support routine only

@@ -9,6 +9,9 @@
 //   - Errands with rAthena's own NPCs (bots/errands.mjs): saving and storage at a Kafra, selling loot and buying
 //     wings and potions at a Tool Dealer, hunting parties of bots that go out from town and come back, and
 //     hunting quests from the NPCs on the fields, counted in the Quest Log (bots/quests.mjs).
+import { marketPurchase, marketStock } from "./world/economy.mjs"
+import { createWorldWorker } from "./world/worker.mjs"
+import { createLife, remember, chooseLifeGoal, memoryGreeting } from "./world/life.mjs"
 import { spawnSync } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -112,11 +115,26 @@ export async function runBots({
   const { approachCell } = await import("../client/controls.mjs")
   globalThis.location = new URL(url)
 
-  const worldWarps = warps ?? await loadWorldWarps(root)
+  const nativeWorldWarps = warps ?? await loadWorldWarps(root)
+  const worldWarps = structuredClone(nativeWorldWarps)
   const travelGraph = buildTravelGraph(worldWarps)
   const castleWarps = await loadCastleWarps(root)
   // The cells each portal covers: bots keep off them while walking about (navigation.mjs withoutDoors).
-  const portalAreas = await loadPortalAreas(root)
+  const nativePortalAreas = await loadPortalAreas(root)
+  const portalAreas = structuredClone(nativePortalAreas)
+  const updateTopology = mods => {
+    for(const key of Object.keys(worldWarps))delete worldWarps[key]
+    Object.assign(worldWarps,structuredClone(nativeWorldWarps))
+    for(const key of Object.keys(portalAreas))delete portalAreas[key]
+    Object.assign(portalAreas,structuredClone(nativePortalAreas))
+    for(const mod of Object.values(mods))if(mod.enabled!==false)for(const warp of mod.warps??[]){
+      (worldWarps[warp.map]??=[]).push([warp.x,warp.y,warp.to])
+      (portalAreas[warp.map]??=[]).push([warp.x,warp.y,0,0])
+    }
+    const graph=buildTravelGraph(worldWarps)
+    travelGraph.clear()
+    for(const [key,value] of graph)travelGraph.set(key,value)
+  }
 
   // Battleground bots (`battleground`: { name, tier }) are a roster of their own, kept apart from the world's.
   const file = path.join(root, ".bifrost", battleground ? "bg-bots.json" : "bots.json")
@@ -298,6 +316,11 @@ export async function runBots({
     }
   }
 
+  if(!battleground && roster.length){
+    database("CREATE TABLE IF NOT EXISTS bifrost_world_bots (account_id INT PRIMARY KEY);" +
+      `INSERT IGNORE INTO bifrost_world_bots (account_id) SELECT account_id FROM login WHERE userid IN (${roster.map(plan=>quote(plan.username)).join(",")});`, root)
+  }
+
   class Bot {
     plan
     job
@@ -338,6 +361,25 @@ export async function runBots({
     homun
     enteredMapAt = 0
     waiters = []
+    companion
+    life
+    worldNews = []
+    worldTrade
+    worldResting = false
+    worldSettingsKey
+    worldExplore
+    marketConfig
+    marketPrices = {}
+    marketShops = new Map()
+    marketCart = new Map()
+    marketHasCart = false
+    marketOpen = false
+    marketUntil = 0
+    marketNext = 0
+    marketSpent = 0
+    marketDay = 0
+    marketBrowsing
+    marketStockIds = new Set()
 
     // Party & Endless Tower state.
     party
@@ -763,10 +805,66 @@ export async function runBots({
         case "spirits":
           if (event.id === this.accountId) this.spirits = event.count
           break
+        case "tradeRequest": {
+          const owner=this.companion?.owner
+          const leader=this.#partyLeader()
+          const allowed=owner && leader?.accountId===owner.accountId && event.charId===owner.characterId
+          if(allowed)this.worldTrade={actor:owner,name:event.name,at:now}
+          this.session.tradeReply(Boolean(allowed))
+          break
+        }
+        case "tradeReply":
+          if(this.worldTrade && event.result===3 && now-this.worldTrade.at<30000) {
+            if(this.worldTrade.index)this.session.tradeAdd(this.worldTrade.index,this.worldTrade.count)
+            this.session.tradeLock()
+          } else this.worldTrade=undefined
+          break
+        case "tradeItem":
+          if(this.worldTrade)this.session.tradeLock()
+          break
+        case "tradeItemAck":
+          if(this.worldTrade && event.result!==0){this.session.tradeCancel();this.worldTrade=undefined}
+          break
+        case "tradeLocked":
+          if(this.worldTrade && !event.self && now-this.worldTrade.at<30000)this.session.tradeCommit()
+          break
+        case "tradeCancelled": this.worldTrade=undefined; break
+        case "tradeDone":
+          if(event.ok&&this.worldTrade&&this.life)remember(this.life,{kind:"trade",who:this.worldTrade.name,map:this.map},now)
+          this.worldTrade=undefined
+          break
+        case "vendingSign": this.marketShops.set(event.owner,event.title); break
+        case "vendingSignGone": this.marketShops.delete(event.owner); break
+        case "cartInfo": this.marketHasCart=true; break
+        case "cartAdded": {
+          const known=this.marketCart.get(event.item.index)
+          this.marketCart.set(event.item.index,{...event.item,count:(known?.count??0)+event.item.count});break
+        }
+        case "cartRemoved": {const item=this.marketCart.get(event.index);if(item){item.count-=event.amount;if(item.count<=0)this.marketCart.delete(event.index)}break}
+        case "cartOff": this.marketHasCart=false;this.marketCart.clear();break
+        case "vendingSetup": {
+          if(!this.marketConfig?.enabled||this.#withParty()){this.session.vendingCancel();break}
+          const stock=marketStock([...this.marketCart.values()].filter(item=>this.marketStockIds.has(item.id)),this.marketPrices)
+          if(stock.length)this.session.vendingOpen(`${this.plan.name}'s finds`,stock.slice(0,event.slots).map(item=>({index:item.index,amount:Math.min(item.count,30000),price:item.price})))
+          else this.session.vendingCancel()
+          break
+        }
+        case "vendingOpened": this.marketOpen=true;this.marketUntil=now+120000;break
+        case "vendingResult": if(event.result!==0)this.marketOpen=false;break
+        case "vendingSold": {const item=this.marketCart.get(event.index);if(item){item.count-=event.amount;if(item.count<=0)this.marketCart.delete(event.index)}break}
+        case "vendingList": {
+          if(this.marketBrowsing!==event.owner)break
+          this.marketBrowsing=undefined
+          const buy=marketPurchase(event.items,{prices:this.marketPrices,zeny:this.zeny,spent:this.marketSpent,inventory:this.inventory,maxWeight:this.maxWeight,weight:this.weight})
+          if(buy){this.marketSpent+=buy.cost;this.session.vendingBuy(event.owner,event.shopId,[{index:buy.index,amount:buy.amount}])}
+          break
+        }
         case "inventoryStart":
           if (event.inventory === 0) this.inventory.clear()
+          if (event.inventory === 1) this.marketCart.clear()
           break
         case "inventoryItems":
+          if(event.inventory===1)for(const item of event.items)this.marketCart.set(item.index,{...item})
           if (event.inventory === 0) {
             for (const item of event.items) this.inventory.set(item.index, { ...item })
             this.#restocked()
@@ -1023,6 +1121,7 @@ export async function runBots({
             if (event.reason === 1) {
               this.dead = true
               this.deadSince = now
+              if(this.life)remember(this.life,{kind:"died",map:this.map},now)
             }
           } else {
             const unit = this.units.get(event.id)
@@ -1428,6 +1527,92 @@ export async function runBots({
       }, between(700, 1800, this.random))
     }
 
+    // Bifrost's host-side controls operate through this bot's ordinary packets, never by editing live inventory rows.
+    worldView() {
+      if(this.session.idle || !this.map)return undefined
+      const leader = this.#partyLeader()
+      return { id: this.plan.username, name: this.plan.name, job: this.plan.job, level: this.plan.level,
+        map: this.map, position: this.position, accountId: this.accountId, leaderAccountId: leader?.accountId,
+        hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp, dead: this.dead,
+        goal: this.life?.goal, temperament: this.life?.temperament,
+        skills: [...this.learnedSkills].map(([id,value]) => ({id,level:typeof value === "number" ? value : value.level})),
+        inventory: this.companion?.owner ? [...this.inventory.values()] : undefined }
+    }
+
+    worldPulse(companion, savedLife) {
+      this.life ??= createLife(this.plan.name, savedLife)
+      const key=JSON.stringify([companion?.owner,companion?.benched,companion?.settings,this.party?.name])
+      this.companion = companion
+      if(key!==this.worldSettingsKey){
+        this.worldSettingsKey=key
+        this.stance = companion && !companion.benched ? companion.settings?.stance ?? "balanced" : "balanced"
+        this.partyOrder = companion && !companion.benched && companion.settings?.movement === "stay" ? "stay" : "follow"
+      }
+      if(companion?.benched && this.party && Date.now()-(this.worldLeaveAt??0)>3000){this.worldLeaveAt=Date.now();this.session.partyLeave()}
+      const actualLeader=this.#partyLeader()
+      if(companion?.owner && actualLeader && !names.has(actualLeader.name) && actualLeader.accountId!==companion.owner.accountId && Date.now()-(this.worldLeaveAt??0)>3000){this.worldLeaveAt=Date.now();this.session.partyLeave()}
+      if(this.marketOpen && this.party){this.session.vendingClose();this.marketOpen=false}
+      const now = Date.now()
+      const inTown = townZones.some(zone=>zone.map===this.map)
+      const previousGoal=this.life.goal
+      const goal = chooseLifeGoal(this.life, {name:this.plan.name,inTown,resting:this.sitting,bagFull:this.maxWeight>0&&this.weight/this.maxWeight>0.45,canQuest:!this.#withParty()}, now)
+      if(this.#withParty())this.worldExplore=undefined
+      if(goal!==previousGoal && goal==="explore" && !this.party && !this.errand && this.hp>this.maxHp*0.6 && this.weight<this.maxWeight*0.45){
+        const zone=huntZones.filter(zone=>zone.map!==this.map&&zone.level<=levelOf(this.plan)&&zone.level>=levelOf(this.plan)-25)
+          .sort((a,b)=>(this.life.visits[a.map]??0)-(this.life.visits[b.map]??0)).slice(0,6)
+          .find(zone=>Boolean(planWorldRoute(travelGraph,this.map,zone.map,{maxCost:4})))
+        if(zone)this.worldExplore={zone,until:this.life.goalUntil}
+      }
+      if (goal!==previousGoal && (goal === "story" || goal === "market")) this.nextErrandAt = Math.min(this.nextErrandAt, now)
+      if (this.map && !this.life.visits[this.map]) {
+        this.life.visits[this.map] = now
+        this.life.visits = Object.fromEntries(Object.entries(this.life.visits).slice(-48))
+        remember(this.life,{kind:"discovery",map:this.map},now)
+        if(Object.keys(this.life.visits).length>1)this.worldNews.push({kind:"discovery",map:this.map,text:`reached ${mapName(this.map)} for the first time.`})
+      }
+      const leader = this.#partyLeader()
+      if (leader && !names.has(leader.name) && leader.name !== this.lastRememberedLeader) {
+        remember(this.life,{kind:"party",who:leader.name,map:this.map},now)
+        this.lastRememberedLeader = leader.name
+      }
+    }
+
+    async worldCommand(command) {
+      if (this.plan.role === "battleground") throw new Error("Battleground bots are not recruitable")
+      const actor = this.units.get(command.actor.accountId)
+      const leader = this.#partyLeader()
+      if (["order","recruit","trade","returnItem","equip","unequip"].includes(command.action) && leader?.accountId !== command.actor.accountId)
+        throw new Error("The companion must be in your party, with you leading")
+      if (command.action === "bench" || command.action === "release") {
+        if (this.party && Date.now()-(this.worldLeaveAt??0)>3000){this.worldLeaveAt=Date.now();this.session.partyLeave()}
+        this.partyOrder = "follow"
+        return "Returned to an independent routine"
+      }
+      if (command.action === "settings") return "Combat preferences saved"
+      if (command.action === "order") { this.#handleCommand({action:command.order,targetBot:this.plan.name},leader.name); return "Order received" }
+      if(command.action === "equip" || command.action === "unequip") {
+        const item=this.inventory.get(command.index)
+        if(!item)throw new Error("The item is no longer in this bag")
+        if(command.action === "unequip")this.session.unequip(item.index)
+        else if(item.location)this.session.equip(item.index,item.location)
+        else throw new Error("This item is not equipment")
+        return "Equipment request sent; the server checks class and level requirements"
+      }
+      if (command.action === "trade" || command.action === "returnItem") {
+        if (!actor?.position || !this.position || distance(actor.position,this.position)>2) throw new Error("Stand within two cells of the companion")
+        let item
+        if (command.action === "returnItem") {
+          item=this.inventory.get(command.index)
+          if(!item || item.count<command.count)throw new Error("The companion no longer carries that amount")
+          if(item.equipped)throw new Error("Unequip that item through the companion's gear controls first")
+        }
+        this.worldTrade = {actor:command.actor,index:item?.index,count:command.count,at:Date.now(),name:leader.name}
+        this.session.tradeRequest(command.actor.accountId)
+        return "Accept the normal trade window to exchange supplies"
+      }
+      return "Companion updated"
+    }
+
     #onGuildChat(event) {
       if (!this.guildId || this.plan.role === "battleground") return
       const order = parseGuildOrder(event.text, this.plan.name, [...names])
@@ -1461,6 +1646,7 @@ export async function runBots({
       if (event.accountId === this.accountId) return
       const sender = this.party?.members.get(event.accountId)
       if (sender && names.has(sender.name)) return
+      if (event.accountId !== this.#partyLeader()?.accountId) return
       const cmd = parseCommand(event.text, [...names])
       if (!cmd) return
       if (cmd.targetBot && cmd.targetBot.toLowerCase() !== this.plan.name.toLowerCase()) return
@@ -1470,7 +1656,7 @@ export async function runBots({
     #onWhisper(event) {
       if (names.has(event.from)) return
       const cmd = parseCommand(event.text, [...names])
-      if (cmd && this.party) {
+      if (cmd && this.party && event.from === this.#partyLeader()?.name) {
         this.#handleCommand(cmd, event.from, true)
         return
       }
@@ -1478,7 +1664,7 @@ export async function runBots({
         this.session.whisper(event.from, lines.helpReply)
         return
       }
-      const reply = socialReply(event.text, this.plan.name, this.plan.job, this.random)
+      const reply = (this.life && memoryGreeting(this.life,event.from)) || socialReply(event.text, this.plan.name, this.plan.job, this.random)
       if (reply) {
         setTimeout(() => !stopping && this.session.whisper(event.from, reply), between(800, 2000, this.random))
       }
@@ -1938,7 +2124,9 @@ export async function runBots({
         party: this.party,
         units: this.units,
         inventory: this.inventory,
-        learnedSkills: this.learnedSkills,
+        learnedSkills: this.companion?.settings?.disabledSkills?.length ? new Map([...this.learnedSkills].filter(([id]) => !this.companion.settings.disabledSkills.includes(id))) : this.learnedSkills,
+        companionDuty: this.companion?.settings?.duty,
+        healAt: (this.companion?.settings?.healAt ?? 86) / 100,
         statuses: this.statuses,
         cooldowns: this.cooldowns,
         aggroTargets: this.aggroTargets,
@@ -2403,6 +2591,7 @@ export async function runBots({
 
     /** Item ids of this bot's own build (gear, costumes and supplies): never sold or stored. */
     #keep() {
+      if(this.companion?.owner)return new Set([...this.keepIds,...[...this.inventory.values()].map(item=>item.id)])
       this.keepIds ??= new Set([...buildInventory(this.plan).map(([id]) => id), ...Object.values(consumables), ...healingPotions])
       const progress = this.adventureProgress
       const story = this.errand?.kind === "adventure" || (progress && ((progress.moscovia > 0 && progress.moscovia < 4) || (progress.biolab > 0 && progress.biolab < 6)))
@@ -2855,6 +3044,9 @@ export async function runBots({
 
     /** A line for the host's terminal about this bot's quests, when there are few enough bots to follow. */
     #questNews(text) {
+      this.worldNews.push({kind:"quest",map:this.map,text})
+      this.worldNews=this.worldNews.slice(-32)
+      if(this.life)remember(this.life,{kind:"quest",map:this.map})
       if (!stopping && roster.length <= 16) log(`${this.plan.name} (Lv ${levelOf(this.plan)} ${this.plan.job}) ${text}`)
     }
 
@@ -3111,12 +3303,55 @@ export async function runBots({
     }
 
     /** Human-like solo routines when not in a party (world-wide towns, fountain buffs, and dungeon/field hunting). */
+    async #roamTick(){
+      const leader=this.#partyLeader()
+      if(!leader || normalizeMapName(leader.map)!==this.map)return this.#partyTick()
+      const now=Date.now(),ctx=this.#combatContext(now,this.position)
+      const action=decideAction(ctx)
+      if(action)this.#executeAction(action,now)
+      else if(this.position && !this.sitting)this.#walkRandom(this.position,12)
+      return this.#pause(1000)
+    }
+
+    #marketTick(now) {
+      if(this.marketOpen){
+        if(!this.marketConfig?.enabled||this.party||now>=this.marketUntil||!this.marketCart.size){this.session.vendingClose();this.marketOpen=false;this.marketNext=now+300000}
+        else return true
+      }
+      if(!this.marketConfig?.enabled||this.party||this.companion?.owner||this.errand||this.busyDialog||this.dead||!townZones.some(zone=>zone.map===this.map)||now<this.marketNext)return false
+      this.marketNext=now+Math.max(30000,3600000/Math.max(1,this.marketConfig.customersPerHour??3))*(0.7+this.random()*0.6)
+      const day=Math.floor(now/86400000);if(day!==this.marketDay){this.marketDay=day;this.marketSpent=0}
+      if(["Blacksmith","Whitesmith","Alchemist","Creator","Merchant"].includes(this.plan.job)){
+        const loot=marketStock(sellable(this.inventory,this.#keep(),questItems(this.questLog)),this.marketPrices)
+        if(loot.length){
+          if(!this.marketHasCart){this.session.whisper("npc:BifrostBotWorld","cart");this.marketNext=now+5000;return true}
+          for(const item of loot.slice(0,10)){this.marketStockIds.add(item.id);this.session.cartPut(item.index,Math.min(30000,item.amount))}
+          setTimeout(()=>{if(!stopping&&!this.party&&this.marketHasCart)this.session.useSkill(37,10,this.accountId)},1500)
+          return true
+        }
+      }
+      if(!(this.marketConfig.customersPerHour>0))return false
+      const vendor=[...this.marketShops.keys()].find(id=>id!==this.accountId&&this.units.get(id)?.position)
+      if(vendor){
+        const position=this.units.get(vendor).position
+        if(distance(this.position,position)>2){this.#walkToward(position);this.marketNext=now+5000;return true}
+        this.marketBrowsing=vendor;this.session.vendingBrowse(vendor)
+      }
+      return false
+    }
+
     async #soloTick() {
       const now = Date.now()
+      if(this.#marketTick(now))return this.#pause(1200)
+      if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(this.#combatContext(now,this.position),10).length) {
+        if(!this.sitting)this.session.sit(true)
+        return this.#pause(3000)
+      }
       // Errands come first: a trip to town, or a hunting party (bots/errands.mjs).
       if (this.errand) return this.#errandTick(now)
-      if (now >= this.nextErrandAt && !this.dead && this.position && this.grid && this.#startErrand(now)) return this.#pause(300)
-      const homeZone = this.plan.home ?? (this.plan.role === "hunter" ? { map: places.field.map, ...places.field.home, radius: 28 } : { map: places.town.map, ...places.town.home, radius: 14 })
+      if(this.worldExplore && now>=this.worldExplore.until)this.worldExplore=undefined
+      if (!this.worldExplore && now >= this.nextErrandAt && !this.dead && this.position && this.grid && this.#startErrand(now)) return this.#pause(300)
+      const homeZone = this.worldExplore?.zone ?? this.plan.home ?? (this.plan.role === "hunter" ? { map: places.field.map, ...places.field.home, radius: 28 } : { map: places.town.map, ...places.town.home, radius: 14 })
       const homeAnchor = this.map === homeZone.map ? { x: homeZone.x, y: homeZone.y } : (this.position ?? places.town.home)
 
       // Away from home (after a respawn at the save point, say): head back on foot, by Kafra or by ship, and fight
@@ -3147,7 +3382,7 @@ export async function runBots({
       }
       // A hunter between homes, or a town wanderer who reached a field, still fights there. The old
       // role switch made an unreachable home turn a field bot into a permanent peaceful wanderer.
-      const role = routineRole(this.plan.role, this.map)
+      const role = this.life?.goal==="help" && this.job.archetype==="support" && townZones.some(zone=>zone.map===this.map) ? "buffer" : routineRole(this.plan.role, this.map)
 
       if (role === "hunter") {
         // Real tactical combat across all 58 Pre-Renewal fields & dungeons (calm pacing scales smoothly to 500 bots).
@@ -3179,7 +3414,8 @@ export async function runBots({
         // Town Priest: heal & buff nearby players, face them, occasionally step around the town square.
         if (this.random() < 0.25) this.#walkRandom(homeAnchor, 6)
         const players = [...this.units.values()].filter(u => u.kind === 0 && !u.dead && u.position && distance(u.position, this.position) <= 9)
-        const target = players.length && this.random() < 0.85 ? pick(players, this.random) : { id: this.accountId, position: this.position }
+        const familiar=players.filter(player=>(this.life?.relationships[player.name]?.trust??0)>0)
+        const target = players.length && this.random() < 0.85 ? pick(familiar.length&&this.random()<0.7?familiar:players, this.random) : { id: this.accountId, position: this.position }
         const skill = this.random() < 0.15 ? buffs.heal : this.random() < 0.5 ? buffs.agility : buffs.blessing
         if (target.id !== this.accountId) this.#face(target.position)
         this.session.useSkill(skill, 10, target.id)
@@ -3454,6 +3690,10 @@ export async function runBots({
             if (!stopping) await this.signIn({ quiet: roster.length > 16 })
             continue
           }
+          if(this.worldTrade){
+            if(Date.now()-this.worldTrade.at>30000){this.session.tradeCancel();this.worldTrade=undefined}
+            else {await this.#pause(500);continue}
+          }
           if (this.plan.role === "battleground") {
             if (this.dead) {
               // Back on the feet at the team's base; KVM has already counted the loss.
@@ -3467,7 +3707,18 @@ export async function runBots({
           } else if (this.guildOrder && this.guildId) {
             await this.#guildTick()
           } else if (this.#withParty()) {
-            await this.#partyTick()
+            const settings=this.companion?.settings
+            const threat=this.position&&visibleMonsters(this.#combatContext(Date.now(),this.position),12).length
+            const low=Math.min(this.maxHp?this.hp/this.maxHp:1,this.maxSp?this.sp/this.maxSp:1)
+            if(settings && !threat && !this.dead && (this.worldResting?low<(settings.restUntil??90)/100:low<(settings.restBelow??30)/100)){
+              this.worldResting=true
+              if(!this.sitting)this.session.sit(true)
+              await this.#pause(1500)
+            }else{
+              this.worldResting=false
+              if(settings?.movement==="roam"&&!this.dead)await this.#roamTick()
+              else await this.#partyTick()
+            }
           } else {
             // In a hunting party of bots a fallen bot waits for its healer, as in a player's party (#partyTick).
             const inParty = this.errand?.kind === "member" || (this.errand?.kind === "party" && this.errand.stage === "hunt")
@@ -3479,6 +3730,9 @@ export async function runBots({
               continue
             }
             await this.#soloTick()
+            // Empty towns need no combat-rate planning. Packet sightings still wake a bot immediately.
+            if(!this.errand && !this.marketOpen && townZones.some(zone=>zone.map===this.map)
+              && ![...this.units.values()].some(unit=>unit.kind===0&&unit.id!==this.accountId&&unit.name&&!names.has(unit.name)))await this.#pause(4000)
           }
         } catch (error) {
           if (!stopping) log(`${this.plan.name}: ${error.message}`)
@@ -3537,6 +3791,7 @@ export async function runBots({
 
   // Concurrent staggered login waves: fast enough to bring 500 bots online across Rune-Midgarts smoothly
   // without overwhelming rAthena's login/char handshake.
+  const worldWorker = !battleground ? await createWorldWorker({root,bots,log,onTopology:updateTopology}) : undefined
   const quiet = roster.length > 16
   const concurrency = roster.length <= 8 ? 3 : 8
   const staggerMs = roster.length <= 8 ? 300 : 140
@@ -3575,9 +3830,11 @@ export async function runBots({
   return {
     bots,
     stop() {
+      const flushed = worldWorker?.stop().catch(error => log(error.message))
       stopping = true
       clearInterval(queueTimer)
       for (const bot of bots) bot.stop()
+      return flushed
     },
   }
 }

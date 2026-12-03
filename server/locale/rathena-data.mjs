@@ -22,18 +22,13 @@ import { promisify } from "node:util"
 const run = promisify(execFile)
 
 const copies = [
+  ["/rathena/npc", "npc"],
   ["/rathena/db/pre-re", "db/pre-re"],
   ["/rathena/db/import/item_db.yml", "db/import/item_db.yml"],
   ["/rathena/db/map_index.txt", "db/map_index.txt"],
   ["/rathena/db/map_cache.dat", "db/map_cache.dat"],
   ["/rathena/conf/msg_conf", "conf/msg_conf"],
   ["/rathena/conf/maps_athena.conf", "conf/maps_athena.conf"],
-  ["/rathena/npc/warps", "npc/warps"],
-  ["/rathena/npc/pre-re/warps", "npc/pre-re/warps"],
-  ["/rathena/npc/scripts_warps.conf", "npc/scripts_warps.conf"],
-  ["/rathena/npc/pre-re/scripts_warps.conf", "npc/pre-re/scripts_warps.conf"],
-  ["/rathena/npc/pre-re/mobs", "npc/pre-re/mobs"],
-  ["/rathena/npc/pre-re/scripts_monsters.conf", "npc/pre-re/scripts_monsters.conf"],
 ]
 
 const exists = file => access(file).then(() => true, () => false)
@@ -73,7 +68,7 @@ export async function fetchRathenaData({ cacheDir, projectDir = process.cwd(), s
   // What the container was started with also shapes the tables: how many storages an account has.
   const environment = await docker(["inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", id])
   const storages = storageCount(environment)
-  const stamp = `${image} storages=${storages} mode=pre-re`
+  const stamp = `${image} storages=${storages} mode=pre-re catalog=2`
   const marker = path.join(cacheDir, ".image")
   if ((await exists(marker)) && (await readFile(marker, "utf8")).trim() === stamp) {
     const complete = await Promise.all(copies.map(([, relative]) => exists(path.join(cacheDir, relative))))

@@ -60,7 +60,7 @@ class Cache {
 // `cells(map)` gives the game server's walkable cells of a map ({ width, height, cells }), see mapcache.mjs.
 // `hd` holds the sharper map textures the host has made ({ has, read }), see hd.mjs.
 // `battleground` is the host's battleground bots ({ state, choose }), see battleground-crew.mjs.
-export async function startWeb({ assets, client, locale, token, cells, hd, battleground, spectate, preferences, log = () => {} }) {
+export async function startWeb({ assets, client, locale, token, cells, hd, battleground, spectate, preferences, world, log = () => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
   const pending = new Map()
   const unreadable = new Set()
@@ -69,7 +69,9 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
   const cellsPrefix = `/cells/${token}/`
   const battlegroundMode = `/battleground/${token}/mode`
 
+  const generatedAsset = name => world && /^data\/(?:bw_[a-z0-9_]{1,8}\.(?:rsw|gat|gnd)|texture\/bw_grass\.bmp)$/.test(name)
   async function readAsset(name) {
+    if(generatedAsset(name))return readFile(path.join(world.store.folder,"active","assets",name)).catch(()=>undefined)
     const cached = cache.get(name)
     if (cached) return cached
     let read = pending.get(name)
@@ -132,6 +134,11 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
     try {
       const url = new URL(request.url, "http://localhost")
       const pathname = decodeURIComponent(url.pathname)
+      if(pathname.startsWith("/world/")) {
+        const prefix=`/world/${token}/`
+        if(!world||!pathname.startsWith(prefix)){response.writeHead(403);return response.end("Invalid invite")}
+        return await world.handle(request,response,pathname.slice(prefix.length),url)
+      }
       if (pathname.startsWith("/preferences/")) {
         const prefix = `/preferences/${token}/`
         if (!preferences || !pathname.startsWith(prefix)) {
@@ -178,7 +185,7 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
         }
         const bytes = await readAsset(name)
         if (!bytes) return notFound(response, "Asset not found")
-        return await sendBytes(request, response, bytes, assetTypes[path.posix.extname(name)] ?? "application/octet-stream", "private, max-age=86400", { compress: compressedAssets.has(path.posix.extname(name)) })
+        return await sendBytes(request, response, bytes, assetTypes[path.posix.extname(name)] ?? "application/octet-stream", generatedAsset(name) ? "private, no-cache" : "private, max-age=86400", { compress: compressedAssets.has(path.posix.extname(name)) })
       }
       // The server's walkable cells of a map: u16 width, u16 height, then one byte per cell (1 = walkable),
       // row by row from the south-west corner.
@@ -194,12 +201,17 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
         body.writeUInt16LE(map.width, 0)
         body.writeUInt16LE(map.height, 2)
         body.set(map.cells, 4)
-        return await sendBytes(request, response, body, "application/octet-stream", "private, max-age=3600", { compress: true })
+        return await sendBytes(request, response, body, "application/octet-stream", name.startsWith("bw_") ? "private, no-cache" : "private, max-age=3600", { compress: true })
       }
       if (pathname.startsWith("/locale/")) {
         if (!pathname.startsWith(localePrefix) || !/^[a-z0-9_/-]+\.json$/i.test(pathname.slice(localePrefix.length))) {
           response.writeHead(403, { "Content-Type": "text/plain" })
           return response.end("Invalid invite")
+        }
+        if(world && pathname.slice(localePrefix.length)==="en/quests.json") {
+          const base=JSON.parse(await readFile(path.join(locale,"en/quests.json"),"utf8"))
+          const extra=JSON.parse(await readFile(path.join(world.store.folder,"active/quests.json"),"utf8").catch(()=>"{}"))
+          return sendBytes(request,response,Buffer.from(JSON.stringify({...base,...extra})),"application/json","private, no-cache")
         }
         return sendJson(request, response, path.join(locale, pathname.slice(localePrefix.length)))
       }

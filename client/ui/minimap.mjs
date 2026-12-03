@@ -113,6 +113,14 @@ export function createMinimap({ state, locale, scene, onWalk }) {
       context.arc(mx, my, pulse, 0, Math.PI * 2)
       context.stroke()
     }
+    if (state.navigationMark?.map === state.map) {
+      const [x,y]=point(state.navigationMark)
+      context.save()
+      context.strokeStyle="#63f5df";context.fillStyle="#63f5df";context.lineWidth=3
+      context.beginPath();context.arc(x,y,7,0,Math.PI*2);context.stroke()
+      context.fillText("NAV",x+10,y-5)
+      context.restore()
+    }
     // Convex Mirror boss tracker (0x0293 ZC_BOSS_INFO): pulsing golden-red radar beacon + "MVP" label.
     if (state.bossMark) {
       const [bx, by] = point(state.bossMark)

@@ -168,6 +168,10 @@ export class Locale {
     }
   }
 
+  addWorldQuests(entries) {
+    for(const [id,value] of Object.entries(entries))if(Number(id)>=0x10000000&&value&&typeof value.title==="string"&&Array.isArray(value.summary))this.#t.quests[id]=value
+  }
+
   quest(id) {
     return this.#t.quests[id] ?? { title: `Quest #${id}`, summary: [] }
   }

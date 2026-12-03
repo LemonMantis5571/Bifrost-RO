@@ -84,6 +84,10 @@ export class Assets {
   // Resolves to a Uint8Array, or undefined when the installation has no such file. With `hd` the host
   // gives the sharper picture it has made of a map texture (scripts/upscale.mjs) where it has one, and
   // the game's own file where it has not.
+  invalidateGenerated() {
+    for(const cache of [this.#bytes,this.#images])for(const key of cache.keys())if(/^data\/(?:bw_|texture\/bw_grass)/.test(key))cache.delete(key)
+  }
+
   bytes(path, { hd = false } = {}) {
     const name = path.toLowerCase()
     const key = hd ? `${name}?hd` : name

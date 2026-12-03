@@ -121,6 +121,14 @@ Quest indicators above NPCs are personal: **!** is an offer, **?** is a turn-in 
 
 Some world bots undertake the opening native story chapters: they hear Berbayeff and Ibanoff's story, hunt the materials to repair the ship, or work through Fishbone's favor and collect 20 Jellopy. They use ordinary travel, dialogue, drops and hand-ins; rAthena saves their progress. These chapters end with the repaired ship or Fishbone preparing access. Bots do not yet solve Moscovia's ship minigame or the Biolab laboratory puzzle. Other bots continue their repeatable hunts, supply trips and party routines.
 
+## Field Journal and World Studio
+
+The **Field Journal** menu button opens character-owned companion controls, an item/monster/NPC atlas, portal navigation and observed world news. Companions have configurable skills, duties, healing and resting thresholds, real equipment and supply trading, and saved ownership across sessions. Bots keep temperaments, goals and bounded memories; off-duty companions carry on with independent routines.
+
+The local admin page's **World studio** creates portable content packs: paint new terrain and walkability, place NPCs, collection quests, monsters, shops and warps, and export/import the result. Collection quests use native Quest Log entries and personal markers. Saving prepares the next game-server start; restart from Admin when players are ready. World Studio also enables real bot vending/customer activity and optional hiring fees. Markets and fees are off by default.
+
+See [Living world](docs/LIVING_WORLD.md) for the controls, architecture, supported editor tools and verification limits. These features require the updated game-server image; refreshing only a browser does not install the native helpers.
+
 ## Bot players
 
 Bifrost can fill the world with bot players: scripted characters that sign in through the bridge like a browser and play Pre-Renewal the way a person would. They are Bifrost's own addition, not part of the original game, and are off unless the host starts them. Every bot is an ordinary account (its name starts with `bot`), made and geared by Bifrost the first time it is needed.

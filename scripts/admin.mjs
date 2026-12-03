@@ -2,6 +2,8 @@
 //
 //   npm run admin
 //   npm run admin -- --port 8100 --no-open
+import { createWorldService } from "../server/world/service.mjs"
+import { createPlayerPreferences } from "../server/player-preferences.mjs"
 import path from "node:path"
 import { findRunningAdmin, startAdmin } from "../server/admin.mjs"
 import { findFreePort, openBrowser } from "../server/launcher.mjs"
@@ -21,7 +23,8 @@ if (!requested && !args.includes("--new")) {
 }
 
 const port = requested ? Number(requested) : await findFreePort(8100)
-const admin = await startAdmin({ root, projectDir: root, port, log: console.warn })
+const world = createWorldService({ root, preferences: createPlayerPreferences({ root }) })
+const admin = await startAdmin({ world, root, projectDir: root, port, log: console.warn })
 
 console.log(`Bifrost Admin (local-only): ${admin.url}`)
 console.log("Press Ctrl+C to stop.")

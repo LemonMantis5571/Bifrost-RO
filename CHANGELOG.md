@@ -2,6 +2,14 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.3.0 — 2026-12-03
+
+- Add the Field Journal: character-owned companions, favorites, off-duty/call-back controls, skill selection, combat duties, resting/healing thresholds, and real inventory trades.
+- Add server-derived atlas search, monster drops, item details, portal navigation and a chronicle of observed bot quest activity.
+- Add World Studio in the local admin page: original terrain/map generation, NPC dialogue and native collection quests, shops, monsters, warps, and portable validated content packs.
+- Add optional bot vending and customer activity using actual inventory and Zeny, plus native hiring fees with recoverable receipts.
+- Give bots persistent temperaments, aspirations, relationships and memories, slower idle town planning, and leader-only command authorization.
+
 ## v0.2.3 — 2026-12-02
 
 - Back up UI preferences per game account on the host and restore them across temporary Cloudflare hostnames, including keys, sound, display, macros and layouts.

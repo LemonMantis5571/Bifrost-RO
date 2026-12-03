@@ -47,9 +47,10 @@ export const preferences = createPreferenceStorage(browserStorage)
 
 // The ticket is claimed by a whisper from the authenticated game connection, using rAthena's '#' delimiter
 // (clif_parse_WisMessage at the pinned revision). It and the invite are never part of the preference backup.
-export function createPreferenceSync({ invite, whisper, storage = preferences, fetcher = globalThis.fetch, delay = 1500, retryDelay = 15000, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), log = console.warn }) {
+export function createPreferenceSync({ invite, whisper, storage = preferences, fetcher = globalThis.fetch, delay = 1500, retryDelay = 15000, onAuthenticated = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), log = console.warn }) {
   let generation = 0
   let accountId
+  let characterId
   let ticket
   let loaded = false
   let timer
@@ -90,10 +91,11 @@ export function createPreferenceSync({ invite, whisper, storage = preferences, f
   })
   const api = {
     flush() { return save(generation) },
-    async start(id, { localValues, changes } = {}) {
-      if (accountId === id) return
+    async start(id, { localValues, changes, characterId: nextCharacterId = characterId } = {}) {
+      if (accountId === id && characterId === nextCharacterId) return
       this.stop()
       accountId = id
+      characterId = nextCharacterId
       if (changes) dirty = changes
       const run = generation
       try {
@@ -120,6 +122,7 @@ export function createPreferenceSync({ invite, whisper, storage = preferences, f
           storage.setItem(ownerKey, String(id))
           dirty.clear()
           loaded = true
+          onAuthenticated(ticket, { accountId: id })
           await save(run)
           return
         }
@@ -136,8 +139,10 @@ export function createPreferenceSync({ invite, whisper, storage = preferences, f
       }
     },
     stop() {
+      onAuthenticated(undefined)
       generation++
       accountId = undefined
+      characterId = undefined
       ticket = undefined
       loaded = false
       dirty = new Map()

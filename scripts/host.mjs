@@ -9,6 +9,7 @@
 //   npm start -- --port 8200 --no-open
 //   npm start -- --bots 8              also signs in eight bot players (scripts/bots.mjs)
 //   npm start -- --bg-bots standard    bot players wait in the KVM battleground queue (Bifrost's own)
+import { customMapCells } from "../server/world/maps.mjs"
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, rmSync } from "node:fs"
@@ -32,6 +33,7 @@ import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
 import { openMapCache } from "../server/mapcache.mjs"
 import { createPlayerPreferences } from "../server/player-preferences.mjs"
+import { createWorldService } from "../server/world/service.mjs"
 import { startWeb } from "../server/web.mjs"
 import { createSpectateHub } from "../server/spectate.mjs"
 import { qrLines } from "../server/qr.mjs"
@@ -216,6 +218,9 @@ async function start() {
     return
   }
 
+  const preferences = createPlayerPreferences({ root })
+  const world = createWorldService({ root, preferences })
+  await world.prepare()
   step(3, "Starting the game server")
   // The bridge from the release that matches host/, or built with Go when there is none (server/bridge.mjs).
   const bridgeLog = message => console.log(`  ${message}`)
@@ -249,6 +254,7 @@ async function start() {
   step(4, "Reading the game files and preparing the English text")
   const assets = await openAssets(game, { log: message => message.startsWith("Skipped") && console.log(`  ${message}`) })
   const localeDir = path.join(root, ".bifrost", "locale", "en")
+  await world.activate()
   const rathena = await fetchRathenaData({ cacheDir: path.join(root, ".bifrost", "rathena"), projectDir: root })
   if (!(await localeIsCurrent({ assets, rathenaDir: rathena, outDir: localeDir }))) {
     console.log("  Building the English text tables (a few seconds)…")
@@ -265,7 +271,7 @@ async function start() {
 
   const token = randomBytes(16).toString("hex")
   // The game server's own walkable cells, so that the client plans walks on the map the server walks on.
-  const mapCache = await openMapCache(["db/import/map_cache.dat", "db/pre-re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
+  const mapCache = await openMapCache([path.join(root,".bifrost/world/runtime/map_cache.dat"), ...["db/import/map_cache.dat", "db/pre-re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file))])
   // Sharper map textures, where the host has made some (npm run upscale).
   const hd = await openHd(hdFolder(root))
   if (hd.count) console.log(`  Sharper map textures: ${hd.count}`)
@@ -291,12 +297,12 @@ async function start() {
   // Spectator links: a hidden camera per viewer, signed in once the bridge is up.
   const spectate = createSpectateHub({ root, log: console.warn })
   const web = await startWeb({
-    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), hd,
-    preferences: createPlayerPreferences({ root }), battleground: battlegroundCrew, spectate, log: console.warn,
+    assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: async name => await customMapCells(root,name) ?? mapCache.cells(name), hd,
+    preferences, world, battleground: battlegroundCrew, spectate, log: console.warn,
   })
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
-  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: battlegroundCrew.sync, woe: spectate.woe })
+  const admin = await startAdmin({ root, projectDir: root, port: adminPort, log: console.warn, onSettings: battlegroundCrew.sync, woe: spectate.woe, world })
   const maxSessions = Math.max(1024, botCount + 128)
   // On a LAN share the bridge listens on every interface; otherwise only this computer and its tunnel reach it.
   // A page served from another address (a self-run tunnel) must be named to the bridge to open a game session.

@@ -1,0 +1,54 @@
+// File IPC connects the existing bot process to the host without per-bot HTTP servers or database polling.
+import { readdir, unlink, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { loadMarketPrices } from './economy.mjs'
+import { atomicJson, readJson } from './store.mjs'
+export async function createWorldWorker({root,bots,log=()=>{},onTopology=()=>{}}) {
+  const folder=path.join(root,'.bifrost','world')
+  const lives=await readJson(path.join(folder,'lives.json'),{})
+  const prices=await loadMarketPrices(root)
+  const news=[]
+  let busy=false,stopped=false,ticks=0,topologyKey
+  const settings=()=>readJson(path.join(folder,'settings.json'),{companions:{},economy:{enabled:false}})
+  async function tick(){
+    if(busy||stopped)return
+    busy=true
+    try{
+      const config=await settings()
+      const active=await readJson(path.join(folder,'active.json'),{mods:config.mods??{}})
+      const key=JSON.stringify(Object.values(active.mods).filter(mod=>mod.enabled!==false).map(mod=>mod.warps??[]))
+      if(key!==topologyKey){onTopology(active.mods);topologyKey=key}
+      for(const bot of bots){bot.marketConfig=config.economy;bot.marketPrices=prices;bot.worldPulse?.(config.companions[bot.plan.username],lives[bot.plan.username])}
+      const names=(await readdir(path.join(folder,'inbox')).catch(()=>[])).filter(n=>/^[a-f0-9-]{36}\.json$/.test(n))
+      const incoming=await Promise.all(names.map(async name=>({name,command:await readJson(path.join(folder,'inbox',name),null)})))
+      for(const {name,command} of incoming.filter(row=>row.command).sort((a,b)=>a.command.at-b.command.at || (a.command.sequence??0)-(b.command.sequence??0)).slice(0,30)){
+        const file=path.join(folder,'inbox',name)
+        let outcome
+        try{
+          if(Date.now()-command.at>60000)throw new Error('Command expired; try again')
+          const bot=bots.find(bot=>bot.plan.username===command.bot)
+          if(!bot)throw new Error('Bot disconnected')
+          const current=config.companions[command.bot]
+          if(current?.owner&&(current.owner.accountId!==command.actor.accountId||current.owner.characterId!==command.actor.characterId))throw new Error('Companion ownership changed')
+          const message=await bot.worldCommand(command)
+          outcome={status:'done',message:message??'Order received'}
+        }catch(error){outcome={status:'failed',message:error.message}}
+        await atomicJson(path.join(folder,'outbox',name),{...outcome,actor:command.actor,at:Date.now()})
+        await unlink(file)
+      }
+      if(++ticks%5===0){
+        const views=bots.map(bot=>bot.worldView?.()).filter(Boolean)
+        for(const bot of bots){if(bot.life)lives[bot.plan.username]=bot.life;while(bot.worldNews?.length){const item=bot.worldNews.shift();news.push({...item,bot:bot.plan.name,at:Date.now()})}}
+        news.splice(0,Math.max(0,news.length-60))
+        await atomicJson(path.join(folder,'runtime.json'),{at:Date.now(),bots:views,news})
+        if(ticks%60===0)await atomicJson(path.join(folder,'lives.json'),lives)
+      }
+      if(ticks%60===0){
+        const files=await readdir(path.join(folder,'outbox')).catch(()=>[])
+        for(const name of files){const file=path.join(folder,'outbox',name);const info=await stat(file);if(info.mtimeMs<Date.now()-86400000)await unlink(file)}
+      }
+    }catch(error){log(`World worker: ${error.message}`)}finally{busy=false}
+  }
+  const timer=setInterval(tick,1000);timer.unref?.()
+  return { tick, async stop(){stopped=true;clearInterval(timer);for(const bot of bots)if(bot.life)lives[bot.plan.username]=bot.life;await atomicJson(path.join(folder,'lives.json'),lives)} }
+}

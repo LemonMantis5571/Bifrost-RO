@@ -2451,3 +2451,15 @@ button, input, select { font: inherit; color: inherit; }
 .name-tag .quest-marker[data-color="1"] { color: #ffc34d; }
 .name-tag .quest-marker[data-color="2"] { color: #83ed9a; }
 .name-tag .quest-marker[data-color="3"] { color: #d9a0ff; }
+
+/* Bifrost's journal keeps large rosters and database results in one bounded scrolling panel. */
+.world-content { max-height: min(65vh, 640px); overflow: auto; padding: 6px; }
+.world-content > .input { width: 100%; margin: 4px 0; }
+.world-list { display: grid; gap: 6px; }
+.world-card { padding: 8px; border: 1px solid #53617866; border-radius: 4px; }
+.world-card p { margin: 5px 0; white-space: pre-line; }
+.world-card button { margin: 3px 3px 3px 0; }
+.world-settings { display: grid; gap: 6px; margin-top: 8px; }
+.world-settings > label { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; }
+.world-settings details { padding: 5px; border: 1px solid #53617855; }
+.world-skill { display: inline-flex; min-width: 45%; gap: 4px; margin: 3px; }

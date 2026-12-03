@@ -1140,6 +1140,7 @@ export async function startAdmin({
   // The practice War of Emperium (Bifrost's own): woe(action, minutes) with "status", "start" or "stop" resolves
   // to whether one is on (server/spectate.mjs). Without it the admin page says it cannot.
   woe,
+  world,
   log = () => {},
 } = {}) {
   const server = createServer(async (request, response) => {
@@ -1164,6 +1165,12 @@ export async function startAdmin({
           return sendJson(response, 401, { error: "Admin token required." })
         }
 
+        if(pathname==="/api/world/map" && world && request.method==="GET") {
+          try{return sendJson(response,200,await world.map(url.searchParams.get("name")))}catch(error){return sendJson(response,error.status??400,{error:error.message})}
+        }
+        if(pathname==="/api/world" && world && ["GET","POST"].includes(request.method)) {
+          try{return sendJson(response,200,await world.admin(request.method,request.method==="POST"?await readJsonBody(request,1200000):{}))}catch(error){return sendJson(response,error.status??400,{error:error.message})}
+        }
         if (request.method === "GET" && pathname === "/api/overview") {
           return sendJson(response, 200, await backend.overview())
         }
@@ -1184,7 +1191,9 @@ export async function startAdmin({
           }
         }
         if (request.method === "POST" && pathname === "/api/server/restart") {
-          return sendJson(response, 200, await backend.restartServer())
+          const result=await backend.restartServer()
+          if(world)await world.activate()
+          return sendJson(response, 200, result)
         }
         if (request.method === "GET" && pathname === "/api/server/logs") {
           return sendJson(response, 200, await backend.getLogs(url.searchParams.get("lines") ?? 150))
@@ -1283,7 +1292,7 @@ export async function startAdmin({
         return response.end()
       }
 
-      const fileMap = { "/": "index.html", "/index.html": "index.html", "/admin.css": "admin.css", "/admin.js": "admin.js" }
+      const fileMap = { "/": "index.html", "/index.html": "index.html", "/admin.css": "admin.css", "/admin.js": "admin.js", "/world.html": "world.html", "/world.js": "world.js" }
       const target = fileMap[pathname]
       if (!target) {
         response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })

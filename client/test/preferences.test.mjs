@@ -145,3 +145,15 @@ test("a conversation delaying verification is retried without losing edits or ne
   assert.equal(sessions, 2)
   assert.equal(saved["bifrost.keys"], '{"slot1":"W"}')
 })
+
+test("changing characters on the same account renews the native identity capability",async t=>{
+ const storage=createPreferenceStorage()
+ let issued=0
+ const sync=createPreferenceSync({invite:'test',storage,wait:async()=>{},whisper(){},log(){},fetcher:async(url,options={})=>{
+  if(url.endsWith('session'))return {ok:true,json:async()=>({ticket:String(++issued).padStart(64,'0')})}
+  return {ok:true,json:async()=>({accountId:1,values:null})}
+ }})
+ t.after(()=>sync.stop())
+ await sync.start(1,{characterId:11});await sync.start(1,{characterId:11});assert.equal(issued,1)
+ await sync.start(1,{characterId:12});assert.equal(issued,2)
+})
