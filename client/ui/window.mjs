@@ -1,4 +1,5 @@
 // Draggable windows. Position is remembered per window name; Esc closes the window on top.
+import { preferences as localStorage } from "../preferences.mjs"
 import { el } from "./dom.mjs"
 import { ui } from "../strings.mjs"
 
@@ -126,6 +127,12 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     },
     toggle() { api.isOpen ? api.close() : api.open() },
   }
+  localStorage.onRestore(() => {
+    const saved = remembered(name)
+    root.style.left = `${Number.isFinite(saved?.x) ? saved.x : x}px`
+    root.style.top = `${Number.isFinite(saved?.y) ? saved.y : y}px`
+    if (!root.hidden) api.place()
+  })
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!root.hidden) api.place() }).observe(root)
   mini.addEventListener("click", () => {
     const shaded = root.classList.toggle("minimized")

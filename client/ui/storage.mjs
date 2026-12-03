@@ -2,6 +2,7 @@
 // search box, the order to show the items in, and the button that tidies all the storages.
 //
 // Taking and storing are decided by main.mjs (they ask how many); this window shows and passes on.
+import { preferences as localStorage } from "../preferences.mjs"
 import { inOrder, storageNumber } from "../storage-tidy.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -20,6 +21,7 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
   } catch {
     // Private browsing without storage: the order lasts for this visit.
   }
+  localStorage.onRestore(() => { order = localStorage.getItem(orderKey) ?? "stored"; if (win.isOpen) render() })
   let query = ""
   // The storage a tab asked for and the server has not opened yet.
   let awaited

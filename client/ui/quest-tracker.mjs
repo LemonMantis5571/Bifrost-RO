@@ -1,6 +1,7 @@
 // Bifrost's quest list beside the map: the quests the player chose to keep on screen (client/quest-tracking.mjs),
 // each with its hunting counts as they move, so a hunt can be followed without opening the Quest Log. Newer
 // original clients show such a list; this one is Bifrost's own, drawn in the look the player chose.
+import { preferences as localStorage } from "../preferences.mjs"
 import { questTimeLine } from "../quest-tracking.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -24,6 +25,13 @@ export function createQuestTracker({ state, locale, tracking, onOpen }) {
   const root = el("section", { class: "quest-tracker panel", "aria-label": words.tracker, hidden: true }, fold, list)
   list.hidden = folded()
   fold.title = list.hidden ? words.trackerShow : words.trackerHide
+
+  localStorage.onRestore(() => {
+    list.hidden = folded()
+    fold.setAttribute("aria-expanded", String(!list.hidden))
+    fold.title = list.hidden ? words.trackerShow : words.trackerHide
+    render()
+  })
 
   function render() {
     const quests = [...state.quests.values()].filter(quest => quest.active && tracking.has(quest.id))

@@ -2,6 +2,7 @@
 // with its command under it, as the original client's emotion list (Alt+L there) shows them; and the ten chat
 // shortcuts of Alt+1 to Alt+0, which the original client sets in its own Alt+M window. Clicking a face shows it;
 // a shortcut line is sent as if typed when its key is pressed (client/main.mjs).
+import { preferences } from "../preferences.mjs"
 import { emotionList, macroCount, readMacros, saveMacros } from "../emotions.mjs"
 import { drawSpriteFrame } from "../render/portrait.mjs"
 import { ui } from "../strings.mjs"
@@ -51,6 +52,7 @@ export function createEmotions({ assets, keys, onEmote }) {
     }))
   }
 
+  preferences.onRestore(() => { macros = readMacros(); if (win.isOpen) drawLines() })
   const keyOf = slot => keys.get(`macro${slot + 1}`)
   keys.onChange(() => { if (win.isOpen) drawLines() })
 

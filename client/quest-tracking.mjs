@@ -2,10 +2,11 @@
 // character in the browser. A character seen for the first time shows its active quests that hunt monsters, and
 // a quest taken up while playing is shown at once; the player hides or shows each one from the Quest Log.
 
+import { preferences } from "./preferences.mjs"
 const prefix = "bifrost.quests.shown."
 
 /** `storage` is localStorage, or anything with getItem and setItem. */
-export function createQuestTracking(storage = globalThis.localStorage) {
+export function createQuestTracking(storage = preferences) {
   let key
   let shown = new Set()
   let seeded = false
@@ -17,6 +18,15 @@ export function createQuestTracking(storage = globalThis.localStorage) {
     save()
     for (const listener of listeners) listener()
   }
+  storage?.onRestore?.(() => {
+    if (!key) return
+    try {
+      const saved = JSON.parse(storage.getItem(key) ?? "null")
+      shown = new Set(Array.isArray(saved) ? saved.filter(Number.isInteger) : [])
+      seeded = Array.isArray(saved)
+    } catch { shown = new Set(); seeded = false }
+    for (const listener of listeners) listener()
+  })
   return {
     /** Reads what was kept for the character called `name`. */
     use(name) {

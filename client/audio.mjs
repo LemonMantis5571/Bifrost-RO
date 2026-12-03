@@ -8,6 +8,7 @@
 // The parts that touch the browser (the audio context, the audio element, storage, the clock) are passed
 // in, so the rules here are tested in Node with stand-ins.
 
+import { preferences } from "./preferences.mjs"
 export const defaultVolumes = { master: 0.8, music: 0.5, effects: 0.8, muted: false }
 const storageKey = "bifrost.sound"
 // The same file started twice within this time is one sound (five monsters hit by one spell).
@@ -38,7 +39,7 @@ function readVolumes(storage) {
 
 export function createAudio({
   assets,
-  storage = globalThis.localStorage,
+  storage = preferences,
   createContext = () => new AudioContext(),
   createPlayer = () => new Audio(),
   clock = () => performance.now(),
@@ -65,6 +66,12 @@ export function createAudio({
     if (output) output.gain.value = effectsLevel()
     if (current) current.element.volume = clamp(musicLevel() * current.fade)
   }
+
+  storage?.onRestore?.(() => {
+    Object.assign(volumes, readVolumes(storage))
+    apply()
+    for (const listener of listeners) listener({ ...volumes })
+  })
 
   function load(file) {
     const path = soundPath(file)

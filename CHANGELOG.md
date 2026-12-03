@@ -2,6 +2,11 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.2.3 — 2026-12-02
+
+- Back up UI preferences per game account on the host and restore them across temporary Cloudflare hostnames, including keys, sound, display, macros and layouts.
+- Wait for every unique queued player to accept battleground entry, cancel group applications together, prevent repeated Join requests, and distinguish a full team from admission already in progress.
+
 ## v0.2.2 — 2026-12-02
 
 - **Faster guest loading.** Compress map and sprite downloads, retry temporary tunnel failures, and allow failed graphics to load again.

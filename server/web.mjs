@@ -60,7 +60,7 @@ class Cache {
 // `cells(map)` gives the game server's walkable cells of a map ({ width, height, cells }), see mapcache.mjs.
 // `hd` holds the sharper map textures the host has made ({ has, read }), see hd.mjs.
 // `battleground` is the host's battleground bots ({ state, choose }), see battleground-crew.mjs.
-export async function startWeb({ assets, client, locale, token, cells, hd, battleground, spectate, log = () => {} }) {
+export async function startWeb({ assets, client, locale, token, cells, hd, battleground, spectate, preferences, log = () => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
   const pending = new Map()
   const unreadable = new Set()
@@ -132,6 +132,14 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
     try {
       const url = new URL(request.url, "http://localhost")
       const pathname = decodeURIComponent(url.pathname)
+      if (pathname.startsWith("/preferences/")) {
+        const prefix = `/preferences/${token}/`
+        if (!preferences || !pathname.startsWith(prefix)) {
+          response.writeHead(403)
+          return response.end("Invalid invite")
+        }
+        return await preferences.handle(request, response, pathname.slice(prefix.length))
+      }
       if (pathname.startsWith("/battleground/")) return await answerBattleground(request, response, pathname)
       // Spectator links (server/spectate.mjs): a live stream for a viewer, and what it watches.
       if (pathname.startsWith("/watch/")) {

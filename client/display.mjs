@@ -9,6 +9,7 @@
 //            game's own interface pictures in the host's install, ui/skin.mjs, laid out like the game client)
 //   skin     the name of one of the install's interface skins (skin/<name>/) whose pictures the Original
 //            look takes where it has them, or "" for the game's own
+import { preferences } from "./preferences.mjs"
 const storageKey = "bifrost.display"
 
 export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, hd: true, theme: "night", skin: "" })
@@ -50,9 +51,16 @@ function read(storage) {
   return { settings, chosen }
 }
 
-export function createDisplay({ storage = globalThis.localStorage } = {}) {
+export function createDisplay({ storage = preferences } = {}) {
   const { settings, chosen } = read(storage)
   const listeners = new Set()
+  storage?.onRestore?.(() => {
+    const saved = read(storage)
+    Object.assign(settings, saved.settings)
+    chosen.clear()
+    for (const key of saved.chosen) chosen.add(key)
+    for (const listener of listeners) listener({ ...settings })
+  })
   return {
     get settings() { return { ...settings } },
 

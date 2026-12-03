@@ -1,0 +1,13 @@
+// Bifrost's preference capability. Only the game session's attached account can claim a ticket.
+// INSERT IGNORE prevents a second account from replacing an existing claim.
+-	script	BifrostPreferences	-1,{
+	end;
+OnInit:
+	query_sql "CREATE TABLE IF NOT EXISTS bifrost_preference_sessions (ticket CHAR(64) NOT NULL PRIMARY KEY, account_id INT NOT NULL, claimed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)";
+	query_sql "DELETE FROM bifrost_preference_sessions WHERE claimed_at < DATE_SUB(NOW(), INTERVAL 1 DAY)";
+	end;
+OnWhisperGlobal:
+	if (@whispervar0$ != "claim" || getstrlen(@whispervar1$) != 64) end;
+	query_sql "INSERT IGNORE INTO bifrost_preference_sessions (ticket,account_id) VALUES ('" + escape_sql(@whispervar1$) + "'," + getcharid(3) + ")";
+	end;
+}

@@ -1,4 +1,5 @@
 // The always-visible interface: the character card, the window buttons, the map and the chat.
+import { preferences as localStorage } from "../preferences.mjs"
 import { globalChannels, parseChannel, parseWhisper } from "../chat-commands.mjs"
 import { restedShare } from "../leveling.mjs"
 import { ui } from "../strings.mjs"
@@ -90,6 +91,13 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
       menuToggle.title = open ? ui.hud.menuClose : ui.hud.menuOpen
       try { localStorage.setItem("bifrost.menu", open ? "open" : "closed") } catch { /* private mode */ }
     },
+  })
+  localStorage.onRestore(() => {
+    const open = menuState()
+    dock.dataset.open = String(open)
+    menuToggle.setAttribute("aria-expanded", String(open))
+    menuToggle.setAttribute("aria-label", open ? ui.hud.menuClose : ui.hud.menuOpen)
+    menuToggle.title = open ? ui.hud.menuClose : ui.hud.menuOpen
   })
   const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu, dataset: { open: String(menuState()) } },
     menuToggle,

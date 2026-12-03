@@ -1,0 +1,201 @@
+Bifrost admission: unique full-roster acceptance, grouped cancellation, and explicit refusal reasons.
+
+--- a/src/map/battleground.cpp
++++ b/src/map/battleground.cpp
+@@ -1225,14 +1225,19 @@
+ 	// Validate the complete application before assigning anyone: a party enters together or nobody does.
+ 	for (auto *member : list) {
+ 		if (!member || member->bg_queue_id > 0 || !bg_queue_check_joinable(bg, member, name)) {
+-			clif_bg_queue_apply_result(BG_APPLY_INVALID_APP, name, sd);
++			clif_bg_queue_apply_result(BG_APPLY_MEMBER_UNAVAILABLE, name, sd);
+ 			return;
+ 		}
+ 	}
+ 
++	bool admission_open = false;
+ 	for (const auto &queue : bg_queues) {
+-		if (queue->id != bg->id || queue->state == QUEUE_STATE_SETUP_DELAY || queue->state == QUEUE_STATE_ENDED)
++		if (queue->id != bg->id || queue->state == QUEUE_STATE_ENDED)
+ 			continue;
++		if (queue->state == QUEUE_STATE_SETUP_DELAY) {
++			admission_open = true;
++			continue;
++		}
+ 
+ 		// Bifrost's lobby fillers yield to a player's party before a match is called. The stock variable
+ 		// is provisioned only for battleground bots (bifrost_bg_supplies.txt), never ordinary players.
+@@ -1266,6 +1271,10 @@
+ 			}
+ 		}
+ 		const auto joined = list;
++		// Remember the application independently of later party changes or a guest leaving the party.
++		const int32 application_id = ++queue->next_application_id;
++		for (auto *member : joined)
++			queue->applications[member->status.account_id] = application_id;
+ 
+ 		while (!list.empty() && team->size() < bg->max_players) {
+ 			map_session_data *sd2 = list.back();
+@@ -1298,8 +1306,8 @@
+ 		return;
+ 	}
+ 
+-	// Something went wrong, sends reconnect and then reapply message to client.
+-	clif_bg_queue_apply_result(BG_APPLY_RECONNECT, name, sd);
++	// Bifrost distinguishes a full team from an admission already in progress. Neither resets this player.
++	clif_bg_queue_apply_result(admission_open ? BG_APPLY_ADMISSION_OPEN : BG_APPLY_NO_TEAM_SPACE, name, sd);
+ }
+ 
+ /**
+@@ -1347,6 +1355,8 @@
+ 		queue->teamb_members.clear();
+ 		queue->teama_members.shrink_to_fit();
+ 		queue->teamb_members.shrink_to_fit();
++		queue->accepted_accounts.clear();
++		queue->applications.clear();
+ 		queue->accepted_players = 0;
+ 		queue->state = QUEUE_STATE_SETUP;
+ 	}
+@@ -1402,6 +1412,9 @@
+ 				ShowError("bg_queue_leave: Couldn't find player %s in battlegrounds queue.\n", sd->status.name);
+ 				return false;
+ 			} else {
++				queue->applications.erase(sd->status.account_id);
++				queue->accepted_accounts.erase(std::remove(queue->accepted_accounts.begin(), queue->accepted_accounts.end(), sd->status.account_id), queue->accepted_accounts.end());
++				queue->accepted_players = queue->accepted_accounts.size();
+ 				if ((queue->state == QUEUE_STATE_SETUP || queue->state == QUEUE_STATE_SETUP_DELAY) && queue->teama_members.empty() && queue->teamb_members.empty()) // If there are no players left in the queue (that hasn't started), discard it
+ 					bg_queue_clear(queue, true);
+ 
+@@ -1411,6 +1424,35 @@
+ 	}
+ 
+ 	return false;
++}
++
++// Bifrost: manual Leave withdraws the original application, including guests who since left the party.
++// Internal departures (disconnect, decline, bot yielding) still remove just that player via bg_queue_leave.
++bool bg_queue_cancel_application(map_session_data *sd)
++{
++	if (!sd || !sd->bg_queue_id)
++		return false;
++	auto queue = bg_search_queue(sd->bg_queue_id);
++	if (!queue || queue->state == QUEUE_STATE_SETUP_DELAY || queue->state == QUEUE_STATE_ACTIVE)
++		return false;
++	auto application = queue->applications.find(sd->status.account_id);
++	const int32 application_id = application == queue->applications.end() ? 0 : application->second;
++	const auto name = battleground_db.find(queue->id)->name;
++	std::vector<map_session_data *> members = queue->teama_members;
++	members.insert(members.end(), queue->teamb_members.begin(), queue->teamb_members.end());
++	bool success = false;
++	for (auto *member : members) {
++		auto entry = queue->applications.find(member->status.account_id);
++		if (member != sd && (entry == queue->applications.end() || entry->second != application_id))
++			continue;
++		if (bg_queue_leave(member)) {
++			success = true;
++			clif_bg_queue_entry_init(member);
++			if (member != sd)
++				clif_bg_queue_cancel_result(true, name.c_str(), member);
++		}
++	}
++	return success;
+ }
+ 
+ /**
+@@ -1554,6 +1596,7 @@
+ 
+ 	if (found) {
+ 		queue->state = QUEUE_STATE_SETUP; // Set back to queueing state
++		queue->accepted_accounts.clear();
+ 		queue->accepted_players = 0; // Reset acceptance count
+ 
+ 		// Free map to avoid creating a reservation delay
+@@ -1589,13 +1632,20 @@
+ 		return;
+ 	}
+ 
+-	queue->accepted_players++;
++	// Bifrost: accept only a current invitation, once per account. The original minimum-player
++	// counter could start an oversized roster before a party's guest had answered (pinned rAthena).
++	if (!queue->map || (queue->state != QUEUE_STATE_SETUP_DELAY && queue->state != QUEUE_STATE_ACTIVE))
++		return;
++	if (std::find(queue->accepted_accounts.begin(), queue->accepted_accounts.end(), sd->status.account_id) != queue->accepted_accounts.end())
++		return;
++	queue->accepted_accounts.push_back(sd->status.account_id);
++	queue->accepted_players = queue->accepted_accounts.size();
+ 	clif_bg_queue_ack_lobby(true, mapindex_id2name(queue->map->mapindex), mapindex_id2name(queue->map->mapindex), sd);
+ 
+ 	if (queue->state == QUEUE_STATE_ACTIVE) // Battleground is already active
+ 		bg_join_active(sd, queue);
+ 	else if (queue->state == QUEUE_STATE_SETUP_DELAY) {
+-		if (queue->accepted_players == queue->required_players * 2) {
++		if (queue->tid_start == INVALID_TIMER && queue->accepted_accounts.size() == queue->teama_members.size() + queue->teamb_members.size()) {
+ 			if (queue->tid_expire != INVALID_TIMER) {
+ 				delete_timer(queue->tid_expire, bg_on_ready_expire);
+ 				queue->tid_expire = INVALID_TIMER;
+@@ -1707,6 +1757,7 @@
+ 	queue->queue_id = bg_queue_count++;
+ 	queue->id = bg_id;
+ 	queue->required_players = req_players;
++	queue->accepted_accounts.clear();
+ 	queue->accepted_players = 0;
+ 	queue->tid_expire = INVALID_TIMER;
+ 	queue->tid_start = INVALID_TIMER;
+--- a/src/map/battleground.hpp
++++ b/src/map/battleground.hpp
+@@ -7,6 +7,7 @@
+ #include <memory>
+ #include <string>
+ #include <vector>
++#include <unordered_map>
+ 
+ #include <common/cbasetypes.hpp>
+ #include <common/database.hpp>
+@@ -64,6 +65,9 @@
+ 	std::vector<map_session_data *> teamb_members; ///< List of members on team B
+ 	int32 required_players; ///< Amount of players required on each side to start
+ 	int32 max_players; ///< Maximum amount of players on each side
++	int32 next_application_id = 0; ///< Bifrost: application IDs do not reuse a returning leader's account.
++	std::unordered_map<int32, int32> applications; ///< Bifrost: account to original group application.
++	std::vector<int32> accepted_accounts; ///< Bifrost: unique acceptances for the full queued roster.
+ 	int32 accepted_players; ///< Amount of players who accepted the offer to enter the battleground
+ 	e_queue_state state; ///< See @e_queue_state
+ 	int32 tid_expire; ///< Timer ID associated with the time out at the ready to enter window
+@@ -101,6 +104,9 @@
+ 	BG_APPLY_RECONNECT, ///< Reconnect then apply
+ 	BG_APPLY_PARTYGUILD_LEADER, ///< Only party/guild leader can apply
+ 	BG_APPLY_PLAYER_CLASS, ///< Your class can't apply
++	BG_APPLY_NO_TEAM_SPACE, ///< Bifrost: no team can hold this application.
++	BG_APPLY_ADMISSION_OPEN, ///< Bifrost: a roster is already answering its entry call.
++	BG_APPLY_MEMBER_UNAVAILABLE, ///< Bifrost: an online party member is ineligible or queued elsewhere.
+ };
+ 
+ /// Enum of script command bg_info types
+@@ -152,6 +158,7 @@
+ void bg_queue_join_multi(const char *name, map_session_data *sd, std::vector<map_session_data *> list);
+ void bg_queue_clear(std::shared_ptr<s_battleground_queue> queue, bool ended);
+ bool bg_queue_leave(map_session_data *sd, bool apply_sc = true);
++bool bg_queue_cancel_application(map_session_data *sd);
+ bool bg_queue_on_ready(const char *name, std::shared_ptr<s_battleground_queue> queue);
+ void bg_queue_on_accept_invite(map_session_data *sd);
+ void bg_queue_start_battleground(std::shared_ptr<s_battleground_queue> queue);
+--- a/src/map/clif.cpp
++++ b/src/map/clif.cpp
+@@ -18682,7 +18682,7 @@
+ 		if (queue && queue->state == QUEUE_STATE_SETUP_DELAY)
+ 			return; // Make the cancel button do nothing if the entry window is open. Otherwise it'll crash the game when you click on both the queue status and entry status window.
+ 		else
+-			success = bg_queue_leave(sd);
++			success = bg_queue_cancel_application(sd);
+ 	} else {
+ 		ShowWarning("clif_parse_bg_queue_cancel_request: Player trying to request leaving non-existent queue with name: %s (AID:%d CID:%d).\n", sd->status.name, sd->status.account_id, sd->status.char_id);
+ 		success = false;
+--- a/src/map/clif.hpp
++++ b/src/map/clif.hpp
+@@ -1127,6 +1127,7 @@
+ void clif_bg_queue_apply_result( e_bg_queue_apply_ack result, const char *name, const map_session_data* sd );
+ void clif_bg_queue_apply_notify( const char* name, const map_session_data* sd );
+ void clif_bg_queue_entry_init( const map_session_data* sd );
++void clif_bg_queue_cancel_result(bool success, const char *name, map_session_data *sd);
+ void clif_bg_queue_lobby_notify( const char* name, const map_session_data* sd );
+ void clif_bg_queue_ack_lobby( bool result, const char* name, const char* lobbyname, const map_session_data* sd );
+ 

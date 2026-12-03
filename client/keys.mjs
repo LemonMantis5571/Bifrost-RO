@@ -4,6 +4,7 @@
 // A key is written the way it is shown: "F1", "Q", "1", "Alt+E", "Ctrl+Shift+Z", "Insert". An action
 // without a key has "". No two actions share a key: giving an action a key takes it from whichever had it.
 
+import { preferences } from "./preferences.mjs"
 const storageKey = "bifrost.keys"
 
 // Every action that has a key, in the order Options lists them, with the key it starts with.
@@ -70,7 +71,7 @@ function read(storage) {
   return keys
 }
 
-export function createKeys({ storage = globalThis.localStorage } = {}) {
+export function createKeys({ storage = preferences } = {}) {
   let keys = read(storage)
   const listeners = new Set()
   const changed = () => {
@@ -81,6 +82,10 @@ export function createKeys({ storage = globalThis.localStorage } = {}) {
     }
     for (const listener of listeners) listener({ ...keys })
   }
+  storage?.onRestore?.(() => {
+    keys = read(storage)
+    for (const listener of listeners) listener({ ...keys })
+  })
   return {
     get bindings() { return { ...keys } },
     get(action) { return keys[action] ?? "" },

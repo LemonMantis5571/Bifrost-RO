@@ -1171,7 +1171,7 @@ function decodeBookingPacket(id, bytes, data) {
 // e_bg_queue_apply_ack in rAthena's battleground.hpp.
 const battlegroundResults = [
   "none", "accepted", "finished", "invalidName", "invalidApplication", "partySize", "level", "duplicate", "reconnect",
-  "leaderOnly", "job",
+  "leaderOnly", "job", "noTeamSpace", "admissionOpen", "memberUnavailable",
 ]
 
 function skill(data, bytes, start) {

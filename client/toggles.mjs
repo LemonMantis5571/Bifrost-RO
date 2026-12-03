@@ -7,11 +7,12 @@
 // The look of names and monster bars is set on the page's root element (data-showname, data-monsterhp) for the
 // style sheet; the other two are read where the chat lines and trade requests are handled (client/main.mjs).
 
+import { preferences } from "./preferences.mjs"
 const storageKey = "bifrost.toggles"
 
 export const defaultToggles = Object.freeze({ loginout: true, showname: 1, monsterhp: true, notrade: false })
 
-export function readToggles(storage = globalThis.localStorage) {
+export function readToggles(storage = preferences) {
   const toggles = { ...defaultToggles }
   try {
     const saved = JSON.parse(storage?.getItem(storageKey) ?? "null") ?? {}
@@ -23,13 +24,14 @@ export function readToggles(storage = globalThis.localStorage) {
   return toggles
 }
 
-export function createToggles({ storage = globalThis.localStorage, root = globalThis.document?.documentElement } = {}) {
+export function createToggles({ storage = preferences, root = globalThis.document?.documentElement } = {}) {
   const toggles = readToggles(storage)
   const show = () => {
     if (!root) return
     root.dataset.showname = String(toggles.showname)
     root.dataset.monsterhp = toggles.monsterhp ? "on" : "off"
   }
+  storage?.onRestore?.(() => { Object.assign(toggles, readToggles(storage)); show() })
   show()
   return {
     get: name => toggles[name],

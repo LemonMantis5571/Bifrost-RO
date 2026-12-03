@@ -6,6 +6,7 @@
 // skill bar", or by pressing a slot's key while the pointer is on a skill in the Skill Tree.
 //
 // The bar stays in its theme's place until dragged by its grip; double-click the grip to reset.
+import { preferences as localStorage } from "../preferences.mjs"
 import { shortKey } from "../keys.mjs"
 import { hotkeyCount } from "../state.mjs"
 import { ui } from "../strings.mjs"
@@ -177,6 +178,13 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
     render()
     if (spot) place(spot)
   }
+
+  localStorage.onRestore(() => {
+    visibleRows = readVisibleRows()
+    spot = remembered()
+    if (!spot) { root.style.left = ""; root.style.top = "" }
+    applyRowLayout()
+  })
 
   function setVisibleRows(count) {
     visibleRows = Math.max(1, Math.min(totalRows, count))

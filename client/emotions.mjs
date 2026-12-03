@@ -8,6 +8,7 @@
 
 // [emotion number, action in emotion.act, ...commands]. An emotion without commands is only ever shown (a flag,
 // the second to sixth face of a die, the quest marks the server puts over NPCs).
+import { preferences } from "./preferences.mjs"
 const table = [
   [0, 0, "!"], [1, 1, "?"], [2, 2, "ho", "delight"], [3, 3, "lv", "heart"], [4, 5, "swt", "sweat"], [5, 6, "ic", "aha"],
   [6, 7, "an", "fret"], [7, 8, "ag", "anger"], [8, 9, "$", "money"], [9, 10, "..."], [10, 12, "scissors"],
@@ -52,7 +53,7 @@ export const macroCount = 10
 export const defaultMacros = Object.freeze(["/!", "/?", "/ho", "/lv", "/lv2", "/swt", "/ic", "/an", "/ag", "/$"])
 const macroKey = "bifrost.macros"
 
-export function readMacros(storage = globalThis.localStorage) {
+export function readMacros(storage = preferences) {
   try {
     const saved = JSON.parse(storage?.getItem(macroKey) ?? "null")
     if (Array.isArray(saved)) return Array.from({ length: macroCount }, (_, slot) => String(saved[slot] ?? "").slice(0, 200))
@@ -62,7 +63,7 @@ export function readMacros(storage = globalThis.localStorage) {
   return [...defaultMacros]
 }
 
-export function saveMacros(lines, storage = globalThis.localStorage) {
+export function saveMacros(lines, storage = preferences) {
   try {
     storage?.setItem(macroKey, JSON.stringify(lines.slice(0, macroCount)))
   } catch {

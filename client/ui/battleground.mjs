@@ -14,6 +14,10 @@ import { createWindow } from "./window.mjs"
 const admissionSeconds = 18
 
 export function createBattleground({ state, session, invite, onNotice = () => {}, spectating = false }) {
+  let applying
+  let applicationTimer
+  let appliedRoster
+  const partyRoster = () => [...(state.party?.members.keys() ?? [])].sort((a, b) => a - b).join(":")
   const status = el("p", { class: "bg-status", "aria-live": "polite" })
   const list = el("div", { class: "bg-list" })
   const leave = el("button", {
@@ -65,9 +69,16 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
       const partyLeader = state.party?.members.get(state.accountId)?.leader
       const join = el("button", {
         type: "button", class: "btn primary small", textContent: inParty ? ui.battleground.joinParty : ui.battleground.join,
-        disabled: spectating || !allowed || inBattle || (inParty && !partyLeader) || Boolean(queue && queue.status !== "refused"),
+        disabled: spectating || Boolean(applying) || !allowed || inBattle || (inParty && !partyLeader) || Boolean(queue && queue.status !== "refused"),
         title: !allowed ? ui.battleground.wrongLevel : inBattle ? ui.battleground.inBattle : inParty ? ui.battleground.partyQueue : "",
-        onClick: () => session.battlegroundJoin(bg.name, inParty ? battlegroundQueueKinds.party : battlegroundQueueKinds.solo),
+        onClick: () => {
+          if (applying) return
+          applying = bg.name
+          appliedRoster = partyRoster()
+          render()
+          applicationTimer = setTimeout(() => { applying = undefined; render() }, 8000)
+          session.battlegroundJoin(bg.name, inParty ? battlegroundQueueKinds.party : battlegroundQueueKinds.solo)
+        },
       })
       return el("div", { class: `bg-row${queuedHere ? " queued" : ""}${allowed ? "" : " locked"}` },
         el("div", { class: "bg-name" },
@@ -81,11 +92,15 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
           }),
           join))
     }))
-    if (!queue) status.textContent = inBattle ? ui.battleground.inBattle : ""
+    if (applying) status.textContent = ui.battleground.applying
+    else if (!queue) status.textContent = inBattle ? ui.battleground.inBattle : ""
     else if (queue.status === "refused") status.textContent = ui.battleground.refused[queue.reason] ?? ui.battleground.refusedOther
     else if (queue.status === "accepted") status.textContent = ui.battleground.entering(queue.name)
     else status.textContent = ui.battleground.waiting(queue.name, queue.waiting ?? 1)
-    leave.hidden = !queue || queue.status === "refused" || queue.status === "accepted"
+    if (!applying && queue?.status === "waiting" && appliedRoster !== undefined && appliedRoster !== partyRoster()) {
+      status.textContent += ` ${ui.battleground.partyChanged}`
+    }
+    leave.hidden = !queue || queue.status === "refused" || queue.status === "accepted" || queue.status === "ready"
     renderScore()
   }
 
@@ -109,12 +124,18 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
   }
 
   state.on("battleground", event => {
+    if (event?.type === "battlegroundApplied" && event.result === "accepted" && !applying) appliedRoster = partyRoster()
+    if (event?.type === "battlegroundQueueEnded" || (event?.type === "battlegroundCancelled" && event.ok)) appliedRoster = undefined
+    if (["battlegroundApplied", "battlegroundQueue", "battlegroundReady", "battlegroundQueueEnded"].includes(event?.type)) {
+      clearTimeout(applicationTimer)
+      applying = undefined
+    }
     if (event?.type === "battlegroundReady") admit(event)
     if (event?.type === "battlegroundQueueEnded" || event?.type === "battlegroundCancelled") {
       card?.dismiss()
       card = undefined
     }
-    if (event?.type === "battlegroundApplied" && event.result !== "accepted") {
+    if (event?.type === "battlegroundApplied" && !["accepted", "duplicate"].includes(event.result)) {
       onNotice(ui.battleground.refused[event.result] ?? ui.battleground.refusedOther)
     }
     if (win.isOpen) render()

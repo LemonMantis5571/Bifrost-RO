@@ -4,6 +4,7 @@ import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
 import { createDisplay } from "./display.mjs"
 import { askHost, createHostWatch } from "./host-watch.mjs"
+import { preferences as localStorage, createPreferenceSync } from "./preferences.mjs"
 import { createKeys } from "./keys.mjs"
 import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
@@ -153,6 +154,7 @@ async function start() {
   applyDisplay(display.settings)
   display.onChange(applyDisplay)
   // /emblem hides or shows the guild emblems on name tags, and is remembered.
+  localStorage.onRestore(() => { document.documentElement.dataset.emblems = localStorage.getItem("bifrost.emblems") === "off" ? "off" : "on" })
   try { document.documentElement.dataset.emblems = localStorage.getItem("bifrost.emblems") === "off" ? "off" : "on" } catch { /* private mode */ }
   // In the Original look the screens before the game wait for the art, so the login window does not show
   // in Bifrost's look first and then change.
@@ -747,6 +749,9 @@ async function start() {
     else audio.stopMusic()
   }
 
+  const preferenceSync = createPreferenceSync({ invite, whisper: (name, text) => { if (!state.npc) session.whisper(name, text) } })
+  addEventListener("pagehide", () => preferenceSync.flush())
+
   async function enterMap(event) {
     const token = (entering = Symbol())
     const sameMap = !boot.hidden ? false : scene.map !== undefined && scene.map === event.map.replace(/[.]gat$/i, "")
@@ -806,9 +811,11 @@ async function start() {
     scene.setParty(state.party)
     askPartyVitals()
     askLeveling()
+    if (!watching) preferenceSync.start(session.accountId)
   }
 
   function leaveGame({ music = true } = {}) {
+    preferenceSync.stop()
     entering = undefined
     scene.stop()
     scene.map = undefined

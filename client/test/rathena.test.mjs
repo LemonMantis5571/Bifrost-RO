@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto"
 import path from "node:path"
 import { test } from "node:test"
 import { provisionAccount, setAccountGroup } from "../../scripts/account.mjs"
+import { createPlayerPreferences } from "../../server/player-preferences.mjs"
 import { startWeb } from "../../server/web.mjs"
 import { approachCell } from "../controls.mjs"
 import { findPath } from "../pathfinding.mjs"
@@ -297,9 +298,29 @@ test("real rAthena: two players shop, trade and form a party", { timeout: 150000
   b.session.partySay(nameB, "hello party")
   const heard = await a.until(event => event.type === "partyChat" && /hello party/.test(event.text), "the party chat", markA)
   assert.equal(heard.accountId, b.map.accountId)
+  // Bifrost's party application stays grouped even if a guest leaves the party before cancellation.
+  const queueA = a.count(), queueB = b.count()
+  const kvm = "KVM (Level 59 and below"
+  a.session.battlegroundJoin(kvm, 2)
+  assert.equal((await a.until(event => event.type === "battlegroundApplied", "the leader's queue application", queueA)).result, "accepted")
+  assert.equal((await b.until(event => event.type === "battlegroundApplied", "the guest's queue application", queueB)).result, "accepted")
   b.session.partyLeave()
   const left = await a.until(event => event.type === "partyLeave" && event.accountId === b.map.accountId, "B leaving", markA)
   assert.equal(left.result, 0)
+  a.session.battlegroundLeave(kvm)
+  assert.equal((await a.until(event => event.type === "battlegroundCancelled", "the leader leaving the group queue", queueA)).ok, true)
+  assert.equal((await b.until(event => event.type === "battlegroundCancelled", "the former party guest leaving the group queue", queueB)).ok, true)
+
+  // The native NPC, rather than an HTTP account ID, proves which account owns a preference ticket.
+  const preferences = createPlayerPreferences({ root })
+  const ticket = preferences.issue()
+  a.session.whisper("npc:BifrostPreferences", `claim#${ticket}`)
+  let profile
+  for (let attempt = 0; attempt < 30 && !profile; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 250))
+    try { profile = await preferences.read(ticket) } catch (error) { if (error.status !== 425) throw error }
+  }
+  assert.equal(profile?.accountId, a.map.accountId)
 })
 
 test("real rAthena: two players whisper, and one fills storages and has them tidied", { timeout: 150000 }, async t => {

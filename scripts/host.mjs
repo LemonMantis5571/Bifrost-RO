@@ -31,6 +31,7 @@ import {
 import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
 import { openMapCache } from "../server/mapcache.mjs"
+import { createPlayerPreferences } from "../server/player-preferences.mjs"
 import { startWeb } from "../server/web.mjs"
 import { createSpectateHub } from "../server/spectate.mjs"
 import { qrLines } from "../server/qr.mjs"
@@ -291,7 +292,7 @@ async function start() {
   const spectate = createSpectateHub({ root, log: console.warn })
   const web = await startWeb({
     assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: name => mapCache.cells(name), hd,
-    battleground: battlegroundCrew, spectate, log: console.warn,
+    preferences: createPlayerPreferences({ root }), battleground: battlegroundCrew, spectate, log: console.warn,
   })
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(port === 8100 ? 8101 : 8100)
