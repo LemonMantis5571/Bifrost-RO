@@ -214,6 +214,7 @@ export class Scene {
     const before = this.display
     this.display = { ...display }
     this.sprites.sharp = display.sharp
+    if (this.effects) this.effects.clarity = display.effects ?? "full"
     if (display.smooth !== before.smooth) this.#resmooth()
     if (display.hd !== before.hd) this.#retexture()
   }
@@ -421,6 +422,7 @@ export class Scene {
     this.effects.clear()
     for (const unit of this.units.values()) unit.effect.stop()
     this.units.clear()
+    this.unitAnchors?.clear()
     this.performanceCells.clear()
     this.optionVisuals.clear()
     this.devotions.clear()
@@ -852,9 +854,13 @@ export class Scene {
         }
         if (!effect?.bowRelease) source?.skillMotion(now, { skill: event.skill, towards: event })
         if (source && effect?.falcon) this.#sendFalcon(source, this.#worldOf(event), now)
-        if (effect?.ground) this.effects.play(effect.ground, this.#spot(event), { start: now })
-        if (effect?.groundBuiltin) this.effects.playBuiltin(effect.groundBuiltin, this.#spot(event), { start: now })
-        else if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
+        if (effect?.ground) {
+          const groundFx = Array.isArray(effect.ground) ? effect.ground[Math.floor(Math.random() * effect.ground.length)] : effect.ground
+          this.effects.play(groundFx, this.#spot(event), { start: now })
+        }
+        if (effect?.groundBuiltin && this.#onceFx(`fx:${event.source}:${effect.groundBuiltin}`, now, 240)) {
+          this.effects.playBuiltin(effect.groundBuiltin, this.#spot(event), { start: now })
+        } else if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
           this.effects.playBuiltin(effect.selfBuiltin, this.#follow(source), { start: now })
         }
         if (effect?.floor) this.effects.play(effect.floor, this.#spot(event), { start: now, flat: true })
@@ -876,18 +882,22 @@ export class Scene {
         break
       case "specialEffect": {
         const actor = this.actors.get(event.id)
+        const unit = actor ? undefined : (this.units.get(event.id) ?? this.unitAnchors?.get(event.id))
         const look = specialEffects[event.effect]
-        if (!actor || !look) break
+        if ((!actor && !unit) || !look) break
         if (look.option) {
-          if (!(actor.option & look.option)) this.#showOptionEffect(actor, look.option, now, true, 12200)
+          if (actor && !(actor.option & look.option)) this.#showOptionEffect(actor, look.option, now, true, 12200)
           break
         }
-        const fxKey = look.builtin ?? look.effect
+        const chosenEffect = Array.isArray(look.effect) ? look.effect[Math.floor(Math.random() * look.effect.length)] : look.effect
+        const fxKey = look.builtin ?? (Array.isArray(look.effect) ? look.effect[0] : look.effect)
         if (fxKey && !this.#onceFx(`fx:${event.id}:${fxKey}`, now, 240)) break
-        if (look.builtin) this.effects.playBuiltin(look.builtin, this.#follow(actor), { start: now })
-        else if (look.effect) this.effects.play(look.effect, this.#follow(actor), { start: now })
+        const anchor = actor ? this.#follow(actor) : this.#spot(unit)
+        const soundAt = actor ?? this.#worldOf(unit)
+        if (look.builtin) this.effects.playBuiltin(look.builtin, anchor, { start: now })
+        else if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now })
         if (look.quake) this.camera.shake(look.quake, 380, now)
-        if (look.sound) this.#sound(`${look.sound}.wav`, actor, now)
+        if (look.sound) this.#sound(`${look.sound}.wav`, soundAt, now)
         break
       }
       case "mvp": {
@@ -906,20 +916,33 @@ export class Scene {
         actor.opt1 = event.opt1
         actor.opt2 = event.opt2
         this.#setOptions(actor, event.option, now)
-        // Pop a clear overhead callout whenever a new status ailment hits an actor.
+        // Pop a clear overhead callout and play the authentic ailment STR whenever a new status hits an actor.
         const gained = []
+        const ailmentFx = []
         if (event.opt1 !== prev1) {
-          const opt1Names = { 1: "Stone Curse!", 2: "Frozen!", 3: "Stunned!", 4: "Sleep!", 7: "Burning!" }
-          if (opt1Names[event.opt1]) gained.push(opt1Names[event.opt1])
+          const opt1Info = {
+            1: ["Stone Curse!", "stonecurse"],
+            2: ["Frozen!", "freeze"],
+            3: ["Stunned!", "stun"],
+            4: ["Sleep!", "sleep"],
+            7: ["Burning!", "firehit1"],
+          }
+          if (opt1Info[event.opt1]) {
+            gained.push(opt1Info[event.opt1][0])
+            ailmentFx.push(opt1Info[event.opt1][1])
+          }
         }
         const new2 = event.opt2 & ~prev2
-        if (new2 & 0x0001) gained.push("Poisoned!")
-        if (new2 & 0x0002) gained.push("Cursed!")
-        if (new2 & 0x0004) gained.push("Silenced!")
-        if (new2 & 0x0010) gained.push("Blinded!")
-        if (new2 & 0x0040) gained.push("Bleeding!")
-        if (new2 & 0x0080) gained.push("Deadly Poison!")
+        if (new2 & 0x0001) { gained.push("Poisoned!"); ailmentFx.push("poison") }
+        if (new2 & 0x0002) { gained.push("Cursed!"); ailmentFx.push("devil") }
+        if (new2 & 0x0004) { gained.push("Silenced!"); ailmentFx.push("silence") }
+        if (new2 & 0x0010) { gained.push("Blinded!"); ailmentFx.push("mentalbreak") }
+        if (new2 & 0x0040) { gained.push("Bleeding!"); ailmentFx.push("cwound") }
+        if (new2 & 0x0080) { gained.push("Deadly Poison!"); ailmentFx.push("poison") }
         for (const text of gained) this.#float(actor, text, "taken", now)
+        for (const fxName of ailmentFx) {
+          if (this.#onceFx(`fx:${event.id}:${fxName}`, now, 450)) this.effects.play(fxName, this.#follow(actor), { start: now })
+        }
         this.#updateAilmentTag(actor)
         break
       }
@@ -949,7 +972,14 @@ export class Scene {
           }
           this.#removeSkillUnit(event.id, previous)
         }
-        if (!look || !event.visible) break
+        if (!look || !event.visible) {
+          // Track invisible/anchor ground skill units (e.g. Meteor Storm / Storm Gust / LoV anchors) separately
+          // from `this.units` so subsequent ZC_NOTIFY_EFFECT2 packets aimed at the unit GID render at its cell.
+          this.unitAnchors ??= new Map()
+          if (event.visible && event.unit !== 0x8c) this.unitAnchors.set(event.id, { kind: event.unit, x: event.x, y: event.y })
+          else this.unitAnchors.delete(event.id)
+          break
+        }
         const at = this.#spot(event)
         const effect = look.model ? this.#placeSkillModel(look.model, at())
           : look.builtin ? this.effects.playBuiltin(look.builtin, at, { start: now, appearance: look })
@@ -967,6 +997,7 @@ export class Scene {
       case "skillUnitGone": {
         const unit = this.units.get(event.id)
         if (unit) this.#removeSkillUnit(event.id, unit)
+        this.unitAnchors?.delete(event.id)
         break
       }
       // ZC_EMOTION: a face over someone's head (client/emotions.mjs), for one run of its picture.
@@ -1011,7 +1042,8 @@ export class Scene {
             handles.push(this.effects.lockOn(this.#follow(target), event.duration, { start: now, ground: this.#groundAt }))
           } else if (spot) {
             const ground = (x, y) => [x, sampleAltitude(this.gat, x, y) + 0.05, -y]
-            handles.push(this.effects.castTarget(ground, spot, castTargetSize(event.skill), event.duration, { start: now }))
+            const side = event.source === this.selfId ? "ally" : this.sideOf?.(event.source)
+            handles.push(this.effects.castTarget(ground, spot, castTargetSize(event.skill), event.duration, { start: now, side }))
           }
           if (look?.cast) handles.push(this.effects.play(look.cast, this.#follow(caster), { start: now }))
         }
@@ -1225,7 +1257,7 @@ export class Scene {
   }
 
   #removeSkillUnit(id, unit) {
-    unit.effect.stop()
+    unit.effect?.stop()
     this.units.delete(id)
     if (!unit.performer) return
     const count = this.performanceCells.get(unit.performer) - 1

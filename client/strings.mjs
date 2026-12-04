@@ -181,6 +181,9 @@ export const ui = {
     emotions: "Emotions",
     chatroom: "Chat Room",
     cart: "Cart",
+    homunculus: "Homunculus",
+    equipInspect: "View Equipment",
+    sense: "Monster Info",
     vending: "Vending",
     mail: "Mail",
     booking: "Party Booking",
@@ -194,7 +197,7 @@ export const ui = {
     warp: "Warp Destination",
     menu: "Menu",
     close: "Close",
-    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O", emotions: "Alt+M", chatroom: "Alt+C", cart: "Alt+W" },
+    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O", emotions: "Alt+M", chatroom: "Alt+C", cart: "Alt+W", homunculus: "Alt+R" },
   },
   // Bifrost's leveling help (client/leveling.mjs), which a host turns on in the admin page.
   leveling: {
@@ -257,6 +260,12 @@ export const ui = {
     createParty: "Create a party first.", leaderOnly: "Only your party leader can recruit companions.", inviting: "Waiting for the party invitation…",
     inviteFailed: "The invitation did not complete. Check that the bot is nearby and the party has room.",
     npcIndexPending: "The full NPC index will be available after the host refreshes its game-server data.",
+    // Right-click world actions.
+    pickUp: "Pick up",
+    attack: name => `Attack ${name}`,
+    whisper: name => `Whisper to ${name}`,
+    sitDown: "Sit down",
+    standUp: "Stand up",
   },
   battleground: {
     intro: "Fight in teams for Maroll. Join a queue from anywhere; when both teams are full, everyone is asked to enter.",
@@ -716,6 +725,30 @@ export const ui = {
     takeHow: name => `How many ${name} come out of the cart?`,
     refused: { 0: "The cart cannot carry that much weight.", 1: "The cart cannot hold another kind of item." },
   },
+  // Homunculus window (Alt+R, client/ui/homunculus.mjs) and equipment inspection / crafting.
+  homunculus: {
+    none: "You do not have an active Homunculus.",
+    feed: "Feed",
+    fed: "Feeding your Homunculus.",
+    follow: "Follow",
+    rename: "Rename",
+    renamePrompt: "Enter a new name for your Homunculus (can only be renamed once):",
+    remove: "Delete",
+    removeConfirm: "Type DELETE to permanently release your Homunculus:",
+    skills: "Homunculus Skills",
+    noSkills: "No Homunculus skills learned yet.",
+    attack: name => `Order Homunculus to attack ${name}`,
+  },
+  inspectEquip: {
+    view: "View Equipment",
+    shown: "Other players can now view your equipment (/eq).",
+    hidden: "Your equipment is now hidden from other players (/eq).",
+  },
+  crafting: {
+    choose: "Choose an item to craft",
+    ok: name => `Successfully crafted ${name}!`,
+    fail: name => `Failed to craft ${name}.`,
+  },
   // Vending from the cart, and buying from another's shop (client/ui/vending.mjs).
   vending: {
     title: "Vending",
@@ -802,13 +835,6 @@ export const ui = {
     slot: key => `Line sent by ${key}`,
     empty: "Nothing",
     noKey: "No key",
-  },
-  world: {
-    pickUp: "Pick up",
-    attack: name => `Attack ${name}`,
-    whisper: name => `Whisper to ${name}`,
-    sitDown: "Sit down",
-    standUp: "Stand up",
   },
   dialog: {
     ok: "OK",
@@ -953,7 +979,7 @@ export const ui = {
       slot33: "Skill bar Row 4, slot 6", slot34: "Skill bar Row 4, slot 7", slot35: "Skill bar Row 4, slot 8", slot36: "Skill bar Row 4, slot 9",
       toggleRows: "Skill bar, show 1–4 rows",
       nextRow: "Skill bar, cycle row (when 1 row)",
-      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions", chatroom: "Chat Room", cart: "Cart", booking: "Party Booking",
+      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions", chatroom: "Chat Room", cart: "Cart", homunculus: "Homunculus", booking: "Party Booking",
       sit: "Sit down, stand up",
       macro1: "Chat shortcut 1", macro2: "Chat shortcut 2", macro3: "Chat shortcut 3", macro4: "Chat shortcut 4", macro5: "Chat shortcut 5",
       macro6: "Chat shortcut 6", macro7: "Chat shortcut 7", macro8: "Chat shortcut 8", macro9: "Chat shortcut 9", macro10: "Chat shortcut 10",
@@ -973,6 +999,8 @@ export const ui = {
     smoothChoices: { 1: "Off", 2: "2 times", 4: "4 times" },
     shadows: "Shadows under characters",
     glow: "Glow on skill effects",
+    effects: "Effects clarity",
+    effectChoices: { full: "Full (classic)", clean: "Clean PvP (capped glow & team AoEs)", minimal: "Minimal (cast circles & key hits)" },
     hd: "Sharper map textures",
     hdNote: "Sharper textures are used where the host has made them (npm run upscale).",
     // The game's interface skins in the host's install (its skin folder), for the Original look.

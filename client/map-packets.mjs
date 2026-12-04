@@ -67,6 +67,9 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0195, 102], // ZC_ACK_REQNAMEALL: a name with party and guild (older servers)
   [0x0196, 9], // StatusChangeSequencePacket
   [0x019b, 10], // VisualEffectPacket
+  [0x018c, 29], // ZC_MONSTER_INFO (Wizard Sense / Estimation)
+  [0x018d, -1], // ZC_MAKABLEITEMLIST (Blacksmith Forging / Alchemist Pharmacy)
+  [0x018f, 8], // ZC_ACK_REQMAKINGITEM (crafting result, PACKETVER >= 20181121)
   [0x01ad, -1], // ZC_MAKINGARROW_LIST
   [0x01b3, 67], // DisplayImagePacket
   [0x01c3, -1], // Broadcast2MessagePacket
@@ -151,6 +154,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0b1b, 2], // ZC_NOTIFY_ACTORINIT
   [0x0b1d, 2], // MapServerPingPacket
   [0x0b20, 271], // UpdateHotkeysPacket
+  [0x0b37, -1], // ZC_EQUIPWIN_MICROSCOPE_V7 (View another player's equipment)
   [0x0b39, -1], // EquippableItemListPacket
   [0x0b41, 70], // ItemPickupPacket
   [0x0b4e, -1], // BuyShopItemsResultPacket

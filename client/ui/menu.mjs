@@ -10,16 +10,18 @@ export function closeMenu() {
   menu = undefined
 }
 
-addEventListener("pointerdown", event => {
-  if (menu && !menu.contains(event.target)) closeMenu()
-}, true)
-addEventListener("keydown", event => {
-  if (menu && event.key === "Escape") {
-    closeMenu()
-    event.stopImmediatePropagation()
-  }
-}, true)
-addEventListener("blur", closeMenu)
+if (typeof addEventListener === "function") {
+  addEventListener("pointerdown", event => {
+    if (menu && !menu.contains(event.target)) closeMenu()
+  }, true)
+  addEventListener("keydown", event => {
+    if (menu && event.key === "Escape") {
+      closeMenu()
+      event.stopImmediatePropagation()
+    }
+  }, true)
+  addEventListener("blur", closeMenu)
+}
 
 // `entries`: [{ label, action, danger? }] (falsy entries are skipped). Opens at the pointer.
 export function openMenu(x, y, entries, title) {

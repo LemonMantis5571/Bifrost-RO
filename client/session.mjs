@@ -7,7 +7,7 @@ import {
   battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
-  PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, identifyItem, lengths, mapLogin,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
@@ -121,6 +121,9 @@ export class GameSession {
   cardCompound(cardIndex, equipIndex) { return this.#act(() => cardCompound(cardIndex, equipIndex)) }
   identifyItem(index) { return this.#act(() => identifyItem(index)) }
   craftArrows(materialId) { return this.#act(() => craftArrows(materialId)) }
+  makeItem(itemId, materials) { return this.#act(() => makeItem(itemId, materials)) }
+  inspectEquipment(accountId) { return this.#act(() => inspectEquipment(accountId)) }
+  setShowEquip(open) { return this.#act(() => setShowEquip(open)) }
   selectWarp(skillId, mapName) { return this.#act(() => selectWarp(skillId, mapName)) }
   rememberWarp() { return this.#act(() => rememberWarp()) }
   // Keeps attacking until the player walks away; the server walks the character into range.
@@ -138,6 +141,8 @@ export class GameSession {
   homunAttack(gid, targetId, continuous = true) { return this.#act(() => homunAttack(gid, targetId, continuous)) }
   homunFollow(gid) { return this.#act(() => homunFollow(gid)) }
   homunFeed() { return this.#act(() => homunMenu(1)) }
+  homunDelete() { return this.#act(() => homunMenu(2)) }
+  homunRename(name) { return this.#act(() => homunRename(name)) }
   drop(index, count) { return this.#act(() => dropItem(index, count)) }
   setHotkey(tab, index, key) { return this.#act(() => setHotkey(tab, index, key)) }
   // NPC shops.

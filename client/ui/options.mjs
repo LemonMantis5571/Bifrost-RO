@@ -2,7 +2,7 @@
 // switch for silence. Display: how the world and the windows look. Keys: which key does what. The
 // settings live in the audio engine, the display store and the key store, which remember them between
 // visits.
-import { smoothings, themes } from "../display.mjs"
+import { effectModes, smoothings, themes } from "../display.mjs"
 import { bindable, defaultKeys, keyOf } from "../keys.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -52,6 +52,9 @@ export function createOptions({ audio, display, keys, skins = Promise.resolve([]
   const smooth = el("select", { "aria-label": ui.display.smooth },
     ...smoothings.map(times => el("option", { value: String(times), textContent: ui.display.smoothChoices[times] })))
   smooth.addEventListener("change", () => display.set("smooth", Number(smooth.value)))
+  const effectsMode = el("select", { "aria-label": ui.display.effects },
+    ...effectModes.map(mode => el("option", { value: mode, textContent: ui.display.effectChoices[mode] })))
+  effectsMode.addEventListener("change", () => display.set("effects", effectsMode.value))
   const theme = el("select", { "aria-label": ui.display.theme },
     ...themes.map(name => el("option", { value: name, textContent: ui.display.themes[name] })))
   theme.addEventListener("change", () => display.set("theme", theme.value))
@@ -75,6 +78,7 @@ export function createOptions({ audio, display, keys, skins = Promise.resolve([]
     el("label", { class: "option-choice" }, el("span", { textContent: ui.display.smooth }), smooth),
     flip("shadows"),
     flip("glow"),
+    el("label", { class: "option-choice" }, el("span", { textContent: ui.display.effects }), effectsMode),
     flip("hd"),
     el("p", { class: "option-note", textContent: ui.display.hdNote }))
 
@@ -82,6 +86,7 @@ export function createOptions({ audio, display, keys, skins = Promise.resolve([]
     const settings = display.settings
     for (const key of switches) boxes[key].checked = settings[key]
     smooth.value = String(settings.smooth)
+    effectsMode.value = settings.effects ?? "full"
     theme.value = settings.theme
     // A skin the install no longer has shows as the game's own.
     skin.value = [...skin.options].some(option => option.value === settings.skin) ? settings.skin : ""

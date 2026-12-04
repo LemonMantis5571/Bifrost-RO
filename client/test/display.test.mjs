@@ -42,7 +42,7 @@ test("display settings start from the defaults, keep what is chosen and tell who
   display.set("glow", false)
   assert.equal(seen.length, 2)
   // The next visit finds them.
-  assert.deepEqual(createDisplay({ storage }).settings, { sharp: true, smooth: 4, shadows: false, glow: false, hd: true, theme: "night", skin: "" })
+  assert.deepEqual(createDisplay({ storage }).settings, { sharp: true, smooth: 4, shadows: false, glow: false, hd: true, effects: "full", theme: "night", skin: "" })
   // The look of the windows is one of them, and only the looks there are.
   const themed = createDisplay({ storage })
   themed.set("theme", "night")

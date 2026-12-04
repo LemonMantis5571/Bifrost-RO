@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 import { decodeCp949 } from "../lua/cp949.mjs"
 import { auditFiles, findNonEnglish } from "../locale/audit.mjs"
 import { LocaleBuildError, buildLocale, localeIsCurrent, localeVersion } from "../locale/build.mjs"
+import { buildEntities } from "../locale/jobs.mjs"
 import { itemTranslations } from "../locale/item-translations.mjs"
 import { curatedMapNames } from "../locale/map-names.mjs"
 import { buildMaps, readInstanceNames, readMapInfo, titleFromMapName } from "../locale/maps.mjs"
@@ -407,4 +408,29 @@ test("the curated map names are plain English, lower case keys, and never repeat
     assert.doesNotMatch(name, /^Unnamed/, `${map} must have a real name`)
   }
   assert.deepEqual(findNonEnglish(Object.fromEntries(curatedMapNames)), [])
+})
+
+test("buildEntities resolves .gr2 Guardians, Emperium and Treasure Chests to available 2D sprites", () => {
+  const mon = String.fromCodePoint(0xbaac, 0xc2a4, 0xd130)
+  const have = new Set([
+    `data/sprite/${mon}/khalitzburg.spr`,
+    `data/sprite/${mon}/raydric_archer.spr`,
+    `data/sprite/${mon}/s_empel_1.spr`,
+    "data/sprite/npc/4_treasure_box.spr",
+  ])
+  const { entities } = buildEntities({
+    jobs: {},
+    entityNames: new Map([
+      [1949, ["Kguardian90_7.gr2"]],
+      [1950, ["Aguardian90_8.gr2"]],
+      [1288, ["Empelium90_0.gr2"]],
+      [1324, ["TREASUREBOX_2.gr2"]],
+    ]),
+    mobs: new Map([[1949, "Camp Guardian"], [1950, "Camp Guardian"], [1288, "Emperium"], [1324, "Treasure Chest"]]),
+    catalog: { hasAsset: name => have.has(name) },
+  })
+  assert.equal(entities[1949].sprite, `${mon}/khalitzburg`)
+  assert.equal(entities[1950].sprite, `${mon}/raydric_archer`)
+  assert.equal(entities[1288].sprite, `${mon}/s_empel_1`)
+  assert.equal(entities[1324].sprite, "npc/4_treasure_box")
 })

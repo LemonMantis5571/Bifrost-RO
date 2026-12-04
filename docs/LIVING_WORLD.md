@@ -1,6 +1,6 @@
 # Bifrost living world
 
-This implementation extends Bifrost's own packet-driven bots. It does not embed the Population Engine, roBrowserLegacy, or source from Ragnarok Offline. The server remains Pre-Renewal.
+This implementation extends Bifrost's own packet-driven bots. The server remains Pre-Renewal.
 
 ## Playing
 

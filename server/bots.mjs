@@ -25,9 +25,10 @@ import {
 } from "./bots/builds.mjs"
 import {
   battleSpot, battleView, battlegroundQueues, chooseForQueue, dangerAt, defenderReach, dutyFor, dutyPoint, enemyBaseFor,
-  castWindowMs, escapeCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy, nearestSighting,
-  noteAnnouncement, noteArea, noteDanger, noteOpened, noteSightings, objectiveFocus, openCellNear, ownBaseFor, queueForMap,
-  queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape, marchIndependently, withBattlefieldWalls,
+  castWindowMs, escapeCell, flankCell, freshFieldState, freshTeamPlan, hasObjectives, isBattlegroundMap, nearestEnemy,
+  nearestSighting, noteAnnouncement, noteArea, noteDanger, noteOpened, noteSightings, objectiveFocus, openCellNear,
+  ownBaseFor, queueForMap, queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape,
+  marchIndependently, unstackCell, withBattlefieldWalls,
 } from "./bots/battle.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
@@ -46,6 +47,7 @@ import {
 import { routineRole } from "./bots/world.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./bots/adventures.mjs"
 import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
+import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { siegeView, isCastleMap, emperiumId } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
@@ -138,6 +140,26 @@ export async function runBots({
 
   // Battleground bots (`battleground`: { name, tier }) are a roster of their own, kept apart from the world's.
   const file = path.join(root, ".bifrost", battleground ? "bg-bots.json" : "bots.json")
+  // Optional LLM bot chat config read live from .bifrost/admin-rates.json so Admin toggles apply immediately.
+  let llmConfig = { ...defaultLlmConfig }
+  const ratesPath = path.join(root, ".bifrost", "admin-rates.json")
+  const refreshLlm = async () => {
+    try {
+      const saved = JSON.parse(await readFile(ratesPath, "utf8"))
+      llmConfig = {
+        enabled: Boolean(saved?.llmEnabled),
+        endpoint: typeof saved?.llmEndpoint === "string" && saved.llmEndpoint ? saved.llmEndpoint : defaultLlmConfig.endpoint,
+        model: typeof saved?.llmModel === "string" && saved.llmModel ? saved.llmModel : defaultLlmConfig.model,
+        apiKey: typeof saved?.llmApiKey === "string" ? saved.llmApiKey : "",
+      }
+    } catch {
+      llmConfig = { ...defaultLlmConfig }
+    }
+  }
+  await refreshLlm()
+  const llmTimer = setInterval(refreshLlm, 6000)
+  llmTimer.unref?.()
+  const llm = createLlmResponder({ getConfig: () => llmConfig })
   const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
   const roster = customRoster ?? (battleground ? planBattlegroundRoster(count, saved, battleground.tier) : planRoster(count, saved))
   const save = customRoster ? async () => {} : async () => {
@@ -1613,10 +1635,32 @@ export async function runBots({
       return "Companion updated"
     }
 
+    #llmContext() {
+      return {
+        name: this.plan.name,
+        job: this.plan.job,
+        level: this.plan.level ?? 85,
+        map: this.map,
+        role: this.plan.role,
+        inParty: Boolean(this.#withParty()),
+        inBattleground: isBattlegroundMap(this.map),
+        summary: this.life?.memories?.slice(-2).map(m => `${m.kind}${m.map ? ` in ${m.map}` : ""}`).join(", "),
+      }
+    }
+
     #onGuildChat(event) {
       if (!this.guildId || this.plan.role === "battleground") return
       const order = parseGuildOrder(event.text, this.plan.name, [...names])
-      if (!order) return
+      if (!order) {
+        const stripped = event.text.includes(" : ") ? event.text.slice(event.text.indexOf(" : ") + 3).trim() : event.text.trim()
+        const speaker = event.text.includes(" : ") ? event.text.slice(0, event.text.indexOf(" : ")).trim() : "Guildmate"
+        if (!names.has(speaker) && llmConfig.enabled && stripped && (stripped.toLowerCase().includes(this.plan.name.toLowerCase()) || this.random() < 0.25)) {
+          llm.ask({ bot: this.#llmContext(), speaker, text: stripped, channel: "guild" }).then(reply => {
+            if (reply && !stopping && partyPacer.take(this.plan.name)) this.session.guildSay(this.plan.name, reply)
+          }).catch(() => {})
+        }
+        return
+      }
       if (order.action === "cancel") {
         this.guildOrder = undefined
       } else if (order.action === "retreat") {
@@ -1646,11 +1690,21 @@ export async function runBots({
       if (event.accountId === this.accountId) return
       const sender = this.party?.members.get(event.accountId)
       if (sender && names.has(sender.name)) return
-      if (event.accountId !== this.#partyLeader()?.accountId) return
-      const cmd = parseCommand(event.text, [...names])
-      if (!cmd) return
-      if (cmd.targetBot && cmd.targetBot.toLowerCase() !== this.plan.name.toLowerCase()) return
-      this.#handleCommand(cmd, sender?.name)
+      const cmd = event.accountId === this.#partyLeader()?.accountId ? parseCommand(event.text, [...names]) : undefined
+      if (cmd) {
+        if (cmd.targetBot && cmd.targetBot.toLowerCase() !== this.plan.name.toLowerCase()) return
+        this.#handleCommand(cmd, sender?.name)
+        return
+      }
+      if (!llmConfig.enabled) return
+      const stripped = event.text.includes(" : ") ? event.text.slice(event.text.indexOf(" : ") + 3).trim() : event.text.trim()
+      const speaker = sender?.name || (event.text.includes(" : ") ? event.text.slice(0, event.text.indexOf(" : ")).trim() : "Teammate")
+      const mentionsMe = stripped.toLowerCase().includes(this.plan.name.toLowerCase())
+      if (stripped && (mentionsMe || this.random() < 0.35)) {
+        llm.ask({ bot: this.#llmContext(), speaker, text: stripped, channel: "party" }).then(reply => {
+          if (reply && !stopping && (mentionsMe || partyPacer.take(this.plan.name))) this.partySay(reply)
+        }).catch(() => {})
+      }
     }
 
     #onWhisper(event) {
@@ -1664,7 +1718,18 @@ export async function runBots({
         this.session.whisper(event.from, lines.helpReply)
         return
       }
-      const reply = (this.life && memoryGreeting(this.life,event.from)) || socialReply(event.text, this.plan.name, this.plan.job, this.random)
+      const fallback = () => (this.life && memoryGreeting(this.life, event.from)) || socialReply(event.text, this.plan.name, this.plan.job, this.random)
+      if (llmConfig.enabled) {
+        llm.ask({ bot: this.#llmContext(), speaker: event.from, text: event.text, channel: "whisper" }).then(reply => {
+          const text = reply || fallback()
+          if (text && !stopping) this.session.whisper(event.from, text)
+        }).catch(() => {
+          const text = fallback()
+          if (text && !stopping) this.session.whisper(event.from, text)
+        })
+        return
+      }
+      const reply = fallback()
       if (reply) {
         setTimeout(() => !stopping && this.session.whisper(event.from, reply), between(800, 2000, this.random))
       }
@@ -1676,6 +1741,17 @@ export async function runBots({
       if (!this.position || !speaker.position || distance(this.position, speaker.position) > 7) return
       const mentionsMe = event.text.toLowerCase().includes(this.plan.name.toLowerCase())
       if (!mentionsMe && this.random() > 0.35) return
+      if (llmConfig.enabled) {
+        if (!pacerFor(this.map).take(this.plan.name)) return
+        const stripped = event.text.includes(" : ") ? event.text.slice(event.text.indexOf(" : ") + 3).trim() : event.text.trim()
+        llm.ask({ bot: this.#llmContext(), speaker: speaker.name, text: stripped, channel: "public" }).then(reply => {
+          const text = reply || socialReply(event.text, this.plan.name, this.plan.job, this.random)
+          if (!text || stopping || this.#withParty()) return
+          this.#face(speaker.position)
+          this.say(text)
+        }).catch(() => {})
+        return
+      }
       const reply = socialReply(event.text, this.plan.name, this.plan.job, this.random)
       if (!reply || !pacerFor(this.map).take(this.plan.name)) return
       setTimeout(() => {
@@ -3557,36 +3633,59 @@ export async function runBots({
         this.#executeAction(survival, now)
         return this.#pause(300)
       }
+      // Out of the other team's Storm Gust, Meteor Storm, LoV or Grand Cross BEFORE retreating or waiting on heals
+      // so hurt bots never stand inside an active AoE while waiting at their healer.
+      if (dangerAt(this.dangers, here, now, 0, hard)) {
+        const safe = escapeCell(this.grid, here, this.dangers, now, { towards: rear })
+        if (safe) {
+          this.#executeAction({ type: "move", x: safe.x, y: safe.y }, now)
+          return this.#pause(between(320, 520, this.random))
+        }
+      }
       // Hurt: back off to the team's healer (a healer to the rear of its team) until healed, then go back in. A
-      // fall-back that gets nowhere, or takes longer than 20 seconds, is given up for a while. A raider drinks and
-      // presses on: its healers are back in the middle, and a death costs it only the wait for the next respawn
-      // wave. So does a bot whose team has no healer left on the field (refugeFor).
+      // fall-back that gets nowhere, or takes longer than 14 seconds, is given up for a while. Once beside the
+      // healer, spread off the healer's tile and keep fighting or kiting enemies in reach instead of standing
+      // frozen as a punching bag.
       const health = this.maxHp > 0 ? this.hp / this.maxHp : 1
       this.backingOff = !raider && retreating(this.backingOff, health, playbook.retreatAt, this.map)
       const refuge = this.backingOff && now >= this.fallBackAfter ? refugeFor(view, playbook.line, rear) : undefined
       if (refuge) {
         if (!this.fallingBack) this.fallingBack = { at: now, from: here, since: now }
-        else if ((now - this.fallingBack.at > 4000 && distance(this.fallingBack.from, here) < 2 && distance(here, refuge) > 2) || now - this.fallingBack.since > 20000) {
+        else if ((now - this.fallingBack.at > 4000 && distance(this.fallingBack.from, here) < 2 && distance(here, refuge) > 2) || now - this.fallingBack.since > 14000) {
           this.fallingBack = undefined
           this.fallBackAfter = now + 15000
         } else if (now - this.fallingBack.at > 4000) this.fallingBack = { ...this.fallingBack, at: now, from: here }
         if (this.fallingBack) {
-          if (distance(here, refuge) > 2) this.#walkToward(refuge)
-          // A healer still heals from where it backed off to; the others wait for their HP.
-          const heal = playbook.healsFirst ? decideAction(view) : undefined
-          if (heal && heal.type !== "move" && heal.type !== "attack") this.#executeAction(heal, now)
+          if (distance(here, refuge) > 2.5) {
+            this.#walkToward(refuge)
+            return this.#pause(between(400, 650, this.random))
+          }
+          // Already near the healer: unstack if sharing a cell, heal if healer, or kite/counterattack threats in reach.
+          const spread = unstackCell(this.grid, here, view, this.dangers, now, { towards: rear })
+          if (spread) {
+            this.#executeAction({ type: "move", x: spread.x, y: spread.y }, now)
+            return this.#pause(between(350, 550, this.random))
+          }
+          const nearThreat = within(playbook.line === "front" ? 2.5 : 4)
+          if (playbook.line !== "front" && nearThreat.length) {
+            const away = kiteCell(this.grid, here, nearThreat, { anchor: rear, desired: playbook.reach })
+            if (away) {
+              this.#executeAction({ type: "move", x: away.x, y: away.y }, now)
+              return this.#pause(between(350, 550, this.random))
+            }
+          }
+          const defensive = playbook.healsFirst
+            ? decideAction(view)
+            : (battleMove(view, playbook, { focus: focusId, team, lastMoves: this.lastMoves })
+              ?? (nearThreat.length ? decideAction(view) : undefined))
+          if (defensive && defensive.type !== "move") {
+            this.#executeAction(defensive, now)
+            if (defensive.type === "useSkill" || defensive.type === "useSkillAt") this.lastMoves.set(defensive.skill, now)
+          }
           return this.#pause(between(450, 750, this.random))
         }
       } else {
         this.fallingBack = undefined
-      }
-      // Out of the other team's Storm Gust or Meteor Storm before anything else.
-      if (dangerAt(this.dangers, here, now, 0, hard)) {
-        const safe = escapeCell(this.grid, here, this.dangers, now, { towards: rear })
-        if (safe) {
-          this.#executeAction({ type: "move", x: safe.x, y: safe.y }, now)
-          return this.#pause(between(350, 600, this.random))
-        }
       }
       // After a death or at the start: gather with the respawn wave and put the buffs up before going in, unless
       // an enemy is already on it.
@@ -3640,23 +3739,41 @@ export async function runBots({
         if (action.opens) noteOpened(team, action.targetId, now)
         if (action.guards) team.guarded.set(action.targetId, now + action.statusMs)
         if (action.area) noteArea(team, { skill: action.skill, x: action.x, y: action.y, now, castMs: 5000 })
-        return this.#pause(action.type === "useItem" ? 300 : between(450, 800, this.random))
+        return this.#pause(action.type === "useItem" ? 300 : between(420, 720, this.random))
       }
-      if (intoDanger) return this.#pause(between(400, 700, this.random))
+      // When fighting, never stay stacked on the exact same tile as a teammate (one Storm Gust or Bowling Bash hits
+      // everyone on the cell).
+      if (fighting) {
+        const spread = unstackCell(this.grid, here, view, this.dangers, now, { towards: playbook.line === "front" ? (target?.position ?? goal) : rear })
+        if (spread) {
+          this.#executeAction({ type: "move", x: spread.x, y: spread.y }, now)
+          return this.#pause(between(350, 580, this.random))
+        }
+      }
+      // When the chosen move or melee target sat inside a hostile AoE, switch to a safe enemy or flank around the
+      // hazard instead of pausing motionless in place.
+      if (intoDanger) {
+        const safeEnemy = nearestEnemy(view, raider ? raiderReach : 16, { dangers: this.dangers, now, avoidDanger: true })
+        const flank = safeEnemy?.position ?? flankCell(this.grid, here, target?.position ?? goal, this.dangers, now, { towards: rear })
+        if (flank && distance(here, flank) > 1.5) this.#walkToward(flank)
+        return this.#pause(between(380, 620, this.random))
+      }
       // Nothing to cast or hit from here: take its place. The front row closes in on the nearest enemy, or walks on
       // to the team's goal a few cells to the side so the team does not walk in one file; the other rows take their
       // spot in the formation behind it. In Tierra Gorge and Flavius only an enemy close by turns a bot aside (a
       // raider, only one in its way; a defender, only one at its post): the battle is won at the camp, not by
       // chasing players across the field.
-      const enemy = nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30)
-      if (spot && playbook.line !== "front") {
-        // Under attack or in an archer's shot with nothing to cast that a hit would not cut off: back towards its rows
-        // and away from the enemy first, as a player steps behind the front line, and in again once it is clear.
-        const cell = exposed
-          ? kiteCell(this.grid, here, within(12), { anchor: rear, desired: playbook.reach }) ?? openCellNear(this.grid, rear, this.dangers, now)
-          : openCellNear(this.grid, spot, this.dangers, now)
+      const enemy = nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30, { dangers: this.dangers, now, avoidDanger: melee })
+        ?? nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30)
+      if (playbook.line !== "front" && (spot || exposed || within(4).length)) {
+        // Under attack or in an archer's shot with nothing to cast that a hit would not cut off: actively kite
+        // towards its rows and away from the enemy first, even when `spot` is undefined or already nearby.
+        const threats = within(12)
+        const cell = (exposed || within(4).length) && threats.length
+          ? kiteCell(this.grid, here, threats, { anchor: rear, desired: playbook.reach }) ?? openCellNear(this.grid, rear, this.dangers, now)
+          : spot ? openCellNear(this.grid, spot, this.dangers, now) : undefined
         if (cell && distance(here, cell) > 1.5) this.#walkToward(cell)
-        return this.#pause(between(600, 1000, this.random))
+        return this.#pause(between(450, 800, this.random))
       }
       // A front line on the march waits for its casters and healers when they fall more than 10 cells behind, so
       // the team arrives together rather than one tank at a time (8 seconds at most, for a row that is stuck).
@@ -3670,8 +3787,12 @@ export async function runBots({
       const to = enemy?.position ?? goal
       if (to) {
         const spread = enemy ? to : { x: to.x + this.lane, y: to.y - this.lane }
-        const cell = isWalkable(this.grid, spread.x, spread.y) && !dangerAt(this.dangers, spread, now) ? spread : to
+        const cell = isWalkable(this.grid, spread.x, spread.y) && !dangerAt(this.dangers, spread, now, 0, hard) ? spread : to
         if (distance(here, cell) > 2) this.#walkToward(cell)
+        else if (enemy && distance(here, enemy.position) <= 2 && !dangerAt(this.dangers, enemy.position, now, 0, hard)) {
+          // Never stand idle within melee range of an enemy: keep pressure up with an attack.
+          this.#executeAction({ type: "attack", targetId: enemy.id }, now)
+        }
       }
       return this.#pause(between(700, 1200, this.random))
     }
@@ -3833,6 +3954,7 @@ export async function runBots({
       const flushed = worldWorker?.stop().catch(error => log(error.message))
       stopping = true
       clearInterval(queueTimer)
+      clearInterval(llmTimer)
       for (const bot of bots) bot.stop()
       return flushed
     },

@@ -391,6 +391,36 @@ export function homunMenu(command) {
   return bytes
 }
 
+// CZ_RENAME_MER (0x0231): renames the player's homunculus (once, before it has been renamed).
+export function homunRename(name) {
+  const bytes = packet(0x0231, 26)
+  name24(bytes, 2, name)
+  return bytes
+}
+
+// CZ_REQMAKINGITEM (0x018e, PACKETVER >= 20181121: 18B): Blacksmith forging & Alchemist pharmacy choice.
+export function makeItem(itemId, materials = [0, 0, 0]) {
+  const bytes = packet(0x018e, 18)
+  const data = view(bytes)
+  data.setUint32(2, itemId >>> 0, true)
+  data.setUint32(6, (materials[0] ?? 0) >>> 0, true)
+  data.setUint32(10, (materials[1] ?? 0) >>> 0, true)
+  data.setUint32(14, (materials[2] ?? 0) >>> 0, true)
+  return bytes
+}
+
+// CZ_EQUIPWIN_MICROSCOPE (0x02d6): requests another player's worn equipment window.
+export const inspectEquipment = accountId => withId(0x02d6, accountId)
+
+// CZ_CONFIG (0x02d8): server-side player configuration toggles (0 = allow others to view equipment).
+export function setShowEquip(open) {
+  const bytes = packet(0x02d8, 10)
+  const data = view(bytes)
+  data.setUint32(2, 0, true)
+  data.setUint32(6, open ? 1 : 0, true)
+  return bytes
+}
+
 // ---- NPC shops ----
 
 // After ZC_SELECT_DEALTYPE: 0 opens the shop's goods, 1 the list of what the shop buys from the player.

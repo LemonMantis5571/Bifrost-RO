@@ -107,7 +107,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
         ? menuIcon(assets, key, glyphs[key], `${key}-glyph`)
         : menuIcon(assets, key, fallback)
       const button = el("button", {
-        type: "button", "aria-label": label, title: `${label} (${shortcut})`, "aria-pressed": "false",
+        type: "button", "aria-label": label, title: shortcut ? `${label} (${shortcut})` : label, "aria-pressed": "false",
         onClick: () => windows[key]?.toggle(),
       }, ...content.filter(Boolean))
       dockButtons[key] = button

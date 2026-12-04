@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
 import {
-  createAdminBackend, defaultRates, findRunningAdmin, formatBattleConf, formatCharConf, formatLoginConf,
+  createAdminBackend, defaultRates, findRunningAdmin, formatBattleConf, formatCharConf, formatGroupsYml, formatLoginConf,
   formatNpcStateSql, formatNpcsConf, parseTsv, readSavedRates, saveRates, serverPresets, settingsRequireRestart,
   startAdmin, validateRates,
 } from "../admin.mjs"
@@ -308,4 +308,31 @@ test("findRunningAdmin returns a live local admin URL from .bifrost/host.json an
   await admin.close()
   await writeFile(path.join(root, ".bifrost", "host.json"), JSON.stringify({ admin: admin.url }))
   assert.equal(await findRunningAdmin(root), undefined)
+})
+
+test("playerCommands formats PLAYER_GROUP_DB YAML, triggers restart, and SQL restore validates and restarts", async t => {
+  const root = await tempDir(t)
+  assert.equal(formatGroupsYml(defaultRates), "")
+  const yml = formatGroupsYml({ ...defaultRates, playerCommands: true })
+  assert.match(yml, /Type: PLAYER_GROUP_DB/)
+  assert.match(yml, /autoloot: true/)
+  assert.match(yml, /hominfo: true/)
+  assert.equal(settingsRequireRestart(defaultRates, { ...defaultRates, playerCommands: true }), true)
+
+  let restoredSql = ""
+  let restarts = 0
+  const backend = createAdminBackend({
+    root,
+    queryDb: () => [],
+    writeGameConfig: () => {},
+    restartGame: () => { restarts++ },
+    restoreDatabase: sql => { restoredSql = sql },
+  })
+
+  assert.throws(() => backend.restoreDatabaseBackup(""), /empty/i)
+  assert.throws(() => backend.restoreDatabaseBackup("hello world"), /valid SQL/i)
+  const res = backend.restoreDatabaseBackup("CREATE TABLE t (id INT);\nINSERT INTO t VALUES (1);")
+  assert.deepEqual(res, { ok: true, restarted: true })
+  assert.match(restoredSql, /CREATE TABLE t/)
+  assert.equal(restarts, 1)
 })

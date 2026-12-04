@@ -672,12 +672,71 @@ export function castWindowMs(view, { now, lastHitAt = 0 }) {
 }
 
 /** The nearest living enemy player this bot can see, for walking towards when the class AI has nothing to do. */
-export function nearestEnemy(view, range = 30) {
+export function nearestEnemy(view, range = 30, { dangers, now, avoidDanger = false } = {}) {
   let best
   for (const unit of view.units.values()) {
     if (!unit.player || unit.dead || !unit.position) continue
+    if (avoidDanger && dangers && dangerAt(dangers, unit.position, now, 0, { soft: false })) continue
     const d = distance(view.self.position, unit.position)
     if (d <= range && (!best || d < best.d)) best = { unit, d }
   }
   return best?.unit
+}
+
+/**
+ * Steps off a tile shared with one or more teammates so bots do not stack on top of each other and soak
+ * single-cell AoEs together. Returns an adjacent walkable, safe cell not occupied by any teammate, or undefined
+ * when the bot is already clear.
+ */
+export function unstackCell(grid, here, view, dangers, now, { towards } = {}) {
+  if (!grid || !here) return undefined
+  const allies = []
+  let stacked = false
+  for (const member of view.party?.members.values() ?? []) {
+    if (member.accountId === view.self.accountId || member.dead || !(member.x || member.y)) continue
+    const pos = view.units.get(member.accountId)?.position ?? { x: member.x, y: member.y }
+    allies.push(pos)
+    if (pos.x === here.x && pos.y === here.y) stacked = true
+  }
+  if (!stacked) return undefined
+  let best
+  for (let ring = 1; ring <= 2; ring++) {
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue
+        const cell = { x: here.x + dx, y: here.y + dy }
+        if (!isWalkable(grid, cell.x, cell.y)) continue
+        if (dangers && dangerAt(dangers, cell, now, 0, { soft: false })) continue
+        if (allies.some(ally => ally.x === cell.x && ally.y === cell.y)) continue
+        const score = ring * 3 + (towards ? chebyshev(cell, towards) * 0.35 : 0)
+        if (!best || score < best.score) best = { cell, score }
+      }
+    }
+    if (best) return best.cell
+  }
+  return undefined
+}
+
+/**
+ * Picks a safe flanking cell around an enemy or just outside a ground AoE hazard when walking straight at the
+ * focus target would step into Storm Gust / Meteor Storm / Grand Cross. Prevents melee bots from freezing idle
+ * in front of an active spell.
+ */
+export function flankCell(grid, here, targetPos, dangers, now, { towards } = {}) {
+  if (!grid || !here || !targetPos) return undefined
+  let best
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      if (dx === 0 && dy === 0) continue
+      const cell = { x: here.x + dx, y: here.y + dy }
+      if (!isWalkable(grid, cell.x, cell.y)) continue
+      if (dangers && dangerAt(dangers, cell, now, 0, { soft: false })) continue
+      const distTarget = chebyshev(cell, targetPos)
+      const distSelf = chebyshev(here, cell)
+      if (distSelf < 2) continue
+      const score = distTarget * 1.4 + distSelf * 0.5 + (towards ? chebyshev(cell, towards) * 0.2 : 0)
+      if (!best || score < best.score) best = { cell, score }
+    }
+  }
+  return best?.cell
 }

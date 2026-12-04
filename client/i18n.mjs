@@ -3,6 +3,30 @@
 
 const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound", "status", "server", "skillfx", "warps"]
 
+// Fallback 2D sprites for entities whose original client entries point at Granny 3D (.gr2) models
+// (Flavius Camp Guardians 1949/1950, Castle Guardians 1285-1287, Emperium 1288, Thor Volcano Guardians
+// 1829/1830, WoE SE Guardians 1899/1900, and Treasure Chests). Kept client-side too so hosts with
+// already-built entities.json render them immediately without waiting for a locale rebuild.
+const monsterSpriteFolder = String.fromCodePoint(0xbaac, 0xc2a4, 0xd130)
+const gr2KnightGuardianIds = new Set([1286, 1829, 1899, 1949])
+const gr2ArcherGuardianIds = new Set([1285, 1830, 1900, 1950])
+const gr2SoldierGuardianIds = new Set([1287])
+const gr2EmperiumIds = new Set([1288, 1846])
+const gr2TreasureBoxIds = new Set([
+  1732, 1798, 1845, 1902, 1903, 1955,
+  ...Array.from({ length: 40 }, (_, i) => 1324 + i),
+  ...Array.from({ length: 9 }, (_, i) => 1938 + i),
+])
+
+function gr2FallbackSprite(viewId) {
+  if (gr2KnightGuardianIds.has(viewId)) return `${monsterSpriteFolder}/khalitzburg`
+  if (gr2ArcherGuardianIds.has(viewId)) return `${monsterSpriteFolder}/raydric_archer`
+  if (gr2SoldierGuardianIds.has(viewId)) return `${monsterSpriteFolder}/raydric`
+  if (gr2EmperiumIds.has(viewId)) return `${monsterSpriteFolder}/s_empel_1`
+  if (gr2TreasureBoxIds.has(viewId)) return "npc/4_treasure_box"
+  return undefined
+}
+
 // Classic RO opt1 / opt2 ailments sent via ZC_STATE_CHANGE3 (0x0229) without a 0x0983 EFST packet.
 const optStatuses = {
   [-1]: { id: -1, name: "Stone Curse", short: "Stone", debuff: true, description: ["Petrified: cannot move, attack, or cast skills. Takes extra fire damage."] },
@@ -187,7 +211,11 @@ export class Locale {
   }
 
   entity(viewId) {
-    return this.#t.entities[viewId]
+    const entry = this.#t.entities[viewId]
+    if (entry?.sprite) return entry
+    const fallback = gr2FallbackSprite(Number(viewId))
+    if (!fallback) return entry
+    return entry ? { ...entry, sprite: fallback } : { kind: "monster", sprite: fallback }
   }
 
   // Sprite paths (relative to data/sprite/, without extension) for what a player wears, by part. Each part

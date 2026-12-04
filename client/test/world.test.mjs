@@ -1,8 +1,26 @@
 // The journal's channel retains capability identity only in memory; navigation uses ordinary movement.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { ui } from '../strings.mjs'
 import { createWorldClient } from '../world-api.mjs'
 import { createWorldNavigation } from '../world-navigation.mjs'
+
+test('client/strings.mjs has no duplicate top-level ui keys and exposes both Field Journal and world-action labels', () => {
+  const src = readFileSync(new URL('../strings.mjs', import.meta.url), 'utf8')
+  const seen = new Set()
+  for (const line of src.split(/\r?\n/)) {
+    const match = /^  ([A-Za-z0-9_]+)\s*:/.exec(line)
+    if (!match) continue
+    assert.equal(seen.has(match[1]), false, `duplicate ui key: ${match[1]}`)
+    seen.add(match[1])
+  }
+  for (const key of ['title', 'companions', 'atlas', 'news', 'recruit', 'bench', 'configure', 'release', 'pickUp', 'sitDown', 'standUp']) {
+    assert.equal(typeof ui.world[key], 'string', `expected ui.world.${key} to be a string`)
+  }
+  assert.equal(typeof ui.world.attack, 'function')
+  assert.equal(typeof ui.world.whisper, 'function')
+})
 test('public atlas requests and authenticated commands use the same bounded channel',async()=>{
  const requests=[]
  const client=createWorldClient('invite',{fetcher:async(url,options)=>{requests.push({url,options});return{ok:true,json:async()=>({ok:true})}}})

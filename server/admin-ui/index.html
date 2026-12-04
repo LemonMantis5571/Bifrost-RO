@@ -32,6 +32,8 @@
         <a class="btn" href="/world.html">World studio</a>
         <button id="btn-refresh" class="btn" type="button">Refresh</button>
         <button id="btn-backup" class="btn" type="button">Back up database</button>
+        <button id="btn-restore" class="btn" type="button">Restore database…</button>
+        <input id="input-restore-sql" type="file" accept=".sql,text/plain,application/sql" hidden>
         <button id="btn-restart" class="btn warn" type="button">Restart game server</button>
       </div>
     </header>
@@ -106,6 +108,7 @@
               <label class="check-row"><input name="unlimitedArrows" type="checkbox"><span>Arrows and bullets are not used up</span></label>
               <label class="check-row"><input name="noSkillItems" type="checkbox"><span>Skills need no gemstones or other items</span></label>
               <label class="check-row"><input name="pkMode" type="checkbox"><span>Player killing outside towns</span></label>
+              <label class="check-row"><input name="playerCommands" type="checkbox"><span>Player @ commands (@autoloot, @showexp, @mi, @ii, @whodrops, @noks, @hominfo)</span></label>
             </div>
           </div>
 
@@ -123,6 +126,32 @@
             </div>
             <div class="form-actions">
               <button class="btn primary" type="submit">Save and restart</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Bot AI chat (LLM)</h2>
+            <p class="hint">Bifrost's own optional feature. Connects bot players to local Ollama or any OpenAI-compatible API for live whisper, party, guild, and town conversations. Applies live without a restart; falls back to scripted chat if offline.</p>
+            <div class="stack">
+              <label class="check-row"><input name="llmEnabled" type="checkbox"><span>Enable LLM replies for bot players</span></label>
+              <div class="form-grid">
+                <label class="field">
+                  <span>API endpoint</span>
+                  <input name="llmEndpoint" type="url" maxlength="300" placeholder="http://127.0.0.1:11434/v1/chat/completions">
+                </label>
+                <label class="field">
+                  <span>Model</span>
+                  <input name="llmModel" type="text" maxlength="120" placeholder="llama3.2">
+                </label>
+                <label class="field">
+                  <span>API key (optional for Ollama)</span>
+                  <input name="llmApiKey" type="password" maxlength="256" autocomplete="off" placeholder="Leave blank for local Ollama">
+                </label>
+              </div>
+              <div class="form-actions">
+                <button id="btn-test-llm" class="btn" type="button">Test connection</button>
+                <span id="llm-test-result" class="hint"></span>
+              </div>
             </div>
           </div>
         </form>

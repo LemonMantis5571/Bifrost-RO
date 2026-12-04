@@ -5,6 +5,7 @@
 import { askBotMode, botModeView, chooseBotMode } from "../battleground-mode.mjs"
 import { battlegroundNamed, battlegrounds, isBattlegroundMap, levelAllows, sides } from "../battlegrounds.mjs"
 import { battlegroundQueueKinds } from "../protocol.mjs"
+import { statusBadgesFor } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { ask } from "./menu.mjs"
@@ -57,7 +58,9 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
     if (win.isOpen && mode?.pending) askBotMode(invite).then(showMode)
   }, 5000)
 
-  const scoreboard = el("div", { class: "bg-score panel", role: "status", "aria-label": ui.battleground.scoreLabel, hidden: true })
+  const scoreText = el("div", { class: "bg-score-line" })
+  const teamStrip = el("div", { class: "bg-team-strip" })
+  const scoreboard = el("div", { class: "bg-score panel", role: "status", "aria-label": ui.battleground.scoreLabel, hidden: true }, scoreText, teamStrip)
 
   function render() {
     const { queue } = state.battleground
@@ -105,10 +108,26 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
   }
 
   function renderScore() {
-    const { score, camp } = state.battleground
+    const { score, camp, team } = state.battleground
     // A spectator has no team of their own and still sees the score.
-    scoreboard.hidden = !score || (!camp && !spectating)
-    if (score) scoreboard.textContent = ui.battleground.score(sides.lion, score.lion, sides.eagle, score.eagle)
+    scoreboard.hidden = (!score && !camp) || (!camp && !spectating)
+    scoreText.textContent = score ? ui.battleground.score(sides.lion, score.lion, sides.eagle, score.eagle) : ""
+    if (!camp || !team?.size) {
+      teamStrip.replaceChildren()
+      teamStrip.hidden = true
+      return
+    }
+    teamStrip.hidden = false
+    const mates = [...team.values()].filter(m => m.id !== state.accountId && (m.name || m.maxHp > 0))
+    teamStrip.replaceChildren(...mates.map(m => {
+      const pct = m.maxHp > 0 ? Math.max(0, Math.min(100, Math.round((m.hp / m.maxHp) * 100))) : 100
+      const badges = statusBadgesFor(state.entityStates.get(m.id))
+      return el("div", { class: `bg-mate${m.maxHp > 0 && m.hp <= 0 ? " dead" : ""}` },
+        el("div", { class: "bg-mate-head" },
+          el("span", { class: "bg-mate-name", textContent: m.name || `#${m.id}` }),
+          ...badges.map(b => el("span", { class: `status-pill ${b.tone}`, title: b.label, textContent: b.code }))),
+        el("div", { class: "bg-mate-hp" }, el("div", { class: "bg-mate-hp-fill", style: { width: `${pct}%` } })))
+    }))
   }
 
   // The call to enter: a card that declines by itself shortly before the server gives up on this player.
@@ -123,6 +142,7 @@ export function createBattleground({ state, session, invite, onNotice = () => {}
     })
   }
 
+  state.on("entityStates", renderScore)
   state.on("battleground", event => {
     if (event?.type === "battlegroundApplied" && event.result === "accepted" && !applying) appliedRoster = partyRoster()
     if (event?.type === "battlegroundQueueEnded" || (event?.type === "battlegroundCancelled" && event.ok)) appliedRoster = undefined

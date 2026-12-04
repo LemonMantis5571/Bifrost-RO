@@ -70,7 +70,7 @@ const numericRateFields = [
   "mvpHpRate", "maxAspd", "maxStat", "instantCastDex", "deathPenaltyBase", "deathPenaltyJob",
   "partyShareGap", "partyEvenBonus",
 ]
-const boolRateFields = ["allowRegister", "multiLevelUp", "unlimitedArrows", "noSkillItems", "pkMode"]
+const boolRateFields = ["allowRegister", "multiLevelUp", "unlimitedArrows", "noSkillItems", "pkMode", "playerCommands"]
 
 const npcGroupMeta = [
   { id: "progression", title: "Progression", subtitle: "Quests, milestone rewards and the Kafra Boutique, paid for in Kafra points earned in play." },
@@ -100,6 +100,10 @@ function collectRatesPayload() {
     battlegroundBots: bgForm.elements.battlegroundBots.checked,
     battlegroundTier: bgForm.elements.battlegroundTier.value,
     battlegroundAnnounce: bgForm.elements.battlegroundAnnounce.checked,
+    llmEnabled: Boolean(ratesForm.elements.llmEnabled?.checked),
+    llmEndpoint: ratesForm.elements.llmEndpoint?.value.trim() ?? "",
+    llmModel: ratesForm.elements.llmModel?.value.trim() ?? "",
+    llmApiKey: ratesForm.elements.llmApiKey?.value.trim() ?? "",
     npcs,
   }
   for (const key of numericRateFields) body[key] = Number(ratesForm.elements[key].value)
@@ -120,6 +124,10 @@ function updateSaveBar() {
     || draft.battlegroundBots !== Boolean(saved.battlegroundBots)
     || draft.battlegroundTier !== saved.battlegroundTier
     || draft.battlegroundAnnounce !== (saved.battlegroundAnnounce !== false)
+    || draft.llmEnabled !== Boolean(saved.llmEnabled)
+    || draft.llmEndpoint !== (saved.llmEndpoint ?? "")
+    || draft.llmModel !== (saved.llmModel ?? "")
+    || draft.llmApiKey !== (saved.llmApiKey ?? "")
   const dirty = needsRestart || liveChanged
   bar.hidden = !dirty
   if (!dirty) return
@@ -252,6 +260,10 @@ function renderOverview() {
   for (const key of boolRateFields) form.elements[key].checked = Boolean(rates[key])
   form.elements.motd.value = rates.motd ?? ""
   form.elements.customBattleConf.value = rates.customBattleConf ?? ""
+  if (form.elements.llmEnabled) form.elements.llmEnabled.checked = Boolean(rates.llmEnabled)
+  if (form.elements.llmEndpoint) form.elements.llmEndpoint.value = rates.llmEndpoint ?? "http://127.0.0.1:11434/v1/chat/completions"
+  if (form.elements.llmModel) form.elements.llmModel.value = rates.llmModel ?? "llama3.2"
+  if (form.elements.llmApiKey) form.elements.llmApiKey.value = rates.llmApiKey ?? ""
 
   const presetsRow = $("#presets")
   presetsRow.replaceChildren(...presets.map(preset => {
@@ -514,6 +526,31 @@ $("#btn-refresh").addEventListener("click", async () => {
   }
 })
 
+$("#btn-test-llm")?.addEventListener("click", async () => {
+  const btn = $("#btn-test-llm")
+  const out = $("#llm-test-result")
+  const form = $("#rates-form")
+  btn.disabled = true
+  if (out) out.textContent = "Testing…"
+  try {
+    const res = await api("/api/llm/test", {
+      method: "POST",
+      body: {
+        llmEndpoint: form.elements.llmEndpoint?.value.trim(),
+        llmModel: form.elements.llmModel?.value.trim(),
+        llmApiKey: form.elements.llmApiKey?.value.trim(),
+      },
+    })
+    if (out) out.textContent = `Aldric: "${res.reply}"`
+    showToast("LLM connection succeeded.")
+  } catch (error) {
+    if (out) out.textContent = error.message
+    showToast(error.message, true)
+  } finally {
+    btn.disabled = false
+  }
+})
+
 $("#btn-backup").addEventListener("click", async () => {
   const btn = $("#btn-backup")
   btn.disabled = true
@@ -527,6 +564,32 @@ $("#btn-backup").addEventListener("click", async () => {
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 5000)
     showToast("Database backup downloaded.")
+  } catch (error) {
+    showToast(error.message, true)
+  } finally {
+    btn.disabled = false
+  }
+})
+
+$("#btn-restore")?.addEventListener("click", () => $("#input-restore-sql")?.click())
+$("#input-restore-sql")?.addEventListener("change", async event => {
+  const file = event.target.files?.[0]
+  event.target.value = ""
+  if (!file) return
+  if (!confirm(`Restore database from "${file.name}"?\n\nThis replaces current accounts, characters, items and guilds, and restarts the game server.`)) return
+  const btn = $("#btn-restore")
+  btn.disabled = true
+  try {
+    const sql = await file.text()
+    const response = await fetch("/api/server/restore", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/sql; charset=utf-8" },
+      body: sql,
+    })
+    const payload = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(payload.error || "Database restore failed.")
+    showToast("Database restored and game server restarted.")
+    await loadOverview()
   } catch (error) {
     showToast(error.message, true)
   } finally {

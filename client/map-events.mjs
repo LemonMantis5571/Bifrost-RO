@@ -222,6 +222,58 @@ export function decodeMapPacket(id, bytes) {
       return { type: "unequipResult", index: data.getUint16(2, true), location: data.getUint32(4, true), ok: bytes[8] === 0 }
     case 0x013c:
       return { type: "ammoEquipped", index: data.getUint16(2, true) }
+    // ZC_MONSTER_INFO (0x018c, 29B): Wizard Sense / Estimation popup.
+    case 0x018c:
+      return {
+        type: "monsterInfo",
+        job: data.getInt16(2, true),
+        level: data.getInt16(4, true),
+        size: data.getInt16(6, true),
+        hp: data.getInt32(8, true),
+        def: data.getInt16(12, true),
+        race: data.getInt16(14, true),
+        mdef: data.getInt16(16, true),
+        element: data.getInt16(18, true),
+        table: {
+          water: bytes[20], earth: bytes[21], fire: bytes[22], wind: bytes[23],
+          poison: bytes[24], holy: bytes[25], dark: bytes[26], ghost: bytes[27], undead: bytes[28],
+        },
+      }
+    // ZC_MAKABLEITEMLIST (0x018d, variable): Blacksmith forging & Alchemist pharmacy recipes (16B each at PACKETVER >= 20181121).
+    case 0x018d: {
+      const items = []
+      for (let at = 4; at + 16 <= bytes.length; at += 16) {
+        const itemId = data.getUint32(at, true)
+        if (itemId) {
+          items.push({
+            itemId,
+            materials: [data.getUint32(at + 4, true), data.getUint32(at + 8, true), data.getUint32(at + 12, true)],
+          })
+        }
+      }
+      return { type: "makableItems", items }
+    }
+    // ZC_ACK_REQMAKINGITEM (0x018f, 8B): result 0 = crafted, 1 = failed.
+    case 0x018f:
+      return { type: "makingResult", ok: data.getInt16(2, true) === 0, itemId: data.getUint32(4, true) }
+    // ZC_CONFIG_NOTIFY (0x02da, 3B): whether others may inspect this character's equipment.
+    case 0x02da:
+      return { type: "showEquip", open: bytes[2] === 1 }
+    // ZC_EQUIPWIN_MICROSCOPE_V7 (0x0b37, variable): another player's worn equipment (47B header + 68B items).
+    case 0x0b37: {
+      const items = []
+      for (let start = 47; start + equipItemSize <= bytes.length; start += equipItemSize) {
+        items.push(item(data, bytes, start, true))
+      }
+      return {
+        type: "inspectEquip",
+        name: text(bytes, 4, 28),
+        job: data.getInt16(28, true),
+        head: data.getInt16(30, true),
+        sex: bytes[46],
+        items,
+      }
+    }
     case 0x01ad: {
       const items = []
       for (let at = 4; at + 4 <= bytes.length; at += 4) items.push(data.getUint32(at, true))
@@ -668,15 +720,28 @@ export function decodeMapPacket(id, bytes) {
       return {
         type: "homunInfo",
         name: text(bytes, 2, 26),
+        renamed: Boolean(flags & 0x01),
         vaporized: Boolean(flags & 0x02),
         alive: hp > 0 && Boolean(flags & 0x04),
         level: data.getUint16(27, true),
         hunger: data.getUint16(29, true),
         intimacy: data.getUint16(31, true),
+        atk: data.getUint16(33, true),
+        matk: data.getUint16(35, true),
+        hit: data.getUint16(37, true),
+        crit: data.getUint16(39, true),
+        def: data.getUint16(41, true),
+        mdef: data.getUint16(43, true),
+        flee: data.getUint16(45, true),
+        aspd: data.getUint16(47, true),
         hp,
         maxHp: data.getUint32(53, true),
         sp: data.getUint32(57, true),
         maxSp: data.getUint32(61, true),
+        exp: Number(data.getBigUint64(65, true)),
+        nextExp: Number(data.getBigUint64(73, true)),
+        skillPoints: data.getUint16(81, true),
+        attackRange: data.getUint16(83, true),
       }
     }
     // ZC_HO_PAR_CHANGE (0x0ba5, 12B): live homunculus HP/SP/hunger/intimacy updates.
@@ -696,6 +761,7 @@ export function decodeMapPacket(id, bytes) {
           sp: data.getUint16(at + 8, true),
           range: data.getUint16(at + 10, true),
           name: text(bytes, at + 12, at + 36),
+          upgradable: bytes[at + 36] === 1,
         })
       }
       return { type: "homunSkills", skills }

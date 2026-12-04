@@ -68,7 +68,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     for(const skill of bot.skills){const input=el('input',{type:'checkbox',checked:!disabled.has(skill.id)});input.onchange=()=>{input.checked?disabled.delete(skill.id):disabled.add(skill.id);command(bot,'settings',{settings:{disabledSkills:[...disabled]}}).catch(error=>status.textContent=error.message)};skills.append(el('label',{class:'world-skill'},input,locale.skill(skill.id)?.name??`Skill ${skill.id}`))}
     controls.append(skills)
     const gear=el('details',{},el('summary',{},w.gear),button(w.trade,()=>command(bot,'trade')))
-    for(const item of bot.inventory??[]){const control=item.location?button(item.equipped?w.remove:w.wear,()=>command(bot,item.equipped?'unequip':'equip',{index:item.index})):null;gear.append(el('div',{class:'row'},control,el('span',{},`${locale.item(item.id)?.name??`Item ${item.id}`} ×${item.count}${item.equipped?' [equipped]':''}`),button(w.returnItem,()=>command(bot,'returnItem',{index:item.index,count:1}))))}
+    for(const item of bot.inventory??[]){const info=locale.item(item.id);const control=item.location?button(item.equipped?w.remove:w.wear,()=>command(bot,item.equipped?'unequip':'equip',{index:item.index})):null;gear.append(el('div',{class:'row'},control,info?.icon?icon(assets,info.icon):null,el('span',{},`${info?.name??`Item ${item.id}`} ×${item.count}${item.equipped?' [equipped]':''}`),button(w.returnItem,()=>command(bot,'returnItem',{index:item.index,count:1}))))}
     controls.append(gear)
     return controls
   }
@@ -99,9 +99,13 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     search.onchange=()=>{query=search.value;page=0;atlas().catch(error=>status.textContent=error.message)}
     const types=el('select',{class:'input','aria-label':w.kind},...['','npc','monster','item','map'].map(value=>el('option',{value,textContent:w[value]??w.all})))
     types.value=kind;types.onchange=()=>{kind=types.value;page=0;atlas()}
+    const itemIds=result.entries.filter(entry=>entry.kind==='item'&&entry.id).map(entry=>entry.id)
+    if(itemIds.length)await locale.prepareItems(itemIds)
+    if(run!==requestId||tab!=='atlas'||!win.isOpen)return
     const list=el('div',{class:'world-list'})
     for(const entry of result.entries){
-      const row=el('article',{class:'world-card'},button(`${entry.name} ${entry.id??entry.map??''}`,()=>details(entry)))
+      const itemIcon=entry.kind==='item'?locale.item(entry.id)?.icon:undefined
+      const row=el('article',{class:'world-card'},itemIcon?icon(assets,itemIcon):null,button(`${entry.name} ${entry.id??entry.map??''}`,()=>details(entry)))
       if(entry.map)row.append(button(w.navigate,()=>navigation.navigate(entry)))
       list.append(row)
     }
@@ -115,7 +119,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     const detail=el('article',{class:'world-card'},el('h3',{},entry.name))
     if(entry.kind==='item'){
       await locale.prepareItems([entry.id]);const item=locale.item(entry.id)
-      if(item.icon)detail.append(icon(assets,`data/texture/${item.icon}`))
+      if(item.icon)detail.append(icon(assets,item.icon))
       detail.append(el('p',{},(entry.description??[]).join('\n')),el('p',{},`${w.weight}: ${entry.weight??0}; ${w.price}: ${entry.price??0}`))
     }
     if(entry.kind==='monster'){

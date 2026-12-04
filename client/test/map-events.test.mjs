@@ -2,7 +2,11 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { decodeMapPacket, text } from "../map-events.mjs"
-import { PacketStream, chatMessage, lengths } from "../protocol.mjs"
+import { PacketStream, chatMessage, homunRename, inspectEquipment, lengths, makeItem, setShowEquip } from "../protocol.mjs"
+import { GameState, statusBadgesFor } from "../state.mjs"
+import { createDisplay } from "../display.mjs"
+import { bagCount, pickHomunculusStep } from "../homunculus-ai.mjs"
+import { skillEffects, specialEffects } from "../skill-effects.mjs"
 
 // A real rAthena session start (PACKETVER 20220406) for a fresh Novice standing in Prontera.
 const capture = new Uint8Array(readFileSync(new URL("./fixtures/map-login.bin", import.meta.url)))
@@ -139,4 +143,126 @@ test("NPC menus retain empty slots so selecting a destination never answers anot
   view.setUint32(4, 42, true)
   bytes.set(choices, 8)
   assert.deepEqual(decodeMapPacket(0x00b7, bytes).options, ["", "Towns", "", "Dungeons", "Goodbye", ""])
+})
+
+test("Sense (0x018c), crafting (0x018d/0x018f), showEquip (0x02da), View Equipment (0x0b37), and Homunculus packets decode and update GameState", () => {
+  // 0x018c ZC_MONSTER_INFO (29B)
+  const senseBuf = new Uint8Array(29)
+  const sv = new DataView(senseBuf.buffer)
+  sv.setUint16(0, 0x018c, true)
+  sv.setInt16(2, 1002, true) // Poring
+  sv.setInt16(4, 1, true)
+  sv.setInt16(6, 1, true) // Medium
+  sv.setInt32(8, 55, true)
+  sv.setInt16(12, 2, true)
+  sv.setInt16(14, 3, true) // Plant
+  sv.setInt16(16, 5, true)
+  sv.setInt16(18, 21, true) // Water 2
+  senseBuf[20] = 25; senseBuf[21] = 100; senseBuf[22] = 50; senseBuf[23] = 175
+  const senseEvt = decodeMapPacket(0x018c, senseBuf)
+  assert.equal(senseEvt.type, "monsterInfo")
+  assert.equal(senseEvt.job, 1002)
+  assert.equal(senseEvt.hp, 55)
+  assert.equal(senseEvt.table.wind, 175)
+
+  // 0x018d ZC_MAKABLEITEMLIST (4 + 16B) and 0x018f ZC_ACK_REQMAKINGITEM (8B)
+  const makeBuf = new Uint8Array(20)
+  const mv = new DataView(makeBuf.buffer)
+  mv.setUint16(0, 0x018d, true); mv.setUint16(2, 20, true)
+  mv.setUint32(4, 501, true); mv.setUint32(8, 507, true); mv.setUint32(12, 713, true)
+  assert.deepEqual(decodeMapPacket(0x018d, makeBuf), { type: "makableItems", items: [{ itemId: 501, materials: [507, 713, 0] }] })
+  const resBuf = new Uint8Array(8)
+  const rv = new DataView(resBuf.buffer)
+  rv.setUint16(0, 0x018f, true); rv.setInt16(2, 0, true); rv.setUint32(4, 501, true)
+  assert.deepEqual(decodeMapPacket(0x018f, resBuf), { type: "makingResult", ok: true, itemId: 501 })
+
+  // 0x0b37 ZC_EQUIPWIN_MICROSCOPE_V7 (47B header + 68B item)
+  const inspBuf = new Uint8Array(47 + 68)
+  const iv = new DataView(inspBuf.buffer)
+  iv.setUint16(0, 0x0b37, true); iv.setUint16(2, inspBuf.length, true)
+  inspBuf.set(new TextEncoder().encode("Alice"), 4)
+  iv.setInt16(28, 4008, true) // Lord Knight
+  iv.setUint16(47, 3, true) // index
+  iv.setUint32(49, 1163, true) // Claymore
+  iv.setUint32(58, 34, true) // equipped bothHands
+  inspBuf[47 + 65] = 7 // refine +7
+  const inspEvt = decodeMapPacket(0x0b37, inspBuf)
+  assert.equal(inspEvt.type, "inspectEquip")
+  assert.equal(inspEvt.name, "Alice")
+  assert.equal(inspEvt.job, 4008)
+  assert.equal(inspEvt.items.length, 1)
+  assert.equal(inspEvt.items[0].id, 1163)
+  assert.equal(inspEvt.items[0].refine, 7)
+
+  // Enriched 0x0ba4 ZC_PROPERTY_HOMUN (85B) -> GameState.homunculus
+  const hBuf = new Uint8Array(85)
+  const hv = new DataView(hBuf.buffer)
+  hv.setUint16(0, 0x0ba4, true)
+  hBuf.set(new TextEncoder().encode("Amistr"), 2)
+  hBuf[26] = 0x04 // alive
+  hv.setUint16(27, 45, true) // level
+  hv.setUint16(29, 78, true) // hunger
+  hv.setUint16(31, 920, true) // intimacy
+  hv.setUint16(33, 180, true) // atk
+  hv.setUint32(49, 3200, true); hv.setUint32(53, 4000, true)
+  hv.setUint16(81, 3, true) // skillPoints
+  const state = new GameState()
+  state.apply(decodeMapPacket(0x0ba4, hBuf))
+  state.apply(senseEvt)
+  state.apply(inspEvt)
+  state.apply(decodeMapPacket(0x02da, Uint8Array.of(0xda, 0x02, 1)))
+  assert.equal(state.homunculus.name, "Amistr")
+  assert.equal(state.homunculus.atk, 180)
+  assert.equal(state.homunculus.skillPoints, 3)
+  assert.equal(state.sense.job, 1002)
+  assert.equal(state.inspect.name, "Alice")
+  assert.equal(state.showEquip, true)
+
+  // Outgoing encoders match PACKETVER 20220406 lengths.
+  assert.equal(makeItem(501, [507, 713, 0]).length, 18)
+  assert.equal(inspectEquipment(2000001).length, 6)
+  assert.equal(setShowEquip(true).length, 10)
+  assert.equal(homunRename("Fluffy").length, 26)
+
+  // Battleground skill effects additions.
+  assert.ok(Array.isArray(skillEffects[83].ground) && skillEffects[83].ground.includes("meteor4"))
+  assert.ok(Array.isArray(specialEffects[92].effect) && specialEffects[92].effect.includes("meteor4"))
+  assert.equal(specialEffects[493].builtin, "edp_aura")
+  assert.equal(skillEffects[397].projectile, "projectile_spear")
+})
+
+test("Homunculus auto-AI, crafting bag count, Effects Clarity display option, and teammate status telemetry work", () => {
+  // Homunculus AI: auto-feeds at <=25% hunger, auto-casts enabled skill, and attacks nearest monster.
+  const entities = new Map([
+    [500, { id: 500, kind: 8, to: { x: 10, y: 10 } }],
+    [900, { id: 900, kind: 5, dead: false, to: { x: 12, y: 10 } }],
+  ])
+  const homun = { gid: 500, alive: true, vaporized: false, hunger: 22, sp: 100, skills: [{ id: 8013, kind: 1, level: 5, sp: 30, range: 9 }] }
+  assert.deepEqual(pickHomunculusStep({ homunculus: homun, selfPos: { x: 10, y: 10 }, entities, prefs: { mode: "aggressive", autoFeed: true, autoSkills: { 8013: true } }, now: 10000 }), { type: "feed" })
+  assert.deepEqual(pickHomunculusStep({ homunculus: { ...homun, hunger: 60 }, selfPos: { x: 10, y: 10 }, entities, prefs: { mode: "aggressive", autoFeed: true, autoSkills: { 8013: true } }, now: 10000 }), { type: "skill", skillId: 8013, level: 5, targetId: 900 })
+  assert.deepEqual(pickHomunculusStep({ homunculus: { ...homun, hunger: 60 }, selfPos: { x: 10, y: 10 }, entities, prefs: { mode: "defensive", autoFeed: true, autoSkills: {} }, now: 10000 }), { type: "attack", gid: 500, targetId: 900 })
+
+  // Crafting bag stock counter ignores equipped gear.
+  const bag = new Map([
+    [1, { id: 507, count: 4, equipped: 0 }],
+    [2, { id: 507, count: 3, equipped: 0 }],
+    [3, { id: 507, count: 1, equipped: 2 }],
+  ])
+  assert.equal(bagCount(bag, 507), 7)
+
+  // Effects Clarity display preference persists cleanly.
+  const store = new Map()
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  const display = createDisplay({ storage })
+  assert.equal(display.settings.effects, "full")
+  display.set("effects", "clean")
+  assert.equal(display.settings.effects, "clean")
+  display.set("effects", "invalid")
+  assert.equal(display.settings.effects, "clean")
+
+  // Party & BG live status telemetry (stateChange + devotion).
+  const state = new GameState()
+  state.apply({ type: "stateChange", id: 2000005, opt1: 2, opt2: 0x0004 })
+  state.apply({ type: "devotion", id: 2000001, targets: [2000005] })
+  assert.deepEqual(statusBadgesFor(state.entityStates.get(2000005)).map(b => b.code), ["FRZ", "SIL", "DEV"])
 })

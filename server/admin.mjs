@@ -12,6 +12,7 @@ import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 
 const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin-ui")
 const ratesFile = root => path.join(root, ".bifrost", "admin-rates.json")
@@ -80,6 +81,7 @@ export const defaultRates = Object.freeze({
   unlimitedArrows: false,
   noSkillItems: false,
   pkMode: false,
+  playerCommands: false,
   allowRegister: true,
   helpers: false,
   startPoint: "prontera",
@@ -90,6 +92,11 @@ export const defaultRates = Object.freeze({
   battlegroundTier: "standard",
   // Broadcast server-wide announcements when a battleground queue is filling up or starting.
   battlegroundAnnounce: true,
+  // Optional LLM conversational chat for bot players (Ollama or OpenAI-compatible API). Applies live.
+  llmEnabled: defaultLlmConfig.enabled,
+  llmEndpoint: defaultLlmConfig.endpoint,
+  llmModel: defaultLlmConfig.model,
+  llmApiKey: defaultLlmConfig.apiKey,
   motd: "",
   customBattleConf: "",
 })
@@ -111,7 +118,7 @@ export const serverPresets = Object.freeze([
       baseExp: 1, jobExp: 1, questExp: 1, mvpExp: 1,
       dropCommon: 1, dropEquip: 1, dropCard: 1, dropMvp: 1, dropHeal: 1, dropUse: 1,
       mvpHpRate: 100, deathPenaltyBase: 1, deathPenaltyJob: 1, partyShareGap: 15, partyEvenBonus: 0,
-      startPoint: "novice_grounds", warperMode: "towns_only", helpers: false,
+      startPoint: "novice_grounds", warperMode: "towns_only", helpers: false, playerCommands: false,
       npcs: npcsWith([]),
     },
   },
@@ -123,7 +130,7 @@ export const serverPresets = Object.freeze([
       baseExp: 5, jobExp: 5, questExp: 5, mvpExp: 5,
       dropCommon: 5, dropEquip: 5, dropCard: 3, dropMvp: 3, dropHeal: 5, dropUse: 5,
       mvpHpRate: 100, deathPenaltyBase: 1, deathPenaltyJob: 1, partyShareGap: 15, partyEvenBonus: 20,
-      startPoint: "prontera", warperMode: "towns_only", helpers: true,
+      startPoint: "prontera", warperMode: "towns_only", helpers: true, playerCommands: true,
       npcs: npcsWith(["huntingBoard", "restedExp", "levelingGuide", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "classSupplies"]),
     },
   },
@@ -135,7 +142,7 @@ export const serverPresets = Object.freeze([
       baseExp: 10, jobExp: 10, questExp: 10, mvpExp: 10,
       dropCommon: 10, dropEquip: 10, dropCard: 5, dropMvp: 5, dropHeal: 10, dropUse: 10,
       mvpHpRate: 100, deathPenaltyBase: 0, deathPenaltyJob: 0, partyShareGap: 20, partyEvenBonus: 25,
-      startPoint: "prontera", warperMode: "all", helpers: true,
+      startPoint: "prontera", warperMode: "all", helpers: true, playerCommands: true,
       npcs: npcsWith(["huntingBoard", "restedExp", "levelingGuide", "milestones", "mvpBounty", "cashBoutique", "jobMaster", "warper", "healer", "stylist", "cardRemover", "platinumSkills", "classSupplies", "consumablesShop"]),
     },
   },
@@ -147,7 +154,7 @@ export const serverPresets = Object.freeze([
       baseExp: 50, jobExp: 50, questExp: 50, mvpExp: 50,
       dropCommon: 25, dropEquip: 25, dropCard: 15, dropMvp: 10, dropHeal: 25, dropUse: 25,
       mvpHpRate: 100, deathPenaltyBase: 0, deathPenaltyJob: 0, partyShareGap: 99, partyEvenBonus: 20,
-      startPoint: "prontera", warperMode: "all", helpers: true,
+      startPoint: "prontera", warperMode: "all", helpers: true, playerCommands: true,
       npcs: allNpcs,
     },
   },
@@ -264,6 +271,12 @@ export function validateRates(input = {}) {
     rawNpcs && rawNpcs[key] !== undefined ? Boolean(rawNpcs[key]) : (rawNpcs ? defaultNpcs[key] : legacyHelpers),
   ]))
   const anyNpcEnabled = Object.values(npcs).some(Boolean)
+  const llmEndpoint = String(input.llmEndpoint ?? defaultRates.llmEndpoint).trim().slice(0, 300)
+  if (llmEndpoint && !/^https?:\/\/\S+$/i.test(llmEndpoint)) {
+    throw new AdminError(400, "LLM endpoint must be an http:// or https:// URL.")
+  }
+  const llmModel = String(input.llmModel ?? defaultRates.llmModel).trim().slice(0, 120)
+  const llmApiKey = String(input.llmApiKey ?? defaultRates.llmApiKey).trim().slice(0, 256)
   return {
     baseExp: rate("baseExp", "Base EXP rate"),
     jobExp: rate("jobExp", "Job EXP rate"),
@@ -287,11 +300,16 @@ export function validateRates(input = {}) {
     unlimitedArrows: bool("unlimitedArrows"),
     noSkillItems: bool("noSkillItems"),
     pkMode: bool("pkMode"),
+    playerCommands: bool("playerCommands"),
     allowRegister: bool("allowRegister"),
     helpers: anyNpcEnabled,
     battlegroundBots: bool("battlegroundBots"),
     battlegroundTier: battlegroundTiers.includes(input.battlegroundTier) ? input.battlegroundTier : defaultRates.battlegroundTier,
     battlegroundAnnounce: bool("battlegroundAnnounce"),
+    llmEnabled: bool("llmEnabled"),
+    llmEndpoint: llmEndpoint || defaultRates.llmEndpoint,
+    llmModel: llmModel || defaultRates.llmModel,
+    llmApiKey,
     startPoint,
     warperMode,
     npcs,
@@ -361,15 +379,51 @@ export function formatNpcsConf(rates) {
   return `${lines.join("\n")}\n`
 }
 
+export function formatGroupsYml(rates) {
+  if (!rates.playerCommands) return ""
+  return [
+    "# Managed by Bifrost Admin Dashboard: safe quality-of-life @ commands for regular players (group 0).",
+    "Header:",
+    "  Type: PLAYER_GROUP_DB",
+    "  Version: 1",
+    "",
+    "Body:",
+    "  - Id: 0",
+    "    Commands:",
+    "      autoloot: true",
+    "      alootid: true",
+    "      autoloottype: true",
+    "      showexp: true",
+    "      showzeny: true",
+    "      showdelay: true",
+    "      commands: true",
+    "      help: true",
+    "      rates: true",
+    "      mobinfo: true",
+    "      iteminfo: true",
+    "      whodrops: true",
+    "      whereis: true",
+    "      hominfo: true",
+    "      homstats: true",
+    "      servertime: true",
+    "      uptime: true",
+    "      noks: true",
+    "      noask: true",
+    "      refresh: true",
+    "",
+  ].join("\n")
+}
+
 /**
  * Whether changing from `before` to `after` requires restarting rAthena.
  * NPC toggles, Warper mode, and battleground bots apply live via `bifrost_npc_state` and `onSettings`;
- * battle_conf rates/rules, registration lock, start point, and MOTD still need a restart.
+ * battle_conf rates/rules, player @ commands, registration lock, start point, and MOTD still need a restart.
  */
 export function settingsRequireRestart(before, after) {
   if (formatBattleConf(before) !== formatBattleConf(after)) return true
   if (formatLoginConf(before) !== formatLoginConf(after)) return true
   if (formatCharConf(before) !== formatCharConf(after)) return true
+  if (formatGroupsYml(before) !== formatGroupsYml(after)) return true
   if ((before.motd ?? "").trim() !== (after.motd ?? "").trim()) return true
   return false
 }
@@ -440,7 +494,7 @@ function defaultQueryDb(projectDir) {
 }
 
 function defaultWriteGameConfig(projectDir) {
-  return (ratesConf, helpersValue, loginConf = "", motd = "", npcsConf = "", charConf = "") => {
+  return (ratesConf, helpersValue, loginConf = "", motd = "", npcsConf = "", charConf = "", groupsYml = "") => {
     const write = (target, content) => {
       const result = spawnSync("docker", [
         "compose", "exec", "-T", "game", "sh", "-c", `mkdir -p /rathena/conf/import && cat > ${target}`,
@@ -453,6 +507,13 @@ function defaultWriteGameConfig(projectDir) {
     write("/rathena/conf/import/bifrost_login.txt", loginConf)
     if (npcsConf) write("/rathena/conf/import/bifrost_npcs.conf", npcsConf)
     if (charConf) write("/rathena/conf/import/bifrost_char.txt", charConf)
+    if (groupsYml.trim()) {
+      write("/rathena/conf/import/bifrost_groups.yml", groupsYml)
+    } else {
+      spawnSync("docker", ["compose", "exec", "-T", "game", "rm", "-f", "/rathena/conf/import/bifrost_groups.yml"], {
+        cwd: projectDir, encoding: "utf8", windowsHide: true,
+      })
+    }
     if (motd.trim()) {
       write("/rathena/conf/import/bifrost_motd.txt", `${motd.trim()}\n`)
     } else {
@@ -507,6 +568,17 @@ function defaultDumpDatabase(projectDir) {
   }
 }
 
+function defaultRestoreDatabase(projectDir) {
+  return sql => {
+    const result = spawnSync("docker", [
+      "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
+      "mariadb", "--user=ragnarok", "ragnarok",
+    ], { cwd: projectDir, encoding: "utf8", input: sql, maxBuffer: 64 * 1024 * 1024, windowsHide: true })
+    if (result.error) throw new AdminError(503, `Restore failed: ${result.error.message}`)
+    if (result.status !== 0) throw new AdminError(503, (result.stderr || "Could not restore database.").trim())
+  }
+}
+
 export async function syncRatesToContainer({
   root,
   projectDir = root,
@@ -521,14 +593,15 @@ export async function syncRatesToContainer({
   const desiredMotd = rates.motd.trim() ? `${rates.motd.trim()}\n` : ""
   const desiredNpcs = formatNpcsConf(rates)
   const desiredChar = formatCharConf(rates)
+  const desiredGroups = formatGroupsYml(rates)
   const check = spawnSync("docker", [
     "compose", "exec", "-T", "game", "sh", "-c",
-    "cat /rathena/conf/import/bifrost_rates.txt 2>/dev/null; printf '---H---\\n'; cat /rathena/conf/import/bifrost_helpers 2>/dev/null; printf '---L---\\n'; cat /rathena/conf/import/bifrost_login.txt 2>/dev/null; printf '---M---\\n'; cat /rathena/conf/import/bifrost_motd.txt 2>/dev/null; printf '---N---\\n'; cat /rathena/conf/import/bifrost_npcs.conf 2>/dev/null; printf '---C---\\n'; cat /rathena/conf/import/bifrost_char.txt 2>/dev/null",
+    "cat /rathena/conf/import/bifrost_rates.txt 2>/dev/null; printf '---H---\\n'; cat /rathena/conf/import/bifrost_helpers 2>/dev/null; printf '---L---\\n'; cat /rathena/conf/import/bifrost_login.txt 2>/dev/null; printf '---M---\\n'; cat /rathena/conf/import/bifrost_motd.txt 2>/dev/null; printf '---N---\\n'; cat /rathena/conf/import/bifrost_npcs.conf 2>/dev/null; printf '---C---\\n'; cat /rathena/conf/import/bifrost_char.txt 2>/dev/null; printf '---G---\\n'; cat /rathena/conf/import/bifrost_groups.yml 2>/dev/null",
   ], { cwd: projectDir, encoding: "utf8", windowsHide: true })
   const current = check.status === 0 ? check.stdout : ""
-  const expected = `${desiredConf}---H---\n${desiredHelpers}\n---L---\n${desiredLogin}---M---\n${desiredMotd}---N---\n${desiredNpcs}---C---\n${desiredChar}`
+  const expected = `${desiredConf}---H---\n${desiredHelpers}\n---L---\n${desiredLogin}---M---\n${desiredMotd}---N---\n${desiredNpcs}---C---\n${desiredChar}---G---\n${desiredGroups}`
   if (current === expected && !restart) return { rates, changed: false }
-  writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd, desiredNpcs, desiredChar)
+  writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd, desiredNpcs, desiredChar, desiredGroups)
   restartGame()
   return { rates, changed: true }
 }
@@ -594,6 +667,7 @@ export function createAdminBackend({
   getServerStatus = defaultServerStatus(projectDir),
   readLogs = defaultReadLogs(projectDir),
   dumpDatabase = defaultDumpDatabase(projectDir),
+  restoreDatabase = defaultRestoreDatabase(projectDir),
   itemCatalog = createItemCatalog(root),
   searchItems,
   // Told about every saved change, so the host can start or stop the battleground bots.
@@ -651,7 +725,7 @@ export function createAdminBackend({
       const apply = body?.apply !== false
       let restarted = false
       if (apply) {
-        writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved))
+        writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved), formatGroupsYml(saved))
         const needsRestart = body?.forceRestart === true || settingsRequireRestart(previous, saved)
         const npcsUnchanged = JSON.stringify(previous.npcs) === JSON.stringify(saved.npcs) && previous.warperMode === saved.warperMode
         if (!needsRestart && liveNpcsReady()) {
@@ -677,6 +751,40 @@ export function createAdminBackend({
 
     backupDatabase() {
       return dumpDatabase()
+    },
+
+    restoreDatabaseBackup(sql) {
+      const text = String(sql ?? "").trim()
+      if (!text) throw new AdminError(400, "Backup SQL file is empty.")
+      if (!/\b(?:CREATE|INSERT|DROP|SET|USE|ALTER|LOCK)\b/i.test(text)) {
+        throw new AdminError(400, "File does not look like a valid SQL backup.")
+      }
+      restoreDatabase(text)
+      restartGame()
+      return { ok: true, restarted: true }
+    },
+
+    async testLlmChat(body = {}, fetchImpl = globalThis.fetch) {
+      const saved = await readSavedRates(root)
+      const endpoint = String(body.llmEndpoint ?? saved.llmEndpoint ?? defaultLlmConfig.endpoint).trim()
+      const model = String(body.llmModel ?? saved.llmModel ?? defaultLlmConfig.model).trim()
+      const apiKey = String(body.llmApiKey ?? saved.llmApiKey ?? "").trim()
+      if (!/^https?:\/\/\S+$/i.test(endpoint)) throw new AdminError(400, "LLM endpoint must be an http:// or https:// URL.")
+      if (!model) throw new AdminError(400, "LLM model name is required.")
+      const responder = createLlmResponder({
+        getConfig: () => ({ enabled: true, endpoint, model, apiKey }),
+        fetchImpl,
+        timeoutMs: 12000,
+      })
+      const reply = await responder.ask({
+        bot: { name: "Aldric", job: "Lord Knight", level: 92, map: "prontera", role: "wanderer" },
+        speaker: "Host",
+        text: "Hey, ready for an Endless Tower run?",
+        channel: "whisper",
+        bypassLimits: true,
+      })
+      if (!reply) throw new AdminError(502, "LLM returned an empty reply.")
+      return { ok: true, reply }
     },
 
     listAccounts() {
@@ -1083,6 +1191,17 @@ function tokenMatches(provided, expected) {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
+async function readTextBody(request, limit = 64 * 1024 * 1024) {
+  let size = 0
+  const chunks = []
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size > limit) throw new AdminError(413, "Request body is too large.")
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString("utf8")
+}
+
 async function readJsonBody(request, limit = 65536) {
   let size = 0
   const chunks = []
@@ -1207,6 +1326,16 @@ export async function startAdmin({
             "Content-Length": sql.length,
           })
           return response.end(sql)
+        }
+        if (request.method === "POST" && pathname === "/api/server/restore") {
+          const raw = await readTextBody(request)
+          const sql = (request.headers["content-type"] ?? "").includes("application/json")
+            ? JSON.parse(raw || "{}").sql
+            : raw
+          return sendJson(response, 200, await backend.restoreDatabaseBackup(sql))
+        }
+        if (request.method === "POST" && pathname === "/api/llm/test") {
+          return sendJson(response, 200, await backend.testLlmChat(await readJsonBody(request)))
         }
         if (request.method === "GET" && pathname === "/api/accounts") {
           return sendJson(response, 200, { accounts: await backend.listAccounts() })

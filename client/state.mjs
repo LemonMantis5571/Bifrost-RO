@@ -18,6 +18,25 @@ export const hotkeyCount = 38
 // Equipment item kinds that never stack (armor, weapon, pet egg, pet armor, shadowgear). Ammo (10) stacks.
 export const nonStackableKinds = new Set([4, 5, 7, 8, 12])
 
+/** Compact status pills for a visible party or battleground teammate (Frozen, Stunned, Silenced, Devoted, etc.). */
+export function statusBadgesFor(entry) {
+  if (!entry) return []
+  const badges = []
+  const opt1 = entry.opt1 ?? 0
+  if (opt1 === 1) badges.push({ code: "STO", label: "Stone Curse", tone: "cc" })
+  else if (opt1 === 2) badges.push({ code: "FRZ", label: "Frozen", tone: "cc" })
+  else if (opt1 === 3) badges.push({ code: "STN", label: "Stunned", tone: "cc" })
+  else if (opt1 === 4) badges.push({ code: "SLP", label: "Sleep", tone: "cc" })
+  const opt2 = entry.opt2 ?? 0
+  if (opt2 & 0x0004) badges.push({ code: "SIL", label: "Silenced", tone: "debuff" })
+  if (opt2 & 0x0010) badges.push({ code: "BLD", label: "Blinded", tone: "debuff" })
+  if (opt2 & 0x0002) badges.push({ code: "CRS", label: "Cursed", tone: "debuff" })
+  if (opt2 & 0x0001 || opt2 & 0x0080) badges.push({ code: "PSN", label: "Poisoned", tone: "debuff" })
+  if (opt2 & 0x0040) badges.push({ code: "BLE", label: "Bleeding", tone: "debuff" })
+  if (entry.devoted) badges.push({ code: "DEV", label: "Devoted", tone: "buff" })
+  return badges
+}
+
 const emptyOffer = () => ({ items: [], zeny: 0, locked: false })
 const blankCombat = () => ({
   fightStart: 0, lastEventAt: 0, totalTaken: 0, hitsTaken: 0, recentTaken: [],
@@ -132,6 +151,16 @@ export class GameState {
   // The party booking board, as far as this character has seen it: { ads: Map(number -> { index, name, posted, level,
   // map, jobs }), more (the last search had more to show), mine (the number of this character's own entry) }.
   booking = { ads: new Map(), more: false, mine: undefined }
+  // The character's Homunculus (Alchemist / Creator), while active or vaporized.
+  homunculus = undefined
+  // Whether other players may inspect this character's worn equipment (/eq).
+  showEquip = false
+  // Last inspected player equipment (0x0b37) and last Wizard Sense monster card (0x018c).
+  inspect = undefined
+  sense = undefined
+  // Live ailment/devotion telemetry for visible actors (party/BG teammates): Map(id -> { opt1, opt2, devoted }).
+  entityStates = new Map()
+  #devotions = new Map()
 
   reset(accountId = 0) {
     this.self = blankSelf()
@@ -148,6 +177,12 @@ export class GameState {
     this.browsing = undefined
     this.mail = { unread: false, mails: [], reading: undefined, writing: undefined }
     this.booking = { ads: new Map(), more: false, mine: undefined }
+    this.homunculus = undefined
+    this.showEquip = false
+    this.inspect = undefined
+    this.sense = undefined
+    this.entityStates = new Map()
+    this.#devotions = new Map()
     this.map = ""
     this.items = new Map()
     this.skills = new Map()
@@ -404,8 +439,29 @@ export class GameState {
         return true
       }
       case "stateChange": {
+        const prev = this.entityStates.get(event.id)
+        const opt1 = event.opt1 ?? 0
+        const opt2 = event.opt2 ?? 0
+        if (!prev || prev.opt1 !== opt1 || prev.opt2 !== opt2) {
+          this.entityStates.set(event.id, { opt1, opt2, devoted: Boolean(prev?.devoted) })
+          this.#emit("entityStates", event.id)
+        }
         if (event.id !== this.accountId) return false
-        return this.#syncOptStatuses(event.opt1 ?? 0, event.opt2 ?? 0)
+        return this.#syncOptStatuses(opt1, opt2)
+      }
+      case "devotion": {
+        if (event.targets?.length) this.#devotions.set(event.id, new Set(event.targets))
+        else this.#devotions.delete(event.id)
+        const active = new Set()
+        for (const targets of this.#devotions.values()) for (const id of targets) active.add(id)
+        const ids = new Set([...this.entityStates.keys(), ...active])
+        for (const id of ids) {
+          const prev = this.entityStates.get(id) ?? { opt1: 0, opt2: 0, devoted: false }
+          const devoted = active.has(id)
+          if (prev.devoted !== devoted) this.entityStates.set(id, { ...prev, devoted })
+        }
+        this.#emit("entityStates")
+        return true
       }
       case "whisper":
         this.whisperPartner = event.from
@@ -1007,6 +1063,54 @@ export class GameState {
         if (entity) Object.assign(entity, { hp: event.hp, maxHp: event.maxHp })
         return false
       }
+      case "homunInfo": {
+        const prev = this.homunculus
+        this.homunculus = {
+          gid: prev?.gid ?? 0,
+          skills: prev?.skills ?? [],
+          ...event,
+        }
+        this.#emit("homunculus")
+        return true
+      }
+      case "homunParam": {
+        if (!this.homunculus) return false
+        const map = { 1: "exp", 3: "hunger", 4: "intimacy", 5: "hp", 6: "maxHp", 7: "sp", 8: "maxSp", 11: "level", 12: "skillPoints", 22: "nextExp" }
+        const field = map[event.stat]
+        if (!field) return false
+        this.homunculus = { ...this.homunculus, [field]: event.value, ...(field === "hp" ? { alive: event.value > 0 } : {}) }
+        this.#emit("homunculus")
+        return true
+      }
+      case "homunState": {
+        if (event.kind !== 0) return false
+        if (event.state === 2 || event.state === 4) {
+          // Vaporized (2) or deleted (4).
+          if (event.state === 4) this.homunculus = undefined
+          else if (this.homunculus) this.homunculus = { ...this.homunculus, vaporized: true, gid: 0 }
+        } else if (event.gid) {
+          this.homunculus = { ...(this.homunculus ?? { name: "Homunculus", level: 1, hp: 1, maxHp: 1, sp: 0, maxSp: 0, hunger: 100, intimacy: 0, skills: [] }), gid: event.gid, vaporized: false }
+        }
+        this.#emit("homunculus")
+        return true
+      }
+      case "homunSkills": {
+        this.homunculus = { ...(this.homunculus ?? { name: "Homunculus", level: 1, hp: 1, maxHp: 1, sp: 0, maxSp: 0, hunger: 100, intimacy: 0 }), skills: event.skills }
+        this.#emit("homunculus")
+        return true
+      }
+      case "showEquip":
+        this.showEquip = Boolean(event.open)
+        this.#emit("showEquip")
+        return true
+      case "inspectEquip":
+        this.inspect = event
+        this.#emit("inspect")
+        return true
+      case "monsterInfo":
+        this.sense = event
+        this.#emit("sense")
+        return true
       default:
         return false
     }

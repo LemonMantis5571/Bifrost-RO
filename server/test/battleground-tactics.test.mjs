@@ -3,8 +3,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
-  battleSpot, battleView, chooseFocus, castWindowMs, dutyFor, dutyPoint, freshFieldState, freshTeamPlan, noteAnnouncement, noteArea, noteOpened,
-  refugeFor, retreating, teamFocus, teamShape, marchIndependently,
+  battleSpot, battleView, chooseFocus, castWindowMs, dutyFor, dutyPoint, flankCell, freshFieldState, freshTeamPlan,
+  noteAnnouncement, noteArea, noteDanger, noteOpened, refugeFor, retreating, teamFocus, teamShape, marchIndependently,
+  unstackCell,
 } from "../bots/battle.mjs"
 import { canCast, decideAction } from "../bots/combat.mjs"
 import { buildSkills, consumables, efst, jobOf, jobs, skills } from "../bots/builds.mjs"
@@ -318,4 +319,35 @@ test("casters and healers advance when their melee teammate stays still, with in
   // A moving front can be followed again; no front at all also permits an independent advance.
   assert.equal(marchIndependently(impatient, { front: { x: 34, y: 50 }, goal, now: 8100 }), false)
   assert.equal(marchIndependently({}, { goal, now: 1000 }), true)
+})
+
+test("bots unstack off shared tiles, flank around ground AoEs, and use instant PvP counterplay skills", () => {
+  const grid = { width: 40, height: 40, cells: new Uint8Array(1600).fill(1) }
+  const stacked = battleView(fight({ x: 10, y: 10 }, [player(2, 4008, 10, 10)]), { camp: 1, camps })
+  const step = unstackCell(grid, { x: 10, y: 10 }, stacked, new Map(), NOW, { towards: { x: 20, y: 10 } })
+  assert.ok(step && (step.x !== 10 || step.y !== 10), "stacked bot moves off shared tile")
+
+  const clear = battleView(fight({ x: 10, y: 10 }, [player(2, 4008, 12, 10)]), { camp: 1, camps })
+  assert.equal(unstackCell(grid, { x: 10, y: 10 }, clear, new Map(), NOW), undefined)
+
+  const dangers = new Map()
+  noteDanger(dangers, { source: 99, skill: 89, x: 15, y: 10, now: NOW })
+  const flank = flankCell(grid, { x: 9, y: 10 }, { x: 15, y: 10 }, dangers, NOW, { towards: { x: 5, y: 10 } })
+  assert.ok(flank && Math.max(Math.abs(flank.x - 15), Math.abs(flank.y - 10)) > 5, "flank stays outside Storm Gust")
+
+  // High Priest places Pneuma against an enemy Sniper and silences an opened enemy caster with Lex Divina.
+  const vsSniper = fighter("High Priest", { foes: [foe(40, 4012, 18, 10)] })
+  assert.deepEqual(cast(battleMove(vsSniper, playbooks["High Priest"], { focus: 40 })), { skill: skills.pneuma, target: "10,10" })
+  const team = freshTeamPlan()
+  noteOpened(team, 42, NOW)
+  const vsCaster = fighter("High Priest", { foes: [foe(42, 4010, 16, 10)] })
+  assert.deepEqual(cast(battleMove(vsCaster, playbooks["High Priest"], { focus: 42, team })), { skill: skills.lexDivina, target: 42 })
+
+  // Professor lays Wall of Fog against an enemy Sniper.
+  const prof = fighter("Professor", { foes: [foe(43, 4012, 18, 10)] })
+  assert.deepEqual(cast(battleMove(prof, playbooks.Professor, { focus: 43 })), { skill: skills.fogWall, target: "10,10" })
+
+  // High Wizard falls back to instant Magic Crasher when under fire (castWindowMs = 0).
+  const hw = { ...fighter("High Wizard", { foes: [foe(44, 4008, 16, 10)] }), castWindowMs: 0 }
+  assert.deepEqual(cast(battleMove(hw, playbooks["High Wizard"], { focus: 44 })), { skill: skills.magicCrasher, target: 44 })
 })

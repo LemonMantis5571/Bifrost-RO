@@ -751,12 +751,12 @@ export class Effects {
   // `size` cells across that lies on the ground's slope, centred on `cell` when `size` is odd and on the
   // cell's south-west corner when it is even. The picture turns inside the square, slower the bigger it is,
   // and its strength pulses with the turn. `ground(x, y)` gives the world point of a cell corner.
-  castTarget(ground, cell, size, duration, { start = performance.now() } = {}) {
+  castTarget(ground, cell, size, duration, { start = performance.now(), side } = {}) {
     if (!(size > 0)) return { stop() {} }
     const first = { x: cell.x - Math.floor(size / 2), y: cell.y - Math.floor(size / 2) }
     const points = []
     for (let y = 0; y <= size; y++) for (let x = 0; x <= size; x++) points.push(ground(first.x + x, first.y + y))
-    const effect = { kind: "target", at: () => points[0], points, size, start, duration, done: false }
+    const effect = { kind: "target", at: () => points[0], points, size, start, duration, side, done: false }
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }
@@ -930,6 +930,7 @@ export class Effects {
     // wall, so each aura gives way a little as more of them share the screen.
     const auras = this.playing.reduce((count, effect) => count + (effect.kind === "aura" ? 1 : 0), 0)
     this.auraShare = Math.min(1, 1.7 / Math.sqrt(Math.max(1, auras)))
+    const clarity = this.clarity ?? "full"
     for (const effect of this.playing) {
       const origin = effect.at?.()
       if (!origin) {
@@ -937,6 +938,13 @@ export class Effects {
         continue
       }
       if (now < effect.start) continue
+      if (clarity === "minimal" && (effect.kind === "aura" || (effect.kind === "str" && !effect.loop))) {
+        if (effect.kind === "str" && effect.loaded) {
+          const frame = ((now - effect.start) * effect.loaded.str.fps) / 1000
+          if (frame > effect.loaded.str.maxKey) effect.done = true
+        }
+        continue
+      }
       if (effect.kind === "str") this.#strQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "builtin") this.#builtinQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
@@ -944,6 +952,16 @@ export class Effects {
       else if (effect.kind === "target") this.#targetQuads(effect, now, quads)
       else if (effect.kind === "lockon") this.#lockOnQuads(effect, origin, now, quads)
       else if (effect.kind === "rise") this.#riseQuads(effect, origin, camera, now, quads)
+    }
+    if (clarity === "clean" && quads.length > 0) {
+      // Cap additive over-exposure during dense 10v10 BG/WoE fights so spells stay readable.
+      const dense = quads.length > 36
+      for (const quad of quads) {
+        if (quad.blend?.[1] === 2 && quad.color) {
+          quad.color = [quad.color[0], quad.color[1], quad.color[2], quad.color[3] * (dense ? 0.58 : 0.78)]
+          if (dense && quad.glow === undefined) quad.glow = false
+        }
+      }
     }
     return quads
   }
@@ -2002,26 +2020,67 @@ export class Effects {
         }
         return
       }
+      case "edp_aura": {
+        // Assassin Cross Enchant Deadly Poison: swirling violet venom column + rising toxic sparks.
+        const dur = 900
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = Math.sin(t * Math.PI) * 0.65
+        const tex = this.#effectTex("ring_blue.tga") ?? this.swirl
+        const spark = this.#effectTex("pok1.tga") ?? this.glow
+        this.#emitCylinder(quads, origin, tex, {
+          bottomRadius: 0.72, topRadius: 0.42 + t * 0.48, height: 2.3 * Math.min(1, t * 2.2), sides: 14,
+          spin: t * 5.2, color: [0.68, 0.16, 0.92, alpha],
+        })
+        this.#emitRing(quads, origin, this.circle, { radius: 0.9 + t * 0.55, yOffset: 0.08, spin: -t * 3.2, color: [0.58, 0.14, 0.88, alpha * 0.75] })
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + t * 4.5
+          const r = 0.45 + 0.35 * Math.sin(t * Math.PI)
+          const pt = [origin[0] + Math.cos(ang) * r, origin[1] + 0.25 + ((t * 1.4 + i / 6) % 1) * 2.1, origin[2] + Math.sin(ang) * r]
+          this.#emitBillboard(quads, pt, camera, spark, { hw: 0.18, color: [0.76, 0.26, 1, alpha] })
+        }
+        return
+      }
+      case "cloak_puff": {
+        // Quick pale shadow-mist burst when entering Cloaking.
+        const dur = 480
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const alpha = (1 - t) * 0.45
+        const tex = this.#effectTex("fog.tga") ?? this.glow
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2 + t * 1.6
+          const r = 0.2 + t * 0.65
+          const pt = [origin[0] + Math.cos(ang) * r, origin[1] + 0.7 + t * 0.5, origin[2] + Math.sin(ang) * r]
+          this.#emitBillboard(quads, pt, camera, tex, { hw: 0.55 + t * 0.35, color: [0.75, 0.8, 0.92, alpha], blend: [5, 6], glow: false })
+        }
+        return
+      }
       case "grandcross":
       case "granddarkness": {
-        // Authentic RO 4-arm cross of blazing vertical light pillars (Holy Grand Cross / Dark Grand Cross).
+        // Authentic RO 4-arm cross of vertical light pillars (Holy Grand Cross / Dark Grand Cross).
+        // Thirteen overlapping additive pillars sum quickly, so keep each pillar's alpha controlled
+        // so the cross reads crisply instead of washing out into a solid white rectangle.
         const dur = 1350
         if (age >= dur) { effect.done = true; return }
         const t = age / dur
         const dark = effect.name === "granddarkness"
-        const alpha = Math.sin(t * Math.PI) * 0.88
+        const fade = Math.sin(t * Math.PI)
+        const pillarAlpha = fade * 0.24
         const tex = this.#effectTex(dark ? "ring_red.tga" : "ring_yellow.tga") ?? this.swirl
-        const pillarCol = dark ? [0.78, 0.14, 0.92, alpha] : [1, 0.94, 0.65, alpha]
-        const ringCol = dark ? [0.95, 0.16, 0.3, alpha * 0.85] : [1, 0.88, 0.45, alpha * 0.85]
+        const pillarCol = dark ? [0.78, 0.16, 0.94, pillarAlpha] : [1, 0.84, 0.38, pillarAlpha]
+        const ringCol = dark ? [0.92, 0.18, 0.36, fade * 0.55] : [1, 0.82, 0.32, fade * 0.55]
         const arms = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [3, 0], [-3, 0], [0, 3], [0, -3]]
         for (const [gx, gz] of arms) {
+          const center = gx === 0 && gz === 0
           const spot = [origin[0] + gx * 1.05, origin[1], origin[2] + gz * 1.05]
           this.#emitCylinder(quads, spot, tex, {
-            bottomRadius: 0.58, topRadius: 0.58, height: 4.4 * Math.min(1, t * 2.4), sides: 4, spin: Math.PI / 4,
-            color: pillarCol,
+            bottomRadius: center ? 0.56 : 0.48, topRadius: center ? 0.56 : 0.48,
+            height: 4.0 * Math.min(1, t * 2.6), sides: 4, spin: Math.PI / 4,
+            color: pillarCol, glow: center ? undefined : false,
           })
         }
-        this.#emitRing(quads, origin, this.circle, { radius: 3.4, yOffset: 0.1, spin: t * 1.6, color: ringCol })
+        this.#emitRing(quads, origin, this.circle, { radius: 3.3, yOffset: 0.09, spin: t * 1.5, color: ringCol, glow: false })
         return
       }
       case "breath_fire":
@@ -2242,12 +2301,16 @@ export class Effects {
       return [cos * u - sin * v + 0.5, sin * u + cos * v + 0.5]
     }
     const point = (x, y) => points[y * (size + 1) + x]
+    const tint = effect.side === "enemy" || effect.side === "team-b" ? [1, 0.36, 0.32]
+      : effect.side === "ally" || effect.side === "team-a" ? [0.45, 0.82, 1]
+      : [1, 1, 1]
+    const tintAlpha = effect.side && (this.clarity === "clean" || this.clarity === "minimal") ? Math.min(1, alpha * 1.25) : alpha
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         // Top left, top right, bottom left, bottom right, as seen from the south.
         const order = [[x, y + 1], [x + 1, y + 1], [x, y], [x + 1, y]]
         quads.push({
-          texture, anchor: point(x, y), flat: true, blend: [5, 6], color: [1, 1, 1, alpha], glow: false,
+          texture, anchor: point(x, y), flat: true, blend: [5, 6], color: [tint[0], tint[1], tint[2], tintAlpha], glow: false,
           corners: order.flatMap(([cx, cy]) => point(cx, cy)), uvs: order.flatMap(([cx, cy]) => uvAt(cx, cy)),
         })
       }

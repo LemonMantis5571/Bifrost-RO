@@ -190,3 +190,19 @@ test("a map's short name drops what follows the comma", () => {
   assert.equal(shortMap("Payon Cave"), "Payon Cave")
   assert.equal(shortMap(undefined), "")
 })
+
+test("entities whose original models are .gr2 (Flavius Guardians, Emperium, Treasure Chests) get 2D sprite fallbacks", async t => {
+  files.entities[1949] = { kind: "monster", sprite: null, name: "Camp Guardian", level: 90, hp: 50000 }
+  files.entities[1950] = { kind: "monster", sprite: null, name: "Camp Guardian", level: 90, hp: 50000 }
+  files.entities[1288] = { kind: "monster", sprite: null, name: "Emperium", level: 90, hp: 68430 }
+  t.after(() => { delete files.entities[1949]; delete files.entities[1950]; delete files.entities[1288] })
+  const { locale } = await load(t)
+  const mon = String.fromCodePoint(0xbaac, 0xc2a4, 0xd130)
+  assert.equal(locale.entity(1949).sprite, `${mon}/khalitzburg`)
+  assert.equal(locale.entity(1949).hp, 50000)
+  assert.equal(locale.entity(1950).sprite, `${mon}/raydric_archer`)
+  assert.equal(locale.entity(1288).sprite, `${mon}/s_empel_1`)
+  assert.equal(locale.entity(1324).sprite, "npc/4_treasure_box")
+  // An explicit sprite from entities.json is always respected over the fallback.
+  assert.equal(locale.entity(1002).sprite, "m/poring")
+})

@@ -4,6 +4,7 @@
 // online, a whisper or a removal from the right-click menu, and a friend added by name (rAthena's
 // clif_parse_FriendsListAdd; the other player is asked).
 import { shortMap } from "../i18n.mjs"
+import { statusBadgesFor } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { bar } from "./hud.mjs"
@@ -97,6 +98,10 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
       } else {
         bars.mana.root.hidden = true
       }
+      if (bars.badges) {
+        const list = statusBadgesFor(state.entityStates.get(accountId))
+        bars.badges.replaceChildren(...list.map(b => el("span", { class: `status-pill ${b.tone}`, title: b.label, textContent: b.code })))
+      }
     }
   }
 
@@ -148,9 +153,11 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
           mana.set(sp, maxSp)
           mana.root.title = `${sp} / ${maxSp} SP`
         }
-        memberBars.set(member.accountId, { health, mana })
+        const badges = el("span", { class: "member-badges" },
+          ...statusBadgesFor(state.entityStates.get(member.accountId)).map(b => el("span", { class: `status-pill ${b.tone}`, title: b.label, textContent: b.code })))
+        memberBars.set(member.accountId, { health, mana, badges })
         const node = el("div", { class: `member${member.online ? "" : " offline"}${self ? " self" : ""}` },
-          el("div", { class: "name" }, member.leader ? el("span", { class: "crown", title: ui.party.leader, textContent: "♛" }) : null, el("span", { textContent: member.name })),
+          el("div", { class: "name" }, member.leader ? el("span", { class: "crown", title: ui.party.leader, textContent: "♛" }) : null, el("span", { textContent: member.name }), badges),
           el("div", { class: "map", title: member.online ? locale.mapName(member.map) : "", textContent: member.online ? shortMap(locale.mapName(member.map)) : ui.party.offline }),
           el("div", { class: "sub", textContent: member.online ? ui.party.level(member.level ?? state.self.level, locale.jobName(member.job)) : "" }),
           member.online ? health.root : null,
@@ -174,6 +181,10 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
   state.on("friends", () => { if (view === "friends") render() })
   // Update own HP/SP bars in-place so regen ticks never wipe the invite input field.
   state.on("self", () => {
+    if (!win.isOpen || !state.party || view !== "party") return
+    updateVitalsInPlace(state.party)
+  })
+  state.on("entityStates", () => {
     if (!win.isOpen || !state.party || view !== "party") return
     updateVitalsInPlace(state.party)
   })

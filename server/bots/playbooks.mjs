@@ -63,6 +63,7 @@ export const playbooks = Object.freeze({
       { skill: skills.bowlingBash, level: 10, on: "focus", if: "clump", range: 2, sp: 22 },
       { skill: skills.headCrush, level: 5, on: "focus", range: 4, sp: 23, every: 9000 },
       { skill: skills.bowlingBash, level: 10, on: "focus", range: 2, sp: 60 },
+      { skill: skills.bash, level: 10, on: "focus", range: 1.5, sp: 15, every: 3500 },
     ],
   },
   Knight: {
@@ -84,6 +85,7 @@ export const playbooks = Object.freeze({
       { skill: skills.pressure, level: 5, on: "focus", if: "magic", range: 9, sp: 50, every: 8000 },
       { skill: skills.grandCross, level: 10, on: "self", min: 2, near: 2, hp: 0.7, sp: 100, every: 8000 },
       { skill: skills.shieldChain, level: 5, on: "focus", range: 4, sp: 40 },
+      { skill: skills.shieldCharge, level: 5, on: "focus", range: 1.5, sp: 10, every: 5000 },
     ],
   },
   Crusader: {
@@ -102,14 +104,18 @@ export const playbooks = Object.freeze({
     line: "back", reach: 8, picks: "team", prey: backLineFirst, retreatAt: 0.4, healsFirst: true, buffs: [],
     moves: [
       { skill: skills.safetyWall, level: 10, on: "under", if: "pressed", sp: 40, every: 8000, needs: [consumables.blueGem] },
+      { skill: skills.pneuma, level: 1, on: "under", if: "ranged", sp: 10, every: 10000 },
       { skill: skills.lexAeterna, level: 1, on: "focus", if: "fresh", range: 9, sp: 10, opens: true },
+      { skill: skills.lexDivina, level: 5, on: "focus", if: "magic", range: 9, sp: 20, every: 12000 },
     ],
   },
   Priest: {
     line: "back", reach: 8, picks: "team", prey: backLineFirst, retreatAt: 0.4, healsFirst: true, buffs: [],
     moves: [
       { skill: skills.safetyWall, level: 10, on: "under", if: "pressed", sp: 40, every: 8000, needs: [consumables.blueGem] },
+      { skill: skills.pneuma, level: 1, on: "under", if: "ranged", sp: 10, every: 10000 },
       { skill: skills.lexAeterna, level: 1, on: "focus", if: "fresh", range: 9, sp: 10, opens: true },
+      { skill: skills.lexDivina, level: 5, on: "focus", if: "magic", range: 9, sp: 20, every: 12000 },
     ],
   },
   // Wizards freeze a clump with Storm Gust and finish a frozen target with Jupitel Thunder (Wind on a frozen,
@@ -126,6 +132,8 @@ export const playbooks = Object.freeze({
       { skill: skills.meteorStorm, level: 10, on: "cluster", min: 2, splash: 3, range: 9, sp: 64, spread: true },
       { skill: skills.quagmire, level: 5, on: "cluster", min: 2, splash: 2, range: 9, sp: 25, every: 15000, spread: true },
       { skill: skills.jupitelThunder, level: 10, on: "focus", range: 9, sp: 47 },
+      { skill: skills.frostDiver, level: 1, on: "focus", if: "pressed", range: 5, sp: 25, every: 4500 },
+      { skill: skills.magicCrasher, level: 1, on: "focus", range: 9, sp: 8, every: 1200 },
     ],
   },
   Wizard: {
@@ -138,6 +146,7 @@ export const playbooks = Object.freeze({
       { skill: skills.meteorStorm, level: 10, on: "cluster", min: 2, splash: 3, range: 9, sp: 64, spread: true },
       { skill: skills.quagmire, level: 5, on: "cluster", min: 2, splash: 2, range: 9, sp: 25, every: 15000, spread: true },
       { skill: skills.jupitelThunder, level: 10, on: "focus", range: 9, sp: 47 },
+      { skill: skills.frostDiver, level: 1, on: "focus", if: "pressed", range: 5, sp: 25, every: 4500 },
     ],
   },
   // Professors and Sages break an enemy's cast with Spell Breaker, lay Land Protector under their team when
@@ -148,6 +157,7 @@ export const playbooks = Object.freeze({
     buffs: [buff(skills.energyCoat, 1, efst.energyCoat, 300000, 30)],
     moves: [
       { skill: skills.spellBreaker, level: 5, on: "caster", range: 9, sp: 10 },
+      { skill: skills.fogWall, level: 1, on: "under", if: "ranged", sp: 25, every: 18000 },
       { skill: skills.landProtector, level: 5, on: "under", if: "wizards", sp: 50, every: 60000, needs: [consumables.blueGem, consumables.yellowGem] },
       { skill: skills.soulBurn, level: 5, on: "focus", if: "magic", range: 9, sp: 120, every: 15000 },
       { skill: skills.dispell, level: 5, on: "focus", if: "tank", range: 9, sp: 1, every: 10000, needs: [consumables.yellowGem] },
@@ -230,6 +240,7 @@ export const playbooks = Object.freeze({
       { skill: skills.zen, level: 1, on: "self", if: "calm", below: 5, sp: 20 },
       { skill: skills.asuraStrike, level: 5, on: "focus", if: ["opened", "magic"], range: 2, spheres: 5, fury: true, spShare: 0.4 },
       { skill: skills.investigate, level: 5, on: "focus", range: 2, spheres: 1, sp: 40 },
+      { skill: skills.palmStrike, level: 5, on: "focus", range: 1.5, fury: true, sp: 10, every: 4500 },
     ],
   },
   Monk: {
@@ -334,6 +345,7 @@ const checks = {
   // No enemy in reach to break a cast.
   calm: (_, ctx) => !enemiesOf(ctx).some(enemy => distance(enemy.position, ctx.self.position) <= 9),
   wizards: (_, ctx) => enemiesOf(ctx).some(enemy => roleOf.get(enemy.job) === "caster" && distance(enemy.position, ctx.self.position) <= 14),
+  ranged: (_, ctx) => enemiesOf(ctx).some(enemy => roleOf.get(enemy.job) === "ranged" && distance(enemy.position, ctx.self.position) <= 11),
 }
 const passes = (entry, unit, ctx, team) => {
   if (!entry.if) return true

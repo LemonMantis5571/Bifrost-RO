@@ -18,11 +18,16 @@ export const iconAllowed = path => typeof path === "string" && path.toLowerCase(
 export const pictureAllowed = path => typeof path === "string" && !path.includes("..")
   && (path.toLowerCase().startsWith(cardArtPrefix) || path.toLowerCase().startsWith(collectionPrefix))
 
-const menuIcons = {
+export const menuIcons = {
   status: "status", equipment: "equip", inventory: "item", skills: "skill", quests: "quest",
   party: "party", guild: "guild", battleground: "battle", options: "option",
-  // Bifrost's leveling guide takes the game's own Adventurer's Guide button.
+  // Bifrost's leveling guide takes the game's own Adventurer's Guide button, and the Field Journal
+  // uses the game's Navigation compass button.
   leveling: "adventureguide",
+  world: "navigation",
+  mail: "mail",
+  booking: "booking",
+  chatroom: "chatting",
 }
 
 // An item's or a skill's picture is 24 pixels square and is shown larger than that. Stretched by the

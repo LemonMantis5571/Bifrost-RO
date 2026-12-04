@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.4.0 — 2026-12-03
+
+- **Homunculus window (`Alt+R`) with built-in AI.** View HP, SP, EXP, Hunger, Intimacy, stats and skill icons, feed, follow, rename, release, right-click monsters to attack, and configure Aggressive/Defensive/Passive behavior, automatic feeding at ≤25% hunger, and per-skill auto-casting without editing Lua files.
+- **Crafting, View Equipment and Monster Sense.** Rich crafting modal for Arrow Crafting, Blacksmith forging and Alchemist pharmacy with item icons, bag counts and batch Craft ×5; right-click players to inspect worn gear (`/eq` toggle supported); color-coded 9-element Monster Info window for Wizard Sense.
+- **Battleground visuals and PvP clarity.** Added missing Pre-Renewal skill and special-effect visuals (Meteor Storm, EDP, True Sight, Body Relocation, Spiral Pierce, Sharp Shooting, Shield Chain, Pneuma, Cloaking, ailment effects and cleaner Grand Cross), added an Effects Clarity setting (`Full`, `Clean PvP`, `Minimal`) with ally/enemy AoE cast tinting, and added live ailment pills on the Party window and Battleground team strip.
+- **Smarter battleground bot players.** Bots unstack instead of clumping on one cell, escape enemy AoEs before retreating, kite instead of freezing while injured, flank around ground hazards, and use expanded class playbooks (Pneuma, Lex Divina, Wall of Fog, Frost Diver, Magic Crasher, Bash, Shield Charge, Palm Push Strike).
+- **Host admin and optional LLM bot chat.** Added live-applied optional Ollama / OpenAI-compatible LLM chat for bots (with test button and automatic scripted fallback), a player `@` commands switch, and one-click database backup restore in the admin page.
+- **Fixes.** Restored Field Journal titles, tabs, buttons and icons (fixing the duplicate `world` string table, missing `bt_navigation.bmp` dock icon and double-prefixed Atlas item icons), and added 2D sprite fallbacks for `.gr2` entities so Flavius Camp Guardians, Castle Guardians, Thor Volcano Guardians, Emperiums and Treasure Chests are visible and targetable.
+
 ## v0.3.0 — 2026-12-03
 
 - Add the Field Journal: character-owned companions, favorites, off-duty/call-back controls, skill selection, combat duties, resting/healing thresholds, and real inventory trades.

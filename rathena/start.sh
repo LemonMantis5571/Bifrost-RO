@@ -156,6 +156,12 @@ EOF
 if [ -f conf/import/bifrost_login.txt ]; then
     cat conf/import/bifrost_login.txt >> conf/import/login_conf.txt
 fi
+# Optional quality-of-life @ commands for group-0 players, written by the admin panel.
+if [ -f conf/import/bifrost_groups.yml ]; then
+    cp conf/import/bifrost_groups.yml conf/import/groups.yml
+else
+    rm -f conf/import/groups.yml
+fi
 # The message of the day: the host's own from the admin page, or else Bifrost's greeting in place of rAthena's.
 if [ -f conf/import/bifrost_motd.txt ]; then
     cp conf/import/bifrost_motd.txt conf/motd.txt

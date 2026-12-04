@@ -42,6 +42,9 @@ import { createEmotions } from "./ui/emotions.mjs"
 import { createToggles } from "./toggles.mjs"
 import { createChatRoom } from "./ui/chatroom.mjs"
 import { createCart } from "./ui/cart.mjs"
+import { createCrafting } from "./ui/crafting.mjs"
+import { createHomunculus } from "./ui/homunculus.mjs"
+import { createEquipInspect, createSense } from "./ui/inspect.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
 import { createMail } from "./ui/mail.mjs"
 import { createBooking } from "./ui/booking.mjs"
@@ -320,18 +323,21 @@ async function start() {
   // Things that happen to the player and deserve a line in the chat log, or a question.
   function narrate(event) {
     switch (event.type) {
-      case "arrowMaterials": {
-        if (!event.items.length || choosingArrowMaterial) break
-        choosingArrowMaterial = true
-        const map = state.map
-        locale.prepareItems(event.items).catch(() => {}).then(async () => {
-          if (state.map !== map) return
-          const value = await chooseOption("Arrow Crafting: choose a material",
-            event.items.map(id => ({ value: id, label: nameOf(id) })))
-          if (value && state.map === map) session.craftArrows(value)
-        }).catch(error => tell(error.message)).finally(() => { choosingArrowMaterial = false })
+      case "arrowMaterials":
+        if (event.items.length) windows.crafting.openArrowMaterials(event.items)
         break
-      }
+      case "makableItems":
+        if (event.items.length) windows.crafting.openRecipes(event.items)
+        break
+      case "makingResult":
+        locale.prepareItems([event.itemId]).catch(() => {}).then(() => {
+          const itemName = nameOf(event.itemId)
+          tell(event.ok ? ui.crafting.ok(itemName) : ui.crafting.fail(itemName))
+        })
+        break
+      case "showEquip":
+        tell(event.open ? ui.inspectEquip.shown : ui.inspectEquip.hidden)
+        break
       case "talkieBox":
         if (event.text) tell(event.text)
         break
@@ -1070,7 +1076,14 @@ async function start() {
     const name = actor.name.split("#")[0]
     if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => controls.talk(actor.id) }], name)
     if (!actor.dead && (actor.kind === "monster" || (actor.kind === "player" && !actor.self && state.isEnemy(actor.id)))) {
-      return openMenu(x, y, [{ label: ui.world.attack(name), action: () => controls.attack(actor) }], name)
+      const homun = state.homunculus
+      return openMenu(x, y, [
+        { label: ui.world.attack(name), action: () => controls.attack(actor) },
+        actor.kind === "monster" && homun?.gid && !homun.vaporized && homun.alive !== false && {
+          label: ui.homunculus.attack(name), action: () => session.homunAttack(homun.gid, actor.id, true),
+        },
+        actor.kind === "player" && { label: ui.inspectEquip.view, action: () => session.inspectEquipment(actor.id) },
+      ], name)
     }
     // On the character itself: sitting, which has a key on a keyboard and nothing else on a phone.
     if (actor.self) {
@@ -1083,6 +1096,7 @@ async function start() {
     const guild = state.guild
     openMenu(x, y, [
       { label: ui.world.whisper(name), action: () => hud.whisperTo(name) },
+      { label: ui.inspectEquip.view, action: () => session.inspectEquipment(actor.id) },
       !state.trade && {
         label: ui.trade.request(name), action: () => {
           state.requestTrade({ name, level: entity?.level ?? "?" })
@@ -1135,6 +1149,10 @@ async function start() {
     }
     if (cmd === "/guide") {
       windows.leveling.open()
+      return true
+    }
+    if (cmd === "/eq" || cmd === "/equip") {
+      session.setShowEquip(!state.showEquip)
       return true
     }
     return originalCommand(raw)
@@ -1330,6 +1348,13 @@ async function start() {
     emotions: createEmotions({ assets, keys, onEmote: showEmotion }),
     chatroom: createChatRoom({ state, session }),
     cart: createCart({ state, locale, assets, onTake: carted => takeFromCart(carted), onPut: index => putInCart(state.items.get(index)), onInspect: inspectItem }),
+    crafting: createCrafting({ state, locale, assets, session, onNotice: tell }),
+    homunculus: createHomunculus({
+      state, session, locale, assets, onNotice: tell,
+      onCastSkill: sk => { controls.aim({ ...sk, id: sk.id, level: sk.level, kind: sk.kind }); canvas.focus() },
+    }),
+    equipInspect: createEquipInspect({ state, locale, assets, onInspect: inspectItem }),
+    sense: createSense({ state, locale }),
     vending: createVending({ state, locale, assets, session, onInspect: inspectItem }),
     shopbrowse: createShopBrowser({ state, locale, assets, session, onInspect: inspectItem }),
     mail: createMail({ state, locale, assets, session, onAttach: index => attachToMail(state.items.get(index)), onInspect: inspectItem }),
@@ -1367,7 +1392,7 @@ async function start() {
     else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "booking"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "booking"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)

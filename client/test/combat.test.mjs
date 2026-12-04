@@ -764,8 +764,9 @@ test("Homunculus packets encode commands and decode stats, GID, params, and skil
     data.setUint32(61, 950, true)
   })
   assert.deepEqual(info, {
-    type: "homunInfo", name: "Flan", vaporized: false, alive: true, level: 99, hunger: 90, intimacy: 911,
-    hp: 11500, maxHp: 11500, sp: 950, maxSp: 950,
+    type: "homunInfo", name: "Flan", renamed: false, vaporized: false, alive: true, level: 99, hunger: 90, intimacy: 911,
+    atk: 0, matk: 0, hit: 0, crit: 0, def: 0, mdef: 0, flee: 0, aspd: 0,
+    hp: 11500, maxHp: 11500, sp: 950, maxSp: 950, exp: 0, nextExp: 0, skillPoints: 0, attackRange: 0,
   })
   assert.deepEqual(packet(0x0ba5, 12, data => {
     data.setUint16(2, 5, true)
@@ -789,7 +790,7 @@ test("Homunculus packets encode commands and decode stats, GID, params, and skil
   })
   assert.deepEqual(skillList, {
     type: "homunSkills",
-    skills: [{ id: 8013, kind: 1, level: 5, sp: 30, range: 9, name: "HVAN_CAPRICE" }],
+    skills: [{ id: 8013, kind: 1, level: 5, sp: 30, range: 9, name: "HVAN_CAPRICE", upgradable: false }],
   })
 
   // Creator & Homunculus visual mappings are wired up cleanly.
