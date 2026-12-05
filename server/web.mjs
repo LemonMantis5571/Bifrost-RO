@@ -18,6 +18,7 @@ const compressedAssets = new Set([".act", ".bmp", ".gat", ".gnd", ".lub", ".lua"
 const staticTypes = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2",
 }
 const assetTypes = {
@@ -31,7 +32,7 @@ const assetExtensions = new Set([
 const assetRoots = /^(?:data|system|systemen|bgm|skin)\//
 
 // The client folders that are served as the web application. Tests and vendored build files stay private.
-const clientFiles = /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:html|css|mjs|js|json|svg|png|ico|woff2)$/
+const clientFiles = /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:html|css|mjs|js|json|webmanifest|svg|png|ico|woff2)$/
 
 class Cache {
   #entries = new Map()

@@ -21,10 +21,14 @@ if (typeof ResizeObserver !== "undefined") {
 
 export function attachTooltip(target, build) {
   const place = event => {
+    if (event.pointerType === "touch") return
     lastEvent = event
     placeAt(event)
   }
   target.addEventListener("pointerenter", async event => {
+    // Tapping on a touchscreen fires pointerenter without pointerleave; skip hover tooltips on touch
+    // so tapping skills or potions never leaves a floating card stuck over the battlefield.
+    if (event.pointerType === "touch") return
     lastEvent = event
     const content = await build()
     if (!content || !target.isConnected) return

@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.5.0 — 2026-12-04
+
+- **Mobile playability & PWA support.** Added a collapsible chat bar with unread badges (freeing ~140px of vertical play area on phones), a coarse-pointer Touch Quick-Action Pad (`Atk` nearest/cycle, `Loot` nearest with drop badge, `Sit/Stand`, `Cam` reset, and `Full` screen toggle), double-tap quick-cast on skills, finger-friendly touch hitboxes (+14px on monsters, drops and traps), single-tap inventory action menus on touch, safe-area inset padding, suppressed stuck touch hover tooltips, and a standalone `manifest.webmanifest`.
+- **Click Party member to cast & Hotbar skill-level menu.** Clicking or tapping a teammate's row in the Party window (`Alt+Z`) now targets them for aimed skills (Heal, Blessing, Resurrection, Devotion, Soul Change, etc.), and right-clicking/long-pressing a multi-level skill slot on the hotbar opens a cast-level picker (`Max`, `Lv.N-1..1`, `Clear slot`) so lower-level casting works without a mouse wheel.
+- **Equipment Swap Sets.** Save up to three worn gear loadouts per character directly in the Equipment window footer and swap between them with one click.
+- **Session EXP/hr & classic slash toggles.** Added live Base/Job EXP/hr and next-level ETA tracking on the Basic Information EXP bars (`/exp`, `/exp reset`), plus classic `/bgm`, `/sound`, `/effect`, and `/ns` (`/noshift`) chat commands.
+- **Live Convex Mirror tracking & Minimap hover labels.** Fixed `0x0293` (`ZC_BOSS_INFO`) packet status codes so Convex Mirror tracks MVP movement and teleports live with minimap coordinates, clears stale marks when the boss dies or the effect ends, shows warp/party/guild/companion/MVP hover labels on the minimap, and pins active Field Journal companions on the same map.
+- **Phone Invite QR in Admin.** Added a **Phone QR** button in the admin panel (`/api/invite`) displaying a scannable SVG QR code and copyable link so friends can join on mobile in seconds.
+
 ## v0.4.0 — 2026-12-03
 
 - **Homunculus window (`Alt+R`) with built-in AI.** View HP, SP, EXP, Hunger, Intimacy, stats and skill icons, feed, follow, rename, release, right-click monsters to attack, and configure Aggressive/Defensive/Passive behavior, automatic feeding at ≤25% hunger, and per-skill auto-casting without editing Lua files.

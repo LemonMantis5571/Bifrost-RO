@@ -270,3 +270,17 @@ export function qrLines(text, { quiet = 2 } = {}) {
   }
   return lines
 }
+
+/** Crisp standalone SVG QR code for web UIs (e.g. the Admin panel's mobile invite link). */
+export function qrSvg(text, { quiet = 2, moduleSize = 5 } = {}) {
+  const modules = qrModules(text)
+  const size = modules.length + quiet * 2
+  const rects = []
+  for (let y = 0; y < modules.length; y++) {
+    for (let x = 0; x < modules.length; x++) {
+      if (modules[y][x]) rects.push(`<rect x="${x + quiet}" y="${y + quiet}" width="1" height="1"/>`)
+    }
+  }
+  const px = size * moduleSize
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="Invite QR code"><rect width="${size}" height="${size}" fill="#ffffff"/><g fill="#111827">${rects.join("")}</g></svg>`
+}

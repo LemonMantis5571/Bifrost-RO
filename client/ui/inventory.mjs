@@ -1,5 +1,6 @@
 // Inventory and Equipment windows. What happens when an item is used, offered or dropped is decided by
 // main.mjs (it depends on whether a trade or a shop is open); these windows show and pass on.
+import { createGearSets, planGearSwap, setCount } from "../gear-sets.mjs"
 import { equipSlots } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -204,6 +205,19 @@ export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onIns
     dataset: { index: item.index, itemId: item.id }, "aria-label": `${labelName}${item.count > 1 ? ` ×${item.count}` : ""}`,
   }, icon(assets, info.icon), item.count > 1 ? el("span", { class: "count", textContent: String(item.count) }) : null)
   attachTooltip(node, () => itemTooltip(info, item, locale, assets))
+  let touchTap = false
+  node.addEventListener("pointerdown", event => { touchTap = event.pointerType === "touch" })
+  node.addEventListener("click", event => {
+    // On touchscreens (no mouse hover, no HTML5 drag-and-drop, flaky double-tap on small slots),
+    // a single tap opens the item action menu (Inspect, Use/Equip, To skill bar, Store/Trade/Drop).
+    if (!touchTap) return
+    touchTap = false
+    const box = node.getBoundingClientRect()
+    const x = event.clientX || (box.left + box.width / 2)
+    const y = event.clientY || (box.top + box.height / 2)
+    if (onMenu) onMenu(item, x, y)
+    else onInspect?.(info, item)
+  })
   node.addEventListener("dblclick", () => onActivate?.(item))
   node.addEventListener("keydown", event => {
     if (event.key !== "Enter") return
@@ -311,19 +325,71 @@ const leftSlots = ["headTop", "headBottom", "weapon", "garment", "accessoryLeft"
 const rightSlots = ["headMid", "armor", "shield", "shoes", "accessoryRight"]
 
 // `drawSelf(canvas)` draws the character as they look now.
-export function createEquipment({ state, locale, assets, session, onInspect, drawSelf = () => {} }) {
+export function createEquipment({ state, locale, assets, session, onInspect, onNotice, drawSelf = () => {} }) {
   const left = el("div", { class: "column" })
   const right = el("div", { class: "column" })
   const ammoHost = el("div", { class: "column ammo-host" })
   const figure = el("div", { class: "figure" })
   const picture = el("canvas", { class: "portrait", width: 200, height: 240, "aria-hidden": "true" })
+  const gearSets = createGearSets()
+  const setsBar = el("div", { class: "gear-sets", role: "group", "aria-label": "Equipment swap sets" })
   let renderSeq = 0
   let drawnSelf = ""
   const win = createWindow({
     name: "equipment", title: ui.windows.equipment, hint: ui.windows.shortcuts.equipment, x: 660, y: 120, width: 496,
     content: el("div", { class: "paper-doll" }, left, figure, right, ammoHost),
-    footer: el("span", { textContent: ui.equipment.hint }), onOpen: () => render(),
+    footer: el("div", { class: "equip-foot" }, setsBar, el("span", { textContent: ui.equipment.hint })), onOpen: () => render(),
   })
+
+  function equipSet(slot) {
+    const sets = gearSets.list(state.characterId)
+    const preset = sets[slot]
+    if (!preset?.length) {
+      const saved = gearSets.save(state.characterId, slot, state.items.values())
+      onNotice?.(`Saved ${saved?.length ?? 0} equipped items to Set ${slot + 1}.`)
+      renderSets()
+      return
+    }
+    const { equip, missing } = planGearSwap(preset, state.items.values())
+    equip.forEach((step, idx) => {
+      setTimeout(() => session.equip(step.index, step.location), idx * 75)
+    })
+    if (!equip.length && !missing) onNotice?.(`Already wearing Set ${slot + 1}.`)
+    else onNotice?.(`Swapping to Set ${slot + 1}${missing ? ` (${missing} item${missing === 1 ? "" : "s"} not in bag)` : ""}.`)
+  }
+
+  function renderSets() {
+    const sets = gearSets.list(state.characterId)
+    const nodes = [el("span", { class: "gear-sets-label", textContent: "Sets:" })]
+    for (let i = 0; i < setCount; i++) {
+      const saved = sets[i]
+      const count = saved?.length ?? 0
+      const applyBtn = el("button", {
+        type: "button", class: `btn small${count ? "" : " muted"}`,
+        textContent: count ? `Set ${i + 1} (${count})` : `Set ${i + 1}`,
+        title: count ? `Equip Set ${i + 1} (right-click to clear)` : `Click to save current gear to Set ${i + 1}`,
+        onClick: () => equipSet(i),
+      })
+      applyBtn.addEventListener("contextmenu", event => {
+        event.preventDefault()
+        if (!count) return
+        gearSets.clear(state.characterId, i)
+        onNotice?.(`Cleared Set ${i + 1}.`)
+        renderSets()
+      })
+      const saveBtn = el("button", {
+        type: "button", class: "btn small gear-save", textContent: "Save",
+        title: `Overwrite Set ${i + 1} with currently worn gear`,
+        onClick: () => {
+          const captured = gearSets.save(state.characterId, i, state.items.values())
+          onNotice?.(`Saved ${captured?.length ?? 0} equipped items to Set ${i + 1}.`)
+          renderSets()
+        },
+      })
+      nodes.push(el("span", { class: "gear-set-pill" }, applyBtn, saveBtn))
+    }
+    setsBar.replaceChildren(...nodes)
+  }
 
   function slotRow(slot, side, worn) {
     const item = worn.find(entry => entry.equipped & equipSlots[slot])
@@ -385,6 +451,7 @@ export function createEquipment({ state, locale, assets, session, onInspect, dra
       el("strong", { textContent: self.name }),
       el("span", { textContent: `${ui.hud.level(self.level)} ${locale.jobName(self.job)}` }),
       el("dl", {}, ...stats.flatMap(([label, text]) => [el("dt", { textContent: label }), el("dd", { textContent: text })])))
+    renderSets()
     drawnSelf = selfKey()
   }
 

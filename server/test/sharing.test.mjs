@@ -2,7 +2,7 @@
 // answers, and the QR code shown for phones.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { qrLines, qrModules } from "../qr.mjs"
+import { qrLines, qrModules, qrSvg } from "../qr.mjs"
 import { lanAddresses, shareFrom, tailscaleName, tailscaleServeArgs } from "../sharing.mjs"
 
 test("--share alone is still the Cloudflare link, and lan, tailscale and --public-url sit beside it", () => {
@@ -57,4 +57,7 @@ test("the QR code is square, sized to its version, and has its three finder patt
   assert.throws(() => qrModules("x".repeat(300)), /Too long/)
   // Two rows per terminal line, plus the quiet zone.
   assert.equal(qrLines(link).length, Math.ceil((size + 4) / 2))
+  const svg = qrSvg(link)
+  assert.match(svg, /^<svg[^>]+viewBox="0 0 41 41"/)
+  assert.match(svg, /<rect x=/)
 })

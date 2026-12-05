@@ -176,31 +176,54 @@ test("death recap tracks killer, incoming hits, and damage dealt to MVPs and res
   assert.equal(state.combat.totalTaken, 0)
 })
 
-test("ZC_BOSS_INFO (0x0293) Convex Mirror packet decodes boss coordinates and updates minimap bossMark", () => {
+test("ZC_BOSS_INFO (0x0293) Convex Mirror packet decodes boss coordinates, tracks movement/teleports, and clears when dead or expired", () => {
   const pkt = new Uint8Array(70)
   const v = new DataView(pkt.buffer)
   v.setUint16(0, 0x0293, true)
-  pkt[2] = 1 // alive boss location
-  v.setInt32(3, 142, true)
-  v.setInt32(7, 88, true)
+  pkt[2] = 2 // BOSS_INFO_ALIVE_WITHMSG (initial announce when Convex Mirror is used)
+  v.setUint32(3, 142, true)
+  v.setUint32(7, 88, true)
   pkt.set(new TextEncoder().encode("Samurai Specter"), 19)
   assert.equal(lengths.map.get(0x0293), 70)
   const decoded = decodeMapPacket(0x0293, pkt)
   assert.deepEqual(decoded, {
-    type: "bossInfo", infoType: 1, x: 142, y: 88, minHour: 0, minMinute: 0, maxHour: 0, maxMinute: 0, name: "Samurai Specter",
+    type: "bossInfo", infoType: 2, x: 142, y: 88, minHour: 0, minMinute: 0, maxHour: 0, maxMinute: 0, name: "Samurai Specter",
   })
 
   const state = new GameState()
+  state.accountId = 2000001
+  state.apply({ type: "map", map: "ama_dun03.gat" })
+  let bossEvents = 0
+  state.on("boss", () => bossEvents++)
+
   state.apply(decoded)
   assert.equal(state.bossMark.name, "Samurai Specter")
   assert.equal(state.bossMark.x, 142)
   assert.equal(state.bossMark.y, 88)
   assert.ok(state.chat.some(c => /Samurai Specter.*\(142, 88\)/.test(c.text)))
 
-  // Respawn timer clears the live marker and logs the countdown.
-  state.apply({ type: "bossInfo", infoType: 2, x: 0, y: 0, minHour: 1, minMinute: 31, maxHour: 1, maxMinute: 41, name: "Samurai Specter" })
+  // Periodic BOSS_INFO_ALIVE (1) updates bossMark when the boss walks or teleports.
+  state.apply({ type: "bossInfo", infoType: 1, x: 148, y: 92, minHour: 0, minMinute: 0, maxHour: 0, maxMinute: 0, name: "Samurai Specter" })
+  assert.deepEqual([state.bossMark.x, state.bossMark.y], [148, 92])
+  state.apply({ type: "bossInfo", infoType: 1, x: 250, y: 210, minHour: 0, minMinute: 0, maxHour: 0, maxMinute: 0, name: "Samurai Specter" })
+  assert.deepEqual([state.bossMark.x, state.bossMark.y], [250, 210])
+  assert.ok(state.chat.some(c => /relocated to \(250, 210\)/.test(c.text)))
+
+  // Same-map Fly Wing / Teleport preserves bossMark; warping to another map clears it.
+  state.apply({ type: "changeMap", map: "ama_dun03.gat" })
+  assert.deepEqual([state.bossMark.x, state.bossMark.y], [250, 210])
+
+  // Ending EFST_CASH_BOSS_ALARM (253) clears bossMark so it never freezes stale.
+  state.apply({ type: "statusEffect", id: 2000001, status: 253, on: true, total: 600000, remaining: 600000 })
+  state.apply({ type: "statusEffect", id: 2000001, status: 253, on: false })
   assert.equal(state.bossMark, undefined)
-  assert.ok(state.chat.some(c => /Respawns in 1h 31m ~ 1h 41m/.test(c.text)))
+
+  // BOSS_INFO_DEAD (3) clears the live marker and logs the respawn countdown.
+  state.apply({ type: "bossInfo", infoType: 1, x: 100, y: 100, minHour: 0, minMinute: 0, maxHour: 0, maxMinute: 0, name: "Samurai Specter" })
+  state.apply({ type: "bossInfo", infoType: 3, x: 0, y: 0, minHour: 1, minMinute: 31, maxHour: 0, maxMinute: 0, name: "Samurai Specter" })
+  assert.equal(state.bossMark, undefined)
+  assert.ok(state.chat.some(c => /Respawns in 1h 31m\./.test(c.text)))
+  assert.ok(bossEvents >= 6)
 })
 
 test("ZC_MVP (0x010c), ZC_MVP_GETTING_ITEM (0x010a), and ZC_MVP_GETTING_SPECIAL_EXP (0x010b) decode and update state", async () => {

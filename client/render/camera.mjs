@@ -48,6 +48,13 @@ export class Camera {
     this.pitch = Math.min(toRadians(75), Math.max(toRadians(25), this.pitch + deltaPitch))
   }
 
+  // Restores the classic north-facing isometric camera angle and distance.
+  reset() {
+    this.yaw = 0
+    this.pitch = toRadians(50)
+    this.distance = 46
+  }
+
   update(now = performance.now()) {
     let sx = 0
     let sy = 0

@@ -503,7 +503,7 @@ export function decodeMapPacket(id, bytes) {
       }
     case 0x0293:
       return {
-        type: "bossInfo", infoType: bytes[2], x: data.getInt32(3, true), y: data.getInt32(7, true),
+        type: "bossInfo", infoType: bytes[2], x: data.getUint32(3, true), y: data.getUint32(7, true),
         minHour: data.getUint16(11, true), minMinute: data.getUint16(13, true),
         maxHour: data.getUint16(15, true), maxMinute: data.getUint16(17, true),
         name: text(bytes, 19, 70),

@@ -13,6 +13,7 @@ import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { icon } from "./icons.mjs"
 import { readDrag, startDrag } from "./drag.mjs"
+import { openMenu } from "./menu.mjs"
 import { attachTooltip } from "./tooltip.mjs"
 
 const perRow = 9
@@ -49,7 +50,32 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
       node.addEventListener("click", () => use(slotIndexAt(r, c)))
       node.addEventListener("contextmenu", event => {
         event.preventDefault()
-        assign(slotIndexAt(r, c), undefined)
+        const slot = slotIndexAt(r, c)
+        const key = state.hotkeys[slot]
+        const known = key?.skill ? state.skills.get(key.id) : undefined
+        // Multi-level skills open a compact level-picker + clear menu so touch and trackpad players
+        // can cast lower levels (e.g. Lv.1 Storm Gust or Fire Wall) without a mouse scroll wheel.
+        if (key?.skill && known?.level > 1) {
+          const current = key.count > 0 ? Math.min(key.count, known.level) : known.level
+          const skillName = locale.skill(key.id)?.name ?? `Skill ${key.id}`
+          const items = [
+            {
+              label: `Max (Lv. ${known.level})${key.count === 0 ? " ✓" : ""}`,
+              action: () => assign(slot, { skill: true, id: key.id, count: 0 }),
+            },
+            ...Array.from({ length: known.level - 1 }, (_, idx) => {
+              const lv = known.level - 1 - idx
+              return {
+                label: `Cast at Lv. ${lv}${key.count > 0 && current === lv ? " ✓" : ""}`,
+                action: () => assign(slot, { skill: true, id: key.id, count: lv }),
+              }
+            }),
+            { label: "Clear slot", danger: true, action: () => assign(slot, undefined) },
+          ]
+          openMenu(event.clientX, event.clientY, items, skillName)
+          return
+        }
+        assign(slot, undefined)
       })
       // Mouse wheel on a skill slot adjusts its cast level (0 = always cast max learned level).
       node.addEventListener("wheel", event => {

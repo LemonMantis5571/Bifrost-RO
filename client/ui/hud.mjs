@@ -1,6 +1,7 @@
 // The always-visible interface: the character card, the window buttons, the map and the chat.
 import { preferences as localStorage } from "../preferences.mjs"
 import { globalChannels, parseChannel, parseWhisper } from "../chat-commands.mjs"
+import { formatCompact, formatDuration } from "../exp-tracker.mjs"
 import { restedShare } from "../leveling.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -30,7 +31,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, questTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = () => {} }) {
+export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = () => {}, onTouchAction = {} }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -58,14 +59,28 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const spShare = el("span", { class: "share" })
   const weightLine = el("span", { class: "line weight-line" })
   const zenyLine = el("span", { class: "line zeny-line-text" })
+  const expRate = el("div", { class: "exp-rate", hidden: true })
+  const expRows = el("div", { class: "exp-rows" },
+    el("div", { class: "exp-row" }, el("span", {}, ui.hud.baseExp, baseLv), baseExp.root, basePct),
+    el("div", { class: "exp-row" }, el("span", {}, ui.hud.jobExp, jobLv), jobExp.root, jobPct),
+    expRate)
+  if (expTracker) {
+    attachTooltip(expRows, () => {
+      const s = expTracker.stats()
+      return el("div", {},
+        el("h4", { textContent: "Session EXP" }),
+        el("p", { textContent: `Base: +${Math.round(s.baseGained).toLocaleString("en-US")} (${formatCompact(s.basePerHour)}/hr)` }),
+        el("p", { textContent: `Job: +${Math.round(s.jobGained).toLocaleString("en-US")} (${formatCompact(s.jobPerHour)}/hr)` }),
+        Number.isFinite(s.etaMs) ? el("p", { textContent: `Next Base Lv in ~${formatDuration(s.etaMs)}` }) : null,
+        el("p", { class: "muted", textContent: `Active ${formatDuration(s.elapsedMs)} · /exp reset to clear` }))
+    })
+  }
   const card = el("section", { class: "character-card-hud panel", "aria-label": ui.hud.card },
     el("span", { class: "card-dot", "aria-hidden": "true" }),
     el("div", { class: "who" }, name, level), job,
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.hp }), hp.root, hpShare),
     el("div", { class: "meter-row" }, el("span", { textContent: ui.hud.sp }), sp.root, spShare),
-    el("div", { class: "exp-rows" },
-      el("div", { class: "exp-row" }, el("span", {}, ui.hud.baseExp, baseLv), baseExp.root, basePct),
-      el("div", { class: "exp-row" }, el("span", {}, ui.hud.jobExp, jobLv), jobExp.root, jobPct)),
+    expRows,
     el("div", { class: "purse" }, weight, zeny, weightLine, zenyLine))
 
   // ---- the window buttons ----
@@ -173,6 +188,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const tabs = el("div", { class: "tabs", role: "tablist" }, ...Object.entries(ui.hud.chatTabs).map(([key, label]) => el("button", {
     type: "button", role: "tab", textContent: label, "aria-selected": String(key === tab), dataset: { tab: key },
     onClick: () => {
+      if (chatCollapsed) setChatCollapsed(false)
       tab = key
       for (const button of tabs.children) button.setAttribute("aria-selected", String(button.dataset.tab === tab))
       if (globalByKey.has(key)) setChannel(key)
@@ -228,7 +244,28 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     else if (text && channel === "guild") onGuildChat?.(text)
     else if (text) onChat(text)
   }
-  const chat = el("section", { class: "chat panel", "aria-label": "Chat" }, tabs, log,
+  const readChatCollapsed = () => {
+    try {
+      const saved = localStorage.getItem("bifrost.chat")
+      if (saved === "collapsed") return true
+      if (saved === "open") return false
+    } catch { /* private mode */ }
+    // On small touchscreens, start with chat tucked into a single strip so the battlefield stays open.
+    return Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches && (innerWidth <= 600 || innerHeight <= 500))
+  }
+  let chatCollapsed = readChatCollapsed()
+  let unreadChat = 0
+  const chatUnread = el("span", { class: "chat-unread", hidden: true })
+  const chatToggle = el("button", {
+    class: "icon-btn chat-toggle", type: "button",
+    textContent: chatCollapsed ? "+" : "–",
+    "aria-expanded": String(!chatCollapsed),
+    "aria-label": chatCollapsed ? ui.hud.chatOpen : ui.hud.chatClose,
+    title: chatCollapsed ? ui.hud.chatOpen : ui.hud.chatClose,
+    onClick: () => setChatCollapsed(!chatCollapsed),
+  })
+  const chatBar = el("div", { class: "chat-bar" }, tabs, chatUnread, chatToggle)
+  const chat = el("section", { class: `chat panel${chatCollapsed ? " collapsed" : ""}`, "aria-label": "Chat" }, chatBar, log,
     el("form", {
       class: "chat-form",
       onSubmit: event => {
@@ -239,6 +276,24 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
         input.blur()
       },
     }, channelButton, input, el("button", { class: "btn small", type: "submit", textContent: ui.hud.chatSend })))
+  function setChatCollapsed(collapsed, { save = true } = {}) {
+    chatCollapsed = Boolean(collapsed)
+    chat.classList.toggle("collapsed", chatCollapsed)
+    hud.dataset.chat = chatCollapsed ? "collapsed" : "open"
+    chatToggle.textContent = chatCollapsed ? "+" : "–"
+    chatToggle.setAttribute("aria-expanded", String(!chatCollapsed))
+    chatToggle.setAttribute("aria-label", chatCollapsed ? ui.hud.chatOpen : ui.hud.chatClose)
+    chatToggle.title = chatCollapsed ? ui.hud.chatOpen : ui.hud.chatClose
+    if (!chatCollapsed) {
+      unreadChat = 0
+      chatUnread.hidden = true
+      log.scrollTop = log.scrollHeight
+    }
+    if (save) {
+      try { localStorage.setItem("bifrost.chat", chatCollapsed ? "collapsed" : "open") } catch { /* private mode */ }
+    }
+  }
+  localStorage.onRestore(() => setChatCollapsed(readChatCollapsed(), { save: false }))
   input.addEventListener("keydown", event => {
     event.stopPropagation()
     if (event.key === "Escape") input.blur()
@@ -273,6 +328,11 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     log.append(line(entry))
     while (log.childElementCount > 200) log.firstElementChild.remove()
     if (stick) log.scrollTop = log.scrollHeight
+    if (chatCollapsed && entry.channel !== "system") {
+      unreadChat = Math.min(99, unreadChat + 1)
+      chatUnread.textContent = String(unreadChat)
+      chatUnread.hidden = false
+    }
   }
 
   // ---- the target: the monster being fought, or else the one under the pointer ----
@@ -371,14 +431,60 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     instPill.textContent = `${inst.name} · ${clock}`
   }
 
+  // Touch quick-action buttons (shown only on coarse-pointer screens via CSS): one-tap target/attack,
+  // nearest-item loot with live count badge, sit/stand toggle and camera angle reset.
+  const lootBadge = el("span", { class: "touch-badge", hidden: true })
+  const touchAttack = el("button", {
+    type: "button", class: "touch-btn primary", "aria-label": ui.hud.touch.attack, title: ui.hud.touch.attack,
+    onClick: () => onTouchAction.attack?.(),
+  }, el("span", { class: "touch-glyph", textContent: "\u2694", "aria-hidden": "true" }), el("span", { class: "touch-label", textContent: "Atk" }))
+  const touchLoot = el("button", {
+    type: "button", class: "touch-btn", "aria-label": ui.hud.touch.loot, title: ui.hud.touch.loot,
+    onClick: () => onTouchAction.loot?.(),
+  }, el("span", { class: "touch-glyph", textContent: "\u270b", "aria-hidden": "true" }), el("span", { class: "touch-label", textContent: "Loot" }), lootBadge)
+  const touchSit = el("button", {
+    type: "button", class: "touch-btn", "aria-label": ui.hud.touch.sit, title: ui.hud.touch.sit, "aria-pressed": "false",
+    onClick: () => onTouchAction.sit?.(),
+  }, el("span", { class: "touch-glyph", textContent: "\u25be", "aria-hidden": "true" }), el("span", { class: "touch-label", textContent: "Sit" }))
+  const touchCam = el("button", {
+    type: "button", class: "touch-btn", "aria-label": ui.hud.touch.camera, title: ui.hud.touch.camera,
+    onClick: () => onTouchAction.camera?.(),
+  }, el("span", { class: "touch-glyph", textContent: "\u21bb", "aria-hidden": "true" }), el("span", { class: "touch-label", textContent: "Cam" }))
+  const touchFull = document.fullscreenEnabled ? el("button", {
+    type: "button", class: "touch-btn touch-full", "aria-label": "Toggle fullscreen", title: "Toggle fullscreen",
+    onClick: () => {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+      else document.documentElement.requestFullscreen?.().catch(() => {})
+    },
+  }, el("span", { class: "touch-glyph", textContent: "\u26f6", "aria-hidden": "true" }), el("span", { class: "touch-label", textContent: "Full" })) : null
+  const touchPad = el("div", { class: "touch-pad", role: "toolbar", "aria-label": "Touch controls" }, touchAttack, touchLoot, touchSit, touchCam, touchFull)
+
   // While a skill is aimed: what to do with it. A tap on it drops the skill, as Esc does (a phone has no Esc).
   const hint = el("p", { class: "hint", role: "status", hidden: true, onClick: () => onCancelAim() })
-  const hud = el("div", { id: "hud", hidden: true }, card, dock, minimap.root, statuses.root, questTracker?.root, target, instPill, progBox, hint, chat)
+  const hud = el("div", { id: "hud", hidden: true, dataset: { chat: chatCollapsed ? "collapsed" : "open" } }, card, dock, minimap.root, statuses.root, questTracker?.root, target, instPill, progBox, hint, chat, touchPad)
   root.append(hud)
   setInterval(() => {
     if (!hud.hidden) {
       renderTarget()
       renderInstance()
+      const drops = scene.groundItems?.size ?? 0
+      lootBadge.hidden = drops === 0
+      if (drops > 0) lootBadge.textContent = String(Math.min(99, drops))
+      touchLoot.classList.toggle("has-loot", drops > 0)
+      const sitting = Boolean(state.self.sitting)
+      touchSit.setAttribute("aria-pressed", String(sitting))
+      touchSit.querySelector(".touch-label").textContent = sitting ? "Stand" : "Sit"
+      touchAttack.classList.toggle("aiming", Boolean(document.documentElement.dataset.aiming))
+      if (touchFull) touchFull.setAttribute("aria-pressed", String(Boolean(document.fullscreenElement)))
+      if (expTracker) {
+        const s = expTracker.stats()
+        const show = s.baseGained > 0 || s.jobGained > 0
+        expRate.hidden = !show
+        if (show) {
+          const eta = Number.isFinite(s.etaMs) ? ` · ${formatDuration(s.etaMs)}` : ""
+          expRate.textContent = `${formatCompact(s.basePerHour)}/hr${eta}`
+        }
+      }
       if (state.progress && !progBox.hidden) {
         const left = Math.max(0, state.progress.duration - (Date.now() - state.progress.start))
         progLabel.textContent = `${(left / 1000).toFixed(1)}s`
@@ -436,11 +542,12 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
 
   return {
     root: hud,
-    focusChat: () => input.focus(),
+    focusChat: () => { if (chatCollapsed) setChatCollapsed(false); input.focus() },
     // Sends a line as if it had been typed in the chat box (Alt+1 to Alt+0, client/emotions.mjs).
     send: text => { if (text?.trim()) sendLine(text.trim()) },
     // Chooses the whisper channel for one player and puts the cursor in the chat box.
     whisperTo(name) {
+      if (chatCollapsed) setChatCollapsed(false)
       whisperWith(name)
       input.focus()
     },

@@ -1355,12 +1355,14 @@ export class Scene {
     return unitEffects[unit?.kind]?.model ? { x: unit.x, y: unit.y } : undefined
   }
 
-  pick(clientX, clientY, { includeSelf = false, trapsOnly = false } = {}) {
+  pick(clientX, clientY, { includeSelf = false, trapsOnly = false, touch = false } = {}) {
     if (!this.gat) return undefined
     const rect = this.canvas.getBoundingClientRect()
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1
     const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2
     const now = performance.now()
+    // Fingers are wider than a 1px mouse cursor: expand tap hitboxes on touch so small monsters and drops are easy to hit.
+    const pad = touch ? 14 : 0
     let best
     if (trapsOnly) {
       for (const id of this.units.keys()) {
@@ -1371,7 +1373,7 @@ export class Scene {
         const screen = this.camera.project(point, rect.width, rect.height)
         if (!screen) continue
         const distance = Math.hypot(clientX - rect.left - screen.x, clientY - rect.top - screen.y)
-        if (distance < 20 && (!best || distance < best.distance)) best = { kind: "trap", id, distance }
+        if (distance < 20 + pad && (!best || distance < best.distance)) best = { kind: "trap", id, distance }
       }
       return best
     }
@@ -1385,10 +1387,10 @@ export class Scene {
       const isMvp = actor.kind === "monster" && !actor.dead && isMvpMob(actor.job, actor.maxHp || actor.fullHp || 0)
       // Wide, low sprites (a Poring) need a box as wide as they are drawn, not as wide as a person.
       const baseHalf = Math.max(12, height * 0.35, actor.spriteTop > 0 ? (actor.spriteReach / actor.spriteTop) * (feet.y - head.y) : 0)
-      const half = isMvp ? baseHalf * 1.15 : baseHalf
+      const half = (isMvp ? baseHalf * 1.15 : baseHalf) + pad
       const x = clientX - rect.left
       const y = clientY - rect.top
-      if (Math.abs(x - feet.x) < half && y < feet.y + 8 && y > feet.y - height * 1.2) {
+      if (Math.abs(x - feet.x) < half && y < feet.y + 8 + pad && y > feet.y - height * 1.2 - pad) {
         // Living MVPs win over overlapping slaves, and living targets win over dead corpses.
         const priority = isMvp ? 3 : actor.dead ? 1 : 2
         if (!best || priority > best.priority || (priority === best.priority && feet.y > best.depth)) {
@@ -1401,7 +1403,7 @@ export class Scene {
       const point = this.camera.project(this.#itemPoint(item), rect.width, rect.height)
       if (!point) continue
       const distance = Math.hypot(clientX - rect.left - point.x, clientY - rect.top - (point.y - 8))
-      if (distance < 18 && (!best || distance < best.distance)) best = { kind: "item", item, distance }
+      if (distance < 18 + pad && (!best || distance < best.distance)) best = { kind: "item", item, distance }
     }
     if (best) return best
     const ray = this.camera.ray(ndcX, ndcY)

@@ -11,7 +11,7 @@ import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createParty({ state, locale, session, onWhisper, onNotice, onBooking }) {
+export function createParty({ state, locale, session, onWhisper, onNotice, onBooking, onSelectMember }) {
   const content = el("div")
   let memberBars = new Map()
   let lastStructureKey = ""
@@ -162,6 +162,12 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
           el("div", { class: "sub", textContent: member.online ? ui.party.level(member.level ?? state.self.level, locale.jobName(member.job)) : "" }),
           member.online ? health.root : null,
           member.online ? mana.root : null)
+        if (member.online) {
+          node.addEventListener("click", () => {
+            if (!document.documentElement.dataset.aiming) return
+            onSelectMember?.(member.accountId)
+          })
+        }
         if (me?.leader && !self) {
           node.addEventListener("contextmenu", event => {
             event.preventDefault()

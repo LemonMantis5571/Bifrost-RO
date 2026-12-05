@@ -2,6 +2,10 @@
 // turns the camera and a pinch zooms it. Whatever a touch became, the click it ends with is no tap.
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { createControls } from "../controls.mjs"
+import { createExpTracker, formatCompact, formatDuration } from "../exp-tracker.mjs"
+import { captureGearSet, createGearSets, planGearSwap } from "../gear-sets.mjs"
+import { Camera } from "../render/camera.mjs"
 import { createGestures, holdMs, installLongPress, isLongPress } from "../touch.mjs"
 
 globalThis.MouseEvent ??= class extends Event {
@@ -102,4 +106,145 @@ test("on the world one finger dragged turns the camera and two fingers pinch it"
   assert.deepEqual(zooms, [1.5])
   assert.equal(turns.length, 2)
   assert.equal(gestures.state, "idle")
+})
+
+test("touch quick actions attack nearest enemy, loot nearest item, toggle sit, reset camera, and double-tap quick-cast skills", () => {
+  const prevDoc = globalThis.document
+  const prevAdd = globalThis.addEventListener
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  try {
+    const sent = []
+    const camera = new Camera()
+    camera.turn(200, 120)
+    camera.scale(1.5)
+    const canvas = Object.assign(new EventTarget(), { dataset: {} })
+    const actors = new Map([
+      [200, { id: 200, kind: "monster", dead: false, cell: { x: 104, y: 100 }, position: () => ({ x: 104, y: 100 }) }],
+      [201, { id: 201, kind: "monster", dead: false, cell: { x: 102, y: 100 }, position: () => ({ x: 102, y: 100 }) }],
+    ])
+    const groundItems = new Map([
+      [901, { id: 901, x: 105, y: 100 }],
+      [902, { id: 902, x: 101, y: 100 }],
+    ])
+    const scene = {
+      map: "prt_fild08",
+      selfCell: { x: 100, y: 100 },
+      selfStanding: { x: 100, y: 100 },
+      actors,
+      groundItems,
+      camera,
+      isWalkable: () => true,
+      destinationFor: goal => goal,
+      markCell() {},
+      setAim() {},
+      setHover() {},
+      setCursorCell() {},
+      setTarget() {},
+      pick() { return undefined },
+    }
+    const state = { accountId: 1000, attackRange: 3, self: { dead: false, sitting: false }, npc: undefined }
+    const session = {
+      move: (x, y) => sent.push(["move", x, y]),
+      attack: id => sent.push(["attack", id]),
+      pickUp: id => sent.push(["pickUp", id]),
+      sit: value => { state.self.sitting = value; sent.push(["sit", value]) },
+      useSkill: (id, lv, target) => sent.push(["skill", id, lv, target]),
+      useSkillAt: (id, lv, x, y) => sent.push(["skillAt", id, lv, x, y]),
+    }
+    const controls = createControls({ canvas, scene, session, state })
+
+    // Attack nearest picks closest monster (201 at distance 2), then tapping again cycles to 200 (distance 3).
+    assert.equal(controls.attackNearest(), true)
+    assert.deepEqual(sent.at(-1), ["attack", 201])
+    assert.equal(controls.attackNearest(), true)
+    assert.deepEqual(sent.at(-1), ["attack", 200])
+
+    // Double-tapping a supportive actor skill (Heal: kind 16) quick-casts on self.
+    controls.aim({ id: 28, level: 10, kind: 16, range: 9, name: "Heal" })
+    assert.equal(controls.aiming, true)
+    controls.aim({ id: 28, level: 10, kind: 16, range: 9, name: "Heal" })
+    assert.equal(controls.aiming, false)
+    assert.deepEqual(sent.at(-1), ["skill", 28, 10, 1000])
+
+    // Double-tapping an offensive actor skill (Bash: kind 1) quick-casts on locked/nearest monster.
+    controls.aim({ id: 5, level: 10, kind: 1, range: 9, name: "Bash" })
+    assert.equal(controls.aiming, true)
+    controls.aim({ id: 5, level: 10, kind: 1, range: 9, name: "Bash" })
+    assert.equal(controls.aiming, false)
+    assert.deepEqual(sent.at(-1), ["skill", 5, 10, 200])
+
+    // Double-tapping an offensive ground skill casts on the locked enemy (200 at 104,100); Pneuma (25) casts at own feet.
+    controls.aim({ id: 89, level: 10, kind: 2, range: 9, name: "Storm Gust" })
+    controls.aim({ id: 89, level: 10, kind: 2, range: 9, name: "Storm Gust" })
+    assert.deepEqual(sent.at(-1), ["skillAt", 89, 10, 104, 100])
+    controls.aim({ id: 25, level: 1, kind: 2, range: 9, name: "Pneuma" })
+    controls.aim({ id: 25, level: 1, kind: 2, range: 9, name: "Pneuma" })
+    assert.deepEqual(sent.at(-1), ["skillAt", 25, 1, 100, 100])
+
+    // Loot nearest picks up item 902 (distance 1).
+    assert.equal(controls.lootNearest(), true)
+    assert.deepEqual(sent.at(-1), ["pickUp", 902])
+
+    // Sit toggle & camera reset.
+    assert.equal(controls.toggleSit(), true)
+    assert.deepEqual(sent.at(-1), ["sit", true])
+    controls.resetCamera()
+    assert.equal(camera.yaw, 0)
+    assert.equal(camera.distance, 46)
+
+    // Clicking own party row while aiming Heal casts on self; with /ns enabled and a locked enemy, Heal quick-casts on enemy.
+    controls.aim({ id: 28, level: 10, kind: 16, range: 9, name: "Heal" })
+    assert.equal(controls.selectActor(1000), true)
+    assert.deepEqual(sent.at(-1), ["skill", 28, 10, 1000])
+    controls.attackNearest()
+    assert.equal(controls.setNoShift(true), true)
+    controls.aim({ id: 28, level: 10, kind: 16, range: 9, name: "Heal" })
+    controls.aim({ id: 28, level: 10, kind: 16, range: 9, name: "Heal" })
+    assert.deepEqual(sent.at(-1), ["skill", 28, 10, 201])
+    controls.reset()
+  } finally {
+    globalThis.document = prevDoc
+    globalThis.addEventListener = prevAdd
+  }
+})
+
+test("equipment swap sets save per character and plan exact refine/card matches without re-equipping worn items", () => {
+  const store = new Map()
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  const gearSets = createGearSets({ storage })
+  const initial = [
+    { index: 2, id: 2317, equipped: 16, location: 16, refine: 7, cards: [4105, 0, 0, 0] }, // +7 Marc armor
+    { index: 3, id: 2104, equipped: 32, location: 32, refine: 7, cards: [4058, 0, 0, 0] }, // +7 Thara shield
+    { index: 4, id: 2317, equipped: 0, location: 16, refine: 4, cards: [4099, 0, 0, 0] },  // +4 Pasana armor in bag
+  ]
+  const saved = gearSets.save(42, 0, initial)
+  assert.equal(saved.length, 2)
+  assert.deepEqual(captureGearSet(initial), saved)
+
+  // Swap after switching to Pasana armor: should equip only the +7 Marc armor (index 2), skipping worn Thara shield.
+  const later = [
+    { index: 2, id: 2317, equipped: 0, location: 16, refine: 7, cards: [4105, 0, 0, 0] },
+    { index: 3, id: 2104, equipped: 32, location: 32, refine: 7, cards: [4058, 0, 0, 0] },
+    { index: 4, id: 2317, equipped: 16, location: 16, refine: 4, cards: [4099, 0, 0, 0] },
+  ]
+  assert.deepEqual(planGearSwap(gearSets.list(42)[0], later), { equip: [{ index: 2, location: 16 }], missing: 0 })
+  gearSets.clear(42, 0)
+  assert.equal(gearSets.list(42)[0], null)
+})
+
+test("session EXP tracker accumulates gains across level-ups and formats hourly rate and ETA", () => {
+  let now = 1_000_000
+  const tracker = createExpTracker({ clock: () => now })
+  tracker.observe({ level: 50, jobLevel: 30, baseExp: 8000, nextBaseExp: 10000, jobExp: 1000, nextJobExp: 5000 })
+  now += 600_000 // 10 minutes
+  tracker.observe({ level: 51, jobLevel: 30, baseExp: 3000, nextBaseExp: 15000, jobExp: 4000, nextJobExp: 5000 })
+  const s = tracker.stats()
+  assert.equal(s.baseGained, 5000) // 2000 carry + 3000 after level-up
+  assert.equal(s.jobGained, 3000)
+  assert.equal(Math.round(s.basePerHour), 30000)
+  assert.equal(Math.round(s.jobPerHour), 18000)
+  assert.equal(formatCompact(30000), "30.0k")
+  assert.equal(formatDuration(s.etaMs), "24m")
+  assert.match(tracker.summary(), /30\.0k Base\/hr, 18\.0k Job\/hr · Next Lv: 24m/)
 })

@@ -134,7 +134,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     if(clear)status.textContent=''
     renderTabs()
     try{
-      if(tab==='companions'){const result=await api.request('companions');bots=result.bots;if(win.isOpen)renderCompanions()}
+      if(tab==='companions'){const result=await api.request('companions');bots=result.bots;state.companions=bots.filter(bot=>bot.companion&&!bot.companion.benched&&bot.online!==false);if(win.isOpen)renderCompanions()}
       if(tab==='atlas')await atlas()
       if(tab==='news'){const result=await api.request('news');content.replaceChildren(...result.news.slice().reverse().map(item=>el('article',{class:'world-card'},el('strong',{},item.bot),el('p',{},item.text),el('small',{class:'muted'},`${item.map} · ${new Date(item.at).toLocaleTimeString()}`))))}
     }catch(error){status.textContent=error.message}

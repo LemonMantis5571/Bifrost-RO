@@ -551,6 +551,41 @@ $("#btn-test-llm")?.addEventListener("click", async () => {
   }
 })
 
+$("#btn-invite-qr")?.addEventListener("click", async () => {
+  try {
+    const info = await api("/api/invite")
+    const box = $("#invite-qr-box")
+    const input = $("#invite-url-input")
+    const note = $("#invite-qr-note")
+    if (!info.url) {
+      box.textContent = "Start the host with npm start (or --share / --share lan) to generate a live invite QR."
+      input.value = ""
+      note.textContent = "No active invite URL found in .bifrost/host.json."
+    } else {
+      box.innerHTML = info.qrSvg || ""
+      input.value = info.url
+      note.textContent = info.friends
+        ? "Friends / mobile share link — scan on a phone camera to join immediately."
+        : "Local link only. Start with --share or --share lan so phones on your Wi-Fi or the internet can scan and join."
+    }
+    $("#invite-modal")?.showModal()
+  } catch (error) {
+    toast(error.message, true)
+  }
+})
+
+$("#btn-copy-invite")?.addEventListener("click", async () => {
+  const value = $("#invite-url-input")?.value
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+    toast("Invite link copied.")
+  } catch {
+    $("#invite-url-input")?.select()
+    toast("Select and copy the link above.")
+  }
+})
+
 $("#btn-backup").addEventListener("click", async () => {
   const btn = $("#btn-backup")
   btn.disabled = true

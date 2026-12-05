@@ -10,10 +10,11 @@ const size = 220
 export function createMinimap({ state, locale, scene, onWalk }) {
   const place = el("div", { class: "place" })
   const coords = el("div", { class: "coords" })
+  const hoverTag = el("div", { class: "minimap-hover", hidden: true })
   const canvas = el("canvas", { width: size * 2, height: size * 2, title: ui.hud.minimapHint, "aria-label": ui.hud.minimap })
   const toggle = el("button", { class: "icon-btn", type: "button", textContent: "–", "aria-label": ui.hud.minimap, "aria-expanded": "true" })
   const root = el("section", { class: "minimap panel", "aria-label": ui.hud.minimap },
-    el("div", { class: "head" }, el("div", {}, place, coords), toggle), canvas)
+    el("div", { class: "head" }, el("div", {}, place, coords), toggle), canvas, hoverTag)
   toggle.addEventListener("click", () => {
     root.classList.toggle("collapsed")
     const open = !root.classList.contains("collapsed")
@@ -23,6 +24,7 @@ export function createMinimap({ state, locale, scene, onWalk }) {
 
   let background
   let backgroundFor
+  let pins = []
   const context = canvas.getContext("2d")
 
   // Walkable ground light, everything else dark; drawn once per map.
@@ -49,8 +51,12 @@ export function createMinimap({ state, locale, scene, onWalk }) {
   }
 
   function render() {
+    const wallNow = Date.now()
+    // rAthena sends ZC_BOSS_INFO (0x0293) every 1s while SC_BOSSMAPINFO is active; drop stale marks if ticks stop.
+    if (state.bossMark && wallNow - state.bossMark.updatedAt > 6000) state.bossMark = undefined
     place.textContent = state.map ? locale.mapName(state.map) : ""
-    coords.textContent = state.map ? `${state.map} · ${state.position.x}, ${state.position.y}` : ""
+    const bossTag = state.bossMark ? ` · MVP ${state.bossMark.x}, ${state.bossMark.y}` : ""
+    coords.textContent = state.map ? `${state.map} · ${state.position.x}, ${state.position.y}${bossTag}` : ""
     const gat = scene.gat
     if (!gat || root.classList.contains("collapsed")) return
     if (backgroundFor !== gat) {
@@ -69,23 +75,35 @@ export function createMinimap({ state, locale, scene, onWalk }) {
       context.beginPath()
       context.arc(x, y, radius, 0, Math.PI * 2)
       context.fill()
+      return [x, y]
     }
+    pins = []
+    const addPin = (px, py, label, priority = 1) => pins.push({ x: px, y: py, label, priority })
     // Every portal of the map from the host's table, and those in sight in case the table lacks one.
-    const portal = cell => {
-      dot(cell, "#3a0b08", 4.4)
+    const portal = (cell, to) => {
+      const [px, py] = dot(cell, "#3a0b08", 4.4)
       dot(cell, "#ff4a3d", 3.1)
+      if (to) addPin(px, py, `Warp → ${locale.mapName(to)}`, 2)
     }
-    for (const [x, y] of locale.warps(state.map)) portal({ x, y })
+    for (const [x, y, to] of locale.warps(state.map)) portal({ x, y }, to)
     const partyIds = new Set(state.party ? [...state.party.members.keys()] : [])
+    const companionNames = new Set((state.companions ?? []).filter(b => b.map === state.map).map(b => b.name))
+    let visibleBoss
     for (const actor of scene.actors.values()) {
       if (actor.self || actor.dead) continue
       if (actor.portal) portal(actor.position(now))
       else if (actor.unseen) continue
-      else if (actor.kind === "npc") dot(actor.position(now), "#7fe0ff", 2.6)
+      else if (actor.kind === "npc") {
+        const [px, py] = dot(actor.position(now), "#7fe0ff", 2.6)
+        if (actor.name) addPin(px, py, actor.name, 1)
+      }
       else if (actor.kind === "monster") {
         if (isMvpMob(actor.job, actor.maxHp || actor.fullHp || 0)) {
-          dot(actor.position(now), "#ffe15c", 6.2)
-          dot(actor.position(now), "#d81b28", 4.0)
+          const pos = actor.position(now)
+          if (state.bossMark && (!actor.name || actor.name === state.bossMark.name)) visibleBoss = pos
+          const [px, py] = dot(pos, "#ffe15c", 6.2)
+          dot(pos, "#d81b28", 4.0)
+          addPin(px, py, `MVP: ${actor.name || "Boss"}`, 5)
         } else {
           dot(actor.position(now), "#ff6f61", 2.2)
         }
@@ -94,15 +112,36 @@ export function createMinimap({ state, locale, scene, onWalk }) {
     }
     for (const member of state.party?.members.values() ?? []) {
       if (member.accountId === state.accountId || !member.online || member.map !== state.map || member.x === undefined) continue
-      dot(member, "#8fd0ff", 4)
+      const isCompanion = companionNames.has(member.name)
+      const [px, py] = point(member)
+      if (isCompanion) {
+        context.save()
+        context.fillStyle = "#5eead4"
+        context.strokeStyle = "#083344"
+        context.lineWidth = 1.6
+        context.beginPath()
+        context.moveTo(px, py - 5)
+        context.lineTo(px + 5, py)
+        context.lineTo(px, py + 5)
+        context.lineTo(px - 5, py)
+        context.closePath()
+        context.fill()
+        context.stroke()
+        context.restore()
+        addPin(px, py, `Companion: ${member.name}`, 4)
+      } else {
+        dot(member, "#8fd0ff", 4)
+        addPin(px, py, `Party: ${member.name}`, 3)
+      }
     }
     // Guild members on this map (ZC_NOTIFY_POSITION_TO_GUILDM is only sent for the same map), party members first.
     for (const [accountId, place] of state.guild?.places ?? []) {
       if (accountId === state.accountId || partyIds.has(accountId)) continue
-      dot(place, "#b6f27a", 3.4)
+      const [px, py] = dot(place, "#b6f27a", 3.4)
+      const gName = state.guild?.members?.get?.(accountId)?.name
+      if (gName) addPin(px, py, `Guild: ${gName}`, 2)
     }
     // NPC Guide compass markers (0x0144).
-    const wallNow = Date.now()
     for (const [id, mark] of state.minimapMarks ?? []) {
       if (wallNow > mark.until) { state.minimapMarks.delete(id); continue }
       const [mx, my] = point(mark)
@@ -123,7 +162,12 @@ export function createMinimap({ state, locale, scene, onWalk }) {
     }
     // Convex Mirror boss tracker (0x0293 ZC_BOSS_INFO): pulsing golden-red radar beacon + "MVP" label.
     if (state.bossMark) {
-      const [bx, by] = point(state.bossMark)
+      const target = visibleBoss ?? state.bossMark
+      const [bx, by] = point(target)
+      addPin(bx, by, `MVP: ${state.bossMark.name} (${Math.round(target.x)}, ${Math.round(target.y)})`, 6)
+      if (visibleBoss) {
+        coords.textContent = `${state.map} · ${state.position.x}, ${state.position.y} · MVP ${Math.round(visibleBoss.x)}, ${Math.round(visibleBoss.y)}`
+      }
       const phase = (now % 1100) / 1100
       context.save()
       // Expanding radar pulse ring
@@ -177,6 +221,27 @@ export function createMinimap({ state, locale, scene, onWalk }) {
     }
   }
 
+  canvas.addEventListener("pointermove", event => {
+    if (event.pointerType === "touch" || !pins.length) return
+    const rect = canvas.getBoundingClientRect()
+    const px = ((event.clientX - rect.left) / rect.width) * canvas.width
+    const py = ((event.clientY - rect.top) / rect.height) * canvas.height
+    let best
+    for (const pin of pins) {
+      const dist = Math.hypot(px - pin.x, py - pin.y)
+      if (dist <= 18 && (!best || pin.priority > best.priority || (pin.priority === best.priority && dist < best.dist))) {
+        best = { ...pin, dist }
+      }
+    }
+    if (best) {
+      hoverTag.textContent = best.label
+      hoverTag.hidden = false
+    } else {
+      hoverTag.hidden = true
+    }
+  })
+  canvas.addEventListener("pointerleave", () => { hoverTag.hidden = true })
+
   canvas.addEventListener("click", event => {
     const gat = scene.gat
     if (!gat) return
@@ -189,6 +254,7 @@ export function createMinimap({ state, locale, scene, onWalk }) {
     if (scene.isWalkable(x, y)) onWalk(x, y)
   })
 
+  state.on("boss", () => { if (!root.closest("[hidden]")) render() })
   setInterval(() => { if (!root.closest("[hidden]")) render() }, 250)
   return { root, render }
 }

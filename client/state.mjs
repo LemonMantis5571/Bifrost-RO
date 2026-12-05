@@ -284,7 +284,11 @@ export class GameState {
         this.map = map
         this.entities.clear()
         this.questMarkers.clear()
-        this.bossMark = undefined
+        // SC_BOSSMAPINFO (Convex Mirror) stays active on same-map Fly Wing / Teleport and ends on cross-map warps.
+        if (!sameMap) {
+          this.bossMark = undefined
+          this.#emit("boss")
+        }
         this.minimapMarks.clear()
         this.guild?.places.clear()
         // A character that leaves the map leaves its chat room too (pc_setpos calls chat_leavechat).
@@ -434,6 +438,10 @@ export class GameState {
           if (event.status === 29) this.statuses.delete(-106)
         } else if (!this.statuses.delete(event.status)) {
           return false
+        } else if (event.status === 253 && this.bossMark) {
+          // EFST_CASH_BOSS_ALARM (Convex Mirror) ended; drop the radar marker so it never freezes stale.
+          this.bossMark = undefined
+          this.#emit("boss")
         }
         this.#emit("statuses")
         return true
@@ -941,24 +949,34 @@ export class GameState {
       case "battlegroundQueueEnded":
         return this.#battlegroundEvent(event, Date.now())
       case "bossInfo": {
+        // rAthena e_bossmap_info (src/map/clif.hpp):
+        //   0 = BOSS_INFO_NOT (no boss on this map)
+        //   1 = BOSS_INFO_ALIVE (periodic 1s position update while SC_BOSSMAPINFO is active)
+        //   2 = BOSS_INFO_ALIVE_WITHMSG (initial announce with position when Convex Mirror is used)
+        //   3 = BOSS_INFO_DEAD (defeated; carries respawn countdown in minHour/minMinute)
         const now = Date.now()
         const name = event.name || "Boss"
-        if (event.infoType === 1) {
-          const fresh = !this.bossMark || this.bossMark.name !== name || now - this.bossMark.updatedAt > 15000
+        if (event.infoType === 1 || event.infoType === 2) {
+          const prev = this.bossMark
+          const fresh = event.infoType === 2 || !prev || prev.name !== name || now - prev.updatedAt > 15000
+          const teleported = !fresh && prev && Math.hypot(event.x - prev.x, event.y - prev.y) >= 25
           this.bossMark = { name, x: event.x, y: event.y, updatedAt: now }
           if (fresh) this.addChat({ channel: "system", text: `[Convex Mirror] ${name} detected at (${event.x}, ${event.y}) — marked on minimap!` })
-        } else if (event.infoType === 2) {
+          else if (teleported) this.addChat({ channel: "system", text: `[Convex Mirror] ${name} relocated to (${event.x}, ${event.y}).` })
+          this.#emit("boss", this.bossMark)
+        } else if (event.infoType === 3) {
           this.bossMark = undefined
           const fmt = (h, m) => (h > 0 ? `${h}h ${m}m` : `${m}m`)
-          const windowText = (event.minHour !== event.maxHour || event.minMinute !== event.maxMinute)
+          const hasMax = event.maxHour > 0 || event.maxMinute > 0
+          const windowText = hasMax && (event.minHour !== event.maxHour || event.minMinute !== event.maxMinute)
             ? `${fmt(event.minHour, event.minMinute)} ~ ${fmt(event.maxHour, event.maxMinute)}`
             : fmt(event.minHour, event.minMinute)
           this.addChat({ channel: "system", text: `[Convex Mirror] ${name} is defeated. Respawns in ${windowText}.` })
-        } else if (event.infoType === 3) {
-          this.addChat({ channel: "system", text: `[Convex Mirror] ${name} has spawned on this map!` })
+          this.#emit("boss")
         } else {
           this.bossMark = undefined
           this.addChat({ channel: "system", text: "[Convex Mirror] No boss monster found on this map." })
+          this.#emit("boss")
         }
         return true
       }
@@ -972,7 +990,10 @@ export class GameState {
         return true
       }
       case "mvp": {
-        this.bossMark = undefined
+        if (this.bossMark) {
+          this.bossMark = undefined
+          this.#emit("boss")
+        }
         const winner = event.id === this.accountId
           ? (this.self?.name || "You")
           : (this.entities.get(event.id)?.name || "A player")
@@ -1639,7 +1660,15 @@ export class GameState {
   expireStatuses(now = Date.now(), grace = 2000) {
     let dropped = false
     for (const [id, status] of this.statuses) {
-      if (status.until !== undefined && now > status.until + grace) dropped = this.statuses.delete(id) || dropped
+      if (status.until !== undefined && now > status.until + grace) {
+        if (this.statuses.delete(id)) {
+          dropped = true
+          if (id === 253 && this.bossMark) {
+            this.bossMark = undefined
+            this.#emit("boss")
+          }
+        }
+      }
     }
     if (dropped) this.#emit("statuses")
     return dropped

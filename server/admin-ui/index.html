@@ -29,6 +29,7 @@
         <span id="server-pill" class="pill">Checking the game server</span>
       </div>
       <div class="top-actions">
+        <button id="btn-invite-qr" class="btn" type="button">Phone QR</button>
         <a class="btn" href="/world.html">World studio</a>
         <button id="btn-refresh" class="btn" type="button">Refresh</button>
         <button id="btn-backup" class="btn" type="button">Back up database</button>
@@ -522,6 +523,22 @@
           </thead>
           <tbody id="storage-body"></tbody>
         </table>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- INVITE QR MODAL -->
+  <dialog id="invite-modal" class="modal">
+    <div class="card modal-card" style="max-width:400px">
+      <div class="card-head">
+        <h2>Join on phone / invite</h2>
+        <button class="btn small" type="button" data-close="invite-modal">Close</button>
+      </div>
+      <p id="invite-qr-note" class="hint">Scan with a phone camera to open Bifrost directly in the browser.</p>
+      <div id="invite-qr-box" style="display:grid;place-items:center;padding:12px;background:#fff;border-radius:8px;margin:8px 0"></div>
+      <div class="row-form" style="display:flex;gap:6px;margin-top:8px">
+        <input id="invite-url-input" class="input" type="text" readonly style="flex:1">
+        <button id="btn-copy-invite" class="btn primary small" type="button">Copy</button>
       </div>
     </div>
   </dialog>

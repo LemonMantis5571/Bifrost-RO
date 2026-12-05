@@ -1,8 +1,9 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
 import { fitScreens, interfaceArt, loadSkin } from "./ui/skin.mjs"
 import { Assets } from "./assets.mjs"
-import { createAudio } from "./audio.mjs"
-import { createDisplay } from "./display.mjs"
+import { createAudio, defaultVolumes } from "./audio.mjs"
+import { createDisplay, effectModes } from "./display.mjs"
+import { createExpTracker } from "./exp-tracker.mjs"
 import { askHost, createHostWatch } from "./host-watch.mjs"
 import { preferences as localStorage, createPreferenceSync } from "./preferences.mjs"
 import { createKeys } from "./keys.mjs"
@@ -881,6 +882,7 @@ async function start() {
       tracking.use(entry.name)
       state.reset(session.accountId)
       state.chooseCharacter(entry)
+    expTracker.reset(state.self)
       session.select(entry.slot)
     },
     onCreate(name, look) {
@@ -1124,6 +1126,10 @@ async function start() {
     ], name)
   }
 
+  const expTracker = createExpTracker()
+  let lastMusicVolume = defaultVolumes.music
+  let lastEffectsVolume = defaultVolumes.effects
+
   function handleSlashCommand(raw) {
     const cmd = raw.trim().toLowerCase()
     if (cmd === "/sit") {
@@ -1153,6 +1159,51 @@ async function start() {
     }
     if (cmd === "/eq" || cmd === "/equip") {
       session.setShowEquip(!state.showEquip)
+      return true
+    }
+    if (cmd === "/bgm") {
+      const cur = audio.volumes.music
+      if (cur > 0) {
+        lastMusicVolume = cur
+        audio.set("music", 0)
+        tell("BGM muted (/bgm to restore).")
+      } else {
+        audio.set("music", lastMusicVolume || defaultVolumes.music)
+        tell("BGM enabled.")
+      }
+      return true
+    }
+    if (cmd === "/sound") {
+      const cur = audio.volumes.effects
+      if (cur > 0) {
+        lastEffectsVolume = cur
+        audio.set("effects", 0)
+        tell("Sound effects muted (/sound to restore).")
+      } else {
+        audio.set("effects", lastEffectsVolume || defaultVolumes.effects)
+        tell("Sound effects enabled.")
+      }
+      return true
+    }
+    if (cmd === "/effect" || cmd === "/effects") {
+      const cur = display.settings.effects ?? "full"
+      const next = effectModes[(effectModes.indexOf(cur) + 1) % effectModes.length]
+      display.set("effects", next)
+      tell(`Effects clarity set to ${ui.display.effectChoices[next] ?? next}.`)
+      return true
+    }
+    if (cmd === "/ns" || cmd === "/noshift") {
+      const on = controls.setNoShift(!controls.noShift)
+      tell(on ? "No-shift (/ns) enabled: supportive skills can quick-cast onto locked enemies." : "No-shift (/ns) disabled.")
+      return true
+    }
+    if (cmd === "/exp" || cmd === "/exp reset") {
+      if (cmd === "/exp reset") {
+        expTracker.reset(state.self)
+        tell("Session EXP tracker reset.")
+      } else {
+        tell(expTracker.summary())
+      }
       return true
     }
     return originalCommand(raw)
@@ -1298,7 +1349,7 @@ async function start() {
   const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })
   const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
   hud = createHud(uiRoot, {
-    state, locale, assets, windows, scene, questTracker, onCancelAim: () => controls?.cancelAim(),
+    state, locale, assets, windows, scene, questTracker, expTracker, onCancelAim: () => controls?.cancelAim(),
     onChat: text => session.say(state.self.name, text),
     onPartyChat: text => session.partySay(state.self.name, text),
     onGuildChat: text => session.guildSay(state.self.name, text),
@@ -1308,6 +1359,12 @@ async function start() {
     onSlash: handleSlashCommand,
     onProgressDone: () => session.progressDone(),
     onTargetClick: id => controls?.selectActor(id),
+    onTouchAction: {
+      attack: () => controls?.attackNearest(),
+      loot: () => controls?.lootNearest(),
+      sit: () => controls?.toggleSit(),
+      camera: () => controls?.resetCamera(),
+    },
   })
   const skillbar = createSkillbar({
     state, locale, assets, session, keys, onUse: key => useHotkey(key), onNotice: tell,
@@ -1321,7 +1378,7 @@ async function start() {
       onCompoundDrop: (cardIndex, equipIndex) => compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
     }),
     equipment: createEquipment({
-      state, locale, assets, session, onInspect: inspectItem,
+      state, locale, assets, session, onInspect: inspectItem, onNotice: tell,
       drawSelf: canvas => {
         const look = scene.selfLook ?? (character && lookOf(character, character.sex))
         if (look) drawPortrait(canvas, { assets, locale, look }).catch(error => console.warn(error))
@@ -1332,7 +1389,7 @@ async function start() {
       state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill), onAskGates: askSkillGates,
     }),
     quests: createQuests({ state, locale, session, tracking }),
-    party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open() }),
+    party: createParty({ state, locale, session, onWhisper: name => hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => controls?.selectActor(id) }),
     guild: createGuild({ state, locale, session, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: Boolean(watching) }),
     leveling: createLeveling({ state, locale }),
@@ -1364,6 +1421,7 @@ async function start() {
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,
     }),
   })
+  state.on("self", () => expTracker.observe(state.self))
   // An item dragged from the storage or the cart onto the bag is taken out.
   windows.inventory.root.addEventListener("dragover", event => {
     if (["stored", "carted"].includes(readDrag(event)?.kind)) event.preventDefault()

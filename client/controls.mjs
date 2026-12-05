@@ -49,12 +49,18 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   let pursuit
   let aiming
   let pointer
+  let lastPointerTouch = false
+  // Classic RO /noshift (/ns): lets supportive skills (Heal, Resurrection, ...) target Undead/hostiles directly.
+  let noShift = false
   // A walk to a cell too far off for one request: { goal, leg, askedAt }. The server only walks about
   // thirty steps at a time, so the way is asked for leg by leg, each as far as the server will go.
   let journey
 
   const round = cell => ({ x: Math.round(cell.x), y: Math.round(cell.y) })
   const selfCell = () => (scene.selfCell ? round(scene.selfCell) : undefined)
+  // Ground skills normally placed at the caster's own feet rather than on an enemy (Safety Wall, Pneuma,
+  // Sanctuary, Volcano, Deluge, Violent Gale, Land Protector, Basilisk/Fog Wall/etc.).
+  const selfGroundSkills = new Set([12, 25, 70, 285, 286, 287, 288, 369, 405])
   const actorCell = (id, { allowDead = false } = {}) => {
     const actor = scene.actors.get(id)
     return actor && (allowDead || !actor.dead) ? round(actor.position(performance.now())) : undefined
@@ -202,7 +208,64 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     refreshCursor()
   }
 
+  function nearestHostile({ excludeId } = {}) {
+    const here = selfCell()
+    if (!here || !scene.actors) return undefined
+    const now = performance.now()
+    let best
+    let bestDist = Infinity
+    for (const actor of scene.actors.values()) {
+      if (actor.self || actor.dead || actor.concealed || actor.unseen || !hostile(actor)) continue
+      if (excludeId !== undefined && actor.id === excludeId) continue
+      const pos = actor.position ? actor.position(now) : actor.cell
+      if (!pos) continue
+      const d = Math.hypot(pos.x - here.x, pos.y - here.y)
+      if (d < bestDist) { best = actor; bestDist = d }
+    }
+    return best
+  }
+
+  function currentOrNearestHostile() {
+    if (pursuit?.target !== undefined) {
+      const locked = scene.actors?.get(pursuit.target)
+      if (locked && !locked.dead && !locked.concealed && hostile(locked)) return locked
+    }
+    return nearestHostile()
+  }
+
+  function quickCastAimed() {
+    if (!aiming) return false
+    if (aiming.how === "actor") {
+      // Pure supportive skills (Heal, Blessing, Increase AGI, Kyrie, Assumptio, ...) quick-cast on self
+      // unless /noshift is enabled with a hostile target locked.
+      if ((aiming.kind & 16) && !(aiming.kind & 1)) {
+        const locked = noShift && pursuit?.target !== undefined ? scene.actors?.get(pursuit.target) : undefined
+        if (locked && !locked.dead && hostile(locked)) {
+          cast({ kind: "actor", actor: locked })
+          return true
+        }
+        cast({ kind: "actor", actor: { self: true, id: state.accountId, kind: "player" } })
+        return true
+      }
+      const foe = currentOrNearestHostile()
+      if (!foe) return false
+      cast({ kind: "actor", actor: foe })
+      return true
+    }
+    if (aiming.how === "ground") {
+      const here = selfCell()
+      const foe = selfGroundSkills.has(aiming.id) ? undefined : currentOrNearestHostile()
+      const cell = foe ? round(foe.position ? foe.position(performance.now()) : foe.cell) : here
+      if (!cell) return false
+      cast({ kind: "cell", x: cell.x, y: cell.y })
+      return true
+    }
+    return false
+  }
+
   // Uses a skill from the Skill Tree: at once on the character itself, otherwise on the next thing clicked.
+  // Tapping the same skill again while already aiming quick-casts it on the active/nearest target (or self
+  // for supportive skills), making skill play fast on touchscreens without a mouse.
   function aim(skill) {
     if (state.self.dead) return
     const how = trapSkills.has(skill.id) ? "trap" : aimOf(skill.kind)
@@ -213,6 +276,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       session.useSkill(skill.id, skill.level, state.accountId)
       return
     }
+    if (aiming && aiming.id === skill.id && quickCastAimed()) return
     aiming = { ...skill, how }
     // A skill for a spot on the ground shows the cells it would reach about the pointer.
     scene.setAim(how === "ground" ? { id: skill.id, level: skill.level } : undefined)
@@ -267,7 +331,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   canvas.addEventListener("click", event => {
     if (state.self.dead || state.npc) return
-    const target = scene.pick(event.clientX, event.clientY, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap" })
+    const target = scene.pick(event.clientX, event.clientY, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap", touch: lastPointerTouch })
     if (aiming) return cast(target)
     if (!target) return
     if (target.kind === "cell") {
@@ -313,23 +377,24 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   // A right click that does not turn the camera, or a finger held still (client/touch.mjs), drops an aimed
   // skill or opens a menu for what is under it; on the character itself, the menu sits it down or stands it up.
-  const contextAt = (x, y) => {
+  const contextAt = (x, y, touch = false) => {
     if (aiming) return stopAiming()
-    const target = scene.pick(x, y, { includeSelf: true })
+    const target = scene.pick(x, y, { includeSelf: true, touch })
     if (target) onContext(target, x, y)
   }
   let rightDown
   canvas.addEventListener("pointerdown", event => {
+    lastPointerTouch = event.pointerType === "touch"
     if (event.button === 2) rightDown = { x: event.clientX, y: event.clientY, time: performance.now() }
   })
   canvas.addEventListener("pointerup", event => {
     if (event.button !== 2 || !rightDown) return
     const still = Math.hypot(event.clientX - rightDown.x, event.clientY - rightDown.y) < 5 && performance.now() - rightDown.time < 600
     rightDown = undefined
-    if (still) contextAt(event.clientX, event.clientY)
+    if (still) contextAt(event.clientX, event.clientY, false)
   })
   canvas.addEventListener("contextmenu", event => {
-    if (isLongPress(event)) contextAt(event.clientX, event.clientY)
+    if (isLongPress(event)) contextAt(event.clientX, event.clientY, true)
   })
 
   // Fingers on the world: one dragged turns the camera, two pinch it closer or farther.
@@ -382,17 +447,72 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   timer.unref?.()
 
   function selectActor(id) {
-    if (state.self.dead) return
+    if (state.self.dead) return false
+    if (id === state.accountId) {
+      if (!aiming) return false
+      cast({ kind: "actor", actor: { self: true, id: state.accountId, kind: "player" } })
+      return true
+    }
     const actor = scene.actors.get(id)
-    if (!actor) return
-    if (aiming) return cast({ kind: "actor", actor })
-    if (hostile(actor)) attack(actor)
+    if (!actor) return false
+    if (aiming) {
+      cast({ kind: "actor", actor })
+      return true
+    }
+    if (hostile(actor)) {
+      attack(actor)
+      return true
+    }
+    return false
+  }
+
+  function attackNearest() {
+    if (state.self.dead || state.npc) return false
+    if (aiming) return quickCastAimed()
+    // If already attacking a target, switch to the next nearest hostile; otherwise lock onto the closest one.
+    const next = nearestHostile({ excludeId: pursuit?.target }) ?? nearestHostile()
+    if (!next) return false
+    attack(next)
+    return true
+  }
+
+  function lootNearest() {
+    if (state.self.dead || state.npc) return false
+    const here = selfCell()
+    if (!here || !scene.groundItems?.size) return false
+    let best
+    let bestDist = Infinity
+    for (const item of scene.groundItems.values()) {
+      const d = Math.hypot(item.x - here.x, item.y - here.y)
+      if (d < bestDist) { best = item; bestDist = d }
+    }
+    if (!best) return false
+    take(best)
+    return true
+  }
+
+  function toggleSit() {
+    if (state.self.dead) return false
+    pursuit = undefined
+    journey = undefined
+    session.sit(!state.self.sitting)
+    return true
+  }
+
+  function resetCamera() {
+    scene.camera?.reset?.()
   }
 
   return {
     aim,
     cancelAim: stopAiming,
     selectActor,
+    attackNearest,
+    lootNearest,
+    toggleSit,
+    resetCamera,
+    get noShift() { return noShift },
+    setNoShift(value) { noShift = Boolean(value); return noShift },
     get aiming() { return Boolean(aiming) },
     get pursuing() { return Boolean(pursuit) },
     reset() {

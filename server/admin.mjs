@@ -13,6 +13,7 @@ import { createServer } from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
+import { qrSvg } from "./qr.mjs"
 
 const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin-ui")
 const ratesFile = root => path.join(root, ".bifrost", "admin-rates.json")
@@ -1292,6 +1293,20 @@ export async function startAdmin({
         }
         if (request.method === "GET" && pathname === "/api/overview") {
           return sendJson(response, 200, await backend.overview())
+        }
+        if (request.method === "GET" && pathname === "/api/invite") {
+          try {
+            const host = JSON.parse(await readFile(path.join(root, ".bifrost", "host.json"), "utf8"))
+            const primary = host.friends || host.invite || ""
+            return sendJson(response, 200, {
+              url: primary,
+              local: host.invite || "",
+              friends: host.friends || "",
+              qrSvg: primary ? qrSvg(primary) : "",
+            })
+          } catch {
+            return sendJson(response, 200, { url: "", local: "", friends: "", qrSvg: "" })
+          }
         }
         if (request.method === "PUT" && pathname === "/api/rates") {
           return sendJson(response, 200, await backend.updateRates(await readJsonBody(request)))

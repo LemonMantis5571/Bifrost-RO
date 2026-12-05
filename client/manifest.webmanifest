@@ -1,0 +1,10 @@
+{
+  "name": "Bifrost · Ragnarok Online",
+  "short_name": "Bifrost RO",
+  "description": "Play Pre-Renewal Ragnarok Online in the browser.",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d111a",
+  "theme_color": "#0d111a"
+}
