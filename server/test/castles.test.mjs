@@ -41,6 +41,22 @@ test("castle navigation follows directed gates across disconnected rooms and nev
   assert.equal(castleWaypoint(grid, { x: 1, y: 2 }, { x: 13, y: 2 }, []), undefined)
 })
 
+test("any map's warps onto its own cells become gates, so a walk hops through the Geffen Tower", () => {
+  const lines = [
+    "gef_tower,5,2,0\twarp\tgeft07-1\t2,1,gef_tower,12,2",
+    "gef_tower,12,4,0\twarp\tgeft05\t2,2,gef_tower,17,2",
+    "gef_tower,1,1,0\twarp\tgef006\t4,1,geffen,120,110",
+  ].join("\n")
+  assert.equal(parseCastleWarps(lines).size, 0, "castle parsing stays on castle maps")
+  const gates = parseCastleWarps(lines, { anyMap: true }).get("gef_tower")
+  assert.equal(gates.length, 2, "the exit to another map is not a gate")
+  const grid = { width: 20, height: 5, cells: new Uint8Array(100).fill(1) }
+  for (let y = 0; y < 5; y++) for (const x of [8, 14]) grid.cells[y * 20 + x] = 0
+  assert.deepEqual(castleWaypoint(grid, { x: 3, y: 2 }, { x: 18, y: 2 }, gates), { x: 5, y: 2, portal: true })
+  assert.deepEqual(castleWaypoint(grid, { x: 12, y: 2 }, { x: 18, y: 2 }, gates), { x: 12, y: 4, portal: true })
+  assert.deepEqual(castleWaypoint(grid, { x: 17, y: 2 }, { x: 18, y: 2 }, gates), { x: 18, y: 2 })
+})
+
 test("Aldebaran's random touch gate is replanned from its actual landing room", () => {
   const portals = parseCastleWarps(
     [
@@ -59,4 +75,37 @@ test("Aldebaran's random touch gate is replanned from its actual landing room", 
       { x: 14, y: 196 },
     ],
   )
+})
+
+test("a maze room left only by a script with random landings has a gate to each landing", () => {
+  const text = [
+    "prt_maze03,154,22,0\tscript\t#mazewarp5358\t45,1,1,{",
+    "\tswitch(rand(2)) {",
+    "\t\tcase 0: warp \"prt_maze03\",98,151; end;",
+    "\t\tcase 1: warp \"prt_maze03\",137,128; end;",
+    "\t}",
+    "}",
+    "prt_maze03,176,34,0\twarp\tmazewarp5359\t1,1,prt_maze03,88,56",
+  ].join("\n")
+  const gates = parseCastleWarps(text, { anyMap: true }).get("prt_maze03")
+  assert.deepEqual(gates, [
+    { x: 154, y: 22, to: { x: 98, y: 151 } },
+    { x: 154, y: 22, to: { x: 137, y: 128 } },
+    { x: 176, y: 34, to: { x: 88, y: 56 } },
+  ])
+  assert.equal(parseCastleWarps(text).size, 0, "castle parsing still reads only castle maps")
+})
+
+test("a walk takes a gate with one landing over a random one, so a squad is not split between rooms", () => {
+  // Three rooms side by side; the walker's room has a random gate (to either room) and a fixed one to room 2.
+  const grid = { width: 20, height: 5, cells: new Uint8Array(100).fill(1) }
+  for (let y = 0; y < 5; y++) for (const x of [6, 13]) grid.cells[y * 20 + x] = 0
+  const random = [
+    { x: 2, y: 2, to: { x: 9, y: 2 } },
+    { x: 2, y: 2, to: { x: 17, y: 2 } },
+  ]
+  const fixed = { x: 4, y: 1, to: { x: 10, y: 1 } }
+  assert.deepEqual(castleWaypoint(grid, { x: 1, y: 3 }, { x: 10, y: 3 }, [...random, fixed]), { x: 4, y: 1, portal: true })
+  // Room 3 is behind the random gate alone: it is still used then.
+  assert.deepEqual(castleWaypoint(grid, { x: 1, y: 3 }, { x: 17, y: 3 }, [...random, fixed]), { x: 2, y: 2, portal: true })
 })

@@ -34,6 +34,28 @@ export function findItem(inventory, itemId) {
 export const reuseDelays = new Map([[skills.soulBreaker, 3500]])
 
 /**
+ * The after-cast delay of the bots' skills that have one of a second or more, at the level the bots cast them
+ * (AfterCastActDelay in rAthena's db/pre-re/skill_db.yml). It starts when the skill lands and holds every skill,
+ * not only the one cast: rAthena refuses each request meanwhile (clif_parse_UseSkillToId/ToPos check canact_tick)
+ * and sends the refusal only to a player who turned on @showdelay, so a bot never hears of it. Bjorn and Ragnhild
+ * asked for a spell every half second for the whole seven seconds after each Meteor Storm. Pre-Renewal does not
+ * shorten the delay by DEX; Poem of Bragi and the Kiel-D-01 card do, so a bot under them waits a little long.
+ */
+export const afterCastDelays = new Map([
+  [skills.magnumBreak, 2000], [skills.grandCross, 1500], [skills.pressure, 4000], [skills.spiralPierce, 2000],
+  [skills.shieldChain, 1000], [skills.heal, 1000], [skills.agility, 1000], [skills.angelus, 3500], [skills.cure, 1000],
+  [skills.resurrection, 3000], [skills.impositio, 3000], [skills.suffragium, 2000], [skills.statusRecovery, 2000],
+  [skills.kyrie, 2000], [skills.magnificat, 2000], [skills.gloria, 2000], [skills.lexDivina, 3000],
+  [skills.lexAeterna, 3000], [skills.assumptio, 1500], [skills.coldBolt, 2800], [skills.frostDiver, 1500],
+  [skills.fireBolt, 2800], [skills.lightningBolt, 2800], [skills.meteorStorm, 7000], [skills.lordOfVermilion, 5000],
+  [skills.stormGust, 5000], [skills.earthSpike, 1800], [skills.heavensDrive, 1000], [skills.quagmire, 1000],
+  [skills.hpConversion, 1800], [skills.soulChange, 5000], [skills.napalmVulcan, 1000], [skills.gravitationField, 9000],
+  [skills.frostJoke, 4000], [skills.scream, 4000], [skills.sharpShooting, 1500], [skills.windWalk, 2000],
+  [skills.sonicBlow, 2000], [skills.edp, 2000], [skills.soulBreaker, 2800], [skills.slimPitcher, 1000],
+  [skills.acidDemo, 1000], [skills.asuraStrike, 1000],
+].filter(([id]) => id !== undefined))
+
+/**
  * The long casts a hit cuts off: the skills bots use whose CastTime, at the level they learn them, is a second or
  * more, and whose CastCancel is not false, in rAthena's db/pre-re/skill_db.yml. Shorter ones (Spell Breaker, Soul
  * Breaker, Meteor Assault, Magic Power) are left out: they are over before most hits land, in recorded matches
@@ -78,6 +100,7 @@ export function canCast(ctx, skillId, minSp = 0) {
   const { self, learnedSkills, cooldowns, now } = ctx
   if (learnedSkills?.size && !learnedSkills.has(skillId)) return false
   if (castWouldBreak(ctx, skillId)) return false
+  if (now < (ctx.actDelayUntil ?? 0)) return false
   if (self.maxSp > 0 && self.sp < minSp) return false
   const readyAt = cooldowns?.get(skillId) ?? 0
   return now >= readyAt
@@ -535,7 +558,9 @@ function decideCaster(ctx, allies, mobs) {
     if (cluster.count >= 2 || tough) {
       // Rotate Storm Gust / Meteor Storm / Lord of Vermilion (+ Gravitation Field on High Wizard with Blue Gem).
       const rotation = [skills.stormGust, skills.meteorStorm, skills.lordOfVermilion]
-      if (findItem(inventory, consumables.blueGem) && canCast(ctx, skills.gravitationField, 100)) {
+      // Gravitation Field holds the caster in place for up to 9 s (Pre-Renewal SC_GRAVITATION), so a bot whose
+      // squad is about to move on (ctx.mayAnchor false) leaves it out.
+      if (ctx.mayAnchor !== false && findItem(inventory, consumables.blueGem) && canCast(ctx, skills.gravitationField, 100)) {
         rotation.push(skills.gravitationField)
       }
       const pickIndex = (ctx.aoeCycle ?? 0) % rotation.length
@@ -1011,6 +1036,10 @@ export function decideHomunculus(ctx) {
 export function decideAction(ctx) {
   const survival = decideSurvival(ctx)
   if (survival) return survival
+  // Stone, frozen, stunned or asleep: rAthena takes no skill, attack or step until it wears off (NoCast, NoAttack
+  // and NoMove in db/pre-re/status.yml) and says nothing of the refusal. Bjorn asked for eight spells in two
+  // seconds after Phreeoni's Wide Petrify. Stone that is still setting in (opt1 6) leaves the bot free to act.
+  if ([1, 2, 3, 4].includes(ctx.self?.opt1)) return undefined
   if (ctx.stance === "passive") {
     // Even in passive/defensive hold, supports still heal/res/buff, and Alchemists still keep their Homunculus up & throw potions!
     if (ctx.job.archetype === "support") return decideSupport(ctx, partyAllies(ctx), [])

@@ -371,3 +371,11 @@ test("GET /api/update caches release checks, reports newer releases, and require
   await fetch(`${base}/api/update?force=1`, { headers })
   assert.equal(calls, 2)
 })
+
+test("bot MVP hunts are on unless switched off, and the switch needs no restart", () => {
+  const fresh = validateRates({})
+  assert.equal(fresh.botMvpHunts, true)
+  const off = validateRates({ botMvpHunts: false })
+  assert.equal(off.botMvpHunts, false)
+  assert.equal(settingsRequireRestart(fresh, off), false)
+})

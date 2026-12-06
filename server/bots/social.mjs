@@ -51,6 +51,12 @@ export const lines = {
     "Good run everyone, see you in Prontera!",
     "Heading back to town for a breather. gg!",
   ],
+  // A bot setting out on an MVP hunt of its own: %m is the MVP, %s its map, %n who it asks along.
+  mvpRecruit: [
+    "Going after %m on %s! %n, with me?",
+    "%m should be up on %s. %n, let's hunt it!",
+    "MVP hunt: %m on %s. %n, gear up!",
+  ],
   mvpSpotted: [
     "Careful, MVP ahead! Tightening formation.",
     "Boss spotted! Buffs up and focus fire!",

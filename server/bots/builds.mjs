@@ -62,6 +62,7 @@ export const skills = {
   // Acolyte / Priest / High Priest
   safetyWall: 12,
   pneuma: 25,
+  teleport: 26,         // AL_TELEPORT; level 1 lands somewhere random on the same map
   heal: 28,
   agility: 29,
   angelus: 33,
@@ -1088,6 +1089,27 @@ export function gearForLevel(job, level = 99) {
       : undefined
   }
   return out
+}
+
+/**
+ * How well a bot is geared, as one number: 1 for a level 99 build's full kit (+9 and +10 pieces with their cards),
+ * less for lower refines, missing cards and pieces its level cannot wear yet (gearForLevel), and the gear tier of
+ * battleground bots (gearForTier). Each piece counts 1, plus a tenth per refine and a half per card. Bifrost's own
+ * measure, for choosing an MVP a bot squad can take (bots/mvps.mjs).
+ */
+export function gearScore(bot) {
+  const job = gearForLevel(gearForTier(jobOf(bot?.job), bot?.gearTier), levelOf(bot))
+  if (!job) return 0
+  let score = 0
+  for (const key of ["weapon", "shield", "armor", "garment", "shoes", "accLeft", "accRight", "headTop", "headMid", "headLow"]) {
+    const piece = job[key]
+    if (!piece) continue
+    if (typeof piece === "number") { score += 1; continue }
+    score += 1 + (piece.refine ?? 0) / 10 + (piece.cards ?? []).filter(Boolean).length / 2
+  }
+  // 17 is a two-handed melee build's full kit: +10 weapon with two cards, four +9 pieces with a card each, two
+  // accessories (one with a card), two plain lower headgears.
+  return Math.min(1.25, score / 17)
 }
 
 /** A bot's Base Level: its plan's, or 99 for bots without one (battleground bots fight at the top, KVM is 80 and up). */

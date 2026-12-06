@@ -1,5 +1,7 @@
-// Bifrost's guild orders and room navigation use rAthena's guildcastles.txt warps and agit_main.txt goals.
-import { readFile } from "node:fs/promises"
+// Bifrost's guild orders and room navigation use rAthena's guildcastles.txt warps and agit_main.txt goals. Room
+// navigation also covers every other map whose warps lead to cells of the same map (the Geffen Tower, the Prontera
+// maze, the Treasure Island caves, building interiors): a walk there has to hop through those warps.
+import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { isCastleMap } from "./siege.mjs"
 import { normalizeMapName } from "./navigation.mjs"
@@ -38,17 +40,18 @@ export const emperiumSpots = Object.fromEntries(
   }).flatMap(([realm, spots]) => spots.map(([x, y], i) => [`${realm}_cas0${i + 1}`, { x, y }])),
 )
 
-export function parseCastleWarps(text) {
+export function parseCastleWarps(text, { anyMap = false } = {}) {
   const maps = new Map()
   let randomGate
   for (const line of text.split(/\r?\n/)) {
-    // Aldebaran 4's last gate is an OnTouch_ script with random destinations, rather than a warp NPC.
-    // Replan from the server's actual landing room on each hop; repeated attempts eventually cross it.
-    const script = /^(aldeg_cas04),(\d+),(\d+),\d+\s+script\s+/.exec(line)
+    // Aldebaran 4's last gate is an OnTouch_ script with random destinations, rather than a warp NPC, and so are
+    // some rooms of the Prontera maze (prt_maze03's room 24 has no other way out). Each destination is a gate of
+    // its own; the walk replans from the server's actual landing room on each hop, so repeated tries get across.
+    const script = (anyMap ? /^(\w+),(\d+),(\d+),\d+\s+script\s+/ : /^(aldeg_cas04),(\d+),(\d+),\d+\s+script\s+/).exec(line)
     if (script) randomGate = { map: script[1], x: +script[2], y: +script[3] }
     if (line === "}") randomGate = undefined
     if (randomGate) {
-      const jump = /warp "aldeg_cas04",(\d+),(\d+)/.exec(line)
+      const jump = new RegExp(`warp "${randomGate.map}",([0-9]+),([0-9]+)`).exec(line)
       if (jump) {
         const list = maps.get(randomGate.map) ?? []
         list.push({ x: randomGate.x, y: randomGate.y, to: { x: +jump[1], y: +jump[2] } })
@@ -56,7 +59,7 @@ export function parseCastleWarps(text) {
       }
     }
     const m = /^(\w+),(\d+),(\d+),\d+\s+warp2?\s+\S+\s+\d+,\d+,(\w+),(\d+),(\d+)/.exec(line)
-    if (!m || !isCastleMap(m[1]) || m[1] !== m[4]) continue
+    if (!m || (!anyMap && !isCastleMap(m[1])) || m[1] !== m[4]) continue
     const list = maps.get(m[1]) ?? []
     list.push({ x: +m[2], y: +m[3], to: { x: +m[5], y: +m[6] } })
     maps.set(m[1], list)
@@ -68,6 +71,18 @@ export async function loadCastleWarps(root) {
   return parseCastleWarps(
     await readFile(path.join(root, ".bifrost/rathena/npc/warps/guildcastles.txt"), "utf8").catch(() => ""),
   )
+}
+
+/** Every warp of rAthena's npc/warps that lands on its own map, by map: the gates between a map's rooms. */
+export async function loadRoomWarps(root) {
+  const dir = path.join(root, ".bifrost/rathena/npc/warps")
+  const files = (await readdir(dir, { recursive: true }).catch(() => [])).filter((name) => name.endsWith(".txt")).sort()
+  const maps = new Map()
+  for (const name of files) {
+    const text = await readFile(path.join(dir, name), "utf8").catch(() => "")
+    for (const [map, list] of parseCastleWarps(text, { anyMap: true })) maps.set(map, [...(maps.get(map) ?? []), ...list])
+  }
+  return maps
 }
 
 // Label connected walkable rooms once per server map cache. Four-way connectivity also respects the
@@ -128,20 +143,29 @@ export function castleWaypoint(grid, from, goal, portals = []) {
     end = label(goal)
   if (!start || !end) return undefined
   if (start === end) return walkablePoint(goal)
-  const queue = [{ room: start }],
-    seen = new Set([start])
-  for (let i = 0; i < queue.length; i++) {
-    const current = queue[i]
-    for (const gate of portals) {
-      const next = label(gate.to)
-      if (label(gate) !== current.room || !next || seen.has(next)) continue
-      const first = current.first ?? gate
-      if (next === end) return { ...walkablePoint(first), portal: true }
-      seen.add(next)
-      queue.push({ room: next, first })
+  // A gate with several landings (a script's random warp) splits a party that follows its leader through it: the
+  // Prontera maze's room 24 sent Turquesa to 14,71 and Ragnhild to 98,151. Such gates are used only when no
+  // route of fixed gates gets there.
+  const landings = new Map()
+  for (const gate of portals) landings.set(`${gate.x},${gate.y}`, (landings.get(`${gate.x},${gate.y}`) ?? 0) + 1)
+  const fixed = portals.filter((gate) => landings.get(`${gate.x},${gate.y}`) === 1)
+  const search = (gates) => {
+    const queue = [{ room: start }],
+      seen = new Set([start])
+    for (let i = 0; i < queue.length; i++) {
+      const current = queue[i]
+      for (const gate of gates) {
+        const next = label(gate.to)
+        if (label(gate) !== current.room || !next || seen.has(next)) continue
+        const first = current.first ?? gate
+        if (next === end) return { ...walkablePoint(first), portal: true }
+        seen.add(next)
+        queue.push({ room: next, first })
+      }
     }
+    return undefined
   }
-  return undefined
+  return (fixed.length < portals.length ? search(fixed) : undefined) ?? search(portals)
 }
 
 /** Guild chat authenticates membership on the server; ignore bot echoes and honor optional addressing. */

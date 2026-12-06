@@ -2,6 +2,13 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.6.0 — 2026-12-06
+
+- **Bots hunt MVPs on their own.** About ten minutes after the host starts, and then every 45 to 90 minutes, a free bot of level 90 or more gathers four to seven bots of level 85 or more around it (one of them a healer) and leads them after an MVP not far off that nobody hunted in the last two hours. The squad only picks an MVP it can take, judged by each member's level, gear and job: five level 85 bots go for Eddga or Dracula, six level 90 Transcendent ones can take Baphomet, and no squad of eight goes for Kiel D-01, Gloom Under Night or Valkyrie Randgris. Turn them off with **Bot MVP hunts** in the admin panel (applies at once, without a restart).
+- **MVP squads find and fight their MVP.** A squad travels by portals, Kafras and ships, gathers on the MVP's map, sweeps it stop by stop (room by room through a map's own warps, such as the Prontera maze and the Geffen Tower) and closes in on where the MVP was last seen. A member stuck maps behind no longer holds up the sweep.
+- **Bots cast and move as rAthena allows.** Bots no longer walk while casting or sitting, which the server refuses silently: High Wizards stopped losing walks mid-spell, and a bot that sat down to rest stands up before it follows its party. They wait out each skill's after-cast delay, hold still in their own Gravitation Field, cast only from within range and line of sight, and take no action while stone cursed, frozen, stunned or asleep. Long walks across the biggest fields (Geffen and Payon fields) plan correctly.
+- **MVP hunt test runs for hosts.** `node scripts/mvp-hunt.mjs` sends a ten-bot squad after Pre-Renewal MVPs and records each run to `recordings/telemetry/`; `node scripts/mvp-report.mjs` writes a report of each hunt with its phases, damage shares and any defects found.
+
 ## v0.5.1 — 2026-12-05
 
 - **Companions roster overhaul & filters.** Redesigned Field Journal companion cards with framed bust portraits (head, headgear and shoulders), SVG class emblems, live HP/SP bars and equipped gear strips with refine badges; added job dropdown, min/max level range, level/name sorting, role chips, match counter and one-click Clear.

@@ -338,6 +338,21 @@ test("Tank peels aggro, Wizard drops Storm Gust, Sniper equips Silver Arrows, Pr
   assert.equal(aoe.type, "useSkillAt")
   assert.equal(aoe.skill, skills.stormGust)
 
+  // Gravitation Field's turn in the rotation: cast in a fight, left out while the squad is about to move on,
+  // because the field holds its caster in place (Pre-Renewal SC_GRAVITATION).
+  const gem = { index: 90, itemId: consumables.blueGem, count: 5 }
+  const fight = { ...wiz, aoeCycle: 3, inventory: new Map([...wiz.inventory, [gem.index, gem]]), learnedSkills: new Map([...wiz.learnedSkills, [skills.gravitationField, 5]]) }
+  assert.equal(decideAction(fight).skill, skills.gravitationField)
+  const moving = decideAction({ ...fight, mayAnchor: false })
+  assert.notEqual(moving.skill, skills.gravitationField)
+  assert.equal(moving.type, "useSkillAt")
+  // Inside the after-cast delay of its last spell rAthena takes no skill and says nothing, so the bot asks for none.
+  const delayed = decideAction({ ...fight, actDelayUntil: fight.now + 5000 })
+  assert.ok(!delayed?.skill, JSON.stringify(delayed))
+  // Turned to stone (Phreeoni's Wide Petrify): no skill until it wears off. Stone still setting in leaves it free.
+  assert.equal(decideAction({ ...fight, self: { ...fight.self, opt1: 1 } }), undefined)
+  assert.equal(decideAction({ ...fight, self: { ...fight.self, opt1: 6 } }).skill, skills.gravitationField)
+
   // Sniper equips Silver Arrows when facing an MVP.
   const sniper = makeCtx("Sniper")
   sniper.statuses.set(100, new Map([[efst.concentration, Infinity], [efst.trueSight, Infinity], [efst.windWalk, Infinity]]))

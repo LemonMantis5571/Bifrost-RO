@@ -7,6 +7,47 @@ export const portalSprites = new Set([45, 139])
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
+/**
+ * Where a walking unit stands `now`, on the straight line of its walk: rAthena moves it a cell every `speed` ms,
+ * a diagonal cell taking 14/10 of that (unit_walktoxy_timer, MOVE_DIAGONAL_COST over MOVE_COST).
+ */
+export function walkPoint({ from, to, at, speed }, now) {
+  const dx = Math.abs(to.x - from.x),
+    dy = Math.abs(to.y - from.y)
+  const ms = (Math.min(dx, dy) * 1.4 + Math.abs(dx - dy)) * (speed > 0 ? speed : 150)
+  const t = ms > 0 ? Math.min(1, Math.max(0, (now - at) / ms)) : 1
+  return { x: Math.round(from.x + (to.x - from.x) * t), y: Math.round(from.y + (to.y - from.y) * t) }
+}
+
+/**
+ * Gives a unit a `position` that follows its walk: set `unit.walk = { from, to, at, speed }` when it starts one,
+ * or `unit.position` when it stands somewhere. A monster's move packet names where the walk ends; the bots used
+ * to put the monster there at once, so a High Wizard aimed Jupitel Thunder at a cell the monster had not reached,
+ * more than nine cells off, and rAthena dropped the spell without a word (unit_skilluse_id2, battle_check_range).
+ */
+export function trackWalks(unit, clock = Date.now) {
+  let rest = unit.position,
+    walk
+  Object.defineProperty(unit, "position", {
+    enumerable: true,
+    configurable: true,
+    get: () => (walk && rest ? walkPoint(walk, clock()) : rest),
+    set: (point) => {
+      rest = point
+      walk = undefined
+    },
+  })
+  Object.defineProperty(unit, "walk", {
+    configurable: true,
+    get: () => walk,
+    set: (next) => {
+      walk = next?.from && next?.to ? next : undefined
+      rest = next?.to ?? rest
+    },
+  })
+  return unit
+}
+
 export function isWalkable(grid, x, y) {
   return Boolean(grid && x >= 0 && y >= 0 && x < grid.width && y < grid.height && grid.cells[y * grid.width + x])
 }
@@ -64,7 +105,22 @@ export function withoutDoors(grid, portals = []) {
       }
     }
   }
-  return { ...grid, cells }
+  // `server` keeps the map as the server sees it: a leg is checked against the path the server will take (legOk).
+  return { ...grid, cells, server: grid.server ?? grid }
+}
+
+/**
+ * Whether the server walks from `from` to `to` without leaving `grid`. The server finds its own path on the whole
+ * map, so on a grid with its doors closed (withoutDoors) a leg the bot thinks goes round a warp can be walked
+ * straight across it: Turquesa left beach_dun through its exit five times, sent from 277,63 to a stop at 277,69.
+ */
+export function legOk(grid, from, to) {
+  const walk = (x, y) => isWalkable(grid, x, y)
+  if (!findPath(walk, grid.width, grid.height, from, to)) return false
+  const server = grid.server
+  if (!server || server === grid) return true
+  const path = findPath((x, y) => isWalkable(server, x, y), server.width, server.height, from, to)
+  return !path || path.every(cell => walk(cell.x, cell.y))
 }
 
 /** The closest unit that passes `filter` within `range` cells of `from`. */
@@ -101,11 +157,16 @@ export function stepToward(grid, from, to, maxSteps = 10) {
     const route = planRoute(walk, grid.width, grid.height, from, goal)
     if (route && route.length > 1) {
       for (let index = Math.min(route.length - 1, maxSteps); index >= 1; index--) {
-        if (findPath(walk, grid.width, grid.height, from, route[index])) return route[index]
+        if (legOk(grid, from, route[index])) return route[index]
       }
     }
   }
-  return nextLeg(walk, grid.width, grid.height, from, to)
+  const leg = nextLeg(walk, grid.width, grid.height, from, to)
+  if (!leg || legOk(grid, from, leg)) return leg
+  const goal = walk(to.x, to.y) ? to : nearestWalkable(walk, grid.width, grid.height, to) ?? to
+  const route = planRoute(walk, grid.width, grid.height, from, goal)
+  for (let index = Math.min(route?.length - 1 || 0, 17); index >= 1; index--) if (legOk(grid, from, route[index])) return route[index]
+  return undefined
 }
 
 /**
@@ -138,7 +199,10 @@ export function planWalk(grid, from, to) {
   if (!grid || !from || !to) return undefined
   const walk = (x, y) => isWalkable(grid, x, y)
   const goal = walk(to.x, to.y) ? to : nearestWalkable(walk, grid.width, grid.height, to, 6)
-  return goal ? planRoute(walk, grid.width, grid.height, from, goal) : undefined
+  // As many cells as the map has: planRoute's default of 60,000 stopped short of a portal across a 400 by 400
+  // field (gef_fild10 to gef_fild03, 382 steps; pay_fild01 to moc_fild03, 741), the walk found no leg, and the
+  // leader gave the portal up after seven tries.
+  return goal ? planRoute(walk, grid.width, grid.height, from, goal, Math.max(60000, grid.width * grid.height)) : undefined
 }
 
 /**
@@ -160,7 +224,7 @@ export function followRoute(grid, from, route, walkLimit = 10) {
   if (closest > 3 || at >= route.length - 1) return undefined
   const walk = (x, y) => isWalkable(grid, x, y)
   for (let index = Math.min(route.length - 1, at + walkLimit); index > at; index--) {
-    if (findPath(walk, grid.width, grid.height, from, route[index])) return route[index]
+    if (legOk(grid, from, route[index])) return route[index]
   }
   return undefined
 }
