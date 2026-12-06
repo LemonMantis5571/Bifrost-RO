@@ -42,6 +42,54 @@ export const warperTownPatterns = Object.freeze({
   rachel: /^Rachel$/i,
   veins: /^Veins$/i,
   niflheim: /^Niflheim$/i,
+  jawaii: /^Jawaii$/i,
+  manuk: /^Manuk$/i,
+  mid_camp: /^Midgarts Expedition Camp$/i,
+  nameless_i: /^Nameless Island \(Day\)$/i,
+  nameless_n: /^Nameless Island \(Night\)$/i,
+  splendide: /^Splendide$/i,
+  thor_camp: /^Thor Camp$/i,
+})
+
+// Pre-Renewal Warper spawn locations from rAthena `npc/custom/warper.txt` (lines 1339-1375).
+export const warperSpots = Object.freeze({
+  alb2trea: { x: 57, y: 70 },
+  alberta: { x: 28, y: 240 },
+  aldebaran: { x: 145, y: 118 },
+  amatsu: { x: 203, y: 87 },
+  ayothaya: { x: 209, y: 169 },
+  comodo: { x: 194, y: 158 },
+  einbech: { x: 59, y: 38 },
+  einbroch: { x: 69, y: 202 },
+  gef_fild10: { x: 71, y: 339 },
+  geffen: { x: 124, y: 72 },
+  glast_01: { x: 372, y: 308 },
+  gonryun: { x: 162, y: 122 },
+  hugel: { x: 101, y: 151 },
+  izlu2dun: { x: 110, y: 92 },
+  izlude: { x: 132, y: 120 },
+  jawaii: { x: 253, y: 138 },
+  lighthalzen: { x: 162, y: 102 },
+  louyang: { x: 208, y: 103 },
+  manuk: { x: 274, y: 146 },
+  mid_camp: { x: 216, y: 288 },
+  mjolnir_02: { x: 85, y: 364 },
+  moc_ruins: { x: 64, y: 164 },
+  morocc: { x: 159, y: 97 },
+  moscovia: { x: 229, y: 191 },
+  nameless_n: { x: 259, y: 213 },
+  niflheim: { x: 205, y: 179 },
+  pay_arche: { x: 42, y: 134 },
+  payon: { x: 182, y: 108 },
+  prontera: { x: 159, y: 192 },
+  prt_fild05: { x: 279, y: 223 },
+  rachel: { x: 135, y: 116 },
+  splendide: { x: 205, y: 153 },
+  thor_camp: { x: 249, y: 76 },
+  umbala: { x: 106, y: 150 },
+  veins: { x: 214, y: 123 },
+  xmas: { x: 150, y: 136 },
+  yuno: { x: 162, y: 47 },
 })
 
 // Official Pre-Renewal Kafra Teleport network (`npc/kafras/functions_kafras.txt` + `npc/kafras/kafras.txt`).
@@ -135,13 +183,138 @@ export const kafraTeleports = Object.freeze({
   },
 })
 
-// rAthena npc/custom/warper.txt at RATHENA_REF: D2 offers Abyss Lakes floors 1–3 in Pre-Renewal.
-// These shortcuts exist only while the full Warper is actually visible, never in towns-only mode.
+const escRe = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const exactRe = text => new RegExp(`^${escRe(text)}$`, "i")
+
+// Helper to build numbered Warper submenu entries matching `Disp(label, first, last); Pick(prefix, offset)`.
+function numberedWarper(sectionRe, group, label, prefix, first, last, { offset = 0, skip = [] } = {}) {
+  const skipped = new Set(skip)
+  const out = {}
+  for (let n = first; n <= last; n++) {
+    const selectIdx = n - first + 1
+    if (skipped.has(selectIdx)) continue
+    const mapNum = selectIdx - offset
+    const map = `${prefix}${mapNum < 10 ? "0" : ""}${mapNum}`
+    out[map] = [sectionRe, exactRe(group), exactRe(`${label} ${n}`)]
+  }
+  return out
+}
+
+function namedWarper(sectionRe, group, entries) {
+  const out = {}
+  for (const [map, option] of entries) {
+    out[map] = [sectionRe, exactRe(group), exactRe(option)]
+  }
+  return out
+}
+
+const DUNGEON_MENU = /^\s*~\s*Dungeons$/i
+const FIELD_MENU = /^\s*~\s*Fields$/i
+const GUILD_DUNGEON_MENU = /^\s*~\s*Guild Dungeons$/i
+
+// All Pre-Renewal Dungeons & Guild Dungeons from rAthena `npc/custom/warper.txt` at RATHENA_REF.
+// Used only when the full Warper is enabled (`mode === "all"`), never in towns-only mode.
 export const warperDungeonMenus = Object.freeze({
-  abyss_01: [/Dungeons/i, /^Abyss Lakes$/i, /^Abyss Lakes 1$/i],
-  abyss_02: [/Dungeons/i, /^Abyss Lakes$/i, /^Abyss Lakes 2$/i],
-  abyss_03: [/Dungeons/i, /^Abyss Lakes$/i, /^Abyss Lakes 3$/i],
+  ...numberedWarper(DUNGEON_MENU, "Abyss Lakes", "Abyss Lakes", "abyss_", 1, 3),
+  ...numberedWarper(DUNGEON_MENU, "Amatsu Dungeon", "Amatsu Dungeon", "ama_dun", 1, 3),
+  ...numberedWarper(DUNGEON_MENU, "Anthell", "Anthell", "anthell", 1, 2),
+  ...namedWarper(DUNGEON_MENU, "Ayothaya Dungeon", [["ayo_dun01", "Ancient Shrine Maze"], ["ayo_dun02", "Inside Ancient Shrine"]]),
+  ...namedWarper(DUNGEON_MENU, "Beach Dungeon", [["beach_dun", "Beach Dungeon 1"], ["beach_dun2", "Beach Dungeon 2"], ["beach_dun3", "Beach Dungeon 3"]]),
+  ...namedWarper(DUNGEON_MENU, "Bio Labs", [["lhz_dun01", "Bio Lab 1"], ["lhz_dun02", "Bio Lab 2"], ["lhz_dun03", "Bio Lab 3"]]),
+  ...numberedWarper(DUNGEON_MENU, "Byalan Dungeon", "Byalan Dungeon", "iz_dun", 1, 5, { offset: 1 }),
+  ...namedWarper(DUNGEON_MENU, "Clock Tower", [
+    ["c_tower1", "Clock Tower 1"], ["c_tower2", "Clock Tower 2"], ["c_tower3", "Clock Tower 3"], ["c_tower4", "Clock Tower 4"],
+    ["alde_dun01", "Basement 1"], ["alde_dun02", "Basement 2"], ["alde_dun03", "Basement 3"], ["alde_dun04", "Basement 4"],
+  ]),
+  ...numberedWarper(DUNGEON_MENU, "Coal Mines", "Coal Mines", "mjo_dun", 1, 3),
+  ...namedWarper(DUNGEON_MENU, "Culvert", [["prt_sewb1", "Culvert 1"], ["prt_sewb2", "Culvert 2"], ["prt_sewb3", "Culvert 3"], ["prt_sewb4", "Culvert 4"]]),
+  ...numberedWarper(DUNGEON_MENU, "Cursed Abbey", "Cursed Abbey", "abbey", 1, 3),
+  ...numberedWarper(DUNGEON_MENU, "Einbroch Dungeon", "Einbroch Dungeon", "ein_dun", 1, 2),
+  ...numberedWarper(DUNGEON_MENU, "Gefenia", "Gefenia", "gefenia", 1, 4),
+  ...numberedWarper(DUNGEON_MENU, "Geffen Dungeon", "Geffen Dungeon", "gef_dun", 1, 4, { offset: 1 }),
+  ...namedWarper(DUNGEON_MENU, "Glast Heim", [
+    ["glast_01", "Entrance"], ["gl_cas01", "Castle 1"], ["gl_cas02", "Castle 2"],
+    ["gl_knt01", "Chivalry 1"], ["gl_knt02", "Chivalry 2"], ["gl_chyard", "Churchyard"],
+    ["gl_sew01", "Culvert 1"], ["gl_sew02", "Culvert 2"], ["gl_sew03", "Culvert 3"], ["gl_sew04", "Culvert 4"],
+    ["gl_church", "St. Abbey"], ["gl_step", "Staircase Dungeon"],
+    ["gl_dun01", "Underground Cave 1"], ["gl_dun02", "Underground Cave 2"],
+    ["gl_prison", "Underground Prison 1"], ["gl_prison1", "Underground Prison 2"],
+  ]),
+  ...numberedWarper(DUNGEON_MENU, "Hidden Dungeon", "Hidden Dungeon", "prt_maze", 1, 3),
+  ...numberedWarper(DUNGEON_MENU, "Ice Dungeon", "Ice Dungeon", "ice_dun", 1, 4),
+  ...namedWarper(DUNGEON_MENU, "Juperos", [["jupe_cave", "Entrance"], ["juperos_01", "Juperos 1"], ["juperos_02", "Juperos 2"], ["jupe_core", "Core"]]),
+  ...numberedWarper(DUNGEON_MENU, "Kiel Dungeon", "Kiel Dungeon", "kh_dun", 1, 2),
+  ...numberedWarper(DUNGEON_MENU, "Kunlun Dungeon", "Kunlun Dungeon", "gon_dun", 1, 3),
+  ...namedWarper(DUNGEON_MENU, "Luoyang Dungeon", [["lou_dun01", "The Royal Tomb"], ["lou_dun02", "Inside the Royal Tomb"], ["lou_dun03", "Suei Long Gon"]]),
+  ...numberedWarper(DUNGEON_MENU, "Magma Dungeon", "Magma Dungeon", "mag_dun", 1, 2),
+  ...numberedWarper(DUNGEON_MENU, "Moscovia Dungeon", "Moscovia Dungeon", "mosk_dun", 1, 3),
+  ...numberedWarper(DUNGEON_MENU, "Nidhogg's Dungeon", "Nidhogg's Dungeon", "nyd_dun", 1, 2),
+  ...namedWarper(DUNGEON_MENU, "Odin Temple", [["odin_tem01", "Odin Temple 1"], ["odin_tem02", "Odin Temple 2"], ["odin_tem03", "Odin Temple 3"]]),
+  ...numberedWarper(DUNGEON_MENU, "Orc Dungeon", "Orc Dungeon", "orcsdun", 1, 2),
+  ...numberedWarper(DUNGEON_MENU, "Payon Dungeon", "Payon Dungeon", "pay_dun", 1, 5, { offset: 1 }),
+  ...namedWarper(DUNGEON_MENU, "Pyramids", [
+    ["moc_pryd01", "Pyramids 1"], ["moc_pryd02", "Pyramids 2"], ["moc_pryd03", "Pyramids 3"],
+    ["moc_pryd04", "Pyramids 4"], ["moc_pryd05", "Basement 1"], ["moc_pryd06", "Basement 2"],
+  ]),
+  ...numberedWarper(DUNGEON_MENU, "Rachel Sanctuary", "Rachel Sanctuary", "ra_san", 1, 5),
+  ...namedWarper(DUNGEON_MENU, "Sphinx", [
+    ["in_sphinx1", "Sphinx 1"], ["in_sphinx2", "Sphinx 2"], ["in_sphinx3", "Sphinx 3"], ["in_sphinx4", "Sphinx 4"], ["in_sphinx5", "Sphinx 5"],
+  ]),
+  ...numberedWarper(DUNGEON_MENU, "Sunken Ship", "Sunken Ship", "treasure", 1, 2),
+  ...numberedWarper(DUNGEON_MENU, "Thanatos Tower", "Thanatos Tower", "tha_t", 1, 12),
+  ...numberedWarper(DUNGEON_MENU, "Thor Volcano", "Thor Volcano", "thor_v", 1, 3),
+  ...numberedWarper(DUNGEON_MENU, "Toy Factory", "Toy Factory", "xmas_dun", 1, 2),
+  ...namedWarper(DUNGEON_MENU, "Turtle Dungeon", [
+    ["tur_dun01", "Entrance"], ["tur_dun02", "Turtle Dungeon 1"], ["tur_dun03", "Turtle Dungeon 2"], ["tur_dun04", "Turtle Dungeon 3"],
+  ]),
+  ...namedWarper(DUNGEON_MENU, "Umbala Dungeon", [
+    ["um_dun01", "Carpenter's Shop in the Tree"],
+    ["um_dun02", "Passage to a Foreign World"],
+    ["yggdrasil01", "Hvergermil's Fountain"],
+  ]),
+  ...namedWarper(GUILD_DUNGEON_MENU, "Baldur", [["gld_dun01", "Baldur F1"]]),
+  ...namedWarper(GUILD_DUNGEON_MENU, "Luina", [["gld_dun02", "Luina F1"]]),
+  ...namedWarper(GUILD_DUNGEON_MENU, "Valkyrie", [["gld_dun03", "Valkyrie F1"]]),
+  ...namedWarper(GUILD_DUNGEON_MENU, "Britoniah", [["gld_dun04", "Britoniah F1"]]),
+  arug_dun01: [GUILD_DUNGEON_MENU, /^Arunafeltz$/i],
+  schg_dun01: [GUILD_DUNGEON_MENU, /^Schwarzwald$/i],
 })
+
+// All Pre-Renewal Fields from rAthena `npc/custom/warper.txt`. `Restrict("Pre-RE", ...)` in warper.txt blocks
+// those maps only in Renewal (`checkre(0)`), so every Pre-RE field below is reachable on our Pre-Renewal server.
+export const warperFieldMenus = Object.freeze({
+  ...numberedWarper(FIELD_MENU, "Amatsu Fields", "Amatsu Field", "ama_fild", 1, 1),
+  ...numberedWarper(FIELD_MENU, "Ayothaya Fields", "Ayothaya Field", "ayo_fild", 1, 2),
+  ...numberedWarper(FIELD_MENU, "Comodo Fields", "Comodo Field", "cmd_fild", 1, 9),
+  ...numberedWarper(FIELD_MENU, "Einbroch Fields", "Einbroch Field", "ein_fild", 1, 10),
+  ...numberedWarper(FIELD_MENU, "Geffen Fields", "Geffen Field", "gef_fild", 0, 14, { offset: 1 }),
+  ...numberedWarper(FIELD_MENU, "Hugel Fields", "Hugel Field", "hu_fild", 1, 7),
+  ...numberedWarper(FIELD_MENU, "Juno Fields", "Juno Field", "yuno_fild", 1, 12),
+  ...numberedWarper(FIELD_MENU, "Kunlun Fields", "Kunlun Field", "gon_fild", 1, 1),
+  ...numberedWarper(FIELD_MENU, "Lighthalzen Fields", "Lighthalzen Field", "lhz_fild", 1, 3),
+  ...numberedWarper(FIELD_MENU, "Luoyang Field", "Luoyang Field", "lou_fild", 1, 1),
+  ...numberedWarper(FIELD_MENU, "Lutie Field", "Lutie Field", "xmas_fild", 1, 1),
+  ...numberedWarper(FIELD_MENU, "Manuk Fields", "Manuk Field", "man_fild", 1, 3),
+  ...numberedWarper(FIELD_MENU, "Mjolnir Fields", "Mjolnir Field", "mjolnir_", 1, 12),
+  ...numberedWarper(FIELD_MENU, "Moscovia Fields", "Moscovia Field", "mosk_fild", 1, 2),
+  ...numberedWarper(FIELD_MENU, "Niflheim Fields", "Niflheim Field", "nif_fild", 1, 2),
+  ...numberedWarper(FIELD_MENU, "Payon Forests", "Payon Forest", "pay_fild", 1, 11),
+  ...numberedWarper(FIELD_MENU, "Prontera Fields", "Prontera Field", "prt_fild", 0, 11, { offset: 1 }),
+  ...numberedWarper(FIELD_MENU, "Rachel Fields", "Rachel Field", "ra_fild", 1, 13),
+  ...namedWarper(FIELD_MENU, "Sograt Deserts", [
+    1, 2, 3, 7, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22,
+  ].map(n => [`moc_fild${n < 10 ? "0" : ""}${n}`, `Sograt Desert ${n}`])),
+  ...numberedWarper(FIELD_MENU, "Splendide Fields", "Splendide Field", "spl_fild", 1, 3),
+  ...numberedWarper(FIELD_MENU, "Umbala Fields", "Umbala Field", "um_fild", 1, 4),
+  ...numberedWarper(FIELD_MENU, "Veins Fields", "Veins Field", "ve_fild", 1, 7),
+})
+
+// The 23 towns covered by `rathena/npc/bifrost_warper_towns.txt` when Warper Mode is `towns_only`.
+const townWarperMaps = new Set([
+  "prontera", "izlude", "payon", "geffen", "morocc", "alberta", "aldebaran", "yuno", "comodo", "umbala", "xmas",
+  "amatsu", "gonryun", "louyang", "ayothaya", "moscovia", "einbroch", "einbech", "lighthalzen", "hugel", "rachel",
+  "veins", "niflheim",
+])
 
 // Official Pre-Renewal boats, ferries, and instance entrances (always present with zero custom NPCs).
 export const officialTransitNpcs = Object.freeze([
@@ -486,6 +659,7 @@ export function planWorldRoute(graph, fromMap, toMap, {
   hasButterflyWing = false,
   position,
   visibleWarper, // optional { id, job, position, mode: "all" | "towns_only" } actually spotted in view!
+  warperHubs, // optional { mode: "all" | "towns_only", blockedMaps?: Set<string> } to walk/wing to a town Warper
   blockedShortcuts = new Set(),
   blockedEdges = new Set(), // edgeKey()s this bot found shut
   towerCooldownBlocked = false,
@@ -500,44 +674,37 @@ export function planWorldRoute(graph, fromMap, toMap, {
   const castleJourney = castleMap.test(goal) || castleMap.test(start)
   if ((goal === "e_tower" || isTowerMap(goal)) && !isTowerMap(start) && towerCooldownBlocked) return undefined
 
+  const warperEdgesFor = (from, { id, position: spot, mode }, baseCost) => {
+    if (isTowerMap(from)) return []
+    const out = []
+    const keyBase = `${from}:${mode}`
+    const push = (to, matchers) => {
+      if (to === from || blockedShortcuts.has(`${keyBase}:${to}`)) return
+      out.push({ kind: "warper", shortcutKey: `${keyBase}:${to}`, mode, to, npcId: id, spot, matchers, cost: baseCost })
+    }
+    if (mode === "all") {
+      push("e_tower", [/^\s*~\s*Instances$/i, /^Endless Tower$/i])
+      if (warperDungeonMenus[goal]) push(goal, warperDungeonMenus[goal])
+      if (warperFieldMenus[goal]) push(goal, warperFieldMenus[goal])
+      // Also allow warping directly to any dungeon floor when `goal` is reached through it (e.g. indoor rooms).
+      if (!warperDungeonMenus[goal] && !warperFieldMenus[goal] && !warperTownPatterns[goal]) {
+        for (const [to, matchers] of Object.entries(warperDungeonMenus)) push(to, matchers)
+      }
+    }
+    for (const [townMap, pattern] of Object.entries(warperTownPatterns)) {
+      if (mode === "towns_only" && !townWarperMaps.has(townMap)) continue
+      push(townMap, mode === "all" ? [/^\s*~\s*Towns$/i, pattern] : [pattern])
+    }
+    return out
+  }
+
   // Build any extra one-hop edges available right from `start` (Butterfly Wing & visible Warper shortcut).
   const startExtras = []
   if (hasButterflyWing && !isTowerMap(start) && start !== saveMap) {
     startExtras.push({ kind: "butterflyWing", to: saveMap, cost: 2.2 })
   }
   if (visibleWarper && !isTowerMap(start)) {
-    const keyBase = `${start}:${visibleWarper.mode}`
-    if (visibleWarper.mode === "all" && !blockedShortcuts.has(`${keyBase}:e_tower`)) {
-      startExtras.push({
-        kind: "warper",
-        shortcutKey: `${keyBase}:e_tower`,
-        to: "e_tower",
-        npcId: visibleWarper.id,
-        spot: visibleWarper.position,
-        matchers: [/Instances/i, /Endless Tower/i],
-        cost: 0.9,
-      })
-    }
-    if (visibleWarper.mode === "all") {
-      for (const [to, matchers] of Object.entries(warperDungeonMenus)) {
-        if (to === start || blockedShortcuts.has(`${keyBase}:${to}`)) continue
-        startExtras.push({ kind: "warper", shortcutKey: `${keyBase}:${to}`, to,
-          npcId: visibleWarper.id, spot: visibleWarper.position, matchers, cost: 0.9 })
-      }
-    }
-    for (const [townMap, pattern] of Object.entries(warperTownPatterns)) {
-      if (townMap === start || blockedShortcuts.has(`${keyBase}:${townMap}`)) continue
-      const matchers = visibleWarper.mode === "all" ? [/Towns/i, pattern] : [pattern]
-      startExtras.push({
-        kind: "warper",
-        shortcutKey: `${keyBase}:${townMap}`,
-        to: townMap,
-        npcId: visibleWarper.id,
-        spot: visibleWarper.position,
-        matchers,
-        cost: 0.9,
-      })
-    }
+    startExtras.push(...warperEdgesFor(start, visibleWarper, 0.9))
   }
 
   // Dijkstra over the ~470-map world graph (<0.5ms).
@@ -555,7 +722,14 @@ export function planWorldRoute(graph, fromMap, toMap, {
     if (map === goal) break
     if (cost >= maxCost) continue
 
-    const neighbors = map === start ? [...(graph.get(map) ?? []), ...startExtras] : (graph.get(map) ?? [])
+    let neighbors = map === start ? [...(graph.get(map) ?? []), ...startExtras] : (graph.get(map) ?? [])
+    // When `warperHubs` is enabled and no Warper is already in view on `map`, allow walking to the town's Warper spot.
+    const hasHubWarper = warperHubs && warperSpots[map]
+      && (warperHubs.mode === "all" || townWarperMaps.has(map))
+      && !warperHubs.blockedMaps?.has(map)
+    if (hasHubWarper && !(map === start && visibleWarper)) {
+      neighbors = [...neighbors, ...warperEdgesFor(map, { id: undefined, position: warperSpots[map], mode: warperHubs.mode }, 1.05)]
+    }
     for (const edge of neighbors) {
       // Guild realms are passable for journeys into or out of castles.
       if (edge.to !== goal && isTransitBlocked(edge.to) && !(castleJourney && guildRealm.test(normalizeMapName(edge.to)))) continue

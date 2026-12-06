@@ -4,15 +4,34 @@ import { el } from './dom.mjs'
 import { createWindow } from './window.mjs'
 import { ask } from './menu.mjs'
 import { icon } from './icons.mjs'
+import { drawPortrait } from '../render/portrait.mjs'
+import { classIcon, filterCompanions, jobMeta, matchesCompanionRole, parseLevelBound } from './class-icons.mjs'
+
+const SLOT_ORDER = [0x0002, 0x0020, 0x0100, 0x0200, 0x0001, 0x0010, 0x0004, 0x0040, 0x0008, 0x0080, 0x0400, 0x0800, 0x1000]
+const slotRank = loc => {
+  const index = SLOT_ORDER.findIndex(bit => (loc & bit) !== 0)
+  return index === -1 ? SLOT_ORDER.length : index
+}
+
+const pct = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0)
+
 export function createWorldWindow({state,session,locale,assets,api,navigation,onNotice=()=>{}}){
   const w=ui.world
-  let tab='companions',selected,query='',kind='',page=0,bots=[],requestId=0
+  let tab='companions',selected,query='',roleFilter='all',jobFilter='',minLevel='',maxLevel='',sortBy='level-desc',kind='',page=0,bots=[],requestId=0
+  const portraitCache=new Map()
+  let observer
   const tabs=el('div',{class:'tabs'})
   const content=el('div',{class:'world-content'})
   const status=el('p',{class:'muted','aria-live':'polite'})
-  const win=createWindow({name:'world',title:w.title,x:230,y:100,width:560,content:el('div',{},tabs,content,status),onOpen:()=>refresh()})
-  const button=(label,action)=>el('button',{type:'button',class:'btn small',textContent:label,onClick:()=>Promise.resolve(action()).catch(error=>status.textContent=error.message)})
-  function renderTabs(){tabs.replaceChildren(...['companions','atlas','news'].map(name=>button(w[name],()=>{tab=name;selected=undefined;refresh()})))}
+  const win=createWindow({name:'world',title:w.title,x:230,y:100,width:580,content:el('div',{},tabs,content,status),onOpen:()=>refresh()})
+  const button=(label,action,extraClass='')=>el('button',{type:'button',class:`btn small${extraClass?` ${extraClass}`:''}`,textContent:label,onClick:()=>Promise.resolve(action()).catch(error=>status.textContent=error.message)})
+  function renderTabs(){
+    tabs.replaceChildren(...['companions','atlas','news'].map(name=>{
+      const btn=button(w[name],()=>{tab=name;selected=undefined;refresh()})
+      btn.setAttribute('aria-pressed',String(tab===name))
+      return btn
+    }))
+  }
   async function command(bot,action,extra={}){
     let result=await api.request('companions',{bot:bot.id,action,...extra})
     if(result.paymentRequired){
@@ -50,6 +69,50 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     return bot
   }
   async function recruit(bot){await command(await ensureParty(bot),'recruit')}
+  function lookFor(bot){
+    const meta=jobMeta(bot.job,bot.archetype)
+    if(bot.look)return bot.look
+    return {job:bot.jobId??meta.id,sex:'Male',hair:1,hairColor:0,clothesColor:0,weapon:0,shield:0,headTop:0,headMid:0,headBottom:0,robe:0}
+  }
+  function equippedOf(bot){
+    const list=bot.equipped?.length?bot.equipped:(bot.inventory??[]).filter(item=>item.equipped).map(item=>({id:item.id,refine:item.refine??0,location:item.equipped}))
+    return [...list].sort((a,b)=>slotRank(a.location)-slotRank(b.location))
+  }
+  function paintBust(canvas,bot){
+    const look=lookFor(bot)
+    const key=JSON.stringify(look)
+    const cached=portraitCache.get(key)
+    if(cached){
+      const ctx=canvas.getContext('2d')
+      ctx.clearRect(0,0,canvas.width,canvas.height)
+      ctx.imageSmoothingEnabled=false
+      ctx.drawImage(cached,0,0,canvas.width,canvas.height)
+      canvas.classList.add('ready')
+      return
+    }
+    drawPortrait(canvas,{assets,locale,look,direction:0,crop:'bust'}).then(ok=>{
+      if(!ok)return
+      canvas.classList.add('ready')
+      if(portraitCache.size>160)portraitCache.delete(portraitCache.keys().next().value)
+      const snap=document.createElement('canvas')
+      snap.width=canvas.width;snap.height=canvas.height
+      snap.getContext('2d').drawImage(canvas,0,0)
+      portraitCache.set(key,snap)
+    }).catch(()=>{})
+  }
+  function paintGearStrip(strip,items){
+    strip.replaceChildren()
+    for(const item of items){
+      const info=locale.item(item.id)
+      if(!info?.icon)continue
+      const label=`${item.refine>0?`+${item.refine} `:''}${info.name??`Item ${item.id}`}`
+      const slot=el('span',{class:'companion-gear-slot',title:label},
+        icon(assets,info.icon),
+        item.refine>0?el('b',{class:'companion-gear-ref',textContent:`+${item.refine}`}):null)
+      strip.append(slot)
+    }
+    strip.hidden=!strip.childElementCount
+  }
   function settings(bot){
     const config=bot.companion.settings
     const controls=el('div',{class:'world-settings'})
@@ -72,26 +135,168 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     controls.append(gear)
     return controls
   }
-  function renderCompanions(){
-    const filter=query.trim().toLowerCase()
-    const visible=bots.filter(bot=>`${bot.name} ${bot.job}`.toLowerCase().includes(filter)).sort((a,b)=>Number(Boolean(b.companion))-Number(Boolean(a.companion))||Number(Boolean(b.companion?.favorite))-Number(Boolean(a.companion?.favorite))||a.name.localeCompare(b.name))
-    const search=el('input',{class:'input',placeholder:w.searchCompanions,value:query,'aria-label':w.searchCompanions})
-    search.onchange=()=>{query=search.value;renderCompanions()}
-    const list=el('div',{class:'world-list'})
-    for(const bot of visible.slice(0,80)){
-      const row=el('article',{class:'world-card'},el('strong',{},`${bot.name} · ${bot.job} ${bot.level}`),el('p',{class:'muted'},`${bot.map} · ${bot.goal??''} · ${bot.hp}/${bot.maxHp} HP`))
+  function renderCompanionCards(list, countBadge, clearBtn){
+    observer?.disconnect()
+    const run=++requestId
+    const visible=filterCompanions(bots,{query,role:roleFilter,job:jobFilter,minLevel,maxLevel,sort:sortBy})
+    const hasFilter=Boolean(query.trim()||roleFilter!=='all'||jobFilter||parseLevelBound(minLevel)!==undefined||parseLevelBound(maxLevel)!==undefined)
+    if(countBadge)countBadge.textContent=visible.length===bots.length?`${bots.length}`:`${visible.length} / ${bots.length}`
+    if(clearBtn)clearBtn.hidden=!hasFilter
+    const shown=visible.slice(0,80)
+    const pendingDraw=new WeakMap()
+    const useObserver=typeof IntersectionObserver==='function'
+    observer=useObserver?new IntersectionObserver(entries=>{
+      for(const entry of entries){
+        if(!entry.isIntersecting)continue
+        const draw=pendingDraw.get(entry.target)
+        if(draw){pendingDraw.delete(entry.target);observer.unobserve(entry.target);draw()}
+      }
+    },{root:content,rootMargin:'140px'}):undefined
+
+    const equipStrips=[]
+    const equipItemIds=new Set()
+    const cards=[]
+    for(const bot of shown){
+      const meta=jobMeta(bot.job,bot.archetype)
+      const hpShare=pct(bot.hp??0,bot.maxHp??0)
+      const spShare=pct(bot.sp??0,bot.maxSp??0)
+      const hpTone=bot.dead||bot.online===false?'dead':hpShare<30?'low':hpShare<65?'mid':'ok'
+      const portraitCanvas=el('canvas',{class:'companion-portrait',width:112,height:112,'aria-hidden':'true'})
+      const portraitWrap=el('div',{class:`companion-avatar role-${meta.role}${bot.online===false?' offline':''}`},
+        el('span',{class:'companion-avatar-fallback'},classIcon(bot.job,{size:24})),
+        portraitCanvas,
+        el('span',{class:`companion-class-badge role-${meta.role}`,title:bot.job},classIcon(bot.job,{size:12})))
+
+      const favBtn=bot.companion?el('button',{
+        type:'button',
+        class:`companion-fav${bot.companion.favorite?' active':''}`,
+        title:bot.companion.favorite?w.unfavorite:w.favorite,
+        'aria-label':bot.companion.favorite?w.unfavorite:w.favorite,
+        textContent:bot.companion.favorite?'★':'☆',
+        onClick:()=>command(bot,'favorite',{value:!bot.companion.favorite}).catch(error=>status.textContent=error.message),
+      }):null
+
+      const stateLabel=bot.online===false?'offline':bot.companion?.benched?'off duty':bot.dead?'down':bot.goal||''
+      const headLine=el('div',{class:'companion-head'},
+        el('strong',{class:'companion-name',textContent:bot.name}),
+        favBtn,
+        el('span',{class:`companion-job-pill role-${meta.role}`},classIcon(bot.job,{size:11}),`${bot.job} ${bot.level}`),
+        el('span',{class:'companion-loc'},bot.map??'',stateLabel?el('span',{class:`companion-goal goal-${stateLabel.replace(/\s+/g,'-')}`,textContent:stateLabel}):null))
+
+      const hpBar=el('div',{class:'companion-meter hp',title:`HP ${bot.hp??0} / ${bot.maxHp??0}`},
+        el('div',{class:`companion-meter-fill ${hpTone}`,style:{width:`${hpShare}%`}}),
+        el('span',{class:'companion-meter-text',textContent:`${(bot.hp??0).toLocaleString('en-US')} / ${(bot.maxHp??0).toLocaleString('en-US')}`}))
+      const spBar=(bot.maxSp??0)>0?el('div',{class:'companion-meter sp',title:`SP ${bot.sp??0} / ${bot.maxSp??0}`},
+        el('div',{class:'companion-meter-fill sp',style:{width:`${spShare}%`}}),
+        el('span',{class:'companion-meter-text',textContent:`${(bot.sp??0).toLocaleString('en-US')} / ${(bot.maxSp??0).toLocaleString('en-US')}`})):null
+      const meters=el('div',{class:'companion-meters'},hpBar,spBar)
+
+      const gearItems=equippedOf(bot)
+      const gearStrip=el('div',{class:'companion-gear',hidden:true})
+      if(gearItems.length){
+        for(const item of gearItems)equipItemIds.add(item.id)
+        equipStrips.push({strip:gearStrip,items:gearItems})
+      }
+
+      const infoCol=el('div',{class:'companion-info'},headLine,meters,gearStrip)
+      const topRow=el('div',{class:'companion-top'},portraitWrap,infoCol,!bot.companion?el('div',{class:'companion-cta'},button(w.recruit,()=>recruit(bot),'primary')):null)
+
+      const card=el('article',{class:`world-card companion-card${bot.companion?' recruited':''}${bot.companion?.benched?' benched':''}`},topRow)
       if(bot.companion){
-        row.append(button(bot.companion.favorite?w.unfavorite:w.favorite,()=>command(bot,'favorite',{value:!bot.companion.favorite})),button(bot.companion.benched?w.summon:w.bench,async()=>{if(bot.companion.benched){await command(bot,'summon');const ready=await ensureParty(bot);await command(ready,'order',{order:'follow'})}else await command(bot,'bench')}))
-        for(const order of ['follow','stay','buff','heal','res','portal'])row.append(button(w[order]??order,()=>command(bot,'order',{order})))
-        row.append(button(w.configure,async()=>{selected=selected===bot.id?undefined:bot.id;await locale.prepareItems((bot.inventory??[]).map(item=>item.id));renderCompanions()}),button(w.release,()=>command(bot,'release')))
-        if(selected===bot.id)row.append(settings(bot))
-      }else row.append(button(w.recruit,()=>recruit(bot)))
-      list.append(row)
+        const orders=el('div',{class:'companion-actions'},
+          ...['follow','stay','buff','heal','res','portal'].map(order=>button(w[order]??order,()=>command(bot,'order',{order}))))
+        const manage=el('div',{class:'companion-manage'},
+          button(bot.companion.benched?w.summon:w.bench,async()=>{if(bot.companion.benched){await command(bot,'summon');const ready=await ensureParty(bot);await command(ready,'order',{order:'follow'})}else await command(bot,'bench')}),
+          button(w.configure,async()=>{selected=selected===bot.id?undefined:bot.id;await locale.prepareItems((bot.inventory??[]).map(item=>item.id));renderCompanions()},selected===bot.id?'active':''),
+          button(w.release,()=>command(bot,'release'),'danger'))
+        card.append(el('div',{class:'companion-controls'},orders,manage))
+        if(selected===bot.id)card.append(settings(bot))
+      }
+
+      const draw=()=>paintBust(portraitCanvas,bot)
+      if(observer){pendingDraw.set(card,draw);observer.observe(card)}else draw()
+      cards.push(card)
     }
-    content.replaceChildren(search,list)
-    if(!visible.length)list.append(el('p',{class:'muted'},w.noBots))
+
+    list.replaceChildren(...cards)
+    if(!shown.length)list.append(el('p',{class:'muted'},w.noBots))
+    if(equipItemIds.size){
+      locale.prepareItems([...equipItemIds]).then(()=>{
+        if(run!==requestId||tab!=='companions')return
+        for(const {strip,items} of equipStrips)paintGearStrip(strip,items)
+      }).catch(()=>{})
+    }
+  }
+  function renderCompanions(){
+    const list=el('div',{class:'world-list companion-list'})
+    const countBadge=el('span',{class:'companion-count'})
+    const clearBtn=el('button',{type:'button',class:'companion-clear',textContent:'Clear',hidden:true})
+    const updateCards=()=>renderCompanionCards(list,countBadge,clearBtn)
+
+    const search=el('input',{class:'input',placeholder:w.searchCompanions,value:query,'aria-label':w.searchCompanions})
+    search.oninput=()=>{query=search.value;updateCards()}
+    const searchRow=el('div',{class:'companion-search-row'},search,countBadge,clearBtn)
+
+    // Job selector built from all distinct jobs currently in the roster, sorted alphabetically with counts.
+    const jobCounts=new Map()
+    for(const bot of bots){if(bot.job)jobCounts.set(bot.job,(jobCounts.get(bot.job)??0)+1)}
+    const jobNames=[...jobCounts.keys()].sort((a,b)=>a.localeCompare(b))
+    if(jobFilter&&!jobCounts.has(jobFilter))jobFilter=''
+    const jobSelect=el('select',{class:'input companion-job-select','aria-label':'Filter by job'},
+      el('option',{value:'',textContent:'All jobs'}),
+      ...jobNames.map(name=>el('option',{value:name,textContent:`${name} (${jobCounts.get(name)})`})))
+    jobSelect.value=jobFilter
+
+    const minInput=el('input',{class:'input companion-lv-input',type:'number',min:1,max:99,placeholder:'Min',value:minLevel,'aria-label':'Minimum level'})
+    const maxInput=el('input',{class:'input companion-lv-input',type:'number',min:1,max:99,placeholder:'Max',value:maxLevel,'aria-label':'Maximum level'})
+    minInput.oninput=()=>{minLevel=minInput.value;updateCards()}
+    maxInput.oninput=()=>{maxLevel=maxInput.value;updateCards()}
+    const levelRange=el('div',{class:'companion-level-range'},
+      el('span',{class:'companion-lv-label',textContent:'Lv'}),minInput,el('span',{class:'companion-lv-sep',textContent:'–'}),maxInput)
+
+    const sortSelect=el('select',{class:'input companion-sort-select','aria-label':'Sort companions'},
+      el('option',{value:'level-desc',textContent:'Lv: High → Low'}),
+      el('option',{value:'level-asc',textContent:'Lv: Low → High'}),
+      el('option',{value:'name',textContent:'Name: A → Z'}))
+    sortSelect.value=sortBy
+    sortSelect.onchange=()=>{sortBy=sortSelect.value;updateCards()}
+
+    const filters=[
+      ['all','All'],
+      ['recruited','Party'],
+      ['tank','Tank'],
+      ['support','Support'],
+      ['dps','DPS'],
+    ]
+    const filterRow=el('div',{class:'companion-filters'})
+    const renderFilters=()=>{
+      filterRow.replaceChildren(...filters.map(([key,label])=>{
+        const count=key==='all'?bots.length:bots.filter(b=>matchesCompanionRole(b,key)).length
+        const chip=el('button',{type:'button',class:`companion-chip${roleFilter===key?' active':''}`,'aria-pressed':String(roleFilter===key),textContent:`${label} (${count})`,onClick:()=>{
+          roleFilter=key
+          if(jobFilter&&key!=='all'&&key!=='recruited'&&!matchesCompanionRole({job:jobFilter},key)){jobFilter='';jobSelect.value=''}
+          renderFilters();updateCards()
+        }})
+        return chip
+      }))
+    }
+    jobSelect.onchange=()=>{
+      jobFilter=jobSelect.value
+      if(jobFilter&&roleFilter!=='all'&&roleFilter!=='recruited'&&!matchesCompanionRole({job:jobFilter},roleFilter)){roleFilter='all';renderFilters()}
+      updateCards()
+    }
+    clearBtn.onclick=()=>{
+      query='';roleFilter='all';jobFilter='';minLevel='';maxLevel=''
+      search.value='';jobSelect.value='';minInput.value='';maxInput.value=''
+      renderFilters();updateCards()
+    }
+    renderFilters()
+    const controlsRow=el('div',{class:'companion-filter-controls'},jobSelect,levelRange,sortSelect)
+    content.replaceChildren(el('div',{class:'companion-toolbar'},searchRow,controlsRow,filterRow),list)
+    updateCards()
   }
   async function atlas(){
+    observer?.disconnect()
     const run=++requestId
     const result=await api.request(`search?q=${encodeURIComponent(query)}&kind=${kind}&offset=${page*40}`)
     if(run!==requestId||tab!=='atlas'||!win.isOpen)return
@@ -136,7 +341,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     try{
       if(tab==='companions'){const result=await api.request('companions');bots=result.bots;state.companions=bots.filter(bot=>bot.companion&&!bot.companion.benched&&bot.online!==false);if(win.isOpen)renderCompanions()}
       if(tab==='atlas')await atlas()
-      if(tab==='news'){const result=await api.request('news');content.replaceChildren(...result.news.slice().reverse().map(item=>el('article',{class:'world-card'},el('strong',{},item.bot),el('p',{},item.text),el('small',{class:'muted'},`${item.map} · ${new Date(item.at).toLocaleTimeString()}`))))}
+      if(tab==='news'){observer?.disconnect();const result=await api.request('news');content.replaceChildren(...result.news.slice().reverse().map(item=>el('article',{class:'world-card'},el('strong',{},item.bot),el('p',{},item.text),el('small',{class:'muted'},`${item.map} · ${new Date(item.at).toLocaleTimeString()}`))))}
     }catch(error){status.textContent=error.message}
   }
   setInterval(()=>{if(win.isOpen&&tab==='news')refresh(false)},10000)

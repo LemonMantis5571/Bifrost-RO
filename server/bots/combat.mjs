@@ -176,6 +176,7 @@ export function partyAllies(ctx) {
 const isSupportJob = jobId => jobId === 8 || jobId === 4009
 const isTankJob = jobId => jobId === 7 || jobId === 4008 || jobId === 14 || jobId === 4015
 const isCasterJob = jobId => jobId === 9 || jobId === 4010 || jobId === 16 || jobId === 4017
+const hasLos = (ctx, pos) => !ctx.grid || !ctx.self?.position || !pos || hasLineOfSight(ctx.grid, ctx.self.position, pos)
 
 /** Moves closer to `targetPos` so it comes within `range` cells (and clear LOS if requested), or returns undefined if ready. */
 function moveIntoRange(ctx, targetPos, range, { requireLos = false } = {}) {
@@ -270,7 +271,7 @@ function decideSupport(ctx, allies, mobs) {
     const failedRes = ctx.failedResTargets
     const fallen = allies
       .filter(a =>
-        !a.isSelf && a.dead && distance(self.position, a.position) <= 45
+        !a.isSelf && a.dead && (a.leader || distance(self.position, a.position) <= 45)
         && (!inInstance || !ctx.grid || canReach(ctx.grid, self.position, a.position, 4500)))
       .sort((a, b) => {
         const aFail = (failedRes?.get(a.id) ?? 0) > now ? 1 : 0
@@ -328,8 +329,8 @@ function decideSupport(ctx, allies, mobs) {
       ?? { type: "useSkill", skill: skills.heal, level: 10, targetId: injured[0].id }
   }
 
-  // 6. Party buff upkeep (track statuses so buffs are refreshed cleanly rather than spammed).
-  const inRangeAllies = allies.filter(a => !a.dead && distance(self.position, a.position) <= 9)
+  // 6. Party buff upkeep (track statuses so buffs are refreshed cleanly rather than spammed; require LOS so walls don't stall buffs).
+  const inRangeAllies = allies.filter(a => !a.dead && distance(self.position, a.position) <= 9 && (a.isSelf || hasLos(ctx, a.position)))
   // Magnificat (party-wide SP regen).
   if ((!hasStatus(statuses, self.accountId, efst.magnificat, now) || forceBuff) && canCast(ctx, skills.magnificat, 40) && now - (ctx.lastMagniAt ?? 0) > 45000) {
     return { type: "useSkill", skill: skills.magnificat, level: 5, targetId: self.accountId, tag: "magnificat" }
@@ -358,10 +359,10 @@ function decideSupport(ctx, allies, mobs) {
     }
   }
 
-  // 7. Lex Aeterna on an MVP (or strong monster) so the squad's next hit deals 2x damage!
+  // 7. Lex Aeterna on an MVP (or strong monster) with clear line of sight so the squad's next hit deals 2x damage!
   if (inCombat && canCast(ctx, skills.lexAeterna, 10) && now - (ctx.lastLexAt ?? 0) > 4500) {
-    const lexTarget = (mvp && distance(self.position, mvp.position) <= 9 ? mvp : undefined)
-      ?? mobs.find(m => distance(self.position, m.position) <= 9 && (m.maxHp >= 15000 || mobs.length === 1))
+    const lexTarget = (mvp && distance(self.position, mvp.position) <= 9 && hasLos(ctx, mvp.position) ? mvp : undefined)
+      ?? mobs.find(m => distance(self.position, m.position) <= 9 && hasLos(ctx, m.position) && (m.maxHp >= 15000 || mobs.length === 1))
     if (lexTarget && !hasStatus(statuses, lexTarget.id, efst.lexAeterna, now)) {
       return { type: "useSkill", skill: skills.lexAeterna, level: 1, targetId: lexTarget.id, tag: "lex" }
     }
@@ -380,7 +381,7 @@ function decideSupport(ctx, allies, mobs) {
   }
 
   // 8. Kite away if monsters crowd the Priest directly.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5)
+  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5 && hasLos(ctx, m.position))
   if (closeThreats.length && ctx.grid) {
     const safe = kiteCell(ctx.grid, self.position, closeThreats, { anchor: ctx.anchor, desired: 6 })
     if (safe) return { type: "move", x: safe.x, y: safe.y }
@@ -388,13 +389,15 @@ function decideSupport(ctx, allies, mobs) {
   return undefined
 }
 
-/** Picks the best combat target: enemies attacking squishy allies first (for tanks), otherwise MVP or closest mob. */
+/** Picks the best combat target: enemies attacking squishy allies first (for tanks), otherwise LOS MVP or closest mob. */
 function pickTarget(ctx, mobs, allies) {
   if (!mobs.length) return undefined
   const { self, job, aggroTargets } = ctx
+  const losMobs = mobs.filter(m => hasLos(ctx, m.position))
+  const pool = losMobs.length ? losMobs : mobs
   // Tanks prioritize peeling monsters that are hitting non-tank party members.
   if ((job.archetype === "tank" || ctx.companionDuty === "tank") && aggroTargets?.size) {
-    const peeling = mobs.find(m => {
+    const peeling = pool.find(m => {
       const victimId = aggroTargets.get(m.id)
       if (!victimId || victimId === self.accountId) return false
       const victim = allies.find(a => a.id === victimId)
@@ -407,10 +410,10 @@ function pickTarget(ctx, mobs, allies) {
     const focus = mobs.find(m => m.id === ctx.focus)
     if (focus) return focus
   }
-  // Focus MVP if in reach; otherwise nearest monster.
-  const mvp = mobs.find(m => isMvpMob(m.job, m.maxHp) && distance(self.position, m.position) <= 13)
+  // Focus MVP if in reach with clear line of sight (or as fallback if no clear-LOS threat is nearby).
+  const mvp = pool.find(m => isMvpMob(m.job, m.maxHp) && distance(self.position, m.position) <= 13)
   if (mvp) return mvp
-  return nearest(mobs, self.position, () => true, 16)
+  return nearest(pool, self.position, () => true, 16)
 }
 
 /** Tank (Knight / Lord Knight / Crusader / Paladin) tactical AI. */
@@ -458,24 +461,25 @@ function decideTank(ctx, allies, mobs) {
   if (!target) return undefined
 
   const dist = distance(self.position, target.position)
+  const targetLos = hasLos(ctx, target.position)
   const isBoss = isMvpMob(target.job, target.maxHp)
   const tough = isBoss || (target.maxHp ?? 0) >= 6000
   // Provoke non-MVP mobs that are chasing allies (or at range to pull aggro).
-  if (!isBoss && dist > 2 && dist <= 9 && !hasStatus(statuses, target.id, efst.provoke, now) && canCast(ctx, skills.provoke, 13)) {
+  if (!isBoss && targetLos && dist > 2 && dist <= 9 && !hasStatus(statuses, target.id, efst.provoke, now) && canCast(ctx, skills.provoke, 13)) {
     return { type: "useSkill", skill: skills.provoke, level: 10, targetId: target.id, tracksStatus: efst.provoke, statusMs: 25000 }
   }
   // Paladin High-Class skills: Pressure (DEF-ignoring), Shield Chain (5-hit burst), Grand Cross, Holy Cross.
-  if (dist <= 9 && tough && canCast(ctx, skills.pressure, 40) && now - (ctx.lastPressureAt ?? 0) > 6500) {
+  if (targetLos && dist <= 9 && tough && canCast(ctx, skills.pressure, 40) && now - (ctx.lastPressureAt ?? 0) > 6500) {
     return { type: "useSkill", skill: skills.pressure, level: 5, targetId: target.id, tag: "pressure" }
   }
-  if (dist <= 4 && canCast(ctx, skills.shieldChain, 40) && (tough || pct(self.sp, self.maxSp) > 0.35)) {
+  if (targetLos && dist <= 4 && canCast(ctx, skills.shieldChain, 40) && (tough || pct(self.sp, self.maxSp) > 0.35)) {
     return { type: "useSkill", skill: skills.shieldChain, level: 5, targetId: target.id }
   }
-  const adjacentMobs = mobs.filter(m => distance(self.position, m.position) <= 3)
+  const adjacentMobs = mobs.filter(m => distance(self.position, m.position) <= 3 && hasLos(ctx, m.position))
   if (adjacentMobs.length >= 2 && pct(self.hp, self.maxHp) > 0.7 && canCast(ctx, skills.grandCross, 100) && now - (ctx.lastGrandCrossAt ?? 0) > 8000) {
     return { type: "useSkill", skill: skills.grandCross, level: 10, targetId: self.accountId, tag: "grandCross" }
   }
-  if (dist > 2 && dist <= 9 && canCast(ctx, skills.shieldBoomerang, 12)) {
+  if (targetLos && dist > 2 && dist <= 9 && canCast(ctx, skills.shieldBoomerang, 12)) {
     return { type: "useSkill", skill: skills.shieldBoomerang, level: 5, targetId: target.id }
   }
   // Lord Knight / Knight: Bowling Bash on packs or tough targets, Head Crush (bleeding), Magnum Break / Bash.
@@ -504,7 +508,7 @@ function decideCaster(ctx, allies, mobs) {
   if (!mobs.length) return undefined
 
   // Self-defense when monsters close in within 3 cells.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 3)
+  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 3 && hasLos(ctx, m.position))
   if (closeThreats.length) {
     if (findItem(inventory, consumables.blueGem) && canCast(ctx, skills.safetyWall, 40) && now - (ctx.lastSafetyWallAt ?? 0) > 10000) {
       return { type: "useSkillAt", skill: skills.safetyWall, level: 10, x: self.position.x, y: self.position.y, tag: "safetyWall" }
@@ -518,7 +522,9 @@ function decideCaster(ctx, allies, mobs) {
     return { type: "useSkill", skill: skills.magicPower, level: 10, targetId: self.accountId, tracksStatus: efst.magicPower, statusMs: 20000 }
   }
 
-  const cluster = findDenseCluster(mobs, self.position, 9, 4)
+  // Only cast spells at targets with clear line of sight so dungeon walls never trap a Wizard spamming dead casts.
+  const losMobs = mobs.filter(m => hasLos(ctx, m.position))
+  const cluster = findDenseCluster(losMobs, self.position, 9, 4)
   if (cluster) {
     const isBoss = isMvpMob(cluster.target.job, cluster.target.maxHp)
     const tough = isBoss || (cluster.target.maxHp ?? 0) >= 8000
@@ -556,7 +562,7 @@ function decideCaster(ctx, allies, mobs) {
 
   const target = pickTarget(ctx, mobs, allies)
   if (!target) return undefined
-  return moveIntoRange(ctx, target.position, 8)
+  return moveIntoRange(ctx, target.position, 8, { requireLos: true })
 }
 
 /** Ranged DPS (Hunter / Sniper) tactical AI: Buffs, Kiting, Silver Arrow on MVPs, Sharp Shooting / Double Strafe. */
@@ -576,7 +582,7 @@ function decideRanged(ctx, allies, mobs) {
   if (!mobs.length) return undefined
 
   // Kite away if melee threats get within 3 cells.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 3)
+  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 3 && hasLos(ctx, m.position))
   if (closeThreats.length && grid) {
     const safe = kiteCell(grid, self.position, closeThreats, { anchor: ctx.anchor, desired: 8 })
     if (safe) return { type: "move", x: safe.x, y: safe.y }
@@ -592,10 +598,11 @@ function decideRanged(ctx, allies, mobs) {
   }
 
   const dist = distance(self.position, target.position)
-  if (dist > 9) return moveIntoRange(ctx, target.position, 8)
+  if (dist > 9 || !hasLos(ctx, target.position)) return moveIntoRange(ctx, target.position, 8, { requireLos: true })
 
   // Sharp Shooting (Sniper Focused Arrow Strike) on MVPs, packs, or tough monsters!
-  const cluster = findDenseCluster(mobs, self.position, 9, 3)
+  const losMobs = mobs.filter(m => hasLos(ctx, m.position))
+  const cluster = findDenseCluster(losMobs, self.position, 9, 3)
   if (canCast(ctx, skills.sharpShooting, 30) && (isMvpMob(target.job, target.maxHp) || (cluster?.count ?? 0) >= 2 || ((target.maxHp ?? 0) >= 6000 && pct(self.sp, self.maxSp) > 0.35))) {
     return { type: "useSkill", skill: skills.sharpShooting, level: 5, targetId: target.id }
   }
@@ -616,30 +623,43 @@ function decideUtility(ctx, allies, mobs) {
   const isBard = ctx.job.name === "Bard"
   const isDancer = ctx.job.name === "Dancer"
 
-  // Bard / Dancer: keep Poem of Bragi or Service For You playing, stun/freeze crowds, and attack with Instrument/Whip skills!
+  // Bard / Dancer: keep Poem of Bragi or Service For You playing near the party, cancel with Adaptation to
+  // Circumstances when catching up or out of combat, and never send blocked basic attacks while performing.
   if (isBard || isDancer) {
-    if (mobs.length && now - (ctx.lastSongAt ?? 0) > 25000) {
+    const performing = Boolean(ctx.performingUntil && now < ctx.performingUntil)
+    const farFromParty = Boolean(ctx.party && ctx.anchor && distance(self.position, ctx.anchor) > 12)
+    if (performing && (farFromParty || !mobs.length) && now - (ctx.lastSongAt ?? 0) >= 5500 && canCast(ctx, skills.adaptation, 1)) {
+      return { type: "useSkill", skill: skills.adaptation, level: 1, targetId: self.accountId, tag: "cancelSong" }
+    }
+    if (!performing && !farFromParty && mobs.length && now - (ctx.lastSongAt ?? 0) > 25000) {
       const song = isBard ? skills.poemOfBragi : skills.serviceForYou
       if (canCast(ctx, song, 85)) return { type: "useSkill", skill: song, level: 10, targetId: self.accountId, tag: "song" }
     }
-    if (mobs.length >= 3 && now - (ctx.lastJokeAt ?? 0) > 16000) {
+    if (!performing && mobs.length >= 3 && now - (ctx.lastJokeAt ?? 0) > 16000) {
       const cc = isBard ? skills.frostJoke : skills.scream
       if (canCast(ctx, cc, 20)) return { type: "useSkill", skill: cc, level: 5, targetId: self.accountId, tag: "joke" }
     }
     const target = pickTarget(ctx, mobs, allies)
     if (!target) return undefined
     const dist = distance(self.position, target.position)
-    if (dist > 8) return moveIntoRange(ctx, target.position, 7)
+    if (dist > 8 || !hasLos(ctx, target.position)) return moveIntoRange(ctx, target.position, 7, { requireLos: true })
     const strike = isBard ? skills.musicalStrike : skills.throwArrow
     if (pct(self.sp, self.maxSp) > 0.30 && findItem(inventory, consumables.arrow) && canCast(ctx, strike, 10)) {
       return { type: "useSkill", skill: strike, level: 5, targetId: target.id }
+    }
+    // Pre-Renewal rAthena blocks normal melee/bow swings during SC_DANCING; cancel the song instead of stalling.
+    if (performing) {
+      if (now - (ctx.lastSongAt ?? 0) >= 5500 && canCast(ctx, skills.adaptation, 1)) {
+        return { type: "useSkill", skill: skills.adaptation, level: 1, targetId: self.accountId, tag: "cancelSong" }
+      }
+      return undefined
     }
     return { type: "attack", targetId: target.id }
   }
 
   // Sage / Professor:
-  // 1. Spell Breaker on ANY enemy currently casting (critical for stopping MVP Earthquake / Hell's Judgement!).
-  const castingMob = mobs.find(m => m.castingUntil && m.castingUntil > now && distance(self.position, m.position) <= 9)
+  // 1. Spell Breaker on ANY enemy currently casting with clear line of sight (critical for stopping MVP Earthquake / Hell's Judgement!).
+  const castingMob = mobs.find(m => m.castingUntil && m.castingUntil > now && distance(self.position, m.position) <= 9 && hasLos(ctx, m.position))
   if (castingMob && canCast(ctx, skills.spellBreaker, 10)) {
     return { type: "useSkill", skill: skills.spellBreaker, level: 5, targetId: castingMob.id }
   }
@@ -660,7 +680,7 @@ function decideUtility(ctx, allies, mobs) {
   if (mvp && hasBlueGem && hasYellowGem && canCast(ctx, skills.landProtector, 60) && now - (ctx.lastLpAt ?? 0) > 40000) {
     return { type: "useSkillAt", skill: skills.landProtector, level: 5, x: self.position.x, y: self.position.y, tag: "lp" }
   }
-  if (mvp && hasYellowGem && distance(self.position, mvp.position) <= 9 && canCast(ctx, skills.dispell, 15) && now - (ctx.lastDispellAt ?? 0) > 25000) {
+  if (mvp && hasYellowGem && distance(self.position, mvp.position) <= 9 && hasLos(ctx, mvp.position) && canCast(ctx, skills.dispell, 15) && now - (ctx.lastDispellAt ?? 0) > 25000) {
     return { type: "useSkill", skill: skills.dispell, level: 5, targetId: mvp.id, tag: "dispell" }
   }
   if ((mvp || mobs.length >= 3) && canCast(ctx, skills.fogWall, 25) && now - (ctx.lastFogAt ?? 0) > 22000) {
@@ -668,7 +688,7 @@ function decideUtility(ctx, allies, mobs) {
   }
 
   // 4. Kite if crowded, keep Energy Coat / Double Casting / Memorize active, then Heaven's Drive / Earth Spike / Double-Cast Bolts.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5)
+  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5 && hasLos(ctx, m.position))
   if (closeThreats.length && grid) {
     const safe = kiteCell(grid, self.position, closeThreats, { anchor: ctx.anchor, desired: 6 })
     if (safe) return { type: "move", x: safe.x, y: safe.y }
@@ -685,8 +705,8 @@ function decideUtility(ctx, allies, mobs) {
   const target = pickTarget(ctx, mobs, allies)
   if (!target) return undefined
   const dist = distance(self.position, target.position)
-  if (dist > 9) return moveIntoRange(ctx, target.position, 8)
-  const pack = findDenseCluster(mobs, self.position, 9, 3)
+  if (dist > 9 || !hasLos(ctx, target.position)) return moveIntoRange(ctx, target.position, 8, { requireLos: true })
+  const pack = findDenseCluster(mobs.filter(m => hasLos(ctx, m.position)), self.position, 9, 3)
   if (pack && pack.count >= 2 && canCast(ctx, skills.heavensDrive, 28)) {
     return { type: "useSkillAt", skill: skills.heavensDrive, level: 5, x: pack.x, y: pack.y, tag: "aoe" }
   }

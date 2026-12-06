@@ -78,6 +78,14 @@ p { margin: 0; }
 .status-line { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 2px; color: var(--muted); }
 .status-line b { color: var(--text); font-weight: 700; }
 
+.update-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 8px 12px; border-radius: 6px;
+  background: rgba(242, 195, 91, 0.12); border: 1px solid rgba(242, 195, 91, 0.45); color: var(--text);
+}
+.update-banner[hidden] { display: none; }
+.update-banner-actions { display: flex; gap: 6px; align-items: center; }
+
 /* ---- sidebar + content shell ---- */
 .shell { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 12px; align-items: start; }
 .sidebar {

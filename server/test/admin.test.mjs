@@ -336,3 +336,38 @@ test("playerCommands formats PLAYER_GROUP_DB YAML, triggers restart, and SQL res
   assert.match(restoredSql, /CREATE TABLE t/)
   assert.equal(restarts, 1)
 })
+
+test("GET /api/update caches release checks, reports newer releases, and requires admin auth", async t => {
+  const root = await tempDir(t)
+  await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "0.4.0" }))
+  let calls = 0
+  const admin = await startAdmin({
+    root,
+    token: "upd-token",
+    backend: createAdminBackend({ root, queryDb: () => [] }),
+    checkUpdate: async ({ current }) => {
+      calls++
+      return {
+        checked: true,
+        newer: true,
+        latest: { tag: "v0.5.0", url: "https://github.com/LemonMantis5571/Bifrost-RO/releases/tag/v0.5.0" },
+        label: `Bifrost v0.5.0 is out (this copy is v${current}).`,
+      }
+    },
+  })
+  t.after(() => admin.close())
+
+  const base = `http://127.0.0.1:${admin.port}`
+  assert.equal((await fetch(`${base}/api/update`)).status, 401)
+  const headers = { Authorization: "Bearer upd-token" }
+  const first = await (await fetch(`${base}/api/update`, { headers })).json()
+  assert.equal(first.current, "0.4.0")
+  assert.equal(first.newer, true)
+  assert.equal(first.latest.tag, "v0.5.0")
+  assert.equal(calls, 1)
+  // Second request within the 30-minute window is served from cache; force=1 bypasses cache.
+  await fetch(`${base}/api/update`, { headers })
+  assert.equal(calls, 1)
+  await fetch(`${base}/api/update?force=1`, { headers })
+  assert.equal(calls, 2)
+})

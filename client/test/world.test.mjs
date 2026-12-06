@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { ui } from '../strings.mjs'
+import { filterCompanions, jobMeta } from '../ui/class-icons.mjs'
 import { createWorldClient } from '../world-api.mjs'
 import { createWorldNavigation } from '../world-navigation.mjs'
 
@@ -46,4 +47,41 @@ test('late route answers after cancellation cannot restore the marker',async t=>
  t.after(()=>navigator.close())
  const request=navigator.navigate({map:'b',x:9,y:9});navigator.stop();finish({route:[{map:'a',x:2,y:2,to:'b'}]});await request
  assert.equal(state.navigationMark,undefined)
+})
+
+test('class metadata maps every Pre-Renewal job to a role, emblem and numeric job id, and Night HUD reserves space for session EXP', () => {
+  assert.deepEqual(jobMeta('Sniper'), { icon: 'bow', role: 'ranged', id: 4012 })
+  assert.deepEqual(jobMeta('Champion'), { icon: 'fist', role: 'melee', id: 4016 })
+  assert.deepEqual(jobMeta('High Priest'), { icon: 'cross', role: 'support', id: 4009 })
+  assert.deepEqual(jobMeta('Paladin'), { icon: 'shield', role: 'tank', id: 4015 })
+  assert.equal(jobMeta('Sniper', 'support').role, 'support')
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8')
+  assert.match(css, /:root\[data-theme="night"\] \.character-card-hud:has\(\.exp-rate:not\(\[hidden\]\)\)/)
+  assert.match(css, /:root\[data-theme="night"\]:has\(\.character-card-hud \.exp-rate:not\(\[hidden\]\)\) \.dock \{ top: 165px; \}/)
+  assert.match(css, /:root\[data-skin="on"\] \.character-card-hud \.exp-rate \{ display: none; \}/)
+})
+
+test('companion filtering supports job, min/max level, role chips, text search, and level sorting while pinning party members', () => {
+  const roster = [
+    { name: 'Jules', job: 'High Priest', level: 82, map: 'prontera', companion: { favorite: false } },
+    { name: 'Amara', job: 'High Priest', level: 97, map: 'prt_fild06' },
+    { name: 'Calyn', job: 'High Priest', level: 74, map: 'prontera' },
+    { name: 'Arlo', job: 'Sniper', level: 99, map: 'yuno' },
+    { name: 'Bram', job: 'Paladin', level: 92, map: 'rachel' },
+  ]
+  // Default level-desc keeps recruited Jules first, then sorts remaining by level high -> low.
+  assert.deepEqual(filterCompanions(roster).map(b => b.name), ['Jules', 'Arlo', 'Amara', 'Bram', 'Calyn'])
+  // Filter by exact job + minLevel.
+  assert.deepEqual(
+    filterCompanions(roster, { job: 'High Priest', minLevel: 80 }).map(b => b.name),
+    ['Jules', 'Amara'],
+  )
+  // Filter by level range (min and max) + level-asc sort.
+  assert.deepEqual(
+    filterCompanions(roster, { minLevel: 75, maxLevel: 95, sort: 'level-asc' }).map(b => b.name),
+    ['Jules', 'Bram'],
+  )
+  // Role filter (dps -> Sniper) and name sort.
+  assert.deepEqual(filterCompanions(roster, { role: 'dps' }).map(b => b.name), ['Arlo'])
+  assert.deepEqual(filterCompanions(roster, { sort: 'name' }).map(b => b.name), ['Jules', 'Amara', 'Arlo', 'Bram', 'Calyn'])
 })

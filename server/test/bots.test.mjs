@@ -895,3 +895,181 @@ test("a full visible Warper can take party followers directly to Abyss Lake 3", 
   assert.equal(planWorldRoute(graph, "prontera", "abyss_03", { visibleWarper: { ...visibleWarper, mode: "towns_only" } }), undefined)
   assert.equal(planWorldRoute(graph, "prontera", "abyss_03", { visibleWarper, blockedShortcuts: new Set([step.shortcutKey]) }), undefined)
 })
+
+test("warperHubs lets followers walk or Butterfly Wing to a town Warper for Amatsu Dungeon 3 and other dungeons", async () => {
+  const { buildTravelGraph, planWorldRoute, warperSpots } = await import("../bots/travel.mjs")
+  const graph = buildTravelGraph({ prt_fild06: [[18, 180, "prontera"]] })
+
+  // Standing anywhere in Prontera (no Warper currently in view): walks to Prontera's Warper and warps to ama_dun03.
+  const direct = planWorldRoute(graph, "prontera", "ama_dun03", { warperHubs: { mode: "all" } })
+  assert.equal(direct?.steps.length, 1)
+  assert.equal(direct.steps[0].kind, "warper")
+  assert.equal(direct.steps[0].to, "ama_dun03")
+  assert.equal(direct.steps[0].npcId, undefined)
+  assert.deepEqual(direct.steps[0].spot, warperSpots.prontera)
+  assert.ok(direct.steps[0].matchers.every((matcher, i) => matcher.test([" ~ Dungeons", "Amatsu Dungeon", "Amatsu Dungeon 3"][i])))
+  // Ensure the main menu matcher never accidentally collides with " ~ Guild Dungeons".
+  assert.equal(direct.steps[0].matchers[0].test(" ~ Guild Dungeons"), false)
+
+  // Out on a field with a Butterfly Wing -> wings to saveMap (prontera), then uses Warper to reach ama_dun03.
+  const wingPlan = planWorldRoute(graph, "pay_dun02", "ama_dun03", {
+    hasButterflyWing: true, saveMap: "prontera", warperHubs: { mode: "all" },
+  })
+  assert.deepEqual(wingPlan?.steps.map(step => [step.kind, step.to]), [
+    ["butterflyWing", "prontera"],
+    ["warper", "ama_dun03"],
+  ])
+
+  // Out on an adjacent field without a Butterfly Wing -> walks into Prontera, then uses Warper.
+  const walkPlan = planWorldRoute(graph, "prt_fild06", "ama_dun03", { warperHubs: { mode: "all" } })
+  assert.deepEqual(walkPlan?.steps.map(step => [step.kind, step.to]), [
+    ["portal", "prontera"],
+    ["warper", "ama_dun03"],
+  ])
+
+  // Towns-only mode refuses dungeon shortcuts; blocking Prontera's Warper avoids using Prontera's Warper directly.
+  assert.equal(planWorldRoute(graph, "prontera", "ama_dun03", { warperHubs: { mode: "towns_only" } }), undefined)
+  const fallback = planWorldRoute(graph, "prontera", "ama_dun03", {
+    warperHubs: { mode: "all", blockedMaps: new Set(["prontera"]) },
+  })
+  assert.notEqual(fallback?.steps[0]?.kind, "warper")
+  assert.equal(planWorldRoute(graph, "prontera", "ama_dun03"), undefined)
+
+  // Spot-check offset-1 dungeons, named dungeons, and Pre-RE fields against rAthena warper.txt labels.
+  const cases = [
+    ["iz_dun00", [" ~ Dungeons", "Byalan Dungeon", "Byalan Dungeon 1"]],
+    ["pay_dun04", [" ~ Dungeons", "Payon Dungeon", "Payon Dungeon 5"]],
+    ["lhz_dun03", [" ~ Dungeons", "Bio Labs", "Bio Lab 3"]],
+    ["abbey03", [" ~ Dungeons", "Cursed Abbey", "Cursed Abbey 3"]],
+    ["thor_v03", [" ~ Dungeons", "Thor Volcano", "Thor Volcano 3"]],
+    ["tur_dun04", [" ~ Dungeons", "Turtle Dungeon", "Turtle Dungeon 3"]],
+    ["um_dun01", [" ~ Dungeons", "Umbala Dungeon", "Carpenter's Shop in the Tree"]],
+    ["gld_dun01", [" ~ Guild Dungeons", "Baldur", "Baldur F1"]],
+    ["moc_fild22", [" ~ Fields", "Sograt Deserts", "Sograt Desert 22"]],
+    ["pay_fild05", [" ~ Fields", "Payon Forests", "Payon Forest 5"]],
+  ]
+  for (const [target, labels] of cases) {
+    const plan = planWorldRoute(graph, "prontera", target, { warperHubs: { mode: "all" } })
+    assert.ok(plan, `expected Warper route to ${target}`)
+    assert.equal(plan.steps[0].to, target)
+    assert.equal(plan.steps[0].matchers.length, labels.length, `matcher depth for ${target}`)
+    assert.ok(plan.steps[0].matchers.every((matcher, i) => matcher.test(labels[i])), `menu labels for ${target}`)
+  }
+})
+
+test("High Priest walks to resurrect a dead party leader beyond 45 cells, and Bard cancels song instead of stalling", () => {
+  const openGrid = { width: 140, height: 140, cells: new Uint8Array(140 * 140).fill(1) }
+  const now = 200000
+
+  // High Priest at (84, 75) with dead party leader 55 cells away at (52, 120) -> walks toward leader to res.
+  const priestCtx = {
+    now,
+    map: "ama_dun03",
+    grid: openGrid,
+    job: jobOf("High Priest"),
+    anchor: { x: 52, y: 120 },
+    stance: "balanced",
+    self: { accountId: 2, name: "Jules", jobId: 4009, position: { x: 84, y: 75 }, hp: 11606, maxHp: 11606, sp: 3400, maxSp: 3400, dead: false },
+    party: {
+      members: new Map([
+        [1, { accountId: 1, name: "Turquita", map: "ama_dun03", x: 52, y: 120, hp: 0, maxHp: 8561, dead: true, online: true, leader: true, job: 4016 }],
+        [2, { accountId: 2, name: "Jules", map: "ama_dun03", x: 84, y: 75, hp: 11606, maxHp: 11606, dead: false, online: true, leader: false, job: 4009 }],
+      ]),
+    },
+    units: new Map(),
+    inventory: new Map([[1, { index: 1, id: consumables.blueGem, count: 40 }]]),
+    learnedSkills: new Map([[skills.resurrection, 4], [skills.heal, 10]]),
+    statuses: new Map(),
+    cooldowns: new Map(),
+    aggroTargets: new Map(),
+  }
+  const priestMove = decideAction(priestCtx)
+  assert.equal(priestMove?.type, "move")
+  assert.ok(Math.hypot(priestMove.x - 52, priestMove.y - 120) < Math.hypot(84 - 52, 75 - 120))
+
+  // Bard far behind the party (50 cells from anchor) does NOT start Poem of Bragi on corridor trash mobs.
+  const bardBase = {
+    now,
+    map: "ama_dun03",
+    grid: openGrid,
+    job: jobOf("Bard"),
+    anchor: { x: 52, y: 120 },
+    stance: "balanced",
+    self: { accountId: 3, name: "Ignis", jobId: 19, position: { x: 100, y: 80 }, hp: 3966, maxHp: 3966, sp: 830, maxSp: 830, dead: false },
+    party: { members: new Map([[1, { accountId: 1, name: "Turquita", map: "ama_dun03", x: 52, y: 120, hp: 8561, maxHp: 8561, dead: false, online: true, leader: true }]]) },
+    units: new Map([[900, { id: 900, kind: 5, job: 1401, position: { x: 96, y: 80 }, dead: false, maxHp: 8000 }]]),
+    inventory: new Map([[1, { index: 1, id: consumables.arrow, count: 500, equipped: 32768 }]]),
+    learnedSkills: new Map([[skills.poemOfBragi, 10], [skills.adaptation, 1], [skills.musicalStrike, 5]]),
+    statuses: new Map(),
+    cooldowns: new Map(),
+    aggroTargets: new Map(),
+    lastSongAt: 0,
+    performingUntil: 0,
+  }
+  assert.notEqual(decideAction(bardBase)?.skill, skills.poemOfBragi)
+
+  // Bard already performing while far from party cancels the song with BD_ADAPTATION (304) once 5.5s elapsed.
+  const singingFar = { ...bardBase, lastSongAt: now - 7000, performingUntil: now + 170000 }
+  assert.equal(decideAction(singingFar)?.skill, skills.adaptation)
+
+  // Bard performing beside party with no arrows cancels song instead of sending a blocked basic attack.
+  const singingNoArrows = {
+    ...bardBase,
+    anchor: { x: 100, y: 80 },
+    inventory: new Map(),
+    lastSongAt: now - 7000,
+    performingUntil: now + 170000,
+  }
+  assert.equal(decideAction(singingNoArrows)?.skill, skills.adaptation)
+})
+
+test("corner walk timing matches actual path steps, recovery steps stay short, and casters walk around dungeon walls", async () => {
+  const { stepToward, walkDurationMs } = await import("../bots/navigation.mjs")
+  // Build a 30x30 room split by a solid wall at x=15 (y=0..18), with a doorway at y=19..29.
+  const grid = { width: 30, height: 30, cells: new Uint8Array(30 * 30).fill(1) }
+  for (let y = 0; y <= 18; y++) grid.cells[y * 30 + 15] = 0
+
+  // Walking around the doorway corner from (13, 17) to (17, 17): Euclidean dist is 4, but path detours through y=19 (~8 steps).
+  const cornerMs = walkDurationMs(grid, { x: 13, y: 17 }, { x: 17, y: 17 }, 150)
+  assert.ok(cornerMs >= 900, `expected corner walk duration >= 900ms, got ${cornerMs}ms`)
+
+  // Recovery step capped at 4 steps stays within 4 cells of origin even on a long straight walk.
+  const shortLeg = stepToward(grid, { x: 2, y: 25 }, { x: 28, y: 25 }, 4)
+  assert.ok(shortLeg && Math.max(Math.abs(shortLeg.x - 2), Math.abs(shortLeg.y - 25)) <= 4)
+
+  // High Wizard at (17, 14) with an MVP behind the solid wall at (12, 14) (dist=5, NO LOS!):
+  // must walk toward the doorway instead of casting Storm Gust / Bolt into the wall.
+  const now = 200000
+  const wizBase = {
+    now,
+    map: "ama_dun03",
+    grid,
+    job: jobOf("High Wizard"),
+    anchor: { x: 12, y: 14 },
+    stance: "balanced",
+    self: { accountId: 4, name: "Devin", jobId: 4010, position: { x: 17, y: 14 }, hp: 6657, maxHp: 6657, sp: 3000, maxSp: 4304, dead: false },
+    party: { members: new Map([[1, { accountId: 1, name: "Turquita", map: "ama_dun03", x: 12, y: 14, hp: 8561, maxHp: 8561, dead: false, online: true, leader: true }]]) },
+    units: new Map([[901, { id: 901, kind: 5, job: 1492, position: { x: 12, y: 14 }, dead: false, maxHp: 218000 }]]),
+    inventory: new Map(),
+    learnedSkills: new Map([[skills.stormGust, 10], [skills.napalmVulcan, 5], [skills.jupitelThunder, 10], [skills.coldBolt, 10]]),
+    statuses: new Map([[4, new Map([[efst.energyCoat, now + 60000], [efst.magicPower, now + 15000]])]]),
+    cooldowns: new Map(),
+    aggroTargets: new Map(),
+  }
+  const aroundWall = decideAction(wizBase)
+  assert.equal(aroundWall?.type, "move")
+  assert.ok(aroundWall.y > 14, `expected Wizard to walk north toward doorway y=19, moved to (${aroundWall.x},${aroundWall.y})`)
+
+  // When a mob (The Paper) IS on the Wizard's side of the wall with clear LOS (distance 5), Wizard blasts it instead of targeting through the wall.
+  const withPaper = {
+    ...wizBase,
+    units: new Map([
+      [901, { id: 901, kind: 5, job: 1492, position: { x: 12, y: 14 }, dead: false, maxHp: 218000 }],
+      [902, { id: 902, kind: 5, job: 1375, position: { x: 22, y: 14 }, dead: false, maxHp: 9000 }],
+    ]),
+  }
+  const hitPaper = decideAction(withPaper)
+  assert.ok(hitPaper?.type === "useSkill" || hitPaper?.type === "useSkillAt")
+  if (hitPaper.type === "useSkill") assert.equal(hitPaper.targetId, 902)
+  else assert.equal(hitPaper.x, 22)
+})

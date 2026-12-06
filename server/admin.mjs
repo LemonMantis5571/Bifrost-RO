@@ -14,6 +14,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { qrSvg } from "./qr.mjs"
+import { readVersion, updateStatus } from "./releases.mjs"
 
 const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin-ui")
 const ratesFile = root => path.join(root, ".bifrost", "admin-rates.json")
@@ -1261,8 +1262,22 @@ export async function startAdmin({
   // to whether one is on (server/spectate.mjs). Without it the admin page says it cannot.
   woe,
   world,
+  checkUpdate,
   log = () => {},
 } = {}) {
+  // Cache GitHub release checks for 30 minutes so the admin panel can poll without hitting API rate limits.
+  let cachedUpdate
+  const getUpdateStatus = async (force = false) => {
+    const now = Date.now()
+    if (!force && cachedUpdate && now - cachedUpdate.at < 30 * 60_000) return cachedUpdate.value
+    const current = await readVersion(root).catch(() => "0.0.0")
+    const status = checkUpdate
+      ? await checkUpdate({ current })
+      : await updateStatus({ current })
+    const value = { current, ...status }
+    cachedUpdate = { at: now, value }
+    return value
+  }
   const server = createServer(async (request, response) => {
     response.setHeader("X-Content-Type-Options", "nosniff")
     response.setHeader("X-Frame-Options", "DENY")
@@ -1293,6 +1308,9 @@ export async function startAdmin({
         }
         if (request.method === "GET" && pathname === "/api/overview") {
           return sendJson(response, 200, await backend.overview())
+        }
+        if (request.method === "GET" && pathname === "/api/update") {
+          return sendJson(response, 200, await getUpdateStatus(url.searchParams.get("force") === "1"))
         }
         if (request.method === "GET" && pathname === "/api/invite") {
           try {

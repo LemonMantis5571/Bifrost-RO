@@ -2,6 +2,13 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.5.1 — 2026-12-05
+
+- **Companions roster overhaul & filters.** Redesigned Field Journal companion cards with framed bust portraits (head, headgear and shoulders), SVG class emblems, live HP/SP bars and equipped gear strips with refine badges; added job dropdown, min/max level range, level/name sorting, role chips, match counter and one-click Clear.
+- **Full Warper dungeon & hub following.** Expanded bot Warper routing to cover all Pre-Renewal dungeons, guild dungeons, fields and town Warper hubs (including Amatsu Dungeon, Bio Labs, Cursed Abbey, Thor Volcano, Rachel Sanctuary, Kiel, Juperos, Odin Temple, Thanatos Tower and Glast Heim), letting followers walk or Butterfly Wing to a town Warper when enabled while respecting Towns-Only mode.
+- **Dungeon & MVP-hunt bot stall fixes.** Added same-map leader catch-up priority so followers do not stall on corridor trash mobs, fixed Bard/Dancer song lock via Adaptation to Circumstances (`BD_ADAPTATION`), used exact rAthena corner walk timing with hitlock extension and automatic desync recovery when a move is silently refused, added line-of-sight wall checks to ranged/caster/support combat AI, and removed the 45-cell cap on resurrecting a dead party leader on the same map.
+- **HUD & Admin polish.** Fixed Session EXP/hr text overlapping Weight on the Night Basic Information HUD (and kept the Original skin bitmap uncluttered with hover tooltips), and added an in-panel GitHub update check (`/api/update`) in the Admin dashboard.
+
 ## v0.5.0 — 2026-12-04
 
 - **Mobile playability & PWA support.** Added a collapsible chat bar with unread badges (freeing ~140px of vertical play area on phones), a coarse-pointer Touch Quick-Action Pad (`Atk` nearest/cycle, `Loot` nearest with drop badge, `Sit/Stand`, `Cam` reset, and `Full` screen toggle), double-tap quick-cast on skills, finger-friendly touch hitboxes (+14px on monsters, drops and traps), single-tap inventory action menus on touch, safe-area inset padding, suppressed stuck touch hover tooltips, and a standalone `manifest.webmanifest`.

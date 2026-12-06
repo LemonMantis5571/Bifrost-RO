@@ -510,6 +510,7 @@ $("#token-form").addEventListener("submit", async event => {
   $("#token-input").value = ""
   try {
     await refreshAll()
+    checkForUpdate()
     showToast("Admin dashboard unlocked.")
   } catch (error) {
     showGate(error.message)
@@ -520,6 +521,7 @@ $("#token-form").addEventListener("submit", async event => {
 $("#btn-refresh").addEventListener("click", async () => {
   try {
     await refreshAll()
+    checkForUpdate()
     showToast("Refreshed.")
   } catch (error) {
     showToast(error.message, true)
@@ -570,7 +572,7 @@ $("#btn-invite-qr")?.addEventListener("click", async () => {
     }
     $("#invite-modal")?.showModal()
   } catch (error) {
-    toast(error.message, true)
+    showToast(error.message, true)
   }
 })
 
@@ -579,11 +581,44 @@ $("#btn-copy-invite")?.addEventListener("click", async () => {
   if (!value) return
   try {
     await navigator.clipboard.writeText(value)
-    toast("Invite link copied.")
+    showToast("Invite link copied.")
   } catch {
     $("#invite-url-input")?.select()
-    toast("Select and copy the link above.")
+    showToast("Select and copy the link above.")
   }
+})
+
+// Periodic release update check (server caches GitHub checks for 30 minutes).
+let latestSeenTag = ""
+async function checkForUpdate() {
+  if (!token) return
+  try {
+    const info = await api("/api/update")
+    const banner = $("#update-banner")
+    if (!banner) return
+    const tag = info.latest?.tag || ""
+    const dismissed = sessionStorage.getItem("bifrost.dismissedUpdate") === tag
+    if (info.newer && tag && !dismissed) {
+      latestSeenTag = tag
+      $("#update-banner-text").textContent = `Bifrost ${tag} is out (this host is running v${info.current}). We recommend updating with git pull and restarting.`
+      const link = $("#update-banner-link")
+      if (link) {
+        link.href = info.latest?.url || "https://github.com/LemonMantis5571/Bifrost-RO/releases/latest"
+        link.hidden = !link.href
+      }
+      banner.hidden = false
+    } else {
+      banner.hidden = true
+    }
+  } catch {
+    // Offline or check unavailable; stay quiet.
+  }
+}
+
+$("#update-banner-dismiss")?.addEventListener("click", () => {
+  if (latestSeenTag) sessionStorage.setItem("bifrost.dismissedUpdate", latestSeenTag)
+  const banner = $("#update-banner")
+  if (banner) banner.hidden = true
 })
 
 $("#btn-backup").addEventListener("click", async () => {
@@ -1013,10 +1048,11 @@ document.querySelectorAll("[data-close]").forEach(btn => {
 // Boot
 token = readTokenFromHash()
 if (token) {
-  refreshAll().catch(error => showGate(error.message))
+  refreshAll().then(() => checkForUpdate()).catch(error => showGate(error.message))
 } else {
   showGate()
 }
+setInterval(() => { if (token && !$("#app").hidden) checkForUpdate() }, 30 * 60_000)
 
 // ---- the practice War of Emperium (Bifrost's own; server/spectate.mjs answers through a camera) ----
 

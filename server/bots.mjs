@@ -35,7 +35,7 @@ import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
   followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planWalk,
-  portalSprites, stepToward, towerGateFor, wanderTarget, withoutDoors,
+  portalSprites, stepToward, towerGateFor, walkDurationMs, wanderTarget, withoutDoors,
 } from "./bots/navigation.mjs"
 import {
   baseTownFor, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyGroundFor, partyName, pickCompanions,
@@ -52,7 +52,7 @@ import { siegeView, isCastleMap, emperiumId } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadPortalAreas, loadWorldWarps, nearestSpot,
-  edgeKey, officialTransitNpcs, planWorldRoute, warperTownPatterns,
+  edgeKey, officialTransitNpcs, planWorldRoute, warperDungeonMenus, warperFieldMenus, warperSpots, warperTownPatterns,
 } from "./bots/travel.mjs"
 
 export {
@@ -63,7 +63,8 @@ export {
   huntZones, isInstanceMap, isTowerMap, isTransitBlocked, isWalkable, jobOf, jobs, kafraSprites, kafraTeleports,
   kiteCell, lines, loadWorldWarps, nearest, nearestSpot, normalizeMapName, officialTransitNpcs, parseCommand, places,
   planRoster, planWorldRoute, portalSprites, roles, seeded, setupStatements, skills, socialReply, stepToward,
-  towerGateFor, townSpots, townZones, visibleMonsters, wanderTarget, warperTownPatterns, wear, worldZoneFor,
+  towerGateFor, townSpots, townZones, visibleMonsters, wanderTarget, warperDungeonMenus, warperFieldMenus,
+  warperSpots, warperTownPatterns, wear, worldZoneFor,
 }
 
 /** Runs SQL in the Compose database and gives back its rows (tab-separated, no header). */
@@ -140,10 +141,11 @@ export async function runBots({
 
   // Battleground bots (`battleground`: { name, tier }) are a roster of their own, kept apart from the world's.
   const file = path.join(root, ".bifrost", battleground ? "bg-bots.json" : "bots.json")
-  // Optional LLM bot chat config read live from .bifrost/admin-rates.json so Admin toggles apply immediately.
+  // Live Admin settings (LLM bot chat & Warper toggle/mode) read from .bifrost/admin-rates.json so toggles apply immediately.
   let llmConfig = { ...defaultLlmConfig }
+  let warperConfig = { enabled: allowWarper, mode: "all" }
   const ratesPath = path.join(root, ".bifrost", "admin-rates.json")
-  const refreshLlm = async () => {
+  const refreshAdminSettings = async () => {
     try {
       const saved = JSON.parse(await readFile(ratesPath, "utf8"))
       llmConfig = {
@@ -152,12 +154,17 @@ export async function runBots({
         model: typeof saved?.llmModel === "string" && saved.llmModel ? saved.llmModel : defaultLlmConfig.model,
         apiKey: typeof saved?.llmApiKey === "string" ? saved.llmApiKey : "",
       }
+      warperConfig = {
+        enabled: allowWarper && Boolean(saved?.npcs?.warper ?? saved?.helpers ?? true),
+        mode: saved?.warperMode === "towns_only" ? "towns_only" : "all",
+      }
     } catch {
       llmConfig = { ...defaultLlmConfig }
+      warperConfig = { enabled: allowWarper, mode: "all" }
     }
   }
-  await refreshLlm()
-  const llmTimer = setInterval(refreshLlm, 6000)
+  await refreshAdminSettings()
+  const llmTimer = setInterval(refreshAdminSettings, 6000)
   llmTimer.unref?.()
   const llm = createLlmResponder({ getConfig: () => llmConfig })
   const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
@@ -355,9 +362,12 @@ export async function runBots({
     speed = 150
     walkFrom
     walkTo
+    lastConfirmedFrom
     walkStart = 0
     walkEnd = 0
     walkConfirmed = false
+    pendingMoveAt = 0
+    moveMisses = 0
     hp = 0
     maxHp = 0
     sp = 0
@@ -418,6 +428,7 @@ export async function runBots({
     sleepWake
     blockedShortcuts = new Set()
     blockedEdges = new Set()
+    noWarperMaps = new Map()
     homeUnreachableUntil = 0
     route
     unreachableWarnedMap = ""
@@ -435,6 +446,8 @@ export async function runBots({
     lastExhaleAt = 0
     lastLpAt = 0
     lastSongAt = 0
+    performingUntil = 0
+    catchingUp = false
     lastQuagAt = 0
     lastFogAt = 0
     lastDispellAt = 0
@@ -541,6 +554,12 @@ export async function runBots({
     constructor(plan) {
       this.plan = plan
       this.job = jobOf(plan.job)
+      // Live appearance for the Field Journal's companion portraits; refined on sign-in and `look` packets.
+      this.look = {
+        job: this.job.id, sex: plan.sex === "F" ? "Female" : "Male", hair: plan.hair ?? 1,
+        hairColor: plan.hairColor ?? 0, clothesColor: plan.clothesColor ?? 0,
+        weapon: 0, shield: 0, headTop: 0, headMid: 0, headBottom: 0, robe: 0,
+      }
       // Seeded from the whole name, so no two bots move in step.
       this.random = seeded([...plan.name].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619), 2166136261) ^ Date.now())
       this.reactionMs = between(250, 750, this.random)
@@ -623,7 +642,12 @@ export async function runBots({
       this.walkStart = 0
       this.walkEnd = 0
       this.walkConfirmed = false
-      if (pos) this.position = pos
+      this.pendingMoveAt = 0
+      this.moveMisses = 0
+      if (pos) {
+        this.position = pos
+        this.lastConfirmedFrom = pos
+      }
     }
 
     /** The map's cells to walk on: its own (with a battlefield's walls), and the same with its doors closed. */
@@ -653,6 +677,8 @@ export async function runBots({
         this.homun.target = undefined
       }
       this.castingUntil = 0
+      this.performingUntil = 0
+      this.catchingUp = false
       this.lastHitAt = 0
       this.pendingMark = undefined
       this.floorCleared = false
@@ -787,9 +813,12 @@ export async function runBots({
           const to = event.position
           this.walkFrom = from
           this.walkTo = to
+          this.lastConfirmedFrom = from
           this.walkStart = now
-          this.walkEnd = now + Math.max(200, Math.round(distance(from, to) * (this.speed || 150)))
+          this.walkEnd = now + walkDurationMs(this.grid, from, to, this.speed)
           this.walkConfirmed = true
+          this.pendingMoveAt = 0
+          this.moveMisses = 0
           this.position = to
           this.sitting = false
           this.lastMoveAt = now
@@ -827,6 +856,16 @@ export async function runBots({
         case "spirits":
           if (event.id === this.accountId) this.spirits = event.count
           break
+        case "look": {
+          if (event.id !== this.accountId) break
+          const lookKeys = { 0: "job", 1: "hair", 2: "weapon", 3: "headBottom", 4: "headTop", 5: "headMid", 6: "hairColor", 7: "clothesColor", 8: "shield", 12: "robe" }
+          const key = lookKeys[event.part]
+          if (key) {
+            this.look[key] = event.value
+            if (key === "weapon" && event.value2 !== undefined) this.look.shield = event.value2
+          }
+          break
+        }
         case "tradeRequest": {
           const owner=this.companion?.owner
           const leader=this.#partyLeader()
@@ -1132,7 +1171,14 @@ export async function runBots({
             if (event.skill === this.pendingMark?.skill) this.pendingMark = undefined
             if (event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
           }
-          if (event.target === this.accountId && event.source !== this.accountId) this.lastHitAt = now
+          if (event.target === this.accountId && event.source !== this.accountId) {
+            this.lastHitAt = now
+            // Taking damage mid-walk triggers rAthena's damageMotion hitlock (~550ms without Endure); extend walkEnd
+            // so the bot does not assume it arrived early and fire an out-of-range (>17-step) next leg.
+            if (this.walkConfirmed && now < this.walkEnd && !this.statuses.get(this.accountId)?.has(efst.endure)) {
+              this.walkEnd = Math.min(now + 4500, this.walkEnd + 550)
+            }
+          }
           const attacker = this.units.get(event.source)
           // Whom each monster, or in a battleground each enemy player, is hitting, so tanks can peel it off.
           if ((attacker?.kind === 5 || this.#isEnemy(event.source)) && event.target) this.aggroTargets.set(event.source, event.target)
@@ -1143,6 +1189,7 @@ export async function runBots({
             if (event.reason === 1) {
               this.dead = true
               this.deadSince = now
+              this.performingUntil = 0
               if(this.life)remember(this.life,{kind:"died",map:this.map},now)
             }
           } else {
@@ -1553,8 +1600,12 @@ export async function runBots({
     worldView() {
       if(this.session.idle || !this.map)return undefined
       const leader = this.#partyLeader()
-      return { id: this.plan.username, name: this.plan.name, job: this.plan.job, level: this.plan.level,
-        map: this.map, position: this.position, accountId: this.accountId, leaderAccountId: leader?.accountId,
+      const equipped = [...this.inventory.values()]
+        .filter(item => item.equipped && item.equipped !== wear.arrow)
+        .map(item => ({ id: item.id, refine: item.refine ?? 0, location: item.equipped }))
+      return { id: this.plan.username, name: this.plan.name, job: this.plan.job, jobId: this.look?.job ?? this.job.id,
+        archetype: this.job.archetype, level: this.plan.level, look: this.look ? { ...this.look } : undefined,
+        equipped, map: this.map, position: this.position, accountId: this.accountId, leaderAccountId: leader?.accountId,
         hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp, dead: this.dead,
         goal: this.life?.goal, temperament: this.life?.temperament,
         skills: [...this.learnedSkills].map(([id,value]) => ({id,level:typeof value === "number" ? value : value.level})),
@@ -1906,6 +1957,12 @@ export async function runBots({
       if (!mine) throw new Error(`${plan.name} has no character on this account.`)
       // The map server only sends Zeny when it changes; the character list carries what the bot starts with.
       this.zeny = mine.zeny ?? 0
+      this.look = {
+        job: mine.job ?? this.job.id, sex: plan.sex === "F" ? "Female" : "Male", hair: mine.hair ?? plan.hair ?? 1,
+        hairColor: mine.hairColor ?? plan.hairColor ?? 0, clothesColor: mine.clothesColor ?? plan.clothesColor ?? 0,
+        weapon: mine.weapon ?? 0, shield: mine.shield ?? 0,
+        headTop: mine.headTop ?? 0, headMid: mine.headMid ?? 0, headBottom: mine.headBottom ?? 0, robe: mine.robe ?? 0,
+      }
       // A new session is in no battleground queue, whatever the last one was waiting for.
       this.queue = "idle"
       this.assignment = undefined
@@ -1960,11 +2017,13 @@ export async function runBots({
           this.lastActionAt = now
           return true
         case "move":
+          if (this.opt1 === 1 || this.opt1 === 2 || this.opt1 === 3 || this.opt1 === 4 || this.opt1 === 6) return true
           if (this.sitting) this.session.sit(false)
           if (this.walkConfirmed && this.walkTo && now < this.walkEnd - 250 && distance(this.walkTo, action) <= 2) {
             return true
           }
           this.walkConfirmed = false
+          this.pendingMoveAt = now
           this.session.move(action.x, action.y)
           this.lastMoveAt = now
           return true
@@ -1984,7 +2043,11 @@ export async function runBots({
           if (action.tag === "magnificat") this.lastMagniAt = now
           if (action.tag === "lex") this.lastLexAt = now
           if (action.tag === "exhale") this.lastExhaleAt = now
-          if (action.tag === "song") this.lastSongAt = now
+          if (action.tag === "song") {
+            this.lastSongAt = now
+            this.performingUntil = now + 180000
+          }
+          if (action.tag === "cancelSong") this.performingUntil = 0
           if (action.tag === "dispell") this.lastDispellAt = now
           if (action.tag === "joke") this.lastJokeAt = now
           if (action.tag === "memorize") this.lastMemorizeAt = now
@@ -2108,8 +2171,26 @@ export async function runBots({
       }
     }
 
-    /** Walks smoothly toward `target` using multi-leg server-exact A* pathfinding (`nextLeg`). */
+    /** Picks a nearby 1-2 cell walkable neighbor around `origin` to force a `selfWalk` position resync from rAthena. */
+    #recoveryNudge(grid, origin, attempt) {
+      if (!grid || !origin) return undefined
+      const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]]
+      const start = attempt % dirs.length
+      for (const step of [1, 2]) {
+        for (let i = 0; i < dirs.length; i++) {
+          const [dx, dy] = dirs[(start + i) % dirs.length]
+          const x = origin.x + dx * step
+          const y = origin.y + dy * step
+          if (isWalkable(grid, x, y)) return { x, y }
+        }
+      }
+      return undefined
+    }
+
+    /** Walks smoothly toward `target` using multi-leg server-exact A* pathfinding (`nextLeg`) with desync recovery. */
     #walkToward(target, { exact = false } = {}) {
+      // Do not send doomed walks or count desync misses while Stone Cursed, Frozen, Stunned, or Asleep.
+      if (this.opt1 === 1 || this.opt1 === 2 || this.opt1 === 3 || this.opt1 === 4 || this.opt1 === 6) return false
       if (isCastleMap(this.map) && this.grid && this.position) {
         const next = castleWaypoint(this.grid, this.#livePosition(Date.now()), target, castleWarps.get(this.map))
         if (!next) return false
@@ -2117,41 +2198,61 @@ export async function runBots({
         if (next.portal) exact = true
       }
       const now = Date.now()
-      const here = this.#livePosition(now)
+      let here = this.#livePosition(now)
       if (!this.grid || !here || !target) return false
       if (distance(here, target) <= (exact ? 0.5 : 1.2)) return false
-      // A long walk (across a town to its Kafra, across Tierra Gorge or Flavius) is planned once and followed,
-      // instead of planning the whole way again at every step: hundreds of bots walk at once.
-      const key = distance(here, target) > 20 ? `${target.x},${target.y}` : undefined
+
+      // Detect silent server walk refusals (e.g. hitlock/freeze left the server behind `this.position`, pushing the
+      // next leg past rAthena's 17-step `max_walk_path`): step shorter, then snap back to `lastConfirmedFrom` to resync.
+      if (!this.walkConfirmed && this.pendingMoveAt > 0 && now - this.pendingMoveAt >= 900) {
+        this.moveMisses++
+        this.longWalk = undefined
+        if (this.moveMisses >= 2 && this.lastConfirmedFrom) {
+          here = this.position = this.lastConfirmedFrom
+        }
+      }
+
+      // A long walk (across a town to its Kafra, across a dungeon maze, or across Tierra Gorge/Flavius) is planned
+      // once and reused while the goal stays within a few cells, so a moving leader or maze detour never thrashes A*.
+      const longDist = distance(here, target) > 20
       // Walking keeps off the map's doors. A walk onto a portal on purpose (exact) does too until it is beside
       // that portal's cells; only the last steps may cross them, so no other door is stepped on on the way.
       const area = exact ? portalAreas[normalizeMapName(this.map)]?.find(([x, y, w, h]) => Math.abs(target.x - x) <= w && Math.abs(target.y - y) <= h) : undefined
       const reach = area ? Math.max(area[2], area[3]) + 3 : 3
       const beside = Math.max(Math.abs(here.x - target.x), Math.abs(here.y - target.y)) <= reach
       const grid = this.walkGrid && (!exact || !beside) ? this.walkGrid : this.grid
+      const reusableLongWalk = this.longWalk && this.longWalk.grid === grid && this.longWalk.route
+        && distance(this.longWalk.target, target) <= 6
       // Let an in-flight confirmed leg heading toward `target` finish cleanly before sending the next leg,
       // so we never request a >17-step leg from a destination the character has not yet reached on the server.
       if (this.walkConfirmed && this.walkTo && now < this.walkEnd - 300) {
-        if (key && this.longWalk?.key === key) return true
+        if (reusableLongWalk) return true
         if (distance(this.walkTo, target) < distance(here, target) - 0.5 || distance(this.walkTo, target) <= 2) {
           return true
         }
       }
       let leg
-      if (key) {
-        if (this.longWalk?.key !== key || this.longWalk.grid !== grid) {
-          this.longWalk = { key, grid, route: planWalk(grid, here, target) }
+      if (this.moveMisses >= 3) {
+        leg = this.#recoveryNudge(this.grid, this.lastConfirmedFrom ?? here, this.moveMisses)
+      } else if (this.moveMisses >= 1) {
+        leg = stepToward(grid, here, target, 4) ?? stepToward(this.grid, here, target, 4)
+      } else {
+        if (longDist || reusableLongWalk) {
+          if (!reusableLongWalk && (!this.longWalk || this.longWalk.grid !== grid || distance(this.longWalk.target, target) > 6)) {
+            this.longWalk = { target: { x: target.x, y: target.y }, grid, route: planWalk(grid, here, target) }
+          }
+          leg = followRoute(grid, here, this.longWalk.route)
+          // Strayed from the route (a fight, a knock-back): plan it again next time. With no route at all the
+          // step below finds what it can, without planning again until the goal changes.
+          if (!leg && this.longWalk.route) this.longWalk = undefined
         }
-        leg = followRoute(grid, here, this.longWalk.route)
-        // Strayed from the route (a fight, a knock-back): plan it again next time. With no route at all the
-        // step below finds what it can, without planning again until the goal changes.
-        if (!leg && this.longWalk.route) this.longWalk = undefined
+        if (grid !== this.grid) leg ??= stepToward(grid, here, target)
+        leg ??= stepToward(this.grid, here, target)
       }
-      if (grid !== this.grid) leg ??= stepToward(grid, here, target)
-      leg ??= stepToward(this.grid, here, target)
       if (!leg) return false
       if (this.sitting) this.session.sit(false)
       this.walkConfirmed = false
+      this.pendingMoveAt = now
       this.session.move(leg.x, leg.y)
       this.lastMoveAt = now
       return true
@@ -2218,6 +2319,7 @@ export async function runBots({
         lastExhaleAt: this.lastExhaleAt,
         lastLpAt: this.lastLpAt,
         lastSongAt: this.lastSongAt,
+        performingUntil: this.performingUntil,
         lastQuagAt: this.lastQuagAt,
         lastFogAt: this.lastFogAt,
         lastDispellAt: this.lastDispellAt,
@@ -2271,17 +2373,18 @@ export async function runBots({
 
     /** A Warper NPC standing in view right now, as `planWorldRoute` takes it (only when the host allows them). */
     #visibleWarper() {
-      if (!allowWarper) return undefined
+      if (!warperConfig.enabled) return undefined
       const npc = findNamedNpc(this.units.values(), { sprites: [npcSprites.warper, npcSprites.townWarper], namePattern: /warper/i })
       if (!npc?.position) return undefined
+      this.noWarperMaps.delete(this.map)
       return { id: npc.id, job: npc.job, position: npc.position, mode: npc.job === npcSprites.warper ? "all" : "towns_only" }
     }
 
     /**
      * Takes the next step toward `goal` the way a player would: through the map's own warp portals, Kafra
-     * teleports, ships and ferries, a Butterfly Wing home, or a Warper only when one happens to be in view. A step
-     * that does not work (a portal that cannot be reached, an NPC that will not send this character) is ruled out
-     * and the route is planned again. Returns false when no route is known, so the caller can do something else.
+     * teleports, ships and ferries, a Butterfly Wing home, or a town Warper when enabled on the host. A step
+     * that does not work (a portal that cannot be reached, an NPC that is absent or will not send this character)
+     * is ruled out and the route is planned again. Returns false when no route is known, so the caller can do something else.
      */
     async #followRoute(goal, now) {
       goal = normalizeMapName(goal)
@@ -2289,12 +2392,18 @@ export async function runBots({
       if (!this.grid) return true // the map is still loading
       let route = this.route
       if (!route || route.goal !== goal || route.map !== this.map || now >= route.replanAt) {
+        const activeNoWarper = new Set()
+        for (const [map, until] of this.noWarperMaps) {
+          if (now < until) activeNoWarper.add(map)
+          else this.noWarperMaps.delete(map)
+        }
         const plan = planWorldRoute(travelGraph, this.map, goal, {
           // A Butterfly Wing takes the bot to where it last saved with a Kafra.
           saveMap: this.plan.saveMap ?? "prontera",
           hasButterflyWing: Boolean(findItem(this.inventory, consumables.butterflyWing)),
           position: this.#livePosition(now),
           visibleWarper: this.#visibleWarper(),
+          warperHubs: warperConfig.enabled ? { mode: warperConfig.mode, blockedMaps: activeNoWarper } : undefined,
           blockedShortcuts: this.blockedShortcuts,
           blockedEdges: this.blockedEdges,
           towerCooldownBlocked: now < this.towerCooldownUntil,
@@ -2343,10 +2452,11 @@ export async function runBots({
         return true
       }
 
-      // An NPC: a Kafra, a ship's captain, the Tower Protection Stone, or a Warper in view.
+      // An NPC: a Kafra, a ship's captain, the Tower Protection Stone, or a town Warper.
       const here = this.#livePosition(now)
       const npc = step.kind === "warper"
-        ? this.units.get(step.npcId)
+        ? (step.npcId ? this.units.get(step.npcId) : undefined)
+          ?? findNamedNpc(this.units.values(), { sprites: [npcSprites.warper, npcSprites.townWarper], namePattern: /warper/i, near: step.spot, maxDist: 8 })
         : findNamedNpc(this.units.values(), { sprites: step.sprites, namePattern: step.namePattern, near: step.spot, maxDist: 6 })
       const spot = npc?.position ?? step.spot
       if (distance(here, spot) > 5) {
@@ -2356,7 +2466,18 @@ export async function runBots({
       if (!npc) {
         // Wait for the in-flight walk leg to actually bring the NPC into view before counting a miss.
         if (this.walkConfirmed && now < this.walkEnd + 300) return true
+        if (step.kind === "warper" && ++route.tries > 2) {
+          this.noWarperMaps.set(this.map, now + 120000)
+          this.route = undefined
+          return true
+        }
         return ++route.tries > 6 ? giveUp() : true
+      }
+      if (step.kind === "warper" && npc.job === npcSprites.townWarper && step.mode === "all") {
+        // The server is running Towns-Only Warper; replan immediately with town-only rules instead of clicking dead dungeon menus.
+        warperConfig = { enabled: allowWarper, mode: "towns_only" }
+        this.route = undefined
+        return true
       }
       if (now < this.nextNpcAttemptAt) return true
       this.nextNpcAttemptAt = now + 4000
@@ -2559,6 +2680,35 @@ export async function runBots({
         if (gatePos && this.#walkToward(gatePos, { exact: true })) return this.#pause(600)
       }
 
+      // Priority 2.5: Catch up to a far-away party leader on the same map instead of stalling on corridor trash mobs.
+      // Hysteresis (enter >18 cells, finish <=10 cells) keeps bots moving smoothly around dungeon mazes like ama_dun03,
+      // while still letting them finish an MVP fight already happening beside them.
+      const here = this.#livePosition(now) ?? this.position
+      const awayToLeader = leaderPos ? distance(here, leaderPos) : 0
+      const mvpRightHere = !this.dead && [...this.units.values()].some(
+        u => u.kind === 5 && !u.dead && u.position && isMvpMob(u.job, u.maxHp) && distance(here, u.position) <= 13,
+      )
+      if (!leaderPos || this.partyOrder === "stay" || awayToLeader <= 10 || (mvpRightHere && awayToLeader <= 26)) {
+        this.catchingUp = false
+      } else if (awayToLeader > 18 && (!mvpRightHere || awayToLeader > 26)) {
+        this.catchingUp = true
+      }
+      if (this.catchingUp && leaderPos) {
+        const survival = decideSurvival({ ...this.#combatContext(now, here), traveling: true })
+        if (survival) {
+          this.#executeAction(survival, now)
+          return this.#pause(survival.type === "useItem" ? 300 : 750)
+        }
+        if (this.dead) return this.#pause(900)
+        // Cancel an active Bard/Dancer song so movement speed returns to normal while catching up.
+        if (this.performingUntil && now < this.performingUntil && now - this.lastSongAt >= 5500
+          && this.learnedSkills.has(skills.adaptation) && now >= this.castingUntil) {
+          this.#executeAction({ type: "useSkill", skill: skills.adaptation, level: 1, targetId: this.accountId, tag: "cancelSong" }, now)
+          return this.#pause(400)
+        }
+        if (this.#walkToward(leaderPos)) return this.#pause(500)
+      }
+
       // Priority 3: Survival, Homunculus, & class tactical AI (healing, res, buffs, kiting, spells, tanking).
       this.#tickHomunculus(now, leaderPos ?? this.position)
       if (now >= this.castingUntil) {
@@ -2611,13 +2761,17 @@ export async function runBots({
 
       // Follow the leader in a natural non-overlapping formation when on the same map & room.
       if (leaderPos && now - this.lastMoveAt > 900) {
-        const away = distance(this.position, leaderPos)
+        const away = distance(here, leaderPos)
         const leash = this.job.archetype === "tank" ? 4.5 : this.job.archetype === "support" ? 5 : 6.5
         if (away > leash) {
-          const occupied = [...this.party.members.values()]
-            .filter(m => m.accountId !== this.accountId && m.map === this.map)
-            .map(m => this.units.get(m.accountId)?.position ?? { x: m.x, y: m.y })
-          const spot = formationSpot(this.walkGrid ?? this.grid, leaderPos, this.job.archetype, occupied, this.random) ?? leaderPos
+          // Walk straight to the leader until close so random formation cells don't thrash longWalk around walls.
+          let spot = leaderPos
+          if (away <= 12) {
+            const occupied = [...this.party.members.values()]
+              .filter(m => m.accountId !== this.accountId && m.map === this.map)
+              .map(m => this.units.get(m.accountId)?.position ?? { x: m.x, y: m.y })
+            spot = formationSpot(this.walkGrid ?? this.grid, leaderPos, this.job.archetype, occupied, this.random) ?? leaderPos
+          }
           this.#walkToward(spot)
           return this.#pause(650)
         }

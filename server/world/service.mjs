@@ -92,7 +92,7 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
               return current.pending
             }
             const pending={...identity,code:randomBytes(16).toString('hex'),expires:Date.now()+120000,fee,item,count}
-            data.companions[input.bot]={...current,pending,identity:{name:bot.name,job:bot.job,level:bot.level}}
+            data.companions[input.bot]={...current,pending,identity:{name:bot.name,job:bot.job,jobId:bot.jobId,archetype:bot.archetype,level:bot.level,look:bot.look,equipped:bot.equipped}}
             return pending
           })
           await query(`INSERT IGNORE INTO bifrost_world_hires (code,account_id,character_id,bot,fee,item_id,item_count,expires) VALUES ('${pending.code}',${identity.accountId},${identity.characterId},'${input.bot}',${pending.fee},${pending.item},${pending.count},${Math.floor(pending.expires/1000)});`)
@@ -106,7 +106,7 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
       if(action==='recruit'){
         if(entry?.owner&&!owns(entry,identity))throw error(403,'This companion belongs to another character')
         if(bot.leaderAccountId!==identity.accountId)throw error(409,'Invite the bot to your party first')
-        entry=data.companions[input.bot]={...entry,owner:{...identity},identity:{name:bot.name,job:bot.job,level:bot.level},favorite:false,settings:companionSettings(entry?.settings),joinedAt:Date.now()}
+        entry=data.companions[input.bot]={...entry,owner:{...identity},identity:{name:bot.name,job:bot.job,jobId:bot.jobId,archetype:bot.archetype,level:bot.level,look:bot.look,equipped:bot.equipped},favorite:false,settings:companionSettings(entry?.settings),joinedAt:Date.now()}
       }else if(!owns(entry,identity))throw error(403,'This is not your companion')
       if(action==='settings')entry.settings=companionSettings({...entry.settings,...input.settings})
       if(action==='favorite')entry.favorite=input.value===true

@@ -90,13 +90,44 @@ export function hasLineOfSight(grid, from, to) {
 
 /**
  * Next rAthena-valid walk step towards `to` using exact multi-leg A* routing (`client/pathfinding.mjs`).
- * Returns a cell the map server is guaranteed to accept in a single walk packet, or undefined if unreachable.
+ * When `maxSteps` is set, caps the leg length so recovery steps stay safely under rAthena's 17-step walk limit.
  */
-export function stepToward(grid, from, to) {
+export function stepToward(grid, from, to, maxSteps = 10) {
   if (!grid || !from || !to) return undefined
   if (from.x === to.x && from.y === to.y) return undefined
   const walk = (x, y) => isWalkable(grid, x, y)
+  if (maxSteps < 14) {
+    const goal = walk(to.x, to.y) ? to : nearestWalkable(walk, grid.width, grid.height, to) ?? to
+    const route = planRoute(walk, grid.width, grid.height, from, goal)
+    if (route && route.length > 1) {
+      for (let index = Math.min(route.length - 1, maxSteps); index >= 1; index--) {
+        if (findPath(walk, grid.width, grid.height, from, route[index])) return route[index]
+      }
+    }
+  }
   return nextLeg(walk, grid.width, grid.height, from, to)
+}
+
+/**
+ * Exact server walk time for a confirmed `selfWalk` leg from `from` to `to`, using rAthena's path costs
+ * (1.0x speed straight, 1.4x diagonal) so L-shaped detours around dungeon corners do not finish early and desync.
+ */
+export function walkDurationMs(grid, from, to, speed = 150) {
+  if (!from || !to) return 200
+  const stepMs = speed > 0 ? speed : 150
+  if (grid) {
+    const path = findPath((x, y) => isWalkable(grid, x, y), grid.width, grid.height, from, to)
+    if (path && path.length > 1) {
+      let total = 0
+      for (let i = 1; i < path.length; i++) {
+        const dx = Math.abs(path[i].x - path[i - 1].x)
+        const dy = Math.abs(path[i].y - path[i - 1].y)
+        total += dx && dy ? stepMs * 1.4 : stepMs
+      }
+      return Math.max(200, Math.round(total))
+    }
+  }
+  return Math.max(200, Math.round(distance(from, to) * stepMs * 1.25))
 }
 
 /**
@@ -112,9 +143,10 @@ export function planWalk(grid, from, to) {
 
 /**
  * The next leg along `route` (from planWalk): the farthest of its next cells the server will walk to in one go.
- * Undefined when the bot has strayed more than a few cells from the route, which then has to be planned again.
+ * Capped at `walkLimit = 10` (well below rAthena's 17-step `max_walk_path` and 14-step `clearLineBeyond`) so a
+ * minor hitlock lag does not push the next request over 17 steps and cause silent server refusals.
  */
-export function followRoute(grid, from, route, walkLimit = 14) {
+export function followRoute(grid, from, route, walkLimit = 10) {
   if (!grid || !from || !route?.length) return undefined
   let at = -1
   let closest = Infinity

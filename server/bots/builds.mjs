@@ -112,6 +112,7 @@ export const skills = {
   concentration: 45,
   doubleStrafe: 46,
   arrowShower: 47,
+  adaptation: 304,
   musicalStrike: 316,
   frostJoke: 318,
   poemOfBragi: 321,

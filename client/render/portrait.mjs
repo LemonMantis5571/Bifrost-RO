@@ -45,12 +45,14 @@ function picture(frame) {
 }
 
 /**
- * Draws `look` into `canvas`, scaled to fit with the feet near the bottom. Resolves to false when the
- * game files have no body sprite for the job.
+ * Draws `look` into `canvas`, scaled to fit with the feet near the bottom (or framed tightly around the
+ * head, headgear and shoulders when `crop` is `"bust"`). Resolves to false when the game files have no
+ * body sprite for the job.
  */
-export async function drawPortrait(canvas, { assets, locale, look, direction = 0 }) {
+export async function drawPortrait(canvas, { assets, locale, look, direction = 0, crop = "full" }) {
+  const bust = crop === "bust"
   const paths = await lookSprites(locale, look)
-  const parts = Object.keys(paths)
+  const parts = Object.keys(paths).filter(part => !bust || (part !== "weapon" && part !== "shield"))
   const palettes = lookPalettes(locale, look)
   const loaded = await Promise.all(parts.map(part => firstSprite(assets, paths[part], palettes[part])))
   const sheets = Object.fromEntries(parts.map((part, index) => [part, loaded[index]]).filter(([, sheet]) => sheet))
@@ -60,14 +62,16 @@ export async function drawPortrait(canvas, { assets, locale, look, direction = 0
   const bodyAnchor = bodyFrame?.anchors?.[0]
   const draws = []
   for (const part of layerOrder(direction)) {
+    if (bust && (part === "weapon" || part === "shield")) continue
     const sheet = sheets[part]
     const frame = sheet && frameOf(sheet)
     if (!frame) continue
     const anchor = frame.anchors?.[0]
     const offset = part !== "body" && bodyAnchor && anchor ? [bodyAnchor.x - anchor.x, bodyAnchor.y - anchor.y] : [0, 0]
-    draws.push(...layerDraws(sheet, frame, offset))
+    const focus = part === "head" || part === "headTop" || part === "headMid" || part === "headBottom"
+    draws.push(...layerDraws(sheet, frame, offset, focus))
   }
-  return paint(canvas, draws)
+  return paint(canvas, draws, { crop })
 }
 
 /**
@@ -93,7 +97,7 @@ export async function drawSpriteFrame(canvas, { assets, sprite, action = 0, fram
 }
 
 // The pictures one frame of a sprite is made of, each with where it goes from the feet.
-function layerDraws(sheet, frame, offset) {
+function layerDraws(sheet, frame, offset, focus = false) {
   const draws = []
   for (const layer of frame.layers) {
     if (layer.sprIndex < 0) continue
@@ -102,14 +106,14 @@ function layerDraws(sheet, frame, offset) {
     const width = image.width * Math.abs(layer.scaleX || 1)
     const height = image.height * Math.abs(layer.scaleY || 1)
     const rotation = ((layer.rotation || 0) * Math.PI) / 180
-    draws.push({ image, x: layer.x + offset[0], y: layer.y + offset[1], width, height, rotation, mirrored: layer.mirrored, alpha: (layer.color?.[3] ?? 255) / 255 })
+    draws.push({ image, x: layer.x + offset[0], y: layer.y + offset[1], width, height, rotation, mirrored: layer.mirrored, alpha: (layer.color?.[3] ?? 255) / 255, focus })
   }
   return draws
 }
 
-// Paints the pictures into the canvas, scaled to fit with the feet near the bottom. False when there is
-// nothing to paint.
-function paint(canvas, draws) {
+// Paints the pictures into the canvas, scaled to fit with the feet near the bottom (or framed on the
+// head, headgear and shoulders when `crop` is `"bust"`). False when there is nothing to paint.
+function paint(canvas, draws, { crop = "full" } = {}) {
   if (!draws.length) return false
   // The feet are at (0, 0); fit everything drawn (including rotated headgear/wing layers) into the canvas.
   const bounds = draw => {
@@ -123,16 +127,31 @@ function paint(canvas, draws) {
     return { left: draw.x - rx, right: draw.x + rx, top: draw.y - ry, bottom: draw.y + ry }
   }
   const boxes = draws.map(bounds)
-  const left = Math.min(...boxes.map(box => box.left))
-  const right = Math.max(...boxes.map(box => box.right))
-  const top = Math.min(...boxes.map(box => box.top))
-  const bottom = Math.max(...boxes.map(box => box.bottom))
-  const scale = Math.min((canvas.width * 0.92) / (right - left), (canvas.height * 0.92) / (bottom - top), 3)
+  let left = Math.min(...boxes.map(box => box.left))
+  let right = Math.max(...boxes.map(box => box.right))
+  let top = Math.min(...boxes.map(box => box.top))
+  let bottom = Math.max(...boxes.map(box => box.bottom))
+  let marginBottom = canvas.height * 0.04
+  if (crop === "bust") {
+    const headBoxes = draws.map((draw, i) => (draw.focus ? boxes[i] : null)).filter(Boolean)
+    if (headBoxes.length) {
+      left = Math.min(...headBoxes.map(box => box.left)) - 6
+      right = Math.max(...headBoxes.map(box => box.right)) + 6
+      top = Math.min(...headBoxes.map(box => box.top)) - 3
+      bottom = Math.max(...headBoxes.map(box => box.bottom)) + 16
+    } else {
+      bottom = top + (bottom - top) * 0.62
+    }
+    marginBottom = 0
+  }
+  const width = Math.max(1, right - left)
+  const height = Math.max(1, bottom - top)
+  const scale = Math.min((canvas.width * 0.94) / width, (canvas.height * 0.94) / height, 3)
   const context = canvas.getContext("2d")
   context.clearRect(0, 0, canvas.width, canvas.height)
   context.imageSmoothingEnabled = false
   context.save()
-  context.translate(canvas.width / 2 - ((left + right) / 2) * scale, canvas.height - (bottom * scale) - canvas.height * 0.04)
+  context.translate(canvas.width / 2 - ((left + right) / 2) * scale, canvas.height - (bottom * scale) - marginBottom)
   context.scale(scale, scale)
   for (const draw of draws) {
     context.save()
