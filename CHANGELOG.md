@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.7.1 — 2026-12-06
+
+- **Merchant carts are drawn.** A merchant's cart follows one cell behind the character, its wheels turn as it walks, and it shows the cart picked with Change Cart, including the Baby and Super Novice carts.
+- **Rankings.** `/blacksmith`, `/alchemist`, `/taekwon` and `/pk` open a Ranking window with each character's name and points, and fame you gain is told in chat. rAthena keeps no PK ranking, so that list stays empty.
+- **Script sounds.** NPC scripts that play a sound effect are heard.
+- **Mutes.** A muted player is told who muted them and for how long, and cannot chat or use @commands until it ends. Other players see a muted mark on their name.
+- **Adoption.** A married player of level 70 or more can adopt a party member from the player menu; the other player is asked to accept or decline.
+- **Pet accessories.** Pets wear the accessory they were given. Hosts rebuild their text tables on the next start.
+
 ## v0.7.0 — 2026-12-06
 
 - **Pets.** Tame monsters, pick an egg from the Pet Incubator, and look after your pet in the pet window (`Alt+J`): feed it, watch it perform, give it an accessory, or return it to its egg.
