@@ -91,7 +91,7 @@ uniform float uOpacity;
 out vec4 outColor;
 void main() {
   vec3 lit = texture(uTexture, vUv).rgb * uLight;
-  float fog = clamp((vDistance - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+  float fog = smoothstep(uFogRange.x, uFogRange.y, vDistance);
   outColor = vec4(mix(lit, uFogColor, fog), uOpacity);
 }`
 

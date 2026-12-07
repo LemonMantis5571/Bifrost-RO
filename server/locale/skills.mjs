@@ -129,7 +129,8 @@ export function skillKind(skill) {
 /** rAthena's Description is the English name; a few skills only carry their identifier there. */
 export function skillDisplayName(entry) {
   const text = plainText(String(entry.Description ?? "")).trim()
-  if (text && !/^[A-Z0-9_]+$/.test(text)) return text
+  // A few descriptions, the mercenary skills' among them, join their words with underscores (Double_Strafe).
+  if (text && !/^[A-Z0-9_]+$/.test(text)) return text.replaceAll("_", " ")
   return titleCase(String(entry.Name).replace(/^[A-Z]{2,4}_/, ""))
 }
 

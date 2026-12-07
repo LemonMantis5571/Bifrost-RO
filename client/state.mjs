@@ -153,6 +153,12 @@ export class GameState {
   booking = { ads: new Map(), more: false, mine: undefined }
   // The character's Homunculus (Alchemist / Creator), while active or vaporized.
   homunculus = undefined
+  // The character's pet while it is out of its egg: { gid, name, renamed, level, hunger (0-100), intimacy
+  // (0-1000), accessory, job }. petEggs: the inventory indexes the last Pet Incubator offered.
+  pet = undefined
+  petEggs = []
+  // The character's mercenary while one is hired: what ZC_MER_INIT says, plus its skills.
+  mercenary = undefined
   // Whether other players may inspect this character's worn equipment (/eq).
   showEquip = false
   // Last inspected player equipment (0x0b37) and last Wizard Sense monster card (0x018c).
@@ -178,6 +184,9 @@ export class GameState {
     this.mail = { unread: false, mails: [], reading: undefined, writing: undefined }
     this.booking = { ads: new Map(), more: false, mine: undefined }
     this.homunculus = undefined
+    this.pet = undefined
+    this.petEggs = []
+    this.mercenary = undefined
     this.showEquip = false
     this.inspect = undefined
     this.sense = undefined
@@ -925,6 +934,16 @@ export class GameState {
           return true
         }
         this.entities.delete(event.id)
+        // A pet goes back into its egg by leaving the map; rAthena tells the owner nothing else.
+        if (this.pet && event.id === this.pet.gid) {
+          this.pet = undefined
+          this.#emit("pet")
+        }
+        // So does a mercenary whose contract ends, who dies or who is dismissed.
+        if (this.mercenary && event.id === this.mercenary.gid) {
+          this.mercenary = undefined
+          this.#emit("mercenary")
+        }
         if (this.chatRooms.delete(event.id)) this.#emit("chatRoom")
         if (this.shops.delete(event.id)) this.#emit("vending")
         this.#emit("entities", { id: event.id, vanished: true })
@@ -1120,6 +1139,47 @@ export class GameState {
         this.#emit("homunculus")
         return true
       }
+      // The player's mercenary, hired with a Mercenary Scroll. rAthena sends it whole on every map entered.
+      case "mercInfo":
+        this.mercenary = { skills: this.mercenary?.skills ?? [], ...event }
+        delete this.mercenary.type
+        this.#emit("mercenary")
+        return true
+      case "mercParam": {
+        // rAthena's SP_ numbers (map.hpp) for the figures ZC_MER_PAR_CHANGE carries.
+        const field = { 5: "hp", 6: "maxHp", 7: "sp", 8: "maxSp", 41: "atk", 43: "matk", 45: "def", 47: "mdef", 49: "hit", 52: "crit", 53: "aspd", 165: "flee", 189: "kills", 190: "faith" }[event.stat]
+        if (!this.mercenary || !field) return false
+        this.mercenary = { ...this.mercenary, [field]: event.value }
+        this.#emit("mercenary")
+        return true
+      }
+      case "mercSkills":
+        if (!this.mercenary) this.mercenary = { gid: 0, name: "", level: 1, hp: 0, maxHp: 0, sp: 0, maxSp: 0 }
+        this.mercenary = { ...this.mercenary, skills: event.skills }
+        this.#emit("mercenary")
+        return true
+      // The player's own pet. rAthena names its unit with state 0 on every map the player enters and when
+      // the pet hatches; the rest of what it is comes with petInfo.
+      case "petInfo":
+        this.pet = { gid: this.pet?.gid ?? 0, ...event }
+        delete this.pet.type
+        this.#emit("pet")
+        return true
+      case "petState": {
+        if (event.kind === 0) {
+          this.pet = { ...(this.pet ?? {}), gid: event.id }
+        } else if (this.pet && event.id === this.pet.gid && (event.kind === 1 || event.kind === 2)) {
+          this.pet = { ...this.pet, [event.kind === 1 ? "intimacy" : "hunger"]: event.value }
+        } else {
+          return false
+        }
+        this.#emit("pet")
+        return true
+      }
+      case "petEggs":
+        this.petEggs = event.indexes
+        this.#emit("petEggs")
+        return true
       case "showEquip":
         this.showEquip = Boolean(event.open)
         this.#emit("showEquip")

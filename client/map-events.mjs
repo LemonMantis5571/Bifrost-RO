@@ -75,6 +75,23 @@ const normalItemSize = 34
 const equipItemSize = 68
 const skillSize = 37
 
+// A homunculus's or a mercenary's skills (ZC_HOSKILLINFO_LIST, ZC_MER_SKILLINFO_LIST): 37 bytes a skill.
+function skillList(bytes, data) {
+  const skills = []
+  for (let at = 4; at + skillSize <= bytes.length; at += skillSize) {
+    skills.push({
+      id: data.getUint16(at, true),
+      kind: data.getUint16(at + 2, true),
+      level: data.getUint16(at + 6, true),
+      sp: data.getUint16(at + 8, true),
+      range: data.getUint16(at + 10, true),
+      name: text(bytes, at + 12, at + 36),
+      upgradable: bytes[at + 36] === 1,
+    })
+  }
+  return skills
+}
+
 function entity(id, bytes) {
   const data = view(bytes)
   const walking = id === 0x09fd
@@ -751,21 +768,99 @@ export function decodeMapPacket(id, bytes) {
     case 0x0230:
       return { type: "homunState", kind: bytes[2], state: bytes[3], gid: data.getUint32(4, true), value: data.getUint32(8, true) }
     // ZC_HOSKILLINFO_LIST (0x0235, variable): homunculus skill tree (37 bytes per entry).
-    case 0x0235: {
-      const skills = []
-      for (let at = 4; at + skillSize <= bytes.length; at += skillSize) {
-        skills.push({
-          id: data.getUint16(at, true),
-          kind: data.getUint16(at + 2, true),
-          level: data.getUint16(at + 6, true),
-          sp: data.getUint16(at + 8, true),
-          range: data.getUint16(at + 10, true),
-          name: text(bytes, at + 12, at + 36),
-          upgradable: bytes[at + 36] === 1,
-        })
+    case 0x0235:
+      return { type: "homunSkills", skills: skillList(bytes, data) }
+    // ---- mercenaries (rAthena clif.cpp: clif_mercenary_info, clif_mercenary_updatestatus, clif_mercenary_skillblock) ----
+    // ZC_MER_INIT (0x029b, 80B): the player's mercenary. `expires` is the Unix time its contract ends; `faith`
+    // is its loyalty and `calls` how many times one of its guild has been hired.
+    case 0x029b:
+      return {
+        type: "mercInfo", gid: data.getUint32(2, true),
+        atk: data.getUint16(6, true), matk: data.getUint16(8, true), hit: data.getUint16(10, true), crit: data.getUint16(12, true),
+        def: data.getUint16(14, true), mdef: data.getUint16(16, true), flee: data.getUint16(18, true), aspd: data.getUint16(20, true),
+        name: text(bytes, 22, 46), level: data.getUint16(46, true),
+        hp: data.getUint32(48, true), maxHp: data.getUint32(52, true), sp: data.getUint32(56, true), maxSp: data.getUint32(60, true),
+        expires: data.getUint32(64, true), faith: data.getUint16(68, true), calls: data.getUint32(70, true), kills: data.getUint32(74, true),
+        attackRange: data.getUint16(78, true),
       }
-      return { type: "homunSkills", skills }
+    // ZC_MER_PAR_CHANGE (0x02a2, 8B): one of its figures, by rAthena's SP_ number.
+    case 0x02a2:
+      return { type: "mercParam", stat: data.getUint16(2, true), value: data.getUint32(4, true) }
+    // ZC_MER_SKILLINFO_LIST (0x029d): its skills, 37 bytes each as the homunculus's.
+    case 0x029d:
+      return { type: "mercSkills", skills: skillList(bytes, data) }
+    // ---- pets (rAthena clif.cpp: clif_catch_process, clif_pet_roulette, clif_send_petstatus, clif_pet_food,
+    // clif_send_petdata, clif_sendegg and clif_pet_emotion; layouts from packets_struct.hpp) ----
+    // ZC_START_CAPTURE (0x019e): a taming item was used; the next monster clicked is the one to tame.
+    case 0x019e:
+      return { type: "petCapture" }
+    // ZC_TRYCAPTURE_MONSTER (0x01a0): whether the taming worked. The egg itself arrives as an inventory item.
+    case 0x01a0:
+      return { type: "petCaptured", success: bytes[2] === 1 }
+    // ZC_PROPERTY_PET (0x01a2): the player's own pet. Hunger runs 0 to 100 and intimacy 0 to 1000.
+    case 0x01a2:
+      return {
+        type: "petInfo", name: text(bytes, 2, 26), renamed: bytes[26] === 1, level: data.getUint16(27, true),
+        hunger: data.getUint16(29, true), intimacy: data.getUint16(31, true), accessory: data.getUint16(33, true),
+        job: data.getUint16(35, true),
+      }
+    // ZC_FEED_PET (0x01a3): the item id is 4 bytes from PACKETVER 20181121; it names the food the pet wanted.
+    case 0x01a3:
+      return { type: "petFed", success: bytes[2] === 1, itemId: data.getUint32(3, true) }
+    // ZC_CHANGESTATE_PET (0x01a4): 0 = the pet is (re)born and `id` is its unit, 1 = intimacy, 2 = hunger,
+    // 3 = accessory, 4 = performance (1 to 3, or 4 for the special one), 5 = hair style, 6 = the egg list closes.
+    case 0x01a4:
+      return { type: "petState", kind: bytes[2], id: data.getUint32(3, true), value: data.getInt32(7, true) }
+    // ZC_PETEGG_LIST (0x01a6): the inventory indexes of the eggs a Pet Incubator can hatch.
+    case 0x01a6: {
+      const indexes = []
+      for (let at = 4; at + 2 <= bytes.length; at += 2) indexes.push(data.getUint16(at, true))
+      return { type: "petEggs", indexes }
     }
+    // ZC_PET_ACT (0x01aa): a pet's emotion. Values from 100 up name a line of the pet talk table, which the
+    // client would say over the pet; those are not shown.
+    case 0x01aa: {
+      const value = data.getInt32(6, true)
+      return value >= 0 && value < 100 ? { type: "emote", id: data.getUint32(2, true), emote: value } : { type: "petTalk", id: data.getUint32(2, true), value }
+    }
+    // Skills that ask the player to choose (rAthena clif.cpp). ZC_AUTOSPELLLIST (0x0afb from PACKETVER 20181128):
+    // the spells a Sage's Auto Spell may take, as 4-byte skill ids (clif_autospell).
+    case 0x0afb: {
+      const skills = []
+      for (let at = 4; at + 4 <= bytes.length; at += 4) skills.push(data.getUint32(at, true))
+      return { type: "autoSpellList", skills }
+    }
+    // ZC_NOTIFY_WEAPONITEMLIST (0x0221): the weapons Weapon Refine can work on, 23 bytes each: index, 4-byte item
+    // id, refine, then the cards (clif_item_refine_list). The index is the client's, sent back as it is.
+    case 0x0221: {
+      const items = []
+      for (let at = 4; at + 23 <= bytes.length; at += 23) {
+        items.push({ index: data.getInt16(at, true), id: data.getUint32(at + 2, true), refine: bytes[at + 6] })
+      }
+      return { type: "refineList", items }
+    }
+    // ZC_REPAIRITEMLIST (0x0b65 from PACKETVER 20200916): the broken items Weapon Repair can mend, 24 bytes each:
+    // index, 4-byte item id, the cards, refine and grade (clif_item_repair_list). The items may be another
+    // player's, and the index is rAthena's own; the reply carries the entry back as it came.
+    case 0x0b65: {
+      const items = []
+      for (let at = 4; at + 24 <= bytes.length; at += 24) {
+        items.push({ index: data.getInt16(at, true), id: data.getUint32(at + 2, true), refine: bytes[at + 22] })
+      }
+      return { type: "repairList", items }
+    }
+    // ZC_ACK_WEAPONREFINE (0x0223): how Weapon Refine went, with the weapon's 4-byte item id
+    // (clif_upgrademessage). skill_weaponrefine sends 0 when it worked and 1 when the weapon broke.
+    case 0x0223:
+      return { type: "refineResult", result: data.getUint32(2, true), itemId: data.getUint32(6, true) }
+    // ZC_STARPLACE (0x0253): Feeling of the Sun, Moon and Stars asks whether this map becomes the place of the
+    // Sun (0), the Moon (1) or the Stars (2) (clif_feel_req).
+    case 0x0253:
+      return { type: "starPlaceAsk", star: bytes[2] }
+    // ZC_STARSKILL (0x020e): a Star Gladiator's places and targets, and the Taekwon mission (clif_starskill). The
+    // name is a map, a job or a monster; the result says which message it is.
+    case 0x020e:
+      return { type: "starSkill", name: text(bytes, 2, 26), monster: data.getUint32(26, true), star: bytes[30], result: bytes[31] }
     // Battlegrounds (rAthena clif.cpp). ZC_BATTLEFIELD_NOTIFY_CAMPINFO (0x02dd): which battleground team (its
     // bg_id) a character nearby fights for; 0 when it left the battleground.
     case 0x02dd:

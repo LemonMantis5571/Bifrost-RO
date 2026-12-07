@@ -318,16 +318,21 @@ export function buildGroundMesh(gnd) {
   const qp = new Float32Array(12)
   const qn = new Float32Array(12)
 
-  const emit = tile => {
+  // A top face's tint at each corner is the colour of the tile that starts at that grid point, so a tint blends
+  // into its neighbours' across the tile instead of stopping at its edge, as the original client shows it. Flat
+  // tints drew gef_fild10's meadow as
+  // a patchwork of light and dark squares. Walls keep their own flat tint. `cornerTiles` holds a tile per slot.
+  const cornerTiles = new Int32Array(4)
+  const upTileAt = (x, y, fallback) => {
+    const tile = surfaces.up[Math.min(x, W - 1) + Math.min(y, H - 1) * W]
+    return tile >= 0 ? tile : fallback
+  }
+  const emit = (tile, blended = false) => {
     const group = groups[groupOf[tiles.texture[tile]]]
     const base = fill[tiles.texture[tile]]
     fill[tiles.texture[tile]] = base + 6
     setLightUvs(tile)
     const order = quadOrder
-    const r = tiles.color[tile * 4] / 255
-    const g = tiles.color[tile * 4 + 1] / 255
-    const b = tiles.color[tile * 4 + 2] / 255
-    const a = tiles.color[tile * 4 + 3] / 255
     for (let i = 0; i < 6; i++) {
       const slot = order[i]
       const vertex = base + i
@@ -342,10 +347,12 @@ export function buildGroundMesh(gnd) {
       group.uvs[vertex * 2 + 1] = tiles.v[tile * 4 + slot]
       group.lightUvs[vertex * 2] = lightU[slot & 1]
       group.lightUvs[vertex * 2 + 1] = lightV[slot >> 1]
-      group.colors[vertex * 4] = r
-      group.colors[vertex * 4 + 1] = g
-      group.colors[vertex * 4 + 2] = b
-      group.colors[vertex * 4 + 3] = a
+      const tint = (blended ? cornerTiles[slot] : tile) * 4
+      group.colors[vertex * 4] = tiles.color[tint] / 255
+      group.colors[vertex * 4 + 1] = tiles.color[tint + 1] / 255
+      group.colors[vertex * 4 + 2] = tiles.color[tint + 2] / 255
+      // The alpha stays the tile's own: it is its transparency, not a tint to blend.
+      group.colors[vertex * 4 + 3] = tiles.color[tile * 4 + 3] / 255
     }
   }
   const setPoint = (slot, x, y, z) => {
@@ -381,8 +388,9 @@ export function buildGroundMesh(gnd) {
           qn[slot * 3] = cornerNormals[at]
           qn[slot * 3 + 1] = cornerNormals[at + 1]
           qn[slot * 3 + 2] = cornerNormals[at + 2]
+          cornerTiles[slot] = upTileAt(x + (slot & 1), y + (slot >> 1), up)
         }
-        emit(up)
+        emit(up, true)
       }
 
       // Front wall on the north edge, between this cube (south) and cube (x, y+1) (north).

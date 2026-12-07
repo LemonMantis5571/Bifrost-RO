@@ -4,6 +4,7 @@ import { parseAct } from "../formats/act.mjs"
 import { enlarge } from "../formats/xbrz.mjs"
 import { parseSpr } from "../formats/spr.mjs"
 import { createProgram, textureFromRgba } from "./gl.mjs"
+import { NO_FOG } from "./terrain.mjs"
 
 // A standard Ragnarok actor renders 175 sprite pixels across five GAT cells.
 export const spritePixelSize = 1 / 35
@@ -145,10 +146,12 @@ uniform mat4 uViewProjection;
 uniform vec3 uTowardsEye;
 out vec2 vUv;
 out vec4 vColor;
+out float vDistance;
 void main() {
   vUv = aUv;
   vColor = aColor;
   gl_Position = uViewProjection * vec4(aPosition, 1.0);
+  vDistance = gl_Position.w;
   // A sprite is a flat picture tilted to face the camera, so the part drawn below its feet would lie under
   // the ground and its head would lean into a wall behind it. Give the whole picture the depth of the spot
   // it stands on, pulled a little towards the camera: it is then hidden only by what stands in front of it.
@@ -160,7 +163,10 @@ const fragmentSource = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec4 vColor;
+in float vDistance;
 uniform sampler2D uTexture;
+uniform vec3 uFogColor;
+uniform vec2 uFogRange;
 uniform vec2 uSheetSize;
 uniform float uSharp;
 out vec4 outColor;
@@ -179,6 +185,8 @@ void main() {
   vec4 color = textureGrad(uTexture, uv, dFdx(vUv), dFdy(vUv));
   color *= vec4(vColor.rgb * vColor.a, vColor.a);
   if (color.a < 0.04) discard;
+  // The map's fog, as on the ground (terrain.mjs). The colour is premultiplied, so the fog is too.
+  color.rgb = mix(color.rgb, uFogColor * color.a, smoothstep(uFogRange.x, uFogRange.y, vDistance));
   outColor = color;
 }`
 
@@ -211,13 +219,16 @@ export class SpriteRenderer {
   }
 
   // `quads` come from layerQuad(): { sheet, rect, corners:[x,y,z]*4, color, mirrored, anchor:[x,y,z] }.
-  draw(camera, quads) {
+  // `lighting` is the world's (terrain.mjs), for its fog; without it nothing is fogged.
+  draw(camera, quads, lighting) {
     if (!quads.length) return
     const gl = this.#gl
     const { program, uniforms } = this.#program
     gl.useProgram(program)
     gl.uniformMatrix4fv(uniforms.uViewProjection, false, camera.viewProjection)
     gl.uniform1i(uniforms.uTexture, 0)
+    gl.uniform3fv(uniforms.uFogColor, lighting?.fogColor ?? [0, 0, 0])
+    gl.uniform2fv(uniforms.uFogRange, lighting?.fogRange ?? NO_FOG)
     const towards = camera.eye.map((value, axis) => value - camera.target[axis])
     const length = Math.hypot(...towards) || 1
     gl.uniform3f(uniforms.uTowardsEye, towards[0] / length, towards[1] / length, towards[2] / length)

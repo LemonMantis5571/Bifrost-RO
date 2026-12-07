@@ -76,7 +76,7 @@ import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 import { buildWarps } from "./warps.mjs"
 
-export const localeVersion = 11
+export const localeVersion = 12
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 

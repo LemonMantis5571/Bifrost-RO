@@ -1,6 +1,11 @@
 // Draws the baked world: the ground mesh with its lightmaps and every placed model, merged by texture.
 import { attribute, buffer, createProgram, textureFromRgba } from "./gl.mjs"
 
+/** A fog range that nothing on screen reaches: a map without fog. */
+export const NO_FOG = [1e6, 2e6]
+/** What is seen past the map's edge where the map has no fog of its own. */
+export const SKY_COLOR = [0.62, 0.74, 0.88]
+
 const vertexSource = `#version 300 es
 precision highp float;
 in vec3 aPosition;
@@ -59,7 +64,8 @@ void main() {
     vec4 baked = texture(uLightmap, vLightUv);
     lit = base.rgb * vColor.rgb * min(light * baked.a + baked.rgb * 0.6, vec3(1.0));
   }
-  float fog = clamp((vDistance - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+  // The fog table's fog, eased in between the near and far distances.
+  float fog = smoothstep(uFogRange.x, uFogRange.y, vDistance);
   outColor = vec4(mix(lit, uFogColor, fog), cover);
 }`
 
@@ -81,7 +87,8 @@ export class WorldMesh {
     this.lighting = {
       // Towards the sun, from the ground: what a map without a light of its own is lit with.
       sunDirection: [-0.4, 0.8, -0.45], diffuse: [0.7, 0.7, 0.7], ambient: [0.5, 0.5, 0.5],
-      fogColor: [0.62, 0.74, 0.88], fogRange: [160, 420],
+      // The colour behind the map, and its fog: none until the map's entry in the fog table says otherwise.
+      fogColor: SKY_COLOR, fogRange: NO_FOG,
     }
   }
 

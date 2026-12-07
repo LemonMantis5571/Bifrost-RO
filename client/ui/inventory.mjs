@@ -192,6 +192,10 @@ export function itemTooltip(info, item, locale, assets) {
 
 // The slot bitmask a gear item requests: sending the full mask lets rAthena fill the free right
 // accessory or Assassin offhand slot automatically.
+// A pet's accessory (rAthena IT_PETARMOR). It has no place on the character: rAthena's equip request hands it
+// to the pet out of its egg (clif_parse_EquipItem calls pet_equipitem before the place is read).
+export const petArmorKind = 8
+
 export function wearLocation(item) {
   return item.location || item.equipped || (item.kind === 10 ? equipSlots.ammo : 0)
 }

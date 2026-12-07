@@ -17,7 +17,8 @@ import { Camera } from "./camera.mjs"
 import { textureFromRgba } from "./gl.mjs"
 import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet, spritePixelSize } from "./sprites.mjs"
 import { lookOf, lookPalettes, lookSprites } from "./look.mjs"
-import { WorldMesh } from "./terrain.mjs"
+import { NO_FOG, SKY_COLOR, WorldMesh } from "./terrain.mjs"
+import { fogFor, parseFogTable } from "../formats/fog.mjs"
 import { WaterSurface } from "./water.mjs"
 import { Effects, elementNames } from "./effects.mjs"
 import { Glow } from "./glow.mjs"
@@ -39,7 +40,8 @@ const clairvoyanceStatus = 184 // EFST_CLAIRVOYANCE
 // How far above the top of a character an emotion's balloon is centred: about half the balloon's height, so it sits
 // on the head as the original client draws it.
 const emotionLift = 18 * spritePixelSize
-const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus" }
+// rAthena's clif_bl_type: 9 is a mercenary (NPC_MERSOL_TYPE).
+const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus", 9: "mercenary" }
 
 // The parts of a player's look that ZC_SPRITE_CHANGE can change, by its part number.
 const lookParts = { 0: "job", 1: "hair", 2: "weapon", 3: "headBottom", 4: "headTop", 5: "headMid", 6: "hairColor", 7: "clothesColor", 8: "shield", 12: "robe" }
@@ -246,6 +248,20 @@ export class Scene {
     for (const pending of old.values()) pending.then(texture => { if (texture && !kept.has(texture)) this.gl.deleteTexture(texture) })
   }
 
+  // The map's fog from the install's table, unless the player turned it off with /fog as in the original
+  // client. The colour behind the map follows the fog, so the far edge fades into it rather than ending.
+  showFog(shown) {
+    this.fogShown = shown
+    this.#applyFog()
+  }
+
+  #applyFog() {
+    const lighting = this.world.lighting
+    const fog = this.fogShown === false ? undefined : this.mapFog
+    lighting.fogRange = fog?.range ?? NO_FOG
+    lighting.fogColor = fog?.color ?? SKY_COLOR
+  }
+
   // Loads the map and puts the player's own actor at `position`. It is done as soon as there is ground to
   // stand on; the buildings and trees are placed after that, while the game is already drawn (the promise
   // `modelsReady` is settled when they stand).
@@ -270,9 +286,12 @@ export class Scene {
     const base = `data/${map}`
     progress("Reading the map…")
     // Where a character can walk is the server's to say; without its word, the map file's.
-    const [rswBytes, gndBytes, gatBytes, serverCells] = await Promise.all([
+    // The install's fog table is read once and kept; an install without one draws every map clear.
+    this.fogTable ??= Promise.resolve(this.assets.bytes("data/fogparametertable.txt"))
+      .then(bytes => (bytes ? parseFogTable(bytes) : new Map())).catch(() => new Map())
+    const [rswBytes, gndBytes, gatBytes, serverCells, fogTable] = await Promise.all([
       this.assets.bytes(`${base}.rsw`), this.assets.bytes(`${base}.gnd`), this.assets.bytes(`${base}.gat`),
-      Promise.resolve(this.assets.serverCells?.(map)).catch(() => undefined),
+      Promise.resolve(this.assets.serverCells?.(map)).catch(() => undefined), this.fogTable,
     ])
     if (!rswBytes || !gndBytes || !gatBytes) throw new Error(`${map} is missing from the game files.`)
     // A newer change of map has taken over while this one was read.
@@ -297,6 +316,8 @@ export class Scene {
       world.lighting.ambient = light.ambient.map(value => Math.min(1, value))
       if (light.direction) world.lighting.sunDirection = light.direction
     }
+    this.mapFog = fogFor(fogTable, map)
+    this.#applyFog()
 
     this.stats.waterCubes = this.water.cubes
     progress("Building the ground…")
@@ -1001,6 +1022,9 @@ export class Scene {
         break
       }
       // ZC_EMOTION: a face over someone's head (client/emotions.mjs), for one run of its picture.
+      case "petState":
+        if (event.kind === 4) this.actors.get(event.id)?.petPerform(event.value, now)
+        break
       case "emote": {
         const actor = this.actors.get(event.id)
         const action = emotionAction(event.emote)
@@ -1691,7 +1715,7 @@ export class Scene {
     // Spirit spheres orbit behind and in front of actors with standard alpha blending so they stay crisp blue.
     const spheres = this.effects.spiritQuads(this.actors.values(), this.heightAt, this.camera, now)
     if (spheres.back.length) this.effects.renderer.draw(this.camera, spheres.back)
-    this.sprites.draw(this.camera, quads)
+    this.sprites.draw(this.camera, quads, this.world.lighting)
     this.effects.renderer.draw(this.camera, this.effects.falconQuads(this.actors.values(), this.heightAt, this.camera, now))
     this.effects.renderer.draw(this.camera, this.effects.devotionQuads(this.devotions, this.actors, this.heightAt, this.camera, now))
     if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)

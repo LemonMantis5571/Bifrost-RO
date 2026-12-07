@@ -255,6 +255,25 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0ac2, -1], // ZC_ACK_MAIL_LIST3 (clif_Mail_refreshinbox builds it by hand, so the struct reader never saw it)
   [0x0b3f, 64], // ZC_ACK_ADD_ITEM_RODEX
   [0x0b63, -1], // ZC_ACK_READ_RODEX
+  // ---- mercenaries ----
+  [0x029b, 80], // ZC_MER_INIT
+  [0x029d, -1], // ZC_MER_SKILLINFO_LIST
+  [0x02a2, 8], // ZC_MER_PAR_CHANGE
+  // ---- pets ----
+  [0x019e, 2], // ZC_START_CAPTURE
+  [0x01a0, 3], // ZC_TRYCAPTURE_MONSTER
+  [0x01a2, 37], // ZC_PROPERTY_PET
+  [0x01a3, 7], // ZC_FEED_PET
+  [0x01a4, 11], // ZC_CHANGESTATE_PET
+  [0x01a6, -1], // ZC_PETEGG_LIST
+  [0x01aa, 10], // ZC_PET_ACT
+  // ---- skills that ask the player to choose ----
+  [0x0afb, -1], // ZC_AUTOSPELLLIST
+  [0x0221, -1], // ZC_NOTIFY_WEAPONITEMLIST
+  [0x0223, 10], // ZC_ACK_WEAPONREFINE
+  [0x0b65, -1], // ZC_REPAIRITEMLIST
+  [0x0253, 3], // ZC_STARPLACE
+  [0x020e, 32], // ZC_STARSKILL
   // ---- the party booking board ----
   [0x0803, 4], // ZC_PARTY_BOOKING_ACK_REGISTER
   [0x0805, -1], // ZC_PARTY_BOOKING_ACK_SEARCH

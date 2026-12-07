@@ -22,7 +22,7 @@ import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
 import { createDeathWindow, reviveTokenIds } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
-import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, usable, wearLocation } from "./ui/inventory.mjs"
+import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, petArmorKind, usable, wearLocation } from "./ui/inventory.mjs"
 import { ask, askAmount, askText, chooseOption, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createWorldClient } from "./world-api.mjs"
@@ -45,6 +45,8 @@ import { createChatRoom } from "./ui/chatroom.mjs"
 import { createCart } from "./ui/cart.mjs"
 import { createCrafting } from "./ui/crafting.mjs"
 import { createHomunculus } from "./ui/homunculus.mjs"
+import { createPet } from "./ui/pet.mjs"
+import { createMercenary } from "./ui/mercenary.mjs"
 import { createEquipInspect, createSense } from "./ui/inspect.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
 import { createMail } from "./ui/mail.mjs"
@@ -301,6 +303,10 @@ async function start() {
     }
   }
   const nameOf = id => locale.item(id).name
+  // MC_CHANGECART, and the base level each cart needs to be above, from rAthena's clif_parse_ChangeCart
+  // (Pre-Renewal: carts 1 to 5).
+  const changeCartSkill = 154
+  const cartLevels = [0, 40, 65, 80, 90]
   let choosingArrowMaterial = false
   // Which quests are kept on screen, per character (client/quest-tracking.mjs).
   const tracking = createQuestTracking()
@@ -339,6 +345,87 @@ async function start() {
       case "showEquip":
         tell(event.open ? ui.inspectEquip.shown : ui.inspectEquip.hidden)
         break
+      case "petCaptured":
+        tell(event.success ? ui.pet.tamed : ui.pet.notTamed)
+        break
+      case "petFed":
+        locale.prepareItems([event.itemId]).catch(() => {}).then(() => {
+          tell(event.success ? ui.pet.fed(nameOf(event.itemId)) : ui.pet.noFood(nameOf(event.itemId)))
+        })
+        break
+      case "petEggs": {
+        // A Pet Incubator was used: the eggs to choose from, as the original client's egg list.
+        const eggs = event.indexes.map(index => state.items.get(index)).filter(Boolean)
+        if (!eggs.length) {
+          tell(ui.pet.noEggs)
+          break
+        }
+        locale.prepareItems(eggs.map(egg => egg.id)).catch(() => {}).then(() =>
+          chooseOption(ui.pet.chooseEgg, eggs.map(egg => ({ label: nameOf(egg.id), value: egg.index }))))
+          .then(index => { if (index !== undefined) session.hatchEgg(index) })
+        break
+      }
+      case "petState":
+        // The pet's unit is named on every map entered, without its details: those are asked for.
+        if (event.kind === 0 && state.pet && !state.pet.name) session.petStatus()
+        // An accessory put on or taken off comes as a look, not an item: the item is asked for.
+        if (event.kind === 3 && event.id === state.pet?.gid) session.petStatus()
+        break
+      case "autoSpellList":
+        if (event.skills.length) {
+          chooseOption(ui.choose.autoSpell, event.skills.map(id => ({ label: locale.skill(id)?.name ?? `#${id}`, value: id })))
+            .then(id => { if (id !== undefined) session.selectAutoSpell(id) })
+        }
+        break
+      case "refineList":
+      case "repairList": {
+        if (!event.items.length) {
+          if (event.type === "refineList") tell(ui.choose.noRefine)
+          break
+        }
+        const label = item => `${item.refine ? `+${item.refine} ` : ""}${nameOf(item.id)}`
+        locale.prepareItems(event.items.map(item => item.id)).catch(() => {}).then(() =>
+          chooseOption(event.type === "refineList" ? ui.choose.refine : ui.choose.repair, event.items.map((item, n) => ({ label: label(item), value: n }))))
+          .then(n => {
+            const item = event.items[n]
+            if (!item) return
+            if (event.type === "refineList") session.refineWeapon(item.index)
+            else session.repairItem(item)
+          })
+        break
+      }
+      case "refineResult": {
+        const line = ui.choose.refineResult[event.result]
+        if (line) locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(line(nameOf(event.itemId))))
+        break
+      }
+      case "skillEffect":
+        // Change Cart: rAthena only shows the skill; the original client then offers the carts the character's
+        // base level allows, and rAthena's clif_parse_ChangeCart checks the same levels.
+        if (event.skill === changeCartSkill && event.source === state.accountId && event.ok) {
+          const carts = cartLevels.map((level, n) => ({ label: ui.choose.cartStyle(n + 1, level), value: n + 1, level }))
+            .filter(cart => (state.self.level ?? 1) > cart.level)
+          chooseOption(ui.choose.cart, carts).then(type => { if (type !== undefined) session.changeCart(type) })
+        }
+        break
+      case "starPlaceAsk": {
+        const map = locale.mapName(state.map) || state.map
+        ask(ui.choose.savePlace(ui.choose.stars[event.star] ?? "", map), {
+          accept: ui.dialog.ok, decline: ui.dialog.cancel, onAccept: () => session.saveStarPlace(event.star),
+        })
+        break
+      }
+      case "starSkill": {
+        const star = ui.choose.stars[event.star] ?? ""
+        const map = () => { const name = event.name.replace(/\.gat$/i, ""); return locale.mapName(name) || name }
+        const line = {
+          0: () => ui.choose.placeSaved(star, map()), 1: () => ui.choose.place(star, map()),
+          10: () => ui.choose.targetSaved(star, event.name), 11: () => ui.choose.target(star, event.name),
+          20: () => ui.choose.mission(event.name, event.star), 30: () => ui.choose.starsReset,
+        }[event.result]
+        if (line) tell(line())
+        break
+      }
       case "talkieBox":
         if (event.text) tell(event.text)
         break
@@ -1021,6 +1108,7 @@ async function start() {
     if (item.kind === cardKind) return startCompound(item)
     if (item.equipped) session.unequip(item.index)
     else if (usable.has(item.kind)) session.use(item.index)
+    else if (item.kind === petArmorKind) session.equip(item.index, 0)
     else if (gear.has(item.kind) && wearLocation(item)) session.equip(item.index, wearLocation(item))
   }
 
@@ -1033,7 +1121,7 @@ async function start() {
     const info = locale.item(item.id)
     const action = reviveTokenIds.has(item.id)
       ? (state.self.dead ? ui.inventory.use : undefined)
-      : item.kind === cardKind ? ui.inventory.compound : item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : gear.has(item.kind) && wearLocation(item) ? ui.inventory.equip : undefined
+      : item.kind === cardKind ? ui.inventory.compound : item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : item.kind === petArmorKind || (gear.has(item.kind) && wearLocation(item)) ? ui.inventory.equip : undefined
     openMenu(x, y, [
       { label: ui.inventory.inspect, action: () => inspectItem(info, item) },
       action && { label: action, action: () => activateItem(item) },
@@ -1084,7 +1172,27 @@ async function start() {
         actor.kind === "monster" && homun?.gid && !homun.vaporized && homun.alive !== false && {
           label: ui.homunculus.attack(name), action: () => session.homunAttack(homun.gid, actor.id, true),
         },
+        actor.kind === "monster" && state.mercenary?.gid && {
+          label: ui.mercenary.attack(name), action: () => session.homunAttack(state.mercenary.gid, actor.id, true),
+        },
         actor.kind === "player" && { label: ui.inspectEquip.view, action: () => session.inspectEquipment(actor.id) },
+      ], name)
+    }
+    // The player's own mercenary: its window, calling it back and letting it go.
+    if (actor.kind === "mercenary" && state.mercenary?.gid === actor.id) {
+      return openMenu(x, y, [
+        { label: ui.windows.mercenary, action: () => windows.mercenary.open() },
+        { label: ui.mercenary.follow, action: () => session.homunFollow(actor.id) },
+      ], name)
+    }
+    // The player's own pet: the original client's pet menu.
+    if (actor.kind === "pet" && state.pet?.gid === actor.id) {
+      return openMenu(x, y, [
+        { label: ui.windows.pet, action: () => windows.pet.open() },
+        { label: ui.pet.feed, action: () => session.petFeed() },
+        { label: ui.pet.perform, action: () => session.petPerform() },
+        state.pet.accessory && { label: ui.pet.unequip, action: () => session.petUnequip() },
+        { label: ui.pet.returnEgg, action: () => session.petReturn() },
       ], name)
     }
     // On the character itself: sitting, which has a key on a keyboard and nothing else on a phone.
@@ -1155,6 +1263,12 @@ async function start() {
     }
     if (cmd === "/guide") {
       windows.leveling.open()
+      return true
+    }
+    if (cmd === "/fog") {
+      // The original client's switch for the map's fog.
+      scene.showFog(scene.fogShown === false)
+      tell(scene.fogShown ? ui.fog.on : ui.fog.off)
       return true
     }
     if (cmd === "/eq" || cmd === "/equip") {
@@ -1410,6 +1524,11 @@ async function start() {
       state, session, locale, assets, onNotice: tell,
       onCastSkill: sk => { controls.aim({ ...sk, id: sk.id, level: sk.level, kind: sk.kind }); canvas.focus() },
     }),
+    pet: createPet({ state, session, locale }),
+    mercenary: createMercenary({
+      state, session, locale, assets,
+      onCastSkill: skill => { controls.aim({ ...skill, name: locale.skill(skill.id)?.name || skill.name }); canvas.focus() },
+    }),
     equipInspect: createEquipInspect({ state, locale, assets, onInspect: inspectItem }),
     sense: createSense({ state, locale }),
     vending: createVending({ state, locale, assets, session, onInspect: inspectItem }),
@@ -1450,7 +1569,7 @@ async function start() {
     else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "booking"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "pet", "mercenary", "booking"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)

@@ -7,7 +7,7 @@ import {
   battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
-  PacketStream, act, autoRevive, cardCompound, cardTargets, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
@@ -143,6 +143,23 @@ export class GameSession {
   homunFeed() { return this.#act(() => homunMenu(1)) }
   homunDelete() { return this.#act(() => homunMenu(2)) }
   homunRename(name) { return this.#act(() => homunRename(name)) }
+  // The player's mercenary: moving, attacking and calling it back use the homunculus commands with its id.
+  mercDismiss() { return this.#act(() => mercMenu(2)) }
+  // The player's pet.
+  catchPet(targetId) { return this.#act(() => catchPet(targetId)) }
+  petStatus() { return this.#act(() => petMenu(0)) }
+  petFeed() { return this.#act(() => petMenu(1)) }
+  petPerform() { return this.#act(() => petMenu(2)) }
+  petReturn() { return this.#act(() => petMenu(3)) }
+  petUnequip() { return this.#act(() => petMenu(4)) }
+  petRename(name) { return this.#act(() => petRename(name)) }
+  hatchEgg(index) { return this.#act(() => selectPetEgg(index)) }
+  // Skills that ask the player to choose: Auto Spell, Weapon Refine, Weapon Repair, Change Cart, Feeling.
+  selectAutoSpell(skillId) { return this.#act(() => selectAutoSpell(skillId)) }
+  refineWeapon(index) { return this.#act(() => refineWeapon(index)) }
+  repairItem(item) { return this.#act(() => repairItem(item)) }
+  changeCart(type) { return this.#act(() => changeCart(type)) }
+  saveStarPlace(star) { return this.#act(() => saveStarPlace(star)) }
   drop(index, count) { return this.#act(() => dropItem(index, count)) }
   setHotkey(tab, index, key) { return this.#act(() => setHotkey(tab, index, key)) }
   // NPC shops.

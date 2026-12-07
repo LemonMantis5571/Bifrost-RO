@@ -265,6 +265,11 @@ describe("GND", () => {
     nearAll(group.colors.slice(0, 4), [30 / 255, 20 / 255, 10 / 255, 1])
     // The second tile's tint is half transparent.
     near(mesh.groups[1].colors[3], 128 / 255)
+    // A top face's tint blends towards the tile east of it at its east corners (vertex 1 is south-east), as the
+    // original client's ground does; the alpha stays the tile's own.
+    nearAll(group.colors.slice(4, 8), [1, 1, 1, 1])
+    // Past the map's east edge a corner keeps the tile's own tint.
+    nearAll(mesh.groups[1].colors.slice(4, 7), [1, 1, 1])
     nearAll(mesh.bounds.min, [0, 0, -2])
     nearAll(mesh.bounds.max, [4, 10, 0])
   })

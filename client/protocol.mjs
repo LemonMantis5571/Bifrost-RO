@@ -398,6 +398,76 @@ export function homunRename(name) {
   return bytes
 }
 
+// CZ_MER_COMMAND (0x029f): 1 = information, 2 = dismiss. rAthena's clif_parse_mercenary_action acts on 2 only;
+// a mercenary moves, attacks and comes back with the homunculus commands above.
+export function mercMenu(command) {
+  const bytes = packet(0x029f, 3)
+  bytes[2] = command & 0xff
+  return bytes
+}
+
+// ---- Skills that ask the player to choose (rAthena clif.cpp: clif_parse_AutoSpell, clif_parse_WeaponRefine,
+// clif_parse_RepairItem, clif_parse_ChangeCart and clif_parse_FeelSaveOk) ----
+
+// CZ_SELECTAUTOSPELL (0x01ce): the spell Auto Spell takes, from its list.
+export const selectAutoSpell = skillId => withId(0x01ce, skillId)
+
+// CZ_REQ_WEAPONREFINE (0x0222): refines the weapon at this index, from Weapon Refine's list.
+export const refineWeapon = index => withId(0x0222, index)
+
+// CZ_REQ_ITEMREPAIR2 (0x0b66 from PACKETVER 20200916): mends this entry of Weapon Repair's list. rAthena reads
+// only the index; the item id and refine go back as the list gave them.
+export function repairItem({ index, id, refine = 0 }) {
+  const bytes = packet(0x0b66, 26)
+  const data = view(bytes)
+  data.setInt16(2, index, true)
+  data.setUint32(4, id >>> 0, true)
+  bytes[24] = refine & 0xff
+  return bytes
+}
+
+// CZ_REQ_CHANGECART (0x01af): the cart look Change Cart picks, 1 to 5.
+export function changeCart(type) {
+  const bytes = packet(0x01af, 4)
+  view(bytes).setUint16(2, type, true)
+  return bytes
+}
+
+// CZ_AGREE_STARPLACE (0x0254): yes, this map becomes the place of the Sun (0), the Moon (1) or the Stars (2).
+// rAthena takes the star from the skill level it remembers, not from this byte.
+export function saveStarPlace(star) {
+  const bytes = packet(0x0254, 3)
+  bytes[2] = star & 0xff
+  return bytes
+}
+
+// ---- Pets (rAthena clif.cpp: clif_parse_CatchPet, clif_parse_PetMenu, clif_parse_ChangePetName,
+// clif_parse_SelectEgg and clif_parse_SendEmotion) ----
+
+// CZ_TRYCAPTURE_MONSTER (0x019f): tames `targetId` with the taming item just used.
+export const catchPet = targetId => withId(0x019f, targetId)
+
+// CZ_COMMAND_PET (0x01a1): 0 = status, 1 = feed, 2 = performance, 3 = return to the egg, 4 = take off the accessory.
+export function petMenu(command) {
+  const bytes = packet(0x01a1, 3)
+  bytes[2] = command & 0xff
+  return bytes
+}
+
+// CZ_RENAME_PET (0x01a5): renames the pet (once, unless the server allows more).
+export function petRename(name) {
+  const bytes = packet(0x01a5, 26)
+  name24(bytes, 2, name)
+  return bytes
+}
+
+// CZ_SELECT_PETEGG (0x01a7): hatches the egg at this inventory index, from the Pet Incubator's list.
+export function selectPetEgg(index) {
+  const bytes = packet(0x01a7, 4)
+  view(bytes).setUint16(2, index, true)
+  return bytes
+}
+
 // CZ_REQMAKINGITEM (0x018e, PACKETVER >= 20181121: 18B): Blacksmith forging & Alchemist pharmacy choice.
 export function makeItem(itemId, materials = [0, 0, 0]) {
   const bytes = packet(0x018e, 18)

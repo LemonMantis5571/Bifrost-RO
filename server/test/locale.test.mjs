@@ -15,7 +15,7 @@ import { curatedMapNames } from "../locale/map-names.mjs"
 import { buildMaps, readInstanceNames, readMapInfo, titleFromMapName } from "../locale/maps.mjs"
 import { readMessageTable, readServerMessages } from "../locale/messages.mjs"
 import { sentMessageIds, serverMessages } from "../locale/server-messages.mjs"
-import { parseSkillDescriptions, resolveSkillTree } from "../locale/skills.mjs"
+import { parseSkillDescriptions, resolveSkillTree, skillDisplayName } from "../locale/skills.mjs"
 import { describeLevels, perLevel, plainText } from "../locale/util.mjs"
 
 // The fixture's item 502 carries a Korean line the English table never translated. The build refuses such
@@ -433,4 +433,10 @@ test("buildEntities resolves .gr2 Guardians, Emperium and Treasure Chests to ava
   assert.equal(entities[1950].sprite, `${mon}/raydric_archer`)
   assert.equal(entities[1288].sprite, `${mon}/s_empel_1`)
   assert.equal(entities[1324].sprite, "npc/4_treasure_box")
+})
+
+test("a skill's name is rAthena's description, with the mercenary skills' underscores read as spaces", () => {
+  assert.equal(skillDisplayName({ Name: "MA_DOUBLE", Description: "Double_Strafe" }), "Double Strafe")
+  assert.equal(skillDisplayName({ Name: "AC_DOUBLE", Description: "Double Strafe" }), "Double Strafe")
+  assert.equal(skillDisplayName({ Name: "MS_BASH", Description: "MS_BASH" }), "Bash")
 })

@@ -288,10 +288,28 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     refreshCursor()
   }
 
+  // A taming item was used (ZC_START_CAPTURE): the next monster clicked is the one to tame. rAthena refuses
+  // one farther away than its pet_distance_check, so the character walks up to it first.
+  function aimCapture() {
+    if (state.self.dead) return
+    aiming = { id: "capture", how: "capture" }
+    scene.setAim(undefined)
+    document.documentElement.dataset.aiming = "true"
+    onHint(ui.pet.aim(Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches)))
+    refreshCursor()
+  }
+
   // A click that hits nothing the skill can be used on keeps the skill aimed.
   function cast(target) {
     const skill = aiming
     const range = () => (skill.range > 0 ? skill.range : state.attackRange)
+    if (skill.how === "capture") {
+      if (target?.kind !== "actor" || target.actor.kind !== "monster" || target.actor.dead) return
+      stopAiming()
+      const { id } = target.actor
+      pursue({ once: true, target: id, goal: () => actorCell(id), chase: () => actorChaseCell(id), range: () => 3, act: () => session.catchPet(id) })
+      return
+    }
     if (skill.how === "ground") {
       const cell = cellOf(target)
       if (!cell) return
@@ -556,6 +574,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
             step()
           }
         }
+      } else if (event.type === "petCapture") {
+        aimCapture()
       } else if (event.type === "itemSkill" && event.skill) {
         // Server granted a one-shot skill from a Delayconsume item (Butterfly Wing, Fly Wing, Magnifier, Ygg Leaf, scrolls).
         aim(event.skill)

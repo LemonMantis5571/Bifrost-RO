@@ -190,6 +190,8 @@ export const ui = {
     chatroom: "Chat Room",
     cart: "Cart",
     homunculus: "Homunculus",
+    pet: "Pet",
+    mercenary: "Mercenary",
     equipInspect: "View Equipment",
     sense: "Monster Info",
     vending: "Vending",
@@ -205,7 +207,7 @@ export const ui = {
     warp: "Warp Destination",
     menu: "Menu",
     close: "Close",
-    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O", emotions: "Alt+M", chatroom: "Alt+C", cart: "Alt+W", homunculus: "Alt+R" },
+    shortcuts: { status: "Alt+A", equipment: "Alt+Q", inventory: "Alt+E", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O", emotions: "Alt+M", chatroom: "Alt+C", cart: "Alt+W", homunculus: "Alt+R", pet: "Alt+J", mercenary: "Alt+Y" },
   },
   // Bifrost's leveling help (client/leveling.mjs), which a host turns on in the admin page.
   leveling: {
@@ -747,6 +749,83 @@ export const ui = {
     noSkills: "No Homunculus skills learned yet.",
     attack: name => `Order Homunculus to attack ${name}`,
   },
+  // The mercenary window (Alt+Y, client/ui/mercenary.mjs).
+  mercenary: {
+    none: "No mercenary is hired. A Mercenary Scroll from a Mercenary Guild hires one.",
+    // What is left of the contract, in whole minutes rounded up, then hours once it is an hour or more.
+    contractLeft: seconds => {
+      const minutes = Math.max(0, Math.ceil(seconds / 60))
+      return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min left` : `${minutes} min left`
+    },
+    loyalty: "Loyalty",
+    kills: "Kills",
+    calls: "Summons",
+    modes: { aggressive: "Aggressive", defensive: "Defensive", passive: "Passive" },
+    follow: "Follow",
+    dismiss: "Dismiss",
+    dismissConfirm: name => `Dismiss ${name}? The contract ends now.`,
+    skills: "Mercenary Skills",
+    noSkills: "This mercenary has no skills.",
+    use: "Use",
+    autoCast: "Use in a fight by itself",
+    attack: name => `Order mercenary to attack ${name}`,
+  },
+  // Skills that ask the player to choose: Auto Spell, Weapon Refine, Weapon Repair, Change Cart, and the Star
+  // Gladiator's places and targets (client/main.mjs). The star messages follow rAthena's clif_starskill results.
+  choose: {
+    autoSpell: "Auto Spell: choose a spell",
+    refine: "Weapon Refine: choose a weapon",
+    noRefine: "Weapon Refine: no weapon here can be refined. It must be unequipped, identified, below the skill's level, and its metal must be in the bag.",
+    // The four outcomes rAthena's clif_upgrademessage names.
+    refineResult: [
+      item => `Weapon upgraded: ${item}.`,
+      item => `The upgrade failed and ${item} broke.`,
+      item => `${item} cannot be upgraded further until Weapon Refine is a higher level.`,
+      item => `The metal needed to upgrade ${item} is missing.`,
+    ],
+    repair: "Weapon Repair: choose an item to mend",
+    cart: "Change Cart: choose a cart",
+    cartStyle: (type, level) => level ? `Cart ${type} (Base Lv. ${level + 1} and up)` : `Cart ${type}`,
+    stars: ["Sun", "Moon", "Stars"],
+    savePlace: (star, map) => `Make ${map} your Place of the ${star}? This cannot be changed later.`,
+    placeSaved: (star, map) => `${map} is now your Place of the ${star}.`,
+    place: (star, map) => `Your Place of the ${star} is ${map}.`,
+    targetSaved: (star, name) => `${name} is now your Target of the ${star}.`,
+    target: (star, name) => `Your Target of the ${star} is ${name}.`,
+    mission: (name, progress) => `Taekwon Mission: your target is ${name} (${progress}%).`,
+    starsReset: "Your places and targets of the Sun, Moon and Stars were reset.",
+  },
+  // The pet window (Alt+J, client/ui/pet.mjs), taming and the Pet Incubator.
+  pet: {
+    none: "No pet is out. Use a Pet Incubator to hatch a pet egg.",
+    level: level => `Lv. ${level}`,
+    hunger: "Fullness",
+    intimacy: "Intimacy",
+    accessory: "Accessory",
+    noAccessory: "None",
+    feed: "Feed",
+    perform: "Performance",
+    returnEgg: "Return to Egg",
+    unequip: "Take Off Accessory",
+    rename: "Rename",
+    renamePrompt: "Enter a new name for your pet (it can be renamed only once):",
+    returnConfirm: "Put your pet back into its egg?",
+    menu: "Pet",
+    // The original client's words for the pet's fullness and intimacy (rAthena pet.hpp gives the levels).
+    hungerLevel: value => (value <= 10 ? "Very Hungry" : value <= 25 ? "Hungry" : value <= 75 ? "Neutral" : value <= 90 ? "Satisfied" : "Stuffed"),
+    intimacyLevel: value => (value <= 0 ? "None" : value < 100 ? "Awkward" : value < 250 ? "Shy" : value < 750 ? "Neutral" : value < 910 ? "Cordial" : "Loyal"),
+    aim: touch => (touch ? "Tap the monster to tame. Tap here to stop." : "Click the monster to tame. Esc to stop."),
+    tamed: "The monster was tamed. Its egg is in your inventory.",
+    notTamed: "The taming failed.",
+    fed: name => `You fed your pet ${name}.`,
+    noFood: name => `You have no ${name} to feed your pet.`,
+    chooseEgg: "Choose an egg to hatch",
+    noEggs: "You have no pet eggs to hatch.",
+  },
+  fog: {
+    on: "Fog on (/fog).",
+    off: "Fog off (/fog).",
+  },
   inspectEquip: {
     view: "View Equipment",
     shown: "Other players can now view your equipment (/eq).",
@@ -987,7 +1066,7 @@ export const ui = {
       slot33: "Skill bar Row 4, slot 6", slot34: "Skill bar Row 4, slot 7", slot35: "Skill bar Row 4, slot 8", slot36: "Skill bar Row 4, slot 9",
       toggleRows: "Skill bar, show 1–4 rows",
       nextRow: "Skill bar, cycle row (when 1 row)",
-      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions", chatroom: "Chat Room", cart: "Cart", homunculus: "Homunculus", booking: "Party Booking",
+      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions", chatroom: "Chat Room", cart: "Cart", homunculus: "Homunculus", pet: "Pet", mercenary: "Mercenary", booking: "Party Booking",
       sit: "Sit down, stand up",
       macro1: "Chat shortcut 1", macro2: "Chat shortcut 2", macro3: "Chat shortcut 3", macro4: "Chat shortcut 4", macro5: "Chat shortcut 5",
       macro6: "Chat shortcut 6", macro7: "Chat shortcut 7", macro8: "Chat shortcut 8", macro9: "Chat shortcut 9", macro10: "Chat shortcut 10",

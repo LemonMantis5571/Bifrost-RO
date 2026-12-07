@@ -27,8 +27,12 @@ export function directionOf(dx, dy) {
 // "ready" stance (weapon drawn, after a fight) and the armed attacks are the only actions in which weapon
 // and shield sprites have pictures; an unarmed player punches with "attack".
 const playerActions = { idle: 0, walk: 1, sit: 2, pick: 3, ready: 4, attack: 5, hurt: 6, die: 8, attack2: 10, attack3: 11, cast: 12, skill: 12, perform: 12 }
-const creatureActions = { idle: 0, walk: 1, attack: 2, hurt: 3, die: 4 }
-export const actionsFor = kind => (kind === "player" ? playerActions : kind === "npc" ? { idle: 0 } : creatureActions)
+// A pet's sprite carries four more actions after dying: its three performances and its special one, which
+// rAthena's ZC_CHANGESTATE_PET names 1 to 4.
+const creatureActions = { idle: 0, walk: 1, attack: 2, hurt: 3, die: 4, perform1: 5, perform2: 6, perform3: 7, perform4: 8 }
+// A mercenary is drawn from one of the install's human body sprites (the bow, spear and sword mercenaries),
+// whose actions are numbered as a player's.
+export const actionsFor = kind => (kind === "player" || kind === "mercenary" ? playerActions : kind === "npc" ? { idle: 0 } : creatureActions)
 
 // Official RO client walk cadence: floor(distCells * 170.2 / actDelayMs) % frameCount.
 // Keeps stride continuously synced to ground distance without resetting legs on repeated clicks.
@@ -77,7 +81,7 @@ export function layerOrder(shown) {
 }
 
 // States that play once, fitted into their duration. Dying also plays once, but holds its last frame.
-const passing = new Set(["attack", "hurt", "pick", "skill"])
+const passing = new Set(["attack", "hurt", "pick", "skill", "perform1", "perform2", "perform3", "perform4"])
 // How long a player keeps the weapon drawn after a swing or a hit.
 const readyMs = 3500
 
@@ -178,6 +182,15 @@ export class Actor {
       return
     }
     this.#play("skill", now, duration)
+  }
+
+  // A pet's performance (1 to 3, or 4 for its special one), played once at its sprite's own pace. A sprite
+  // without that action, or a pet on the move, does nothing.
+  petPerform(value, now) {
+    if (this.dead || this.kind !== "pet" || this.path) return
+    const action = this.sheets.body?.act.actions[(creatureActions[`perform${value}`] ?? -1) * 8]
+    if (!action?.frames.length) return
+    this.#play(`perform${value}`, now, action.frames.length * (action.interval || 150))
   }
 
   startPerformance(now) {
