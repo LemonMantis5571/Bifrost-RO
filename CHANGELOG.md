@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.7.0 — 2026-12-06
+
+- **Pets.** Tame monsters, pick an egg from the Pet Incubator, and look after your pet in the pet window (`Alt+J`): feed it, watch it perform, give it an accessory, or return it to its egg.
+- **Mercenaries.** Hire one with a Mercenary Scroll and manage it in the mercenary window (`Alt+Y`). The window shows contract time, loyalty and skills, and lets you set how it behaves, which skills it casts on its own, and whether it follows, attacks or is dismissed.
+- **Fog.** Maps show the fog from your install's fog table, fading in between its near and far distances. `/fog` shows or hides it.
+- **Skills that ask you to choose.** Sage's Auto Spell, Weapon Refine (with its result message), Weapon Repair, Change Cart, and the Star Gladiator's Feeling and Hatred now open their lists and messages.
+- **Smoother ground.** Terrain tiles blend their corner colours as the original client does.
+- **Fix.** Mercenary skill names show spaces instead of underscores. Hosts rebuild their text tables on the next start.
+
 ## v0.6.0 — 2026-12-06
 
 - **Bots hunt MVPs on their own.** About ten minutes after the host starts, and then every 45 to 90 minutes, a free bot of level 90 or more gathers four to seven bots of level 85 or more around it (one of them a healer) and leads them after an MVP not far off that nobody hunted in the last two hours. The squad only picks an MVP it can take, judged by each member's level, gear and job: five level 85 bots go for Eddga or Dracula, six level 90 Transcendent ones can take Baphomet, and no squad of eight goes for Kiel D-01, Gloom Under Night or Valkyrie Randgris. Turn them off with **Bot MVP hunts** in the admin panel (applies at once, without a restart).
