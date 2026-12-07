@@ -11,7 +11,7 @@ import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
 import { rankings } from "./protocol.mjs"
-import { nextInCombo } from "./combos.mjs"
+import { comboGraceMs, createComboGate, nextInCombo } from "./combos.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
@@ -68,6 +68,8 @@ import { TidyStopped, tidyStorages } from "./storage-tidy.mjs"
 import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
 
+// Keeps a combo skill pressed before its window opens (client/combos.mjs).
+const comboGate = createComboGate()
 const boot = document.getElementById("boot")
 const uiRoot = document.getElementById("ui")
 const canvas = document.getElementById("stage")
@@ -334,6 +336,16 @@ async function start() {
   let guildListed = false
   // The last skill the character was seen to use: the one a combo window follows (client/combos.mjs).
   let lastOwnSkill = 0
+  // A combo window that arrived before the hit of the skill that opened it, and how long it waits for that hit.
+  let pendingCombo
+  const comboPairMs = 250
+  // The follower may be used from the end of the delay until comboGraceMs later; one pressed sooner waits for it.
+  function openCombo(skills, delay) {
+    comboGate.open(skills, delay)
+    skillbar.showCombo(skills, delay + comboGraceMs)
+  }
+  // Which way /doridori turned the head last (1 right, 2 left), so the next one turns it the other way.
+  let doriHead = 0
 
   // Change Cart: rAthena only shows the skill; the original client then offers the carts the character's base
   // level allows, and rAthena's clif_parse_ChangeCart checks the same levels.
@@ -467,15 +479,29 @@ async function start() {
       case "mvpNoItem":
         tell(ui.notices.mvpNoItem)
         break
-      // The skill that opens a combo is the last one the character used; while the window is open the skill
-      // bar marks the skills that may follow it (client/combos.mjs).
+      // While a combo window is open the skill bar marks the skills that may follow the one that opened it
+      // (client/combos.mjs). rAthena's skill_attack opens the window (ZC_COMBODELAY) before it shows the hit
+      // of the skill, so the window waits for the hit that comes with it.
       case "attack":
       case "skillEffect":
-        if (event.source === state.accountId && event.skill) lastOwnSkill = event.skill
+        if (event.source === state.accountId && event.skill) {
+          lastOwnSkill = event.skill
+          if (pendingCombo) {
+            clearTimeout(pendingCombo.timer)
+            openCombo(nextInCombo(event.skill), pendingCombo.delay - (performance.now() - pendingCombo.at))
+            pendingCombo = undefined
+          }
+        }
         if (event.type === "skillEffect") changeCartChoice(event)
         break
       case "comboDelay":
-        if (event.id === state.accountId) skillbar.showCombo(nextInCombo(lastOwnSkill), event.delay)
+        if (event.id !== state.accountId) break
+        clearTimeout(pendingCombo?.timer)
+        // A hit that never comes leaves the last skill seen as the one the window follows.
+        pendingCombo = {
+          delay: event.delay, at: performance.now(),
+          timer: setTimeout(() => { pendingCombo = undefined; openCombo(nextInCombo(lastOwnSkill), event.delay - comboPairMs) }, comboPairMs),
+        }
         break
       case "mannerResult": {
         // 5 (a point received) is told by the 0x014b that follows it, with the giver's name.
@@ -892,7 +918,7 @@ async function start() {
     }
   }
   // A viewer of a spectator link has no character: the host's hidden camera plays for it (server/spectate.mjs).
-  const session = watching ? new WatchSession(onSessionEvent, { invite }) : new GameSession(loginCodec, onSessionEvent)
+  const session = watching ? new WatchSession(onSessionEvent, { invite }) : new GameSession(loginCodec, onSessionEvent, { comboGate })
   let spectatePanel
 
   // The host that served this page may close while the page stays open (client/host-watch.mjs). Then there
@@ -1205,6 +1231,8 @@ async function start() {
       state.storage && !item.equipped && { label: ui.storage.store, action: () => storeItem(item) },
       state.cart && !item.equipped && { label: ui.cart.put, action: () => putInCart(item) },
       windows.mail.writing && !item.equipped && { label: ui.mail.attach, action: () => attachToMail(item) },
+      // The original client's favorites tab (CZ_INVENTORY_TAB): an item moves there and back.
+      !item.equipped && { label: item.favorite ? ui.inventory.unfavorite : ui.inventory.favorite, action: () => session.setFavorite(item.index, !item.favorite) },
       !item.equipped && { label: ui.inventory.drop, danger: true, action: () => dropItem(item) },
     ], itemDisplayName(info, item))
   }
@@ -1352,6 +1380,19 @@ async function start() {
       const facing = (spriteDirection(self.direction) + (cmd === "/bangbang" ? 1 : 7)) % 8
       session.turn(facing, 0)
       scene.handle({ type: "turn", id: state.accountId, direction: facing })
+      return true
+    }
+    // The original client's /doridori shakes the head left and right where the character stands. Sitting, it
+    // asks rAthena for the head-shaking recovery bonus, which only a Super Novice, or a resting Taekwon, Star
+    // Gladiator or Soul Linker, gets (clif_parse_NoviceDoriDori).
+    if (cmd === "/doridori") {
+      const self = scene.actors.get(state.accountId)
+      if (!self || state.self.dead) return true
+      const facing = spriteDirection(self.direction)
+      doriHead = doriHead === 1 ? 2 : 1
+      session.turn(facing, doriHead)
+      setTimeout(() => session.turn(facing, 0), 250)
+      if (state.self.sitting) session.doridori()
       return true
     }
     // Bifrost's own command for the World Map, beside its key.
@@ -1742,14 +1783,32 @@ async function start() {
   // release, so the picture is taken then; it is the game world, without the page's windows and chat.
   addEventListener("keyup", event => {
     if (hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
-    if (keys.actionFor(event) !== "screenshot") return
+    const action = keys.actionFor(event)
+    if (action !== "screenshot" && action !== "screenshotWindows") return
     event.preventDefault()
-    takeScreenshot()
+    takeScreenshot(action === "screenshotWindows")
   })
-  function takeScreenshot() {
+  // The whole tab, windows and chat with it, from the browser's tab capture; the browser asks for leave
+  // each time and the capture ends as soon as one frame is taken.
+  async function captureTab() {
+    tell(ui.notices.screenshotAsk)
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true, selfBrowserSurface: "include" })
+    try {
+      const video = Object.assign(document.createElement("video"), { srcObject: stream, muted: true })
+      await video.play()
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const canvas = Object.assign(document.createElement("canvas"), { width: video.videoWidth, height: video.videoHeight })
+      canvas.getContext("2d").drawImage(video, 0, 0)
+      return await new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error("no picture"))), "image/jpeg", 0.92))
+    } finally {
+      for (const track of stream.getTracks()) track.stop()
+    }
+  }
+  function takeScreenshot(withWindows = false) {
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "_").slice(0, 15)
     const name = `screen_${state.self.name || "bifrost"}_${stamp}.jpg`
-    scene.capture().then(blob => {
+    const picture = withWindows && navigator.mediaDevices?.getDisplayMedia ? captureTab() : scene.capture()
+    picture.then(blob => {
       const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name })
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 1000)

@@ -39,12 +39,15 @@ function item(data, bytes, start, equip) {
       equipped: base.kind === 10 ? wearState : 0,
       cards: [0, 1, 2, 3].map(slot => data.getUint32(start + 13 + slot * 4, true)),
       identified: Boolean(bytes[start + 33] & 1),
+      // The Flag byte's second bit is PlaceETCTab: the item sits in the inventory's favorites (pstruct.hpp).
+      favorite: Boolean(bytes[start + 33] & 2),
     }
   }
   return {
     ...base, count: 1, location: data.getUint32(start + 7, true), equipped: data.getUint32(start + 11, true),
     cards: [0, 1, 2, 3].map(slot => data.getUint32(start + 15 + slot * 4, true)),
     refine: bytes[start + 65], identified: Boolean(bytes[start + 67] & 1), damaged: Boolean(bytes[start + 67] & 2),
+    favorite: Boolean(bytes[start + 67] & 4),
   }
 }
 
@@ -222,6 +225,7 @@ export function decodeMapPacket(id, bytes) {
             index: data.getUint16(2, true), count: data.getUint16(4, true), id: data.getUint32(6, true), kind: bytes[32],
             equipped: 0, location: data.getUint32(28, true), identified: bytes[10] === 1, damaged: bytes[11] === 1,
             cards: [0, 1, 2, 3].map(slot => data.getUint32(12 + slot * 4, true)), refine: bytes[68],
+            favorite: bytes[65] === 1,
           },
         }
         : { type: "message", channel: "system", text: bytes[33] === 2 ? "You cannot carry any more items." : bytes[33] === 4 ? "That item cannot be picked up yet." : "You cannot pick up that item." }
@@ -906,6 +910,10 @@ export function decodeMapPacket(id, bytes) {
       return { type: "soundEffect", file: text(bytes, 2, 26), act: bytes[26], id: data.getUint32(31, true) }
     // ZC_NOTIFY_MAPINFO (0x0189, clif_skill_teleportmessage): <type>.W. Why a teleport, a memo, a skill or an
     // item was refused on this map (e_notify_mapinfo_result: 0 teleport, 1 memo, 2 skill, 3 item).
+    // ZC_INVENTORY_TAB (0x0908, clif_favorite_item): <index>.W <favorite>.B. An item moved to or from the
+    // inventory's favorites; rAthena writes 0 for a favorite and 1 for the normal tab.
+    case 0x0908:
+      return { type: "favoriteItem", index: data.getUint16(2, true), favorite: bytes[4] === 0 }
     case 0x0189:
       return { type: "mapRefused", reason: data.getUint16(2, true) }
     // ZC_EQUIPITEM_DAMAGED (0x02bb, clif_item_damaged): <equip location>.W <account id>.L. A worn piece broke.

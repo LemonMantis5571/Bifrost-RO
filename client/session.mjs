@@ -7,7 +7,7 @@ import {
   battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
-  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, setFavorite, doridori, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
@@ -33,13 +33,16 @@ export class GameSession {
   #phase = "idle"
   #registering = false
   #onFrame
+  #comboGate
 
   // `onFrame(id, bytes)`, when given, also hears every map server packet as it arrived, before it is decoded:
-  // the host's spectator cameras pass them on to viewers unchanged (server/spectate.mjs).
-  constructor(codec, notify, { onFrame } = {}) {
+  // the host's spectator cameras pass them on to viewers unchanged (server/spectate.mjs). `comboGate`, when
+  // given, keeps a combo skill pressed before its window opens (client/combos.mjs).
+  constructor(codec, notify, { onFrame, comboGate } = {}) {
     this.#codec = codec
     this.#notify = notify
     this.#onFrame = onFrame
+    this.#comboGate = comboGate
   }
 
   // With `register` ("Male" or "Female") the login server creates the account first and signs the player in.
@@ -135,7 +138,10 @@ export class GameSession {
   // Sends a dead character back to its save point, or revives them in place with a Token of Siegfried.
   respawn() { return this.#act(() => restart(0)) }
   autoRevive() { return this.#act(() => autoRevive()) }
-  useSkill(skillId, level, targetId) { return this.#act(() => useSkillOn(skillId, level, targetId)) }
+  useSkill(skillId, level, targetId) {
+    if (this.#phase === "playing" && this.#comboGate?.hold(skillId, () => this.useSkill(skillId, level, targetId))) return true
+    return this.#act(() => useSkillOn(skillId, level, targetId))
+  }
   useSkillAt(skillId, level, x, y) { return this.#act(() => useSkillAt(skillId, level, x, y)) }
   homunMove(gid, x, y) { return this.#act(() => homunMove(gid, x, y)) }
   homunAttack(gid, targetId, continuous = true) { return this.#act(() => homunAttack(gid, targetId, continuous)) }
@@ -162,6 +168,8 @@ export class GameSession {
   saveStarPlace(star) { return this.#act(() => saveStarPlace(star)) }
   // Rankings: the top ten of one (client/protocol.mjs rankings), and a ranked character's name by number.
   requestRanking(kind) { return this.#act(() => requestRanking(kind)) }
+  setFavorite(index, favorite) { return this.#act(() => setFavorite(index, favorite)) }
+  doridori() { return this.#act(() => doridori()) }
   requestCharacterName(charId) { return this.#act(() => requestCharacterName(charId)) }
   // Adoption: asking a player to become the couple's child, and answering such a question.
   adoptRequest(accountId) { return this.#act(() => adoptRequest(accountId)) }

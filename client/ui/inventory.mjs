@@ -297,7 +297,8 @@ export function createInventory({ state, locale, assets, onActivate, onMenu, onI
     const seq = ++renderSeq
     for (const button of tabButtons) button.setAttribute("aria-selected", String(!query && button.dataset.tab === tab))
     // When searching by name or ID, scan across every tab without needing to pick a category first.
-    const pool = [...state.items.values()].filter(item => !item.equipped && (query || tabOf(item.kind) === tab)).sort((a, b) => a.index - b.index)
+    // A favorite sits in the Favorites tab only, as in the original client.
+    const pool = [...state.items.values()].filter(item => !item.equipped && (query || (item.favorite ? "favorite" : tabOf(item.kind)) === tab)).sort((a, b) => a.index - b.index)
     const ids = pool.flatMap(item => [item.id, ...cardIdsOf(item)])
     await locale.prepareItems(ids)
     if (seq !== renderSeq || !win.isOpen) return

@@ -4,10 +4,10 @@
 // clif_changeoption2, clif_gospel_info, clif_mvp_noitem and clif_pvpset).
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { nextInCombo } from "../combos.mjs"
+import { comboGraceMs, createComboGate, nextInCombo } from "../combos.mjs"
 import { battleKeys, createKeys } from "../keys.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
-import { PacketStream, lengths } from "../protocol.mjs"
+import { PacketStream, doridori, lengths, setFavorite } from "../protocol.mjs"
 import { boxStyle, placeLine } from "../ui/worldmap.mjs"
 
 function frame(id, size, fill = () => {}) {
@@ -87,4 +87,35 @@ test("the World Map places a box by its share of the picture and names a place w
   assert.deepEqual(boxStyle([640, 512, 1280, 1024], 1280, 1024), { left: "50.000%", top: "50.000%", width: "50.000%", height: "50.000%" })
   assert.equal(placeLine("Prontera Field", "1"), "Prontera Field (Lv. 1)")
   assert.equal(placeLine("Prontera", ""), "Prontera")
+})
+
+test("an item moves to the favorites and back as rAthena's CZ_INVENTORY_TAB and ZC_INVENTORY_TAB write it", () => {
+  // rAthena answers 0 for an item now among the favorites and 1 for one back on its normal tab.
+  assert.deepEqual(decodeMapPacket(0x0908, frame(0x0908, 5, data => data.setUint16(2, 7, true))), { type: "favoriteItem", index: 7, favorite: true })
+  assert.deepEqual(decodeMapPacket(0x0908, frame(0x0908, 5, (data, bytes) => { data.setUint16(2, 7, true); bytes[4] = 1 })), { type: "favoriteItem", index: 7, favorite: false })
+  assert.deepEqual([...setFavorite(7, true)], [0x07, 0x09, 7, 0, 0])
+  assert.deepEqual([...setFavorite(7, false)], [0x07, 0x09, 7, 0, 1])
+  assert.deepEqual([...doridori()], [0xe7, 0x01])
+  // The inventory lists carry the same mark in their Flag byte (PlaceETCTab).
+  const normal = new Uint8Array(5 + 34)
+  new DataView(normal.buffer).setUint16(0, 0x0b09, true)
+  new DataView(normal.buffer).setUint16(2, normal.length, true)
+  normal[5 + 33] = 0b11
+  assert.equal(decodeMapPacket(0x0b09, normal).items[0].favorite, true)
+})
+
+test("a follower pressed before the combo window opens is sent when it opens, as rAthena's canact_tick wants", () => {
+  let clock = 1000
+  const timers = []
+  const gate = createComboGate({ now: () => clock, schedule: (run, wait) => timers.push({ run, at: clock + wait }), cancel: () => {} })
+  gate.open([272], 364)
+  const sent = []
+  assert.equal(gate.hold(273, () => sent.push(273)), false) // Combo Finish does not follow Triple Attack
+  assert.equal(gate.hold(272, () => sent.push(272)), true)
+  assert.deepEqual(timers.map(t => t.at), [1364])
+  clock = 1364
+  timers[0].run()
+  assert.deepEqual(sent, [272])
+  assert.equal(gate.hold(272, () => sent.push(272)), false) // the window is open: sent at once by the caller
+  assert.equal(comboGraceMs, 300)
 })

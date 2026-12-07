@@ -252,6 +252,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0215, 6], // ZC_SKILLMSG
   [0x010d, 2], // ZC_THROW_MVPITEM
   [0x019a, 14], // ZC_NOTIFY_RANKING
+  [0x0908, 5], // ZC_INVENTORY_TAB
   // ---- the cart and vending ----
   [0x0121, 14], // ZC_NOTIFY_CARTITEM_COUNTINFO
   [0x0125, 8], // ZC_DELETE_ITEM_FROM_CART

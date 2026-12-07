@@ -326,7 +326,9 @@ export const ui = {
     },
   },
   inventory: {
-    tabs: { items: "Items", equipment: "Gear", other: "Etc." },
+    tabs: { items: "Items", equipment: "Gear", other: "Etc.", favorite: "Favorites" },
+    favorite: "Move to Favorites",
+    unfavorite: "Move out of Favorites",
     empty: "Nothing here yet.",
     weight: (current, max) => `Weight ${current} / ${max}`,
     zeny: amount => `${amount} z`,
@@ -650,7 +652,7 @@ export const ui = {
     notrade: on => (on ? "Trade requests are turned down without asking. [/notrade ON]" : "You are asked about trade requests again. [/notrade OFF]"),
     tradeRefused: name => `Turned down a trade with ${name} (/notrade is on).`,
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /loginout /showname /monsterhp /notrade /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /worldmap /battlemode /bangbang /bingbing. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /loginout /showname /monsterhp /notrade /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /worldmap /battlemode /bangbang /bingbing /doridori. Print Screen saves a screenshot (Shift+Print Screen with the windows). Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
   },
   // The party booking board (client/ui/booking.mjs).
   booking: {
@@ -849,6 +851,7 @@ export const ui = {
     battleModeOff: "Battle mode is off.",
     screenshot: name => `Screenshot saved as ${name}.`,
     screenshotFailed: "The screenshot could not be taken.",
+    screenshotAsk: "Choose this tab in the browser's question to take the screenshot with the windows.",
   },
   // The World Map window (client/ui/worldmap.mjs).
   worldMap: {
@@ -1143,6 +1146,7 @@ export const ui = {
       nextRow: "Skill bar, cycle row (when 1 row)",
       inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions", chatroom: "Chat Room", cart: "Cart", homunculus: "Homunculus", pet: "Pet", mercenary: "Mercenary", booking: "Party Booking", worldmap: "World Map",
       screenshot: "Take a screenshot",
+      screenshotWindows: "Take a screenshot with the windows",
       sit: "Sit down, stand up",
       macro1: "Chat shortcut 1", macro2: "Chat shortcut 2", macro3: "Chat shortcut 3", macro4: "Chat shortcut 4", macro5: "Chat shortcut 5",
       macro6: "Chat shortcut 6", macro7: "Chat shortcut 7", macro8: "Chat shortcut 8", macro9: "Chat shortcut 9", macro10: "Chat shortcut 10",

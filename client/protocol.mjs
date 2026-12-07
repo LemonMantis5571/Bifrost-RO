@@ -462,6 +462,19 @@ export function adoptReply(asker, partner, accepted) {
 // The rankings rAthena keeps, by the number CZ_REQ_RANKING and ZC_ACK_RANKING2 carry (e_rank in clif.hpp).
 export const rankings = ["blacksmith", "alchemist", "taekwon", "pk"]
 
+// CZ_INVENTORY_TAB (0x0907, clif_parse_MoveItem): <index>.W <type>.B moves an item into the inventory's
+// favorites (type 0) or back to its normal tab (type 1).
+export function setFavorite(index, favorite) {
+  const bytes = packet(0x0907, 5)
+  view(bytes).setUint16(2, index, true)
+  bytes[4] = favorite ? 0 : 1
+  return bytes
+}
+
+// CZ_DORIDORI (0x01e7, clif_parse_NoviceDoriDori): a sitting Super Novice, or a resting Taekwon, Star Gladiator
+// or Soul Linker, shakes their head for a better next recovery; rAthena ignores it from anyone else.
+export const doridori = () => packet(0x01e7, 2)
+
 // CZ_REQ_RANKING (0x097c): asks for the top ten of a ranking (/blacksmith, /alchemist, /taekwon, /pk).
 export function requestRanking(kind) {
   const bytes = packet(0x097c, 4)

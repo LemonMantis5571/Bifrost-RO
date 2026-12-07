@@ -516,6 +516,13 @@ export class GameState {
         }
         return true
       }
+      case "favoriteItem": {
+        const item = this.items.get(event.index)
+        if (!item) return false
+        item.favorite = event.favorite
+        this.#emit("inventory")
+        return true
+      }
       case "itemRemoved": {
         const known = this.items.get(event.index)
         const stackable = known && !nonStackableKinds.has(known.kind)

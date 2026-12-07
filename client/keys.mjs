@@ -20,6 +20,9 @@ export const defaultKeys = Object.freeze({
   worldmap: "Alt+N",
   // The original client saves a picture of the screen with Print Screen.
   screenshot: "PrintScreen",
+  // Bifrost's own: the whole page with its windows and chat, as the original client's picture has them. The
+  // browser asks each time which tab to take.
+  screenshotWindows: "Shift+PrintScreen",
   sit: "Insert",
   // The original client's chat shortcuts: Alt+1 to Alt+0 send the lines set in the Emotions window.
   macro1: "Alt+1", macro2: "Alt+2", macro3: "Alt+3", macro4: "Alt+4", macro5: "Alt+5",

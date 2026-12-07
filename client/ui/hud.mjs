@@ -466,9 +466,14 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const pvpRank = el("p", { class: "pvp-rank", role: "status", hidden: true })
   state.on("pvpRank", () => {
     const place = state.pvpRank
-    pvpRank.hidden = !place?.total
-    if (!place?.total) return
-    pvpRank.textContent = place.rank === 0xffffffff ? ui.notices.pvpHidden(place.total) : ui.notices.pvpRank(place.rank, place.total)
+    // @pvpoff tells each player place 0 (atcommand_pvpoff_sub): the count goes away.
+    pvpRank.hidden = !place?.rank
+    if (!place?.rank) return
+    // rAthena's users_pvp counts only players who entered the map while PvP was on, so after @pvpon the total
+    // can be 0 or below the place itself (pc_calc_pvprank).
+    const hidden = place.rank === 0xffffffff
+    const total = hidden ? Math.max(1, place.total) : Math.max(place.rank, place.total)
+    pvpRank.textContent = hidden ? ui.notices.pvpHidden(total) : ui.notices.pvpRank(place.rank, total)
   })
   const hud = el("div", { id: "hud", hidden: true, dataset: { chat: chatCollapsed ? "collapsed" : "open" } }, card, dock, minimap.root, statuses.root, questTracker?.root, target, instPill, progBox, hint, pvpRank, chat, touchPad)
   root.append(hud)
