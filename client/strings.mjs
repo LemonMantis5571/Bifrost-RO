@@ -198,6 +198,7 @@ export const ui = {
     mail: "Mail",
     booking: "Party Booking",
     ranking: "Ranking",
+    worldmap: "World Map",
     storage: "Storage",
     shop: "Shop",
     trade: "Trade",
@@ -649,7 +650,7 @@ export const ui = {
     notrade: on => (on ? "Trade requests are turned down without asking. [/notrade ON]" : "You are asked about trade requests again. [/notrade OFF]"),
     tradeRefused: name => `Turned down a trade with ${name} (/notrade is on).`,
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /loginout /showname /monsterhp /notrade /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /loginout /showname /monsterhp /notrade /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /worldmap /battlemode /bangbang /bingbing. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
   },
   // The party booking board (client/ui/booking.mjs).
   booking: {
@@ -814,6 +815,50 @@ export const ui = {
     unmutedBy: name => `${name} lifted your mute.`,
     cannotChat: minutes => `You are muted and cannot chat for ${minutes} more minute${minutes === 1 ? "" : "s"}.`,
     tag: "Muted",
+  },
+  // Notices the map server sends on its own (client/map-events.mjs: mapRefused, equipDamaged, skillMessage and
+  // the rest). The refusals follow e_notify_mapinfo_result in rAthena's clif.hpp.
+  notices: {
+    mapRefused: [
+      "You cannot teleport on this map.",
+      "You cannot memorize this place as a warp point.",
+      "This skill cannot be used on this map.",
+      "This item cannot be used on this map.",
+    ],
+    equipDamaged: slot => `Your ${slot} was damaged.`,
+    equipDamagedSome: "A piece of your equipment was damaged.",
+    divorced: name => `You are now divorced from ${name}.`,
+    mvpNoItem: "You are the MVP, but the reward fell to the ground because you are carrying too much.",
+    // Gospel's effects on a party member or an enemy (clif_gospel_info in clif.cpp lists the ids).
+    skillMessages: {
+      0x15: "Gospel: all your bad statuses were cured.",
+      0x16: "Gospel: you are immune to bad statuses.",
+      0x17: "Gospel: your Max HP is doubled.",
+      0x18: "Gospel: your Max SP is doubled.",
+      0x19: "Gospel: all your stats rose by 20.",
+      0x1c: "Gospel: your weapon is blessed with the Holy element.",
+      0x1d: "Gospel: your armor is blessed with the Holy element.",
+      0x1e: "Gospel: your DEF rose by 25%.",
+      0x1f: "Gospel: your ATK is doubled.",
+      0x20: "Gospel: your HIT and Flee rose by 50.",
+      0x28: "Full Strip failed: the equipment is coated.",
+    },
+    pvpRank: (rank, total) => `PvP ${rank} / ${total}`,
+    pvpHidden: total => `PvP -- / ${total}`,
+    battleModeOn: "Battle mode is on: Q to O use skill bar row 3, A to L row 4. Press Enter to chat.",
+    battleModeOff: "Battle mode is off.",
+    screenshot: name => `Screenshot saved as ${name}.`,
+    screenshotFailed: "The screenshot could not be taken.",
+  },
+  // The World Map window (client/ui/worldmap.mjs).
+  worldMap: {
+    title: "World Map",
+    dungeons: "Show dungeons",
+    missing: "This host's text tables have no World Map. It appears after the host starts again.",
+    withLevels: (name, levels) => `${name} (Lv. ${levels})`,
+    dungeon: (first, levels, floors) => `${first}${floors > 1 ? ` and ${floors - 1} more floor${floors === 2 ? "" : "s"}` : ""}${levels ? ` (Lv. ${levels})` : ""}`,
+    here: name => `You are in ${name}.`,
+    elsewhere: name => `You are in ${name}, which is not on this map.`,
   },
   // The Ranking window (client/ui/ranking.mjs), opened with /blacksmith, /alchemist, /taekwon and /pk.
   ranking: {
@@ -1096,7 +1141,8 @@ export const ui = {
       slot33: "Skill bar Row 4, slot 6", slot34: "Skill bar Row 4, slot 7", slot35: "Skill bar Row 4, slot 8", slot36: "Skill bar Row 4, slot 9",
       toggleRows: "Skill bar, show 1–4 rows",
       nextRow: "Skill bar, cycle row (when 1 row)",
-      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions", chatroom: "Chat Room", cart: "Cart", homunculus: "Homunculus", pet: "Pet", mercenary: "Mercenary", booking: "Party Booking",
+      inventory: "Inventory", equipment: "Equipment", status: "Status", skills: "Skill Tree", quests: "Quest Log", party: "Party", guild: "Guild", battleground: "Battlegrounds", leveling: "Where to Level", options: "Options", emotions: "Emotions", chatroom: "Chat Room", cart: "Cart", homunculus: "Homunculus", pet: "Pet", mercenary: "Mercenary", booking: "Party Booking", worldmap: "World Map",
+      screenshot: "Take a screenshot",
       sit: "Sit down, stand up",
       macro1: "Chat shortcut 1", macro2: "Chat shortcut 2", macro3: "Chat shortcut 3", macro4: "Chat shortcut 4", macro5: "Chat shortcut 5",
       macro6: "Chat shortcut 6", macro7: "Chat shortcut 7", macro8: "Chat shortcut 8", macro9: "Chat shortcut 9", macro10: "Chat shortcut 10",

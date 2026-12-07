@@ -88,7 +88,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const dockEntries = [
     ["status", ui.windows.status, "Stat"], ["equipment", ui.windows.equipment, "Equip"], ["inventory", ui.windows.inventory, "Items"],
     ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""], ["guild", ui.windows.guild, "Guild"],
-    ["battleground", ui.windows.battleground, "Battle"], ["leveling", ui.windows.leveling, "Guide"], ["options", ui.windows.options, ""], ["world", ui.world.title, "World"],
+    ["battleground", ui.windows.battleground, "Battle"], ["leveling", ui.windows.leveling, "Guide"], ["options", ui.windows.options, ""], ["world", ui.world.title, "World"], ["worldmap", ui.windows.worldmap, "Map"],
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
@@ -461,7 +461,16 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
 
   // While a skill is aimed: what to do with it. A tap on it drops the skill, as Esc does (a phone has no Esc).
   const hint = el("p", { class: "hint", role: "status", hidden: true, onClick: () => onCancelAim() })
-  const hud = el("div", { id: "hud", hidden: true, dataset: { chat: chatCollapsed ? "collapsed" : "open" } }, card, dock, minimap.root, statuses.root, questTracker?.root, target, instPill, progBox, hint, chat, touchPad)
+  // The character's place on a PvP map, as the original client counts it at the top of the screen. A hidden
+  // character's place comes as 0xffffffff and reads "--".
+  const pvpRank = el("p", { class: "pvp-rank", role: "status", hidden: true })
+  state.on("pvpRank", () => {
+    const place = state.pvpRank
+    pvpRank.hidden = !place?.total
+    if (!place?.total) return
+    pvpRank.textContent = place.rank === 0xffffffff ? ui.notices.pvpHidden(place.total) : ui.notices.pvpRank(place.rank, place.total)
+  })
+  const hud = el("div", { id: "hud", hidden: true, dataset: { chat: chatCollapsed ? "collapsed" : "open" } }, card, dock, minimap.root, statuses.root, questTracker?.root, target, instPill, progBox, hint, pvpRank, chat, touchPad)
   root.append(hud)
   setInterval(() => {
     if (!hud.hidden) {

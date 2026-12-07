@@ -142,6 +142,21 @@ export class Actor {
     this.stateUntil = undefined
   }
 
+  // Root (Blade Stop) holds the pair facing each other in their fighting stance (a player's "ready", a
+  // monster's standing pose), darkened while it lasts, and lets them go when it ends.
+  lock(active, towards, now) {
+    this.locked = active
+    if (this.dead) return
+    this.path = undefined
+    if (active && towards) {
+      const here = this.position(now)
+      const facing = directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
+      if (facing !== undefined) this.direction = facing
+    }
+    this.sitting = false
+    this.setState(active && this.kind === "player" ? "ready" : "idle", now)
+  }
+
   // Plays `state` once over `duration` milliseconds, then stands again (a player in a fight stands ready).
   #play(state, now, duration) {
     this.state = state
@@ -603,6 +618,7 @@ export class Actor {
     if (this.opt1 === 2) return [0.58, 0.86, 1.3] // Frozen
     if (this.opt1 === 1 || this.opt1 === 6) return [0.58, 0.58, 0.62] // Stone Curse / Petrifying
     if (this.opt1 === 7) return [1.28, 0.72, 0.52] // Burning
+    if (this.locked) return [0.45, 0.45, 0.5] // Root (Blade Stop)
     if (this.opt2 & 0x0002) return [0.68, 0.36, 0.42] // Curse (OPT2_CURSE = 0x0002)
     if (this.opt2 & 0x0081) return [0.76, 0.54, 1.04] // Poison / Deadly Poison (0x0001 | 0x0080)
     if (this.opt2 & 0x0040) return [1.14, 0.62, 0.62] // Bleeding (0x0040)

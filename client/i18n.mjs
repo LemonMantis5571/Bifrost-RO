@@ -98,6 +98,18 @@ export class Locale {
   }
 
   #leveling
+  #worldMap
+
+  /**
+   * Where each field and dungeon lies on the World Map picture (worldmap.json), fetched the first time the
+   * World Map opens. A host whose tables predate it, or whose install lacks the client's tables, has none.
+   */
+  worldMap() {
+    this.#worldMap ??= fetch(`${this.#base}worldmap.json${this.#built}`)
+      .then(response => (response.ok ? response.json() : undefined))
+      .catch(() => undefined)
+    return this.#worldMap
+  }
 
   /**
    * The leveling guide's places and monsters (leveling.json), fetched the first time the guide opens: most

@@ -286,6 +286,13 @@ export class GameState {
         this.#emit("self")
         return true
       }
+      // The character's own place on a PvP map (ZC_NOTIFY_RANKING); others' places are not shown.
+      case "pvpRank": {
+        if (event.id !== this.accountId) return false
+        this.pvpRank = { rank: event.rank, total: event.total }
+        this.#emit("pvpRank")
+        return true
+      }
       case "changeMap":
       case "map": {
         const map = event.map.replace(/\.gat$/i, "")
@@ -297,6 +304,11 @@ export class GameState {
         if (!sameMap) {
           this.bossMark = undefined
           this.#emit("boss")
+        }
+        // A PvP place belongs to the map it was given on; rAthena sends it again on a PvP map.
+        if (this.pvpRank) {
+          this.pvpRank = undefined
+          this.#emit("pvpRank")
         }
         this.minimapMarks.clear()
         this.guild?.places.clear()
@@ -317,6 +329,7 @@ export class GameState {
         if (!sameMap) this.battleground = { ...blankBattleground(), queue: this.battleground.queue }
         this.#emit("battleground")
         this.#emit("entities")
+        this.#emit("map")
         if (this.cutin) {
           this.cutin = undefined
           this.#emit("cutin")

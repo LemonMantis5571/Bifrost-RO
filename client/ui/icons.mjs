@@ -27,6 +27,7 @@ export const menuIcons = {
   world: "navigation",
   mail: "mail",
   booking: "booking",
+  worldmap: "map",
   chatroom: "chatting",
 }
 

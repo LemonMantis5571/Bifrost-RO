@@ -240,6 +240,18 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x097e, 12], // ZC_UPDATE_RANKING_POINT
   [0x0af6, 88], // ZC_ACK_RANKING2
   [0x0af7, 32], // ZC_ACK_REQNAME_BYGID
+  // ---- map notices, combos, weddings and PvP ----
+  [0x0189, 4], // ZC_NOTIFY_MAPINFO
+  [0x02bb, 8], // ZC_EQUIPITEM_DAMAGED
+  [0x01d2, 10], // ZC_COMBODELAY
+  [0x01d1, 14], // ZC_BLADESTOP
+  [0x01ea, 6], // ZC_CONGRATULATION
+  [0x0205, 26], // ZC_DIVORCE
+  [0x01b0, 11], // ZC_NPCSPRITE_CHANGE
+  [0x028a, 18], // ZC_NPC_SHOWEFST_UPDATE
+  [0x0215, 6], // ZC_SKILLMSG
+  [0x010d, 2], // ZC_THROW_MVPITEM
+  [0x019a, 14], // ZC_NOTIFY_RANKING
   // ---- the cart and vending ----
   [0x0121, 14], // ZC_NOTIFY_CARTITEM_COUNTINFO
   [0x0125, 8], // ZC_DELETE_ITEM_FROM_CART

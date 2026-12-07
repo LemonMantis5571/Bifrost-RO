@@ -276,6 +276,21 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
     return el("div", {}, el("h4", { textContent: name }), el("p", { class: "muted", textContent: ui.skillbar.clear }))
   }
 
+  // The skills that may follow the last one while its combo window is open (ZC_COMBODELAY): their slots glow
+  // until the window closes, so the next hit of the chain is pressed in time.
+  let comboSkills = new Set()
+  let comboTimer
+  function showCombo(skills, delay) {
+    clearTimeout(comboTimer)
+    comboSkills = new Set(skills)
+    render()
+    if (!comboSkills.size) return
+    comboTimer = setTimeout(() => {
+      comboSkills = new Set()
+      render()
+    }, Math.max(200, delay))
+  }
+
   async function render() {
     const seq = ++renderSeq
     const activeSlots = []
@@ -291,6 +306,7 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
       const bound = keyOfSlot(slot)
       const label = bound ? el("span", { class: "key", textContent: shortKey(bound) }) : null
       if (!key) {
+        node.classList.remove("combo-ready")
         node.replaceChildren(...[label].filter(Boolean))
         node.style.opacity = ""
         node.removeAttribute("aria-label")
@@ -315,6 +331,7 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
         badge = String(count)
         dim = count === 0
       }
+      node.classList.toggle("combo-ready", !!key.skill && comboSkills.has(key.id))
       node.replaceChildren(...[icon(assets, info.icon), label, badge !== undefined && el("span", { class: "count", textContent: badge }), cdMask].filter(Boolean))
       node.setAttribute("aria-label", bound ? `${bound}: ${info.name}` : info.name)
       node.style.opacity = dim ? "0.45" : ""
@@ -380,5 +397,5 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
   state.on("cooldowns", watchCooldowns)
   applyRowLayout()
   queueMicrotask(() => requestAnimationFrame(() => place(spot)))
-  return { root, render, put }
+  return { root, render, put, showCombo }
 }

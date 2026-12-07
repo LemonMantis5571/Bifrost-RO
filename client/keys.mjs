@@ -16,11 +16,22 @@ export const defaultKeys = Object.freeze({
   toggleRows: "F12",
   nextRow: "",
   inventory: "Alt+E", equipment: "Alt+Q", status: "Alt+A", skills: "Alt+S", quests: "Alt+U", party: "Alt+Z", guild: "Alt+G", battleground: "Alt+B", leveling: "Alt+L", options: "Alt+O", emotions: "Alt+M", chatroom: "Alt+C", cart: "Alt+W", homunculus: "Alt+R", pet: "Alt+J", mercenary: "Alt+Y", booking: "",
+  // Bifrost's own key for the World Map: the original client's Alt+0 is the tenth chat shortcut here.
+  worldmap: "Alt+N",
+  // The original client saves a picture of the screen with Print Screen.
+  screenshot: "PrintScreen",
   sit: "Insert",
   // The original client's chat shortcuts: Alt+1 to Alt+0 send the lines set in the Emotions window.
   macro1: "Alt+1", macro2: "Alt+2", macro3: "Alt+3", macro4: "Alt+4", macro5: "Alt+5",
   macro6: "Alt+6", macro7: "Alt+7", macro8: "Alt+8", macro9: "Alt+9", macro10: "Alt+0",
 })
+
+// The original client's battle mode (/battlemode, /bm): Q to O press the skill bar's third row and A to L its
+// fourth, while the chat waits for Enter. A key the player gave to something else keeps that meaning.
+export const battleKeys = Object.freeze(Object.fromEntries([
+  ..."QWERTYUIO".split("").map((key, n) => [key, `slot${19 + n}`]),
+  ..."ASDFGHJKL".split("").map((key, n) => [key, `slot${28 + n}`]),
+]))
 
 // Keys that keep their meaning everywhere and cannot be given to an action.
 const reserved = new Set(["Enter", "Escape", "Tab"])
@@ -73,6 +84,8 @@ function read(storage) {
 
 export function createKeys({ storage = preferences } = {}) {
   let keys = read(storage)
+  let battleMode = false
+  const taken = key => Object.values(keys).includes(key)
   const listeners = new Set()
   const changed = () => {
     try {
@@ -88,7 +101,19 @@ export function createKeys({ storage = preferences } = {}) {
   })
   return {
     get bindings() { return { ...keys } },
-    get(action) { return keys[action] ?? "" },
+    get(action) {
+      if (keys[action]) return keys[action]
+      if (!battleMode) return ""
+      return Object.keys(battleKeys).find(key => battleKeys[key] === action && !taken(key)) ?? ""
+    },
+
+    get battleMode() { return battleMode },
+    // Turns battle mode on or off for this visit, and says which it is now.
+    setBattleMode(on) {
+      battleMode = !!on
+      for (const listener of listeners) listener({ ...keys })
+      return battleMode
+    },
 
     // Gives `action` the key (or none, with ""). Returns the action that had the key and lost it, if any.
     set(action, key) {
@@ -109,7 +134,8 @@ export function createKeys({ storage = preferences } = {}) {
     // The action a key press stands for, or undefined.
     actionFor(event) {
       const key = keyOf(event)
-      return key ? Object.keys(keys).find(action => keys[action] === key) : undefined
+      if (!key) return undefined
+      return Object.keys(keys).find(action => keys[action] === key) ?? (battleMode ? battleKeys[key] : undefined)
     },
 
     onChange(listener) {

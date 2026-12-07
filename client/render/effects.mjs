@@ -1203,6 +1203,30 @@ export class Effects {
         })
         return
       }
+      // A wedding's celebration (ZC_CONGRATULATION): Bifrost's own drawing, from the install's heart and petal
+      // pictures, as hearts rise around the couple and petals fall over them for three seconds.
+      case "wedding": {
+        if (age >= 3000) { effect.done = true; return }
+        const t = age / 3000
+        const fade = Math.min(1, (1 - t) * 3)
+        const hearts = [this.#effectTex("heart_1.bmp"), this.#effectTex("heart_2.bmp")]
+        for (let i = 0; i < 10; i++) {
+          const rise = ((age / 1600) + i / 10) % 1
+          const a = i * 2.4 + rise * 2.2
+          const r = 0.55 + 0.25 * Math.sin(i * 1.7)
+          this.#emitBillboard(quads, [origin[0] + Math.cos(a) * r, origin[1] + 0.3 + rise * 2.4, origin[2] + Math.sin(a) * r],
+            camera, hearts[i % 2] ?? this.glow, { hw: 0.16, color: [1, 0.55, 0.7, 0.9 * fade * (1 - rise * 0.6)], glow: false })
+        }
+        const petals = [this.#effectTex("flower_y_01.bmp"), this.#effectTex("flower_y_02.bmp"), this.#effectTex("flower_y_03.bmp")]
+        for (let i = 0; i < 14; i++) {
+          const fall = ((age / 2200) + i / 14) % 1
+          const a = i * 1.9
+          const r = 0.3 + (i % 5) * 0.28
+          this.#emitBillboard(quads, [origin[0] + Math.cos(a) * r + 0.2 * Math.sin(age / 300 + i), origin[1] + 3.2 - fall * 3, origin[2] + Math.sin(a) * r],
+            camera, petals[i % 3] ?? this.glow, { hw: 0.11, color: [1, 1, 1, 0.85 * fade], glow: false })
+        }
+        return
+      }
       case "endure": {
         if (age >= 720) { effect.done = true; return }
         const t = age / 720

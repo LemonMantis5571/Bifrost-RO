@@ -48,6 +48,9 @@
 //   server.json        { storages: number }  how many storages an account has on this server (1: only the Kafra's)
 //   warps.json         { "<map name>": [[x, y, "<map it leads to>"], ...] }  every map's warp portals, from the game
 //                      server's warp scripts (warps.mjs); empty for a server whose scripts were not copied
+//   worldmap.json      { image, fields: [{ map, box: [x1, y1, x2, y2], levels }], dungeons: [{ box, levels, maps: [{ map,
+//                      levels }] }] }  where each map lies on the World Map picture (worldmap.mjs); absent when the
+//                      install lacks the client's worldviewdata tables
 //   leveling.json      { monsters: { "<id>": { name, level, hp, baseExp, jobExp, element, elementLevel, race, size,
 //                      aggressive } }, spots: [{ map, kind, monsters: [[id, count]], route: [{ by, to }]] }  where to
 //                      level, from the server's Pre-Renewal spawn scripts and mob_db (leveling.mjs); empty when the
@@ -75,8 +78,9 @@ import { attachClassicIcons, attachStatusIcons, buildStatus, readKoreanSkillName
 import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 import { buildWarps } from "./warps.mjs"
+import { buildWorldMap } from "./worldmap.mjs"
 
-export const localeVersion = 13
+export const localeVersion = 14
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -324,6 +328,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const mapInfoFile = await readFirst(assets, ["systemen/mapinfo_true.lub", "systemen/mapinfo_sak.lub", "system/mapinfo_true.lub", "system/mapinfo.lub"])
   const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: mapInfoFile ? readMapInfo(mapInfoFile.bytes) : new Map(), instanceNames: readInstanceNames(await readDatabase(rathenaDir, "instance_db.yml")), log })
 
+  const worldMap = await buildWorldMap({ read: name => tryRead(assets, name), known: new Set(Object.keys(maps)), log })
   const sound = await buildSound({ read: name => tryRead(assets, name), catalog, log })
   const skillEffects = buildSkillEffects({ skillDb, names: known })
   // How the Compose game server was set up; another rAthena has no such note and one storage.
@@ -382,6 +387,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   await write("server.json", server)
   await write("skillfx.json", skillEffects)
   await write("warps.json", warps)
+  if (worldMap) await write("worldmap.json", worldMap)
   await write("leveling.json", leveling)
   await write("quests.json", quests)
   await write("status.json", status)
@@ -423,6 +429,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
       music: count(sound.music),
       skillEffects: count(skillEffects),
       warpMaps: count(warps),
+      worldMapFields: worldMap?.fields.length ?? 0,
       levelingSpots: leveling.spots.length,
       quests: count(quests),
       status: count(status),

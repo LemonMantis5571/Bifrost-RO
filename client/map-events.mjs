@@ -904,6 +904,44 @@ export function decodeMapPacket(id, bytes) {
     // original client.
     case 0x01d3:
       return { type: "soundEffect", file: text(bytes, 2, 26), act: bytes[26], id: data.getUint32(31, true) }
+    // ZC_NOTIFY_MAPINFO (0x0189, clif_skill_teleportmessage): <type>.W. Why a teleport, a memo, a skill or an
+    // item was refused on this map (e_notify_mapinfo_result: 0 teleport, 1 memo, 2 skill, 3 item).
+    case 0x0189:
+      return { type: "mapRefused", reason: data.getUint16(2, true) }
+    // ZC_EQUIPITEM_DAMAGED (0x02bb, clif_item_damaged): <equip location>.W <account id>.L. A worn piece broke.
+    case 0x02bb:
+      return { type: "equipDamaged", location: data.getUint16(2, true), id: data.getUint32(4, true) }
+    // ZC_COMBODELAY (0x01d2, clif_combo_delay): <account id>.L <delay>.L. A combo skill landed and the next
+    // one in the chain may follow within the delay (skill_combo in skill.cpp starts SC_COMBO with it).
+    case 0x01d2:
+      return { type: "comboDelay", id: data.getUint32(2, true), delay: data.getUint32(6, true) }
+    // ZC_BLADESTOP (0x01d1, clif_bladestop): <source>.L <target>.L <active>.L. Root (Blade Stop) holds both.
+    case 0x01d1:
+      return { type: "bladeStop", source: data.getUint32(2, true), target: data.getUint32(6, true), active: data.getUint32(10, true) !== 0 }
+    // ZC_CONGRATULATION (0x01ea, clif_wedding_effect): <id>.L. The wedding's celebration over a character.
+    case 0x01ea:
+      return { type: "wedding", id: data.getUint32(2, true) }
+    // ZC_DIVORCE (0x0205, clif_divorced): <partner name>.24B.
+    case 0x0205:
+      return { type: "divorced", name: text(bytes, 2, 26) }
+    // ZC_NPCSPRITE_CHANGE (0x01b0, clif_class_change): <id>.L <type>.B <class>.L. A monster or NPC takes another
+    // look (a script's setnpcdisplay, a monster's metamorphosis); the type byte is unused.
+    case 0x01b0:
+      return { type: "spriteChange", id: data.getUint32(2, true), job: data.getUint32(7, true) }
+    // ZC_NPC_SHOWEFST_UPDATE (0x028a, clif_changeoption2): <id>.L <option>.L <level>.L <opt3>.L. A monster's or
+    // NPC's option (hidden, cloaked and the rest) changed.
+    case 0x028a:
+      return { type: "optionChange", id: data.getUint32(2, true), option: data.getInt32(6, true) }
+    // ZC_SKILLMSG (0x0215, clif_gospel_info): <message>.L. Gospel's blessing or curse, or Full Strip failing.
+    case 0x0215:
+      return { type: "skillMessage", message: data.getUint32(2, true) }
+    // ZC_THROW_MVPITEM (0x010d, clif_mvp_noitem): the MVP reward fell to the ground, the MVP being overweight.
+    case 0x010d:
+      return { type: "mvpNoItem" }
+    // ZC_NOTIFY_RANKING (0x019a, clif_pvpset): <id>.L <rank>.L <total>.L. A character's place on a PvP map;
+    // a rank of 0xffffffff is a hidden character, shown as "--".
+    case 0x019a:
+      return { type: "pvpRank", id: data.getUint32(2, true), rank: data.getUint32(6, true), total: data.getUint32(10, true) }
     // Battlegrounds (rAthena clif.cpp). ZC_BATTLEFIELD_NOTIFY_CAMPINFO (0x02dd): which battleground team (its
     // bg_id) a character nearby fights for; 0 when it left the battleground.
     case 0x02dd:

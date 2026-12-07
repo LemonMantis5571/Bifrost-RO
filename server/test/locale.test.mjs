@@ -229,7 +229,7 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.equal(manifest.version, localeVersion)
   assert.deepEqual(manifest.counts, {
     skills: 6, skillTreeJobs: 3, items: 5, itemChunks: 3, messages: 2, jobs: manifest.counts.jobs, entities: manifest.counts.entities,
-    maps: 3, music: 1, skillEffects: manifest.counts.skillEffects, warpMaps: 2, levelingSpots: 0, quests: 2, status: 2,
+    maps: 3, music: 1, skillEffects: manifest.counts.skillEffects, warpMaps: 2, worldMapFields: 0, levelingSpots: 0, quests: 2, status: 2,
   })
   // The sample skills include spells, which at least get the colour of their element.
   assert.ok(manifest.counts.skillEffects >= 1)

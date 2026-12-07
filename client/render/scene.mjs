@@ -1009,6 +1009,37 @@ export class Scene {
         this.#tag(actor)
         break
       }
+      // Root (Blade Stop): the two face each other and stand locked in their fighting stance until it ends.
+      case "bladeStop": {
+        const source = this.actors.get(event.source)
+        const target = this.actors.get(event.target)
+        if (!source || !target) break
+        source.lock(event.active, target.position(now), now)
+        target.lock(event.active, source.position(now), now)
+        break
+      }
+      // A wedding's celebration over a character (Bifrost's drawing of it: hearts and petals).
+      case "wedding": {
+        const actor = this.actors.get(event.id)
+        if (actor && this.#onceFx(`fx:${event.id}:wedding`, now, 2000)) this.effects.playBuiltin("wedding", this.#follow(actor), { start: now })
+        break
+      }
+      // A monster or NPC that takes another look keeps its place, name and state.
+      case "spriteChange": {
+        const actor = this.actors.get(event.id)
+        if (!actor || actor.kind === "player" || actor.job === event.job) break
+        actor.job = event.job
+        const kindOfIt = this.locale.entity(event.job)
+        actor.level = kindOfIt?.level ?? actor.level
+        this.#creatureSheets({ job: event.job }).then(sheets => { if (actor.job === event.job) actor.sheets = sheets })
+        break
+      }
+      // A monster's or NPC's option alone (hidden, cloaked), sent apart from its other states.
+      case "optionChange": {
+        const actor = this.actors.get(event.id)
+        if (actor) this.#setOptions(actor, event.option, now)
+        break
+      }
       case "cartOff": {
         const self = this.actors.get(this.selfId)
         if (self) this.#pushCart(self, 0)
@@ -1666,6 +1697,15 @@ export class Scene {
 
   // ---- drawing ----
 
+  #captures = []
+
+  /** A JPEG of the next frame of the game world (the windows and the chat are the page's, not the scene's). */
+  capture(quality = 0.92) {
+    return new Promise((resolve, reject) => {
+      this.#captures.push(() => this.canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error("no picture"))), "image/jpeg", quality))
+    })
+  }
+
   start() {
     if (this.frame !== undefined) return
     let previous
@@ -1673,6 +1713,8 @@ export class Scene {
       this.frame = requestAnimationFrame(loop)
       this.#draw(time, previous === undefined ? 0 : time - previous)
       previous = time
+      // A picture is taken right after a frame is drawn: WebGL clears its canvas once the frame is shown.
+      for (const take of this.#captures.splice(0)) take()
     }
     this.frame = requestAnimationFrame(loop)
   }

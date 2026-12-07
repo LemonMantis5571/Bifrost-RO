@@ -11,6 +11,7 @@ import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
 import { rankings } from "./protocol.mjs"
+import { nextInCombo } from "./combos.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
@@ -48,6 +49,8 @@ import { createCrafting } from "./ui/crafting.mjs"
 import { createHomunculus } from "./ui/homunculus.mjs"
 import { createPet } from "./ui/pet.mjs"
 import { createRanking } from "./ui/ranking.mjs"
+import { createWorldMap } from "./ui/worldmap.mjs"
+import { spriteDirection } from "./render/actor.mjs"
 import { createMercenary } from "./ui/mercenary.mjs"
 import { createEquipInspect, createSense } from "./ui/inspect.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
@@ -329,6 +332,17 @@ async function start() {
   let friendsListedAt = -Infinity
   // The guild's member list is asked for once a sign-in, for the character's own position under its name.
   let guildListed = false
+  // The last skill the character was seen to use: the one a combo window follows (client/combos.mjs).
+  let lastOwnSkill = 0
+
+  // Change Cart: rAthena only shows the skill; the original client then offers the carts the character's base
+  // level allows, and rAthena's clif_parse_ChangeCart checks the same levels.
+  function changeCartChoice(event) {
+    if (event.skill !== changeCartSkill || event.source !== state.accountId || !event.ok) return
+    const carts = cartLevels.map((level, n) => ({ label: ui.choose.cartStyle(n + 1, level), value: n + 1, level }))
+      .filter(cart => (state.self.level ?? 1) > cart.level)
+    chooseOption(ui.choose.cart, carts).then(type => { if (type !== undefined) session.changeCart(type) })
+  }
 
   // Things that happen to the player and deserve a line in the chat log, or a question.
   function narrate(event) {
@@ -402,15 +416,6 @@ async function start() {
         if (line) locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(line(nameOf(event.itemId))))
         break
       }
-      case "skillEffect":
-        // Change Cart: rAthena only shows the skill; the original client then offers the carts the character's
-        // base level allows, and rAthena's clif_parse_ChangeCart checks the same levels.
-        if (event.skill === changeCartSkill && event.source === state.accountId && event.ok) {
-          const carts = cartLevels.map((level, n) => ({ label: ui.choose.cartStyle(n + 1, level), value: n + 1, level }))
-            .filter(cart => (state.self.level ?? 1) > cart.level)
-          chooseOption(ui.choose.cart, carts).then(type => { if (type !== undefined) session.changeCart(type) })
-        }
-        break
       case "starPlaceAsk": {
         const map = locale.mapName(state.map) || state.map
         ask(ui.choose.savePlace(ui.choose.stars[event.star] ?? "", map), {
@@ -438,6 +443,39 @@ async function start() {
         break
       case "adoptRefused":
         tell(ui.adoption.refused[event.reason] ?? ui.adoption.refused[0])
+        break
+      case "mapRefused":
+        tell(ui.notices.mapRefused[event.reason] ?? ui.notices.mapRefused[0])
+        break
+      case "equipDamaged": {
+        const worn = [...state.items.values()].find(item => item.equipped & event.location)
+        if (!worn) {
+          tell(ui.notices.equipDamagedSome)
+          break
+        }
+        locale.prepareItems([worn.id]).catch(() => {}).then(() => tell(ui.notices.equipDamaged(nameOf(worn.id))))
+        break
+      }
+      case "divorced":
+        tell(ui.notices.divorced(event.name))
+        break
+      case "skillMessage": {
+        const line = ui.notices.skillMessages[event.message]
+        if (line) tell(line)
+        break
+      }
+      case "mvpNoItem":
+        tell(ui.notices.mvpNoItem)
+        break
+      // The skill that opens a combo is the last one the character used; while the window is open the skill
+      // bar marks the skills that may follow it (client/combos.mjs).
+      case "attack":
+      case "skillEffect":
+        if (event.source === state.accountId && event.skill) lastOwnSkill = event.skill
+        if (event.type === "skillEffect") changeCartChoice(event)
+        break
+      case "comboDelay":
+        if (event.id === state.accountId) skillbar.showCombo(nextInCombo(lastOwnSkill), event.delay)
         break
       case "mannerResult": {
         // 5 (a point received) is told by the 0x014b that follows it, with the giver's name.
@@ -1300,6 +1338,27 @@ async function start() {
       windows.leveling.open()
       return true
     }
+    // The original client's battle mode: Q to O and A to L press the skill bar's third and fourth rows
+    // (client/keys.mjs). Bifrost also takes /bm.
+    if (cmd === "/battlemode" || cmd === "/bm") {
+      tell(keys.setBattleMode(!keys.battleMode) ? ui.notices.battleModeOn : ui.notices.battleModeOff)
+      return true
+    }
+    // The original client's /bangbang and /bingbing turn the character one step one way or the other where it
+    // stands (CZ_CHANGE_DIRECTION2), with the head facing straight ahead.
+    if (cmd === "/bangbang" || cmd === "/bingbing") {
+      const self = scene.actors.get(state.accountId)
+      if (!self || state.self.dead) return true
+      const facing = (spriteDirection(self.direction) + (cmd === "/bangbang" ? 1 : 7)) % 8
+      session.turn(facing, 0)
+      scene.handle({ type: "turn", id: state.accountId, direction: facing })
+      return true
+    }
+    // Bifrost's own command for the World Map, beside its key.
+    if (cmd === "/worldmap") {
+      windows.worldmap.toggle()
+      return true
+    }
     if (cmd === "/fog") {
       // The original client's switch for the map's fog.
       scene.showFog(scene.fogShown === false)
@@ -1579,6 +1638,7 @@ async function start() {
     }),
     pet: createPet({ state, session, locale }),
     ranking: createRanking({ session }),
+    worldmap: createWorldMap({ state, locale, assets }),
     mercenary: createMercenary({
       state, session, locale, assets,
       onCastSkill: skill => { controls.aim({ ...skill, name: locale.skill(skill.id)?.name || skill.name }); canvas.focus() },
@@ -1623,7 +1683,7 @@ async function start() {
     else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
   // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "pet", "mercenary", "booking"]
+  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "pet", "mercenary", "booking", "worldmap"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
     hud.setShortcuts(bindings)
@@ -1677,6 +1737,25 @@ async function start() {
       hud.focusChat()
     }
   })
+
+  // The original client saves a picture of the game with Print Screen. Windows hands the page only the key's
+  // release, so the picture is taken then; it is the game world, without the page's windows and chat.
+  addEventListener("keyup", event => {
+    if (hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    if (keys.actionFor(event) !== "screenshot") return
+    event.preventDefault()
+    takeScreenshot()
+  })
+  function takeScreenshot() {
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "_").slice(0, 15)
+    const name = `screen_${state.self.name || "bifrost"}_${stamp}.jpg`
+    scene.capture().then(blob => {
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name })
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      tell(ui.notices.screenshot(name))
+    }).catch(() => tell(ui.notices.screenshotFailed))
+  }
 
   setInterval(() => {
     const cell = scene.selfCell
