@@ -7,7 +7,7 @@ import {
   battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
-  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
   partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
@@ -160,6 +160,12 @@ export class GameSession {
   repairItem(item) { return this.#act(() => repairItem(item)) }
   changeCart(type) { return this.#act(() => changeCart(type)) }
   saveStarPlace(star) { return this.#act(() => saveStarPlace(star)) }
+  // Rankings: the top ten of one (client/protocol.mjs rankings), and a ranked character's name by number.
+  requestRanking(kind) { return this.#act(() => requestRanking(kind)) }
+  requestCharacterName(charId) { return this.#act(() => requestCharacterName(charId)) }
+  // Adoption: asking a player to become the couple's child, and answering such a question.
+  adoptRequest(accountId) { return this.#act(() => adoptRequest(accountId)) }
+  adoptReply(asker, partner, accepted) { return this.#act(() => adoptReply(asker, partner, accepted)) }
   drop(index, count) { return this.#act(() => dropItem(index, count)) }
   setHotkey(tab, index, key) { return this.#act(() => setHotkey(tab, index, key)) }
   // NPC shops.

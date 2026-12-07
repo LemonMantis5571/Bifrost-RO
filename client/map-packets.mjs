@@ -229,6 +229,17 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x00dd, 29], // ZC_MEMBER_EXIT
   [0x00df, -1], // ZC_CHANGE_CHATROOM
   [0x00e1, 30], // ZC_ROLE_CHANGE
+  // ---- manners, mutes and adoption ----
+  [0x014a, 6], // ZC_ACK_GIVE_MANNER_POINT
+  [0x014b, 27], // ZC_NOTIFY_MANNER_POINT_GIVEN
+  [0x01ab, 12], // ZC_PAR_CHANGE_USER
+  [0x01f6, 34], // ZC_REQ_BABY
+  [0x0216, 6], // ZC_BABYMSG
+  // ---- rankings and script sounds ----
+  [0x01d3, 35], // ZC_SOUND
+  [0x097e, 12], // ZC_UPDATE_RANKING_POINT
+  [0x0af6, 88], // ZC_ACK_RANKING2
+  [0x0af7, 32], // ZC_ACK_REQNAME_BYGID
   // ---- the cart and vending ----
   [0x0121, 14], // ZC_NOTIFY_CARTITEM_COUNTINFO
   [0x0125, 8], // ZC_DELETE_ITEM_FROM_CART

@@ -25,13 +25,13 @@ test("a status beginning, ending and seen on someone arriving are decoded", () =
   // ZC_MSG_STATE_CHANGE3: Blessing (10) on account 2000001, 240 s in all, 180 s left.
   const begins = Uint8Array.of(0x83, 0x09, 10, 0, ...le32(2000001), 1, ...le32(240000), ...le32(180000), ...le32(10), ...le32(0), ...le32(0))
   assert.equal(lengths.map.get(0x0983), begins.length)
-  assert.deepEqual(decodeMapPacket(0x0983, begins), { type: "statusEffect", status: 10, id: 2000001, on: true, total: 240000, remaining: 180000 })
+  assert.deepEqual(decodeMapPacket(0x0983, begins), { type: "statusEffect", status: 10, id: 2000001, on: true, total: 240000, remaining: 180000, value: 10 })
   const ends = Uint8Array.of(0x96, 0x01, 10, 0, ...le32(2000001), 0)
   assert.equal(lengths.map.get(0x0196), ends.length)
   assert.deepEqual(decodeMapPacket(0x0196, ends), { type: "statusEffect", status: 10, id: 2000001, on: false })
   const arrives = Uint8Array.of(0x84, 0x09, ...le32(2000002), 12, 0, ...le32(60000), ...le32(30000), ...le32(0), ...le32(0), ...le32(0))
   assert.equal(lengths.map.get(0x0984), arrives.length)
-  assert.deepEqual(decodeMapPacket(0x0984, arrives), { type: "statusEffect", id: 2000002, status: 12, on: true, total: 60000, remaining: 30000 })
+  assert.deepEqual(decodeMapPacket(0x0984, arrives), { type: "statusEffect", id: 2000002, status: 12, on: true, total: 60000, remaining: 30000, value: 0 })
 })
 
 test("the character keeps its own statuses with the time each ends", () => {
@@ -97,7 +97,7 @@ test("legacy stateChange (0x0119) and statusEffect2 (0x043f) packets are decoded
   const efst43f = Uint8Array.of(0x3f, 0x04, 12, 0, ...le32(2000001), 1, ...le32(120000), ...le32(0), ...le32(0), ...le32(0))
   assert.equal(lengths.map.get(0x043f), efst43f.length)
   assert.deepEqual(decodeMapPacket(0x043f, efst43f), {
-    type: "statusEffect", status: 12, id: 2000001, on: true, total: 120000, remaining: 120000,
+    type: "statusEffect", status: 12, id: 2000001, on: true, total: 120000, remaining: 120000, value: 0,
   })
 })
 

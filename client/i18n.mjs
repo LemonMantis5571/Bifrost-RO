@@ -218,6 +218,12 @@ export class Locale {
     return entry ? { ...entry, sprite: fallback } : { kind: "monster", sprite: fallback }
   }
 
+  // The act file (relative to data/sprite/, without extension) a pet wearing this accessory look is moved
+  // with, from the install's petinfo; none when the install has no such file.
+  petAccessory(view) {
+    return this.#t.appearance?.equipment?.petAccessories?.[view]
+  }
+
   // Sprite paths (relative to data/sprite/, without extension) for what a player wears, by part. Each part
   // lists the files to try in order: a weapon falls back to the plain sprite of its kind when the job has
   // no sprite for that particular weapon, and Transcendent / Baby / Mounted jobs fall back to their base

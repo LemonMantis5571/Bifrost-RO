@@ -197,6 +197,7 @@ export const ui = {
     vending: "Vending",
     mail: "Mail",
     booking: "Party Booking",
+    ranking: "Ranking",
     storage: "Storage",
     shop: "Shop",
     trade: "Trade",
@@ -648,7 +649,7 @@ export const ui = {
     notrade: on => (on ? "Trade requests are turned down without asking. [/notrade ON]" : "You are asked about trade requests again. [/notrade OFF]"),
     tradeRefused: name => `Turned down a trade with ${name} (/notrade is on).`,
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /loginout /showname /monsterhp /notrade /chat /q /mail /booking. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /loginout /showname /monsterhp /notrade /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk. Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
   },
   // The party booking board (client/ui/booking.mjs).
   booking: {
@@ -794,6 +795,35 @@ export const ui = {
     target: (star, name) => `Your Target of the ${star} is ${name}.`,
     mission: (name, progress) => `Taekwon Mission: your target is ${name} (${progress}%).`,
     starsReset: "Your places and targets of the Sun, Moon and Stars were reset.",
+  },
+  // Adoption: a married couple of level 70 or more, in a party with a Novice or first job, asks to adopt them.
+  // The refusals are the original client's messages rAthena names in clif_Adopt_reply.
+  adoption: {
+    adopt: name => `Adopt ${name}`,
+    ask: name => `${name} and their partner would like to adopt you. You will become a baby of your job, keeping your job level. Accept?`,
+    accept: "Accept",
+    decline: "Decline",
+    refused: ["You cannot adopt more than 1 child.", "You must be at least character level 70 in order to adopt someone.", "You cannot adopt a married person."],
+  },
+  // Mutes (rAthena's @mute and manner points): what the muted character and the one who muted them are told.
+  manner: {
+    given: "The mute was set.",
+    gmBlock: "Chat Block has been applied by GM due to your ill-mannered action.",
+    spamBlock: "Automated Chat Block has been applied due to the Anti-Spam System.",
+    mutedBy: name => `${name} muted you.`,
+    unmutedBy: name => `${name} lifted your mute.`,
+    cannotChat: minutes => `You are muted and cannot chat for ${minutes} more minute${minutes === 1 ? "" : "s"}.`,
+    tag: "Muted",
+  },
+  // The Ranking window (client/ui/ranking.mjs), opened with /blacksmith, /alchemist, /taekwon and /pk.
+  ranking: {
+    tabs: { blacksmith: "Blacksmith", alchemist: "Alchemist", taekwon: "Taekwon", pk: "PK" },
+    asking: "Asking the server…",
+    empty: "Nobody holds a place in this ranking yet.",
+    unknownName: "…",
+    points: n => `${n.toLocaleString("en-US")} pts`,
+    own: n => `Your points: ${n.toLocaleString("en-US")}`,
+    gained: (ranking, points, total) => `${ranking} ranking: +${points} point${points === 1 ? "" : "s"} (${total} in all).`,
   },
   // The pet window (Alt+J, client/ui/pet.mjs), taming and the Pet Incubator.
   pet: {

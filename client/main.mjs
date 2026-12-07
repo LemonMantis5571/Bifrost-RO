@@ -10,6 +10,7 @@ import { createKeys } from "./keys.mjs"
 import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
+import { rankings } from "./protocol.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
@@ -46,6 +47,7 @@ import { createCart } from "./ui/cart.mjs"
 import { createCrafting } from "./ui/crafting.mjs"
 import { createHomunculus } from "./ui/homunculus.mjs"
 import { createPet } from "./ui/pet.mjs"
+import { createRanking } from "./ui/ranking.mjs"
 import { createMercenary } from "./ui/mercenary.mjs"
 import { createEquipInspect, createSense } from "./ui/inspect.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
@@ -293,6 +295,7 @@ async function start() {
   let lastWhisperAt = -Infinity
   function sendWhisper(name, text) {
     if (name.toLowerCase() === state.self.name.toLowerCase()) return tell(ui.chat.whisperSelf)
+    if (!unmuted()) return
     lastWhisper = name
     lastWhisperAt = performance.now()
     try {
@@ -424,6 +427,34 @@ async function start() {
           20: () => ui.choose.mission(event.name, event.star), 30: () => ui.choose.starsReset,
         }[event.result]
         if (line) tell(line())
+        break
+      }
+      case "adoptAsk":
+        ask(ui.adoption.ask(event.name), {
+          accept: ui.adoption.accept, decline: ui.adoption.decline,
+          onAccept: () => session.adoptReply(event.account, event.partner, true),
+          onDecline: () => session.adoptReply(event.account, event.partner, false),
+        })
+        break
+      case "adoptRefused":
+        tell(ui.adoption.refused[event.reason] ?? ui.adoption.refused[0])
+        break
+      case "mannerResult": {
+        // 5 (a point received) is told by the 0x014b that follows it, with the giver's name.
+        const line = { 0: ui.manner.given, 3: ui.manner.gmBlock, 4: ui.manner.spamBlock }[event.result]
+        if (line) tell(line)
+        break
+      }
+      case "mannerGiven":
+        tell(event.muted ? ui.manner.mutedBy(event.by) : ui.manner.unmutedBy(event.by))
+        break
+      case "ranking":
+      case "characterName":
+        windows.ranking.handle(event)
+        break
+      case "rankingPoints": {
+        const kind = rankings[event.ranking]
+        if (kind) tell(ui.ranking.gained(ui.ranking.tabs[kind], event.points, event.total))
         break
       }
       case "talkieBox":
@@ -1204,6 +1235,9 @@ async function start() {
     const entity = state.entities.get(actor.id)
     const partyLeader = !state.party || state.party.members.get(state.accountId)?.leader
     const guild = state.guild
+    // Adoption: rAthena's pc_try_adopt wants a married asker of level 70 or more and a Novice or first job
+    // in the asker's party; the server checks the rest (marriage, rings) and says why it refuses.
+    const adoptable = state.party?.members.has(actor.id) && (state.self.level ?? 0) >= 70 && (entity?.job ?? actor.look?.job) <= 6
     openMenu(x, y, [
       { label: ui.world.whisper(name), action: () => hud.whisperTo(name) },
       { label: ui.inspectEquip.view, action: () => session.inspectEquipment(actor.id) },
@@ -1225,6 +1259,7 @@ async function start() {
       },
       guild?.master && actor.guildId && actor.guildId !== guild.id && { label: ui.guild.allyPlayer(name), action: () => session.guildAlly(actor.id) },
       guild?.master && actor.guildId && actor.guildId !== guild.id && { label: ui.guild.opposePlayer(name), action: () => session.guildOppose(actor.id) },
+      adoptable && { label: ui.adoption.adopt(name), action: () => session.adoptRequest(actor.id) },
       ![...state.friends.values()].some(entry => entry.name === name) && {
         label: ui.friends.addPlayer(name), action: () => {
           session.friendAdd(name)
@@ -1335,6 +1370,13 @@ async function start() {
       return false
     }
     switch (command) {
+      // The original client's ranking commands, each opening the Ranking window on its ranking.
+      case "blacksmith":
+      case "alchemist":
+      case "taekwon":
+      case "pk":
+        windows.ranking.show(command)
+        return true
       case "who":
         session.userCount()
         return true
@@ -1460,13 +1502,24 @@ async function start() {
     session.emote(id)
   }
 
+  // A muted character's manners are below 0, the minutes left (rAthena's SC_NOCHAT). The server drops what
+  // they say without a word, so the client says why.
+  function unmuted() {
+    const manner = state.self.derived.manner ?? 0
+    if (manner >= 0) return true
+    tell(ui.manner.cannotChat(-manner))
+    return false
+  }
+
   const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })
   const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
   hud = createHud(uiRoot, {
     state, locale, assets, windows, scene, questTracker, expTracker, onCancelAim: () => controls?.cancelAim(),
-    onChat: text => session.say(state.self.name, text),
-    onPartyChat: text => session.partySay(state.self.name, text),
-    onGuildChat: text => session.guildSay(state.self.name, text),
+    // @commands too: rAthena's SC_NOCHAT takes battle_config.manner_system as its first value, whose
+    // MANNER_NOCOMMAND bit (on by default) makes is_atcommand drop them.
+    onChat: text => unmuted() && session.say(state.self.name, text),
+    onPartyChat: text => unmuted() && session.partySay(state.self.name, text),
+    onGuildChat: text => unmuted() && session.guildSay(state.self.name, text),
     onChannelChat: (target, text) => session.channelSay(target, text),
     onWhisper: sendWhisper,
     onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
@@ -1525,6 +1578,7 @@ async function start() {
       onCastSkill: sk => { controls.aim({ ...sk, id: sk.id, level: sk.level, kind: sk.kind }); canvas.focus() },
     }),
     pet: createPet({ state, session, locale }),
+    ranking: createRanking({ session }),
     mercenary: createMercenary({
       state, session, locale, assets,
       onCastSkill: skill => { controls.aim({ ...skill, name: locale.skill(skill.id)?.name || skill.name }); canvas.focus() },

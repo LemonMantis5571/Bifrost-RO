@@ -16,7 +16,7 @@ import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
 import { textureFromRgba } from "./gl.mjs"
 import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet, spritePixelSize } from "./sprites.mjs"
-import { lookOf, lookPalettes, lookSprites } from "./look.mjs"
+import { cartSprite, lookOf, lookPalettes, lookSprites } from "./look.mjs"
 import { NO_FOG, SKY_COLOR, WorldMesh } from "./terrain.mjs"
 import { fogFor, parseFogTable } from "../formats/fog.mjs"
 import { WaterSurface } from "./water.mjs"
@@ -36,6 +36,8 @@ const portalJob = 45
 const unseenJobs = new Set([111, 139, 32767])
 const performingStatus = 69 // EFST_BDPLAYING
 const clairvoyanceStatus = 184 // EFST_CLAIRVOYANCE
+// EFST_ON_PUSH_CART: a merchant pushes a cart, its first value the cart type (rAthena's pc_setcart under NEW_CARTS).
+const pushCartStatus = 673
 
 // How far above the top of a character an emotion's balloon is centred: about half the balloon's height, so it sits
 // on the head as the original client draws it.
@@ -280,6 +282,8 @@ export class Scene {
     this.#clearUnits()
     this.selfDead = false
     this.map = map
+    // rAthena tells the character's cart again on every map (clif_spawn and clif_parse_LoadEndAck).
+    this.selfCart = 0
     this.selfId = accountId
     this.selfSpeed = undefined
     Object.assign(this.stats, { models: 0, groundTriangles: 0, modelTriangles: 0, waterCubes: 0 })
@@ -472,10 +476,10 @@ export class Scene {
     return [cell.x + 0.5, this.heightAt(cell.x, cell.y), -(cell.y + 0.5)]
   }
 
-  async #sheetFor(path, palettePath) {
-    const key = `${path}|${palettePath ?? ""}`
+  async #sheetFor(path, palettePath, actPath = path) {
+    const key = `${path}|${palettePath ?? ""}|${actPath}`
     if (!this.sheets.has(key)) {
-      this.sheets.set(key, loadSheet(this.gl, this.assets, path, palettePath, this.display.smooth).then(sheet => {
+      this.sheets.set(key, loadSheet(this.gl, this.assets, path, palettePath, this.display.smooth, actPath).then(sheet => {
         if (!sheet) console.warn(`Missing sprite files: ${path}`)
         return sheet
       }).catch(error => {
@@ -522,10 +526,26 @@ export class Scene {
     this.#dress(self)
   }
 
+  // Shows the cart `type` behind a merchant, or none for 0; a newer change wins over one still loading.
+  #pushCart(actor, type) {
+    const job = actor.look?.job
+    if (actor.cart === type && actor.cartJob === job) return
+    actor.cart = type
+    actor.cartJob = job
+    const token = (actor.carting = Symbol())
+    const files = cartSprite(type, job)
+    if (!files) { actor.cartSheet = undefined; return }
+    this.#sheetFor(`data/sprite/${files.sprite}`, undefined, `data/sprite/${files.act ?? files.sprite}`).then(sheet => {
+      if (actor.carting === token) actor.cartSheet = sheet
+    })
+  }
+
   // Loads the sprites for an actor's current look; a newer change wins over an older one still loading.
   #dress(actor) {
     const look = { ...actor.look }
     const token = (actor.dressing = Symbol())
+    // A baby's or a Super Novice's cart is drawn from other files, so a job change may change the cart.
+    if (actor.cart) this.#pushCart(actor, actor.cart)
     this.#lookSheets(look).then(sheets => {
       if (sheets.body && actor.dressing === token) {
         actor.sheets = sheets
@@ -548,15 +568,20 @@ export class Scene {
     if (this.selfDead) actor.die(-Infinity)
     this.#tag(actor)
     this.#dress(actor)
+    if (this.selfCart) this.#pushCart(actor, this.selfCart)
   }
 
   // ---- entities ----
 
-  async #creatureSheets(event) {
+  async #creatureSheets(event, accessory = 0) {
     if (event.job === portalJob || unseenJobs.has(event.job)) return {}
     const entity = this.locale.entity(event.job)
     if (!entity?.sprite) return {}
-    return { body: await this.#sheetFor(`data/sprite/${entity.sprite}`) }
+    const sprite = `data/sprite/${entity.sprite}`
+    // A pet wearing its accessory moves its own pictures with the accessory's act file (petinfo).
+    const worn = kindOf[event.kind] === "pet" && accessory ? this.locale.petAccessory(accessory) : undefined
+    const dressed = worn && await this.#sheetFor(sprite, undefined, `data/sprite/${worn}`)
+    return { body: dressed || await this.#sheetFor(sprite) }
   }
 
   handle(event, now = performance.now()) {
@@ -593,7 +618,8 @@ export class Scene {
             actor.job = event.job
             actor.level = kindOfIt?.level
             actor.fullHp = kindOfIt?.hp
-            this.#creatureSheets(event).then(sheets => { actor.sheets = sheets })
+            actor.accessory = event.headBottom ?? 0
+            this.#creatureSheets(event, actor.accessory).then(sheets => { actor.sheets = sheets })
             actor.unseen = unseenJobs.has(event.job)
             // A portal lasts as long as the server has it in the player's sight.
             if (event.job === portalJob) {
@@ -967,11 +993,36 @@ export class Scene {
         this.#updateAilmentTag(actor)
         break
       }
+      // A script's sound, heard from the NPC that played it, or at the character's own place when the
+      // NPC is out of sight (soundeffectall reaches the whole map).
+      case "soundEffect": {
+        if (event.act !== 0 || !event.file) break
+        const from = this.actors.get(event.id) ?? this.actors.get(this.selfId)
+        this.#sound(event.file, from, now)
+        break
+      }
+      // Another player's manners (SP_MANNER, 4): below 0 they are muted.
+      case "mannerChange": {
+        const actor = this.actors.get(event.id)
+        if (!actor || event.parameter !== 4) break
+        actor.muted = event.value < 0
+        this.#tag(actor)
+        break
+      }
+      case "cartOff": {
+        const self = this.actors.get(this.selfId)
+        if (self) this.#pushCart(self, 0)
+        this.selfCart = 0
+        break
+      }
       case "statusEffect": {
         const actor = this.actors.get(event.id)
+        // The character's own cart can be told before the character is placed on the map.
+        if (event.status === pushCartStatus && event.id === this.selfId) this.selfCart = event.on ? event.value || 1 : 0
         if (!actor) break
         if (event.on) actor.buffs.add(event.status)
         else actor.buffs.delete(event.status)
+        if (event.status === pushCartStatus) this.#pushCart(actor, event.on ? event.value || 1 : 0)
         if (event.status === performingStatus) {
           if (event.on) actor.startPerformance(now)
           else actor.stopPerformance()
@@ -1022,9 +1073,16 @@ export class Scene {
         break
       }
       // ZC_EMOTION: a face over someone's head (client/emotions.mjs), for one run of its picture.
-      case "petState":
-        if (event.kind === 4) this.actors.get(event.id)?.petPerform(event.value, now)
+      case "petState": {
+        const pet = this.actors.get(event.id)
+        if (event.kind === 4) pet?.petPerform(event.value, now)
+        // An accessory put on (its look) or taken off (0): the pet is drawn again with or without it.
+        if (event.kind === 3 && pet && pet.job !== undefined && pet.accessory !== event.value) {
+          pet.accessory = event.value
+          this.#creatureSheets({ job: pet.job, kind: 7 }, event.value).then(sheets => { if (pet.accessory === event.value) pet.sheets = sheets })
+        }
         break
+      }
       case "emote": {
         const actor = this.actors.get(event.id)
         const action = emotionAction(event.emote)
@@ -1761,6 +1819,9 @@ export class Scene {
       line.prepend(label)
     }
     label.textContent = GameState.displayName(actor.name)
+    // A muted player's name is shown dimmed, with what it means when pointed at (Bifrost's own mark).
+    tag.classList.toggle("muted", !!actor.muted)
+    tag.title = actor.muted ? ui.manner.tag : ""
     const quest = this.questMarkers?.get(actor.id)
     let marker = tag.querySelector(".quest-marker")
     if (quest && actor.kind === "npc") {

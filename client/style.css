@@ -2766,3 +2766,16 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .minimap-hover[hidden] { display: none; }
+
+/* The Ranking window (client/ui/ranking.mjs): ten numbered places, each a name and its points. */
+.rank-list { margin: 0; padding: 0; list-style: none; }
+.rank-row { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 6px; padding: 4px 6px; border-radius: 6px; font-size: 12px; }
+.rank-row:nth-child(odd) { background: rgba(255, 255, 255, 0.04); }
+.rank-place { color: var(--muted, inherit); text-align: right; font-variant-numeric: tabular-nums; }
+.rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-points { font-variant-numeric: tabular-nums; }
+.rank-own { margin: 8px 6px 0; }
+.rank-own:empty { display: none; }
+
+/* A muted player's name (rAthena's manners below 0): dimmed, a Bifrost addition. */
+.name-tag.muted .label { opacity: 0.55; font-style: italic; }

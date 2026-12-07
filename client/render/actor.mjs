@@ -38,6 +38,8 @@ export const actionsFor = kind => (kind === "player" || kind === "mercenary" ? p
 // Keeps stride continuously synced to ground distance without resetting legs on repeated clicks.
 const walkDistToMotion = 170.2
 const spriteLift = 0.2
+// How far behind a merchant their cart stands, in cells.
+const cartTrail = 1
 
 // Monk / Champion jobs share a 15-frame ATTACK2 sheet packing Normal (0..4), Triple Attack (5..8),
 // Chain Combo / Tiger Fist (9..12), and Combo Finish / Palm Push / Asura (13..14).
@@ -516,6 +518,10 @@ export class Actor {
     const bodyAnchor = bodyFrame.anchors?.[0]
     const quads = []
     let figure = 0 // the body's and head's quads, which the name tag and hit box are measured from
+    const cart = this.#cartQuads(position, heightAt, camera, shown)
+    // The cart trails behind the merchant: hidden by the body when they face the camera, in front of it
+    // when they walk away.
+    if (!facingAway(shown)) quads.push(...cart)
     for (const part of layerOrder(shown)) {
       const sheet = this.sheets[part]
       if (!sheet) continue
@@ -532,6 +538,7 @@ export class Actor {
         if (part === "body" || part === "head") figure++
       }
     }
+    if (facingAway(shown)) quads.push(...cart)
     // The name tag should stay level while the animation bobs up and down.
     if (figure && this.measuredSheets !== this.sheets && !this.dead) {
       const measured = quads.filter(quad => quad.sheet === body || quad.sheet === this.sheets.head)
@@ -562,6 +569,31 @@ export class Actor {
         }
         if (opacity < 1) quad.color[3] *= opacity
       }
+    }
+    return quads
+  }
+
+  // The pushed cart's quads. The cart stands one cell behind the merchant, opposite the way they face, and
+  // faces the same way. Its act has one action per direction, whose frames turn the wheels: they turn with
+  // the ground walked, as the body's steps do, and rest on the first frame when the merchant stands.
+  #cartQuads(position, heightAt, camera, shown) {
+    const sheet = this.cart ? this.cartSheet : undefined
+    if (!sheet || this.dead) return []
+    // The sprite direction (0 south, counted clockwise from above) as an angle on the map, north being +y.
+    const angle = ((6 - this.direction) * Math.PI) / 4
+    const x = position.x - Math.cos(angle) * cartTrail
+    const y = position.y - Math.sin(angle) * cartTrail
+    const origin = [x + 0.5, heightAt(x, y) + spriteLift, -(y + 0.5)]
+    const act = sheet.act.actions[shown] ?? sheet.act.actions[0]
+    if (!act?.frames.length) return []
+    const rolling = this.state === "walk"
+      ? Math.floor((this.walkDist * walkDistToMotion) / Math.max(24, act.interval || 150)) % act.frames.length
+      : 0
+    const quads = []
+    for (const layer of act.frames[rolling].layers) {
+      if (layer.sprIndex < 0) continue
+      const quad = layerQuad(sheet, layer, origin, camera, [0, 0])
+      if (quad) quads.push(quad)
     }
     return quads
   }

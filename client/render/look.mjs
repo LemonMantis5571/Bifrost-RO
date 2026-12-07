@@ -48,3 +48,30 @@ export async function lookSprites(locale, look) {
     ...locale.equipmentSprites(look, gender),
   }
 }
+
+// The cart a merchant pushes (rAthena's SC_PUSH_CART, its first value the cart type), as the original client
+// names its sprites in data/sprite/<effect>: carts 1 to 5 are <cart>, <cart>1 ... <cart>4, and carts 6 to 9 are
+// <cart>5 to <cart>8. A baby merchant pushes carts 1 to 5 with its own frame offsets (<baby><cart>... act files
+// over the same pictures) and carts 6 to 9 with pictures of its own (<cart>5<baby> ...). A Super Novice pushes
+// a cart of its own whatever the type (<supernovice><cart>, and <baby><supernovice><cart> for a Super Baby).
+// The folder and file names are Korean ("effect", "cart", "baby", "Super Novice"), spelled with code points.
+const effectFolder = String.fromCodePoint(0xc774, 0xd329, 0xd2b8)
+const cartName = String.fromCodePoint(0xc190, 0xc218, 0xb808)
+const babyName = String.fromCodePoint(0xbca0, 0xc774, 0xbe44)
+const superNoviceName = String.fromCodePoint(0xc288, 0xb178)
+// Baby Merchant, Baby Blacksmith and Baby Alchemist (rAthena's e_job).
+const babyMerchants = new Set([4028, 4033, 4041])
+const superNovice = 23
+const superBaby = 4045
+
+/** The sprite (and, for a baby's cart, the act file) of cart `type`, relative to data/sprite/; none for 0. */
+export function cartSprite(type, job) {
+  if (!(type >= 1 && type <= 9)) return undefined
+  const ownCart = `${effectFolder}/${superNoviceName}${cartName}`
+  if (job === superNovice) return { sprite: ownCart }
+  if (job === superBaby) return { sprite: ownCart, act: `${effectFolder}/${babyName}${superNoviceName}${cartName}` }
+  const name = `${cartName}${type > 1 ? type - 1 : ""}`
+  const sprite = `${effectFolder}/${name}`
+  if (!babyMerchants.has(job)) return { sprite }
+  return type <= 5 ? { sprite, act: `${effectFolder}/${babyName}${name}` } : { sprite: `${sprite}${babyName}` }
+}

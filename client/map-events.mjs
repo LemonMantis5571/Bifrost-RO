@@ -14,7 +14,7 @@ export function text(bytes, offset = 0, end = bytes.length) {
 
 // Parameter ids shared by the status packets (SP_* in rAthena).
 export const parameter = {
-  0: "speed", 1: "baseExp", 2: "jobExp", 5: "hp", 6: "maxHp", 7: "sp", 8: "maxSp", 9: "statusPoints",
+  0: "speed", 1: "baseExp", 2: "jobExp", 4: "manner", 5: "hp", 6: "maxHp", 7: "sp", 8: "maxSp", 9: "statusPoints",
   11: "baseLevel", 12: "skillPoints", 13: "str", 14: "agi", 15: "vit", 16: "int", 17: "dex", 18: "luk",
   20: "zeny", 22: "nextBaseExp", 23: "nextJobExp", 24: "weight", 25: "maxWeight", 41: "atk", 42: "atk2",
   43: "matk", 44: "matk2", 45: "def", 46: "def2", 47: "mdef", 48: "mdef2", 49: "hit", 50: "flee", 51: "flee2",
@@ -681,17 +681,18 @@ export function decodeMapPacket(id, bytes) {
       }
     // ---- status effects (the icons under the map) ----
     // ZC_MSG_STATE_CHANGE3: a status begins, with its whole and its remaining time in milliseconds.
-    // The server writes 9999 for a status without an end.
+    // The server writes 9999 for a status without an end. `value` is the status's first value, which
+    // rAthena sends for statuses flagged SendVal1 in status.yml (Push Cart's cart type, for one).
     case 0x0983:
       return {
         type: "statusEffect", status: data.getUint16(2, true), id: data.getUint32(4, true), on: bytes[8] !== 0,
-        total: data.getUint32(9, true), remaining: data.getUint32(13, true),
+        total: data.getUint32(9, true), remaining: data.getUint32(13, true), value: data.getInt32(17, true),
       }
     // ZC_MSG_STATE_CHANGE2: a status begins/ends with remaining time (no separate total).
     case 0x043f:
       return {
         type: "statusEffect", status: data.getUint16(2, true), id: data.getUint32(4, true), on: bytes[8] !== 0,
-        total: data.getUint32(9, true), remaining: data.getUint32(9, true),
+        total: data.getUint32(9, true), remaining: data.getUint32(9, true), value: data.getInt32(13, true),
       }
     // ZC_MSG_STATE_CHANGE: a status ends (or begins on a server that sends no times).
     case 0x0196:
@@ -700,7 +701,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x0984:
       return {
         type: "statusEffect", id: data.getUint32(2, true), status: data.getUint16(6, true), on: true,
-        total: data.getUint32(8, true), remaining: data.getUint32(12, true),
+        total: data.getUint32(8, true), remaining: data.getUint32(12, true), value: data.getInt32(16, true),
       }
     // ---- whispers ----
     // ZC_WHISPER: <length>.W <sender id>.L <sender>.24B <is admin>.B <message>
@@ -861,6 +862,48 @@ export function decodeMapPacket(id, bytes) {
     // name is a map, a job or a monster; the result says which message it is.
     case 0x020e:
       return { type: "starSkill", name: text(bytes, 2, 26), monster: data.getUint32(26, true), star: bytes[30], result: bytes[31] }
+    // ---- manners and mutes (rAthena clif.cpp: clif_manner_message, clif_GM_silence, clif_changemanner) ----
+    // ZC_ACK_GIVE_MANNER_POINT (0x014a): <result>.L, 0 a mute given, 3 and 4 chat blocks, 5 a point received
+    // (its giver follows in 0x014b).
+    case 0x014a:
+      return { type: "mannerResult", result: data.getUint32(2, true) }
+    // ZC_NOTIFY_MANNER_POINT_GIVEN (0x014b): <muted>.B <by>.24B, who muted the character or lifted the mute.
+    case 0x014b:
+      return { type: "mannerGiven", muted: bytes[2] === 1, by: text(bytes, 3, 27) }
+    // ZC_PAR_CHANGE_USER (0x01ab): <account>.L <parameter>.W <value>.L, another player's manners (SP_MANNER);
+    // below 0 they are muted for that many minutes.
+    case 0x01ab:
+      return { type: "mannerChange", id: data.getUint32(2, true), parameter: data.getInt16(6, true), value: data.getInt32(8, true) }
+    // ---- adoption (rAthena clif.cpp: clif_Adopt_request and clif_Adopt_reply) ----
+    // ZC_REQ_BABY (0x01f6): <asker's account>.L <partner's account>.L <asker's name>.24B: a married couple asks
+    // to adopt the character.
+    case 0x01f6:
+      return { type: "adoptAsk", account: data.getUint32(2, true), partner: data.getUint32(6, true), name: text(bytes, 10, 34) }
+    // ZC_BABYMSG (0x0216): <reason>.L why an adoption could not be asked (pc.hpp e_adopt_responses).
+    case 0x0216:
+      return { type: "adoptRefused", reason: data.getUint32(2, true) }
+    // ---- rankings (rAthena clif.cpp: clif_ranklist, clif_update_rankingpoint and clif_solved_charname) ----
+    // ZC_ACK_RANKING2 (0x0af6): <ranking>.W { <char id>.L }*10 { <points>.L }*10 <own points>.L. A place nobody
+    // holds has char id 0. The ranking is a number of client/protocol.mjs `rankings`.
+    case 0x0af6: {
+      const ranks = []
+      for (let n = 0; n < 10; n++) {
+        const charId = data.getUint32(4 + 4 * n, true)
+        if (charId) ranks.push({ charId, points: data.getUint32(44 + 4 * n, true) })
+      }
+      return { type: "ranking", ranking: data.getUint16(2, true), ranks, own: data.getUint32(84, true) }
+    }
+    // ZC_UPDATE_RANKING_POINT (0x097e): <ranking>.W <points gained>.L <total>.L.
+    case 0x097e:
+      return { type: "rankingPoints", ranking: data.getUint16(2, true), points: data.getUint32(4, true), total: data.getUint32(8, true) }
+    // ZC_ACK_REQNAME_BYGID (0x0af7): <flag>.W <char id>.L <name>.24B, the answer to CZ_REQNAME_BYGID2.
+    case 0x0af7:
+      return { type: "characterName", charId: data.getUint32(4, true), name: text(bytes, 8, 32) }
+    // ZC_SOUND (0x01d3): <file>.24B <act>.B <term>.L <unit>.L. A script's soundeffect: act 0 plays the file
+    // once from the unit (an NPC, mostly); rAthena notes that 1 (repeat) and 2 (stop) do nothing in the
+    // original client.
+    case 0x01d3:
+      return { type: "soundEffect", file: text(bytes, 2, 26), act: bytes[26], id: data.getUint32(31, true) }
     // Battlegrounds (rAthena clif.cpp). ZC_BATTLEFIELD_NOTIFY_CAMPINFO (0x02dd): which battleground team (its
     // bg_id) a character nearby fights for; 0 when it left the battleground.
     case 0x02dd:

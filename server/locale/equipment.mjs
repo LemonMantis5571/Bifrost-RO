@@ -6,6 +6,8 @@ import { LuaTable, decoders, loadLua, toJS } from "../lua/index.mjs"
 
 const tables = "data/luafiles514/lua files/datainfo/"
 const genderMark = { male: "남", female: "여" }
+// The monster sprite folder ("monster"), spelled with code points.
+const monsterFolder = String.fromCodePoint(0xbaac, 0xc2a4, 0xd130)
 
 // Shield views 1 to 4 are the classic shields; every other view has a file named after its number.
 const classicShields = { 1: "_가드", 2: "_버클러", 3: "_쉴드", 4: "_미러쉴드" }
@@ -74,6 +76,17 @@ export async function buildEquipment({ read, catalog, names, log }) {
   for (const id of new Set(robeNames.flatMap(table => Object.keys(table)))) {
     const found = robeNames.map(table => table[id]).find(name => typeof name === "string" && name && robeFolders.has(name.toLowerCase()))
     if (found) equipment.robes[id] = found.toLowerCase()
+  }
+
+  // A pet wearing its accessory is its own monster pictures moved by another act file, which petinfo's
+  // PetAccActNameTable names by the accessory's look (the value rAthena sends as the pet's lower headgear).
+  equipment.petAccessories = {}
+  const petRuns = await loadTables(read, ["petinfo.lub"])
+  const petAccessoryNames = spellings(petRuns, "PetAccActNameTable")
+  for (const id of new Set(petAccessoryNames.flatMap(table => Object.keys(table)))) {
+    const found = petAccessoryNames.map(table => table[id])
+      .find(name => typeof name === "string" && /[.]act$/i.test(name) && catalog.hasAsset(`data/sprite/${monsterFolder}/${name}`))
+    if (found) equipment.petAccessories[id] = `${monsterFolder}/${found.slice(0, -4)}`
   }
 
   log?.(`Equipment: ${Object.keys(equipment.weapons).length} weapon kinds, ${Object.keys(equipment.accessories).length} headgear sprites (${missingAccessories} without a file), ${Object.keys(equipment.robes).length} garments`)

@@ -121,8 +121,9 @@ const paletteOf = (assets, palettePath) => (palettePath ? assets.bytes(palettePa
 
 // `palettePath` recolours the sprite (dyed hair, dyed clothes); a palette that is missing or cannot be read
 // leaves the sprite in its own colours.
-export async function loadSheet(gl, assets, path, palettePath, smooth = 1) {
-  const [spr, act, palette] = await Promise.all([assets.bytes(`${path}.spr`), assets.bytes(`${path}.act`), paletteOf(assets, palettePath)])
+// `actPath` names another act file for the same pictures, as a baby merchant's cart has.
+export async function loadSheet(gl, assets, path, palettePath, smooth = 1, actPath = path) {
+  const [spr, act, palette] = await Promise.all([assets.bytes(`${path}.spr`), assets.bytes(`${actPath}.act`), paletteOf(assets, palettePath)])
   if (!spr || !act) return undefined
   const sheet = new SpriteSheet(gl, parseSpr(spr, palette, { fallbackOnMismatch: true }), parseAct(act), smooth)
   sheet.source = { path, palettePath }

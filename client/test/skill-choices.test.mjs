@@ -1,11 +1,12 @@
-// Skills that ask the player to choose: Auto Spell, Weapon Refine, Weapon Repair, Change Cart and the Star
-// Gladiator's Feeling and Hatred. The packets are laid out as rAthena's clif.cpp writes and reads them at
+// Skills that ask the player to choose: Auto Spell, Weapon Refine, Weapon Repair, Change Cart (and the cart
+// it shows) and the Star Gladiator's Feeling and Hatred. The packets are laid out as rAthena's clif.cpp writes and reads them at
 // PACKETVER 20220406 (clif_autospell, clif_item_refine_list, clif_item_repair_list, clif_feel_req,
 // clif_starskill and the matching clif_parse_ functions). The bytes are built by hand.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decodeMapPacket } from "../map-events.mjs"
 import { PacketStream, changeCart, lengths, refineWeapon, repairItem, saveStarPlace, selectAutoSpell } from "../protocol.mjs"
+import { cartSprite } from "../render/look.mjs"
 
 function frame(id, size, fill) {
   const bytes = new Uint8Array(size)
@@ -73,6 +74,39 @@ test("the lists and the star messages are framed at rAthena's lengths", () => {
   ])
   const frames = [...new PacketStream(lengths.map).push(stream)]
   assert.deepEqual(frames.map(f => [f.id, f.bytes.length]), [[0x0afb, 8], [0x0221, 27], [0x0b65, 28], [0x0253, 3], [0x020e, 32]])
+})
+
+test("a merchant's cart type arrives as the Push Cart status's first value", () => {
+  // ZC_EFST_SET_ENTER: account 2000003 comes into sight pushing cart 4 (EFST_ON_PUSH_CART, 673).
+  const arrives = frame(0x0984, 28, data => {
+    data.setUint32(2, 2000003, true)
+    data.setUint16(6, 673, true)
+    data.setUint32(8, 9999, true)
+    data.setUint32(12, 9999, true)
+    data.setInt32(16, 4, true)
+  })
+  assert.equal(decodeMapPacket(0x0984, arrives).value, 4)
+  // ZC_MSG_STATE_CHANGE3: the character's own cart becomes cart 2.
+  const changes = frame(0x0983, 29, (data, bytes) => {
+    data.setUint16(2, 673, true)
+    data.setUint32(4, 2000001, true)
+    bytes[8] = 1
+    data.setInt32(17, 2, true)
+  })
+  assert.deepEqual([decodeMapPacket(0x0983, changes).status, decodeMapPacket(0x0983, changes).value], [673, 2])
+})
+
+test("each cart type is drawn from the install's cart sprites, a baby's and a Super Novice's from their own", () => {
+  const korean = (...points) => String.fromCodePoint(...points)
+  const folder = korean(0xc774, 0xd329, 0xd2b8), cart = korean(0xc190, 0xc218, 0xb808), baby = korean(0xbca0, 0xc774, 0xbe44)
+  const superNovice = korean(0xc288, 0xb178)
+  assert.equal(cartSprite(0, 5), undefined)
+  assert.deepEqual(cartSprite(1, 5), { sprite: `${folder}/${cart}` })
+  assert.deepEqual(cartSprite(5, 10), { sprite: `${folder}/${cart}4` })
+  assert.deepEqual(cartSprite(2, 4028), { sprite: `${folder}/${cart}1`, act: `${folder}/${baby}${cart}1` })
+  assert.deepEqual(cartSprite(7, 4041), { sprite: `${folder}/${cart}6${baby}` })
+  assert.deepEqual(cartSprite(3, 23), { sprite: `${folder}/${superNovice}${cart}` })
+  assert.deepEqual(cartSprite(1, 4045), { sprite: `${folder}/${superNovice}${cart}`, act: `${folder}/${baby}${superNovice}${cart}` })
 })
 
 test("Weapon Refine's outcome decodes with the weapon it was for", () => {

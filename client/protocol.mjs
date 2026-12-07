@@ -441,6 +441,38 @@ export function saveStarPlace(star) {
   return bytes
 }
 
+// ---- Adoption (rAthena clif.cpp: clif_parse_Adopt_request and clif_parse_Adopt_reply) ----
+
+// CZ_REQ_JOIN_BABY (0x01f9): asks the player of this account to become the couple's child.
+export const adoptRequest = accountId => withId(0x01f9, accountId)
+
+// CZ_JOIN_BABY (0x01f7): <asker>.L <asker's partner>.L <accepted>.L, the answer to ZC_REQ_BABY. rAthena checks
+// that the first account is the one that asked.
+export function adoptReply(asker, partner, accepted) {
+  const bytes = packet(0x01f7, 14)
+  const data = view(bytes)
+  data.setUint32(2, asker >>> 0, true)
+  data.setUint32(6, partner >>> 0, true)
+  data.setUint32(10, accepted ? 1 : 0, true)
+  return bytes
+}
+
+// ---- Rankings (rAthena clif.cpp: clif_parse_ranklist and clif_parse_SolveCharName) ----
+
+// The rankings rAthena keeps, by the number CZ_REQ_RANKING and ZC_ACK_RANKING2 carry (e_rank in clif.hpp).
+export const rankings = ["blacksmith", "alchemist", "taekwon", "pk"]
+
+// CZ_REQ_RANKING (0x097c): asks for the top ten of a ranking (/blacksmith, /alchemist, /taekwon, /pk).
+export function requestRanking(kind) {
+  const bytes = packet(0x097c, 4)
+  view(bytes).setUint16(2, Math.max(0, rankings.indexOf(kind)), true)
+  return bytes
+}
+
+// CZ_REQNAME_BYGID2 (0x0369 in rAthena's clif_shuffle.hpp after 20180307): the name of a character by its
+// number, online or not. The answer is ZC_ACK_REQNAME_BYGID (0x0af7).
+export const requestCharacterName = charId => withId(0x0369, charId)
+
 // ---- Pets (rAthena clif.cpp: clif_parse_CatchPet, clif_parse_PetMenu, clif_parse_ChangePetName,
 // clif_parse_SelectEgg and clif_parse_SendEmotion) ----
 
