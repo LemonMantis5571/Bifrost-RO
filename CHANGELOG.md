@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.8.0 — 2026-12-07
+
+- **World Map.** `Alt+N` or the Map button in the dock opens the world map from your install, with every town, field and dungeon marked, their monster levels, and the map you are on highlighted.
+- **Monk combos.** While a combo window is open, the skills that may follow glow on the skill bar. A follower pressed a little early is sent when the window opens, so Chain Combo, Combo Finish and the rest of the chain land as they do in the original client.
+- **Battle mode.** `/bm` (or `/battlemode`) lets Q to O use skill bar row 3 and A to L row 4. Keys you bound to something else keep their meaning.
+- **Inventory favorites.** Move an item to the Favorites tab from its menu, and back again. The server keeps the choice.
+- **Screenshots.** Print Screen saves a picture of the game. Shift+Print Screen saves one with the windows; the browser asks first which tab to capture.
+- **Emotes and notices.** `/bangbang`, `/bingbing` and `/doridori` work. The game tells you when a map refuses a teleport, when your equipment is damaged, when an MVP gives no item, and when you are divorced. Gospel messages are shown.
+- **Fights and ceremonies.** Blade Stop holds both fighters in place, weddings show their effect, job and look changes show at once, and a PvP map shows your place at the top of the screen.
+- Hosts rebuild their text tables on the next start.
+
 ## v0.7.1 — 2026-12-06
 
 - **Merchant carts are drawn.** A merchant's cart follows one cell behind the character, its wheels turn as it walks, and it shows the cart picked with Change Cart, including the Baby and Super Novice carts.
