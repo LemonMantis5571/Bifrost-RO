@@ -26,6 +26,9 @@ import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { optionEffects, skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
+// The server's head_dir is 0 (straight), 1 (right) or 2 (left); anything else looks straight.
+const headPose = value => (value === 1 || value === 2 ? value : 0)
+
 // The GM perfect hide (rAthena OPTION_INVISIBLE): a spectator's own camera wears it (client/watch-session.mjs).
 const spectatorHide = 0x0040
 
@@ -650,6 +653,7 @@ export class Scene {
         actor.opt2 = event.opt2 ?? actor.opt2
         this.#setOptions(actor, event.effect ?? actor.option, now, false)
         if (event.direction !== undefined) actor.direction = spriteDirection(event.direction)
+        if (event.headDirection !== undefined) actor.headDir = headPose(event.headDirection)
         const partyMember = !actor.self ? this.partyMembers?.get(actor.id) : undefined
         if (event.maxHp > 0) this.#setHealth(actor, event.hp, event.maxHp)
         else if (partyMember?.maxHp > 0) this.#setHealth(actor, partyMember.hp, partyMember.maxHp)
@@ -848,7 +852,10 @@ export class Scene {
         break
       case "turn": {
         const actor = this.actors.get(event.id)
-        if (actor && !actor.path) actor.direction = spriteDirection(event.direction)
+        if (actor && !actor.path) {
+          actor.direction = spriteDirection(event.direction)
+          actor.headDir = headPose(event.headDirection)
+        }
         break
       }
       case "recovery": {

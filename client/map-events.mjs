@@ -530,7 +530,8 @@ export function decodeMapPacket(id, bytes) {
         name: text(bytes, 19, 70),
       }
     case 0x009c:
-      return { type: "turn", id: data.getUint32(2, true), direction: bytes[8] & 7 }
+      // ZC_CHANGE_DIRECTION: the head's direction (0 straight, 1 right, 2 left) comes before the body's.
+      return { type: "turn", id: data.getUint32(2, true), direction: bytes[8] & 7, headDirection: data.getUint16(6, true) }
     case 0x02cb:
       return { type: "instanceQueue", name: text(bytes, 2, 63), queue: data.getInt16(63, true) }
     case 0x02cc:

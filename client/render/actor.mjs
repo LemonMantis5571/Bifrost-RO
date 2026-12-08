@@ -102,6 +102,8 @@ export class Actor {
     this.self = self
     this.sheets = sheets
     this.direction = direction
+    // Where the head looks while standing or sitting: 0 straight, 1 right, 2 left (the server's head_dir).
+    this.headDir = 0
     this.speed = speed || defaultStepMs
     this.sex = sex
     this.cell = { ...cell }
@@ -303,6 +305,7 @@ export class Actor {
       return
     }
     this.sitting = false
+    this.headDir = 0
     this.path = steps.map(step => ({ ...step }))
     this.pathStart = now
     this.walkStartDist = this.walkDist
@@ -351,6 +354,7 @@ export class Actor {
     if (facing !== undefined) this.direction = facing
     if (Math.hypot(dx, dy) < 0.05) return this.teleport(cell, now)
     this.sitting = false
+    this.headDir = 0
     this.cell = { ...current }
     this.path = [{ ...current }, { x: cell.x, y: cell.y }]
     this.pathStart = now
@@ -437,8 +441,9 @@ export class Actor {
       const offset = Math.min(span - 1, Math.floor(elapsed / frameStep))
       return { index: start + offset, lap: 0 }
     }
-    // The few frames of standing still and of sitting are head poses, not an animation.
-    if ((this.state === "idle" && count <= 3) || this.action === "sit") return { index: 0, lap: 0 }
+    // The few frames of standing still and of sitting are head poses, not an animation: straight, right, left
+    // (the original client picks the body's frame by head_dir as well, so the shoulders follow the head).
+    if ((this.state === "idle" && count <= 3) || this.action === "sit") return { index: this.#headPose(count), lap: 0 }
     if (this.state === "walk") {
       // Continuous distance-driven walk cycle (matches RO client): feet stay locked to ground distance
       // and never reset to frame 0 on repeated clicks or path updates.
@@ -448,6 +453,11 @@ export class Actor {
     }
     const frames = Math.floor(elapsed / baseInterval)
     return { index: frames % count, lap: Math.floor(frames / count) }
+  }
+
+  // The frame of a 3-frame standing or sitting pose that shows the head's direction; a monster has none.
+  #headPose(count) {
+    return this.kind === "player" && count === 3 ? this.headDir : 0
   }
 
   // Picks the frame of an attached sprite part (`head`, headgear, `weapon`, `shield`, `robe`).
@@ -466,13 +476,14 @@ export class Actor {
     const usableCount = hasDoridori && count >= 3 ? Math.floor(count / 3) : count
     if (isHeadgear && !this.dead && usableCount > 1 && (this.action === "idle" || this.action === "sit" || usableCount !== bodyCount || !exact)) {
       const interval = act.interval || 150
-      return act.frames[Math.floor(Math.max(0, now) / interval) % usableCount]
+      const segment = hasDoridori && count >= 3 && this.kind === "player" ? this.headDir * usableCount : 0
+      return act.frames[segment + Math.floor(Math.max(0, now) / interval) % usableCount]
     }
     if (isRobe && !this.dead && count > 3 && (this.action === "idle" || this.action === "sit" || count !== bodyCount || !exact)) {
       const interval = act.interval || 150
       return act.frames[Math.floor(Math.max(0, now) / interval) % count]
     }
-    if (hasDoridori && usableCount <= 1) return act.frames[0]
+    if (hasDoridori && usableCount <= 1) return act.frames[this.action === "idle" || this.action === "sit" ? this.#headPose(count) : 0]
     // An 8-action static attachment falling back to its idle directional pose uses frame 0 (facing straight).
     if (!exact && count <= 3) return act.frames[0]
     if (usableCount === bodyCount) return act.frames[bodyFrameIndex]

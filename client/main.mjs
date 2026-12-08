@@ -1325,7 +1325,12 @@ async function start() {
       },
       guild?.master && actor.guildId && actor.guildId !== guild.id && { label: ui.guild.allyPlayer(name), action: () => session.guildAlly(actor.id) },
       guild?.master && actor.guildId && actor.guildId !== guild.id && { label: ui.guild.opposePlayer(name), action: () => session.guildOppose(actor.id) },
-      adoptable && { label: ui.adoption.adopt(name), action: () => session.adoptRequest(actor.id) },
+      // pc_try_adopt refuses without a word when a parent's Wedding Ring (2634 or 2635) is not worn.
+      adoptable && { label: ui.adoption.adopt(name), action: () => {
+        const ring = [...state.items.values()].some(item => (item.id === 2634 || item.id === 2635) && item.equipped)
+        if (ring) session.adoptRequest(actor.id)
+        else tell(ui.adoption.ring)
+      } },
       ![...state.friends.values()].some(entry => entry.name === name) && {
         label: ui.friends.addPlayer(name), action: () => {
           session.friendAdd(name)
@@ -1390,8 +1395,13 @@ async function start() {
       if (!self || state.self.dead) return true
       const facing = spriteDirection(self.direction)
       doriHead = doriHead === 1 ? 2 : 1
+      // rAthena tells only the others (clif_changed_dir, AREA_WOS), so the head turns here too.
       session.turn(facing, doriHead)
-      setTimeout(() => session.turn(facing, 0), 250)
+      self.headDir = doriHead
+      setTimeout(() => {
+        session.turn(facing, 0)
+        if (!self.path) self.headDir = 0
+      }, 250)
       if (state.self.sitting) session.doridori()
       return true
     }
@@ -1805,14 +1815,21 @@ async function start() {
     }
   }
   function takeScreenshot(withWindows = false) {
-    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "_").slice(0, 15)
+    // The player's own clock, as the original client names its screenshots.
+    const now = new Date()
+    const two = value => String(value).padStart(2, "0")
+    const stamp = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}_${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`
     const name = `screen_${state.self.name || "bifrost"}_${stamp}.jpg`
-    const picture = withWindows && navigator.mediaDevices?.getDisplayMedia ? captureTab() : scene.capture()
+    // A browser that refuses the tab capture (or has none, or the player says no) still gets the game's picture.
+    let windowsLeftOut = withWindows && !navigator.mediaDevices?.getDisplayMedia
+    const picture = withWindows && !windowsLeftOut
+      ? captureTab().catch(() => { windowsLeftOut = true; return scene.capture() })
+      : scene.capture()
     picture.then(blob => {
       const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name })
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-      tell(ui.notices.screenshot(name))
+      tell(windowsLeftOut ? ui.notices.screenshotNoWindows(name) : ui.notices.screenshot(name))
     }).catch(() => tell(ui.notices.screenshotFailed))
   }
 

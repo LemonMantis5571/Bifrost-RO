@@ -349,3 +349,37 @@ test("stride follows the entire route even when rendering skips corners or whole
   actor.position(300)
   assert.equal(actor.walkDist, 3, "an entire leg between rendered frames still contributes its stride")
 })
+
+test("a player's head turns right or left while standing or sitting, as the original client shows head_dir", () => {
+  const mkFrames = count => Array.from({ length: count }, (_, i) => ({
+    layers: [{ x: 0, y: 0, sprIndex: i, sprType: 0 }],
+    anchors: [{ x: 0, y: 0 }],
+    eventId: -1,
+  }))
+  const makeSheet = actions => ({
+    act: { actions, events: [] },
+    frameRect: layer => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1, idx: layer.sprIndex }),
+  })
+  // Idle and sit keep three poses each: straight, right, left. An animated headgear packs 8 frames per pose.
+  const body = makeSheet(Array.from({ length: 104 }, () => ({ frames: mkFrames(3), interval: 150 })))
+  const head = makeSheet(Array.from({ length: 104 }, () => ({ frames: mkFrames(3), interval: 150 })))
+  const animatedHat = makeSheet(Array.from({ length: 8 }, () => ({ frames: mkFrames(24), interval: 96 })))
+  const camera = new Camera()
+  camera.yaw = 0
+  camera.update()
+  const actor = new Actor({ id: 1, kind: "player", cell: { x: 0, y: 0 }, direction: 0, sheets: { body, head, headTop: animatedHat } })
+  const idxOf = (quads, sheet) => quads.find(q => q.sheet === sheet).rect.idx
+  actor.headDir = 2
+  const left = actor.quads(camera, () => 0, 500)
+  assert.equal(idxOf(left, body), 2)
+  assert.equal(idxOf(left, head), 2)
+  assert.equal(idxOf(left, animatedHat), 16 + Math.floor(500 / 96) % 8)
+  actor.sitting = true
+  actor.headDir = 1
+  const sitting = actor.quads(camera, () => 0, 0)
+  assert.equal(idxOf(sitting, body), 1)
+  assert.equal(idxOf(sitting, head), 1)
+  // A walk looks straight ahead again.
+  actor.walk([{ x: 0, y: 0 }, { x: 1, y: 0 }], 0)
+  assert.equal(actor.headDir, 0)
+})

@@ -807,6 +807,7 @@ export const ui = {
     accept: "Accept",
     decline: "Decline",
     refused: ["You cannot adopt more than 1 child.", "You must be at least character level 70 in order to adopt someone.", "You cannot adopt a married person."],
+    ring: "Wear your Wedding Ring to adopt; your partner must wear theirs too.",
   },
   // Mutes (rAthena's @mute and manner points): what the muted character and the one who muted them are told.
   manner: {
@@ -852,6 +853,7 @@ export const ui = {
     screenshot: name => `Screenshot saved as ${name}.`,
     screenshotFailed: "The screenshot could not be taken.",
     screenshotAsk: "Choose this tab in the browser's question to take the screenshot with the windows.",
+    screenshotNoWindows: name => `The browser did not let the windows be captured, so ${name} shows the game alone.`,
   },
   // The World Map window (client/ui/worldmap.mjs).
   worldMap: {
