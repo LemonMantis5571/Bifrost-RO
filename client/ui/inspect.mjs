@@ -21,6 +21,10 @@ const inspectOrder = [
   ["Shoes", equipSlots.shoes],
   ["Acc L", equipSlots.accessoryLeft],
   ["Acc R", equipSlots.accessoryRight],
+  ["C. Top", equipSlots.costumeTop, true],
+  ["C. Mid", equipSlots.costumeMid, true],
+  ["C. Low", equipSlots.costumeLow, true],
+  ["C. Garment", equipSlots.costumeGarment, true],
 ]
 
 /** Shows another player's equipped gear received via 0x0b37. */
@@ -44,13 +48,14 @@ export function createEquipInspect({ state, locale, assets, onInspect }) {
       el("strong", { textContent: info.name || "Player" }),
       el("span", { class: "faint", textContent: jobName }))
 
-    const rows = inspectOrder.map(([label, bit]) => {
+    const rows = inspectOrder.flatMap(([label, bit, optional]) => {
       const item = info.items.find(entry => (entry.equipped & bit) === bit)
-      return el("div", { class: "inspect-slot" },
+      if (optional && !item) return []
+      return [el("div", { class: "inspect-slot" },
         el("span", { class: "inspect-label faint", textContent: label }),
         item
           ? itemSlot({ item, info: locale.item(item.id), assets, locale, onInspect })
-          : el("div", { class: "inspect-empty faint", textContent: "—" }))
+          : el("div", { class: "inspect-empty faint", textContent: "—" }))]
     })
     body.replaceChildren(head, el("div", { class: "inspect-grid" }, ...rows))
     win.open()

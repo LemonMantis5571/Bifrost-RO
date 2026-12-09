@@ -327,7 +327,7 @@ export const skillEffects = {
   371: { hitBuiltin: "hit_asura", sound: `${fx}${monTiger}`, quake: 0.25 }, // Tiger Knuckle Fist
   372: { hitBuiltin: "hit_normal", sound: `${fx}${monCrush}` }, // Chain Crush Combo
   373: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion
-  374: { self: "mentalbreak", target: "recovery", sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Soul Change
+  374: { selfBuiltin: "soul_change", sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Soul Change
   375: { target: strSoulBurn, element: "ghost" }, // Soul Siphon / Soul Burn
   378: { selfBuiltin: "edp_aura", sound: `${fx}assasin_cloaking` }, // Enchant Deadly Poison
   379: { releaseBuiltin: "soul_destroyer", sound: `${fx}${monCall}` }, // Soul Destroyer
@@ -647,7 +647,7 @@ export const specialEffects = {
   369: { effect: "twohand", sound: `${fx}knight_twohandquicken` }, // EF_LKCONCENTRATION
   386: { effect: "concentration", sound: `${fx}hunter_detecting` }, // EF_TRUESIGHT
   406: { effect: strSoulBurn }, // EF_SOULBURN
-  407: { effect: "recovery", sound: `${fx}${pfSoulChange}` }, // EF_SOULCHANGE
+  407: { builtin: "soul_change", sound: `${fx}${pfSoulChange}` }, // EF_SOULCHANGE
   474: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE2
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY

@@ -1064,6 +1064,10 @@ export class Scene {
         if (!actor) break
         if (event.on) actor.buffs.add(event.status)
         else actor.buffs.delete(event.status)
+        if (event.status === 31 && event.on && this.#onceFx(`fx:${event.id}:energycoat`, now, 400)) {
+          this.effects.play("energycoat", this.#follow(actor), { start: now })
+          this.#sound("effect/ef_glasswall.wav", actor, now)
+        }
         if (event.status === pushCartStatus) this.#pushCart(actor, event.on ? event.value || 1 : 0)
         if (event.status === performingStatus) {
           if (event.on) actor.startPerformance(now)

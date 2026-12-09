@@ -10,8 +10,36 @@
 import { deflateZlib, encodeEmblemBitmap } from "../guild-emblems.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
+import { icon } from "./icons.mjs"
 import { askText, openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
+
+const GUILD_SVG_NS = "http://www.w3.org/2000/svg"
+const GUILD_ICONS = {
+  shield: "M8 1.6 13 3.5v4c0 3.3-2.1 5.6-5 6.8-2.9-1.2-5-3.5-5-6.8v-4L8 1.6Zm0 2.1L5 4.8v2.7c0 2.2 1.3 3.8 3 4.7 1.7-.9 3-2.5 3-4.7V4.8L8 3.7Z",
+  info: "M8 1.6 13 3.5v4c0 3.3-2.1 5.6-5 6.8-2.9-1.2-5-3.5-5-6.8v-4L8 1.6Z",
+  members: "M6 2.6a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8Zm5 .9a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM2 12.6c0-2 1.8-3.4 4-3.4s4 1.4 4 3.4v.9H2v-.9Zm8.7-2.6c1.8.2 3.3 1.2 3.3 2.8v.7h-2.9v-.9c0-1-.3-1.9-.9-2.6h.5Z",
+  positions: "M2.2 11.8 1.6 4.6 5.2 7.2 8 3.2 10.8 7.2 14.4 4.6 13.8 11.8H2.2Zm0 1.4h11.6v1.2H2.2v-1.2Z",
+  skills: "M8 1.3 9.7 5.6 14 7.2 9.7 8.8 8 13.2 6.3 8.8 2 7.2 6.3 5.6 8 1.3Z",
+  notice: "M3 2.2h10a1 1 0 0 1 1 1v9.6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1Zm1.8 2.6v1.4h6.4V4.8H4.8Zm0 2.8V9h6.4V7.6H4.8Zm0 2.8v1.4h4.2v-1.4H4.8Z",
+  expelled: "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8Zm3.1 4.2L9.1 8l2 2-1.1 1.1-2-2-2 2L4.9 10l2-2-2-2L6 4.9l2 2 2-2 1.1 1.1Z",
+  check: "M6.5 11.8 3.2 8.5l1.2-1.2 2.1 2.1 5.1-5.1 1.2 1.2-6.3 6.3Z",
+}
+
+function gGlyph(name, className = "guild-ico") {
+  const svg = document.createElementNS(GUILD_SVG_NS, "svg")
+  svg.setAttribute("viewBox", "0 0 16 16")
+  svg.setAttribute("aria-hidden", "true")
+  svg.setAttribute("class", className)
+  const path = document.createElementNS(GUILD_SVG_NS, "path")
+  path.setAttribute("fill", "currentColor")
+  path.setAttribute("d", GUILD_ICONS[name] ?? GUILD_ICONS.shield)
+  svg.append(path)
+  return svg
+}
+
+// Emperium item ID (required by rAthena guild_create).
+const emperiumId = 714
 
 // The rights in a position's mode (e_guild_permission in rAthena's guild.hpp).
 const mayInvite = 0x01
@@ -21,7 +49,7 @@ const mayStore = 0x100
 // What CZ_REQ_GUILD_MENU asks for, by tab.
 const pages = { info: 0, members: 1, positions: 2, skills: 3, expelled: 4 }
 
-export function createGuild({ state, locale, session, emblems, onWhisper, onNotice }) {
+export function createGuild({ state, locale, session, assets, emblems, onWhisper, onNotice }) {
   const words = ui.guild
   let tab = "info"
   const tabs = el("div", { class: "tabs guild-tabs", role: "tablist" })
@@ -67,13 +95,13 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
       return
     }
     tabs.replaceChildren(...Object.entries(words.tabs).map(([key, label]) => el("button", {
-      type: "button", role: "tab", class: "guild-tab", textContent: label, "aria-selected": String(tab === key),
+      type: "button", role: "tab", class: "guild-tab", "aria-selected": String(tab === key),
       onClick: () => {
         tab = key
         if (pages[key] !== undefined) session.guildPage(pages[key])
         render()
       },
-    })))
+    }, gGlyph(key, "guild-ico tab-ico"), el("span", { textContent: label }))))
     if (tab === "positions" && positionDraft) return
     if (tab === "notice" && noticeDraft) return
     content.replaceChildren(...{ info, members, positions, skills, notice, expelled }[tab](guild))
@@ -82,17 +110,39 @@ export function createGuild({ state, locale, session, emblems, onWhisper, onNoti
   function foundGuild() {
     const input = el("input", { class: "input", maxLength: 23, placeholder: words.name, "aria-label": words.name, autocomplete: "off", spellcheck: false })
     input.addEventListener("keydown", event => event.stopPropagation())
+    let empCount = 0
+    for (const item of state.items.values()) {
+      if (item.id === emperiumId && !item.equipped) empCount += item.count ?? 1
+    }
+    const empArt = el("span", { class: "guild-emp-art" }, gGlyph("shield", "guild-ico lg"))
+    const paintEmp = () => {
+      const empInfo = locale?.item(emperiumId)
+      if (assets && empInfo?.icon) empArt.replaceChildren(icon(assets, empInfo.icon))
+    }
+    paintEmp()
+    locale?.prepareItems?.([emperiumId]).then(paintEmp).catch(() => {})
     return el("div", { class: "guild-none" },
-      el("p", { class: "muted", textContent: words.none }),
+      el("div", { class: "guild-found-hero" },
+        el("span", { class: "guild-found-crest" }, gGlyph("shield", "guild-ico hero")),
+        el("div", { class: "guild-found-copy" },
+          el("strong", { textContent: words.create }),
+          el("p", { class: "muted", textContent: words.none }))),
+      el("div", { class: `guild-emp-card${empCount > 0 ? " ready" : ""}` },
+        empArt,
+        el("div", { class: "guild-emp-meta" },
+          el("strong", { textContent: "Emperium" }),
+          el("span", { class: "guild-emp-status" },
+            empCount > 0 ? gGlyph("check", "guild-ico tiny") : null,
+            empCount > 0 ? ` ${empCount} in bag — ready to found` : " 1× required in bag (consumed on creation)"))),
       el("form", {
-        class: "row-form",
+        class: "row-form guild-found-form",
         onSubmit: event => {
           event.preventDefault()
           const name = input.value.trim()
           if (name) session.guildCreate(name)
         },
-      }, input, el("button", { class: "btn primary small", type: "submit", textContent: words.create })),
-      el("p", { class: "muted small", textContent: words.createHint }))
+      }, input, el("button", { class: "btn primary small", type: "submit" }, gGlyph("positions", "guild-ico tiny"), el("span", { textContent: words.create }))),
+      el("p", { class: "guild-found-tip" }, "Tip: you can also type ", el("code", { textContent: "/guild <name>" }), " in chat."))
   }
 
   const fact = (label, value) => el("div", { class: "fact" }, el("span", { class: "label", textContent: label }), el("span", { class: "value", textContent: value }))

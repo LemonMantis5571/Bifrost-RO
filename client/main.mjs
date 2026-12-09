@@ -1290,7 +1290,7 @@ async function start() {
     if (item.equipped) session.unequip(item.index)
     else if (usable.has(item.kind)) session.use(item.index)
     else if (item.kind === petArmorKind) session.equip(item.index, 0)
-    else if (gear.has(item.kind) && wearLocation(item)) session.equip(item.index, wearLocation(item))
+    else if (gear.has(item.kind) && wearLocation(item, locale.item(item.id))) session.equip(item.index, wearLocation(item, locale.item(item.id)))
   }
 
   function firstEmptyHotkey() {
@@ -1302,7 +1302,7 @@ async function start() {
     const info = locale.item(item.id)
     const action = reviveTokenIds.has(item.id)
       ? (state.self.dead ? ui.inventory.use : undefined)
-      : item.kind === cardKind ? ui.inventory.compound : item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : item.kind === petArmorKind || (gear.has(item.kind) && wearLocation(item)) ? ui.inventory.equip : undefined
+      : item.kind === cardKind ? ui.inventory.compound : item.equipped ? ui.inventory.unequip : usable.has(item.kind) ? ui.inventory.use : item.kind === petArmorKind || (gear.has(item.kind) && wearLocation(item, info)) ? ui.inventory.equip : undefined
     openMenu(x, y, [
       { label: ui.inventory.inspect, action: () => inspectItem(info, item) },
       action && { label: action, action: () => activateItem(item) },
@@ -1338,7 +1338,7 @@ async function start() {
     if (!item) return tell(ui.skillbar.missing(nameOf(key.id)))
     if (usable.has(item.kind)) session.use(item.index)
     else if (item.equipped) session.unequip(item.index)
-    else if (gear.has(item.kind)) session.equip(item.index, wearLocation(item))
+    else if (gear.has(item.kind)) session.equip(item.index, wearLocation(item, locale.item(item.id)))
   }
 
   // A right click in the world.
@@ -1779,7 +1779,7 @@ async function start() {
     }),
     quests: createQuests({ state, locale, session, tracking }),
     party: createParty({ state, locale, session, assets, onWhisper: name => hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => controls?.selectActor(id) }),
-    guild: createGuild({ state, locale, session, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
+    guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: Boolean(watching) }),
     leveling: createLeveling({ state, locale }),
     npc: createNpcWindow({ state, session, locale, assets }),

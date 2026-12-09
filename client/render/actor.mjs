@@ -642,6 +642,7 @@ export class Actor {
       return [1.26 + pulse, 0.82, 0.68] // Critical Explosion / Fury
     }
     if (this.buffs.has(87)) return [1.1, 1.12, 1.24] // Steel Body
+    if (this.buffs.has(31)) return [0.5, 0.52, 0.62] // Energy Coat (EFST_ENERGYCOAT): classic darker sprite tint
     if (this.opt2 & 0x0010) return [0.72, 0.74, 0.82] // Blind (0x0010)
     return undefined
   }

@@ -9,6 +9,7 @@ import { parseGates } from "./skill-gates.mjs"
 export const equipSlots = {
   headTop: 0x100, headMid: 0x200, headBottom: 0x001, weapon: 0x002, shield: 0x020, armor: 0x010,
   garment: 0x004, shoes: 0x040, accessoryLeft: 0x008, accessoryRight: 0x080, ammo: 0x8000,
+  costumeTop: 0x0400, costumeMid: 0x0800, costumeLow: 0x1000, costumeGarment: 0x2000,
 }
 
 const chatLimit = 300

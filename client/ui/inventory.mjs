@@ -12,7 +12,7 @@ import { createWindow } from "./window.mjs"
 
 // rAthena item types as sent in the inventory list.
 export const usable = new Set([0, 2, 11, 18])
-export const gear = new Set([4, 5, 7, 8, 10])
+export const gear = new Set([4, 5, 7, 8, 10, 12])
 export const cardKind = 6
 const tabOf = kind => (usable.has(kind) ? "items" : gear.has(kind) ? "equipment" : "other")
 
@@ -196,8 +196,34 @@ export function itemTooltip(info, item, locale, assets) {
 // to the pet out of its egg (clif_parse_EquipItem calls pet_equipitem before the place is read).
 export const petArmorKind = 8
 
-export function wearLocation(item) {
-  return item.location || item.equipped || (item.kind === 10 ? equipSlots.ammo : 0)
+const locationBitByLabel = {
+  "lower headgear": equipSlots.headBottom,
+  "right hand": equipSlots.weapon,
+  "garment": equipSlots.garment,
+  "left accessory": equipSlots.accessoryLeft,
+  "accessory": equipSlots.accessoryLeft | equipSlots.accessoryRight,
+  "armor": equipSlots.armor,
+  "left hand": equipSlots.shield,
+  "shoes": equipSlots.shoes,
+  "right accessory": equipSlots.accessoryRight,
+  "upper headgear": equipSlots.headTop,
+  "middle headgear": equipSlots.headMid,
+  "costume upper headgear": equipSlots.costumeTop,
+  "costume middle headgear": equipSlots.costumeMid,
+  "costume lower headgear": equipSlots.costumeLow,
+  "costume garment": equipSlots.costumeGarment,
+  "ammunition": equipSlots.ammo,
+}
+
+export function wearLocation(item, info) {
+  if (item?.location) return item.location
+  if (item?.equipped) return item.equipped
+  if (item?.kind === 10) return equipSlots.ammo
+  let mask = 0
+  for (const label of info?.locations ?? []) {
+    mask |= locationBitByLabel[String(label).toLowerCase()] ?? 0
+  }
+  return mask
 }
 
 // One square slot with the item's icon and count, draggable onto the skill bar, the trade or the ground.
@@ -338,9 +364,26 @@ export function createInventory({ state, locale, assets, onActivate, onMenu, onI
 //   Ammo sits centered in its own slot (above the portrait in Original skin, below the figure otherwise).
 const leftSlots = ["headTop", "headBottom", "weapon", "garment", "accessoryLeft"]
 const rightSlots = ["headMid", "armor", "shield", "shoes", "accessoryRight"]
+const costumeLeftSlots = ["costumeTop", "costumeLow"]
+const costumeRightSlots = ["costumeMid", "costumeGarment"]
+const costumeMask = equipSlots.costumeTop | equipSlots.costumeMid | equipSlots.costumeLow | equipSlots.costumeGarment
+
+const EQUIP_SVG_NS = "http://www.w3.org/2000/svg"
+function equipGlyph(d) {
+  const svg = document.createElementNS(EQUIP_SVG_NS, "svg")
+  svg.setAttribute("viewBox", "0 0 16 16")
+  svg.setAttribute("aria-hidden", "true")
+  svg.setAttribute("class", "equip-tab-ico")
+  const path = document.createElementNS(EQUIP_SVG_NS, "path")
+  path.setAttribute("fill", "currentColor")
+  path.setAttribute("d", d)
+  svg.append(path)
+  return svg
+}
 
 // `drawSelf(canvas)` draws the character as they look now.
 export function createEquipment({ state, locale, assets, session, onInspect, onNotice, drawSelf = () => {} }) {
+  let equipTab = "gear"
   const left = el("div", { class: "column" })
   const right = el("div", { class: "column" })
   const ammoHost = el("div", { class: "column ammo-host" })
@@ -348,12 +391,24 @@ export function createEquipment({ state, locale, assets, session, onInspect, onN
   const picture = el("canvas", { class: "portrait", width: 200, height: 240, "aria-hidden": "true" })
   const gearSets = createGearSets()
   const setsBar = el("div", { class: "gear-sets", role: "group", "aria-label": "Equipment swap sets" })
+  const hintSpan = el("span", { textContent: ui.equipment.hint })
+  const costumeCountBadge = el("span", { class: "equip-tab-badge", hidden: true })
+  const tabGearBtn = el("button", {
+    type: "button", role: "tab", class: "equip-tab", "aria-selected": "true",
+    onClick: () => { equipTab = "gear"; render() },
+  }, equipGlyph("M8 1.6 13 3.5v4c0 3.3-2.1 5.6-5 6.8-2.9-1.2-5-3.5-5-6.8v-4L8 1.6Z"), el("span", { textContent: ui.equipment.tabs.gear }))
+  const tabCostumeBtn = el("button", {
+    type: "button", role: "tab", class: "equip-tab", "aria-selected": "false",
+    onClick: () => { equipTab = "costume"; render() },
+  }, equipGlyph("M2.2 11.8 1.6 4.6 5.2 7.2 8 3.2 10.8 7.2 14.4 4.6 13.8 11.8H2.2Zm0 1.4h11.6v1.2H2.2v-1.2Z"), el("span", { textContent: ui.equipment.tabs.costume }), costumeCountBadge)
+  const tabBar = el("div", { class: "tabs equip-tabs", role: "tablist" }, tabGearBtn, tabCostumeBtn)
+  const paperDoll = el("div", { class: "paper-doll", dataset: { tab: "gear" } }, left, figure, right, ammoHost)
   let renderSeq = 0
   let drawnSelf = ""
   const win = createWindow({
     name: "equipment", title: ui.windows.equipment, hint: ui.windows.shortcuts.equipment, x: 660, y: 120, width: 496,
-    content: el("div", { class: "paper-doll" }, left, figure, right, ammoHost),
-    footer: el("div", { class: "equip-foot" }, setsBar, el("span", { textContent: ui.equipment.hint })), onOpen: () => render(),
+    content: el("div", { class: "equip-wrap" }, tabBar, paperDoll),
+    footer: el("div", { class: "equip-foot" }, setsBar, hintSpan), onOpen: () => render(),
   })
 
   function equipSet(slot) {
@@ -443,9 +498,18 @@ export function createEquipment({ state, locale, assets, session, onInspect, onN
     await locale.prepareItems(worn.flatMap(item => [item.id, ...cardIdsOf(item)]))
     if (seq !== renderSeq || !win.isOpen) return
     hideTooltip()
-    left.replaceChildren(...leftSlots.map(slot => slotRow(slot, "left", worn)))
-    right.replaceChildren(...rightSlots.map(slot => slotRow(slot, "right", worn)))
-    ammoHost.replaceChildren(slotRow("ammo", "ammo", worn))
+    const isCostume = equipTab === "costume"
+    const wornCostumes = worn.filter(entry => entry.equipped & costumeMask).length
+    costumeCountBadge.hidden = wornCostumes === 0
+    if (wornCostumes > 0) costumeCountBadge.textContent = String(wornCostumes)
+    tabGearBtn.setAttribute("aria-selected", String(!isCostume))
+    tabCostumeBtn.setAttribute("aria-selected", String(isCostume))
+    paperDoll.dataset.tab = equipTab
+    left.replaceChildren(...(isCostume ? costumeLeftSlots : leftSlots).map(slot => slotRow(slot, "left", worn)))
+    right.replaceChildren(...(isCostume ? costumeRightSlots : rightSlots).map(slot => slotRow(slot, "right", worn)))
+    ammoHost.hidden = isCostume
+    if (!isCostume) ammoHost.replaceChildren(slotRow("ammo", "ammo", worn))
+    hintSpan.textContent = isCostume ? ui.equipment.costumeHint : ui.equipment.hint
     const { self } = state
     const d = self.derived
     const atk2 = d.atk2 ?? d.atkBonus ?? 0

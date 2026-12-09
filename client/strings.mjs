@@ -399,13 +399,16 @@ export const ui = {
     offerHow: name => `${name}: how many do you want to offer?`,
   },
   equipment: {
+    tabs: { gear: "Gear", costume: "Costume" },
     slots: {
       headTop: "Upper head", headMid: "Middle head", headBottom: "Lower head", weapon: "Right hand",
       shield: "Left hand", armor: "Armor", garment: "Garment", shoes: "Shoes",
       accessoryLeft: "Accessory", accessoryRight: "Accessory", ammo: "Ammunition",
+      costumeTop: "Costume Upper", costumeMid: "Costume Middle", costumeLow: "Costume Lower", costumeGarment: "Costume Garment",
     },
     empty: "Empty",
     hint: "Double-click to take off. Right-click to inspect.",
+    costumeHint: "Double-click a costume in Inventory (Alt+E) to wear it. Double-click here to take it off.",
     refineAtk: "REF ATK",
     refineDef: "REF DEF",
   },

@@ -2,6 +2,13 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.3 — 2026-12-09
+
+- **Costume Equipment Tab (`Alt+Q`).** Added a **Gear / Costume** tab switcher to the Equipment window with all four Pre-Renewal Costume slots (Costume Upper, Middle, Lower, Garment), live worn-costume count badge, reliable `wearLocation()` fallback for freshly withdrawn/traded/bought gear, and costume display when inspecting other players.
+- **Field Journal, Atlas & Chronicle Polish.** Added tab icons across Companions, Atlas, and Chronicle; upgraded Atlas rows and Details with color-coded category badges (real RO item icons, NPC, Monster, Map), compass navigation buttons, and drop/spawn chips; upgraded Chronicle cards with event-type badges, map pins, and timestamps.
+- **Guild Creation & Quest Log Polish.** Added an Emperium (ID 714) bag-status card with real item icon, golden guild crest hero, and tab icons in the Guild window; upgraded Quest Log cards with timed/hunt/story crests, status pills, sword-badged kill progress bars, and action button icons.
+- **Soul Exhale & Energy Coat Visuals.** Replaced Soul Exhale's mismatched effect with a dedicated cyan-white SP spirit transfer stream and rising halo (`soul_change`), and added Energy Coat's classic dark character tint while `EFST_ENERGYCOAT` is active alongside its `energycoat.str` cast burst.
+
 ## v0.9.2 — 2026-12-09
 
 - **Death Recap Window Redesign.** Replaced the plain monochrome text table with a full RPG Death Recap: crimson Fatal Blow banner with the real RO skill icon, skull crest and MVP/CRIT tags, a 2×2 combat summary card grid (Fight duration, Damage Taken + DPS, Damage Dealt + % HP, Best Hit with its real RO skill icon), a full-width incoming-hit timeline with real skill icons and proportional damage heat-bars, and Token of Siegfried / Butterfly Wing icons on the action buttons.

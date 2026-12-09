@@ -2214,6 +2214,43 @@ export class Effects {
         })
         return
       }
+      case "soul_change": {
+        // Official RO EF_SOULCHANGE (407) / PF_SOULCHANGE (Soul Exhale): luminous cyan-white SP orbs and
+        // rising spirit rings streaming from caster into target (or swirling upward on the target alone).
+        const dur = 820
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const dest = effect.to?.() ?? origin
+        const hasSpan = Math.hypot(dest[0] - origin[0], dest[2] - origin[2]) > 0.25
+        const spark = this.#effectTex("pok2.tga") ?? this.glow
+        const ring = this.#effectTex("ring_blue.tga") ?? this.#effectTex("ring_white.tga") ?? this.swirl
+        if (hasSpan) {
+          for (let i = 0; i < 8; i++) {
+            const lt = (age - i * 48) / 420
+            if (lt <= 0 || lt >= 1) continue
+            const arc = Math.sin(lt * Math.PI) * 1.15
+            const sway = Math.sin(lt * Math.PI * 2 + i * 1.3) * 0.24
+            const x = origin[0] + (dest[0] - origin[0]) * lt + sway
+            const y = origin[1] + 0.95 + (dest[1] - origin[1]) * lt + arc
+            const z = origin[2] + (dest[2] - origin[2]) * lt - sway
+            const a = Math.sin(lt * Math.PI) * 0.95
+            this.#emitBillboard(quads, [x, y, z], camera, spark, { hw: 0.34, color: [0.58, 0.88, 1, a] })
+          }
+        }
+        // Rising SP aura cylinder & soft glowing ring at the recipient.
+        const rt = Math.max(0, Math.min(1, (age - (hasSpan ? 140 : 0)) / 660))
+        if (rt > 0 && rt < 1) {
+          const alpha = Math.sin(rt * Math.PI) * 0.88
+          this.#emitCylinder(quads, dest, ring, {
+            bottomRadius: 0.72 + rt * 0.28, topRadius: 0.52 + rt * 0.22, height: 2.2 + rt * 1.4,
+            spin: rt * 4.5, color: [0.48, 0.84, 1, alpha * 0.78],
+          })
+          this.#emitRing(quads, dest, ring, {
+            radius: 0.65 + rt * 0.55, yOffset: 0.14 + rt * 1.8, spin: -rt * 4, color: [0.76, 0.95, 1, alpha * 0.9],
+          })
+        }
+        return
+      }
       case "blooddrain":
       case "energydrain": {
         // Official RO EF_BLOODDRAIN (216) / EF_ENERGYDRAIN (217): glowing orbs streaming from target into caster.

@@ -15,20 +15,62 @@ const slotRank = loc => {
 
 const pct = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0)
 
+const WORLD_SVG_NS = 'http://www.w3.org/2000/svg'
+const WORLD_ICONS = {
+  companions: 'M6 2.6a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8Zm5 .9a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM2 12.6c0-2 1.8-3.4 4-3.4s4 1.4 4 3.4v.9H2v-.9Zm8.7-2.6c1.8.2 3.3 1.2 3.3 2.8v.7h-2.9v-.9c0-1-.3-1.9-.9-2.6h.5Z',
+  atlas: 'M8 1.6a6.4 6.4 0 1 0 0 12.8A6.4 6.4 0 0 0 8 1.6Zm0 1.4a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm2.6 2.4L9 9l-3.6 1.6L7 7l3.6-1.6ZM8 7.3a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4Z',
+  news: 'M3.2 2.2h8.6a1.4 1.4 0 0 1 1.4 1.4v8.8a1.4 1.4 0 0 1-1.4 1.4H4.2a2 2 0 0 1-2-2V3.6a1.4 1.4 0 0 1 1-1.4Zm1.5 2.4V6h6.4V4.6H4.7Zm0 2.7v1.4h6.4V7.3H4.7Zm0 2.7v1.4h4.2V10H4.7Z',
+  npc: 'M8 2.2a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2ZM3.4 13c0-2.2 2.1-3.8 4.6-3.8s4.6 1.6 4.6 3.8v.8H3.4V13Z',
+  monster: 'M8 1.7c-3 0-5.2 2.1-5.2 4.9 0 1.6.7 2.9 1.8 3.7v2.1c0 .5.4.9.9.9h5c.5 0 .9-.4.9-.9v-2.1c1.1-.8 1.8-2.1 1.8-3.7 0-2.8-2.2-4.9-5.2-4.9ZM6 7.8a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z',
+  item: 'M5.4 2.2h5.2l-.9 2.1H6.3l-.9-2.1ZM4 5.3h8c1.1 0 2 .9 2 2v4.3c0 1.4-1.1 2.4-2.5 2.4h-7C3.1 14 2 13 2 11.6V7.3c0-1.1.9-2 2-2Z',
+  map: 'M2 3.4 6 2l4 1.4L14 2v10.6L10 14l-4-1.4L2 14V3.4Zm4.6.4v7.6l2.8 1V4.8l-2.8-1Z',
+  pin: 'M8 1.7a4.3 4.3 0 0 0-4.3 4.3c0 3 4.3 8.3 4.3 8.3s4.3-5.3 4.3-8.3A4.3 4.3 0 0 0 8 1.7Zm0 5.8a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2Z',
+  clock: 'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8Zm0 1.5a4.7 4.7 0 1 1 0 9.4 4.7 4.7 0 0 1 0-9.4Zm-.7 1.6v3.5l2.5 1.5.7-1.1-1.9-1.1V4.9H7.3Z',
+  sword: 'M12.9 2.1 13.9 3.1 7.4 9.6 8.9 11.1 7.9 12.1 6.3 10.5 4.2 12.6 3.2 11.6 5.3 9.5 3.7 7.9 4.7 6.9 6.2 8.4Z',
+  crown: 'M2.2 11.8 1.6 4.6 5.2 7.2 8 3.2 10.8 7.2 14.4 4.6 13.8 11.8H2.2Zm0 1.4h11.6v1.2H2.2v-1.2Z',
+  star: 'M8 1.5 9.9 5.5 14.2 6.1 11.1 9.1 11.8 13.4 8 11.4 4.2 13.4 4.9 9.1 1.8 6.1 6.1 5.5 8 1.5Z',
+  coin: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2Zm0 1.6a4.4 4.4 0 1 1 0 8.8 4.4 4.4 0 0 1 0-8.8Zm-.7 2v4.8h1.4V5.6H7.3Z',
+  back: 'M9.8 3.2 4.8 8l5 4.8-1.1 1.1L2.6 8l6.1-5.9 1.1 1.1Z',
+}
+
+function wGlyph(name, className = 'world-ico') {
+  const svg = document.createElementNS(WORLD_SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', className)
+  const path = document.createElementNS(WORLD_SVG_NS, 'path')
+  path.setAttribute('fill', 'currentColor')
+  path.setAttribute('d', WORLD_ICONS[name] ?? WORLD_ICONS.atlas)
+  svg.append(path)
+  return svg
+}
+
+function newsCategory(text = '') {
+  const lower = text.toLowerCase()
+  if (/\bmvp\b|boss|slain|defeated/.test(lower)) return { icon: 'crown', tone: 'mvp', label: 'MVP' }
+  if (/level|job|rebirth|transcend|changed to/.test(lower)) return { icon: 'star', tone: 'level', label: 'Milestone' }
+  if (/first time|reached|discovered|entered|arrived/.test(lower)) return { icon: 'atlas', tone: 'explore', label: 'Discovery' }
+  if (/hunt|quest|bounty|slay/.test(lower)) return { icon: 'sword', tone: 'hunt', label: 'Hunt' }
+  if (/bought|sold|vending|market|zeny|shop|trade/.test(lower)) return { icon: 'coin', tone: 'trade', label: 'Market' }
+  return { icon: 'news', tone: 'story', label: 'Chronicle' }
+}
+
 export function createWorldWindow({state,session,locale,assets,api,navigation,onNotice=()=>{}}){
   const w=ui.world
   let tab='companions',selected,query='',roleFilter='all',jobFilter='',minLevel='',maxLevel='',sortBy='level-desc',kind='',page=0,bots=[],requestId=0
   const portraitCache=new Map()
   let observer
-  const tabs=el('div',{class:'tabs'})
+  const tabs=el('div',{class:'tabs world-tabs'})
   const content=el('div',{class:'world-content'})
   const status=el('p',{class:'muted','aria-live':'polite'})
   const win=createWindow({name:'world',title:w.title,x:230,y:100,width:580,content:el('div',{},tabs,content,status),onOpen:()=>refresh()})
   const button=(label,action,extraClass='')=>el('button',{type:'button',class:`btn small${extraClass?` ${extraClass}`:''}`,textContent:label,onClick:()=>Promise.resolve(action()).catch(error=>status.textContent=error.message)})
   function renderTabs(){
     tabs.replaceChildren(...['companions','atlas','news'].map(name=>{
-      const btn=button(w[name],()=>{tab=name;selected=undefined;refresh()})
-      btn.setAttribute('aria-pressed',String(tab===name))
+      const btn=el('button',{
+        type:'button',role:'tab',class:'world-tab','aria-selected':String(tab===name),'aria-pressed':String(tab===name),
+        onClick:()=>{tab=name;selected=undefined;refresh()},
+      },wGlyph(name,'world-ico tab-ico'),el('span',{textContent:w[name]}))
       return btn
     }))
   }
@@ -307,33 +349,75 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     const itemIds=result.entries.filter(entry=>entry.kind==='item'&&entry.id).map(entry=>entry.id)
     if(itemIds.length)await locale.prepareItems(itemIds)
     if(run!==requestId||tab!=='atlas'||!win.isOpen)return
-    const list=el('div',{class:'world-list'})
+    const list=el('div',{class:'world-list atlas-list'})
     for(const entry of result.entries){
       const itemIcon=entry.kind==='item'?locale.item(entry.id)?.icon:undefined
-      const row=el('article',{class:'world-card'},itemIcon?icon(assets,itemIcon):null,button(`${entry.name} ${entry.id??entry.map??''}`,()=>details(entry)))
-      if(entry.map)row.append(button(w.navigate,()=>navigation.navigate(entry)))
-      list.append(row)
+      const badge=itemIcon
+        ? el('span',{class:'atlas-badge kind-item'},icon(assets,itemIcon))
+        : el('span',{class:`atlas-badge kind-${entry.kind??'map'}`},wGlyph(entry.kind??'map','world-ico'))
+      const subBits=[
+        entry.kind?(w[entry.kind]??entry.kind):'',
+        entry.id?`#${entry.id}`:'',
+        entry.level?`Lv.${entry.level}`:'',
+        entry.map?entry.map:'',
+      ].filter(Boolean)
+      const mainBtn=el('button',{type:'button',class:'atlas-main',onClick:()=>details(entry)},
+        el('strong',{class:'atlas-name',textContent:entry.name}),
+        subBits.length?el('span',{class:'atlas-sub',textContent:subBits.join(' · ')}):null)
+      const navBtn=entry.map?el('button',{type:'button',class:'btn small atlas-nav',onClick:()=>navigation.navigate(entry)},
+        wGlyph('pin','world-ico tiny'),el('span',{textContent:w.navigate})):null
+      list.append(el('article',{class:'world-card atlas-card'},badge,mainBtn,navBtn))
     }
     const next=button(w.next,()=>{page++;atlas()});next.disabled=(page+1)*40>=result.total
     const previous=button(w.previous,()=>{page=Math.max(0,page-1);atlas()});previous.disabled=page===0
-    content.replaceChildren(search,types,el('p',{class:'muted'},`${result.total} ${w.results}`),list,previous,next,button(w.walk,()=>navigation.next()),button(w.clearRoute,()=>navigation.stop()))
+    const toolbar=el('div',{class:'atlas-toolbar'},search,types,el('span',{class:'atlas-count',textContent:`${result.total} ${w.results}`}))
+    const foot=el('div',{class:'atlas-foot'},
+      el('div',{class:'atlas-pager'},previous,next),
+      el('div',{class:'atlas-route-actions'},
+        el('button',{type:'button',class:'btn small',onClick:()=>navigation.next()},wGlyph('atlas','world-ico tiny'),el('span',{textContent:w.walk})),
+        button(w.clearRoute,()=>navigation.stop())))
+    content.replaceChildren(toolbar,list,foot)
     if(result.incompleteNpcIndex)status.textContent=w.npcIndexPending
     if(navigation.status)status.textContent=navigation.status
   }
   async function details(entry){
-    const detail=el('article',{class:'world-card'},el('h3',{},entry.name))
+    const itemIcon=entry.kind==='item'?(await locale.prepareItems([entry.id]),locale.item(entry.id)?.icon):undefined
+    const headBadge=itemIcon
+      ? el('span',{class:'atlas-badge lg kind-item'},icon(assets,itemIcon))
+      : el('span',{class:`atlas-badge lg kind-${entry.kind??'map'}`},wGlyph(entry.kind??'map','world-ico'))
+    const detail=el('article',{class:'world-card atlas-detail'},
+      el('div',{class:'atlas-detail-head'},headBadge,el('div',{},
+        el('h3',{textContent:entry.name}),
+        el('span',{class:'muted small',textContent:[w[entry.kind]??entry.kind,entry.id?`#${entry.id}`:'',entry.map??''].filter(Boolean).join(' · ')}))))
     if(entry.kind==='item'){
-      await locale.prepareItems([entry.id]);const item=locale.item(entry.id)
-      if(item.icon)detail.append(icon(assets,item.icon))
-      detail.append(el('p',{},(entry.description??[]).join('\n')),el('p',{},`${w.weight}: ${entry.weight??0}; ${w.price}: ${entry.price??0}`))
+      detail.append(el('p',{class:'atlas-desc',textContent:(entry.description??[]).join('\n')}),
+        el('div',{class:'atlas-chips'},
+          el('span',{class:'atlas-chip',textContent:`${w.weight}: ${entry.weight??0}`}),
+          el('span',{class:'atlas-chip',textContent:`${w.price}: ${(entry.price??0).toLocaleString('en-US')}z`})))
     }
     if(entry.kind==='monster'){
-      detail.append(el('p',{},`Lv ${entry.level} · HP ${entry.hp} · ${entry.element} · ${entry.race} · ${entry.size}`))
-      for(const drop of entry.drops??[])detail.append(button(`${drop.name}: ${drop.rate}%`,()=>{query=String(drop.id??drop.name);kind='item';page=0;atlas()}))
-      for(const location of entry.locations??[])detail.append(button(`${location.map} ×${location.count}`,()=>navigation.navigate(location)))
+      detail.append(el('div',{class:'atlas-chips'},
+        el('span',{class:'atlas-chip',textContent:`Lv ${entry.level}`}),
+        el('span',{class:'atlas-chip',textContent:`HP ${(entry.hp??0).toLocaleString('en-US')}`}),
+        el('span',{class:'atlas-chip',textContent:entry.element}),
+        el('span',{class:'atlas-chip',textContent:entry.race}),
+        el('span',{class:'atlas-chip',textContent:entry.size})))
+      if(entry.drops?.length){
+        detail.append(el('div',{class:'atlas-section'},
+          el('h4',{textContent:'Drops'}),
+          el('div',{class:'atlas-pill-grid'},...entry.drops.map(drop=>el('button',{type:'button',class:'btn small atlas-drop-btn',onClick:()=>{query=String(drop.id??drop.name);kind='item';page=0;atlas()}},
+            wGlyph('item','world-ico tiny'),el('span',{textContent:`${drop.name} (${drop.rate}%)`}))))))
+      }
+      if(entry.locations?.length){
+        detail.append(el('div',{class:'atlas-section'},
+          el('h4',{textContent:'Spawns'}),
+          el('div',{class:'atlas-pill-grid'},...entry.locations.map(location=>el('button',{type:'button',class:'btn small atlas-loc-btn',onClick:()=>navigation.navigate(location)},
+            wGlyph('pin','world-ico tiny'),el('span',{textContent:`${location.map} ×${location.count}`}))))))
+      }
     }
-    if(entry.map)detail.append(button(w.navigate,()=>navigation.navigate(entry)))
-    content.replaceChildren(button(w.back,()=>atlas()),detail)
+    if(entry.map)detail.append(el('button',{type:'button',class:'btn primary small atlas-nav',onClick:()=>navigation.navigate(entry)},wGlyph('pin','world-ico tiny'),el('span',{textContent:w.navigate})))
+    const backBtn=el('button',{type:'button',class:'btn small atlas-back',onClick:()=>atlas()},wGlyph('back','world-ico tiny'),el('span',{textContent:w.back}))
+    content.replaceChildren(backBtn,detail)
   }
   async function refresh(clear=true){
     if(clear)status.textContent=''
@@ -341,7 +425,24 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     try{
       if(tab==='companions'){const result=await api.request('companions');bots=result.bots;state.companions=bots.filter(bot=>bot.companion&&!bot.companion.benched&&bot.online!==false);if(win.isOpen)renderCompanions()}
       if(tab==='atlas')await atlas()
-      if(tab==='news'){observer?.disconnect();const result=await api.request('news');content.replaceChildren(...result.news.slice().reverse().map(item=>el('article',{class:'world-card'},el('strong',{},item.bot),el('p',{},item.text),el('small',{class:'muted'},`${item.map} · ${new Date(item.at).toLocaleTimeString()}`))))}
+      if(tab==='news'){
+        observer?.disconnect()
+        const result=await api.request('news')
+        const cards=result.news.slice().reverse().map(item=>{
+          const cat=newsCategory(item.text)
+          const timeStr=new Date(item.at).toLocaleTimeString()
+          return el('article',{class:`world-card news-card tone-${cat.tone}`},
+            el('span',{class:`news-badge tone-${cat.tone}`,title:cat.label},wGlyph(cat.icon,'world-ico')),
+            el('div',{class:'news-body'},
+              el('div',{class:'news-head'},
+                el('strong',{class:'news-bot',textContent:item.bot}),
+                el('span',{class:`news-kind tone-${cat.tone}`,textContent:cat.label}),
+                el('span',{class:'news-time'},wGlyph('clock','world-ico tiny'),el('span',{textContent:timeStr}))),
+              el('p',{class:'news-text',textContent:item.text}),
+              item.map?el('span',{class:'news-map'},wGlyph('pin','world-ico tiny'),el('span',{textContent:item.map})):null))
+        })
+        content.replaceChildren(el('div',{class:'world-list news-list'},...(cards.length?cards:[el('p',{class:'muted',textContent:'No recent chronicle events yet.'})])))
+      }
     }catch(error){status.textContent=error.message}
   }
   setInterval(()=>{if(win.isOpen&&tab==='news')refresh(false)},10000)

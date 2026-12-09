@@ -1263,6 +1263,9 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="night"] .win-party .party-actions { gap: 5px; margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(214, 185, 130, 0.16); }
 :root[data-theme="night"] .win-party .party-foot-row { display: flex; gap: 6px; }
 :root[data-theme="night"] .win-party .party-foot-row .btn { flex: 1; }
+:root[data-theme="night"] .atlas-card,
+:root[data-theme="night"] .news-card { background: rgba(13, 17, 27, 0.78); border-color: rgba(214, 185, 130, 0.14); }
+:root[data-theme="night"] .quest { background: rgba(13, 17, 27, 0.8); border-color: rgba(214, 185, 130, 0.16); border-left-color: #e8be63; }
 
 /* Night NPC Dialog: obsidian & brass mirror of the RO NPC box */
 :root[data-theme="night"] .win-npc { width: 286px !important; }
@@ -2840,6 +2843,11 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="shield"] { left: 251px; top: 53px; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="shoes"] { left: 251px; top: 79px; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="accessoryRight"] { left: 251px; top: 105px; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="costumeTop"] { left: 5px; top: 2px; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="costumeLow"] { left: 5px; top: 27px; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="costumeMid"] { left: 251px; top: 2px; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="costumeGarment"] { left: 251px; top: 79px; }
+:root[data-skin="on"][data-skin-equip="on"] .equip-tabs { padding: 2px 4px 0; border-bottom: 1px solid #9aa4bc; background: #e8edf6; }
 :root[data-skin="on"][data-skin-equip="on"] .equip-slot[data-slot="ammo"] { left: 128px; top: 3px; }
 :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure { position: absolute; left: 113px; top: 0; width: 56px; height: 130px; display: block; padding: 0; }
 :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure strong, :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure > span, :root[data-skin="on"][data-skin-equip="on"] .paper-doll .figure dl { display: none; }
@@ -3442,3 +3450,166 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
   border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line); font-weight: 600; font-size: 11.5px;
 }
 .shop-points .check { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-weight: 400; cursor: pointer; }
+
+/* ---- Equipment Gear / Costume tabs ---- */
+.equip-wrap { display: grid; gap: 6px; }
+.equip-tabs { margin-bottom: 0; }
+.equip-tab { display: inline-flex; align-items: center; gap: 5px; }
+.equip-tab-ico { width: 12px; height: 12px; display: inline-block; flex: none; }
+.equip-tab-badge {
+  display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px;
+  border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 9.5px; font-weight: 800; line-height: 1;
+}
+.paper-doll[data-tab="costume"] .column { align-content: center; gap: 10px; }
+
+/* ---- Field Journal: Tabs, Atlas & Chronicle RPG cards ---- */
+.world-ico { width: 14px; height: 14px; display: inline-block; flex: none; }
+.world-ico.tab-ico { width: 12px; height: 12px; }
+.world-ico.tiny { width: 11px; height: 11px; }
+.world-tabs .world-tab { display: inline-flex; align-items: center; gap: 5px; }
+.atlas-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 118px auto; gap: 6px; align-items: center; margin-bottom: 8px; }
+.atlas-count { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.atlas-list, .news-list { display: grid; gap: 6px; max-height: 430px; overflow-y: auto; padding-right: 2px; }
+.atlas-card {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 9px;
+  padding: 6px 8px; border-radius: 5px; background: var(--paper); border: 1px solid var(--line);
+}
+.atlas-card:hover { border-color: var(--line-strong); }
+.atlas-badge {
+  width: 34px; height: 34px; display: grid; place-items: center; border-radius: 5px;
+  border: 1px solid var(--line-strong); background: var(--sunken); color: var(--accent-strong); flex: none;
+}
+.atlas-badge.lg { width: 42px; height: 42px; }
+.atlas-badge canvas { width: 24px; height: 24px; }
+.atlas-badge.lg canvas { width: 32px; height: 32px; }
+.atlas-badge.kind-npc { color: #7ec8ff; border-color: rgba(126, 200, 255, 0.35); background: rgba(30, 74, 118, 0.22); }
+.atlas-badge.kind-monster { color: #ff8c94; border-color: rgba(255, 128, 138, 0.35); background: rgba(118, 28, 38, 0.24); }
+.atlas-badge.kind-item { color: #ffd47a; border-color: rgba(232, 190, 99, 0.38); background: rgba(96, 74, 24, 0.22); }
+.atlas-badge.kind-map { color: #72e89d; border-color: rgba(114, 232, 157, 0.35); background: rgba(24, 90, 52, 0.22); }
+.atlas-main {
+  display: grid; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+.atlas-name { font-size: 12.5px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-main:hover .atlas-name { color: var(--accent-strong); }
+.atlas-sub { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-nav, .atlas-back, .atlas-drop-btn, .atlas-loc-btn { display: inline-flex; align-items: center; gap: 4px; }
+.atlas-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+.atlas-pager, .atlas-route-actions { display: flex; gap: 5px; }
+.atlas-detail { display: grid; gap: 10px; padding: 10px; margin-top: 6px; border-radius: 6px; background: var(--paper); border: 1px solid var(--line); }
+.atlas-detail-head { display: flex; align-items: center; gap: 10px; }
+.atlas-detail-head h3 { margin: 0; font-size: 14px; color: var(--accent-strong); }
+.atlas-desc { margin: 0; white-space: pre-wrap; font-size: 12px; color: var(--text-soft); line-height: 1.45; }
+.atlas-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.atlas-chip { padding: 2px 7px; border-radius: 4px; background: var(--sunken); border: 1px solid var(--line); font-size: 11px; font-weight: 600; color: var(--text-soft); }
+.atlas-section h4 { margin: 0 0 5px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.atlas-pill-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.news-card {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 9px;
+  padding: 8px 10px; border-radius: 5px; background: var(--paper); border: 1px solid var(--line); border-left-width: 3px;
+}
+.news-card.tone-explore { border-left-color: #5fcf86; }
+.news-card.tone-hunt { border-left-color: #f0a856; }
+.news-card.tone-mvp { border-left-color: #ff6370; }
+.news-card.tone-level { border-left-color: #ffd47a; }
+.news-card.tone-trade { border-left-color: #6fd6ef; }
+.news-card.tone-story { border-left-color: #a68bff; }
+.news-badge {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 5px;
+  background: var(--sunken); border: 1px solid var(--line-strong);
+}
+.news-badge.tone-explore { color: #72e89d; background: rgba(32, 108, 62, 0.24); border-color: rgba(114, 232, 157, 0.4); }
+.news-badge.tone-hunt { color: #ffbe6b; background: rgba(124, 72, 18, 0.24); border-color: rgba(255, 190, 107, 0.4); }
+.news-badge.tone-mvp { color: #ff7a85; background: rgba(132, 24, 38, 0.28); border-color: rgba(255, 122, 133, 0.45); }
+.news-badge.tone-level { color: #ffd77d; background: rgba(120, 90, 22, 0.24); border-color: rgba(255, 215, 125, 0.45); }
+.news-badge.tone-trade { color: #7ce3f8; background: rgba(22, 92, 114, 0.24); border-color: rgba(124, 227, 248, 0.4); }
+.news-badge.tone-story { color: #c7a6ff; background: rgba(78, 52, 134, 0.24); border-color: rgba(199, 166, 255, 0.4); }
+.news-body { display: grid; gap: 3px; min-width: 0; }
+.news-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.news-bot { font-size: 12.5px; color: var(--text); }
+.news-kind {
+  padding: 0 5px; border-radius: 3px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  background: var(--sunken); border: 1px solid var(--line); color: var(--muted);
+}
+.news-kind.tone-explore { color: #72e89d; border-color: rgba(114, 232, 157, 0.35); }
+.news-kind.tone-hunt { color: #ffbe6b; border-color: rgba(255, 190, 107, 0.35); }
+.news-kind.tone-mvp { color: #ff7a85; border-color: rgba(255, 122, 133, 0.4); }
+.news-kind.tone-level { color: #ffd77d; border-color: rgba(255, 215, 125, 0.4); }
+.news-kind.tone-trade { color: #7ce3f8; border-color: rgba(124, 227, 248, 0.35); }
+.news-time { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.news-text { margin: 0; font-size: 12px; color: var(--text-soft); line-height: 1.38; }
+.news-map { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); }
+
+/* ---- Guild Creation & Guild Tabs RPG polish ---- */
+.guild-ico { width: 13px; height: 13px; display: inline-block; flex: none; }
+.guild-ico.tiny { width: 11px; height: 11px; }
+.guild-ico.lg { width: 20px; height: 20px; }
+.guild-ico.hero { width: 22px; height: 22px; }
+.guild-tab { display: inline-flex; align-items: center; gap: 4px; }
+.guild-none { display: grid; gap: 10px; }
+.guild-found-hero {
+  display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 6px;
+  background: linear-gradient(135deg, rgba(232, 190, 99, 0.16), rgba(16, 20, 32, 0.1));
+  border: 1px solid rgba(232, 190, 99, 0.34);
+}
+.guild-found-crest {
+  width: 38px; height: 38px; display: grid; place-items: center; border-radius: 6px; flex: none;
+  background: radial-gradient(circle at 50% 35%, rgba(232, 190, 99, 0.3), rgba(18, 16, 12, 0.85));
+  border: 1px solid rgba(235, 194, 108, 0.55); color: #ffd77d;
+}
+.guild-found-copy { display: grid; gap: 2px; min-width: 0; }
+.guild-found-copy strong { font-size: 13.5px; color: var(--accent-strong); }
+.guild-found-copy p { margin: 0; font-size: 11.5px; }
+.guild-emp-card {
+  display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 5px;
+  background: var(--paper); border: 1px solid var(--line);
+}
+.guild-emp-card.ready { border-color: rgba(98, 212, 140, 0.45); background: rgba(30, 98, 56, 0.16); }
+.guild-emp-art {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 5px; flex: none;
+  background: var(--sunken); border: 1px solid var(--line-strong); color: #ffd47a;
+}
+.guild-emp-art canvas { width: 24px; height: 24px; }
+.guild-emp-meta { display: grid; gap: 1px; min-width: 0; }
+.guild-emp-meta strong { font-size: 12px; color: var(--text); }
+.guild-emp-status { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--warn); }
+.guild-emp-card.ready .guild-emp-status { color: var(--good); font-weight: 600; }
+.guild-found-form .btn { display: inline-flex; align-items: center; gap: 5px; }
+.guild-found-tip { margin: 0; font-size: 11px; color: var(--muted); }
+.guild-found-tip code { padding: 1px 5px; border-radius: 3px; background: var(--sunken); border: 1px solid var(--line); color: var(--accent-strong); font-size: 10.5px; }
+
+/* ---- Quest Log RPG cards & icons ---- */
+.quest-ico { width: 13px; height: 13px; display: inline-block; flex: none; }
+.quest-ico.tab-ico { width: 12px; height: 12px; }
+.quest-ico.tiny { width: 11px; height: 11px; }
+.quest-tab { display: inline-flex; align-items: center; gap: 5px; }
+.quest-list { display: grid; gap: 8px; max-height: 430px; overflow-y: auto; padding-right: 2px; }
+.quest {
+  margin-bottom: 0; padding: 9px 11px; border-radius: 6px; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  background: var(--paper); display: grid; gap: 6px;
+}
+.quest.tracked { border-color: rgba(235, 194, 108, 0.45); border-left-color: #ffd77d; }
+.quest.expired { border-left-color: #e89b4a; }
+.quest-head { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.quest-head h3 { margin: 0; font-size: 13px; color: var(--text); }
+.quest-crest {
+  width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px;
+  background: var(--sunken); border: 1px solid var(--line-strong); color: var(--accent-strong);
+}
+.quest-crest.tone-timed { color: #7ec8ff; background: rgba(28, 76, 126, 0.24); border-color: rgba(126, 200, 255, 0.4); }
+.quest-crest.tone-expired { color: #ffb36b; background: rgba(126, 70, 20, 0.26); border-color: rgba(255, 179, 107, 0.45); }
+.quest-crest.tone-hunt { color: #ff8c94; background: rgba(122, 26, 38, 0.26); border-color: rgba(255, 140, 148, 0.45); }
+.quest-crest.tone-story { color: #ffd47a; background: rgba(118, 88, 22, 0.24); border-color: rgba(255, 212, 122, 0.42); }
+.quest-head .time {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700; background: rgba(126, 200, 255, 0.14); border: 1px solid rgba(126, 200, 255, 0.35); color: var(--info);
+}
+.quest-head .time.expired { background: rgba(255, 179, 107, 0.16); border-color: rgba(255, 179, 107, 0.42); color: var(--warn); }
+.quest p.brief, .quest p.quest-desc { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--text-soft); }
+.quest-hunt-row { display: grid; grid-template-columns: 12px minmax(0, 1fr) 74px auto; align-items: center; gap: 7px; font-size: 11.5px; padding: 4px 7px; border-radius: 4px; background: var(--sunken); border: 1px solid var(--line); }
+.quest-hunt-row .gauge { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.quest-hunt-row .gauge i { display: block; height: 100%; background: linear-gradient(90deg, #e8a43a, #ffd47a); border-radius: 3px; }
+.quest-hunt-row.done .gauge i { background: linear-gradient(90deg, #32a858, #72e89d); }
+.quest-hunt-row .count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.quest-actions { display: flex; justify-content: flex-end; gap: 6px; padding-top: 2px; }
+.quest-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
