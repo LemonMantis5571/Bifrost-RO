@@ -2,6 +2,11 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.2 — 2026-12-09
+
+- **Death Recap Window Redesign.** Replaced the plain monochrome text table with a full RPG Death Recap: crimson Fatal Blow banner with the real RO skill icon, skull crest and MVP/CRIT tags, a 2×2 combat summary card grid (Fight duration, Damage Taken + DPS, Damage Dealt + % HP, Best Hit with its real RO skill icon), a full-width incoming-hit timeline with real skill icons and proportional damage heat-bars, and Token of Siegfried / Butterfly Wing icons on the action buttons.
+- **Party Window Overhaul.** Replaced the three stacked option boxes with a compact 3-chip toggle bar (EXP, Loot, Split with icons and active gold highlight), added framed role-colored `20×20` Class Crests, same-map presence highlights, live HP% / skull `DEAD` badges, thicker glossy HP/SP bars, and a side-by-side Party Booking + Leave footer.
+
 ## v0.9.1 — 2026-12-09
 
 - **Night (Dark) UI Redesign.** Refreshed the Night theme with an Obsidian & Warm Brass/Gold palette: frosted translucent panels with active-window focus glow, taller unclipped `12px` HP/SP gauges, recessed item sockets with top-left `+refine` badges and violet slotted-card pips, a vertical Inventory category rail, a dark Equipment paper-doll pedestal, a compact Status card, a translucent `184×184` minimap, `32×32` dark-glass buff tiles, auto-fading bottom-left chat, and compact Party rows with role-colored SVG class emblems.
