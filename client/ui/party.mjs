@@ -123,8 +123,9 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
       return
     }
     const me = party.members.get(state.accountId)
+    const opts = party.options ?? { expShare: false, itemPickup: false, itemShare: false }
     const members = [...party.members.values()].sort((a, b) => Number(b.leader) - Number(a.leader) || Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
-    const structureKey = `${party.name}|${Number(Boolean(me?.leader))}|` + members.map(m => `${m.accountId}:${m.name}:${m.leader}:${m.online}:${m.map}:${m.job}:${m.level ?? ""}`).join(",")
+    const structureKey = `${party.name}|${Number(Boolean(me?.leader))}|${Number(opts.expShare)}${Number(opts.itemPickup)}${Number(opts.itemShare)}|` + members.map(m => `${m.accountId}:${m.name}:${m.leader}:${m.online}:${m.map}:${m.job}:${m.level ?? ""}`).join(",")
     if (!force && structureKey === lastStructureKey) {
       updateVitalsInPlace(party)
       return
@@ -133,7 +134,30 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
     const online = members.filter(member => member.online).length
     win.setTitle(`${ui.windows.party} · ${party.name} (${online}/${members.length})`)
     memberBars = new Map()
+    const optionRow = el("div", { class: "party-options" },
+      el("label", { class: "party-opt" },
+        el("span", { textContent: ui.party.expShare }),
+        el("button", {
+          type: "button", class: `btn small${opts.expShare ? " active" : ""}`, disabled: !me?.leader,
+          textContent: opts.expShare ? ui.party.evenShare : ui.party.eachTake,
+          onClick: () => session.partyOption({ ...opts, expShare: !opts.expShare }),
+        })),
+      el("label", { class: "party-opt" },
+        el("span", { textContent: ui.party.itemPickup }),
+        el("button", {
+          type: "button", class: `btn small${opts.itemPickup ? " active" : ""}`, disabled: !me?.leader,
+          textContent: opts.itemPickup ? ui.party.shared : ui.party.eachTake,
+          onClick: () => session.partyOption({ ...opts, itemPickup: !opts.itemPickup }),
+        })),
+      el("label", { class: "party-opt" },
+        el("span", { textContent: ui.party.itemSplit }),
+        el("button", {
+          type: "button", class: `btn small${opts.itemShare ? " active" : ""}`, disabled: !me?.leader,
+          textContent: opts.itemShare ? ui.party.random : ui.party.individual,
+          onClick: () => session.partyOption({ ...opts, itemShare: !opts.itemShare }),
+        })))
     content.replaceChildren(
+      optionRow,
       el("div", { class: "party-list" }, ...members.map(member => {
         const health = bar("hp", { thin: true })
         const mana = bar("sp", { thin: true })
@@ -171,9 +195,14 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
         if (me?.leader && !self) {
           node.addEventListener("contextmenu", event => {
             event.preventDefault()
-            openMenu(event.clientX, event.clientY, [{ label: ui.party.expel, danger: true, action: () => session.partyExpel(member.accountId, member.name) }], member.name)
+            const actions = []
+            if (member.online) {
+              actions.push({ label: ui.party.delegateLeader, action: () => session.partyDelegateLeader(member.accountId) })
+            }
+            actions.push({ label: ui.party.expel, danger: true, action: () => session.partyExpel(member.accountId, member.name) })
+            openMenu(event.clientX, event.clientY, actions, member.name)
           })
-          node.title = ui.party.expel
+          node.title = `${ui.party.delegateLeader} / ${ui.party.expel}`
         }
         return node
       })),

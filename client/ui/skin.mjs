@@ -294,3 +294,39 @@ export async function loadSkin(assets, root = document.documentElement, extraArt
   root.dataset.skinFull = Object.keys(wholeWindows).every(name => loaded.has(name)) ? "on" : "off"
   return Object.keys(pieces).every(name => loaded.has(name))
 }
+
+// Loads one of the install's classic map-transition illustrations (`loading00.jpg` .. `loading08.jpg`)
+// as an object URL for the Original look's loading overlay, caching discovered URLs for the session.
+const loadingCache = new WeakMap()
+export async function pickLoadingArt(assets) {
+  if (!assets?.image) return undefined
+  let state = loadingCache.get(assets)
+  if (!state) {
+    state = { urls: new Map(), missing: new Set(), next: Math.floor(Math.random() * 9) }
+    loadingCache.set(assets, state)
+  }
+  for (let attempt = 0; attempt < 9; attempt++) {
+    const idx = (state.next + attempt) % 9
+    if (state.missing.has(idx)) continue
+    if (state.urls.has(idx)) {
+      state.next = (idx + 1) % 9
+      return state.urls.get(idx)
+    }
+    const path = `data/texture/${interfaceFolder}/loading0${idx}.jpg`
+    const image = await assets.image(path).catch(() => undefined)
+    if (!image) {
+      state.missing.add(idx)
+      continue
+    }
+    const blob = await new Promise(resolve => imageToCanvas(image).toBlob(resolve, "image/jpeg", 0.9))
+    if (!blob) {
+      state.missing.add(idx)
+      continue
+    }
+    const url = URL.createObjectURL(blob)
+    state.urls.set(idx, url)
+    state.next = (idx + 1) % 9
+    return url
+  }
+  return undefined
+}

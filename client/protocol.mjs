@@ -4,9 +4,9 @@ const variable = -1
 export const lengths = {
   login: new Map([[0x0ac4, variable], [0x0081, 3], [0x083e, 26], [0x006a, 23]]),
   char: new Map([
-    [0x006b, variable], [0x006c, 3], [0x006e, 3], [0x0081, 3], [0x020d, variable],
-    [0x082d, variable], [0x0840, variable], [0x08b9, 12], [0x09a0, 6], [0x0ac5, 156],
-    [0x0b18, 4], [0x0b6f, 177], [0x0b72, variable],
+    [0x006b, variable], [0x006c, 3], [0x006e, 3], [0x006f, 2], [0x0070, 3], [0x0081, 3], [0x020d, variable],
+    [0x0828, 14], [0x082a, 10], [0x082c, 10], [0x082d, variable], [0x0840, variable], [0x08b9, 12], [0x09a0, 6],
+    [0x0ac5, 156], [0x0b18, 4], [0x0b6f, 177], [0x0b72, variable],
   ]),
   map: mapPacketLengths,
 }
@@ -88,6 +88,17 @@ export function selectCharacter(slot) {
   return bytes
 }
 
+// Character deletion (rAthena char_clif.cpp, PACKETVER 20220406):
+// 0x0827 reserves deletion (starts char_del_delay countdown), 0x0829 confirms with YYMMDD birthdate, 0x082b cancels.
+export const deleteCharacterReserve = charId => withId(0x0827, charId)
+export function deleteCharacterAccept(charId, birthdate = "000000") {
+  const bytes = withId(0x0829, charId, 6)
+  const digits = String(birthdate || "000000").replace(/\D/g, "").slice(0, 6).padEnd(6, "0")
+  bytes.set(encoder.encode(digits), 6)
+  return bytes
+}
+export const deleteCharacterCancel = charId => withId(0x082b, charId)
+
 export function characterKeepalive() { return packet(0x0187, 6) }
 
 // CH_MAKE_CHAR (0x0a39): the name, the slot, the hair's colour and style, the job (always the Novice here)
@@ -130,6 +141,7 @@ export function readCharacters(bytes, offset) {
       // Str, Agi, Vit, Int, Dex and Luk, one byte each, for the character select screen.
       stats: [...bytes.subarray(start + 132, start + 138)],
       map: stringAt(bytes, start + 142, 16),
+      deleteDate: data.getInt32(start + 158, true),
       zeny: data.getInt32(start + 12, true),
       jobLevel: data.getInt32(start + 24, true),
       hp: Number(data.getBigInt64(start + 50, true)),
@@ -620,6 +632,18 @@ export function partyReply(partyId, accept) {
 
 export const partyLeave = () => packet(0x0100, 2)
 
+// CZ_PARTY_CONFIG (0x07d7, rAthena clif_parse_PartyChangeOption): leader changes EXP share and item distribution.
+export function partyOption({ expShare = false, itemPickup = false, itemShare = false } = {}) {
+  const bytes = packet(0x07d7, 8)
+  view(bytes).setUint32(2, expShare ? 1 : 0, true)
+  bytes[6] = itemPickup ? 1 : 0
+  bytes[7] = itemShare ? 1 : 0
+  return bytes
+}
+
+// CZ_PARTY_LEADER_CHANGE (0x07da, rAthena clif_parse_PartyChangeLeader): delegates party leadership to `accountId`.
+export const partyDelegateLeader = accountId => withId(0x07da, accountId)
+
 export function partyExpel(accountId, characterName) {
   const bytes = withId(0x0103, accountId, 24)
   name24(bytes, 6, characterName)
@@ -939,6 +963,10 @@ export const chatRoomLeave = () => packet(0x00e3, 2)
 // CZ_MOVE_ITEM_FROM_BODY_TO_CART and CZ_MOVE_ITEM_FROM_CART_TO_BODY: <index>.W <amount>.L, the bag's or the cart's index.
 export const cartPut = (index, amount) => moveItem(0x0126, index, amount)
 export const cartTake = (index, amount) => moveItem(0x0127, index, amount)
+// CZ_MOVE_ITEM_FROM_CART_TO_STORE (0x0128) and CZ_MOVE_ITEM_FROM_STORE_TO_CART (0x0129): direct transfer between
+// cart and open Kafra or Guild storage (rAthena clif_parse_MoveToKafraFromCart / clif_parse_MoveFromKafraToCart).
+export const cartToStorage = (index, amount) => moveItem(0x0128, index, amount)
+export const storageToCart = (index, amount) => moveItem(0x0129, index, amount)
 
 // CZ_REQ_OPENSTORE2 (0x01b2): <length>.W <shop name>.80B <open>.B { <cart index>.W <amount>.W <price>.L }*. The
 // shop opens with 1; 0 with no name gives up the shop the Vending skill offered (rAthena stops at the empty name).
@@ -1084,3 +1112,162 @@ export function bookingSearch({ level = 0, map = 0, job = -1, from = 0, count = 
 }
 // CZ_PARTY_BOOKING_REQ_DELETE (0x0806)
 export const bookingDelete = () => packet(0x0806, 2)
+
+// ---- buying stores (rAthena buyingstore.cpp, PACKETVER 20220406: 32-bit item ids) ----
+
+// CZ_REQ_OPEN_BUYING_STORE (0x0811): <len>.W <zenyLimit>.L <result>.B <storeName>.80B { <itemId>.L <amount>.W <price>.L }*
+export function buyingStoreOpen(title, zenyLimit, items) {
+  const bytes = packet(0x0811, 89 + items.length * 10)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  data.setUint32(4, Math.max(0, Math.floor(zenyLimit)), true)
+  bytes[8] = 1
+  bytes.set(latin1(title).subarray(0, 79), 9)
+  items.forEach(({ id, amount, price }, slot) => {
+    const at = 89 + slot * 10
+    data.setUint32(at, id >>> 0, true)
+    data.setUint16(at + 4, amount, true)
+    data.setUint32(at + 6, price >>> 0, true)
+  })
+  return bytes
+}
+export function buyingStoreCancel() {
+  const bytes = packet(0x0811, 89)
+  view(bytes).setUint16(2, bytes.length, true)
+  return bytes
+}
+export const buyingStoreClose = () => packet(0x0815, 2)
+export const buyingStoreBrowse = accountId => withId(0x0817, accountId)
+// CZ_REQ_TRADE_BUYING_STORE (0x0819): <len>.W <AID>.L <storeId>.L { <index>.W <itemId>.L <amount>.W }*
+export function buyingStoreSell(accountId, storeId, items) {
+  const bytes = packet(0x0819, 12 + items.length * 8)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  data.setUint32(4, accountId >>> 0, true)
+  data.setUint32(8, storeId >>> 0, true)
+  items.forEach(({ index, id, amount }, slot) => {
+    const at = 12 + slot * 8
+    data.setInt16(at, index, true)
+    data.setUint32(at + 2, id >>> 0, true)
+    data.setUint16(at + 6, amount, true)
+  })
+  return bytes
+}
+
+// ---- Universal Catalog / Search Store (rAthena searchstore.cpp, PACKETVER 20220406) ----
+
+// CZ_SEARCH_STORE_INFO (0x0835): <len>.W <searchType>.B <maxPrice>.L <minPrice>.L <itemsCount>.B <cardsCount>.B { <itemId>.L }*
+export function searchStore({ searchType = 0, maxPrice = 0, minPrice = 0, items = [], cards = [] } = {}) {
+  const all = [...items, ...cards]
+  const bytes = packet(0x0835, 15 + all.length * 4)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  bytes[4] = searchType & 1
+  data.setUint32(5, Math.max(0, Math.floor(maxPrice)), true)
+  data.setUint32(9, Math.max(0, Math.floor(minPrice)), true)
+  bytes[13] = items.length & 0xff
+  bytes[14] = cards.length & 0xff
+  all.forEach((id, i) => data.setUint32(15 + i * 4, id >>> 0, true))
+  return bytes
+}
+export const searchStoreNextPage = () => packet(0x0838, 2)
+export const searchStoreClose = () => packet(0x083b, 2)
+export function searchStoreClick(accountId, storeId) {
+  const bytes = packet(0x083c, 10)
+  const data = view(bytes)
+  data.setUint32(2, accountId >>> 0, true)
+  data.setUint32(6, storeId >>> 0, true)
+  return bytes
+}
+
+// ---- Cash Shops & NPC Market Shops (rAthena clif.cpp, PACKETVER 20220406) ----
+
+// CZ_PC_BUY_CASH_POINT_ITEM (0x0288): <len>.W <kafraPoints>.L <count>.W { <amount>.W <itemId>.L }*
+export function cashShopBuy(kafraPoints, items) {
+  const bytes = packet(0x0288, 10 + items.length * 6)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  data.setUint32(4, Math.max(0, Math.floor(kafraPoints)), true)
+  data.setUint16(8, items.length, true)
+  items.forEach(({ id, amount }, slot) => {
+    const at = 10 + slot * 6
+    data.setUint16(at, amount, true)
+    data.setUint32(at + 2, id >>> 0, true)
+  })
+  return bytes
+}
+export const mainCashShopOpen = () => packet(0x0844, 2)
+export const mainCashShopList = () => packet(0x08c9, 2)
+export const mainCashShopClose = () => packet(0x084a, 2)
+// CZ_SE_PC_BUY_CASHITEM_LIST (0x0848): <len>.W <count>.W <kafraPoints>.L { <itemId>.L <amount>.L <tab>.W }*
+export function mainCashShopBuy(kafraPoints, items) {
+  const bytes = packet(0x0848, 10 + items.length * 10)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  data.setUint16(4, items.length, true)
+  data.setUint32(6, Math.max(0, Math.floor(kafraPoints)), true)
+  items.forEach(({ id, amount, tab = 0 }, slot) => {
+    const at = 10 + slot * 10
+    data.setUint32(at, id >>> 0, true)
+    data.setUint32(at + 4, amount >>> 0, true)
+    data.setUint16(at + 8, tab, true)
+  })
+  return bytes
+}
+// CZ_NPC_MARKET_PURCHASE (0x09d6): <len>.W { <itemId>.L <qty>.L }*
+export function marketShopBuy(items) {
+  const bytes = packet(0x09d6, 4 + items.length * 8)
+  const data = view(bytes)
+  data.setUint16(2, bytes.length, true)
+  items.forEach(({ id, amount }, slot) => {
+    const at = 4 + slot * 8
+    data.setUint32(at, id >>> 0, true)
+    data.setInt32(at + 4, amount, true)
+  })
+  return bytes
+}
+export const marketShopClose = () => packet(0x09d8, 2)
+
+// ---- Auction House (rAthena clif_parse_Auction_*, PACKETVER 20220406) ----
+
+// CZ_AUCTION_CREATE (0x024b): <type>.W (0 = cancel registration, 1 = close window)
+export function auctionCancelReg(type = 1) {
+  const bytes = packet(0x024b, 4)
+  view(bytes).setUint16(2, type, true)
+  return bytes
+}
+// CZ_AUCTION_ADD_ITEM (0x024c): <index>.W <amount>.L
+export const auctionSetItem = (index, amount = 1) => moveItem(0x024c, index, amount)
+// CZ_AUCTION_ADD (0x024d): <nowPrice>.L <buyNow>.L <hours>.W
+export function auctionRegister(nowPrice, buyNow, hours = 12) {
+  const bytes = packet(0x024d, 12)
+  const data = view(bytes)
+  data.setUint32(2, Math.max(1, Math.floor(nowPrice)), true)
+  data.setUint32(6, Math.max(0, Math.floor(buyNow)), true)
+  data.setUint16(10, Math.max(1, Math.min(48, Math.floor(hours))), true)
+  return bytes
+}
+export const auctionCancel = auctionId => withId(0x024e, auctionId)
+// CZ_AUCTION_BUY (0x024f): <auctionId>.L <money>.L
+export function auctionBid(auctionId, money) {
+  const bytes = withId(0x024f, auctionId, 4)
+  view(bytes).setUint32(6, Math.max(1, Math.floor(money)), true)
+  return bytes
+}
+// CZ_AUCTION_ITEM_SEARCH (0x0251): <type>.W <auctionId>.L <text>.24B <page>.W
+export function auctionSearch({ type = 0, auctionId = 0, text = "", page = 1 } = {}) {
+  const bytes = packet(0x0251, 34)
+  const data = view(bytes)
+  data.setUint16(2, type, true)
+  data.setUint32(4, auctionId >>> 0, true)
+  name24(bytes, 8, text)
+  data.setUint16(32, Math.max(1, page), true)
+  return bytes
+}
+// CZ_AUCTION_REQ_MY_INFO (0x025c): <type>.W (0 = selling, 1 = buying)
+export function auctionMyInfo(type = 0) {
+  const bytes = packet(0x025c, 4)
+  view(bytes).setUint16(2, type, true)
+  return bytes
+}
+export const auctionClose = auctionId => withId(0x025d, auctionId)

@@ -22,6 +22,7 @@ import { fogFor, parseFogTable } from "../formats/fog.mjs"
 import { WaterSurface } from "./water.mjs"
 import { Effects, elementNames } from "./effects.mjs"
 import { Glow } from "./glow.mjs"
+import { WeatherSystem } from "./weather.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { optionEffects, skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
@@ -110,6 +111,7 @@ export class Scene {
     this.sprites = new SpriteRenderer(gl)
     this.effects = new Effects(gl, assets)
     this.glow = new Glow(gl)
+    this.weather = new WeatherSystem(gl)
     // How the world is drawn; the page sets it from the Options window (setDisplay).
     this.display = { ...defaultDisplay }
     // The world's batches by the texture they are drawn with, so the textures can be changed for others.
@@ -222,6 +224,7 @@ export class Scene {
     this.display = { ...display }
     this.sprites.sharp = display.sharp
     if (this.effects) this.effects.clarity = display.effects ?? "full"
+    if (this.weather) this.weather.enabled = display.weather !== false && display.effects !== "minimal"
     if (display.smooth !== before.smooth) this.#resmooth()
     if (display.hd !== before.hd) this.#retexture()
   }
@@ -285,6 +288,7 @@ export class Scene {
     this.#clearUnits()
     this.selfDead = false
     this.map = map
+    this.weather.setMap(map)
     // rAthena tells the character's cart again on every map (clif_spawn and clif_parse_LoadEndAck).
     this.selfCart = 0
     this.selfId = accountId
@@ -1834,6 +1838,8 @@ export class Scene {
     if (glowing) this.glow.begin(this.canvas.width, this.canvas.height)
     this.effects.renderer.draw(this.camera, lights)
     if (glowing) this.glow.end(0.22)
+    const weatherQuads = this.weather.quads(this.camera, now)
+    if (weatherQuads.length) this.effects.renderer.draw(this.camera, weatherQuads)
     // Working out the frames to draw also found the sounds that go with them.
     for (const actor of this.corpses) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
     for (const actor of this.actors.values()) for (const name of actor.takeSounds()) this.#sound(name, actor, now)

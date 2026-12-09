@@ -20,6 +20,8 @@ export function createShop({ state, locale, assets, session, onInspect }) {
   let mode
   let lastZeny
   let query = ""
+  let cashTab = 0
+  let useKafra = false
   const search = el("input", {
     class: "inv-search shop-search", type: "search", placeholder: "Filter by name or ID…",
     "aria-label": "Filter shop items by name or ID", autocomplete: "off",
@@ -37,7 +39,9 @@ export function createShop({ state, locale, assets, session, onInspect }) {
   const win = createWindow({
     name: "shop", title: ui.windows.shop, x: Math.max(20, Math.round(innerWidth / 2 - 280)), y: 110, width: 560, content, footer,
     onClose: () => {
-      if (state.shop) session.shopClose()
+      if (state.shop?.mode === "market") session.marketShopClose()
+      else if (state.shop?.mode === "mainCash") session.mainCashShopClose()
+      else if (state.shop) session.shopClose()
       state.closeShop()
     },
   })
@@ -95,12 +99,131 @@ export function createShop({ state, locale, assets, session, onInspect }) {
     mode = shop.mode
     lastZeny = state.self.zeny
     hideTooltip()
+    win.setTitle(mode === "cash" || mode === "mainCash" ? ui.shop.cashTitle : mode === "market" ? ui.shop.marketTitle : ui.windows.shop)
     confirm.hidden = mode === "choose"
     if (mode === "choose") {
       content.replaceChildren(el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.shop.choose }),
         el("div", { class: "shop choose" },
           el("button", { class: "choice", type: "button", onClick: () => session.shopDeal(shop.npcId, false) }, ui.shop.buy),
           el("button", { class: "choice", type: "button", onClick: () => session.shopDeal(shop.npcId, true) }, ui.shop.sell)))
+      return win.open()
+    }
+    if (mode === "cash" || mode === "mainCash") {
+      const tabIds = mode === "mainCash" ? [...shop.tabs.keys()].sort((a, b) => a - b) : [0]
+      if (mode === "mainCash" && tabIds.length && !shop.tabs.has(cashTab)) cashTab = tabIds[0]
+      const list = mode === "mainCash" ? (shop.tabs.get(cashTab) ?? []) : shop.items
+      await locale.prepareItems([...list.map(i => i.id), ...[...basket.keys()].map(k => Number(String(k).split(":")[0]))])
+      if (state.shop !== shop) return
+      const keyOf = (id, tab) => (mode === "mainCash" ? `${id}:${tab}` : id)
+      const priceOf = key => {
+        if (mode === "mainCash") {
+          const [id, tab] = String(key).split(":").map(Number)
+          return shop.tabs.get(tab)?.find(i => i.id === id)?.price ?? 0
+        }
+        const entry = shop.items.find(i => i.id === key)
+        return entry ? entry.discount || entry.price : 0
+      }
+      const total = [...basket].reduce((sum, [key, amount]) => sum + priceOf(key) * amount, 0)
+      const spendKafra = useKafra ? Math.min(total, shop.kafraPoints ?? 0) : 0
+      const spendCash = total - spendKafra
+      const canAfford = spendCash <= (shop.cashPoints ?? 0)
+      const redraw = () => render()
+      const filtered = query
+        ? list.filter(item => String(item.id).includes(query) || locale.item(item.id).name.toLowerCase().includes(query))
+        : list
+      const hadFocus = document.activeElement === search
+      const pointsBar = el("div", { class: "shop-points" },
+        el("span", { textContent: ui.shop.cashPoints(shop.cashPoints ?? 0) }),
+        el("span", { textContent: ui.shop.kafraPoints(shop.kafraPoints ?? 0) }),
+        (shop.kafraPoints ?? 0) > 0 ? el("label", { class: "check" },
+          el("input", { type: "checkbox", checked: useKafra, onChange: e => { useKafra = e.target.checked; redraw() } }),
+          el("span", { textContent: ui.shop.useKafraPoints })) : null)
+      const tabBar = mode === "mainCash" && tabIds.length
+        ? el("div", { class: "tabs" }, ...tabIds.map(t => el("button", {
+          type: "button", class: t === cashTab ? "tab active" : "tab",
+          textContent: ui.shop.cashTabs[t] ?? `Tab ${t + 1}`,
+          onClick: () => { cashTab = t; redraw() },
+        })))
+        : null
+      content.replaceChildren(pointsBar, tabBar, el("div", { class: "shop" },
+        el("div", {}, el("h4", { textContent: ui.shop.goods }), search, el("div", { class: "list" },
+          ...(filtered.length
+            ? filtered.map(item => {
+              const info = locale.item(item.id)
+              const k = keyOf(item.id, cashTab)
+              return ware(info, shopSubtitle(info), 0, el("span", { class: "price", textContent: ui.shop.points(item.discount || item.price) }),
+                () => { basket.set(k, (basket.get(k) ?? 0) + 1); redraw() })
+            })
+            : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
+        el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
+          ...(basket.size ? [...basket].map(([k]) => {
+            const id = Number(String(k).split(":")[0])
+            return ware(locale.item(id), ui.shop.points(priceOf(k)), 0, stepper(k, 99, redraw))
+          }) : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
+        el("div", { class: "shop-total" },
+          el("div", {}, el("span", { textContent: ui.shop.total }), el("strong", { class: "num", textContent: ui.shop.points(total) })),
+          el("div", { class: canAfford ? "" : "short" }, el("span", { textContent: ui.shop.pointsAfter }),
+            el("span", { class: "num", textContent: ui.shop.points((shop.cashPoints ?? 0) - spendCash) }))))))
+      if (hadFocus) search.focus()
+      confirm.textContent = ui.shop.confirmBuy
+      confirm.disabled = !basket.size || !canAfford
+      confirm.onclick = () => {
+        if (mode === "mainCash") {
+          const items = [...basket].map(([k, amount]) => {
+            const [id, tab] = String(k).split(":").map(Number)
+            return { id, amount, tab }
+          })
+          session.mainCashShopBuy(spendKafra, items)
+        } else {
+          session.cashShopBuy(spendKafra, [...basket].map(([id, amount]) => ({ id, amount })))
+        }
+        basket = new Map()
+        render()
+      }
+      return win.open()
+    }
+    if (mode === "market") {
+      await locale.prepareItems(shop.items.map(item => item.id))
+      if (state.shop !== shop) return
+      for (const [id, amount] of [...basket]) {
+        const entry = shop.items.find(item => item.id === id)
+        if (!entry || entry.qty <= 0) basket.delete(id)
+        else if (amount > entry.qty) basket.set(id, entry.qty)
+      }
+      const priceOf = id => shop.items.find(item => item.id === id)?.price ?? 0
+      const stockOf = id => shop.items.find(item => item.id === id)?.qty ?? 0
+      const total = [...basket].reduce((sum, [id, amount]) => sum + priceOf(id) * amount, 0)
+      const redraw = () => render()
+      const filtered = query
+        ? shop.items.filter(item => String(item.id).includes(query) || locale.item(item.id).name.toLowerCase().includes(query))
+        : shop.items
+      const hadFocus = document.activeElement === search
+      content.replaceChildren(el("div", { class: "shop" },
+        el("div", {}, el("h4", { textContent: ui.shop.goods }), search, el("div", { class: "list" },
+          ...(filtered.length
+            ? filtered.map(item => {
+              const info = locale.item(item.id)
+              const sub = item.qty > 0 ? ui.shop.stock(item.qty) : ui.shop.outOfStock
+              return ware(info, sub, item.price, undefined,
+                item.qty > 0 ? () => {
+                  const next = Math.min(item.qty, (basket.get(item.id) ?? 0) + 1)
+                  basket.set(item.id, next)
+                  redraw()
+                } : undefined)
+            })
+            : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
+        el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
+          ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, Math.max(1, stockOf(id)), redraw)))
+            : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
+        totals(total, { selling: false }))))
+      if (hadFocus) search.focus()
+      confirm.textContent = ui.shop.confirmBuy
+      confirm.disabled = !basket.size || total > state.self.zeny
+      confirm.onclick = () => {
+        session.marketShopBuy([...basket].map(([id, amount]) => ({ id, amount })))
+        basket = new Map()
+        render()
+      }
       return win.open()
     }
     if (mode === "buy") {
@@ -176,6 +299,6 @@ export function createShop({ state, locale, assets, session, onInspect }) {
   state.on("shop", () => render())
   state.on("inventory", () => { if (state.shop?.mode === "sell") render() })
   // Only redraw buy totals when Zeny actually changes, so HP/SP regen never wipes quantity inputs.
-  state.on("self", () => { if (state.shop?.mode === "buy" && state.self.zeny !== lastZeny) render() })
+  state.on("self", () => { if ((state.shop?.mode === "buy" || state.shop?.mode === "market") && state.self.zeny !== lastZeny) render() })
   return win
 }

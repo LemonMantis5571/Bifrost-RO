@@ -8,7 +8,7 @@ import { readDrag } from "./drag.mjs"
 import { itemSlot } from "./inventory.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createCart({ state, locale, assets, onTake, onPut, onInspect }) {
+export function createCart({ state, locale, assets, onTake, onPut, onTakeFromStorage = () => {}, onInspect }) {
   const words = ui.cart
   const count = el("span", { class: "cart-count" })
   const grid = el("div", { class: "item-grid cart-grid", role: "list" })
@@ -33,15 +33,19 @@ export function createCart({ state, locale, assets, onTake, onPut, onInspect }) 
       : [el("p", { class: "empty-note", style: { gridColumn: "1 / -1" }, textContent: words.empty })]))
   }
 
-  // An item dragged over from the bag goes into the cart.
+  // An item dragged over from the bag or open storage goes directly into the cart.
   win.root.addEventListener("dragover", event => {
-    if (readDrag(event)?.kind === "item") event.preventDefault()
+    if (["item", "stored"].includes(readDrag(event)?.kind)) event.preventDefault()
   })
   win.root.addEventListener("drop", event => {
     const payload = readDrag(event)
-    if (payload?.kind !== "item") return
-    event.preventDefault()
-    onPut(payload.index)
+    if (payload?.kind === "item") {
+      event.preventDefault()
+      onPut(payload.index)
+    } else if (payload?.kind === "stored") {
+      event.preventDefault()
+      onTakeFromStorage(payload.index)
+    }
   })
 
   state.on("cart", () => {

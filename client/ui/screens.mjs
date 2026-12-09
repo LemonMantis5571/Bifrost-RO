@@ -33,7 +33,7 @@ const brand = () => el("div", { class: "brand" },
 // `art(file, className)` gives a canvas with one of the interface's pictures (the make window's buttons).
 // `onCreate(name, look)` makes a character; `look` ({ sex, hair, hairColor }) comes from the make window.
 // `onRetry()` asks the host again from the screen that says it has closed.
-export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, onDisconnect, onRetry = () => {}, jobName = () => "", mapName = map => map, portrait = () => {}, art = () => el("canvas") }) {
+export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, onDeleteReserve = () => {}, onDeleteAccept = () => {}, onDeleteCancel = () => {}, onDisconnect, onRetry = () => {}, jobName = () => "", mapName = map => map, portrait = () => {}, art = () => el("canvas") }) {
   let registering = false
 
   // ---- sign in ----
@@ -141,11 +141,34 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   const next = el("button", { class: "character-page next", type: "button", "aria-label": ui.characters.nextPage, onClick: () => turnPage(1) })
   const startButton = el("button", { class: "btn character-start", type: "button", textContent: ui.characters.start, onClick: () => chosen && chosen !== "new" && play(chosen) })
   const makeButton = el("button", { class: "btn character-make", type: "button", textContent: ui.characters.make, onClick: () => openMake() })
+  const deleteButton = el("button", {
+    class: "btn danger character-delete", type: "button", textContent: ui.characters.delete,
+    onClick: () => {
+      if (!chosen || chosen === "new") return
+      if (chosen.deleteDate) {
+        const dob = window.prompt(ui.characters.deletePrompt(chosen.name), "000000")
+        if (dob === null) return
+        setStatus(ui.characters.deleting)
+        onDeleteAccept(chosen, dob)
+      } else {
+        setStatus(ui.characters.deleting)
+        onDeleteReserve(chosen)
+      }
+    },
+  })
+  const cancelDeleteButton = el("button", {
+    class: "btn character-cancel-delete", type: "button", hidden: true, textContent: ui.characters.cancelDelete,
+    onClick: () => {
+      if (!chosen || chosen === "new") return
+      setStatus(ui.characters.deleting)
+      onDeleteCancel(chosen)
+    },
+  })
   const leaveButton = el("button", { class: "btn character-leave", type: "button", textContent: ui.characters.disconnect, onClick: onDisconnect })
-  const foot = el("div", { class: "character-foot" }, leaveButton, makeButton, startButton)
+  const foot = el("div", { class: "character-foot" }, leaveButton, cancelDeleteButton, deleteButton, makeButton, startButton)
 
   function play(character) {
-    for (const button of [...list.querySelectorAll("button"), startButton, makeButton]) button.disabled = true
+    for (const button of [...list.querySelectorAll("button"), startButton, makeButton, deleteButton, cancelDeleteButton]) button.disabled = true
     setStatus(ui.characters.connecting)
     onSelect(character)
   }
@@ -163,6 +186,10 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
     } : {}
     for (const [key, node] of Object.entries(info)) node.textContent = values[key] ?? ""
     startButton.disabled = !character
+    deleteButton.disabled = !character
+    deleteButton.textContent = character?.deleteDate ? ui.characters.confirmDelete : ui.characters.delete
+    cancelDeleteButton.hidden = !character?.deleteDate
+    cancelDeleteButton.disabled = !character?.deleteDate
     for (const item of list.children) item.classList.toggle("off-page", Math.floor(item.index / perPage) !== page)
     balls.replaceChildren(...Array.from({ length: Math.max(1, Math.ceil(shown.length / perPage)) }, (_, index) =>
       el("span", { class: index === page ? "ball on" : "ball" })))
@@ -346,8 +373,18 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
         picture,
         el("span", { class: "who" }, el("strong", { textContent: character.name }),
           el("span", { textContent: `${ui.characters.level(character.level)} ${jobName(character.job)}` }),
-          el("span", { class: "where", textContent: mapName(character.map.replace(/[.]gat$/i, "")) })),
-        el("span", { class: "go", textContent: ui.characters.play })))
+          el("span", { class: "where", textContent: mapName(character.map.replace(/[.]gat$/i, "")) }),
+          character.deleteDate ? el("span", { class: "delete-tag", textContent: character.deleteDate > 1 ? ui.characters.deleteWait(`${Math.ceil(character.deleteDate / 60)}m`) : ui.characters.deleteReady }) : null),
+        el("span", { class: "go", textContent: ui.characters.play })),
+        el("button", {
+          class: "character-card-del", type: "button", title: character.deleteDate ? ui.characters.confirmDelete : ui.characters.delete,
+          textContent: character.deleteDate ? ui.characters.confirmDelete : "×",
+          onClick: event => {
+            event.stopPropagation()
+            choose(character)
+            deleteButton.click()
+          },
+        }))
         return Object.assign(item, { entry, index })
       }))
       count.textContent = slots ? ui.characters.slotsUsed(entries.length, slots) : ""

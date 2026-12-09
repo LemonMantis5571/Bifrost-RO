@@ -657,6 +657,16 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .companion-gear-slot { background: #f1f5f9; border-color: #cbd5e1; }
 :root[data-skin="on"] .companion-goal { background: rgba(15, 23, 42, 0.08); color: #334155; }
 :root[data-skin="on"] .companion-controls .btn.danger { color: #b91c1c; border-color: rgba(185, 28, 28, 0.45); }
+:root[data-skin="on"][data-skin-cursors="on"] #stage { cursor: var(--skin-cursor-default, default); }
+:root[data-skin="on"][data-skin-cursors="on"] #stage[data-cursor="attack"] { cursor: var(--skin-cursor-attack, var(--cursor-attack, crosshair)); }
+:root[data-skin="on"][data-skin-cursors="on"] #stage[data-cursor="talk"] { cursor: var(--skin-cursor-talk, var(--cursor-talk, help)); }
+:root[data-skin="on"][data-skin-cursors="on"] #stage[data-cursor="take"] { cursor: var(--skin-cursor-pickup, grab); }
+:root[data-skin="on"][data-skin-cursors="on"] #stage[data-cursor="aim"] { cursor: var(--skin-cursor-aim, cell); }
+:root[data-skin="on"] #boot {
+  background: linear-gradient(180deg, rgba(6, 10, 18, 0.45), rgba(6, 10, 18, 0.72)), var(--skin-loading-art, none) center / cover no-repeat, radial-gradient(900px 500px at 50% 35%, #182a48 0%, var(--bg) 70%);
+  color: #f4f7ff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
 
 /* ---- Night theme: dark mirror of the Original RO HUD & window layout ---- */
 :root[data-theme="night"] .win { border: 1px solid #394866; border-radius: 3px; background: #121722; box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.6); }
@@ -2804,3 +2814,38 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 @keyframes worldmap-here { from { box-shadow: 0 0 0 0 rgba(92, 240, 138, 0.2); } to { box-shadow: 0 0 10px 2px rgba(92, 240, 138, 0.8); } }
 .worldmap-caption { min-height: 1.4em; margin: 6px 0 2px; font-weight: 600; }
 .worldmap-controls { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
+
+/* Character deletion badge/button, Party options bar, Guild Storage History log, and Commerce windows. */
+.character-card-del { margin-left: auto; padding: 1px 6px; font-size: 10px; min-height: 20px; }
+.delete-tag { color: var(--warn); font-size: 10.5px; font-weight: 600; }
+.party-options {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; padding: 4px 6px;
+  border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line);
+}
+.party-opt {
+  flex: 1 1 auto; min-height: 22px; padding: 2px 6px; font-size: 10.5px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--btn-bg); color: var(--text); cursor: pointer;
+}
+.party-opt:disabled { opacity: 0.72; cursor: default; }
+.storage-log {
+  margin-top: 8px; padding: 6px 8px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--paper); max-height: 180px; overflow-y: auto;
+}
+.storage-log-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-weight: 600; }
+.storage-log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.storage-log-list li { display: flex; gap: 6px; align-items: baseline; }
+.storage-log-list .take { color: var(--bad); }
+.storage-log-list .put { color: var(--good); }
+.name-tag .sign.buying {
+  background: linear-gradient(180deg, rgba(25, 72, 62, 0.94), rgba(14, 44, 38, 0.96));
+  border-color: rgba(110, 231, 183, 0.72);
+  color: #ecfdf5;
+}
+.buying-fields { display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px; }
+.search-store-controls { display: grid; grid-template-columns: auto 1.4fr 0.7fr 0.7fr auto; gap: 6px; align-items: center; margin-bottom: 8px; }
+.auction-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.shop-points {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; padding: 5px 8px;
+  border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line); font-weight: 600; font-size: 11.5px;
+}
+.shop-points .check { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-weight: 400; cursor: pointer; }

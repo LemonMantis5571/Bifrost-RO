@@ -52,6 +52,10 @@ test("rate validation and rAthena battle_conf / login_conf formatting", () => {
   assert.match(formatNpcsConf(validatedSmooth), /warperMode=towns_only/)
   assert.match(formatCharConf(validateRates({ startPoint: "novice_grounds" })), /new_1-1,53,111/)
   assert.match(formatBattleConf(validateRates({ mvpHpRate: 50 })), /mvp_hp_rate: 50/)
+  const groups = formatGroupsYml(validateRates({ playerCommands: true }))
+  for (const cmd of ["duel", "invite", "accept", "reject", "leave"]) {
+    assert.match(groups, new RegExp(`${cmd}: true`))
+  }
 })
 
 test("parseTsv parses MariaDB batch output including NULL and escaped tabs", () => {

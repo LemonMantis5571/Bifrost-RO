@@ -14,7 +14,7 @@ const orderKey = "bifrost.storage.order"
 // How long to wait for the server to open the storage a tab asked for.
 const patience = 5000
 
-export function createStorage({ state, locale, assets, session, onTake, onStore, onTidy, onInspect, onNotice = () => {} }) {
+export function createStorage({ state, locale, assets, session, onTake, onStore, onStoreFromCart = () => {}, onTidy, onInspect, onNotice = () => {} }) {
   let order = "stored"
   try {
     order = localStorage.getItem(orderKey) ?? order
@@ -59,7 +59,8 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
   const tidy = el("button", { type: "button", class: "btn small", textContent: ui.storage.tidy, title: ui.storage.tidyHint, hidden: locale.storages < 2, onClick: () => onTidy() })
   const footer = el("div", { class: "storage-foot" }, el("span", { class: "faint", textContent: ui.storage.hint }), tidy)
 
-  const content = el("div", { class: "storage-window" }, tabs, el("div", { class: "storage-tools" }, search, sort, count), note, grid)
+  const logList = el("div", { class: "storage-log", hidden: true })
+  const content = el("div", { class: "storage-window" }, tabs, el("div", { class: "storage-tools" }, search, sort, count), note, grid, logList)
   const win = createWindow({
     name: "storage", title: ui.windows.storage, x: Math.max(20, innerWidth - 420), y: 300, width: 396, content, footer,
     // Closing the window closes the storage on the server too.
@@ -123,15 +124,20 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
       : [el("p", { class: "empty-note", style: { gridColumn: "1 / -1" }, textContent: items.length ? ui.storage.noMatch : ui.storage.empty })]))
   }
 
-  // An item dragged over from the bag is stored.
+  // An item dragged over from the bag or cart is stored directly.
   win.root.addEventListener("dragover", event => {
-    if (readDrag(event)?.kind === "item") event.preventDefault()
+    if (["item", "carted"].includes(readDrag(event)?.kind)) event.preventDefault()
   })
   win.root.addEventListener("drop", event => {
     const payload = readDrag(event)
-    if (payload?.kind !== "item" || busy) return
-    event.preventDefault()
-    onStore(payload.index)
+    if (busy) return
+    if (payload?.kind === "item") {
+      event.preventDefault()
+      onStore(payload.index)
+    } else if (payload?.kind === "carted") {
+      event.preventDefault()
+      onStoreFromCart(payload.index)
+    }
   })
 
   state.on("storage", () => {
@@ -157,5 +163,26 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
     },
     // Shows one of the storages, as its tab does.
     show: switchTo,
+    // Displays Guild Storage history entries received from ZC_ACK_GUILDSTORAGE_LOG (0x09da).
+    async showLog(entries = []) {
+      await locale.prepareItems(entries.map(entry => entry.itemId))
+      logList.hidden = false
+      logList.replaceChildren(
+        el("div", { class: "storage-log-head" },
+          el("strong", { textContent: "Guild Storage History" }),
+          el("button", { type: "button", class: "btn small", textContent: "Close", onClick: () => { logList.hidden = true } })),
+        ...(entries.length
+          ? entries.map(entry => {
+            const info = locale.item(entry.itemId)
+            const ref = entry.refine > 0 ? `+${entry.refine} ` : ""
+            const verb = entry.action === "put" ? "stored" : "withdrew"
+            return el("div", { class: "storage-log-row" },
+              el("span", { textContent: `${entry.name} ${verb} ${ref}${info.name} ×${entry.amount}` }),
+              el("span", { class: "faint", textContent: entry.time }))
+          })
+          : [el("p", { class: "empty-note", textContent: "No guild storage activity recorded yet." })]),
+      )
+      win.open()
+    },
   })
 }

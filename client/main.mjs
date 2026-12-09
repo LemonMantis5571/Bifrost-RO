@@ -1,5 +1,5 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
-import { fitScreens, interfaceArt, loadSkin } from "./ui/skin.mjs"
+import { fitScreens, interfaceArt, loadSkin, pickLoadingArt } from "./ui/skin.mjs"
 import { Assets } from "./assets.mjs"
 import { createAudio, defaultVolumes } from "./audio.mjs"
 import { createDisplay, effectModes } from "./display.mjs"
@@ -54,12 +54,14 @@ import { spriteDirection } from "./render/actor.mjs"
 import { createMercenary } from "./ui/mercenary.mjs"
 import { createEquipInspect, createSense } from "./ui/inspect.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
+import { createBuyingBrowser, createBuyingStore, createSearchStore } from "./ui/buying-store.mjs"
+import { createAuction } from "./ui/auction.mjs"
 import { createMail } from "./ui/mail.mjs"
 import { createBooking } from "./ui/booking.mjs"
 import { createShop } from "./ui/shop.mjs"
 import { createSkillbar } from "./ui/skillbar.mjs"
 import { createSkills } from "./ui/skills.mjs"
-import { installCursors } from "./ui/cursors.mjs"
+import { installCursors, installGameCursors } from "./ui/cursors.mjs"
 import { installLongPress } from "./touch.mjs"
 import { createOptions } from "./ui/options.mjs"
 import { createStorage } from "./ui/storage.mjs"
@@ -184,6 +186,7 @@ async function start() {
   // The original client's /loginout, /showname, /monsterhp and /notrade (client/toggles.mjs).
   const toggles = createToggles()
   installCursors()
+  installGameCursors(assets).catch(() => {})
   // A finger held still is a right click everywhere (client/touch.mjs).
   installLongPress()
 
@@ -642,6 +645,12 @@ async function start() {
         tell(message ? message(event.name) : ui.party.inviteFailed(event.name))
         break
       }
+      case "partyOption":
+        if (event.expShare === 2) tell(ui.party.evenShareRefused)
+        break
+      case "guildStorageLog":
+        windows.storage.showLog(event.entries)
+        break
       case "whisperResult":
         // Nobody answers to the name the Skill Tree's question went to: this server has no such script.
         if (event.result !== 0 && !state.skillGates && gatesAskedAt > lastWhisperAt && performance.now() - gatesAskedAt < gatesAnswerMs) {
@@ -836,6 +845,36 @@ async function start() {
       scene.setSign(id, { kind: "shop", text: title })
     }
   })
+  // Buying stores: signs over owners and chat feedback.
+  const buyingSigns = new Set()
+  state.on("buying", detail => {
+    if (detail?.type === "failed") tell(ui.buying.failed)
+    else if (detail?.type === "sellFailed") tell(ui.buying.sellFailed[detail.result] ?? ui.buying.sellFailed[1])
+    else if (detail?.type === "sold") tell(ui.buying.soldNotice(detail.amount, ui.shop.price(detail.zeny)))
+    else if (detail?.type === "bought") {
+      locale.prepareItems([detail.id]).then(() => tell(ui.buying.boughtNotice(locale.item(detail.id).name, detail.amount, ui.shop.price(detail.zeny))))
+    } else if (detail?.type === "closed") tell(ui.buying.closed)
+    const signs = new Map(state.buyingShops)
+    if (state.buying?.phase === "open") signs.set(state.accountId, state.buying.title)
+    for (const id of buyingSigns) if (!signs.has(id)) scene.setSign(id, undefined)
+    buyingSigns.clear()
+    for (const [id, title] of signs) {
+      buyingSigns.add(id)
+      scene.setSign(id, { kind: "buying", text: title })
+    }
+  })
+  state.on("searchStore", detail => {
+    if (detail?.type === "pin") tell(ui.searchStore.pinNotice(detail.x, detail.y))
+    else if (detail?.type === "failed") tell(ui.searchStore.failed[detail.reason] ?? ui.searchStore.failed[0])
+  })
+  state.on("shop", detail => {
+    if (detail?.type === "cashResult") tell(detail.error === 0 ? ui.shop.buyResults[0] : ui.shop.cashFailed)
+    else if (detail?.type === "mainCashResult") tell(detail.result === 0 ? ui.shop.buyResults[0] : ui.shop.cashFailed)
+    else if (detail?.type === "marketResult") tell(detail.result === 0 ? ui.shop.buyResults[0] : ui.shop.marketFailed)
+  })
+  state.on("auction", detail => {
+    if (detail?.type === "result") tell(ui.auction.results[detail.result] ?? ui.auction.results[2])
+  })
   state.on("cart", detail => { if (detail?.type === "refused") tell(ui.cart.refused[detail.result] ?? ui.cart.refused[0]) })
   // The party booking board: what happened to this character's own entry.
   state.on("booking", detail => {
@@ -865,7 +904,9 @@ async function start() {
   // when it has one).
   scene.onSign = async id => {
     if (id === state.accountId && state.vending?.phase === "open") return windows.vending.open()
+    if (id === state.accountId && state.buying?.phase === "open") return windows.buying.open()
     if (state.shops.has(id)) return session.vendingBrowse(id)
+    if (state.buyingShops.has(id)) return session.buyingStoreBrowse(id)
     const room = state.chatRooms.get(id)
     if (!room || id === state.accountId || state.chatRoom) return
     if (room.kind !== 0) return session.chatRoomJoin(room.id, "")
@@ -969,6 +1010,13 @@ async function start() {
       if (entering !== token) return
       boot.hidden = false
       boot.textContent = said
+      if (document.documentElement.dataset.skin === "on") {
+        pickLoadingArt(assets).then(url => {
+          if (url && entering === token) boot.style.setProperty("--skin-loading-art", `url("${url}")`)
+        }).catch(() => {})
+      } else {
+        boot.style.removeProperty("--skin-loading-art")
+      }
     }
     const slow = scene.map === undefined || !boot.hidden ? (cover(), undefined) : setTimeout(cover, loadingScreenAfterMs)
     screens.hide()
@@ -1075,6 +1123,15 @@ async function start() {
         screens.setStatus(error.message, true)
       }
     },
+    onDeleteReserve(entry) {
+      session.deleteReserve(entry.id)
+    },
+    onDeleteAccept(entry, birthdate) {
+      session.deleteAccept(entry.id, birthdate)
+    },
+    onDeleteCancel(entry) {
+      session.deleteCancel(entry.id)
+    },
     onDisconnect() {
       session.close()
       leaveGame()
@@ -1148,6 +1205,20 @@ async function start() {
     await locale.prepareItems([item.id])
     const amount = item.count > 1 ? await askAmount(ui.storage.storeHow(nameOf(item.id)), item.count) : 1
     if (amount && state.storage) session.storagePut(item.index, amount)
+  }
+
+  async function storeFromCart(carted) {
+    if (tidying || !carted || !state.storage || !state.cart) return
+    await locale.prepareItems([carted.id])
+    const amount = carted.count > 1 ? await askAmount(ui.storage.storeHow(nameOf(carted.id)), carted.count) : 1
+    if (amount && state.storage && state.cart) session.cartToStorage(carted.index, amount)
+  }
+
+  async function takeStorageToCart(stored) {
+    if (tidying || !stored || !state.storage || !state.cart) return
+    await locale.prepareItems([stored.id])
+    const amount = stored.count > 1 ? await askAmount(ui.cart.putHow(nameOf(stored.id)), stored.count) : 1
+    if (amount && state.storage && state.cart) session.storageToCart(stored.index, amount)
   }
 
   // Carries everything from the later storages into the earlier ones; pressed again, it stops.
@@ -1498,7 +1569,23 @@ async function start() {
         return true
       case "leave":
         if (state.party) session.partyLeave()
+        else if (character?.name) session.say(character.name, "@leave")
         else tell(ui.party.none)
+        return true
+      case "duel":
+        if (character?.name) session.say(character.name, "@duel")
+        return true
+      case "duelinvite":
+        if (needs("/duelinvite and a character's name") && character?.name) session.say(character.name, `@invite ${name}`)
+        return true
+      case "accept":
+        if (character?.name) session.say(character.name, "@accept")
+        return true
+      case "reject":
+        if (character?.name) session.say(character.name, "@reject")
+        return true
+      case "duelleave":
+        if (character?.name) session.say(character.name, "@leave")
         return true
       case "expel": {
         if (!needs("/expel and a party member's name")) return true
@@ -1581,6 +1668,16 @@ async function start() {
       case "booking":
         windows.booking.open()
         return true
+      case "cashshop":
+        session.mainCashShopOpen()
+        session.mainCashShopList()
+        return true
+      case "weather": {
+        const next = !display.settings.weather
+        display.set("weather", next)
+        tell(next ? ui.weather.on : ui.weather.off)
+        return true
+      }
       case "q":
         if (state.chatRoom) session.chatRoomLeave()
         else tell(ui.chatRoom.none)
@@ -1681,7 +1778,13 @@ async function start() {
     options: createOptions({ audio, display, keys, skins }),
     emotions: createEmotions({ assets, keys, onEmote: showEmotion }),
     chatroom: createChatRoom({ state, session }),
-    cart: createCart({ state, locale, assets, onTake: carted => takeFromCart(carted), onPut: index => putInCart(state.items.get(index)), onInspect: inspectItem }),
+    cart: createCart({
+      state, locale, assets,
+      onTake: carted => takeFromCart(carted),
+      onPut: index => putInCart(state.items.get(index)),
+      onTakeFromStorage: index => takeStorageToCart(state.storage?.items.get(index)),
+      onInspect: inspectItem,
+    }),
     crafting: createCrafting({ state, locale, assets, session, onNotice: tell }),
     homunculus: createHomunculus({
       state, session, locale, assets, onNotice: tell,
@@ -1698,10 +1801,15 @@ async function start() {
     sense: createSense({ state, locale }),
     vending: createVending({ state, locale, assets, session, onInspect: inspectItem }),
     shopbrowse: createShopBrowser({ state, locale, assets, session, onInspect: inspectItem }),
+    buying: createBuyingStore({ state, locale, assets, session, onInspect: inspectItem }),
+    buyingbrowse: createBuyingBrowser({ state, locale, assets, session, onInspect: inspectItem }),
+    searchstore: createSearchStore({ state, locale, assets, session, worldApi, onInspect: inspectItem }),
+    auction: createAuction({ state, locale, assets, session, onInspect: inspectItem }),
     mail: createMail({ state, locale, assets, session, onAttach: index => attachToMail(state.items.get(index)), onInspect: inspectItem }),
     booking: createBooking({ state, locale, session, onWhisper: name => hud.whisperTo(name) }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
+      onStoreFromCart: index => storeFromCart(state.cart?.items.get(index)),
       onTidy: tidyAll, onInspect: inspectItem, onNotice: tell,
     }),
   })

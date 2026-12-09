@@ -4,15 +4,16 @@ import { partyVitalsQuestion } from "./party-vitals.mjs"
 import { registrationName } from "./accounts.mjs"
 import { decodeMapPacket } from "./map-events.mjs"
 import {
-  battlegroundAdmission, battlegroundApply, battlegroundCancel, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
+  auctionBid, auctionCancel, auctionCancelReg, auctionClose, auctionMyInfo, auctionRegister, auctionSearch, auctionSetItem,
+  battlegroundAdmission, battlegroundApply, battlegroundCancel, buyingStoreBrowse, buyingStoreCancel, buyingStoreClose, buyingStoreOpen, buyingStoreSell, cashShopBuy, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, cartToStorage, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
-  guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, questActive, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
-  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, setFavorite, doridori, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
-  mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyExpel, partyInvite,
-  partyLeave, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
+  guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, mainCashShopBuy, mainCashShopClose, mainCashShopList, mainCashShopOpen, marketShopBuy, marketShopClose, questActive, searchStore, searchStoreClick, searchStoreClose, searchStoreNextPage, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, deleteCharacterAccept, deleteCharacterCancel, deleteCharacterReserve, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, setFavorite, doridori, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
+  mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite,
+  partyLeave, partyOption, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
   tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
-  storageClose, storagePut, storageTake, vendingBrowse, vendingBuy, vendingCancel, vendingClose, vendingOpen, whisper,
+  storageClose, storagePut, storageTake, storageToCart, vendingBrowse, vendingBuy, vendingCancel, vendingClose, vendingOpen, whisper,
 } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
 
@@ -90,6 +91,24 @@ export class GameSession {
     this.#phase = "creating"
     this.#send(bytes)
     this.#expect("Timed out waiting for character creation.")
+  }
+
+  deleteReserve(charId) {
+    if (this.#phase !== "characters") return
+    this.#send(deleteCharacterReserve(charId))
+    this.#expect("Timed out waiting for character deletion reservation.")
+  }
+
+  deleteAccept(charId, birthdate = "000000") {
+    if (this.#phase !== "characters") return
+    this.#send(deleteCharacterAccept(charId, birthdate))
+    this.#expect("Timed out waiting for character deletion.")
+  }
+
+  deleteCancel(charId) {
+    if (this.#phase !== "characters") return
+    this.#send(deleteCharacterCancel(charId))
+    this.#expect("Timed out waiting to cancel character deletion.")
   }
 
   get accountId() { return this.#account?.accountId }
@@ -193,6 +212,8 @@ export class GameSession {
   partyInvite(characterName) { return this.#act(() => partyInvite(characterName)) }
   partyReply(partyId, accept) { return this.#act(() => partyReply(partyId, accept)) }
   partyLeave() { return this.#act(() => partyLeave()) }
+  partyOption(options) { return this.#act(() => partyOption(options)) }
+  partyDelegateLeader(accountId) { return this.#act(() => partyDelegateLeader(accountId)) }
   partyExpel(accountId, characterName) { return this.#act(() => partyExpel(accountId, characterName)) }
   partySay(name, message) { return this.#act(() => partyChat(name, message)) }
   // Quests: put on hold, or taken up again.
@@ -241,6 +262,34 @@ export class GameSession {
   vendingClose() { return this.#act(() => vendingClose()) }
   vendingBrowse(accountId) { return this.#act(() => vendingBrowse(accountId)) }
   vendingBuy(accountId, shopId, items) { return items.length > 0 && this.#act(() => vendingBuy(accountId, shopId, items)) }
+  // Buying stores: posting a list of wanted items and selling into another player's buying store.
+  buyingStoreOpen(title, zenyLimit, items) { return items.length > 0 && this.#act(() => buyingStoreOpen(title, zenyLimit, items)) }
+  buyingStoreCancel() { return this.#act(() => buyingStoreCancel()) }
+  buyingStoreClose() { return this.#act(() => buyingStoreClose()) }
+  buyingStoreBrowse(accountId) { return this.#act(() => buyingStoreBrowse(accountId)) }
+  buyingStoreSell(accountId, storeId, items) { return items.length > 0 && this.#act(() => buyingStoreSell(accountId, storeId, items)) }
+  // Universal Catalog / Search Store.
+  searchStore(query) { return this.#act(() => searchStore(query)) }
+  searchStoreNextPage() { return this.#act(() => searchStoreNextPage()) }
+  searchStoreClose() { return this.#act(() => searchStoreClose()) }
+  searchStoreClick(accountId, storeId) { return this.#act(() => searchStoreClick(accountId, storeId)) }
+  // Cash shops & NPC market shops.
+  cashShopBuy(kafraPoints, items) { return items.length > 0 && this.#act(() => cashShopBuy(kafraPoints, items)) }
+  mainCashShopOpen() { return this.#act(() => mainCashShopOpen()) }
+  mainCashShopList() { return this.#act(() => mainCashShopList()) }
+  mainCashShopBuy(kafraPoints, items) { return items.length > 0 && this.#act(() => mainCashShopBuy(kafraPoints, items)) }
+  mainCashShopClose() { return this.#act(() => mainCashShopClose()) }
+  marketShopBuy(items) { return items.length > 0 && this.#act(() => marketShopBuy(items)) }
+  marketShopClose() { return this.#act(() => marketShopClose()) }
+  // Auction house.
+  auctionCancelReg(type = 1) { return this.#act(() => auctionCancelReg(type)) }
+  auctionSetItem(index, amount = 1) { return this.#act(() => auctionSetItem(index, amount)) }
+  auctionRegister(nowPrice, buyNow, hours = 12) { return this.#act(() => auctionRegister(nowPrice, buyNow, hours)) }
+  auctionCancel(auctionId) { return this.#act(() => auctionCancel(auctionId)) }
+  auctionBid(auctionId, money) { return this.#act(() => auctionBid(auctionId, money)) }
+  auctionSearch(filter) { return this.#act(() => auctionSearch(filter)) }
+  auctionMyInfo(type = 0) { return this.#act(() => auctionMyInfo(type)) }
+  auctionClose(auctionId) { return this.#act(() => auctionClose(auctionId)) }
   // Mail (RODEX): the mailbox, reading and taking what came with a mail, and writing one.
   mailOpen() { return this.#act(() => mailOpen()) }
   mailRefresh() { return this.#act(() => mailRefresh()) }
@@ -273,6 +322,8 @@ export class GameSession {
   // Storage: `index` is the item's index in the bag (put) or in the storage (take).
   storagePut(index, amount) { return this.#act(() => storagePut(index, amount)) }
   storageTake(index, amount) { return this.#act(() => storageTake(index, amount)) }
+  cartToStorage(index, amount) { return this.#act(() => cartToStorage(index, amount)) }
+  storageToCart(index, amount) { return this.#act(() => storageToCart(index, amount)) }
   storageClose() { return this.#act(() => storageClose()) }
   // Asks the server's Bifrost storage script for storage `number` (1 is the ordinary one).
   storageOpen(number) { return this.#act(() => whisper("npc:BifrostStorage", String(number))) }
@@ -394,6 +445,53 @@ export class GameSession {
         break
       case 0x006e:
         this.#showCharacters(ui.characters.createRefusals[bytes[2]] ?? ui.characters.createUnknown(bytes[2]))
+        break
+      case 0x0828: {
+        const data = view(bytes)
+        const cid = data.getUint32(2, true)
+        const result = data.getInt32(6, true)
+        const date = data.getUint32(10, true)
+        if (result === 1) {
+          const target = this.#characters.find(c => c.id === cid)
+          if (target) target.deleteDate = date || 1
+          const mins = Math.ceil(date / 60)
+          const wait = date > 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : date > 0 ? `${date}s` : ""
+          this.#showCharacters(ui.characters.deleteQueued(wait))
+        } else {
+          this.#showCharacters(ui.characters.deleteErrors[result] ?? ui.characters.deleteErrors[0])
+        }
+        break
+      }
+      case 0x082a: {
+        const data = view(bytes)
+        const cid = data.getUint32(2, true)
+        const result = data.getInt32(6, true)
+        if (result === 1) {
+          this.#characters = this.#characters.filter(c => c.id !== cid)
+          this.#showCharacters(ui.characters.deleted)
+        } else {
+          this.#showCharacters(ui.characters.deleteErrors[result] ?? ui.characters.deleteErrors[0])
+        }
+        break
+      }
+      case 0x082c: {
+        const data = view(bytes)
+        const cid = data.getUint32(2, true)
+        const result = data.getInt32(6, true)
+        if (result === 1) {
+          const target = this.#characters.find(c => c.id === cid)
+          if (target) target.deleteDate = 0
+          this.#showCharacters(ui.characters.deleteCancelled)
+        } else {
+          this.#showCharacters(ui.characters.deleteErrors[result] ?? ui.characters.deleteErrors[0])
+        }
+        break
+      }
+      case 0x006f:
+        this.#showCharacters(ui.characters.deleted)
+        break
+      case 0x0070:
+        this.#showCharacters(ui.characters.deleteErrors[bytes[2]] ?? ui.characters.deleteErrors[0])
         break
       case 0x006c:
       case 0x0081:

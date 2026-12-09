@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.0 — 2026-12-08
+
+- **Buying Stores & Universal Catalog.** Open a Buying Store from your bag with a Zeny budget and overhead sign, sell into other players' Buying Stores, and search Vending and Buying Stores across the map with Universal Catalog Silver/Gold (with minimap pin marking).
+- **Cash Shops, NPC Market Shops & Auction House.** Added support for NPC Cash Shops, the tabbed Main Cash Shop (`/cashshop`), stock-limited NPC Market Shops, and the Auction House (browse, bid, buy now, list item, and manage active listings when enabled on the host).
+- **Character Deletion.** Reserve, confirm (with birthdate), or cancel character deletion right from the character select screen, with live deletion countdown badges.
+- **Party Options, Leader Transfer & Duels.** Party leaders can toggle EXP Even Share, Item Pickup, and Item Split directly in the Party window and pass leadership via right-click. Added `/duel`, `/duelinvite`, `/accept`, `/reject`, and `/duelleave` (with duel commands granted to players when player commands are enabled).
+- **Storage ↔ Cart Transfer & Guild Storage Log.** Drag items directly between your pushcart and Kafra/Guild Storage, and view the Guild Storage transaction history inside the Storage window.
+- **Map Weather Effects.** Classic ambient weather in WebGL 2 — snow in Lutie and Ice Dungeon, sakura petals in Amatsu and Gonryun, autumn leaves in Payon and Louyang, rain in Niflheim, Umbala and Comodo, and drifting clouds in Yuno, Einbroch, Lighthalzen and Hugel — toggleable in Options or with `/weather`.
+- **Original GRF Cursors & Loading Screens.** In the Original look, Bifrost now extracts `data/sprite/cursors.act` + `.spr` for world pointers and displays the install's `loading00.jpg`–`loading08.jpg` artwork during map transitions.
+- **Polish & Windows test fix.** Players show left/right head turns while standing or sitting, adoption prompts remind about Wedding Rings, window-capture screenshots fall back cleanly to the game view, and `quest-markers.test.mjs` runs cleanly on Windows.
+
 ## v0.8.0 — 2026-12-07
 
 - **World Map.** `Alt+N` or the Map button in the dock opens the world map from your install, with every town, field and dungeon marked, their monster levels, and the map you are on highlighted.

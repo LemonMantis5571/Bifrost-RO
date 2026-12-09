@@ -1,9 +1,20 @@
 // The pointer over things in the world that a click acts on: a sword over what can be attacked, a speech
-// bubble over who can be talked to. They are drawn here, small pictures of Bifrost's own, and handed to
-// the style sheet as custom properties (see "#stage[data-cursor]" in style.css).
+// bubble over who can be talked to. Bifrost draws its own crisp icons for Night mode (and fallback), and
+// extracts the install's original `data/sprite/cursors.act` + `.spr` for the Original look.
+import { parseAct } from "../formats/act.mjs"
+import { parseSpr } from "../formats/spr.mjs"
 
 const size = 32
 const ink = "#1b2230"
+
+// Classic RO action indices in `data/sprite/cursors.act` and their CSS fallback keywords.
+export const gameCursorActions = Object.freeze({
+  default: { action: 0, fallback: "default" },
+  talk: { action: 1, fallback: "help" },
+  attack: { action: 5, fallback: "crosshair" },
+  pickup: { action: 7, fallback: "pointer" },
+  aim: { action: 9, fallback: "crosshair" },
+})
 
 function stroke(context, width, style, path) {
   context.lineWidth = width
@@ -76,4 +87,47 @@ export function installCursors(root = document.documentElement) {
   }
   const cursors = { attack: make(paintSword, 3, 3, "crosshair"), talk: make(paintBubble, 2, 2, "help") }
   for (const [name, value] of Object.entries(cursors)) if (value) root.style.setProperty(`--cursor-${name}`, value)
+}
+
+/**
+ * Extracts cursor frames from the install's `data/sprite/cursors.act` + `data/sprite/cursors.spr`
+ * and installs them as `--skin-cursor-*` custom properties for the Original look.
+ */
+export async function installGameCursors(assets, root = document.documentElement) {
+  if (!assets?.bytes) return false
+  const [actBytes, sprBytes] = await Promise.all([
+    assets.bytes("data/sprite/cursors.act"),
+    assets.bytes("data/sprite/cursors.spr"),
+  ])
+  if (!actBytes || !sprBytes) return false
+  const act = parseAct(actBytes)
+  const spr = parseSpr(sprBytes)
+  let installed = 0
+  for (const [name, { action, fallback }] of Object.entries(gameCursorActions)) {
+    const frame = act.actions[action]?.frames?.[0]
+    const layer = frame?.layers?.find(entry => entry.sprIndex >= 0)
+    if (!layer) continue
+    const idx = layer.sprType === 1 ? spr.indexedCount + layer.sprIndex : layer.sprIndex
+    const image = spr.frames[idx]
+    if (!image?.width || !image?.height) continue
+    const w = Math.min(32, image.width)
+    const h = Math.min(32, image.height)
+    const canvas = document.createElement("canvas")
+    canvas.width = w
+    canvas.height = h
+    const context = canvas.getContext("2d")
+    if (!context) continue
+    const full = document.createElement("canvas")
+    full.width = image.width
+    full.height = image.height
+    full.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(image.rgba), image.width, image.height), 0, 0)
+    context.drawImage(full, 0, 0, w, h)
+    // In cursors.act, (0, 0) is the hotspot relative to the center of the layer offset by (layer.x, layer.y).
+    const hotX = Math.max(0, Math.min(w - 1, Math.round(w / 2 - layer.x * (w / image.width))))
+    const hotY = Math.max(0, Math.min(h - 1, Math.round(h / 2 - layer.y * (h / image.height))))
+    root.style.setProperty(`--skin-cursor-${name}`, `url(${canvas.toDataURL("image/png")}) ${hotX} ${hotY}, ${fallback}`)
+    installed++
+  }
+  if (installed > 0) root.dataset.skinCursors = "on"
+  return installed > 0
 }

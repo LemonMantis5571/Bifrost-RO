@@ -144,6 +144,17 @@ export class GameState {
   // Another player's shop being looked at: { owner, shopId, title, items }.
   browsing = undefined
   #pendingShopTitle = ""
+  // This character's buying store: { phase: "setup", slots } or { phase: "open", title, zenyLimit, items, purchases }.
+  buying = undefined
+  // Buying store signs nearby: Map(owner account id -> title).
+  buyingShops = new Map()
+  // Another player's buying store being viewed: { owner, storeId, title, zenyLimit, items }.
+  buyingBrowsing = undefined
+  #pendingBuyingTitle = ""
+  // Universal Catalog / Search Store state: { kind, uses, results, nextPage }.
+  searchStore = undefined
+  // Auction House state: { open, pages, count, items, selectedItem }.
+  auction = undefined
   // The mailbox: { unread, mails: [{ inbox, id, read, zeny, items, npc, from, expires, title }], reading (the mail open:
   // { inbox, id, text, zeny, items }), writing (a mail being written: { items: Map(bag index -> item), weight,
   // receiver: { charId, job, level, name } once the name was checked }) }.
@@ -181,6 +192,12 @@ export class GameState {
     this.vending = undefined
     this.shops = new Map()
     this.browsing = undefined
+    this.buying = undefined
+    this.buyingShops = new Map()
+    this.buyingBrowsing = undefined
+    this.#pendingBuyingTitle = ""
+    this.searchStore = undefined
+    this.auction = undefined
     this.mail = { unread: false, mails: [], reading: undefined, writing: undefined }
     this.booking = { ads: new Map(), more: false, mine: undefined }
     this.homunculus = undefined
@@ -223,7 +240,7 @@ export class GameState {
     this.whisperPartner = ""
     this.leveling = undefined
     this.battleground = blankBattleground()
-    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom", "cart", "vending", "mail", "booking"]) this.#emit(topic)
+    for (const topic of ["self", "inventory", "skills", "quests", "chat", "npc", "cutin", "entities", "shop", "trade", "party", "hotkeys", "statuses", "storage", "cardCompound", "identify", "warp", "cooldowns", "progress", "instance", "battleground", "guild", "friends", "leveling", "chatRoom", "cart", "vending", "buying", "searchStore", "auction", "mail", "booking"]) this.#emit(topic)
   }
 
   on(topic, listener) {
@@ -323,6 +340,18 @@ export class GameState {
         this.browsing = undefined
         this.vending = undefined
         this.#emit("vending")
+        this.buyingShops.clear()
+        this.buyingBrowsing = undefined
+        this.buying = undefined
+        this.#emit("buying")
+        if (this.searchStore) {
+          this.searchStore = undefined
+          this.#emit("searchStore")
+        }
+        if (this.auction) {
+          this.auction = undefined
+          this.#emit("auction")
+        }
         // The server tells the team again on arrival; a map without one is not a battleground. A respawn moves
         // the character on the same map and keeps team and score: Flavius and Tierra Gorge send the score only
         // when a round ends (bg_updatescore in npc/battleground/flavius/flavius01.txt).
@@ -423,6 +452,32 @@ export class GameState {
       case "vendingList":
       case "vendingBuyFailed":
         return this.#vendingEvent(event)
+      case "buyingSetup":
+      case "buyingOpenFailed":
+      case "buyingOpened":
+      case "buyingSign":
+      case "buyingSignGone":
+      case "buyingList":
+      case "buyingClosedReason":
+      case "buyingSoldItem":
+      case "buyingSellFailed":
+      case "buyingUpdate":
+      case "searchStoreOpen":
+      case "searchStoreFailed":
+      case "searchStoreResults":
+      case "searchStorePin":
+      case "cashShopList":
+      case "cashShopResult":
+      case "mainCashShopPoints":
+      case "mainCashShopTab":
+      case "mainCashShopResult":
+      case "marketShopList":
+      case "marketShopResult":
+      case "auctionOpen":
+      case "auctionResult":
+      case "auctionItemAdded":
+      case "auctionResults":
+        return this.#commerceEvent(event)
       case "mailUnread":
       case "mailList":
       case "mailRead":
@@ -683,12 +738,25 @@ export class GameState {
       case "party": {
         const known = this.party?.members ?? new Map()
         const members = new Map(event.members.map(member => [member.accountId, { ...known.get(member.accountId), ...member }]))
-        this.party = members.has(this.accountId) ? { name: event.name, members } : undefined
+        this.party = members.has(this.accountId)
+          ? { name: event.name, members, options: this.party?.options ?? { expShare: false, itemPickup: false, itemShare: false } }
+          : undefined
+        this.#emit("party")
+        return true
+      }
+      case "partyOption": {
+        if (!this.party) return false
+        const current = this.party.options ?? { expShare: false, itemPickup: false, itemShare: false }
+        this.party.options = {
+          expShare: event.expShare === 1,
+          itemPickup: event.itemPickup !== undefined ? event.itemPickup : current.itemPickup,
+          itemShare: event.itemShare !== undefined ? event.itemShare : current.itemShare,
+        }
         this.#emit("party")
         return true
       }
       case "partyMember": {
-        const party = this.party ?? { name: event.name, members: new Map() }
+        const party = this.party ?? { name: event.name, members: new Map(), options: { expShare: false, itemPickup: false, itemShare: false } }
         party.name = event.name || party.name
         party.members.set(event.member.accountId, { ...party.members.get(event.member.accountId), ...event.member })
         this.party = party
@@ -966,6 +1034,7 @@ export class GameState {
         }
         if (this.chatRooms.delete(event.id)) this.#emit("chatRoom")
         if (this.shops.delete(event.id)) this.#emit("vending")
+        if (this.buyingShops.delete(event.id)) this.#emit("buying")
         this.#emit("entities", { id: event.id, vanished: true })
         return true
       case "revive":
@@ -1513,6 +1582,156 @@ export class GameState {
     return true
   }
 
+  // Buying stores, Universal Catalog Search, Cash/Market shops, and Auction House.
+  #commerceEvent(event) {
+    switch (event.type) {
+      // ---- Buying Stores ----
+      case "buyingSetup":
+        this.buying = { phase: "setup", slots: event.slots }
+        this.#emit("buying", { type: "setup" })
+        return true
+      case "buyingOpenFailed":
+        this.buying = undefined
+        this.#emit("buying", { type: "failed", result: event.result, weight: event.weight })
+        return true
+      case "buyingOpened":
+        this.buying = { phase: "open", title: this.#pendingBuyingTitle, zenyLimit: event.zenyLimit, items: event.items, purchases: [] }
+        this.#emit("buying", { type: "opened" })
+        return true
+      case "buyingSign":
+        this.buyingShops.set(event.owner, event.title)
+        this.#emit("buying")
+        return true
+      case "buyingSignGone":
+        if (!this.buyingShops.delete(event.owner) && this.buyingBrowsing?.owner !== event.owner) return false
+        if (this.buyingBrowsing?.owner === event.owner) this.buyingBrowsing = undefined
+        this.#emit("buying")
+        return true
+      case "buyingList":
+        this.buyingBrowsing = {
+          owner: event.owner, storeId: event.storeId, title: this.buyingShops.get(event.owner) ?? "",
+          zenyLimit: event.zenyLimit, items: event.items,
+        }
+        this.#emit("buying", { type: "browsing" })
+        return true
+      case "buyingClosedReason":
+        this.buying = undefined
+        this.#emit("buying", { type: "closed", result: event.result })
+        return true
+      case "buyingSoldItem":
+        this.#emit("buying", { type: "sold", index: event.index, amount: event.amount, zeny: event.zeny })
+        return true
+      case "buyingSellFailed":
+        this.#emit("buying", { type: "sellFailed", result: event.result, id: event.id })
+        return true
+      case "buyingUpdate": {
+        const shop = this.buying
+        if (shop?.phase === "open") {
+          shop.zenyLimit = event.zenyLimit
+          const item = shop.items.find(entry => entry.id === event.id)
+          if (item) {
+            item.count = Math.max(0, item.count - event.amount)
+            shop.items = shop.items.filter(entry => entry.count > 0)
+          }
+          shop.purchases.push({ id: event.id, amount: event.amount, zeny: event.zeny })
+        }
+        this.#emit("buying", { type: "bought", id: event.id, amount: event.amount, zeny: event.zeny, zenyLimit: event.zenyLimit })
+        return true
+      }
+      // ---- Universal Catalog / Search Store ----
+      case "searchStoreOpen":
+        this.searchStore = { kind: event.kind, uses: event.uses, results: [], nextPage: false }
+        this.#emit("searchStore", { type: "open" })
+        return true
+      case "searchStoreFailed":
+        this.#emit("searchStore", { type: "failed", reason: event.reason })
+        return true
+      case "searchStoreResults": {
+        const cur = this.searchStore ?? { kind: 0, uses: event.uses, results: [], nextPage: false }
+        cur.uses = event.uses
+        cur.nextPage = event.nextPage
+        cur.results = event.firstPage ? [...event.items] : [...cur.results, ...event.items]
+        this.searchStore = cur
+        this.#emit("searchStore", { type: "results" })
+        return true
+      }
+      case "searchStorePin": {
+        // Place a highlighted temporary minimap mark at the located vendor's cell.
+        this.minimapMarks.set(-900, { id: -900, x: event.x, y: event.y, color: "#ffd84d", until: Date.now() + 20000 })
+        this.#emit("searchStore", { type: "pin", x: event.x, y: event.y })
+        return true
+      }
+      // ---- Cash Shops & NPC Market Shops ----
+      case "cashShopList":
+        this.shop = { mode: "cash", cashPoints: event.cashPoints, kafraPoints: event.kafraPoints, items: event.items }
+        this.#emit("shop")
+        return true
+      case "cashShopResult":
+        if (this.shop?.mode === "cash") {
+          this.shop.cashPoints = event.cashPoints
+          this.shop.kafraPoints = event.kafraPoints
+        }
+        this.#emit("shop", { type: "cashResult", error: event.error, cashPoints: event.cashPoints, kafraPoints: event.kafraPoints })
+        return true
+      case "mainCashShopPoints":
+        this.shop = {
+          mode: "mainCash",
+          cashPoints: event.cashPoints,
+          kafraPoints: event.kafraPoints,
+          tabs: this.shop?.mode === "mainCash" ? this.shop.tabs : new Map(),
+        }
+        this.#emit("shop")
+        return true
+      case "mainCashShopTab": {
+        if (this.shop?.mode !== "mainCash") {
+          this.shop = { mode: "mainCash", cashPoints: 0, kafraPoints: 0, tabs: new Map() }
+        }
+        this.shop.tabs.set(event.tab, event.items)
+        this.#emit("shop")
+        return true
+      }
+      case "mainCashShopResult":
+        this.#emit("shop", { type: "mainCashResult", id: event.id, result: event.result, price: event.price })
+        return true
+      case "marketShopList":
+        this.shop = { mode: "market", items: event.items.map(item => ({ ...item })) }
+        this.#emit("shop")
+        return true
+      case "marketShopResult": {
+        if (this.shop?.mode === "market" && event.items.length) {
+          for (const bought of event.items) {
+            const entry = this.shop.items.find(item => item.id === bought.id)
+            if (entry) entry.qty = bought.qty
+          }
+        }
+        this.#emit("shop", { type: "marketResult", result: event.result, items: event.items })
+        return true
+      }
+      // ---- Auction House ----
+      case "auctionOpen":
+        this.auction = event.flag === 0 ? { open: true, pages: 0, count: 0, items: [], selectedItem: undefined } : undefined
+        this.#emit("auction", { type: event.flag === 0 ? "open" : "closed" })
+        return true
+      case "auctionResult":
+        if (this.auction && (event.result === 0 || event.result === 1)) this.auction.selectedItem = undefined
+        this.#emit("auction", { type: "result", result: event.result })
+        return true
+      case "auctionItemAdded":
+        if (this.auction) this.auction.selectedItem = event.failed ? undefined : { index: event.index }
+        this.#emit("auction", { type: "itemAdded", index: event.index, failed: event.failed })
+        return true
+      case "auctionResults":
+        if (!this.auction) this.auction = { open: true, pages: 0, count: 0, items: [], selectedItem: undefined }
+        this.auction.pages = event.pages
+        this.auction.count = event.count
+        this.auction.items = event.items
+        this.#emit("auction", { type: "results" })
+        return true
+      default:
+        return false
+    }
+  }
+
   // Mail. The detail of the "mail" topic says what happened, for the chat log.
   #mailEvent(event) {
     const mail = this.mail
@@ -1659,6 +1878,34 @@ export class GameState {
     if (!this.browsing) return
     this.browsing = undefined
     this.#emit("vending")
+  }
+
+  openingBuyingShop(title) {
+    this.#pendingBuyingTitle = title
+  }
+
+  stopBuying() {
+    if (!this.buying) return
+    this.buying = undefined
+    this.#emit("buying", { type: "closed" })
+  }
+
+  stopBuyingBrowsing() {
+    if (!this.buyingBrowsing) return
+    this.buyingBrowsing = undefined
+    this.#emit("buying")
+  }
+
+  closeSearchStore() {
+    if (!this.searchStore) return
+    this.searchStore = undefined
+    this.#emit("searchStore")
+  }
+
+  closeAuction() {
+    if (!this.auction) return
+    this.auction = undefined
+    this.#emit("auction")
   }
 
   // The room this character just asked the server to open: { title, limit, pub }.

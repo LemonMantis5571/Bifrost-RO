@@ -415,6 +415,11 @@ export function formatGroupsYml(rates) {
     "      noks: true",
     "      noask: true",
     "      refresh: true",
+    "      duel: true",
+    "      invite: true",
+    "      accept: true",
+    "      reject: true",
+    "      leave: true",
     "",
   ].join("\n")
 }

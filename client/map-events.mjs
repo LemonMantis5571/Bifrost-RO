@@ -385,6 +385,24 @@ export function decodeMapPacket(id, bytes) {
       return { type: "clientMessage", id: data.getUint16(2, true), value: data.getInt32(4, true) }
     case 0x07e6:
       return { type: "clientMessage", id: data.getUint32(4, true), skill: data.getUint16(2, true) }
+    case 0x09da: {
+      // ZC_ACK_GUILDSTORAGE_LOG (PACKETVER >= 20181121): 93 bytes per entry.
+      const result = data.getUint16(4, true)
+      const entries = []
+      for (let at = 8; at + 93 <= bytes.length; at += 93) {
+        entries.push({
+          id: data.getUint32(at, true),
+          itemId: data.getUint32(at + 4, true),
+          amount: data.getInt32(at + 8, true),
+          action: bytes[at + 12] ? "put" : "take",
+          refine: data.getInt32(at + 13, true),
+          identified: bytes[at + 25] !== 0,
+          name: text(bytes, at + 44, at + 68),
+          time: text(bytes, at + 68, at + 92),
+        })
+      }
+      return { type: "guildStorageLog", result, entries }
+    }
     // PACKETVER 20220406 uses QTYPE_QUEST=0, QTYPE_QUEST2=1 and QTYPE_NONE=9999 (script.hpp).
     case 0x0446:
       return { type: "questMarker", id: data.getUint32(2, true), x: data.getUint16(6, true), y: data.getUint16(8, true), effect: data.getUint16(10, true), color: data.getUint16(12, true) }
@@ -651,6 +669,10 @@ export function decodeMapPacket(id, bytes) {
       return { type: "partyInviteResult", name: text(bytes, 2, 26), result: data.getInt32(26, true) }
     case 0x0105:
       return { type: "partyLeave", accountId: data.getUint32(2, true), name: text(bytes, 6, 30), result: bytes[30] }
+    case 0x0101:
+      return { type: "partyOption", expShare: data.getUint32(2, true) }
+    case 0x07d8:
+      return { type: "partyOption", expShare: data.getUint32(2, true), itemPickup: bytes[6] !== 0, itemShare: bytes[7] !== 0 }
     case 0x080e:
       return { type: "partyHealth", accountId: data.getUint32(2, true), hp: data.getInt32(6, true), maxHp: data.getInt32(10, true) }
     case 0x0107:
@@ -986,7 +1008,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x090e:
       return { type: "battlegroundQueueEnded" }
     default:
-      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data) ?? decodeVendingPacket(id, bytes, data) ?? decodeMailPacket(id, bytes, data) ?? decodeBookingPacket(id, bytes, data)
+      return decodeGuildPacket(id, bytes, data) ?? decodeFriendPacket(id, bytes, data) ?? decodeRoomPacket(id, bytes, data) ?? decodeVendingPacket(id, bytes, data) ?? decodeMailPacket(id, bytes, data) ?? decodeBookingPacket(id, bytes, data) ?? decodeCommercePacket(id, bytes, data)
   }
 }
 
@@ -1414,6 +1436,139 @@ function decodeBookingPacket(id, bytes, data) {
     // ZC_PARTY_BOOKING_NOTIFY_DELETE: <number>.L
     case 0x080b:
       return { type: "bookingRemoved", index: data.getUint32(2, true) }
+    default:
+      return undefined
+  }
+}
+
+// Buying Stores, Universal Catalog Search, Cash/Market Shops, and Auction House (PACKETVER 20220406).
+function decodeCommercePacket(id, bytes, data) {
+  switch (id) {
+    // ---- Buying Stores ----
+    case 0x0810:
+      return { type: "buyingSetup", slots: bytes[2] }
+    case 0x0812:
+      return { type: "buyingOpenFailed", result: data.getUint16(2, true), weight: data.getUint32(4, true) }
+    case 0x0813: {
+      const items = []
+      for (let at = 12; at + 11 <= bytes.length; at += 11) {
+        items.push({ price: data.getUint32(at, true), count: data.getUint16(at + 4, true), kind: bytes[at + 6], id: data.getUint32(at + 7, true) })
+      }
+      return { type: "buyingOpened", owner: data.getUint32(4, true), zenyLimit: data.getUint32(8, true), items }
+    }
+    case 0x0814:
+      return { type: "buyingSign", owner: data.getUint32(2, true), title: text(bytes, 6, 86) }
+    case 0x0816:
+      return { type: "buyingSignGone", owner: data.getUint32(2, true) }
+    case 0x0818: {
+      const items = []
+      for (let at = 16; at + 11 <= bytes.length; at += 11) {
+        items.push({ price: data.getUint32(at, true), count: data.getUint16(at + 4, true), kind: bytes[at + 6], id: data.getUint32(at + 7, true) })
+      }
+      return { type: "buyingList", owner: data.getUint32(4, true), storeId: data.getUint32(8, true), zenyLimit: data.getUint32(12, true), items }
+    }
+    case 0x081a:
+      return { type: "buyingClosedReason", result: data.getInt16(2, true) }
+    case 0x081c:
+      return { type: "buyingSoldItem", index: data.getUint16(2, true), amount: data.getUint16(4, true), zeny: data.getUint32(6, true) }
+    case 0x0824:
+      return { type: "buyingSellFailed", result: data.getUint16(2, true), id: data.getUint16(4, true) }
+    case 0x09e6:
+      return {
+        type: "buyingUpdate", id: data.getUint32(2, true), amount: data.getUint16(6, true),
+        zeny: data.getUint32(8, true), zenyLimit: data.getUint32(12, true), charId: data.getUint32(16, true),
+      }
+    // ---- Universal Catalog / Search Store ----
+    case 0x083a:
+      return { type: "searchStoreOpen", kind: data.getUint16(2, true), uses: bytes[4] }
+    case 0x0837:
+      return { type: "searchStoreFailed", reason: bytes[2] }
+    case 0x083d:
+      return { type: "searchStorePin", x: data.getInt16(2, true), y: data.getInt16(4, true) }
+    case 0x0b64: {
+      // ZC_SEARCH_STORE_INFO_ACK (20200916+): 142 bytes per entry.
+      const items = []
+      for (let at = 7; at + 142 <= bytes.length; at += 142) {
+        items.push({
+          storeId: data.getUint32(at, true),
+          owner: data.getUint32(at + 4, true),
+          title: text(bytes, at + 8, at + 88),
+          id: data.getUint32(at + 88, true),
+          kind: bytes[at + 92],
+          price: data.getUint32(at + 93, true),
+          amount: data.getUint16(at + 97, true),
+          cards: cardsAt(data, at + 99),
+          refine: bytes[at + 140],
+        })
+      }
+      return { type: "searchStoreResults", firstPage: bytes[4] !== 0, nextPage: bytes[5] !== 0, uses: bytes[6], items }
+    }
+    // ---- Cash Shops & NPC Market Shops ----
+    case 0x0287: {
+      const items = []
+      for (let at = 12; at + 13 <= bytes.length; at += 13) {
+        items.push({ price: data.getUint32(at, true), discount: data.getUint32(at + 4, true), kind: bytes[at + 8], id: data.getUint32(at + 9, true) })
+      }
+      return { type: "cashShopList", cashPoints: data.getUint32(4, true), kafraPoints: data.getUint32(8, true), items }
+    }
+    case 0x0289:
+      return { type: "cashShopResult", cashPoints: data.getUint32(2, true), kafraPoints: data.getUint32(6, true), error: data.getUint16(10, true) }
+    case 0x0845:
+      return { type: "mainCashShopPoints", cashPoints: data.getUint32(2, true), kafraPoints: data.getUint32(6, true) }
+    case 0x08c0: {
+      const items = []
+      for (let at = 10; at + 8 <= bytes.length; at += 8) {
+        items.push({ id: data.getUint32(at, true), price: data.getInt32(at + 4, true) })
+      }
+      return { type: "mainCashShopTab", tab: data.getUint32(4, true), items }
+    }
+    case 0x0849:
+      return { type: "mainCashShopResult", id: data.getUint32(2, true), result: data.getUint16(6, true), price: data.getUint32(8, true) }
+    case 0x0b7a: {
+      const items = []
+      for (let at = 4; at + 19 <= bytes.length; at += 19) {
+        items.push({
+          id: data.getUint32(at, true), kind: bytes[at + 4], price: data.getUint32(at + 5, true),
+          qty: data.getUint32(at + 9, true), weight: data.getUint16(at + 13, true), location: data.getUint32(at + 15, true),
+        })
+      }
+      return { type: "marketShopList", items }
+    }
+    case 0x0b4e: {
+      const items = []
+      for (let at = 6; at + 10 <= bytes.length; at += 10) {
+        items.push({ id: data.getUint32(at, true), qty: data.getUint16(at + 4, true), price: data.getUint32(at + 6, true) })
+      }
+      return { type: "marketShopResult", result: data.getUint16(4, true), items }
+    }
+    // ---- Auction House ----
+    case 0x025f:
+      return { type: "auctionOpen", flag: data.getUint32(2, true) }
+    case 0x0250:
+      return { type: "auctionResult", result: bytes[2] }
+    case 0x0256:
+      return { type: "auctionItemAdded", index: data.getUint16(2, true), failed: bytes[4] !== 0 }
+    case 0x0252: {
+      const items = []
+      for (let at = 12; at + 83 <= bytes.length; at += 83) {
+        items.push({
+          auctionId: data.getUint32(at, true),
+          seller: text(bytes, at + 4, at + 28),
+          id: data.getUint16(at + 28, true),
+          itemType: data.getUint32(at + 30, true),
+          count: data.getUint16(at + 34, true),
+          identified: bytes[at + 36] !== 0,
+          damaged: bytes[at + 37] !== 0,
+          refine: bytes[at + 38],
+          cards: [0, 1, 2, 3].map(s => data.getUint16(at + 39 + s * 2, true)),
+          price: data.getUint32(at + 47, true),
+          buyNow: data.getUint32(at + 51, true),
+          buyer: text(bytes, at + 55, at + 79),
+          expires: data.getUint32(at + 79, true),
+        })
+      }
+      return { type: "auctionResults", pages: data.getUint32(4, true), count: data.getUint32(8, true), items }
+    }
     default:
       return undefined
   }

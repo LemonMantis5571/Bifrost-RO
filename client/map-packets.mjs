@@ -35,6 +35,8 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x00c4, 6], // BuyOrSellPacket
   [0x00c7, -1], // SellListPacket
   [0x00cb, 3], // SellItemsResultPacket
+  [0x0101, 6], // ZC_GROUPINFO_CHANGE (legacy party EXP share option)
+  [0x07d8, 8], // ZC_PARTY_CONFIG (party EXP share and item distribution options)
   [0x010a, 6], // ZC_MVP_GETTING_ITEM
   [0x010b, 6], // ZC_MVP_GETTING_SPECIAL_EXP
   [0x010c, 6], // ZC_MVP (MVP banner effect & fanfare)
@@ -94,6 +96,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x07e2, 8], // ZC_MSG_VALUE: message id, value for its %d
   [0x07e6, 8], // ZC_MSG_SKILL: skill id, message id
   [0x09cd, 8], // ZC_MSG_COLOR: message id, colour
+  [0x09da, -1], // ZC_ACK_GUILDSTORAGE_LOG (Guild Storage deposit/withdrawal history)
   [0x02b4, 6], // QuestRemovedPacket
   [0x02c1, -1], // EntityMessagePacket
   [0x02c6, 30], // PartyInvitePacket
@@ -305,4 +308,32 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0809, 50], // ZC_PARTY_BOOKING_NOTIFY_INSERT
   [0x080a, 18], // ZC_PARTY_BOOKING_NOTIFY_UPDATE
   [0x080b, 6], // ZC_PARTY_BOOKING_NOTIFY_DELETE
+  // ---- buying stores & Universal Catalog Search ----
+  [0x0810, 3], // ZC_OPEN_BUYING_STORE
+  [0x0812, 8], // ZC_FAILED_OPEN_BUYING_STORE_TO_BUYER
+  [0x0813, -1], // ZC_MYITEMLIST_BUYING_STORE
+  [0x0814, 86], // ZC_BUYING_STORE_ENTRY
+  [0x0816, 6], // ZC_DISAPPEAR_BUYING_STORE_ENTRY
+  [0x0818, -1], // ZC_ACK_ITEMLIST_BUYING_STORE
+  [0x081a, 4], // ZC_FAILED_TRADE_BUYING_STORE_TO_BUYER
+  [0x081c, 10], // ZC_DELETE_ITEM_FROM_BUYING_STORE
+  [0x0824, 6], // ZC_FAILED_TRADE_BUYING_STORE_TO_SELLER
+  [0x09e6, 24], // ZC_UPDATE_ITEM_FROM_BUYING_STORE2
+  [0x0837, 3], // ZC_SEARCH_STORE_INFO_FAILED
+  [0x083a, 5], // ZC_OPEN_SEARCH_STORE_INFO
+  [0x083d, 6], // ZC_SSILIST_ITEM_CLICK_ACK
+  [0x0b64, -1], // ZC_SEARCH_STORE_INFO_ACK (20200916+)
+  // ---- Cash Shops & NPC Market Shops ----
+  [0x0287, -1], // ZC_PC_CASH_POINT_ITEMLIST
+  [0x0289, 12], // ZC_PC_CASH_POINT_UPDATE
+  [0x0845, 10], // ZC_SE_CASHSHOP_OPEN
+  [0x0849, 16], // ZC_SE_PC_BUY_CASHITEM_RESULT
+  [0x08c0, -1], // ZC_ACK_SE_CASH_ITEM_LIST2
+  [0x0b7a, -1], // ZC_NPC_MARKET_OPEN (20210203+)
+  [0x0b4e, -1], // ZC_NPC_MARKET_PURCHASE_RESULT (20190807+)
+  // ---- Auction House ----
+  [0x0250, 3], // ZC_AUCTION_RESULT
+  [0x0252, -1], // ZC_AUCTION_ITEM_REQ_SEARCH
+  [0x0256, 5], // ZC_ACK_AUCTION_ADD_ITEM
+  [0x025f, 6], // ZC_AUCTION_WINDOWS
 ])
