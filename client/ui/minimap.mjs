@@ -24,11 +24,12 @@ export function createMinimap({ state, locale, scene, onWalk }) {
 
   let background
   let backgroundFor
+  let backgroundMode = ""
   let pins = []
   const context = canvas.getContext("2d")
 
-  // Walkable ground light, everything else dark; drawn once per map.
-  function paintBackground(gat) {
+  // Walkable ground light, everything else dark (translucent in Classic & Night modes); drawn once per map.
+  function paintBackground(gat, mode) {
     const image = new ImageData(gat.width, gat.height)
     for (let y = 0; y < gat.height; y++) {
       for (let x = 0; x < gat.width; x++) {
@@ -36,7 +37,15 @@ export function createMinimap({ state, locale, scene, onWalk }) {
         const walkable = type === 0 || type === 2 || type === 3 || type === 4 || type === 6
         const water = type === 3
         const offset = (x + (gat.height - 1 - y) * gat.width) * 4
-        image.data.set(water ? [60, 110, 170, 255] : walkable ? [150, 162, 182, 255] : [24, 30, 44, 255], offset)
+        let colour
+        if (mode === "classic") {
+          colour = water ? [52, 110, 192, 210] : walkable ? [164, 202, 122, 218] : [14, 24, 52, 112]
+        } else if (mode === "night") {
+          colour = water ? [44, 96, 166, 218] : walkable ? [126, 144, 174, 212] : [9, 12, 20, 132]
+        } else {
+          colour = water ? [60, 110, 170, 255] : walkable ? [150, 162, 182, 255] : [24, 30, 44, 255]
+        }
+        image.data.set(colour, offset)
       }
     }
     const canvasOf = new OffscreenCanvas(gat.width, gat.height)
@@ -57,11 +66,15 @@ export function createMinimap({ state, locale, scene, onWalk }) {
     place.textContent = state.map ? locale.mapName(state.map) : ""
     const bossTag = state.bossMark ? ` · MVP ${state.bossMark.x}, ${state.bossMark.y}` : ""
     coords.textContent = state.map ? `${state.map} · ${state.position.x}, ${state.position.y}${bossTag}` : ""
+    canvas.title = state.map ? `${place.textContent} (${state.map} ${state.position.x}, ${state.position.y}${bossTag}) — ${ui.hud.minimapHint}` : ui.hud.minimapHint
     const gat = scene.gat
     if (!gat || root.classList.contains("collapsed")) return
-    if (backgroundFor !== gat) {
-      background = paintBackground(gat)
+    const ds = typeof document !== "undefined" ? document.documentElement?.dataset : undefined
+    const mode = ds?.skinEra === "classic" && ds?.skin === "on" ? "classic" : ds?.theme === "night" ? "night" : "original"
+    if (backgroundFor !== gat || backgroundMode !== mode) {
+      background = paintBackground(gat, mode)
       backgroundFor = gat
+      backgroundMode = mode
     }
     const { scale, offsetX, offsetY } = layout(gat)
     const point = cell => [offsetX + (cell.x + 0.5) * scale, offsetY + (gat.height - cell.y - 0.5) * scale]

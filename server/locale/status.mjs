@@ -161,8 +161,99 @@ function nearly(a, b) {
   return restA === restB || restA.slice(1) === restB.slice(1) || restA.slice(1) === restB || restA === restB.slice(1)
 }
 
+// Classic Pre-Renewal status icons whose .tga filenames in data/texture/effect/ are hardcoded in the original
+// client rather than matching SKILL_INFO_LIST (for example Assumptio uses the older Korean filename rather than
+// the katakana skill name, and non-skill statuses like Weight Over 50/90 and ASPD potions have no skill row).
+// Escaped code points keep this source free of Korean text.
+const classicIconByKey = new Map([
+  ["EFST_ASSUMPTIO", "\uc131\uccb4\uac15\ubcf5"],
+  ["EFST_ASSUMPTIO2", "\uc131\uccb4\uac15\ubcf5"],
+  ["EFST_WEIGHTOVER50", "\ubb34\uac8c50\uc774\uc0c1"],
+  ["EFST_WEIGHTOVER90", "\ubb34\uac8c90\uc774\uc0c1"],
+  ["EFST_RIDING", "\ub77c\uc774\ub529"],
+  ["EFST_FALCON", "\ud314\ucf58"],
+  ["EFST_SHOUT", "\uace0\uc131\uc9c0\ub974\uae30"],
+  ["EFST_BROKENARMOR", "\uac11\uc637\ud30c\uad34"],
+  ["EFST_BROKENWEAPON", "\ubb34\uae30\ud30c\uad34"],
+  ["EFST_ILLUSION", "\ud658\uac01"],
+  ["EFST_ATTHASTE_POTION1", "\uacf5\uc18d\ubb3c\uc57d"],
+  ["EFST_ATTHASTE_POTION2", "\uacf5\uc18d\ubb3c\uc57d"],
+  ["EFST_ATTHASTE_POTION3", "\uacf5\uc18d\ubb3c\uc57d"],
+  ["EFST_ATTHASTE_INFINITY", "\uacf5\uc18d\ubb3c\uc57d"],
+  ["EFST_EDP", "i_\uce58\ub3c5"],
+  ["EFST_OVERTHRUSTMAX", "i_\uc624\ubc84\ub9e5\uc2a4"],
+  ["EFST_DOUBLECASTING", "i_\ub354\ube14\uce90\uc2a4\ud305"],
+  ["EFST_PRESERVE", "i_\ud504\ub9ac\uc800\ube0c"],
+  ["EFST_CHASEWALK2", "i_\uccb4\uc774\uc2a4\ud798"],
+  ["EFST_TAROTCARD", "i_\ud0c0\ub85c\uce74\ub4dc"],
+  ["EFST_GROUNDMAGIC", "i_\uc7a5\ud310"],
+  ["EFST_BLOODING", "\ucd9c\ud608\uc0c1\ud0dc"],
+  ["EFST_JOINTBEAT", "\uad00\uc808\uacf5\uaca9"],
+  ["EFST_SPIDERWEB", "spiderweb"],
+  ["EFST_RUN", "i_run"],
+  ["EFST_STORMKICK_ON", "i_stormkick"],
+  ["EFST_STORMKICK_READY", "i_stormkick"],
+  ["EFST_DOWNKICK_ON", "i_downkick"],
+  ["EFST_DOWNKICK_READY", "i_downkick"],
+  ["EFST_TURNKICK_ON", "i_turnkick"],
+  ["EFST_TURNKICK_READY", "i_turnkick"],
+  ["EFST_COUNTER_ON", "i_counter"],
+  ["EFST_COUNTER_READY", "i_counter"],
+  ["EFST_DODGE_ON", "i_dodge"],
+  ["EFST_DODGE_READY", "i_dodge"],
+  ["EFST_PROPERTYDARK", "i_p_dark"],
+  ["EFST_PROPERTYTELEKINESIS", "i_p_tele"],
+  ["EFST_PLUSATTACKPOWER", "plusattackpower"],
+  ["EFST_PLUSMAGICPOWER", "plusmagicpower"],
+  ["EFST_KAIZEL", "i_kaizel"],
+  ["EFST_KAAHI", "i_kaahi"],
+  ["EFST_KAUPE", "i_kaupe"],
+  ["EFST_SUN_COMFORT", "i_suncomfort"],
+  ["EFST_MOON_COMFORT", "i_mooncomfort"],
+  ["EFST_STAR_COMFORT", "i_starcomfort"],
+  ["EFST_NOT_EXTREMITYFIST", "extremityfist"],
+  ["EFST_CR_SHRINK", "i_shrink"],
+  ["EFST_WZ_SIGHTBLASTER", "i_sightblaster"],
+  ["EFST_RG_CCONFINE_M", "i_closeconfine"],
+  ["EFST_RG_CCONFINE_S", "i_closeconfine"],
+  ["EFST_GS_MADNESSCANCEL", "i_madness"],
+  ["EFST_GS_GATLINGFEVER", "i_fever"],
+  ["EFST_NJ_UTSUSEMI", "i_maemi"],
+  ["EFST_NJ_BUNSINJYUTSU", "i_bunsin"],
+  ["EFST_NJ_NEN", "i_nen"],
+  ["EFST_GS_ADJUSTMENT", "i_adjustment"],
+  ["EFST_GS_ACCURACY", "i_accuracy"],
+  ["EFST_FOOD_STR", "str_gogi"],
+  ["EFST_FOOD_STR_CASH", "str_gogi"],
+  ["EFST_FOOD_AGI", "agi_gogi"],
+  ["EFST_FOOD_AGI_CASH", "agi_gogi"],
+  ["EFST_FOOD_VIT", "vit_gogi"],
+  ["EFST_FOOD_VIT_CASH", "vit_gogi"],
+  ["EFST_FOOD_DEX", "dex_gogi"],
+  ["EFST_FOOD_DEX_CASH", "dex_gogi"],
+  ["EFST_FOOD_INT", "int_gogi"],
+  ["EFST_FOOD_INT_CASH", "int_gogi"],
+  ["EFST_FOOD_LUK", "luk_gogi"],
+  ["EFST_FOOD_LUK_CASH", "luk_gogi"],
+  ["EFST_CASH_PLUSEXP", "exp"],
+  ["EFST_CASH_RECEIVEITEM", "item"],
+  ["EFST_CASH_PLUSONLYJOBEXP", "job"],
+  ["EFST_CRITICALWOUND", "criticalwound"],
+  ["EFST_SLOWCAST", "slowcast"],
+  ["EFST_HELLPOWER", "npc_hellpower"],
+  ["EFST_S_LIFEPOTION", "\uc18c\ud615\uc0dd\uba85\uc218"],
+  ["EFST_L_LIFEPOTION", "\uc911\ud615\uc0dd\uba85\uc218"],
+  ["EFST_PROTECT_DEF", "\ubb3c\ub9ac\ubc29\uc5b4\ud3ec\uc158"],
+  ["EFST_PROTECT_MDEF", "\ub9c8\ubc95\ubc29\uc5b4\ud3ec\uc158"],
+  ["EFST_HEALPLUS", "\ud68c\ubcf5\ub825\ud5a5\uc0c1\ud3ec\uc158"],
+  ["EFST_ONEHANDQUICKEN", "i_onehand"],
+  ["EFST_STEELBODY", "\uae08\uac15\ubd88\uad34"],
+  ["EFST_EXPLOSIONSPIRITS", "\ud3ed\uae30"],
+  ["EFST_DEVOTION", "\ud5cc\uc2e0"],
+])
+
 /**
- * Gives statuses that still have no picture the one named after their skill.
+ * Gives statuses that still have no picture the one named after their skill (or their classic client filename).
  * @param {object} status  status.json as built so far (changed in place)
  * @param {object[]} statusDb  rAthena's status.yml (Status, Icon, DurationLookup)
  * @param {object[]} skillDb  rAthena's skill_db.yml (Id, Name, Status)
@@ -182,6 +273,15 @@ export function attachClassicIcons({ status, statusDb, skillDb, koreanNames, fil
   const bySquash = new Map(files.map(file => [squash(file), file]))
   const squashed = [...bySquash.keys()]
   let attached = 0
+  for (const record of Object.values(status)) {
+    if (record.icon) continue
+    const wanted = classicIconByKey.get(record.key)
+    if (!wanted) continue
+    const file = bySquash.get(squash(wanted))
+    if (!file) continue
+    record.icon = `effect/${file}.tga`
+    attached++
+  }
   for (const entry of statusDb) {
     const record = Object.values(status).find(candidate => candidate.key === entry.Icon)
     if (!record || record.icon) continue

@@ -7,13 +7,15 @@ import { parseSpr } from "../formats/spr.mjs"
 const size = 32
 const ink = "#1b2230"
 
-// Classic RO action indices in `data/sprite/cursors.act` and their CSS fallback keywords.
+// Classic RO action and frame indices in `data/sprite/cursors.act` and their CSS fallback keywords.
+// Action 1 (talk) starts with a tiny opening dot on frames 0-1 and opens into the full speech bubble on frame 2;
+// action 9 is the open pickup hand and action 10 is the target ring (action 7 is the warp door).
 export const gameCursorActions = Object.freeze({
-  default: { action: 0, fallback: "default" },
-  talk: { action: 1, fallback: "help" },
-  attack: { action: 5, fallback: "crosshair" },
-  pickup: { action: 7, fallback: "pointer" },
-  aim: { action: 9, fallback: "crosshair" },
+  default: { action: 0, frame: 0, fallback: "default" },
+  talk: { action: 1, frame: 2, fallback: "help" },
+  attack: { action: 5, frame: 0, fallback: "crosshair" },
+  pickup: { action: 9, frame: 0, fallback: "grab" },
+  aim: { action: 10, frame: 0, fallback: "crosshair" },
 })
 
 function stroke(context, width, style, path) {
@@ -103,15 +105,18 @@ export async function installGameCursors(assets, root = document.documentElement
   const act = parseAct(actBytes)
   const spr = parseSpr(sprBytes)
   let installed = 0
-  for (const [name, { action, fallback }] of Object.entries(gameCursorActions)) {
-    const frame = act.actions[action]?.frames?.[0]
+  for (const [name, { action, frame: frameIndex = 0, fallback }] of Object.entries(gameCursorActions)) {
+    const frames = act.actions[action]?.frames
+    const frame = frames?.[frameIndex] ?? frames?.[0]
     const layer = frame?.layers?.find(entry => entry.sprIndex >= 0)
     if (!layer) continue
     const idx = layer.sprType === 1 ? spr.indexedCount + layer.sprIndex : layer.sprIndex
     const image = spr.frames[idx]
     if (!image?.width || !image?.height) continue
-    const w = Math.min(32, image.width)
-    const h = Math.min(32, image.height)
+    // Keep cursor within 32x32 while preserving aspect ratio (e.g. 35x20 target ring -> 32x18).
+    const scale = Math.min(1, 32 / Math.max(image.width, image.height))
+    const w = Math.max(1, Math.round(image.width * scale))
+    const h = Math.max(1, Math.round(image.height * scale))
     const canvas = document.createElement("canvas")
     canvas.width = w
     canvas.height = h
@@ -123,8 +128,8 @@ export async function installGameCursors(assets, root = document.documentElement
     full.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(image.rgba), image.width, image.height), 0, 0)
     context.drawImage(full, 0, 0, w, h)
     // In cursors.act, (0, 0) is the hotspot relative to the center of the layer offset by (layer.x, layer.y).
-    const hotX = Math.max(0, Math.min(w - 1, Math.round(w / 2 - layer.x * (w / image.width))))
-    const hotY = Math.max(0, Math.min(h - 1, Math.round(h / 2 - layer.y * (h / image.height))))
+    const hotX = Math.max(0, Math.min(w - 1, Math.round((image.width / 2 - layer.x) * scale)))
+    const hotY = Math.max(0, Math.min(h - 1, Math.round((image.height / 2 - layer.y) * scale)))
     root.style.setProperty(`--skin-cursor-${name}`, `url(${canvas.toDataURL("image/png")}) ${hotX} ${hotY}, ${fallback}`)
     installed++
   }

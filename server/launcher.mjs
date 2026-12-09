@@ -230,8 +230,10 @@ const canListen = (port, host) => new Promise(resolve => {
 })
 
 // The preferred port when it is free, otherwise the next free one.
-export async function findFreePort(preferred, { host = "127.0.0.1", tries = 50 } = {}) {
+export async function findFreePort(preferred, { host = "127.0.0.1", tries = 50, exclude = [] } = {}) {
+  const skip = new Set(exclude)
   for (let port = preferred; port < preferred + tries; port++) {
+    if (skip.has(port)) continue
     if (await canListen(port, host)) return port
   }
   throw new Error(`No free port between ${preferred} and ${preferred + tries - 1}.`)

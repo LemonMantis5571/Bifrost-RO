@@ -15,7 +15,7 @@ const storageKey = "bifrost.display"
 export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, weather: true, hd: true, effects: "full", theme: "night", skin: "" })
 export const smoothings = Object.freeze([1, 2, 4])
 export const effectModes = Object.freeze(["full", "clean", "minimal"])
-export const themes = Object.freeze(["night", "original"])
+export const themes = Object.freeze(["night", "prerenewal", "original"])
 
 const valid = {
   sharp: value => typeof value === "boolean",

@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.1 — 2026-12-09
+
+- **Night (Dark) UI Redesign.** Refreshed the Night theme with an Obsidian & Warm Brass/Gold palette: frosted translucent panels with active-window focus glow, taller unclipped `12px` HP/SP gauges, recessed item sockets with top-left `+refine` badges and violet slotted-card pips, a vertical Inventory category rail, a dark Equipment paper-doll pedestal, a compact Status card, a translucent `184×184` minimap, `32×32` dark-glass buff tiles, auto-fading bottom-left chat, and compact Party rows with role-colored SVG class emblems.
+- **Classic (Pre-Renewal) Theme Option.** Added a dedicated **Classic (Pre-Renewal)** theme alongside Night and Original (Renewal UI): preserves Basic Information (`basewin_bg3.bmp` + collapsible icon dock) while styling every other window 1:1 to classic Pre-Renewal layouts — `280×29` `shortcut_bg.bmp` hotkey bar, `280px` 7-column `itemwin_mid.bmp` Inventory/Storage/Cart, `280px` scrollable Skill Tree list, `280×130` `equipwin_bg.bmp` Equipment, `280×103` `statwin_bg.bmp` Status, borderless translucent `128×128` minimap, `32×32` icon-only buff tiles, bottom-left `600px` chat over `dialog_bg.bmp`, and compact `280px` Party/Options/Chat Room windows with RO scrollbars.
+- **Pixel-Exact Original GRF Alignment & Cursors.** Fixed `cursors.act` action/frame mapping (`talk` bubble, open-hand `pickup`, aspect-scaled `aim` reticle), aligned `statwin_bg.bmp` (with `arw_right.bmp` raise arrows), `equipwin_bg2.bmp`, `shortcut_bg.bmp`, and full `600×24` `dialog_bg.bmp` chat input boxes to their exact bitmap coordinates.
+- **Classic Status Effect Icons (Assumptio, Weight Over 50/90, EDP & more).** Mapped classic Pre-Renewal status icons whose `.tga` filenames differ from the skill table (`EFST_ASSUMPTIO`, `EFST_WEIGHTOVER50`/`90`, `EFST_EDP`, `EFST_OVERTHRUSTMAX`, `EFST_DOUBLECASTING`, `EFST_PRESERVE`, ASPD potions, stat foods, Soul Linker / Star Gladiator / Ninja / Gunslinger buffs, and more). Hosts rebuild their locale tables automatically on next start.
+- **Character Deletion Confirmation & Card Cleanup.** Positioned the character deletion button cleanly inside character cards on the Night select screen and added a confirmation prompt before reserving deletion.
+- **Host Port Collision Fix.** Prevented a second Bifrost host started alongside an existing one from assigning the same fallback port to both the game bridge and the admin page.
+
 ## v0.9.0 — 2026-12-08
 
 - **Buying Stores & Universal Catalog.** Open a Buying Store from your bag with a Zeny budget and overhead sign, sell into other players' Buying Stores, and search Vending and Buying Stores across the map with Universal Catalog Silver/Gold (with minimap pin marking).

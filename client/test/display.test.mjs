@@ -48,6 +48,8 @@ test("display settings start from the defaults, keep what is chosen and tell who
   assert.equal(createDisplay({ storage }).settings.weather, false)
   // The look of the windows is one of them, and only the looks there are.
   const themed = createDisplay({ storage })
+  themed.set("theme", "prerenewal")
+  assert.equal(createDisplay({ storage }).settings.theme, "prerenewal")
   themed.set("theme", "night")
   themed.set("theme", "neon")
   assert.equal(createDisplay({ storage }).settings.theme, "night")

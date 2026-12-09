@@ -80,7 +80,7 @@ import { plainText, readDatabase } from "./util.mjs"
 import { buildWarps } from "./warps.mjs"
 import { buildWorldMap } from "./worldmap.mjs"
 
-export const localeVersion = 14
+export const localeVersion = 15
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 

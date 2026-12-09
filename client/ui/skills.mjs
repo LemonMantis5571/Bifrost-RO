@@ -195,6 +195,8 @@ export function createSkills({ state, locale, assets, session, onUse = () => {},
     el("div", { class: "skill-icon" }, icon(assets, entry.data.icon, "icon big"),
       el("span", { class: "skill-level", textContent: entry.available || entry.planned ? `${entry.level + entry.planned}/${entry.max}` : "" })),
     el("div", { class: "skill-name", textContent: entry.data.name }),
+    el("span", { class: "skill-lv", textContent: entry.available || entry.planned ? `Lv : ${entry.level + entry.planned}` : "" }),
+    el("span", { class: "skill-kind", textContent: entry.data.kind === "Passive" ? "Passive" : (entry.sp ? `${entry.sp} SP` : "") }),
     raisable(entry) ? el("button", {
       class: "skill-plus", type: "button", textContent: "+", title: plusHint(entry), "aria-label": `${plusHint(entry)}: ${entry.data.name}`,
       onClick: event => { event.stopPropagation(); mark(entry) },

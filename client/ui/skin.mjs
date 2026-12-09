@@ -43,12 +43,16 @@ const extraPieces = {
   hotbar: { parts: ["shortcut/shortcut_frame"], size: [290, 34] },
   "hotbar-up": ["shortcut/btn_minus_normal"],
   "hotbar-down": ["shortcut/btn_plus_normal"],
-  // The chat: the bar it is typed into (the game's has a small box for a name at its left and a box for the
-  // words; this takes the bar's two ends and the box for the words, which is stretched between them), and the
-  // arrows of the black scroll bar beside the log.
+  // The chat: full 600x24 dialog_bg for exact desktop 1:1 alignment (left channel box x=6..92, message box
+  // x=110..567), plus a 3-slice stretched strip (`chatbar`) for narrow viewports, and the scroll bar arrows.
+  chatfull: { parts: ["dialog_bg"], size: [600, 24] },
   chatbar: [["dialog_bg", 0, 3], ["dialog_bg", 107, 3], ["dialog_bg", 300, 1], ["dialog_bg", 568, 2], ["dialog_bg", 596, 4]],
   "chat-up": ["dialscr_up"],
   "chat-down": ["dialscr_down"],
+  // Classic 11x11 right-pointing stat raise arrow inside statwin_bg's middle box (x=76..88).
+  statarrow: { parts: ["arw_right"], size: [11, 11] },
+  // Classic Pre-Renewal Equipment window (280x130, without the later bottom bar of equipwin_bg2).
+  equipclassic: { parts: ["equipwin_bg"], size: [280, 130] },
   // The minimap's buttons that fold and unfold it.
   "map-minus": ["minimap/i_minus_1"],
   "map-plus": ["minimap/i_plus_1"],

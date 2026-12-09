@@ -109,6 +109,7 @@ export const ui = {
     deleteReady: "Ready to delete",
     deleteWait: wait => `Deletes in ${wait}`,
     deleteBirthdate: "Birthdate (YYMMDD)",
+    deleteConfirm: name => `Are you sure you want to delete "${name}"?`,
     deletePrompt: name => `Delete ${name}? Enter account birthdate (YYMMDD, default 000000).`,
     deleted: "Character deleted.",
     deleteCancelled: "Character deletion cancelled.",
@@ -1307,7 +1308,7 @@ export const ui = {
   },
   display: {
     theme: "Windows",
-    themes: { night: "Night", original: "Original (game UI)" },
+    themes: { night: "Night", prerenewal: "Classic (Pre-Renewal)", original: "Original (Renewal UI)" },
     sharp: "Crisp sprites",
     smooth: "Smooth sprite edges",
     smoothChoices: { 1: "Off", 2: "2 times", 4: "4 times" },

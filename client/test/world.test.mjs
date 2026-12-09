@@ -57,7 +57,7 @@ test('class metadata maps every Pre-Renewal job to a role, emblem and numeric jo
   assert.equal(jobMeta('Sniper', 'support').role, 'support')
   const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8')
   assert.match(css, /:root\[data-theme="night"\] \.character-card-hud:has\(\.exp-rate:not\(\[hidden\]\)\)/)
-  assert.match(css, /:root\[data-theme="night"\]:has\(\.character-card-hud \.exp-rate:not\(\[hidden\]\)\) \.dock \{ top: 165px; \}/)
+  assert.match(css, /:root\[data-theme="night"\]:has\(\.character-card-hud \.exp-rate:not\(\[hidden\]\)\) \.dock \{ top: 176px; \}/)
   assert.match(css, /:root\[data-skin="on"\] \.character-card-hud \.exp-rate \{ display: none; \}/)
 })
 

@@ -91,7 +91,7 @@ export function createOptions({ audio, display, keys, skins = Promise.resolve([]
     theme.value = settings.theme
     // A skin the install no longer has shows as the game's own.
     skin.value = [...skin.options].some(option => option.value === settings.skin) ? settings.skin : ""
-    skin.disabled = settings.theme !== "original"
+    skin.disabled = settings.theme === "night"
   }
   display.onChange(renderDisplay)
   renderDisplay()

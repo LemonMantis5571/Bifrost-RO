@@ -4,6 +4,7 @@ import { el } from "./dom.mjs"
 import { ui } from "../strings.mjs"
 
 let topLayer = 10
+let activeRoot = null
 const open = new Set()
 
 const remembered = name => {
@@ -49,7 +50,12 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     style: { width: `${width}px`, left: `${saved?.x ?? x}px`, top: `${saved?.y ?? y}px` },
   }, head, body, foot)
 
-  const raise = () => { root.style.zIndex = ++topLayer }
+  const raise = () => {
+    root.style.zIndex = ++topLayer
+    if (activeRoot && activeRoot !== root) activeRoot.classList.remove("active")
+    activeRoot = root
+    root.classList.add("active")
+  }
   // A window drawn from a picture of a fixed size (the Original look's Quest Log is 350 by 375) cannot shrink
   // with the screen, so where it is larger than the browser window (a phone held sideways is 390 pixels tall)
   // it is zoomed down to fit. A zoomed window's left, top and size stay in its own pixels, which the browser
@@ -122,6 +128,8 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     close() {
       if (root.hidden || canClose?.() === false) return
       root.hidden = true
+      root.classList.remove("active")
+      if (activeRoot === root) activeRoot = null
       open.delete(api)
       onClose?.()
     },

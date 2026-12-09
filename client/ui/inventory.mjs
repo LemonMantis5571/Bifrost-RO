@@ -202,12 +202,22 @@ export function wearLocation(item) {
 
 // One square slot with the item's icon and count, draggable onto the skill bar, the trade or the ground.
 // `drag` names where the item is ("item" in the bag, "stored" in the storage), for whatever it is dropped on.
+function slotGearMarks(item) {
+  const ref = item?.refine > 0 ? el("span", { class: "slot-ref", textContent: `+${item.refine}`, "aria-hidden": "true" }) : null
+  const cardCount = cardIdsOf(item).length
+  const cards = cardCount > 0
+    ? el("span", { class: "slot-cards", "aria-hidden": "true" }, ...Array.from({ length: Math.min(4, cardCount) }, () => el("i")))
+    : null
+  return [ref, cards]
+}
+
 export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onInspect, onCompoundDrop, offered = false, drag = "item" }) {
   const labelName = itemDisplayName(info, item)
+  const [refMark, cardMark] = slotGearMarks(item)
   const node = el("div", {
     class: `slot${item.equipped ? " equipped" : ""}${offered ? " offered" : ""}`, role: "listitem", tabIndex: 0, draggable: !offered,
     dataset: { index: item.index, itemId: item.id }, "aria-label": `${labelName}${item.count > 1 ? ` ×${item.count}` : ""}`,
-  }, icon(assets, info.icon), item.count > 1 ? el("span", { class: "count", textContent: String(item.count) }) : null)
+  }, icon(assets, info.icon), refMark, cardMark, item.count > 1 ? el("span", { class: "count", textContent: String(item.count) }) : null)
   attachTooltip(node, () => itemTooltip(info, item, locale, assets))
   let touchTap = false
   node.addEventListener("pointerdown", event => { touchTap = event.pointerType === "touch" })
@@ -399,7 +409,8 @@ export function createEquipment({ state, locale, assets, session, onInspect, onN
   function slotRow(slot, side, worn) {
     const item = worn.find(entry => entry.equipped & equipSlots[slot])
     const info = item && locale.item(item.id)
-    const square = el("div", { class: "slot" }, info ? icon(assets, info.icon) : null,
+    const [refMark, cardMark] = item ? slotGearMarks(item) : [null, null]
+    const square = el("div", { class: `slot${item ? " filled" : ""}` }, info ? icon(assets, info.icon) : null, refMark, cardMark,
       item && item.count > 1 ? el("span", { class: "count", textContent: String(item.count) }) : null)
     const label = el("div", { class: "label" }, ui.equipment.slots[slot],
       el("strong", { class: info ? "" : "none", textContent: info ? itemDisplayName(info, item) : ui.equipment.empty }))

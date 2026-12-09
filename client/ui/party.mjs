@@ -6,6 +6,7 @@
 import { shortMap } from "../i18n.mjs"
 import { statusBadgesFor } from "../state.mjs"
 import { ui } from "../strings.mjs"
+import { classIcon, jobMeta } from "./class-icons.mjs"
 import { el } from "./dom.mjs"
 import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
@@ -180,10 +181,13 @@ export function createParty({ state, locale, session, onWhisper, onNotice, onBoo
         const badges = el("span", { class: "member-badges" },
           ...statusBadgesFor(state.entityStates.get(member.accountId)).map(b => el("span", { class: `status-pill ${b.tone}`, title: b.label, textContent: b.code })))
         memberBars.set(member.accountId, { health, mana, badges })
+        const jobLabel = locale.jobName(member.job)
+        const role = jobMeta(jobLabel).role
+        const emblem = member.online ? el("span", { class: `member-class role-${role}`, title: jobLabel }, classIcon(jobLabel)) : null
         const node = el("div", { class: `member${member.online ? "" : " offline"}${self ? " self" : ""}` },
-          el("div", { class: "name" }, member.leader ? el("span", { class: "crown", title: ui.party.leader, textContent: "♛" }) : null, el("span", { textContent: member.name }), badges),
+          el("div", { class: "name" }, emblem, member.leader ? el("span", { class: "crown", title: ui.party.leader, textContent: "♛" }) : null, el("span", { textContent: member.name }), badges),
           el("div", { class: "map", title: member.online ? locale.mapName(member.map) : "", textContent: member.online ? shortMap(locale.mapName(member.map)) : ui.party.offline }),
-          el("div", { class: "sub", textContent: member.online ? ui.party.level(member.level ?? state.self.level, locale.jobName(member.job)) : "" }),
+          el("div", { class: "sub", textContent: member.online ? ui.party.level(member.level ?? state.self.level, jobLabel) : "" }),
           member.online ? health.root : null,
           member.online ? mana.root : null)
         if (member.online) {

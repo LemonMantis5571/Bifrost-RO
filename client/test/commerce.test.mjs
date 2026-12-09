@@ -289,7 +289,8 @@ test("map weather table and original GRF cursor action map cover classic maps an
 
   assert.equal(gameCursorActions.default.action, 0)
   assert.equal(gameCursorActions.talk.action, 1)
+  assert.equal(gameCursorActions.talk.frame, 2)
   assert.equal(gameCursorActions.attack.action, 5)
-  assert.equal(gameCursorActions.pickup.action, 7)
-  assert.equal(gameCursorActions.aim.action, 9)
+  assert.equal(gameCursorActions.pickup.action, 9)
+  assert.equal(gameCursorActions.aim.action, 10)
 })

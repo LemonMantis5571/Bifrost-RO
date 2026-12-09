@@ -151,6 +151,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
         setStatus(ui.characters.deleting)
         onDeleteAccept(chosen, dob)
       } else {
+        if (!window.confirm(ui.characters.deleteConfirm(chosen.name))) return
         setStatus(ui.characters.deleting)
         onDeleteReserve(chosen)
       }

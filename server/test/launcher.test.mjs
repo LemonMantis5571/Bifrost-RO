@@ -128,6 +128,8 @@ test("a busy port is skipped for the next free one", async t => {
   // Windows reserves some port ranges, so allow a long search instead of assuming the next few are free.
   const next = await findFreePort(busy, { tries: 2000 })
   assert.ok(next > busy)
+  const skipped = await findFreePort(busy, { tries: 2000, exclude: [next] })
+  assert.ok(skipped > busy && skipped !== next)
   await assert.rejects(findFreePort(busy, { tries: 1 }), /No free port/)
 })
 

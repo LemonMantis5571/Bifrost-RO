@@ -55,6 +55,23 @@ test("a classic status gets the picture named after its skill", () => {
   assert.equal(status[99].icon, undefined, "two pictures equally close: neither is taken")
   assert.equal(status[900].icon, "effect/newer.tga", "a status that has a picture keeps it")
   assert.equal(status[35].icon, undefined, "a status with no skill behind it has no name to look for")
+
+  // Classic client hardcoded icon filenames (Assumptio, Weight Over 50/90, EDP, etc.) attach when the install has them.
+  const assumptioFile = "\uc131\uccb4\uac15\ubcf5"
+  const weight50File = "\ubb34\uac8c50\uc774\uc0c1"
+  const classicStatus = {
+    110: { id: 110, key: "EFST_ASSUMPTIO" },
+    35: { id: 35, key: "EFST_WEIGHTOVER50" },
+    114: { id: 114, key: "EFST_EDP" },
+  }
+  const extra = attachClassicIcons({
+    status: classicStatus, statusDb: [], skillDb: [], koreanNames: new Map(),
+    files: [assumptioFile, weight50File, "i_\uce58\ub3c5"],
+  })
+  assert.equal(extra, 3)
+  assert.equal(classicStatus[110].icon, `effect/${assumptioFile}.tga`)
+  assert.equal(classicStatus[35].icon, `effect/${weight50File}.tga`)
+  assert.equal(classicStatus[114].icon, "effect/i_\uce58\ub3c5.tga")
 })
 
 test("the number of storages is read from what the game container was started with", () => {
