@@ -29,6 +29,12 @@ services:
     volumes:
       - ./.bifrost/world/runtime:/bifrost-world:ro
     init: true
+    # rAthena raises its own open-file limit to MAXCONN (16384, --with-maxconn in rathena/Dockerfile) but cannot
+    # go past the container's hard limit, which some Docker installs set to 1024 or 4096.
+    ulimits:
+      nofile:
+        soft: 16384
+        hard: 16384
     # How many storages every account has, and whether Bifrost's helper NPCs (the Trainer, the supply
     # sellers, the Warper and the rest; see rathena/start.sh) stand in the world. Helpers are off unless
     # BIFROST_HELPERS=on. When Bifrost is started with npm start, the admin page's NPC settings replace this.

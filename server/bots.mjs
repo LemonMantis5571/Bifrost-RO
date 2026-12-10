@@ -3411,8 +3411,9 @@ export async function runBots({
 
     /** Item ids of this bot's own build (gear, costumes and supplies): never sold or stored. */
     #keep() {
-      if(this.companion?.owner)return new Set([...this.keepIds,...[...this.inventory.values()].map(item=>item.id)])
       this.keepIds ??= new Set([...buildInventory(this.plan).map(([id]) => id), ...Object.values(consumables), ...healingPotions, 7285, 7287, 7160, 2657])
+      // A player's companion bot sells and stores nothing it carries: its owner manages its bag.
+      if (this.companion?.owner) return new Set([...this.keepIds, ...[...this.inventory.values()].map(item => item.id)])
       const progress = this.adventureProgress
       const story = this.errand?.kind === "adventure" || (progress && (
         (progress.moscovia > 0 && progress.moscovia < 4)

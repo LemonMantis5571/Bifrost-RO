@@ -2,6 +2,12 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.7 — 2026-12-10
+
+- **Players Can Sign In Beside 1,000 Bots.** rAthena was built to take at most 1,024 connections per server (its `MAXCONN`, which `--enable-epoll` does not raise), so a thousand bot players filled the map server: every later sign-in, a player's or a bot's, ended in "Timed out connecting to the map server." while the server spun at full CPU on the refused connections. rAthena is now built with `--with-maxconn=16384`, and `compose.yml` gives the game container a matching open-file limit. Hosts get the new game server on their next start.
+- **Companion Bots Work Again.** A player's companion bot failed with "this.keepIds is not iterable" each time it looked for an errand, so it never went to town to sell, store or restock; it now reads its kept items only after they are set.
+- **A Failed Start Shows Its Reason.** When the host failed to start after opening the game archives (an untranslated item table, a busy `--port`), Node 26 printed a FileHandle crash over the real error. The launcher now closes the archives itself first.
+
 ## v0.9.6 — 2026-12-09
 
 - **Classic Hocus Pocus Kit & Tank Bait Luring.** Equipped world Professors with Mistress Card (`4132`, cuts `SA_ABRACADABRA` cost from 2 → 1 Yellow Gemstone), Gym Pass Enlarge Weight Limit (`ALL_INCCARRY` Lv 10), and 500 Yellow Gemstones (<50% weight) with fast ~1.2s Bragi casting (`maxCasts: 400`). Tanks in Hocus Pocus parties now scout, Provoke, and lure live normal mobs back to the Professor while holding them alive (with DPS holding fire and Bards/Dancers sustaining Bragi/Service For You) until `SA_CLASSCHANGE` or `SA_SUMMONMONSTER` spawns an MVP.

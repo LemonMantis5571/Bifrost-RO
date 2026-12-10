@@ -54,7 +54,7 @@ function checkMapServerFdLimit(count) {
     const match = /Max open files\s+(\d+)/.exec(out.stdout ?? "")
     const softLimit = match ? Number(match[1]) : 0
     if (softLimit > 0 && softLimit < count + 128) {
-      log(`Warning: map-server soft FD limit is ${softLimit} (needs >= ${count + 128} for ${count} bots + players). Rebuild with epoll: docker compose build game && docker compose up -d game`)
+      log(`Warning: map-server soft FD limit is ${softLimit} (needs >= ${count + 128} for ${count} bots + players). The game image predates the raised connection cap (--with-maxconn in rathena/Dockerfile); rebuild it: docker compose build game && docker compose up -d game`)
     }
   } catch {}
 }

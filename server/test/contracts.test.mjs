@@ -3,7 +3,8 @@
 //   - Verifies every emotes.*, skills.*, consumables.*, and efst.* reference across server/bots* exists
 //   - Audits useSkill vs useSkillAt against rAthena's db/pre-re/skill_db.yml TargetType
 //   - Ensures bot.party.members (a Map) is never treated as an Array and all squad errand kinds disband cleanly
-//   - Ensures rathena/Dockerfile builds with --enable-epoll so 1,000+ bots never hit select()'s 1,024-FD limit.
+//   - Ensures rAthena is built with epoll and a MAXCONN above 1,024, and that the game container's open-file limit
+//     allows it, so 1,000+ bots never fill the map server.
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
@@ -116,9 +117,16 @@ test("server/bots.mjs never calls Array methods directly on party.members Map an
   }
 })
 
-test("rathena/Dockerfile enables epoll so map-server scales beyond select()'s 1,024-FD cap for 1,000 bots", () => {
+test("rAthena takes more than 1,024 connections, so 1,000 bots leave room for players to sign in", () => {
   const dockerfile = readFileSync(path.join(root, "rathena", "Dockerfile"), "utf8")
   assert.match(dockerfile, /--enable-epoll\b/, "rathena/Dockerfile must configure rAthena with --enable-epoll")
+  // Epoll alone is not enough: socket.hpp caps every server at MAXCONN, which is FD_SETSIZE (1024) unless set.
+  const maxconn = Number(/--with-maxconn=(\d+)/.exec(dockerfile)?.[1])
+  assert.ok(maxconn >= 4096, "rathena/Dockerfile must configure rAthena with --with-maxconn of 4096 or more")
+  // socket_init sets the open-file limit to MAXCONN, which fails past the container's hard limit.
+  const compose = YAML.parse(readFileSync(path.join(root, "compose.yml"), "utf8"))
+  const nofile = compose.services.game.ulimits?.nofile
+  assert.ok(nofile?.hard >= maxconn, "compose.yml must give the game container a hard open-file limit of MAXCONN or more")
 })
 
 test("every town with a Town Warper also has a walkable Healer & Buffer toggled by bifrost_npc_control.txt", () => {

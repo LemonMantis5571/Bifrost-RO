@@ -253,6 +253,7 @@ async function start() {
 
   step(4, "Reading the game files and preparing the English text")
   const assets = await openAssets(game, { log: message => message.startsWith("Skipped") && console.log(`  ${message}`) })
+  startupArchives = assets
   const localeDir = path.join(root, ".bifrost", "locale", "en")
   await world.activate()
   const rathena = await fetchRathenaData({ cacheDir: path.join(root, ".bifrost", "rathena"), projectDir: root })
@@ -332,6 +333,8 @@ async function start() {
   }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
+  // stop() closes the archives from here on.
+  startupArchives = undefined
   bridge.on("error", error => {
     console.error(error.message)
     process.exitCode = 1
@@ -475,9 +478,15 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
   })
 }
 
+// The game archives start() has opened but not yet handed to its stop(), for the error path below.
+let startupArchives
+
 try {
   await (args.includes("--check") ? check() : start())
 } catch (error) {
   console.error(`\n${error.message}`)
   process.exitCode = 1
+  // Node 26 ends the process with ERR_INVALID_STATE when a FileHandle is left to garbage collection, which would
+  // print over the error above, so the game archives a failed start opened are closed here.
+  await startupArchives?.close().catch(() => {})
 }

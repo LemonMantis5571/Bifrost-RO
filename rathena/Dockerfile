@@ -25,8 +25,12 @@ RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch /tmp/battleground-support-b
 # The guild storage is Bifrost's addition here (the original Pre-Renewal game had none; npc/bifrost_storage.txt
 # opens it): without the define every guild gets the fixed MAX_GUILD_STORAGE (600 slots, inter_guild_storagemax in
 # char/int_guild.cpp). config/core.hpp includes defines_post.hpp after packets.hpp, so these #undefs win.
+# --with-maxconn: rAthena handles at most MAXCONN connections per server, FD_SETSIZE (1024 on Alpine) unless set,
+# and socket_init (src/common/socket.cpp) also lowers the open-file limit to it. A thousand bot players fill the
+# map server's 1024, after which it refuses every new sign-in ("accept failed ... error 24") and spins on the
+# refused accepts. 16384 leaves room; compose.yml gives the game container an open-file limit that matches.
 RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n#undef OFFICIAL_GUILD_STORAGE\n' >> src/custom/defines_post.hpp \
-    && ./configure --enable-prere=yes --enable-packetver=20220406 --enable-epoll \
+    && ./configure --enable-prere=yes --enable-packetver=20220406 --enable-epoll --with-maxconn=16384 \
     && make -j"$(nproc)" server
 
 FROM alpine:3.23 AS game
