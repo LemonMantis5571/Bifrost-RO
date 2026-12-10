@@ -139,6 +139,7 @@ export interface CombatContext {
   lastExhaleAt?: number
   lastLpAt?: number
   lastSongAt?: number
+  lastMagniAt?: number
   lastQuagAt?: number
   lastFogAt?: number
   lastDispellAt?: number

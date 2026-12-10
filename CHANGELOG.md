@@ -2,6 +2,10 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.6 — 2026-12-09
+
+- **Classic Hocus Pocus Kit & Tank Bait Luring.** Equipped world Professors with Mistress Card (`4132`, cuts `SA_ABRACADABRA` cost from 2 → 1 Yellow Gemstone), Gym Pass Enlarge Weight Limit (`ALL_INCCARRY` Lv 10), and 500 Yellow Gemstones (<50% weight) with fast ~1.2s Bragi casting (`maxCasts: 400`). Tanks in Hocus Pocus parties now scout, Provoke, and lure live normal mobs back to the Professor while holding them alive (with DPS holding fire and Bards/Dancers sustaining Bragi/Service For You) until `SA_CLASSCHANGE` or `SA_SUMMONMONSTER` spawns an MVP.
+
 ## v0.9.5 — 2026-12-09
 
 - **Hocus Pocus & Bloody/Dead Branch Execution Fix.** Fixed `ZC_AUTORUN_SKILL` (`0x0147`) handling so `SA_ABRACADABRA` now executes rolled Enemy (`SA_CLASSCHANGE` morphing field mobs into MVPs) and Ground (`SA_SUMMONMONSTER`, AoE) skills instead of dropping them, fixed the passive-mob engagement deadlock that stalled Hocus Pocus and Branch squads when passive mobs lingered 13–18 cells away, and increased world Professor Yellow Gemstones to 60 for longer sessions.

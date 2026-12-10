@@ -60,7 +60,7 @@ import { biolabCamps, canEnterBiolab3, chooseBiolabSquad, isBiolab3, noteGroundP
 import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell, pickVendingSpot } from "./bots/cities.mjs"
 import {
   branchRules, canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad,
-  hasAbracadabra, hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
+  decideHocusMemberAction, hasAbracadabra, hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
 } from "./bots/events.mjs"
 import { adaptiveTickScale, createSharedGridCache, loginWaveTuning, pruneTimedMap } from "./bots/scale.mjs"
 
@@ -4075,6 +4075,28 @@ export async function runBots({
       }
       // An MVP squad picks up what the MVP dropped, once it is dead.
       if (lead.kind === "mvp" && lead.stage === "loot" && !this.dead && this.#maybeLoot()) return this.#pause(800)
+      // During a Hocus Pocus rolling phase on the event field, Tanks lure & hold live bait mobs at the Professor's
+      // feet for SA_CLASSCHANGE while Bard/Dancer keep Bragi/SFY up and DPS hold fire until an MVP spawns!
+      if (lead.kind === "hocus" && lead.stage === "roll" && !this.dead && this.map === errand.leader.map && this.position && errand.leader.position) {
+        const leaderPos = errand.leader.#livePosition(now) ?? errand.leader.position
+        const ctx = this.#combatContext(now, leaderPos)
+        const survival = decideSurvival(ctx)
+        if (survival && survival.type !== "waitDead") {
+          this.#executeAction(survival, now)
+          return this.#pause(survival.type === "useItem" ? 300 : 650)
+        }
+        const mobs = visibleMonsters(ctx, 28)
+        const hocusAction = decideHocusMemberAction(ctx, {
+          leaderPos,
+          mobs,
+          isTank: this.job.archetype === "tank",
+          random: this.random,
+        })
+        if (hocusAction) {
+          if (hocusAction.type !== "wait") this.#executeAction(hocusAction, now)
+          return this.#pause(hocusAction.type === "wait" ? 900 : between(600, 950, this.random))
+        }
+      }
       // A healer that died twice in this hunt and is back in town sits the rest of it out: walking alone through
       // the Prontera maze to the squad, Ragnhild died there three times in five minutes. It rejoins for the next.
       if (lead.kind === "mvp" && activeHunt && this.job.archetype === "support" && !this.dead
@@ -4898,10 +4920,11 @@ export async function runBots({
             return this.#pause(between(700, 1000, this.random))
           }
           const ctx = this.#combatContext(now, spot)
-          const mobs = visibleMonsters(ctx, 18)
+          const mobs = visibleMonsters(ctx, 22)
           const mvp = mobs.find(m => isMvpMob(m.job))
-          // Pause Abracadabra only for a summoned/morphed MVP or an active close threat (keep passive mobs alive at 8-14 cells as SA_CLASSCHANGE targets!).
-          const threats = mobs.filter(m => isMvpMob(m.job) || distance(here, m.position) <= 7 || this.aggroTargets.has(m.id))
+          // Keep 1-2 normal bait mobs held by the Tank alive for SA_CLASSCHANGE; only pause Abracadabra for an MVP or 3+ mobs swarming camp!
+          const closeTrash = mobs.filter(m => !isMvpMob(m.job) && distance(here, m.position) <= 6)
+          const threats = mvp ? [mvp, ...closeTrash] : (closeTrash.length >= 3 ? closeTrash : [])
           if (mvp && !errand.sawBoss) {
             errand.sawBoss = true
             this.partySay(pick(lines.hocusBoss, this.random))
@@ -4910,7 +4933,7 @@ export async function runBots({
             errand.sawBoss = false
             this.partySay(pick(lines.mvpDown, this.random))
           }
-          // When an MVP or close aggroed mob threatens the camp, pause Abracadabra and fight cleanly with the party!
+          // When an MVP spawns or 3+ mobs crowd the camp, pause Abracadabra and fight cleanly with the party!
           if (threats.length) {
             if (now < this.castingUntil) return this.#pause(300)
             const action = decideAction(ctx)
@@ -4918,20 +4941,20 @@ export async function runBots({
               this.#executeAction(action, now)
               return this.#pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
             }
-            // Never stall staring at a threat out of skill range: step closer to engage.
             const nearestThreat = threats.sort((a, b) => distance(here, a.position) - distance(here, b.position))[0]
             if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) this.#walkToward(nearestThreat.position)
             return this.#pause(600)
           }
           if (this.#maybeLoot()) return this.#pause(700)
           const yellowGems = findItem(this.inventory, consumables.yellowGem)?.count ?? 0
-          if (errand.casts >= hocusRules.maxCasts || yellowGems < 2) {
+          if (errand.casts >= hocusRules.maxCasts || yellowGems < 1) {
             this.partySay(pick(lines.partyReturn, this.random))
             errand.stage = "back"
             return this.#pause(1200)
           }
           const squad = [this, ...companions]
-          if (now - errand.lastRollAt >= 3200 && canCastAbracadabra(ctx, mobs, squad)) {
+          // Fast Bragi Hocus Pocus spam (~1.2s per roll, 1 Yellow Gem with Mistress Card) until SA_CLASSCHANGE procs an MVP!
+          if (now - errand.lastRollAt >= 1200 && canCastAbracadabra(ctx, mobs, squad)) {
             if (!errand.startedRoll) {
               errand.startedRoll = true
               this.partySay(pick(lines.hocusStart, this.random))
@@ -4940,7 +4963,7 @@ export async function runBots({
             this.#executeAction({ type: "useSkill", skill: skills.abracadabra, level: skillLv, targetId: this.accountId }, now)
             errand.casts++
             errand.lastRollAt = now
-            return this.#pause(between(2800, 4200, this.random))
+            return this.#pause(between(1100, 1600, this.random))
           }
           // Let SP recover / teammates gather cleanly between rolls.
           const support = decideAction(ctx)

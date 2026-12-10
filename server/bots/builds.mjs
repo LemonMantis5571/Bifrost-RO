@@ -13,7 +13,7 @@ export { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones
 // 11: battleground bots carry the stock that rathena/npc/bifrost_bg_supplies.txt refills between matches. A new version
 // provisions every bot again when it is next signed out.
 // 12: adds Bio Lab 3 / Hocus Pocus / Bloody Branch skills (Abracadabra, Spider Web, Ganbantein) & lightweight catalysts.
-export const buildVersion = 12
+export const buildVersion = 13
 
 // Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
 export const wear = {
@@ -114,6 +114,7 @@ export const skills = {
   doubleCasting: 482,
   ganbantein: 483,      // HW_GANBANTEIN (1 Blue Gem + 1 Yellow Gem)
   gravitationField: 484,
+  enlargeWeight: 681,   // ALL_INCCARRY (Gym Pass quest skill, +2000 MaxWeight at Lv 10)
   // Archer / Hunter / Sniper / Bard / Dancer
   concentration: 45,
   doubleStrafe: 46,
@@ -596,6 +597,7 @@ export const cards = {
   matyr: 4097,           // +10% MaxHP, +1 AGI
   // Headgears
   marduk: 4112,          // 100% Silence immunity
+  mistress: 4132,        // Nullifies 1 Gemstone cost (cuts Hocus Pocus 2 -> 1 Yellow Gem, free LP/Dispell)
   isilla: 4412,          // +2 INT, proc -50% Cast Time & +30 Flee on magic
   kathryneKeyron: 4366,  // -1% Cast Time per refine; at +9: -9% Cast, +2% MATK
   carat: 4288,           // +2 INT; at +9: +150 MaxSP
@@ -1409,8 +1411,11 @@ export function buildInventory(bot, job = jobOf(bot.job)) {
     addGear(job.acc, wear.accLeft, 0)
     addGear(job.acc, wear.accRight, 0)
   }
+  const isWorldProf = Boolean(bot.role && bot.role !== "battleground" && !bot.gearTier && job.name === "Professor")
   addGear(job.headTop ?? bot.headTop, wear.headTop, 7)
-  addGear(job.headMid ?? bot.headMid, wear.headMid, 0)
+  // World Professors wear Mistress Card in Mid headgear for authentic Hocus Pocus gemstone economy.
+  const headMid = isWorldProf && levelOf(bot) >= 85 ? gear(2202, 0, cards.mistress) : (job.headMid ?? bot.headMid)
+  addGear(headMid, wear.headMid, 0)
   addGear(job.headLow ?? bot.headLow, wear.headLow, 0)
   addGear(bot.costume?.top, wear.costumeTop, 0)
   addGear(bot.costume?.mid, wear.costumeMid, 0)
@@ -1446,7 +1451,8 @@ export function buildSupplies(bot, job = jobOf(bot.job)) {
   if (job.gems) addItem(consumables.blueGem, job.gems)
   if (job.yggLeaves) addItem(consumables.yggLeaf, job.yggLeaves)
   if (job.yellowGems) {
-    const extraHocusGems = (bot.role && bot.role !== "battleground" && !bot.gearTier && job.name === "Professor") ? 40 : 0
+    // World Professors carry 500 Yellow Gemstones (paired with Mistress Card + Gym Pass ALL_INCCARRY = 500 Hocus rolls!).
+    const extraHocusGems = (bot.role && bot.role !== "battleground" && !bot.gearTier && job.name === "Professor") ? 480 : 0
     addItem(consumables.yellowGem, job.yellowGems + extraHocusGems)
   }
   if (job.name === "Professor") addItem(consumables.cobweb, 12)
@@ -1625,6 +1631,10 @@ export function batchLoadoutStatements(entries) {
       }
       for (const [id, lv] of buildSkills(job)) {
         skillRows.push(`(${charId}, ${id}, ${lv}, 0)`)
+      }
+      // World Professors receive Gym Pass Enlarge Weight Limit (ALL_INCCARRY 681 Lv 10, IsQuest=true) so 500 Yellow Gems stay <50% weight.
+      if (bot.role && bot.role !== "battleground" && !bot.gearTier && job.name === "Professor") {
+        skillRows.push(`(${charId}, ${skills.enlargeWeight}, 10, 0)`)
       }
     }
     statements.push(`DELETE FROM inventory WHERE char_id IN (${ids});`)

@@ -6,9 +6,9 @@ import path from "node:path"
 import test from "node:test"
 import {
   canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad,
-  eventFields, hasAbracadabra, hasBloodyBranch, hasDeadBranch, pickEventField,
+  decideHocusMemberAction, eventFields, hasAbracadabra, hasBloodyBranch, hasDeadBranch, pickEventField,
 } from "../bots/events.mjs"
-import { consumables, skills } from "../bots/builds.mjs"
+import { batchLoadoutStatements, buildInventory, cards, consumables, skills } from "../bots/builds.mjs"
 import { isWalkable } from "../bots/navigation.mjs"
 import { openMapCache } from "../mapcache.mjs"
 
@@ -58,13 +58,70 @@ test("canCastAbracadabra pauses immediately when any monster/MVP is alive and st
     { map: "prt_fild03", position: { x: 172, y: 172 }, dead: false },
   ]
   assert.equal(canCastAbracadabra(baseCtx, [], squad), true, "casts cleanly when field is clear")
-  const passiveSeal = [{ id: 55, job: 1317, dead: false, position: { x: 183, y: 173 } }]
-  assert.equal(canCastAbracadabra(baseCtx, passiveSeal, squad), true, "keeps casting with a passive mob at 11 cells (needed as SA_CLASSCHANGE target)")
+  const baitMob = [{ id: 55, job: 1317, dead: false, position: { x: 175, y: 173 } }]
+  assert.equal(canCastAbracadabra(baseCtx, baitMob, squad), true, "keeps casting with 1-2 bait mobs held near camp for SA_CLASSCHANGE")
   const baphomet = [{ id: 99, job: 1039, dead: false, position: { x: 186, y: 175 } }]
   assert.equal(canCastAbracadabra(baseCtx, baphomet, squad), false, "pauses Abracadabra immediately when an MVP is alive")
-  const closeMob = [{ id: 56, job: 1317, dead: false, position: { x: 175, y: 173 } }]
-  assert.equal(canCastAbracadabra(baseCtx, closeMob, squad), false, "pauses Abracadabra when a mob closes within 7 cells")
-  assert.equal(canCastAbracadabra({ ...baseCtx, inventory: inv([consumables.yellowGem, 1]) }, [], squad), false, "stops when <2 Yellow Gems remain")
+  const mobSwarm = [
+    { id: 56, job: 1317, dead: false, position: { x: 174, y: 173 } },
+    { id: 57, job: 1317, dead: false, position: { x: 175, y: 173 } },
+    { id: 58, job: 1317, dead: false, position: { x: 173, y: 174 } },
+  ]
+  assert.equal(canCastAbracadabra(baseCtx, mobSwarm, squad), false, "pauses Abracadabra when 3+ mobs swarm camp")
+  assert.equal(canCastAbracadabra({ ...baseCtx, inventory: inv() }, [], squad), false, "stops when out of Yellow Gems")
+})
+
+test("world Professor gets Mistress Card, ALL_INCCARRY Lv 10, and 500 Yellow Gemstones, and Tank lures bait mobs for Hocus Pocus", () => {
+  const worldProf = { name: "Salyn", job: "Professor", role: "wanderer", level: 99 }
+  const rows = buildInventory(worldProf)
+  assert.ok(rows.some(r => r[0] === 2202 && r[4] === cards.mistress), "world Professor wears Mistress Card in Mid headgear")
+  const gemsRow = rows.find(r => r[0] === consumables.yellowGem)
+  assert.ok(gemsRow && gemsRow[1] >= 500, `world Professor carries ${gemsRow?.[1]} Yellow Gemstones`)
+  const sql = batchLoadoutStatements([{ bot: worldProf, charId: 150610 }])
+  assert.match(sql, /\(150610, 681, 10, 0\)/, "world Professor receives ALL_INCCARRY Lv 10")
+
+  const leaderPos = { x: 188, y: 173 }
+  const openGrid = { width: 240, height: 240, cells: new Uint8Array(240 * 240).fill(1) }
+  const tankCtx = {
+    now: 50000, map: "cmd_fild02", grid: openGrid,
+    job: { id: 4015, name: "Paladin", archetype: "tank" },
+    self: { accountId: 10, name: "Sven", jobId: 4015, position: { x: 189, y: 173 }, hp: 20000, maxHp: 20000, sp: 500, maxSp: 500, dead: false },
+    learnedSkills: new Map([[skills.provoke, 10], [skills.autoGuard, 10], [skills.endure, 10]]),
+    statuses: new Map([[10, new Map([[58, 999999], [1, 999999]])]]),
+    aggroTargets: new Map(),
+  }
+  // 1. Mob 16 cells away: tank walks out to lure it!
+  const farMob = { id: 700, job: 1317, dead: false, position: { x: 204, y: 173 } }
+  const scout = decideHocusMemberAction(tankCtx, { leaderPos, mobs: [farMob], isTank: true })
+  assert.equal(scout?.type, "move")
+  assert.ok(scout.x > 189, "tank moves toward distant mob to lure it")
+
+  // 2. Mob within 9 cells of tank (still 14 from leader): tank Provokes it!
+  const midTank = { ...tankCtx, self: { ...tankCtx.self, position: { x: 198, y: 173 } } }
+  const provoke = decideHocusMemberAction(midTank, { leaderPos, mobs: [farMob], isTank: true })
+  assert.equal(provoke?.type, "useSkill")
+  assert.equal(provoke?.skill, skills.provoke)
+
+  // 3. Mob is now aggroed on tank -> tank walks straight back to Professor!
+  const pullingTank = { ...midTank, aggroTargets: new Map([[700, 10]]) }
+  const pullBack = decideHocusMemberAction(pullingTank, { leaderPos, mobs: [farMob], isTank: true })
+  assert.equal(pullBack?.type, "move")
+  assert.ok(pullBack.x < 198, "tank walks back to Professor with lured mob")
+
+  // 4. Bait mob is held near Professor -> Sniper DPS holds fire (`wait`), NEVER killing the bait!
+  const baitNearCamp = { id: 700, job: 1317, dead: false, position: { x: 191, y: 173 } }
+  const dpsCtx = {
+    now: 50000, map: "cmd_fild02", grid: openGrid,
+    job: { id: 4012, name: "Sniper", archetype: "ranged" },
+    self: { accountId: 20, name: "Fenar", jobId: 4012, position: { x: 187, y: 172 }, hp: 10000, maxHp: 10000, sp: 500, maxSp: 500, dead: false },
+    learnedSkills: new Map(), statuses: new Map(), aggroTargets: new Map(),
+  }
+  assert.deepEqual(decideHocusMemberAction(dpsCtx, { leaderPos, mobs: [baitNearCamp] }), { type: "wait" })
+
+  // 5. SA_CLASSCHANGE morphs bait into Baphomet MVP -> ALL roles immediately return `undefined` (full combat AI)!
+  const bapho = { id: 700, job: 1039, dead: false, position: { x: 191, y: 173 } }
+  assert.equal(decideHocusMemberAction(dpsCtx, { leaderPos, mobs: [bapho] }), undefined)
+  assert.equal(decideHocusMemberAction(tankCtx, { leaderPos, mobs: [bapho], isTank: true }), undefined)
 })
 
 test("chooseBranchSquad and canPopNextBranch enforce level gates and strict one-at-a-time popping", () => {
