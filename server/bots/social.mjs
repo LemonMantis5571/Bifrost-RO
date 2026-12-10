@@ -1,3 +1,4 @@
+// @ts-check
 // Social pacing, human-like event dialogue, and natural party / whisper command parsing.
 
 export const lines = {
@@ -133,6 +134,62 @@ export const lines = {
   questHunt: ["%m down. Still a way to go.", "More %m over here.", "Counting every %m..."],
   questDone: ["That's the last %m, back to %s!", "Done hunting, time to see %s."],
   questThanks: ["Pleasure doing business, %s.", "Easy EXP!", "Thanks, %s. Same again?"],
+  // Autonomous Bio Lab 3 (lhz_dun03) pro expeditions, Hocus Pocus parties, Bloody/Dead Branch sessions & city life.
+  biolabRecruit: [
+    "Forming a Bio Lab 3 party! %n, stock Blue Gems and Immaterial Arrows!",
+    "Bio Lab 3 run starting — %n, check your Safety Wall, Pneuma, and Assumptio!",
+    "Heading down to Somatology Lab F3! %n, stay tight on the camp!",
+  ],
+  biolabCamp: [
+    "Holding camp here! Safety Wall on melee, Pneuma on Cecil — never overlap!",
+    "Bragi and Assumptio up! Pull one at a time to the tank.",
+    "Watch out for Kathryne casts — Spell Breaker ready, Snipers on Immaterial Arrows!",
+    "Rotating to the next hall, stay behind the tank!",
+  ],
+  biolabReturn: [
+    "Clean Bio Lab 3 run, everyone! Heading back to Lighthalzen to restock.",
+    "Great discipline down there! Teleporting back to town.",
+  ],
+  hocusRecruit: [
+    "Organizing a Hocus Pocus party at %s! %n, grab Yellow Gems and Bragi!",
+    "Hocus Pocus MVP hunt heading to %s! %n, with me?",
+    "Rolling Abracadabra on %s — %n, ready for whatever spawns?",
+  ],
+  hocusStart: [
+    "Bragi and Assumptio up! Starting Hocus Pocus rolls now!",
+    "Everyone ready? Rolling Abracadabra — stay sharp for a boss!",
+  ],
+  hocusBoss: [
+    "Hocus Pocus rolled an MVP! Holding casts — focus fire!",
+    "Boss summon! Tank grab aggro, Priests keep Safety Wall up!",
+  ],
+  branchRecruit: [
+    "Organizing a %b party at %s! %n, buff up and come along!",
+    "Popping %b on %s! %n, one at a time — ready?",
+    "%b session forming for %s! %n, join up!",
+  ],
+  branchPop: [
+    "Everyone buffed? Popping one %b now — stand ready!",
+    "Snapping a %b! Tank front, Priests ready!",
+  ],
+  branchDown: [
+    "Clean kill! Recover HP/SP before the next branch!",
+    "Nice work team! Looting up, then we pop the next one.",
+  ],
+  cityExplore: [
+    "Nice walk over by %s today.",
+    "Checking out the shops around %s.",
+    "Much quieter over here at %s than the main square.",
+    "Taking the scenic route past %s.",
+  ],
+  huntFlyWing: [
+    "Quiet around here, winging to a fresher spot.",
+    "No spawns on this side — Fly Wing time.",
+  ],
+  huntRareDrop: [
+    "Whoa, nice drop! Grabbing that right away!",
+    "Loot! Let me scoop that up!",
+  ],
   helpReply: "Party commands: follow, stay, aggressive/push, passive/defensive, buff, heal, res, go/portal, et/tower, reset, status, leave.",
 }
 

@@ -26,7 +26,7 @@ RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch /tmp/battleground-support-b
 # opens it): without the define every guild gets the fixed MAX_GUILD_STORAGE (600 slots, inter_guild_storagemax in
 # char/int_guild.cpp). config/core.hpp includes defines_post.hpp after packets.hpp, so these #undefs win.
 RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n#undef OFFICIAL_GUILD_STORAGE\n' >> src/custom/defines_post.hpp \
-    && ./configure --enable-prere=yes --enable-packetver=20220406 \
+    && ./configure --enable-prere=yes --enable-packetver=20220406 --enable-epoll \
     && make -j"$(nproc)" server
 
 FROM alpine:3.23 AS game

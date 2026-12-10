@@ -7,10 +7,24 @@ import { decideAction } from "../bots/combat.mjs"
 import { jobOf } from "../bots/builds.mjs"
 
 const inventory = entries => new Map(entries.map(([id, count], index) => [index, { id, count }]))
-const progress = (moscovia = 0, biolab = 0) => ({ moscovia, biolab, laboratoryAccess: false })
+const progress = (moscovia = 0, biolab = 0, extra = {}) => ({
+  moscovia, biolab, laboratoryAccess: false, culvertAccess: false, turtleAccess: false,
+  lhzSecret01: 0, lhzSecret02: 0, lhzSecret03: 0, ayothaya: 0, amatsu: 0, turtle: 0, umbala: 0,
+  ...extra,
+})
 
 test("native story state is read without inventing progress", () => {
-  assert.deepEqual(parseAdventureProgress("bifrost:adventure 3 5 512"), { moscovia: 3, biolab: 5, laboratoryAccess: true })
+  const legacy = parseAdventureProgress("bifrost:adventure 3 5 512")
+  assert.equal(legacy.moscovia, 3)
+  assert.equal(legacy.biolab, 5)
+  assert.equal(legacy.laboratoryAccess, true)
+  const full = parseAdventureProgress("bifrost:adventure 4 9 520 6 3 2 2 5 1 0")
+  assert.equal(full.laboratoryAccess, true)
+  assert.equal(full.culvertAccess, true)
+  assert.equal(full.turtleAccess, true)
+  assert.equal(full.lhzSecret01, 6)
+  assert.equal(full.ayothaya, 2)
+  assert.equal(full.amatsu, 5)
   assert.equal(parseAdventureProgress("Hello traveler"), undefined)
   assert.equal(adventureStep("moscovia", undefined, inventory([])).type, "query")
 })
@@ -34,18 +48,29 @@ test("Moscovia bots hear the story and gather every original ship-repair materia
   assert.equal(adventureStep("moscovia", progress(4), inventory([])).type, "complete")
 })
 
-test("Fishbone bots earn the favor with twenty Jellopy and respect existing laboratory access", () => {
-  assert.equal(adventureStep("biolab", progress(0, 4), inventory([])).menus[0].test("Okay."), true)
+test("Fishbone bots earn the favor with twenty Jellopy, solve the Cube Room, and respect existing laboratory access", () => {
+  assert.equal(adventureStep("biolab", progress(0, 4), inventory([]), { map: "lighthalzen", position: { x: 158, y: 92 } }).npc, "Guard#lhz01")
+  assert.equal(adventureStep("biolab", progress(0, 4), inventory([]), { map: "lighthalzen", position: { x: 320, y: 224 } }).menus[0].test("Okay."), true)
   assert.equal(adventureStep("biolab", progress(0, 5), inventory([[909, 19]])).type, "gather")
-  const handIn = adventureStep("biolab", progress(0, 5), inventory([[909, 20]]))
+  const handIn = adventureStep("biolab", progress(0, 5), inventory([[909, 20]]), { map: "lighthalzen", position: { x: 320, y: 224 } })
   assert.ok(handIn.menus[0].test("Here you go!"))
-  assert.equal(adventureStep("biolab", progress(0, 6), inventory([])).type, "complete")
+  const enterCube = adventureStep("biolab", progress(0, 6), inventory([]), { map: "lighthalzen", position: { x: 320, y: 224 } })
+  assert.equal(enterCube.npc, "Fishbone")
+  assert.ok(enterCube.menus[0].test("Yes."))
   assert.equal(adventureStep("biolab", { ...progress(), laboratoryAccess: true }, inventory([])).type, "complete")
 })
 
 test("bots choose reachable level-appropriate unfinished chapters and hunt outside towns", () => {
-  assert.equal(chooseAdventure({ level: 40, cost: () => 0 }), undefined)
-  assert.equal(chooseAdventure({ level: 99, progress: progress(4, 6), cost: () => 0 }), undefined)
+  assert.equal(chooseAdventure({ level: 5, cost: () => 0 }), undefined)
+  assert.equal(
+    chooseAdventure({
+      level: 99,
+      progress: progress(4, 10, { laboratoryAccess: true, culvertAccess: true, turtleAccess: true, ayothaya: 3, amatsu: 6 }),
+      inventory: inventory([[7285, 1], [2278, 1]]),
+      cost: () => 0,
+    }),
+    undefined,
+  )
   assert.equal(chooseAdventure({ level: 99, cost: () => undefined }), undefined)
   assert.equal(routineRole("hunter", "abyss_03"), "hunter")
   assert.equal(routineRole("wanderer", "lhz_fild01"), "hunter")

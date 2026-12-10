@@ -2150,11 +2150,21 @@ export class Scene {
       const tag = this.tags.get(actor.id)
       if (!tag) continue
       const point = this.camera.project(actor.headPoint(this.camera, this.heightAt, now, 0.12), width, height)
-      tag.hidden = !point || !actor.name || (!actor.sheets?.body && actor.kind !== "player")
+      const offscreen = !point || point.x < -140 || point.x > width + 140 || point.y < -90 || point.y > height + 90
+      const hidden = offscreen || !actor.name || (!actor.sheets?.body && actor.kind !== "player")
         || actor.opacity(now) <= 0 || (!actor.self && actor.concealed)
-      if (point) {
-        tag.style.left = `${point.x}px`
-        tag.style.top = `${point.y}px`
+      if (tag.hidden !== hidden) tag.hidden = hidden
+      if (!hidden) {
+        const px = Math.round(point.x * 2) * 0.5
+        const py = Math.round(point.y * 2) * 0.5
+        if (tag._lx !== px) {
+          tag._lx = px
+          tag.style.left = `${px}px`
+        }
+        if (tag._ly !== py) {
+          tag._ly = py
+          tag.style.top = `${py}px`
+        }
       }
       if (actor.speech && actor.speech.until > now) {
         let bubble = tag.querySelector(".bubble")

@@ -12,7 +12,8 @@ export { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones
 // 10: world bots have levels of their own (levelFor) with the stats and gear of that level.
 // 11: battleground bots carry the stock that rathena/npc/bifrost_bg_supplies.txt refills between matches. A new version
 // provisions every bot again when it is next signed out.
-export const buildVersion = 11
+// 12: adds Bio Lab 3 / Hocus Pocus / Bloody Branch skills (Abracadabra, Spider Web, Ganbantein) & lightweight catalysts.
+export const buildVersion = 12
 
 // Equipment locations (rAthena's EQP_*): which bits of `inventory.equip` an item fills when worn.
 export const wear = {
@@ -71,6 +72,7 @@ export const skills = {
   resurrection: 54,
   impositio: 66,
   suffragium: 67,
+  aspersio: 68,
   sanctuary: 70,
   statusRecovery: 72,
   kyrie: 73,
@@ -98,6 +100,7 @@ export const skills = {
   freeCast: 278,
   landProtector: 288,
   dispell: 289,
+  abracadabra: 290,     // SA_ABRACADABRA (Hocus-pocus; 2 Yellow Gemstones)
   soulDrain: 364,
   magicCrasher: 365,
   magicPower: 366,
@@ -107,7 +110,9 @@ export const skills = {
   napalmVulcan: 400,
   memorize: 403,
   fogWall: 404,
+  spiderWeb: 405,       // PF_SPIDERWEB (Fiber Lock; 1 Cobweb)
   doubleCasting: 482,
+  ganbantein: 483,      // HW_GANBANTEIN (1 Blue Gem + 1 Yellow Gem)
   gravitationField: 484,
   // Archer / Hunter / Sniper / Bard / Dancer
   concentration: 45,
@@ -229,6 +234,7 @@ export const skillRequirements = {
   83: [[81, 2], [21, 1]], // WZ_METEOR
   84: [[11, 1], [20, 1]], // WZ_JUPITEL
   85: [[21, 1], [84, 5]], // WZ_VERMILION
+  87: [[16, 1], [15, 1]], // WZ_ICEWALL
   89: [[15, 1], [84, 3]], // WZ_STORMGUST
   90: [[16, 1]], // WZ_EARTHSPIKE
   91: [[90, 3]], // WZ_HEAVENDRIVE
@@ -289,11 +295,13 @@ export const skillRequirements = {
   280: [[19, 1], [274, 5]], // SA_FLAMELAUNCHER
   281: [[14, 1], [274, 5]], // SA_FROSTWEAPON
   282: [[20, 1], [274, 5]], // SA_LIGHTNINGLOADER
+  284: [[274, 9]], // SA_DRAGONOLOGY
   285: [[280, 2]], // SA_VOLCANO
   286: [[281, 2]], // SA_DELUGE
   287: [[282, 2]], // SA_VIOLENTGALE
   288: [[285, 3], [286, 3], [287, 3]], // SA_LANDPROTECTOR
   289: [[277, 3]], // SA_DISPELL
+  290: [[279, 5], [289, 1], [288, 1]], // SA_ABRACADABRA
   316: [[315, 3]], // BA_MUSICALSTRIKE
   317: [[315, 1], [304, 1]], // BA_DISSONANCE
   318: [[305, 1]], // BA_FROSTJOKER
@@ -327,12 +335,14 @@ export const skillRequirements = {
   401: [[261, 5], [262, 1], [270, 5]], // CH_SOULCOLLECT
   403: [[274, 5], [278, 5], [279, 1]], // PF_MEMORIZE
   404: [[286, 2], [287, 2]], // PF_FOGWALL
+  405: [[284, 4]], // PF_SPIDERWEB
   406: [[132, 3], [134, 5], [136, 5], [379, 1]], // ASC_METEORASSAULT
   407: [[52, 10], [53, 1], [138, 5]], // ASC_CDP
   478: [[231, 5]], // CR_SLIMPITCHER
   479: [[234, 5], [235, 5], [236, 5], [237, 5]], // CR_FULLPROTECTION
   480: [[251, 5]], // PA_SHIELDCHAIN
   482: [[279, 1]], // PF_DOUBLECASTING
+  483: [[93, 1], [87, 1]], // HW_GANBANTEIN
   484: [[365, 1], [366, 10], [92, 1]], // HW_GRAVITATION
   490: [[229, 5], [230, 5]], // CR_ACIDDEMONSTRATION
 }
@@ -396,24 +406,27 @@ export const consumables = {
   petFood: 537,         // Pet Food (Lif homunculus food)
   flyWing: 601,         // Fly Wing
   butterflyWing: 602,   // Butterfly Wing
+  deadBranch: 604,      // Dead Branch (summons a random monster on non-nobranch maps)
   yggBerry: 607,        // Yggdrasil Berry
   yggSeed: 608,         // Yggdrasil Seed
   yggLeaf: 610,         // Yggdrasil Leaf (backup Resurrection)
   poisonBottle: 678,    // Poison Bottle (Assassin Cross EDP)
-  yellowGem: 715,       // Yellow Gemstone (Professor Land Protector / Dispell)
+  yellowGem: 715,       // Yellow Gemstone (Professor Land Protector / Dispell / Abracadabra)
   blueGem: 717,         // Blue Gemstone
   garlet: 910,          // Garlet (Filir homunculus food)
   scell: 911,           // Scell (Vanilmirth homunculus food)
   zargon: 912,          // Zargon (Amistr homunculus food)
+  cobweb: 1025,         // Cobweb (Professor Fiber Lock / Spider Web)
   arrow: 1750,          // Neutral Arrow
-  silverArrow: 1751,    // Holy Arrow (Undead/Shadow MVPs)
+  silverArrow: 1751,    // Holy Arrow (Undead/Shadow/Ghost MVPs)
   fireArrow: 1752,      // Fire Arrow
-  immaterialArrow: 1757,// Ghost Arrow
+  immaterialArrow: 1757,// Ghost Arrow (200% vs Ghost-3 Kathryne Keyron!)
   fireBottle: 7135,     // Bottle Grenade
   acidBottle: 7136,     // Acid Bottle
   coatingBottle: 7139,  // Glistening Coat (Chemical Protection / Full Protection)
   embryo: 7142,         // Embryo (Homunculus summoning backup)
   token: 7621,          // Token of Siegfried
+  bloodyBranch: 12103,  // Bloody Branch (summons a random MVP on non-nobranch maps)
 }
 
 // Overhead emote IDs (rAthena enum emotion_type for CZ_REQ_EMOTION 0x00bf).
@@ -469,14 +482,15 @@ const wizardSkills = [
 ]
 const highWizardSkills = [
   ...wizardSkills, [skills.soulDrain, 10], [skills.magicCrasher, 1], [skills.magicPower, 10],
-  [skills.napalmVulcan, 5], [skills.gravitationField, 5],
+  [skills.napalmVulcan, 5], [skills.ganbantein, 1], [skills.gravitationField, 5],
 ]
 const hunterSkills = [[skills.concentration, 10], [skills.doubleStrafe, 10], [skills.arrowShower, 10]]
 const sniperSkills = [...hunterSkills, [skills.trueSight, 10], [skills.sharpShooting, 5], [skills.windWalk, 10]]
 const sageSkills = [
   [skills.safetyWall, 10], [skills.coldBolt, 10], [skills.fireBolt, 10], [skills.lightningBolt, 10],
   [skills.earthSpike, 5], [skills.heavensDrive, 5],
-  [skills.energyCoat, 1], [skills.spellBreaker, 5], [skills.freeCast, 10], [skills.landProtector, 5], [skills.dispell, 5],
+  [skills.energyCoat, 1], [skills.spellBreaker, 5], [skills.freeCast, 10], [skills.landProtector, 5],
+  [skills.dispell, 5], [skills.abracadabra, 10],
 ]
 // Sages reach Earth Spike through Seismic Weapon (Stone Curse 1, Advanced Book 5), not through the Wizard tree.
 const sageRequirements = {
@@ -486,7 +500,7 @@ const sageRequirements = {
 }
 const professorSkills = [
   ...sageSkills, [skills.hpConversion, 5], [skills.soulChange, 1], [skills.soulBurn, 5],
-  [skills.memorize, 1], [skills.fogWall, 1], [skills.doubleCasting, 5],
+  [skills.memorize, 1], [skills.fogWall, 1], [skills.spiderWeb, 1], [skills.doubleCasting, 5],
 ]
 const monkSkills = [
   [skills.heal, 10], [skills.agility, 10], [skills.blessing, 10], [skills.pneuma, 1],
@@ -1156,7 +1170,17 @@ const pick = (list, random) => list[Math.floor(random() * list.length)]
  */
 export function planRoster(count, saved = []) {
   const load = homeLoad()
-  const kept = saved.slice(0, count).map(bot => ({ ...bot, level: Number.isInteger(bot.level) ? bot.level : levelFor(bot.name, bot.job) }))
+  // Deduplicate saved bots by username so upgrading an older or partially duplicated roster never creates collisions.
+  const seenSavedUsers = new Set()
+  const uniqueSaved = []
+  for (const bot of saved) {
+    if (!bot?.username) continue
+    const key = bot.username.toLowerCase()
+    if (seenSavedUsers.has(key)) continue
+    seenSavedUsers.add(key)
+    uniqueSaved.push(bot)
+  }
+  const kept = uniqueSaved.slice(0, count).map(bot => ({ ...bot, level: Number.isInteger(bot.level) ? bot.level : levelFor(bot.name, bot.job) }))
   const stays = bot => bot.layout === homeLayout && bot.home && (bot.role !== "hunter" || fitsLevel(bot.home.map, bot.level))
   // Bots already on this layout, on ground they can hold, stay where they are; the others are placed around them.
   for (const bot of kept) if (stays(bot)) load.add(bot.home, bot.job)
@@ -1169,8 +1193,23 @@ export function planRoster(count, saved = []) {
     if (bot.home?.map !== zone.map || bot.relocate) entry.relocate = true
     return entry
   })
+  const usedUsers = new Set(roster.map(bot => bot.username.toLowerCase()))
+  const usedNames = new Set(roster.map(bot => bot.name.toLowerCase()))
+  let cursor = roster.length
+  const nextUniqueName = () => {
+    while (true) {
+      const idx = cursor++
+      const candidate = botNames[idx % botNames.length] + (idx >= botNames.length ? String(Math.floor(idx / botNames.length) + 1) : "")
+      const user = `bot${candidate.toLowerCase()}`
+      if (!usedUsers.has(user) && !usedNames.has(candidate.toLowerCase())) {
+        usedUsers.add(user)
+        usedNames.add(candidate.toLowerCase())
+        return { name: candidate, username: user }
+      }
+    }
+  }
   for (let index = roster.length; index < count; index++) {
-    const name = botNames[index % botNames.length] + (index >= botNames.length ? String(Math.floor(index / botNames.length) + 1) : "")
+    const { name, username } = nextUniqueName()
     const random = seeded(index * 7919 + 17)
     const job = jobs[index % jobs.length]
     // First 12 keep the classic town-heavy balance; larger rosters send ~45% into fields & dungeons worldwide.
@@ -1188,7 +1227,7 @@ export function planRoster(count, saved = []) {
     const zone = placeHome(index, role, job.name, load, level)
     roster.push({
       name,
-      username: `bot${name.toLowerCase()}`,
+      username,
       password: randomBytes(10).toString("hex"),
       job: job.name,
       level,
@@ -1393,6 +1432,7 @@ export function buildSupplies(bot, job = jobOf(bot.job)) {
   addItem(consumables.bluePot, job.extraPots ? 14 : 10)
   addItem(consumables.greenPot, 8)
   addItem(consumables.yggBerry, job.extraPots ? 5 : 4)
+  if (bot.role && bot.role !== "battleground" && !bot.gearTier) addItem(consumables.flyWing, 8)
   addItem(consumables.butterflyWing, 5)
   addItem(consumables.token, 5)
   if (job.arrows) {
@@ -1406,6 +1446,15 @@ export function buildSupplies(bot, job = jobOf(bot.job)) {
   if (job.gems) addItem(consumables.blueGem, job.gems)
   if (job.yggLeaves) addItem(consumables.yggLeaf, job.yggLeaves)
   if (job.yellowGems) addItem(consumables.yellowGem, job.yellowGems)
+  if (job.name === "Professor") addItem(consumables.cobweb, 12)
+  if (bot.role && bot.role !== "battleground" && !bot.gearTier) {
+    const level = levelOf(bot)
+    if (level >= 88 && (job.archetype === "tank" || job.archetype === "melee" || job.archetype === "ranged")) {
+      addItem(consumables.bloodyBranch, 2)
+    } else if (level >= 65 && job.archetype !== "support") {
+      addItem(consumables.deadBranch, 3)
+    }
+  }
   if (job.poison) addItem(consumables.poisonBottle, 10)
   if (job.bottles) {
     addItem(consumables.fireBottle, 60)

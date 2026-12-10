@@ -11,6 +11,8 @@
 // They join through the host's bridge with its invite, read from the environment (BIFROST_URL and
 // BIFROST_TOKEN, which `npm start` sets) or from .bifrost/host.json, which a running host writes.
 import { customMapCells } from "../server/world/maps.mjs"
+import { spawnSync } from "node:child_process"
+import { appendFileSync, mkdirSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { runBots } from "../server/bots.mjs"
@@ -24,12 +26,46 @@ const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undef
 const battleground = args.includes("--battleground")
 const log = message => console.log(`[${battleground ? "battleground bots" : "bots"}] ${message}`)
 
+// Persist unexpected crashes to .bifrost/bots-error.log as well as stderr so bot exits are never silent.
+function recordFatal(label, error) {
+  const detail = error instanceof Error ? (error.stack ?? error.message) : String(error)
+  const entry = `[${new Date().toISOString()}] [${battleground ? "battleground bots" : "bots"}] ${label}: ${detail}\n`
+  console.error(entry.trimEnd())
+  try {
+    mkdirSync(path.join(root, ".bifrost"), { recursive: true })
+    appendFileSync(path.join(root, ".bifrost", "bots-error.log"), entry)
+  } catch {}
+}
+process.on("uncaughtException", error => {
+  recordFatal("uncaughtException", error)
+  process.exit(1)
+})
+process.on("unhandledRejection", reason => {
+  recordFatal("unhandledRejection", reason)
+})
+
+function checkMapServerFdLimit(count) {
+  if (battleground || count <= 500) return
+  try {
+    const out = spawnSync("docker", [
+      "compose", "exec", "-T", "game", "sh", "-c",
+      'PID=$(pidof map-server 2>/dev/null | awk "{print \\$1}"); [ -n "$PID" ] && grep "Max open files" /proc/$PID/limits',
+    ], { cwd: root, encoding: "utf8", timeout: 4000, windowsHide: true })
+    const match = /Max open files\s+(\d+)/.exec(out.stdout ?? "")
+    const softLimit = match ? Number(match[1]) : 0
+    if (softLimit > 0 && softLimit < count + 128) {
+      log(`Warning: map-server soft FD limit is ${softLimit} (needs >= ${count + 128} for ${count} bots + players). Rebuild with epoll: docker compose build game && docker compose up -d game`)
+    }
+  } catch {}
+}
+
 async function main() {
   const tierArg = flag("--battleground")
   const tier = (tierArg && !tierArg.startsWith("--") ? tierArg : process.env.BIFROST_BG_TIER ?? "standard").toLowerCase()
   if (battleground && !gearTiers.includes(tier)) throw new Error(`Battleground gear is one of ${gearTiers.join(", ")}: --battleground standard`)
   const count = Number(flag("--count") ?? (battleground ? battlegroundRosterSize : process.env.BIFROST_BOTS ?? 6))
-  if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("Give a number of bots from 1 to 500: --count 500")
+  if (!Number.isInteger(count) || count < 1 || count > 1000) throw new Error("Give a number of bots from 1 to 1000: --count 1000")
+  checkMapServerFdLimit(count)
   // The host says which gear tier it wants (server/battleground-crew.mjs). Heard from the start, because a player
   // can choose while the bots are still signing in.
   let wanted = tier
@@ -87,6 +123,6 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(`[bots] ${error.message}`)
+  recordFatal("fatal", error)
   process.exitCode = 1
 })

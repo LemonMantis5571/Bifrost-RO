@@ -1,5 +1,6 @@
-// World-wide Pre-Renewal Rune-Midgarts distribution (80 verified maps: 22 towns, 16 fields, 42 dungeons)
-// and 520 unique classic RPG/RO player names so a 500-bot world feels authentically populated everywhere.
+// @ts-check
+// World-wide Pre-Renewal Rune-Midgarts distribution (80 verified maps: 22 towns, 16 fields, 43 dungeons)
+// and 1,050 unique classic RPG/RO player names so up to 1,000 bots populate every city and dungeon naturally.
 
 // Original 24 names stay first so existing saved rosters and tests keep exact indices 0..23.
 const originalNames = [
@@ -46,8 +47,11 @@ const prefixes = [
 const suffixes = [
   "ion", "en", "yn", "os", "is", "an", "ar", "el", "ia", "or", "us", "eth", "ira", "ric", "ven", "wyn",
 ]
+// Extra syllables used only after all original prefix+suffix pairs so indices 0..1050 never shift for saved rosters.
+const extraPrefixes = ["Bran", "Cael", "Drav", "Fyr", "Gael", "Lorn", "Nyr", "Orv", "Syr", "Tael", "Vael", "Zyr"]
+const extraSuffixes = ["al", "in", "ul", "as"]
 
-function buildBotNames(target = 520) {
+function buildBotNames(target = 1050) {
   const seen = new Set()
   const list = []
   const add = raw => {
@@ -64,27 +68,38 @@ function buildBotNames(target = 520) {
       add(prefixes[p] + suffixes[s])
     }
   }
+  const allPrefixes = [...prefixes, ...extraPrefixes]
+  const allSuffixes = [...suffixes, ...extraSuffixes]
+  for (let s = 0; s < allSuffixes.length && list.length < target; s++) {
+    for (let p = 0; p < allPrefixes.length && list.length < target; p++) {
+      add(allPrefixes[p] + allSuffixes[s])
+    }
+  }
   return list
 }
 
-export const botNames = buildBotNames(520)
+export const botNames = buildBotNames(1050)
 
 /**
  * Names for battleground bots: the same syllables as the world's names, in pairs the world's list never reaches,
  * shuffled once with a fixed seed so that a roster does not read like a list (Kalwyn, Doreth, Selira...).
- * A world of 500 bots and a full battleground roster never share a name.
+ * A world of 1,000 bots and a full battleground roster never share a name.
  */
 export function battlegroundNames(count) {
   const taken = new Set(botNames.map(name => name.toLowerCase()))
   const names = []
-  for (const suffix of suffixes) {
-    for (const prefix of prefixes) {
-      const name = prefix + suffix
-      // Two vowels or a repeated syllable at the join read badly (Faear, Narar).
-      const clash = /[aeiouy]$/.test(prefix) && /^[aeiouy]/.test(suffix)
-      if (!clash && prefix.slice(-2) !== suffix.slice(0, 2) && !taken.has(name.toLowerCase())) names.push(name)
+  const pushPair = (prefix, suffix) => {
+    const name = prefix + suffix
+    // Two vowels or a repeated syllable at the join read badly (Faear, Narar).
+    const clash = /[aeiouy]$/.test(prefix) && /^[aeiouy]/.test(suffix)
+    if (!clash && prefix.slice(-2) !== suffix.slice(0, 2) && !taken.has(name.toLowerCase())) {
+      taken.add(name.toLowerCase())
+      names.push(name)
     }
   }
+  for (const suffix of suffixes) for (const prefix of prefixes) pushPair(prefix, suffix)
+  for (const suffix of extraSuffixes) for (const prefix of prefixes) pushPair(prefix, suffix)
+  for (const suffix of [...suffixes, ...extraSuffixes]) for (const prefix of extraPrefixes) pushPair(prefix, suffix)
   // xorshift32, as builds.mjs `seeded`, so the order is the same on every host.
   let state = 0x9e3779b9
   const random = () => {
@@ -100,13 +115,15 @@ export function battlegroundNames(count) {
   return names.slice(0, count)
 }
 
-// Verified walkable town squares across Rune-Midgarts (every coordinate verified in map_cache.dat).
+// Verified walkable town districts across Rune-Midgarts (every coordinate verified in map_cache.dat).
 export const townZones = [
-  // Prontera hub districts (weighted slightly higher for the capital).
+  // Prontera spread across six distinct districts so bots explore the whole capital instead of piling on the fountain.
   { map: "prontera", x: 156, y: 185, radius: 14, kind: "town", hub: true },
-  { map: "prontera", x: 144, y: 174, radius: 12, kind: "town", hub: true },
-  { map: "prontera", x: 168, y: 174, radius: 12, kind: "town", hub: true },
-  { map: "prontera", x: 156, y: 155, radius: 12, kind: "town", hub: true },
+  { map: "prontera", x: 156, y: 280, radius: 14, kind: "town", hub: true },
+  { map: "prontera", x: 234, y: 312, radius: 14, kind: "town", hub: true },
+  { map: "prontera", x: 75, y: 205, radius: 14, kind: "town", hub: true },
+  { map: "prontera", x: 238, y: 205, radius: 14, kind: "town", hub: true },
+  { map: "prontera", x: 156, y: 78, radius: 14, kind: "town", hub: true },
   // Major Pre-Renewal cities.
   { map: "izlude", x: 128, y: 114, radius: 16, kind: "town" },
   { map: "payon", x: 152, y: 230, radius: 18, kind: "town" },
@@ -207,7 +224,7 @@ const pronteraHubs = townZones.filter(z => z.hub)
  * while jobs came round every 21, so every town got one job only (all Bards in Payon, all Assassin Crosses in
  * Geffen); layout 2 deals homes by job (`placeHome`).
  */
-export const homeLayout = 2
+export const homeLayout = 3
 
 const zoneKey = zone => `${zone.map}:${zone.x}:${zone.y}`
 
@@ -247,7 +264,7 @@ export function fitsLevel(map, level = 99) {
 export function placeHome(index, role, job, load, level = 99) {
   let zone
   if (index < 12) {
-    zone = role === "hunter" ? huntZones[0] : pronteraHubs[0]
+    zone = role === "hunter" ? huntZones[0] : pronteraHubs[index % pronteraHubs.length]
   } else {
     let bestScore = Infinity
     const zones = role === "hunter" ? huntZones.filter(candidate => fitsLevel(candidate.map, level)) : townZones
@@ -257,7 +274,8 @@ export function placeHome(index, role, job, load, level = 99) {
       // bots of one round of jobs filled the first towns and the next round's the rest, so towns came out in two
       // sets of jobs that never met (Payon and Geffen one, Amatsu the other).
       const jitter = (Math.imul(index + 1, 2654435761) ^ Math.imul(order + 1, 40503)) >>> 0
-      const score = entry.total / (candidate.hub ? 0.75 : 1) + 2 * (entry.jobs.get(job) ?? 0) + (jitter / 4294967296) * 0.9
+      // Six Prontera districts at 0.5 weight each equal 3.0 towns total, keeping Prontera lively without agglomerating.
+      const score = entry.total / (candidate.hub ? 0.5 : 1) + 2 * (entry.jobs.get(job) ?? 0) + (jitter / 4294967296) * 0.9
       if (score < bestScore) {
         zone = candidate
         bestScore = score

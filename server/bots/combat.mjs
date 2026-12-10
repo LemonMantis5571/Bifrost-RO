@@ -5,6 +5,7 @@
 // or `undefined`), making every class AI cleanly unit-testable without a live server.
 import { isMvpMob } from "../../client/mvp.mjs"
 import { approachCell } from "../../client/controls.mjs"
+import { decideBiolabAction } from "./biolab.mjs"
 import { consumables, efst, emotes, skills } from "./builds.mjs"
 import { healingPotions } from "./errands.mjs"
 import { canReach, distance, findDenseCluster, hasLineOfSight, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
@@ -1048,6 +1049,10 @@ export function decideAction(ctx) {
   }
   const allies = partyAllies(ctx)
   const mobs = visibleMonsters(ctx, ctx.stance === "aggressive" ? 18 : 13)
+  // Pro Bio Lab 3 (lhz_dun03) tactical overrides: strict SW/Pneuma separation, element/immunity discipline,
+  // Professor Spell Breaker / Dispell / Spider Web / Soul Exhale, and clean tactical retreat.
+  const biolabAction = decideBiolabAction(ctx, allies, mobs)
+  if (biolabAction) return biolabAction.type === "wait" ? undefined : biolabAction
   if(ctx.companionDuty === "support") {
     const aid=decideSupport(ctx,allies,mobs)
     if(aid)return aid

@@ -56,6 +56,13 @@ import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadPortalAreas, loadWorldWarps, nearestSpot,
   edgeKey, officialTransitNpcs, planWorldRoute, warperDungeonMenus, warperFieldMenus, warperSpots, warperTownPatterns,
 } from "./bots/travel.mjs"
+import { biolabCamps, canEnterBiolab3, chooseBiolabSquad, isBiolab3, noteGroundProtection } from "./bots/biolab.mjs"
+import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell, pickVendingSpot } from "./bots/cities.mjs"
+import {
+  branchRules, canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad,
+  hasAbracadabra, hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
+} from "./bots/events.mjs"
+import { adaptiveTickScale, createSharedGridCache, loginWaveTuning, pruneTimedMap } from "./bots/scale.mjs"
 
 export {
   ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
@@ -142,6 +149,42 @@ export async function runBots({
     const graph=buildTravelGraph(worldWarps)
     travelGraph.clear()
     for(const [key,value] of graph)travelGraph.set(key,value)
+    sharedMapGrids.clear()
+  }
+
+  // Single shared map walkability cache across all bots so 1,000 bots share one Uint8Array pair per map.
+  const sharedMapGrids = createSharedGridCache(
+    async map => {
+      const grid = await cells(map).catch(() => undefined)
+      return grid ? withBattlefieldWalls(map, grid) : undefined
+    },
+    map => {
+      const clean = normalizeMapName(map)
+      return portalAreas[clean] ?? worldWarps[clean]
+    },
+  )
+  // Per-map ground protection tracker (Safety Wall 1x1 vs Pneuma 3x3) so Bio Lab / MVP Priests never overlap them.
+  const groundCellsByMap = new Map()
+  const groundCellsFor = map => {
+    const key = normalizeMapName(map)
+    let entry = groundCellsByMap.get(key)
+    if (!entry) {
+      entry = new Map()
+      groundCellsByMap.set(key, entry)
+    }
+    return entry
+  }
+  const townMapSet = new Set(townZones.map(z => z.map))
+  // Autonomous Bio Lab 3 (lhz_dun03) pro expeditions and Hocus Pocus / Bloody Branch / Dead Branch social events.
+  const biolabRuns = {
+    allowed: !customRoster && !battleground,
+    nextAt: Date.now() + between(3 * 60000, 6 * 60000),
+  }
+  const socialEvents = {
+    allowed: !customRoster && !battleground,
+    nextHocusAt: Date.now() + between(hocusRules.firstAfterMs, hocusRules.firstAfterMs + 3 * 60000),
+    nextBranchAt: Date.now() + between(branchRules.firstAfterMs, branchRules.firstAfterMs + 3 * 60000),
+    recentFields: new Map(),
   }
 
   // Battleground bots (`battleground`: { name, tier }) are a roster of their own, kept apart from the world's.
@@ -257,6 +300,50 @@ export async function runBots({
     return enteredNews.get(map)
   }
   const names = new Set(roster.map(bot => bot.name))
+  // Tracks which maps currently have a human player so those maps run at 1.0x full speed while empty maps stay calm.
+  // Deduplicated background error reporter: logs each unique error at most once per minute instead of hiding it or flooding.
+  const reportedErrors = new Map()
+  const reportOnce = (scope, error) => {
+    const msg = error instanceof Error ? error.message : String(error)
+    const key = `${scope}:${msg}`
+    const now = Date.now()
+    if (now - (reportedErrors.get(key) ?? 0) < 60000) return
+    reportedErrors.set(key, now)
+    log(`[${scope}] ${msg}`)
+  }
+  const humanMaps = new Set()
+  const refreshHumanMaps = () => {
+    try {
+      humanMaps.clear()
+      for (const bot of bots) {
+        if (!bot.map || bot.session.idle) continue
+        const members = bot.party?.members
+        if (members) {
+          let hasHumanMember = false
+          for (const m of members instanceof Map ? members.values() : members) {
+            if (m?.name && !names.has(m.name)) {
+              hasHumanMember = true
+              break
+            }
+          }
+          if (hasHumanMember) {
+            humanMaps.add(bot.map)
+            continue
+          }
+        }
+        for (const unit of bot.units.values()) {
+          if (unit.kind === 0 && unit.id !== bot.accountId && unit.name && !names.has(unit.name)) {
+            humanMaps.add(bot.map)
+            break
+          }
+        }
+      }
+    } catch (error) {
+      reportOnce("refreshHumanMaps", error)
+    }
+  }
+  const humanMapsTimer = setInterval(refreshHumanMaps, 3000)
+  humanMapsTimer.unref?.()
   // Where each team's bots last saw the other camp's objects, by map and camp (battle.mjs noteSightings).
   const sightings = new Map()
   const sightingsFor = (map, side) => {
@@ -347,10 +434,12 @@ export async function runBots({
       const idRows = database(`SELECT account_id, char_id FROM \`char\` WHERE account_id IN (${accountIds.join(", ")}) AND char_num = 0;`, root)
       const charIdByAccount = new Map(idRows.map(([aid, cid]) => [Number(aid), Number(cid)]))
       const loadouts = []
+      const seenCharIds = new Set()
       for (const plan of toProvision) {
         const accountId = accountByUser.get(plan.username.toLowerCase())
         const charId = accountId ? charIdByAccount.get(accountId) : undefined
-        if (charId) {
+        if (charId && !seenCharIds.has(charId)) {
+          seenCharIds.add(charId)
           loadouts.push({ bot: plan, charId })
           plan.ready = true
           plan.version = buildVersion
@@ -476,8 +565,15 @@ export async function runBots({
     lastItemAt = 0
     lastAttack = 0
     lastSafetyWallAt = 0
+    lastPneumaAt = 0
+    lastWebAt = 0
     lastSanctuaryAt = 0
     lastMagniAt = 0
+    lastMobSeenAt = 0
+    lastFlyWingAt = 0
+    lastPruneAt = 0
+    cityDistrict
+    cityTourEndsAt = 0
     lastLexAt = 0
     lastExhaleAt = 0
     lastLpAt = 0
@@ -654,12 +750,23 @@ export async function runBots({
       if (mark.guards && isBattlegroundMap(this.map)) teamPlanFor(this.map, this.camp).guarded.delete(mark.targetId)
     }
 
-    #pause(ms) {
+    #pause(ms, { fixed = false } = {}) {
+      const scale = fixed ? 1 : adaptiveTickScale({
+        hasHuman: Boolean(this.map && humanMaps.has(this.map)),
+        inHumanParty: this.#withParty(),
+        inActiveEvent: this.plan.role === "battleground"
+          || Boolean(this.guildOrder)
+          || ["mvp", "biolab", "hocus", "branch"].includes(this.errand?.kind)
+          || (this.errand?.kind === "member" && ["mvp", "biolab", "hocus", "branch"].includes(this.errand.leader?.errand?.kind)),
+        isTown: townMapSet.has(this.map),
+        totalBots: bots.length,
+      })
+      const delay = Math.max(50, Math.round(ms * scale))
       return new Promise(resolve => {
         const timer = setTimeout(() => {
           this.sleepWake = undefined
           resolve()
-        }, ms)
+        }, delay)
         this.sleepWake = () => {
           clearTimeout(timer)
           this.sleepWake = undefined
@@ -697,9 +804,14 @@ export async function runBots({
       }
     }
 
-    /** The map's cells to walk on: its own (with a battlefield's walls), and the same with its doors closed. */
-    #setGrid(map, grid) {
-      this.grid = withBattlefieldWalls(map, grid)
+    /** The map's cells to walk on: shared raw + door-masked grids across all bots on the same map. */
+    #setGrid(map, entry) {
+      if (entry?.raw && entry?.walk) {
+        this.grid = entry.raw
+        this.walkGrid = entry.walk
+        return
+      }
+      this.grid = withBattlefieldWalls(map, entry)
       const clean = normalizeMapName(map)
       this.walkGrid = withoutDoors(this.grid, portalAreas[clean] ?? worldWarps[clean])
     }
@@ -785,9 +897,9 @@ export async function runBots({
         }
         this.grid = undefined
         this.walkGrid = undefined
-        cells(map).then(grid => {
-          if (this.map === map) {
-            this.#setGrid(map, grid)
+        sharedMapGrids.get(map).then(entry => {
+          if (this.map === map && entry) {
+            this.#setGrid(map, entry)
             this.#wake()
           }
         }).catch(() => {})
@@ -1689,7 +1801,7 @@ export async function runBots({
           if (!stopping) log(`${this.plan.name}: ${event.message}`)
           break
       }
-      if (this.busyDialog && (event.type === "npcSay" || event.type === "npcNext" || event.type === "npcMenu" || event.type === "npcClose" || event.type === "map" || event.type === "changeMap")) {
+      if (this.busyDialog && (event.type === "npcSay" || event.type === "npcNext" || event.type === "npcMenu" || event.type === "npcInput" || event.type === "npcClose" || event.type === "map" || event.type === "changeMap")) {
         this.npcQueue.push(event)
         this.npcWake?.()
       } else if (!this.busyDialog && event.type === "npcClose" && this.touchedNpc !== event.id) {
@@ -2192,7 +2304,7 @@ export async function runBots({
         this.session.close()
         throw error
       })
-      this.#setGrid(this.map, await cells(this.map))
+      this.#setGrid(this.map, await sharedMapGrids.get(this.map))
       if (!quiet) log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}/${this.job.archetype}).`)
     }
 
@@ -2201,6 +2313,7 @@ export async function runBots({
       if (!action) return false
       if (telemetry && activeHunt) this.#traceAction(action)
       switch (action.type) {
+        case "wait":
         case "waitDead":
           return true
         case "autoRevive":
@@ -2269,6 +2382,7 @@ export async function runBots({
           }
           if (action.tag === "cancelSong") this.performingUntil = 0
           if (action.tag === "dispell") this.lastDispellAt = now
+          if (action.tag === "spiderWeb") this.lastWebAt = now
           if (action.tag === "joke") this.lastJokeAt = now
           if (action.tag === "memorize") this.lastMemorizeAt = now
           if (action.tag === "gloria") this.lastGloriaAt = now
@@ -2300,7 +2414,14 @@ export async function runBots({
           this.session.useSkillAt(action.skill, action.level, action.x, action.y)
           this.lastSkillSent = { skill: action.skill, at: now }
           this.lastActionAt = now
-          if (action.tag === "safetyWall") this.lastSafetyWallAt = now
+          if (action.tag === "safetyWall" || action.skill === skills.safetyWall) {
+            this.lastSafetyWallAt = now
+            noteGroundProtection(groundCellsFor(this.map), "safetyWall", action.x, action.y, now)
+          }
+          if (action.tag === "pneuma" || action.skill === skills.pneuma) {
+            this.lastPneumaAt = now
+            noteGroundProtection(groundCellsFor(this.map), "pneuma", action.x, action.y, now)
+          }
           if (action.tag === "sanctuary") this.lastSanctuaryAt = now
           if (action.tag === "lp") this.lastLpAt = now
           if (action.tag === "quagmire") this.lastQuagAt = now
@@ -2324,13 +2445,14 @@ export async function runBots({
       return false
     }
 
-    /** Talks to an NPC through Next/Menu/Close steps using regex matchers on menu options (coalesce-safe queue). */
-    async #talkNpc(npcId, matchers = [], { repeatLast = false, readDelay = false } = {}) {
+    /** Talks to an NPC through Next/Menu/Input/Close steps using regex matchers and scripted inputs. */
+    async #talkNpc(npcId, matchers = [], { repeatLast = false, readDelay = false, inputs = [] } = {}) {
       if (this.busyDialog) return { ok: false, text: "" }
       this.busyDialog = true
       this.npcQueue = []
       let transcript = ""
       let matcherIdx = 0
+      let inputIdx = 0
       const nextEvent = (ms = 3500) => {
         if (this.npcQueue.length) return Promise.resolve(this.npcQueue.shift())
         return new Promise(resolve => {
@@ -2370,6 +2492,17 @@ export async function runBots({
           if (event.type === "npcClose") {
             this.session.npcCancel(event.id)
             return { ok: true, warped: false, text: transcript }
+          }
+          if (event.type === "npcInput") {
+            const value = inputs[inputIdx++]
+            if (value === undefined) {
+              this.session.npcCancel(event.id)
+              return { ok: false, text: transcript }
+            }
+            if (readDelay) await sleep(between(300, 700, this.random))
+            if (stopping) return { ok: false, text: transcript }
+            this.session.npcInput(event.id, event.kind, value)
+            continue
           }
           if (event.type === "npcMenu") {
             const pattern = matchers[repeatLast ? Math.min(matcherIdx++, matchers.length - 1) : matcherIdx++]
@@ -2645,9 +2778,11 @@ export async function runBots({
       const ctx = {
         now,
         map: this.map,
-        // An MVP squad keeps off the map's portals when it steps about in a fight, as walking does (walkGrid): a
-        // leader that kited onto the entrance of beach_dun left the map in the middle of its sweep.
-        grid: this.errand?.kind === "mvp" || (this.errand?.kind === "member" && this.errand.leader?.errand?.kind === "mvp") ? this.walkGrid ?? this.grid : this.grid,
+        // An MVP / Bio Lab / social event squad keeps off the map's portals when stepping in combat (walkGrid).
+        grid: ["mvp", "biolab", "hocus", "branch"].includes(this.errand?.kind)
+          || (this.errand?.kind === "member" && ["mvp", "biolab", "hocus", "branch"].includes(this.errand.leader?.errand?.kind))
+          ? this.walkGrid ?? this.grid : this.grid,
+        groundCells: groundCellsFor(this.map),
         job: this.job,
         anchor: anchor ?? livePos,
         stance: this.stance,
@@ -2680,6 +2815,8 @@ export async function runBots({
         deadSince: this.deadSince,
         lastItemAt: this.lastItemAt,
         lastSafetyWallAt: this.lastSafetyWallAt,
+        lastPneumaAt: this.lastPneumaAt,
+        lastWebAt: this.lastWebAt,
         lastSanctuaryAt: this.lastSanctuaryAt,
         lastMagniAt: this.lastMagniAt,
         lastLexAt: this.lastLexAt,
@@ -3209,12 +3346,20 @@ export async function runBots({
       const now = Date.now()
       const here = this.#livePosition(now)
       let best
-      let bestDist = 7
+      let bestScore = Infinity
+      let bestDist = Infinity
       for (const drop of this.groundItems.values()) {
         if ((this.lootAttempts.get(drop.id)?.after ?? 0) > now) continue
         const d = distance(here, drop)
-        if (d < bestDist) {
+        // Prioritize cards (4001-4699) and rare drops over common trash, stretching search range to 10 cells.
+        const itemId = drop.item ?? drop.nameId ?? 0
+        const isCard = itemId >= 4001 && itemId <= 4699
+        const maxRange = isCard ? 11 : 8
+        if (d >= maxRange) continue
+        const score = isCard ? d - 6 : d
+        if (score < bestScore) {
           best = drop
+          bestScore = score
           bestDist = d
         }
       }
@@ -3224,6 +3369,11 @@ export async function runBots({
           if (this.sitting) this.session.sit(false)
           this.session.pickUp(best.id)
           this.lastLootAt = now
+          const bestItemId = best.item ?? best.nameId ?? 0
+          if (bestItemId >= 4001 && bestItemId <= 4699 && this.random() < 0.6 && pacerFor(this.map).take(this.plan.name)) {
+            this.session.emote(emotes.surprise)
+            this.say(pick(lines.huntRareDrop, this.random))
+          }
           const attempts = (this.lootAttempts.get(best.id)?.count ?? 0) + 1
           // Another player's drop may still be protected. Try other work before coming back to it.
           this.lootAttempts.set(best.id, { count: attempts % 4, after: now + (attempts >= 4 ? 10000 : 800) })
@@ -3240,9 +3390,14 @@ export async function runBots({
     /** Item ids of this bot's own build (gear, costumes and supplies): never sold or stored. */
     #keep() {
       if(this.companion?.owner)return new Set([...this.keepIds,...[...this.inventory.values()].map(item=>item.id)])
-      this.keepIds ??= new Set([...buildInventory(this.plan).map(([id]) => id), ...Object.values(consumables), ...healingPotions])
+      this.keepIds ??= new Set([...buildInventory(this.plan).map(([id]) => id), ...Object.values(consumables), ...healingPotions, 7285, 7287, 7160, 2657])
       const progress = this.adventureProgress
-      const story = this.errand?.kind === "adventure" || (progress && ((progress.moscovia > 0 && progress.moscovia < 4) || (progress.biolab > 0 && progress.biolab < 6)))
+      const story = this.errand?.kind === "adventure" || (progress && (
+        (progress.moscovia > 0 && progress.moscovia < 4)
+        || (progress.biolab > 0 && !progress.laboratoryAccess)
+        || (progress.ayothaya > 0 && progress.ayothaya < 3)
+        || (progress.amatsu > 0 && progress.amatsu < 6)
+      ))
       return story ? new Set([...this.keepIds, ...adventureItems]) : this.keepIds
     }
 
@@ -3337,16 +3492,150 @@ export async function runBots({
       return true
     }
 
+    /** Free high-level candidates across town (same map first, then other towns so distributed cities still form pro squads). */
+    #freeSquadCandidates() {
+      const sameMap = bots.filter(bot => bot !== this && bot.map === this.map && bot.#isFree() && potionCount(bot.inventory) >= 12)
+      const otherTowns = bots.filter(bot => bot !== this && bot.map !== this.map && townMapSet.has(bot.map) && bot.#isFree() && potionCount(bot.inventory) >= 12)
+      return [...sameMap, ...otherTowns]
+    }
+
+    /** Starts an autonomous pro Bio Lab 3 (lhz_dun03) party run with balanced Tank/Priest/HW/Sniper/Prof/Bard roles. */
+    #startBiolabRun(now) {
+      if (!biolabRuns.allowed || now < biolabRuns.nextAt) return false
+      if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
+      if (!canEnterBiolab3({ job: this.job, level: levelOf(this.plan) }) || potionCount(this.inventory) < 15) return false
+      if (bots.some(bot => bot.errand?.kind === "biolab")) return false
+      const route = planWorldRoute(travelGraph, this.map, "lhz_dun03", { maxCost: 14, visibleWarper: this.#visibleWarper() })
+      if (!route) return false
+      const toInfo = bot => ({ bot, job: bot.job, jobId: bot.job.id, level: levelOf(bot.plan), archetype: bot.job.archetype })
+      const chosen = chooseBiolabSquad(toInfo(this), this.#freeSquadCandidates().map(toInfo), this.random)
+      if (!chosen) return false
+      biolabRuns.nextAt = now + between(14 * 60000, 24 * 60000, this.random)
+      const name = partyName(`Bio3 ${this.plan.name}`, this.random)
+      const members = chosen.map(entry => entry.bot)
+      for (const bot of members) {
+        bot.errand = { kind: "member", party: name, leader: this, since: now }
+        bot.invitedTo = name
+        bot.route = undefined
+        bot.townGoal = undefined
+        if (bot.sitting) bot.session.sit(false)
+      }
+      const named = members.map(bot => bot.plan.name)
+      const who = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0]
+      this.say(pick(lines.biolabRecruit, this.random).replace("%n", who))
+      this.route = undefined
+      if (this.sitting) this.session.sit(false)
+      this.errand = {
+        kind: "biolab", since: now, stage: "create", stageAt: now, name, members,
+        campIndex: Math.floor(this.random() * biolabCamps.length),
+        nextRotateAt: 0, huntUntil: 0, town: normalizeMapName(this.plan.home?.map) || "lighthalzen",
+      }
+      this.#questNews(`leads a pro Bio Lab 3 squad (${named.length + 1} bots) into Somatology Lab F3.`)
+      return true
+    }
+
+    /** Starts an organized Hocus Pocus (SA_ABRACADABRA 290) party on a verified open non-nobranch field. */
+    #startHocusParty(now) {
+      if (!socialEvents.allowed || now < socialEvents.nextHocusAt) return false
+      if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
+      if (!hasAbracadabra(this) || levelOf(this.plan) < hocusRules.minLevel) return false
+      if (bots.some(bot => bot.errand?.kind === "hocus")) return false
+      const field = pickEventField(
+        this.map,
+        dest => planWorldRoute(travelGraph, this.map, dest, { maxCost: 10, visibleWarper: this.#visibleWarper() })?.cost,
+        this.random, socialEvents.recentFields, now,
+      )
+      if (!field) return false
+      const toInfo = bot => ({
+        bot, job: bot.job, jobId: bot.job.id, level: levelOf(bot.plan),
+        learnedSkills: bot.learnedSkills, inventory: bot.inventory,
+      })
+      const chosen = chooseHocusSquad(toInfo(this), this.#freeSquadCandidates().map(toInfo), this.random)
+      if (!chosen) return false
+      socialEvents.nextHocusAt = now + between(...hocusRules.everyMs, this.random)
+      socialEvents.recentFields.set(field.map, now)
+      const name = partyName(`Hocus ${this.plan.name}`, this.random)
+      const members = chosen.map(entry => entry.bot)
+      for (const bot of members) {
+        bot.errand = { kind: "member", party: name, leader: this, since: now }
+        bot.invitedTo = name
+        bot.route = undefined
+        bot.townGoal = undefined
+        if (bot.sitting) bot.session.sit(false)
+      }
+      const named = members.map(bot => bot.plan.name)
+      const who = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0]
+      this.say(pick(lines.hocusRecruit, this.random).replace("%s", mapName(field.map)).replace("%n", who))
+      this.route = undefined
+      if (this.sitting) this.session.sit(false)
+      this.errand = {
+        kind: "hocus", since: now, stage: "create", stageAt: now, name, members, field,
+        casts: 0, lastRollAt: 0, sawBoss: false, startedRoll: false,
+        town: normalizeMapName(this.plan.home?.map) || "prontera",
+      }
+      this.#questNews(`organized a Hocus Pocus party (${named.length + 1} bots) at ${mapName(field.map)}.`)
+      return true
+    }
+
+    /** Starts an organized Bloody Branch (12103) or Dead Branch (604) party on a verified open non-nobranch field. */
+    #startBranchParty(now) {
+      if (!socialEvents.allowed || now < socialEvents.nextBranchAt) return false
+      if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
+      if (bots.some(bot => bot.errand?.kind === "branch")) return false
+      const branchKind = hasBloodyBranch(this) && levelOf(this.plan) >= branchRules.bloodyMinLevel ? "bloody"
+        : hasDeadBranch(this) && levelOf(this.plan) >= branchRules.deadMinLevel ? "dead" : undefined
+      if (!branchKind) return false
+      const field = pickEventField(
+        this.map,
+        dest => planWorldRoute(travelGraph, this.map, dest, { maxCost: 10, visibleWarper: this.#visibleWarper() })?.cost,
+        this.random, socialEvents.recentFields, now,
+      )
+      if (!field) return false
+      const toInfo = bot => ({ bot, job: bot.job, jobId: bot.job.id, level: levelOf(bot.plan), inventory: bot.inventory })
+      const chosen = chooseBranchSquad(toInfo(this), this.#freeSquadCandidates().map(toInfo), branchKind, this.random)
+      if (!chosen) return false
+      socialEvents.nextBranchAt = now + between(...branchRules.everyMs, this.random)
+      socialEvents.recentFields.set(field.map, now)
+      const label = branchKind === "bloody" ? "Bloody Branch" : "Dead Branch"
+      const name = partyName(`${branchKind === "bloody" ? "BB" : "DB"} ${this.plan.name}`, this.random)
+      const members = chosen.map(entry => entry.bot)
+      for (const bot of members) {
+        bot.errand = { kind: "member", party: name, leader: this, since: now }
+        bot.invitedTo = name
+        bot.route = undefined
+        bot.townGoal = undefined
+        if (bot.sitting) bot.session.sit(false)
+      }
+      const named = members.map(bot => bot.plan.name)
+      const who = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0]
+      this.say(pick(lines.branchRecruit, this.random).replace("%b", label).replace("%s", mapName(field.map)).replace("%n", who))
+      this.route = undefined
+      if (this.sitting) this.session.sit(false)
+      this.errand = {
+        kind: "branch", branchKind, label, since: now, stage: "create", stageAt: now, name, members, field,
+        popped: 0, maxPops: branchKind === "bloody" ? branchRules.maxBloodyPops : branchRules.maxDeadPops,
+        lastPopAt: 0, fightingSummon: false,
+        town: normalizeMapName(this.plan.home?.map) || "prontera",
+      }
+      this.#questNews(`organized a ${label} party (${named.length + 1} bots) at ${mapName(field.map)}.`)
+      return true
+    }
+
     /** Starts the errand `chooseErrand` picks, if there is one; otherwise decides when to think about it again. */
     #startErrand(now) {
       if (this.#startWorldHunt(now)) return true
-      // A few bots take real story chapters; the rest keep their town, hunting and repeatable-quest routines.
+      if (this.#startBiolabRun(now)) return true
+      if (this.#startHocusParty(now)) return true
+      if (this.#startBranchParty(now)) return true
+      // A healthy slice of bots run native story & dungeon-access quests so the world feels genuinely alive.
       if (now >= this.nextAdventureAt && !this.party && !this.guildOrder && this.plan.role !== "buffer"
-        && potionCount(this.inventory) >= 15 && bots.filter(bot => bot.errand?.kind === "adventure").length < Math.max(1, Math.floor(bots.length / 25))
-        && this.random() < 0.3) {
-        this.nextAdventureAt = now + between(10 * 60000, 25 * 60000, this.random)
-        const story = chooseAdventure({ level: levelOf(this.plan), progress: this.adventureProgress, random: this.random,
-          cost: map => map === this.map ? 0 : planWorldRoute(travelGraph, this.map, map, { maxCost: 6, visibleWarper: this.#visibleWarper() })?.cost })
+        && potionCount(this.inventory) >= 15 && bots.filter(bot => bot.errand?.kind === "adventure").length < Math.max(2, Math.floor(bots.length / 18))
+        && this.random() < 0.35) {
+        this.nextAdventureAt = now + between(8 * 60000, 20 * 60000, this.random)
+        const story = chooseAdventure({
+          level: levelOf(this.plan), progress: this.adventureProgress, inventory: this.inventory, random: this.random,
+          cost: map => map === this.map ? 0 : planWorldRoute(travelGraph, this.map, map, { maxCost: 8, visibleWarper: this.#visibleWarper() })?.cost,
+        })
         if (story) {
           this.errand = { kind: "adventure", story, since: now, query: true, tries: 0 }
           this.route = undefined
@@ -3412,7 +3701,7 @@ export async function runBots({
       this.route = undefined
       this.invitedTo = undefined
       const now = Date.now()
-      if (errand.kind === "party" || errand.kind === "mvp") {
+      if (["party", "mvp", "biolab", "hocus", "branch"].includes(errand.kind)) {
         for (const bot of errand.members ?? []) if (bot.errand?.kind === "member" && bot.errand.leader === this) bot.#endErrand()
         if (this.party && this.party.name === errand.name) this.session.partyLeave()
       }
@@ -3429,6 +3718,9 @@ export async function runBots({
       if (this.errand.kind === "town") return this.#townErrandTick(now)
       if (this.errand.kind === "party") return this.#leadPartyTick(now)
       if (this.errand.kind === "mvp") return this.#mvpTick(now)
+      if (this.errand.kind === "biolab") return this.#biolabTick(now)
+      if (this.errand.kind === "hocus") return this.#hocusTick(now)
+      if (this.errand.kind === "branch") return this.#branchTick(now)
       if (this.errand.kind === "quest") return this.#questTick(now)
       if (this.errand.kind === "adventure") return this.#adventureTick(now)
       return this.#memberTick(now)
@@ -3581,7 +3873,7 @@ export async function runBots({
       // An MVP squad of ten spreads out as it fights its way along; a member twenty cells off swinging at a
       // monster is with the squad. Twelve cells held the leader in gl_step for most of twelve minutes, waiting on
       // one member or another a few cells too far. Its members start catching up from eighteen (#partyTick).
-      const far = this.errand.kind === "mvp" ? 22 : 12
+      const far = ["mvp", "biolab", "hocus", "branch"].includes(this.errand.kind) ? 20 : 12
       const behind = this.#companions().some(bot => !bot.dead && !(activeHunt && bot.sittingOut === activeHunt.id && bot.map !== this.map) && (bot.map !== this.map || !bot.position || distance(bot.#livePosition(now), here) > far))
       if (!behind) {
         this.errand.waitSince = 0
@@ -3753,7 +4045,7 @@ export async function runBots({
     async #memberTick(now) {
       const errand = this.errand
       const lead = errand.leader.errand
-      if ((lead?.kind !== "party" && lead?.kind !== "mvp") || lead.name !== errand.party || lead.stage === "disband") return this.#endErrand()
+      if (!["party", "mvp", "biolab", "hocus", "branch"].includes(lead?.kind) || lead.name !== errand.party || lead.stage === "disband") return this.#endErrand()
       if (this.party?.name !== errand.party) {
         // Still waiting for the invitation.
         if (now - errand.since > 30000) return this.#endErrand()
@@ -4238,28 +4530,70 @@ export async function runBots({
         if (said && pacerFor(this.map).take(this.plan.name)) this.say(said)
         errand.startedProgress ??= current
       }
-      const step = adventureStep(errand.story.key, this.adventureProgress, this.inventory)
-      const key = `${step.type}:${step.npc ?? step.item ?? ""}`
+      const here = this.#livePosition(now)
+      const step = adventureStep(errand.story.key, this.adventureProgress, this.inventory, { map: this.map, position: here })
+      const key = `${step.type}:${step.npc ?? step.item ?? `${step.x},${step.y}`}`
       if (key !== errand.step) {
         errand.step = key
         errand.tries = 0
         this.route = undefined
-        if (step.type === "gather" && pacerFor(this.map).take(this.plan.name)) this.say(`I need ${step.needed} ${step.name} for ${errand.story.key === "biolab" ? "Fishbone" : "Ibanoff"}. Time to hunt.`)
+        if (step.type === "gather" && pacerFor(this.map).take(this.plan.name)) {
+          this.say(`I need ${step.needed} ${step.name} for ${errand.story.title}. Time to hunt.`)
+        }
       }
       if (step.type === "complete") {
-        if (this.adventureProgress[errand.story.key] === errand.startedProgress) return this.#endErrand()
-        this.#questNews(`finished the opening chapter of ${errand.story.title}.`)
-        if (pacerFor(this.map).take(this.plan.name)) this.say(errand.story.key === "biolab"
-          ? "Fishbone took the Jellopy. He is preparing a way into Regenschirm."
-          : "Ibanoff has the materials. His ship is ready; the tides will decide when it sails.")
+        const progressed = errand.story.key === "biolab"
+          ? this.adventureProgress.laboratoryAccess
+          : errand.story.key === "culvert"
+            ? this.adventureProgress.culvertAccess
+            : errand.story.key === "turtle"
+              ? this.adventureProgress.turtleAccess
+              : errand.story.key === "mrsmile"
+                ? Boolean(findItem(this.inventory, 2278))
+                : this.adventureProgress[errand.story.key] !== errand.startedProgress
+        if (!progressed) return this.#endErrand()
+        this.#questNews(`completed ${errand.story.title}.`)
+        if (pacerFor(this.map).take(this.plan.name)) {
+          const doneLine = {
+            biolab: "Regenschirm's secret passage is open! I can enter Bio Lab through the Sewer Pipe now.",
+            moscovia: "Ibanoff has the materials. His ship is ready; the tides will decide when it sails.",
+            culvert: "Signed up for the Prontera Culvert campaign. Ready to clear the sewers!",
+            turtle: "Grandpa Turtle pointed me to Gotanblue on the Alberta docks for Turtle Island.",
+            ayothaya: "Boonthom wove the Holy Threads. Now I can cross into Ayothaya's Ancient Shrine!",
+            amatsu: "Lord Ishida granted me the Transit Permit for Amatsu Dungeon!",
+            mrsmile: "Got my very own Mr. Smile mask from Smile Assistance!",
+          }[errand.story.key]
+          if (doneLine) this.say(doneLine)
+        }
         return this.#endErrand()
       }
       errand.stage = step.type === "gather" ? "hunt" : "talk"
       errand.quarry = step.type === "gather" ? new Set([step.mob]) : undefined
       if (this.map !== step.map) {
         if (this.#defendOnTheWay(now)) return this.#pause(600)
-        if (await this.#followRoute(step.map, now)) return this.#pause(between(600, 1000, this.random))
+        // Indoor quest NPCs specify the town/field door warp so bots walk straight through it.
+        if (step.door && this.map === step.door.map) {
+          if (this.#walkToward(step.door, { exact: true })) return this.#pause(between(650, 950, this.random))
+          if (distance(here, step.door) <= 1.5 && now - this.lastMoveAt > 2500) {
+            this.session.move(step.door.x, step.door.y)
+            this.lastMoveAt = now
+          }
+          if (++errand.tries > 10) return this.#endErrand()
+          return this.#pause(850)
+        }
+        const travelGoal = step.door ? step.door.map : step.map
+        if (await this.#followRoute(travelGoal, now)) return this.#pause(between(600, 1000, this.random))
         return this.#endErrand()
+      }
+      if (step.type === "warp") {
+        // Exact portal step (e.g. navigating the deterministic Bio Lab Cube Room maze rooms).
+        if (this.#walkToward(step, { exact: true })) return this.#pause(between(600, 900, this.random))
+        if (distance(here, step) <= 1.5 && now - this.lastMoveAt > 2500) {
+          this.session.move(step.x, step.y)
+          this.lastMoveAt = now
+        }
+        if (++errand.tries > 12) return this.#endErrand()
+        return this.#pause(800)
       }
       if (step.type === "gather") {
         // Pick up drops before chasing another monster, or the bot leaves its quest materials behind.
@@ -4278,13 +4612,14 @@ export async function runBots({
       }
       if (!npc) return ++errand.tries > 6 ? this.#endErrand() : this.#pause(1000)
       if (this.walkConfirmed && now < this.walkEnd) return this.#pause(300)
-      if (++errand.tries > 12) return this.#endErrand()
+      const maxTries = step.retryable ? 30 : 12
+      if (++errand.tries > maxTries) return this.#endErrand()
       const before = this.adventureProgress[errand.story.key]
-      const result = await this.#talkNpc(npc.id, step.menus, { repeatLast: true, readDelay: true })
+      const result = await this.#talkNpc(npc.id, step.menus, { repeatLast: true, readDelay: true, inputs: step.inputs ?? [] })
       errand.query = true
-      if (!result.ok && errand.tries > 3) return this.#endErrand()
+      if (!result.ok && errand.tries > (step.retryable ? 8 : 3)) return this.#endErrand()
       this.#questNews(`spoke to ${step.npc} for ${errand.story.title} (stage ${before}).`)
-      return this.#pause(between(1200, 2500, this.random))
+      return this.#pause(between(1000, 2200, this.random))
     }
 
     /** Hunting the quest's monster where it lives, until the Quest Log counts them all. */
@@ -4350,6 +4685,361 @@ export async function runBots({
       return this.#pause(between(2000, 3500, this.random))
     }
 
+    /** Shared party setup state machine (create -> invite -> gather) for Bio Lab 3, Hocus Pocus, and Branch squads. */
+    async #advanceSquadSetup(errand, now, nextStage) {
+      if (errand.stage === "create") {
+        if (this.party) this.session.partyLeave()
+        const created = this.until(event => event.type === "partyCreated", "the event party", 8000).catch(() => undefined)
+        this.session.partyCreate(errand.name)
+        errand.stage = "creating"
+        const result = await created
+        if (result?.result !== 0) return this.#endErrand()
+        errand.stage = "invite"
+        errand.stageAt = Date.now()
+        return this.#pause(between(1000, 2000, this.random))
+      }
+      if (errand.stage === "creating") return this.#pause(500)
+      if (errand.stage === "invite") {
+        for (const bot of this.#companions()) {
+          this.session.partyInvite(bot.plan.name)
+          await this.#pause(between(500, 1200, this.random))
+        }
+        errand.stage = "gather"
+        errand.stageAt = Date.now()
+        return this.#pause(1200)
+      }
+      if (errand.stage === "gather") {
+        const companions = this.#companions()
+        const joined = companions.filter(bot => bot.party?.name === errand.name)
+        if (joined.length < companions.length && now - errand.stageAt < 25000) return this.#pause(800)
+        if (joined.length < 2) return this.#endErrand()
+        for (const bot of companions) if (!joined.includes(bot)) bot.#endErrand()
+        errand.members = joined
+        errand.stage = nextStage
+        errand.stageAt = now
+        return this.#pause(1200)
+      }
+      return undefined
+    }
+
+    /**
+     * Autonomous Bio Lab 3 (lhz_dun03) pro party runner:
+     * travels to lhz_dun03, establishes a disciplined camp from verified walkable halls (biolab.mjs biolabCamps),
+     * rotates halls cleanly, fights with zero Safety Wall / Pneuma mistakes, loots drops, and returns to town.
+     */
+    async #biolabTick(now) {
+      const errand = this.errand
+      if (["create", "creating", "invite", "gather"].includes(errand.stage)) {
+        return this.#advanceSquadSetup(errand, now, "out")
+      }
+      if (now - errand.since > 25 * 60000 && errand.stage !== "back" && errand.stage !== "disband") errand.stage = "back"
+      const here = this.#livePosition(now) ?? this.position
+      if (!here) return this.#pause(500)
+
+      if (this.dead) {
+        errand.deadSince ??= now
+        if (now - errand.deadSince > 45000) {
+          errand.deadSince = undefined
+          this.session.respawn()
+          errand.stage = "back"
+          return this.#pause(3500)
+        }
+        return this.#pause(900)
+      }
+      errand.deadSince = undefined
+
+      switch (errand.stage) {
+        case "out":
+        case "back": {
+          const goal = errand.stage === "out" ? "lhz_dun03" : errand.town
+          if (this.map === goal) {
+            if (errand.stage === "out") {
+              errand.stage = "camp"
+              errand.stageAt = now
+              errand.huntUntil ||= now + between(10 * 60000, 16 * 60000, this.random)
+              errand.nextRotateAt = now + between(3 * 60000, 5 * 60000, this.random)
+              this.partySay(pick(lines.biolabCamp, this.random))
+            } else {
+              if (this.#partyLagging(now)) return this.#pause(1200)
+              this.say(pick(lines.biolabReturn, this.random))
+              errand.stage = "disband"
+              errand.stageAt = now
+            }
+            return this.#pause(800)
+          }
+          if (this.#defendOnTheWay(now)) return this.#pause(550)
+          if (this.#partyLagging(now)) return this.#pause(1100)
+          if (await this.#followRoute(goal, now)) return this.#pause(between(650, 950, this.random))
+          if (errand.stage === "out") errand.stage = "back"
+          else return this.#endErrand()
+          return this.#pause(800)
+        }
+        case "camp": {
+          const companions = this.#companions()
+          if (!isBiolab3(this.map) || companions.length < 2) {
+            errand.stage = "back"
+            return this.#pause(800)
+          }
+          const heavy = this.maxWeight > 0 && this.weight / this.maxWeight >= 0.48
+          if (now >= errand.huntUntil || heavy || potionCount(this.inventory) < 10) {
+            this.partySay(pick(lines.biolabReturn, this.random))
+            errand.stage = "back"
+            return this.#pause(1200)
+          }
+          if (now >= errand.nextRotateAt) {
+            errand.campIndex = (errand.campIndex + 1) % biolabCamps.length
+            errand.nextRotateAt = now + between(3 * 60000, 5 * 60000, this.random)
+            this.partySay(pick(lines.biolabCamp, this.random))
+          }
+          const camp = biolabCamps[errand.campIndex % biolabCamps.length]
+          this.#tickHomunculus(now, camp)
+          if (now < this.castingUntil) return this.#pause(300)
+          const action = decideAction(this.#combatContext(now, camp))
+          if (action) {
+            this.#executeAction(action, now)
+            return this.#pause(action.type === "useItem" ? 300 : between(450, 750, this.random))
+          }
+          if (this.#maybeLoot()) return this.#pause(700)
+          if (this.#partyLagging(now)) return this.#pause(900)
+          if (distance(here, camp) > 8) {
+            this.#walkToward(camp)
+            return this.#pause(between(700, 1000, this.random))
+          }
+          this.#walkRandom(camp, 8)
+          return this.#pause(between(1400, 2400, this.random))
+        }
+        case "disband":
+          if (now - errand.stageAt > 4000) return this.#endErrand()
+          return this.#pause(1000)
+      }
+      return this.#pause(800)
+    }
+
+    /**
+     * Organized Hocus Pocus (SA_ABRACADABRA 290) party runner:
+     * travels with Bard/Dancer/Priest/Tank/DPS to a verified open non-nobranch field, buffs up, casts Abracadabra
+     * until an MVP/monster spawns, pauses casting to kill & loot cleanly as a team, then rolls again.
+     */
+    async #hocusTick(now) {
+      const errand = this.errand
+      if (["create", "creating", "invite", "gather"].includes(errand.stage)) {
+        return this.#advanceSquadSetup(errand, now, "out")
+      }
+      if (now - errand.since > hocusRules.maxDurationMs && errand.stage !== "back" && errand.stage !== "disband") errand.stage = "back"
+      const here = this.#livePosition(now) ?? this.position
+      if (!here) return this.#pause(500)
+      if (this.dead) {
+        errand.deadSince ??= now
+        if (now - errand.deadSince > 45000) {
+          errand.deadSince = undefined
+          this.session.respawn()
+          errand.stage = "back"
+          return this.#pause(3500)
+        }
+        return this.#pause(900)
+      }
+      errand.deadSince = undefined
+
+      switch (errand.stage) {
+        case "out":
+        case "back": {
+          const goal = errand.stage === "out" ? errand.field.map : errand.town
+          if (this.map === goal) {
+            if (errand.stage === "out") {
+              errand.stage = "roll"
+              errand.stageAt = now
+            } else {
+              if (this.#partyLagging(now)) return this.#pause(1200)
+              this.say(pick(lines.partyThanks, this.random))
+              errand.stage = "disband"
+              errand.stageAt = now
+            }
+            return this.#pause(800)
+          }
+          if (this.#defendOnTheWay(now)) return this.#pause(550)
+          if (this.#partyLagging(now)) return this.#pause(1100)
+          if (await this.#followRoute(goal, now)) return this.#pause(between(650, 950, this.random))
+          if (errand.stage === "out") errand.stage = "back"
+          else return this.#endErrand()
+          return this.#pause(800)
+        }
+        case "roll": {
+          const companions = this.#companions()
+          if (this.map !== errand.field.map || companions.length < 2) {
+            errand.stage = "back"
+            return this.#pause(800)
+          }
+          const spot = errand.field
+          if (distance(here, spot) > 10) {
+            if (this.#defendOnTheWay(now)) return this.#pause(550)
+            this.#walkToward(spot)
+            return this.#pause(between(700, 1000, this.random))
+          }
+          const ctx = this.#combatContext(now, spot)
+          const mobs = visibleMonsters(ctx, 18)
+          const hasMvp = mobs.some(m => isMvpMob(m.job))
+          if (hasMvp && !errand.sawBoss) {
+            errand.sawBoss = true
+            this.partySay(pick(lines.hocusBoss, this.random))
+            const boss = mobs.find(m => isMvpMob(m.job))
+            if (boss?.name) this.#questNews(`summoned ${boss.name} with Hocus Pocus on ${mapName(this.map)}!`)
+          } else if (!mobs.length && errand.sawBoss) {
+            errand.sawBoss = false
+            this.partySay(pick(lines.mvpDown, this.random))
+          }
+          // When any summoned mob or MVP is present, pause Abracadabra and fight cleanly with the party!
+          if (mobs.length) {
+            if (now < this.castingUntil) return this.#pause(300)
+            const action = decideAction(ctx)
+            if (action) {
+              this.#executeAction(action, now)
+              return this.#pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
+            }
+            return this.#pause(600)
+          }
+          if (this.#maybeLoot()) return this.#pause(700)
+          const yellowGems = findItem(this.inventory, consumables.yellowGem)?.count ?? 0
+          if (errand.casts >= hocusRules.maxCasts || yellowGems < 2) {
+            this.partySay(pick(lines.partyReturn, this.random))
+            errand.stage = "back"
+            return this.#pause(1200)
+          }
+          const squad = [this, ...companions]
+          if (now - errand.lastRollAt >= 3200 && canCastAbracadabra(ctx, mobs, squad)) {
+            if (!errand.startedRoll) {
+              errand.startedRoll = true
+              this.partySay(pick(lines.hocusStart, this.random))
+            }
+            const skillLv = Math.min(10, this.learnedSkills.get(skills.abracadabra) ?? 10)
+            this.#executeAction({ type: "useSkill", skill: skills.abracadabra, level: skillLv, targetId: this.accountId }, now)
+            errand.casts++
+            errand.lastRollAt = now
+            return this.#pause(between(2800, 4200, this.random))
+          }
+          // Let SP recover / teammates gather cleanly between rolls.
+          const support = decideAction(ctx)
+          if (support) this.#executeAction(support, now)
+          return this.#pause(1000)
+        }
+        case "disband":
+          if (now - errand.stageAt > 4000) return this.#endErrand()
+          return this.#pause(1000)
+      }
+      return this.#pause(800)
+    }
+
+    /**
+     * Organized Bloody Branch (12103) / Dead Branch (604) party runner:
+     * travels to a verified open non-nobranch field, pops strictly ONE branch at a time when the squad is
+     * healthy and gathered, kills the spawned MVP/mob together, loots drops, then pops the next branch.
+     */
+    async #branchTick(now) {
+      const errand = this.errand
+      if (["create", "creating", "invite", "gather"].includes(errand.stage)) {
+        return this.#advanceSquadSetup(errand, now, "out")
+      }
+      if (now - errand.since > branchRules.maxDurationMs && errand.stage !== "back" && errand.stage !== "disband") errand.stage = "back"
+      const here = this.#livePosition(now) ?? this.position
+      if (!here) return this.#pause(500)
+      if (this.dead) {
+        errand.deadSince ??= now
+        if (now - errand.deadSince > 45000) {
+          errand.deadSince = undefined
+          this.session.respawn()
+          errand.stage = "back"
+          return this.#pause(3500)
+        }
+        return this.#pause(900)
+      }
+      errand.deadSince = undefined
+
+      switch (errand.stage) {
+        case "out":
+        case "back": {
+          const goal = errand.stage === "out" ? errand.field.map : errand.town
+          if (this.map === goal) {
+            if (errand.stage === "out") {
+              errand.stage = "pop"
+              errand.stageAt = now
+            } else {
+              if (this.#partyLagging(now)) return this.#pause(1200)
+              this.say(pick(lines.partyThanks, this.random))
+              errand.stage = "disband"
+              errand.stageAt = now
+            }
+            return this.#pause(800)
+          }
+          if (this.#defendOnTheWay(now)) return this.#pause(550)
+          if (this.#partyLagging(now)) return this.#pause(1100)
+          if (await this.#followRoute(goal, now)) return this.#pause(between(650, 950, this.random))
+          if (errand.stage === "out") errand.stage = "back"
+          else return this.#endErrand()
+          return this.#pause(800)
+        }
+        case "pop": {
+          const companions = this.#companions()
+          if (this.map !== errand.field.map || companions.length < 2) {
+            errand.stage = "back"
+            return this.#pause(800)
+          }
+          const spot = errand.field
+          if (distance(here, spot) > 10) {
+            if (this.#defendOnTheWay(now)) return this.#pause(550)
+            this.#walkToward(spot)
+            return this.#pause(between(700, 1000, this.random))
+          }
+          const ctx = this.#combatContext(now, spot)
+          const mobs = visibleMonsters(ctx, 18)
+          if (mobs.length) {
+            errand.fightingSummon = true
+            if (now < this.castingUntil) return this.#pause(300)
+            const action = decideAction(ctx)
+            if (action) {
+              this.#executeAction(action, now)
+              return this.#pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
+            }
+            return this.#pause(600)
+          }
+          if (errand.fightingSummon) {
+            errand.fightingSummon = false
+            this.partySay(pick(lines.branchDown, this.random))
+          }
+          if (this.#maybeLoot()) return this.#pause(750)
+          const itemId = errand.branchKind === "bloody" ? consumables.bloodyBranch : consumables.deadBranch
+          const branchItem = findItem(this.inventory, itemId)
+          if (errand.popped >= errand.maxPops || !branchItem) {
+            this.partySay(pick(lines.partyReturn, this.random))
+            errand.stage = "back"
+            return this.#pause(1200)
+          }
+          const squad = [this, ...companions]
+          if (now - errand.lastPopAt >= 6000 && canPopNextBranch(ctx, mobs, squad, errand.branchKind)) {
+            this.partySay(pick(lines.branchPop, this.random).replace("%b", errand.label))
+            this.#executeAction({ type: "useItem", index: branchItem.index }, now)
+            errand.popped++
+            errand.lastPopAt = now
+            return this.#pause(2200)
+          }
+          const support = decideAction(ctx)
+          if (support) this.#executeAction(support, now)
+          return this.#pause(1000)
+        }
+        case "disband":
+          if (now - errand.stageAt > 4000) return this.#endErrand()
+          return this.#pause(1000)
+      }
+      return this.#pause(800)
+    }
+
+    /** Positions of other standing/sitting/vending characters on this map, used to avoid clumping in cities. */
+    #occupiedPlayerPositions() {
+      const positions = []
+      for (const u of this.units.values()) {
+        if (u.kind === 0 && u.id !== this.accountId && !u.dead && u.position) positions.push(u.position)
+      }
+      return positions
+    }
+
     /** Human-like solo routines when not in a party (world-wide towns, fountain buffs, and dungeon/field hunting). */
     async #roamTick(){
       const leader=this.#partyLeader()
@@ -4373,6 +5063,16 @@ export async function runBots({
         const loot=marketStock(sellable(this.inventory,this.#keep(),questItems(this.questLog)),this.marketPrices)
         if(loot.length){
           if(!this.marketHasCart){this.session.whisper("npc:BifrostBotWorld","cart");this.marketNext=now+5000;return true}
+          // Step to an uncrowded market avenue cell before opening a shop so stalls line streets instead of stacking.
+          const occupied = this.#occupiedPlayerPositions()
+          if (this.position && occupied.some(pos => distance(this.position, pos) < 3)) {
+            const spot = pickVendingSpot(this.map, this.walkGrid ?? this.grid, occupied, this.random)
+            if (spot && distance(this.position, spot) > 2) {
+              this.#walkToward(spot)
+              this.marketNext = now + 4500
+              return true
+            }
+          }
           for(const item of loot.slice(0,10)){this.marketStockIds.add(item.id);this.session.cartPut(item.index,Math.min(30000,item.amount))}
           setTimeout(()=>{if(!stopping&&!this.party&&this.marketHasCart)this.session.useSkill(37,10,this.accountId)},1500)
           return true
@@ -4433,10 +5133,15 @@ export async function runBots({
       const role = this.life?.goal==="help" && this.job.archetype==="support" && townZones.some(zone=>zone.map===this.map) ? "buffer" : routineRole(this.plan.role, this.map)
 
       if (role === "hunter") {
-        // Real tactical combat across all 58 Pre-Renewal fields & dungeons (calm pacing scales smoothly to 500 bots).
+        // Real tactical Pre-Renewal hunting loop across all 59 fields & dungeons:
+        // engages targets/clusters cleanly, loots promptly, sits safely when low SP, and pops Fly Wing
+        // when a sector goes dry — just like a real RO player farming a map.
         this.#tickHomunculus(now, homeAnchor)
+        const combatCtx = this.#combatContext(now, homeAnchor)
+        const nearbyMobs = visibleMonsters(combatCtx, 15)
+        if (nearbyMobs.length) this.lastMobSeenAt = now
         if (now >= this.castingUntil) {
-          const action = decideAction(this.#combatContext(now, homeAnchor))
+          const action = decideAction(combatCtx)
           if (action) {
             this.#executeAction(action, now)
             return this.#pause(action.type === "useItem" ? 350 : between(700, 1150, this.random))
@@ -4445,22 +5150,37 @@ export async function runBots({
           return this.#pause(350)
         }
         if (this.#maybeLoot()) return this.#pause(850)
-        // Sit briefly if low on SP between fights.
-        if (this.maxSp > 0 && this.sp / this.maxSp < 0.45 && !this.sitting) {
+        // Sit briefly if low on SP between fights, standing right back up if a mob walks close.
+        if (this.maxSp > 0 && this.sp / this.maxSp < 0.45 && !this.sitting && !visibleMonsters(combatCtx, 7).length) {
           this.session.sit(true)
-          await this.#pause(between(4500, 9000, this.random))
+          await this.#pause(between(4000, 8000, this.random))
           if (!this.#withParty() && !stopping) this.session.sit(false)
           return
         }
-        const anchor = this.random() >= 0.55 ? homeAnchor : this.position
-        this.#walkRandom(anchor, Math.min(18, homeZone.radius ?? 16))
+        // Sector dry for 16-22s? Pop a Fly Wing to hop to a fresh active spawn area instead of walking empty halls.
+        const dryMs = this.lastMobSeenAt ? now - this.lastMobSeenAt : now - this.enteredMapAt
+        const flyWing = findItem(this.inventory, consumables.flyWing)
+        if (dryMs > 18000 && now - this.lastFlyWingAt > 25000 && flyWing && !nearbyMobs.length && this.random() < 0.45) {
+          this.lastFlyWingAt = now
+          this.lastMobSeenAt = now
+          if (this.random() < 0.25 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.huntFlyWing, this.random))
+          this.#executeAction({ type: "useItem", index: flyWing.index }, now)
+          return this.#pause(between(1200, 2000, this.random))
+        }
+        const anchor = this.random() >= 0.45 ? homeAnchor : this.position
+        this.#walkRandom(anchor, Math.min(22, homeZone.radius ?? 18))
         this.#chat(0.08)
         return this.#pause(between(1000, 2200, this.random))
       }
 
       if (role === "buffer") {
-        // Town Priest: heal & buff nearby players, face them, occasionally step around the town square.
-        if (this.random() < 0.25) this.#walkRandom(homeAnchor, 6)
+        // Town Priest: roams across city districts, keeps personal space, heals & buffs nearby players.
+        const occupied = this.#occupiedPlayerPositions()
+        if (this.random() < 0.35) {
+          const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, preferKinds: ["plaza", "avenue", "gate"], random: this.random })
+          const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, district ?? homeAnchor, district?.radius ?? 10, occupied, this.random)
+          if (spot) this.#walkToward(spot)
+        }
         const players = [...this.units.values()].filter(u => u.kind === 0 && !u.dead && u.position && distance(u.position, this.position) <= 9)
         const familiar=players.filter(player=>(this.life?.relationships[player.name]?.trust??0)>0)
         const target = players.length && this.random() < 0.85 ? pick(familiar.length&&this.random()<0.7?familiar:players, this.random) : { id: this.accountId, position: this.position }
@@ -4472,12 +5192,14 @@ export async function runBots({
       }
 
       if (role === "sitter") {
-        // Pick a spot near the town square (or Prontera landmark), face the plaza, sit & chat!
-        const spot = this.map === "prontera" && this.random() < 0.5 ? pick(townSpots, this.random) : homeAnchor
-        this.#walkRandom(spot, 7)
+        // Pick an uncrowded spot across ANY district of this city (never clumping on top of Prontera fountain), sit & chat!
+        const occupied = this.#occupiedPlayerPositions()
+        const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, random: this.random })
+        const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, district ?? homeAnchor, district?.radius ?? 12, occupied, this.random) ?? homeAnchor
+        if (spot) this.#walkToward(spot)
         await this.#pause(between(2500, 5500, this.random))
         if (this.#withParty() || stopping) return
-        this.#face(homeAnchor)
+        this.#face(district ?? homeAnchor)
         this.session.sit(true)
         const end = Date.now() + between(30000, 85000, this.random)
         while (!stopping && !this.#withParty() && Date.now() < end && !this.session.idle) {
@@ -4489,27 +5211,48 @@ export async function runBots({
         return this.#pause(1500)
       }
 
-      // Wanderer: stroll around Prontera landmarks or the bot's assigned town plaza naturally!
+      // Wanderer: actively explores ALL districts of its city (avenues, markets, docks, sanctuaries, gates)
+      // with anti-clumping cell dispersion, and occasionally takes sightseeing trips to neighboring cities!
       if (!this.townGoal || (this.position && distance(this.position, this.townGoal) <= 4)) {
-        if (this.map === "prontera") {
-          const landmark = pick(townSpots, this.random)
-          this.townGoal = wanderTarget(this.grid, landmark, landmark.radius, this.random, 30) ?? landmark
-          if (this.random() < 0.2 && landmark.name === "healer" && now >= this.nextNpcAttemptAt) {
-            const healer = findNamedNpc(this.units.values(), { sprites: [npcSprites.healer], namePattern: /healer/i })
-            if (healer && distance(this.position, healer.position) <= 6) {
-              this.nextNpcAttemptAt = now + 30000
-              this.session.talkToNpc(healer.id)
+        // Occasionally visit another Pre-Renewal city for 6-12 minutes so towns circulate naturally.
+        if (!this.worldExplore && townMapSet.has(this.map) && this.random() < 0.06 && now >= this.cityTourEndsAt) {
+          const visitMap = pickNeighborCity(this.map, this.random)
+          const visitDistricts = districtsFor(visitMap)
+          if (visitDistricts.length && planWorldRoute(travelGraph, this.map, visitMap, { maxCost: 8, visibleWarper: this.#visibleWarper() })) {
+            const targetDistrict = pick(visitDistricts, this.random)
+            this.worldExplore = {
+              zone: { map: visitMap, x: targetDistrict.x, y: targetDistrict.y, radius: targetDistrict.radius ?? 14 },
+              until: now + between(6 * 60000, 12 * 60000, this.random),
             }
+            this.cityTourEndsAt = this.worldExplore.until + between(10 * 60000, 20 * 60000, this.random)
+            this.townGoal = undefined
+            return this.#pause(1200)
+          }
+        }
+        const occupied = this.#occupiedPlayerPositions()
+        const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, random: this.random })
+        if (district) {
+          this.cityDistrict = district
+          this.townGoal = pickUncrowdedCell(this.walkGrid ?? this.grid, district, district.radius ?? 12, occupied, this.random) ?? district
+          if (this.random() < 0.14 && pacerFor(this.map).take(this.plan.name)) {
+            this.say(pick(lines.cityExplore, this.random).replace("%s", district.name))
           }
         } else {
-          this.townGoal = wanderTarget(this.walkGrid ?? this.grid, homeAnchor, homeZone.radius ?? 14, this.random, 30) ?? homeAnchor
+          this.townGoal = pickUncrowdedCell(this.walkGrid ?? this.grid, homeAnchor, homeZone.radius ?? 14, occupied, this.random) ?? homeAnchor
         }
-        this.#chat(0.18)
+        if (this.map === "prontera" && this.random() < 0.15 && now >= this.nextNpcAttemptAt) {
+          const healer = findNamedNpc(this.units.values(), { sprites: [npcSprites.healer], namePattern: /healer/i })
+          if (healer && distance(this.position, healer.position) <= 6) {
+            this.nextNpcAttemptAt = now + 30000
+            this.session.talkToNpc(healer.id)
+          }
+        }
+        this.#chat(0.14)
         if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.music, emotes.nod], this.random))
-        return this.#pause(between(5000, 14000, this.random))
+        return this.#pause(between(4500, 12000, this.random))
       }
       this.#walkToward(this.townGoal)
-      return this.#pause(between(2200, 4500, this.random))
+      return this.#pause(between(2000, 4000, this.random))
     }
 
     /** A battleground bot: waits in the lobby queue, and in a match fights the other team with its class AI. */
@@ -4814,8 +5557,16 @@ export async function runBots({
               else await this.#partyTick()
             }
           } else {
-            // In a hunting party of bots a fallen bot waits for its healer, as in a player's party (#partyTick).
-            const inParty = this.errand?.kind === "member" || this.errand?.kind === "mvp" || (this.errand?.kind === "party" && this.errand.stage === "hunt")
+            // Periodically prune timed maps so long 1,000-bot sessions stay flat in memory.
+            const loopNow = Date.now()
+            if (loopNow - this.lastPruneAt > 60000) {
+              this.lastPruneAt = loopNow
+              pruneTimedMap(this.lootAttempts, loopNow, v => v?.after ?? 0)
+              pruneTimedMap(this.failedResTargets, loopNow, v => v ?? 0)
+              pruneTimedMap(this.dangers, loopNow, v => v?.until ?? 0)
+            }
+            // In a hunting / event party of bots a fallen bot waits for its healer, as in a player's party (#partyTick).
+            const inParty = this.errand?.kind === "member" || ["mvp", "biolab", "hocus", "branch"].includes(this.errand?.kind) || (this.errand?.kind === "party" && this.errand.stage === "hunt")
             if (this.dead && !inParty) {
               await this.#pause(4000)
               if (stopping) break
@@ -4824,9 +5575,6 @@ export async function runBots({
               continue
             }
             await this.#soloTick()
-            // Empty towns need no combat-rate planning. Packet sightings still wake a bot immediately.
-            if(!this.errand && !this.marketOpen && townZones.some(zone=>zone.map===this.map)
-              && ![...this.units.values()].some(unit=>unit.kind===0&&unit.id!==this.accountId&&unit.name&&!names.has(unit.name)))await this.#pause(4000)
           }
         } catch (error) {
           if (!stopping) log(`${this.plan.name}: ${error.message}`)
@@ -4883,15 +5631,14 @@ export async function runBots({
   }
   const queueTimer = battleground ? setInterval(fillQueues, 3000) : undefined
 
-  // Concurrent staggered login waves: fast enough to bring 500 bots online across Rune-Midgarts smoothly
-  // without overwhelming rAthena's login/char handshake.
+  // Concurrent staggered login waves: smoothly brings up to 1,000 bots online across Rune-Midgarts
+  // without overwhelming MariaDB or rAthena's login/char handshake.
   const worldWorker = !battleground ? await createWorldWorker({root,bots,log,onTopology:updateTopology}) : undefined
   const quiet = roster.length > 16
-  const concurrency = roster.length <= 8 ? 3 : 8
-  const staggerMs = roster.length <= 8 ? 300 : 140
+  const { concurrency, staggerMs, reportEvery } = loginWaveTuning(roster.length)
   let nextIndex = 0
   let failed = 0
-  let nextReport = 25
+  let nextReport = reportEvery
 
   const worker = async slot => {
     await sleep(slot * staggerMs)
@@ -4906,7 +5653,7 @@ export async function runBots({
         bot.live()
         if (quiet && bots.length >= nextReport) {
           log(`${bots.length} / ${roster.length} bots online…`)
-          nextReport += 25
+          nextReport += reportEvery
         }
       } catch (error) {
         failed++
@@ -4954,6 +5701,7 @@ export async function runBots({
       stopping = true
       clearInterval(queueTimer)
       clearInterval(llmTimer)
+      clearInterval(humanMapsTimer)
       for (const bot of bots) bot.stop()
       return flushed
     },

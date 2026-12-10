@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "strictNullChecks": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "server/bots/types.d.ts",
+    "server/bots/biolab.mjs",
+    "server/bots/cities.mjs",
+    "server/bots/events.mjs",
+    "server/bots/scale.mjs",
+    "server/bots/adventures.mjs",
+    "server/bots/social.mjs",
+    "server/bots/world.mjs"
+  ]
+}

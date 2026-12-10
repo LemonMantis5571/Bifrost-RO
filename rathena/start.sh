@@ -133,7 +133,7 @@ EOF
 # sign-in opens three connections (login, characters, map). The bridge itself only lets invite holders in.
 cat > conf/import/packet_conf.txt <<'EOF'
 ddos_interval: 1000
-ddos_count: 5000
+ddos_count: 10000
 ddos_autoreset: 10000
 EOF
 # rAthena says its version in the chat of everyone who signs in; a build without Git history says "Cannot

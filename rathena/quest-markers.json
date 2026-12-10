@@ -329,5 +329,81 @@
         "when": "mos_whale_edq == 3 && countitem(7167) >= 10 && countitem(7317) >= 10 && countitem(7325) >= 5 && countitem(7312) >= 10"
       }
     ]
+  },
+  {
+    "file": "npc/quests/quests_prontera.txt",
+    "name": "Recruiter",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "!(MISC_QUEST&8)"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_alberta.txt",
+    "name": "Grandpa Turtle#tur",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "TURTLE == 0 && !(MISC_QUEST&65536)"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_ayothaya.txt",
+    "name": "Dusit#thai",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "ayodunquest == 0"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_ayothaya.txt",
+    "name": "Shaman#thai",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "ayodunquest == 1"
+      },
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "ayodunquest == 2 && countitem(1059) >= 1 && countitem(1022) >= 1 && countitem(7190) >= 1 && countitem(523) >= 1"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_amatsu.txt",
+    "name": "Gate Soldier#ama5",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "event_amatsu == 0"
+      }
+    ]
+  },
+  {
+    "file": "npc/quests/quests_amatsu.txt",
+    "name": "Lord of Palace#ama",
+    "marks": [
+      {
+        "effect": "QTYPE_QUEST",
+        "color": "QMARK_YELLOW",
+        "when": "event_amatsu == 1"
+      },
+      {
+        "effect": "QTYPE_QUEST2",
+        "color": "QMARK_GREEN",
+        "when": "event_amatsu == 5 && countitem(1022) >= 1"
+      }
+    ]
   }
 ]

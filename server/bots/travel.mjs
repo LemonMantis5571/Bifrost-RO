@@ -519,11 +519,112 @@ export const officialTransitNpcs = Object.freeze([
     matchers: [/Return to Alberta/i],
     cost: 1.8,
   },
+  // Official Pre-Renewal dungeon transit NPCs (require native quest access where applicable; rAthena checks it).
+  {
+    id: "culvertGuardian",
+    from: "prt_fild05",
+    to: "prt_sewb1",
+    spot: { x: 270, y: 212 },
+    sprites: [105],
+    namePattern: /culvert guardian/i,
+    matchers: [/^Sure[.]$/i],
+    cost: 1.3,
+  },
+  {
+    id: "turtleBoat",
+    from: "alberta",
+    to: "tur_dun01",
+    spot: { x: 247, y: 122 },
+    sprites: [709],
+    namePattern: /sailor/i,
+    matchers: [/How can I get there\?/i, /Turtle island/i],
+    cost: 1.8,
+  },
+  {
+    id: "turtleBoatReturn",
+    from: "tur_dun01",
+    to: "alberta",
+    spot: { x: 165, y: 29 },
+    sprites: [709],
+    namePattern: /sailor/i,
+    matchers: [/Go to Alberta/i],
+    cost: 1.8,
+  },
+  {
+    id: "odinBoat",
+    from: "hugel",
+    to: "odin_tem01",
+    spot: { x: 209, y: 109 },
+    sprites: [709],
+    namePattern: /boatman/i,
+    matchers: [/^Sure!$/i],
+    cost: 1.8,
+  },
+  {
+    id: "odinBoatReturn",
+    from: "odin_tem01",
+    to: "hugel",
+    spot: { x: 93, y: 146 },
+    sprites: [709],
+    namePattern: /boatman/i,
+    matchers: [/take me back to Hugel/i],
+    cost: 1.8,
+  },
+  {
+    id: "ayoRuinsEnter",
+    from: "ayo_fild01",
+    to: "ayo_fild02",
+    spot: { x: 129, y: 197 },
+    sprites: [842],
+    namePattern: /puraim/i,
+    matchers: [/^Yes[.]$/i],
+    cost: 1.4,
+  },
+  {
+    id: "ayoRuinsReturn",
+    from: "ayo_fild02",
+    to: "ayo_fild01",
+    spot: { x: 25, y: 154 },
+    sprites: [843],
+    namePattern: /aik/i,
+    matchers: [/^Yes[.]$/i],
+    cost: 1.4,
+  },
+  {
+    id: "amatsuDungeonEnter",
+    from: "ama_in02",
+    to: "ama_dun01",
+    spot: { x: 115, y: 177 },
+    sprites: [767],
+    namePattern: /soldier/i,
+    matchers: [/^Open the gate$/i, /^I will go in$/i],
+    cost: 1.5,
+  },
+  {
+    id: "amatsuDungeonReturn",
+    from: "ama_dun01",
+    to: "ama_in02",
+    spot: { x: 229, y: 7 },
+    sprites: [767],
+    namePattern: /soldier/i,
+    matchers: [/^Yes, I do$/i],
+    cost: 1.5,
+  },
+  {
+    id: "lhzSewerPipe",
+    from: "lighthalzen",
+    to: "lhz_cube",
+    spot: { x: 313, y: 301 },
+    sprites: [111],
+    namePattern: /sewer pipe/i,
+    matchers: [/^Enter$/i],
+    cost: 1.6,
+  },
 ])
 
 // Maps that must never be used as intermediate transit hops (quest rooms, guild castles, indoor dead ends, airships).
 const blockedTransitPattern = /^(que_|job_|pvp_|arena_|bat_|gld_|airplane|airport|turbo_|sec_|new_zone)|(_cas\d|_gld$|_airport$|_in\d*$|_church$|_castle$)/i
-const allowedTransitRooms = new Set(["in_orcs01", "gef_tower"])
+const allowedTransitRooms = new Set(["in_orcs01", "gef_tower", "lhz_cube", "ama_in02"])
 
 // The War of Emperium castles and the guild realm fields their gates stand in (npc/warps/guildcastles.txt).
 const castleMap = /^(prtg|payg|gefg|aldeg)_cas0[1-5]$/i
@@ -619,6 +720,12 @@ export function buildTravelGraph(warps = {}) {
       multiTalk: Boolean(npc.multiTalk),
       cost: npc.cost ?? 1.6,
     })
+  }
+
+  // 4. Official Pre-Renewal scripted touch-portals that are `script` warps rather than `warp` lines in warps.json:
+  // Bio Lab 2 -> Bio Lab 3 (`lhz_dun5-1` at lhz_dun02,149,149; requires Lv 90+ Transcendent or Lv 95+ 2nd class).
+  if (!(edges.get("lhz_dun02") ?? []).some(e => e.to === "lhz_dun03")) {
+    add("lhz_dun02", { kind: "portal", to: "lhz_dun03", portals: [{ x: 149, y: 149 }], cost: 1.2 })
   }
 
   return edges

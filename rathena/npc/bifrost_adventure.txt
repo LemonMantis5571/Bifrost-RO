@@ -1,9 +1,11 @@
 // Bifrost's bot quest reader. It reports only the attached character's native progress and never changes it.
-// The variable names belong to quests_moscovia.txt and quests_lighthalzen.txt at the pinned rAthena commit.
+// Every variable belongs to rAthena's official Pre-Renewal quest scripts at the pinned commit:
+// quests_moscovia.txt, quests_lighthalzen.txt, quests_ayothaya.txt, quests_amatsu.txt, quests_alberta.txt,
+// quests_prontera.txt, and quests_umbala.txt.
 -	script	BifrostAdventure	-1,{
 	end;
 OnWhisperGlobal:
 	if (@whispervar0$ != "state") end;
-	dispbottom "bifrost:adventure " + mos_whale_edq + " " + lhz_sincube + " " + MISC_QUEST;
+	dispbottom "bifrost:adventure " + mos_whale_edq + " " + lhz_sincube + " " + MISC_QUEST + " " + lhz_secret01 + " " + lhz_secret02 + " " + lhz_secret03 + " " + ayodunquest + " " + event_amatsu + " " + TURTLE + " " + event_umbala;
 	end;
 }
