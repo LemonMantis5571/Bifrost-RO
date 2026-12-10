@@ -58,8 +58,12 @@ test("canCastAbracadabra pauses immediately when any monster/MVP is alive and st
     { map: "prt_fild03", position: { x: 172, y: 172 }, dead: false },
   ]
   assert.equal(canCastAbracadabra(baseCtx, [], squad), true, "casts cleanly when field is clear")
-  const baphomet = [{ id: 99, job: 1039, dead: false, position: { x: 176, y: 175 } }]
-  assert.equal(canCastAbracadabra(baseCtx, baphomet, squad), false, "pauses Abracadabra during active MVP fight")
+  const passiveSeal = [{ id: 55, job: 1317, dead: false, position: { x: 183, y: 173 } }]
+  assert.equal(canCastAbracadabra(baseCtx, passiveSeal, squad), true, "keeps casting with a passive mob at 11 cells (needed as SA_CLASSCHANGE target)")
+  const baphomet = [{ id: 99, job: 1039, dead: false, position: { x: 186, y: 175 } }]
+  assert.equal(canCastAbracadabra(baseCtx, baphomet, squad), false, "pauses Abracadabra immediately when an MVP is alive")
+  const closeMob = [{ id: 56, job: 1317, dead: false, position: { x: 175, y: 173 } }]
+  assert.equal(canCastAbracadabra(baseCtx, closeMob, squad), false, "pauses Abracadabra when a mob closes within 7 cells")
   assert.equal(canCastAbracadabra({ ...baseCtx, inventory: inv([consumables.yellowGem, 1]) }, [], squad), false, "stops when <2 Yellow Gems remain")
 })
 

@@ -2,6 +2,11 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.5 — 2026-12-09
+
+- **Hocus Pocus & Bloody/Dead Branch Execution Fix.** Fixed `ZC_AUTORUN_SKILL` (`0x0147`) handling so `SA_ABRACADABRA` now executes rolled Enemy (`SA_CLASSCHANGE` morphing field mobs into MVPs) and Ground (`SA_SUMMONMONSTER`, AoE) skills instead of dropping them, fixed the passive-mob engagement deadlock that stalled Hocus Pocus and Branch squads when passive mobs lingered 13–18 cells away, and increased world Professor Yellow Gemstones to 60 for longer sessions.
+- **Healer & Buffer in Every Town.** Added walkable, collision-free `Healer & Buffer` duplicates beside every town's Warper across all 23 Pre-Renewal cities, controlled live by the Admin UI's `Healer & Buffer` switch (`bifrost_npc_control.txt`).
+
 ## v0.9.4 — 2026-12-09
 
 - **Up to 1,000 Live Bots & Epoll Scaling.** Raised the world bot limit from 500 to 1,000 (`npm start -- --bots 1000` / `npm run bots -- --count 1000`) with 1,050 unique player names disjoint from battleground rosters, shared per-map walkability grids, human-presence adaptive tick scaling (1.0× speed around players and active events, calmer cadence on empty background maps), staggered login waves, periodic timed-map pruning, offscreen-culled/dirty-checked client actor tags, and `--enable-epoll` in `rathena/Dockerfile` so `map-server` scales smoothly past `select()`'s 1,024 file-descriptor ceiling.

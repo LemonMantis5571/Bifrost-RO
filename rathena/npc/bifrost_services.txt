@@ -25,6 +25,30 @@ prontera,146,193,5	script	Healer & Buffer	909,{
 	end;
 }
 
+// Every Pre-Renewal town gets a Healer & Buffer beside its Warper (toggled live by bifrost_npc_control.txt).
+alberta,25,240,4	duplicate(Healer & Buffer)	Healer & Buffer#alb	909
+aldebaran,148,118,4	duplicate(Healer & Buffer)	Healer & Buffer#alde	909
+amatsu,200,87,4	duplicate(Healer & Buffer)	Healer & Buffer#ama	909
+ayothaya,206,169,4	duplicate(Healer & Buffer)	Healer & Buffer#ayo	909
+comodo,191,158,4	duplicate(Healer & Buffer)	Healer & Buffer#com	909
+einbech,62,38,4	duplicate(Healer & Buffer)	Healer & Buffer#einbe	909
+einbroch,66,202,4	duplicate(Healer & Buffer)	Healer & Buffer#einbr	909
+geffen,121,72,4	duplicate(Healer & Buffer)	Healer & Buffer#gef	909
+gonryun,165,122,4	duplicate(Healer & Buffer)	Healer & Buffer#gon	909
+hugel,98,151,4	duplicate(Healer & Buffer)	Healer & Buffer#hug	909
+izlude,129,120,4	duplicate(Healer & Buffer)	Healer & Buffer#izl	909
+lighthalzen,159,102,4	duplicate(Healer & Buffer)	Healer & Buffer#lhz	909
+louyang,205,103,4	duplicate(Healer & Buffer)	Healer & Buffer#lou	909
+morocc,162,97,4	duplicate(Healer & Buffer)	Healer & Buffer#mor	909
+moscovia,226,191,4	duplicate(Healer & Buffer)	Healer & Buffer#mos	909
+niflheim,208,179,4	duplicate(Healer & Buffer)	Healer & Buffer#nif	909
+payon,179,108,4	duplicate(Healer & Buffer)	Healer & Buffer#pay	909
+rachel,132,116,4	duplicate(Healer & Buffer)	Healer & Buffer#rac	909
+umbala,103,150,4	duplicate(Healer & Buffer)	Healer & Buffer#umb	909
+veins,211,123,4	duplicate(Healer & Buffer)	Healer & Buffer#ve	909
+xmas,147,136,4	duplicate(Healer & Buffer)	Healer & Buffer#xmas	909
+yuno,159,47,4	duplicate(Healer & Buffer)	Healer & Buffer#yuno	909
+
 // ---- Refine Master (100% Safe +1 to +10) ----
 prontera,161,193,3	script	Refine Master	85,{
 	cutin "kafra_05", 2;

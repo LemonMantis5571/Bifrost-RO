@@ -1264,14 +1264,36 @@ export async function runBots({
           this.learnedSkills.delete(event.id)
           break
         case "itemSkill":
-          // Delayconsume items: Butterfly Wing -> self skill (kind & 4); Yggdrasil Leaf -> friend/target skill (kind & 16).
+          // ZC_AUTORUN_SKILL: Delayconsume items (Butterfly Wing, Yggdrasil Leaf) AND SA_ABRACADABRA's rolled skills!
+          // Target masks from rAthena skill.hpp (INF_*): 1 = Enemy, 2 = Ground, 4 = Self, 16 = Friend.
           if (event.skill) {
-            if (event.skill.kind & 4) {
-              this.session.useSkill(event.skill.id, event.skill.level, this.accountId)
-            } else if ((event.skill.kind & 16) && this.pendingItemSkillTarget && now <= this.pendingItemSkillTarget.expiresAt) {
-              const targetId = this.pendingItemSkillTarget.targetId
-              this.pendingItemSkillTarget = undefined
-              this.session.useSkill(event.skill.id, event.skill.level, targetId)
+            const { id, level, kind } = event.skill
+            if (kind & 4) {
+              this.session.useSkill(id, level, this.accountId)
+            } else if (kind & 16) {
+              if (this.pendingItemSkillTarget && now <= this.pendingItemSkillTarget.expiresAt) {
+                const targetId = this.pendingItemSkillTarget.targetId
+                this.pendingItemSkillTarget = undefined
+                this.session.useSkill(id, level, targetId)
+              } else {
+                this.session.useSkill(id, level, this.accountId)
+              }
+            } else if (kind & 1) {
+              // Enemy skill (e.g. SA_CLASSCHANGE turning a normal field mob into an MVP!): pick nearest living mob.
+              const here = this.#livePosition(now) ?? this.position
+              const mobs = [...this.units.values()]
+                .filter(u => u.kind === 5 && !u.dead && u.position && (!here || distance(here, u.position) <= 14))
+                .sort((a, b) => (isMvpMob(a.job) ? 1 : 0) - (isMvpMob(b.job) ? 1 : 0) || (here ? distance(here, a.position) - distance(here, b.position) : 0))
+              const target = mobs[0]
+              if (target) this.session.useSkill(id, level, target.id)
+            } else if (kind & 2) {
+              // Ground skill (e.g. SA_SUMMONMONSTER, Storm Gust, Meteor Storm): cast on nearest mob or beside self.
+              const here = this.#livePosition(now) ?? this.position
+              const mob = [...this.units.values()]
+                .filter(u => u.kind === 5 && !u.dead && u.position && (!here || distance(here, u.position) <= 12))
+                .sort((a, b) => (here ? distance(here, a.position) - distance(here, b.position) : 0))[0]
+              const cell = mob?.position ?? (here ? { x: Math.round(here.x) + 1, y: Math.round(here.y) } : undefined)
+              if (cell) this.session.useSkillAt(id, level, Math.round(cell.x), Math.round(cell.y))
             }
           }
           break
@@ -4877,24 +4899,28 @@ export async function runBots({
           }
           const ctx = this.#combatContext(now, spot)
           const mobs = visibleMonsters(ctx, 18)
-          const hasMvp = mobs.some(m => isMvpMob(m.job))
-          if (hasMvp && !errand.sawBoss) {
+          const mvp = mobs.find(m => isMvpMob(m.job))
+          // Pause Abracadabra only for a summoned/morphed MVP or an active close threat (keep passive mobs alive at 8-14 cells as SA_CLASSCHANGE targets!).
+          const threats = mobs.filter(m => isMvpMob(m.job) || distance(here, m.position) <= 7 || this.aggroTargets.has(m.id))
+          if (mvp && !errand.sawBoss) {
             errand.sawBoss = true
             this.partySay(pick(lines.hocusBoss, this.random))
-            const boss = mobs.find(m => isMvpMob(m.job))
-            if (boss?.name) this.#questNews(`summoned ${boss.name} with Hocus Pocus on ${mapName(this.map)}!`)
-          } else if (!mobs.length && errand.sawBoss) {
+            if (mvp.name) this.#questNews(`summoned ${mvp.name} with Hocus Pocus on ${mapName(this.map)}!`)
+          } else if (!mvp && errand.sawBoss) {
             errand.sawBoss = false
             this.partySay(pick(lines.mvpDown, this.random))
           }
-          // When any summoned mob or MVP is present, pause Abracadabra and fight cleanly with the party!
-          if (mobs.length) {
+          // When an MVP or close aggroed mob threatens the camp, pause Abracadabra and fight cleanly with the party!
+          if (threats.length) {
             if (now < this.castingUntil) return this.#pause(300)
             const action = decideAction(ctx)
             if (action) {
               this.#executeAction(action, now)
               return this.#pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
             }
+            // Never stall staring at a threat out of skill range: step closer to engage.
+            const nearestThreat = threats.sort((a, b) => distance(here, a.position) - distance(here, b.position))[0]
+            if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) this.#walkToward(nearestThreat.position)
             return this.#pause(600)
           }
           if (this.#maybeLoot()) return this.#pause(700)
@@ -4990,7 +5016,8 @@ export async function runBots({
           }
           const ctx = this.#combatContext(now, spot)
           const mobs = visibleMonsters(ctx, 18)
-          if (mobs.length) {
+          const threats = mobs.filter(m => isMvpMob(m.job) || distance(here, m.position) <= 10 || this.aggroTargets.has(m.id))
+          if (threats.length) {
             errand.fightingSummon = true
             if (now < this.castingUntil) return this.#pause(300)
             const action = decideAction(ctx)
@@ -4998,6 +5025,8 @@ export async function runBots({
               this.#executeAction(action, now)
               return this.#pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
             }
+            const nearestThreat = threats.sort((a, b) => distance(here, a.position) - distance(here, b.position))[0]
+            if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) this.#walkToward(nearestThreat.position)
             return this.#pause(600)
           }
           if (errand.fightingSummon) {

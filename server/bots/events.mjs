@@ -3,6 +3,7 @@
 //   - Hocus Pocus (SA_ABRACADABRA 290) MVP-summoning parties: Professor/Sage + Bard (Bragi) + Dancer + High Priest + Tank + DPS
 //   - Bloody Branch (12103) & Dead Branch (604) summoning parties: disciplined one-at-a-time pops on open non-nobranch fields
 // Every field below is verified walkable in rAthena's map_cache.dat AND absent from npc/mapflag/nobranch.txt.
+import { isMvpMob } from "../../client/mvp.mjs"
 import { consumables, isTranscendent, skills } from "./builds.mjs"
 import { distance } from "./navigation.mjs"
 
@@ -199,11 +200,17 @@ export function canCastAbracadabra(ctx, visibleMobs, squad = []) {
   if (ctx.self.sp < 60) return false
   if (countItem(ctx.inventory, consumables.yellowGem) < 2) return false
   if ((ctx.learnedSkills?.get?.(skills.abracadabra) ?? 0) < 1) return false
-  // Never cast Abracadabra while a monster/MVP from an earlier roll is still alive!
-  if (visibleMobs.some(m => !m.dead && m.position && distance(ctx.self.position, m.position) <= 16)) return false
+  // Pause Abracadabra when an MVP is alive OR a hostile mob is actively closing in (<=7 cells or aggroed),
+  // while keeping passive field mobs at 8-14 cells available as SA_CLASSCHANGE targets!
+  const selfPos = ctx.self.position
+  if (visibleMobs.some(m => !m.dead && m.position && (
+    (isMvpMob(m.job) && distance(selfPos, m.position) <= 18)
+    || distance(selfPos, m.position) <= 7
+    || ctx.aggroTargets?.has(m.id)
+  ))) return false
   // Wait if a teammate is dead or far behind so no one misses the boss fight.
   if (squad.length) {
-    const ready = squad.filter(m => !m.dead && m.map === ctx.map && m.position && distance(ctx.self.position, m.position) <= 16)
+    const ready = squad.filter(m => !m.dead && m.map === ctx.map && m.position && distance(selfPos, m.position) <= 16)
     if (ready.length < Math.ceil(squad.length * 0.6)) return false
   }
   return true
@@ -219,10 +226,15 @@ export function canPopNextBranch(ctx, visibleMobs, squad = [], branchKind = "blo
   if (ctx.self.maxHp > 0 && ctx.self.hp / ctx.self.maxHp < 0.7) return false
   const itemId = branchKind === "bloody" ? consumables.bloodyBranch : consumables.deadBranch
   if (countItem(ctx.inventory, itemId) < 1) return false
-  // Strict one-at-a-time discipline: wait until the previous boss/mob is dead!
-  if (visibleMobs.some(m => !m.dead && m.position && distance(ctx.self.position, m.position) <= 18)) return false
+  // Strict one-at-a-time discipline: wait until any MVP (<=18) or active nearby mob (<=10 / aggroed) is dead!
+  const selfPos = ctx.self.position
+  if (visibleMobs.some(m => !m.dead && m.position && (
+    (isMvpMob(m.job) && distance(selfPos, m.position) <= 18)
+    || distance(selfPos, m.position) <= 10
+    || ctx.aggroTargets?.has(m.id)
+  ))) return false
   if (squad.length) {
-    const ready = squad.filter(m => !m.dead && m.map === ctx.map && m.position && distance(ctx.self.position, m.position) <= 16 && (!m.maxHp || m.hp / m.maxHp >= 0.65))
+    const ready = squad.filter(m => !m.dead && m.map === ctx.map && m.position && distance(selfPos, m.position) <= 16 && (!m.maxHp || m.hp / m.maxHp >= 0.65))
     if (ready.length < Math.ceil(squad.length * 0.65)) return false
   }
   return true

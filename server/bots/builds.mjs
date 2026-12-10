@@ -1445,7 +1445,10 @@ export function buildSupplies(bot, job = jobOf(bot.job)) {
   }
   if (job.gems) addItem(consumables.blueGem, job.gems)
   if (job.yggLeaves) addItem(consumables.yggLeaf, job.yggLeaves)
-  if (job.yellowGems) addItem(consumables.yellowGem, job.yellowGems)
+  if (job.yellowGems) {
+    const extraHocusGems = (bot.role && bot.role !== "battleground" && !bot.gearTier && job.name === "Professor") ? 40 : 0
+    addItem(consumables.yellowGem, job.yellowGems + extraHocusGems)
+  }
   if (job.name === "Professor") addItem(consumables.cobweb, 12)
   if (bot.role && bot.role !== "battleground" && !bot.gearTier) {
     const level = levelOf(bot)

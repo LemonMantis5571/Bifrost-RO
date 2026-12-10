@@ -120,3 +120,15 @@ test("rathena/Dockerfile enables epoll so map-server scales beyond select()'s 1,
   const dockerfile = readFileSync(path.join(root, "rathena", "Dockerfile"), "utf8")
   assert.match(dockerfile, /--enable-epoll\b/, "rathena/Dockerfile must configure rAthena with --enable-epoll")
 })
+
+test("every town with a Town Warper also has a walkable Healer & Buffer toggled by bifrost_npc_control.txt", () => {
+  const warpers = readFileSync(path.join(root, "rathena", "npc", "bifrost_warper_towns.txt"), "utf8")
+  const services = readFileSync(path.join(root, "rathena", "npc", "bifrost_services.txt"), "utf8")
+  const control = readFileSync(path.join(root, "rathena", "npc", "bifrost_npc_control.txt"), "utf8")
+  const tags = [...warpers.matchAll(/Town Warper#([a-z]+)/g)].map(m => m[1])
+  assert.equal(tags.length, 22, "22 non-Prontera town warpers")
+  for (const tag of tags) {
+    assert.ok(services.includes(`Healer & Buffer#${tag}\t909`), `bifrost_services.txt spawns Healer & Buffer#${tag}`)
+    assert.ok(control.includes(`"Healer & Buffer#${tag}"`), `bifrost_npc_control.txt toggles Healer & Buffer#${tag}`)
+  }
+})

@@ -109,7 +109,15 @@ S_Sync:
 	}
 	if (.@force || .@healer != .p_healer) {
 		.p_healer = .@healer;
-		callsub S_SetNpc, "Healer & Buffer", .@healer;
+		setarray .@healers$[0],
+			"Healer & Buffer", "Healer & Buffer#alb", "Healer & Buffer#alde", "Healer & Buffer#ama",
+			"Healer & Buffer#ayo", "Healer & Buffer#com", "Healer & Buffer#einbe", "Healer & Buffer#einbr",
+			"Healer & Buffer#gef", "Healer & Buffer#gon", "Healer & Buffer#hug", "Healer & Buffer#izl",
+			"Healer & Buffer#lhz", "Healer & Buffer#lou", "Healer & Buffer#mor", "Healer & Buffer#mos",
+			"Healer & Buffer#nif", "Healer & Buffer#pay", "Healer & Buffer#rac", "Healer & Buffer#umb",
+			"Healer & Buffer#ve", "Healer & Buffer#xmas", "Healer & Buffer#yuno";
+		for (.@i = 0; .@i < getarraysize(.@healers$); .@i++)
+			callsub S_SetNpc, .@healers$[.@i], .@healer;
 	}
 	if (.@force || .@stylist != .p_stylist) {
 		.p_stylist = .@stylist;
