@@ -219,6 +219,19 @@ function moveIntoRange(ctx, targetPos, range, { requireLos = false } = {}) {
   return cell ? { type: "move", x: cell.x, y: cell.y } : undefined
 }
 
+/**
+ * Whether a player's companion bot sits down to rest (Bifrost's companion settings: it starts below `restBelow` and
+ * stands at `restUntil`, in percent of HP or SP, whichever is lower). It rests only on its owner's map, as a player in
+ * the party would: away from the owner (at its save point after a death, or left behind by a warp) it goes back
+ * first and rests on arrival. Resting wherever it was kept a High Priest sitting at Alberta's Kafra for minutes after
+ * a respawn while its party fought on Comodo's field.
+ */
+export function companionRests({ settings, besideOwner, threat, dead, resting, hp, maxHp, sp, maxSp }) {
+  if (!settings || !besideOwner || threat || dead) return false
+  const low = Math.min(maxHp ? hp / maxHp : 1, maxSp ? sp / maxSp : 1)
+  return low < (resting ? settings.restUntil ?? 90 : settings.restBelow ?? 30) / 100
+}
+
 /** Step 1: Death & self-preservation (potions, ailment cure, Token of Siegfried). */
 export function decideSurvival(ctx) {
   const { self, job, inventory, map, now, deadSince, party, units } = ctx

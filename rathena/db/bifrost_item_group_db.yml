@@ -1,0 +1,25 @@
+# Bifrost: the Bloody Branch in Old Purple Boxes. Copied to db/import/item_group_db.yml by the Dockerfile.
+#
+# rAthena's Pre-Renewal data gives players no regular way to earn a Bloody Branch (12103, Bloody_Dead_Branch): no
+# monster drops it (db/pre-re/mob_db.yml), and the only in-game sources are Pierre's Treasure Box and a one-time
+# roll from Gio's purple box in the Veins quest (npc/quests/quests_veins.txt, 1 in 20). This is Bifrost's addition:
+# the Old Purple Box (617, group VIOLETBOX), which MVPs drop 20 to 55% of the time, now holds one too, so players
+# and bots earn Bloody Branches by hunting MVPs.
+#
+# Rate 496 against the box's other 9,419 makes 496 / 9,915 = 1 box in 20, the same chance as Gio's purple box.
+# rAthena merges an import entry into the group it already has by SubGroup and Index, and keeps the SubGroup's
+# Algorithm when the entry leaves it out (ItemGroupDatabase::parseBodyNode in src/map/itemdb.cpp), so the box
+# keeps all 923 of its items. The index sits far above rAthena's last one (922), so a later rAthena entry cannot
+# replace it.
+Header:
+  Type: ITEM_GROUP_DB
+  Version: 5
+
+Body:
+  - Group: VIOLETBOX
+    SubGroups:
+      - SubGroup: 1
+        List:
+          - Index: 10000
+            Item: Bloody_Dead_Branch
+            Rate: 496

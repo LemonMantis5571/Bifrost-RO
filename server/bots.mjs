@@ -30,7 +30,7 @@ import {
   ownBaseFor, queueForMap, queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape,
   marchIndependently, unstackCell, withBattlefieldWalls,
 } from "./bots/battle.mjs"
-import { afterCastDelays, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
+import { afterCastDelays, companionRests, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
@@ -5599,8 +5599,9 @@ export async function runBots({
           } else if (this.#withParty()) {
             const settings=this.companion?.settings
             const threat=this.position&&visibleMonsters(this.#combatContext(Date.now(),this.position),12).length
-            const low=Math.min(this.maxHp?this.hp/this.maxHp:1,this.maxSp?this.sp/this.maxSp:1)
-            if(settings && !threat && !this.dead && (this.worldResting?low<(settings.restUntil??90)/100:low<(settings.restBelow??30)/100)){
+            const owner=this.#partyLeader()
+            const besideOwner=Boolean(owner && normalizeMapName(owner.map)===this.map)
+            if(companionRests({ settings, besideOwner, threat, dead: this.dead, resting: this.worldResting, hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp })){
               this.worldResting=true
               if(!this.sitting)this.session.sit(true)
               await this.#pause(1500)

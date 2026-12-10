@@ -32,6 +32,10 @@ RUN sed -i 's/\r$//' /tmp/battleground-requeue.patch /tmp/battleground-support-b
 RUN printf '\n#undef PACKET_OBFUSCATION\n#undef PACKET_OBFUSCATION_WARN\n#undef OFFICIAL_GUILD_STORAGE\n' >> src/custom/defines_post.hpp \
     && ./configure --enable-prere=yes --enable-packetver=20220406 --enable-epoll --with-maxconn=16384 \
     && make -j"$(nproc)" server
+# Bifrost's card-drop announcement: every card gets DropAnnounce in an item_db import of its own, which
+# db/bifrost_item_db.yml loads from its Footer. After the compile, so changing the script does not rebuild rAthena.
+COPY card-announce.py /tmp/
+RUN python3 /tmp/card-announce.py /rathena db/import/bifrost_card_announce.yml
 
 FROM alpine:3.23 AS game
 # mariadb-client: start.sh makes the tables of the extra storages when they are not there yet.
@@ -70,12 +74,13 @@ COPY npc/bifrost_npc_control.txt /usr/local/share/bifrost/npc_control.txt
 COPY npc/bifrost_leveling.txt /usr/local/share/bifrost/leveling.txt
 COPY db/bifrost_item_db.yml /rathena/db/import/item_db.yml
 COPY db/bifrost_battleground_db.yml /rathena/db/import/battleground_db.yml
+COPY db/bifrost_item_group_db.yml /rathena/db/import/item_group_db.yml
 RUN addgroup -S rathena && adduser -S -G rathena rathena \
     && sed -i 's/\r$//' /usr/local/bin/start-rathena /usr/local/share/bifrost/storage.txt /usr/local/share/bifrost/helper.txt \
         /usr/local/share/bifrost/supplies.txt /usr/local/share/bifrost/skills.txt /usr/local/share/bifrost/party.txt /usr/local/share/bifrost/adventure.txt /usr/local/share/bifrost/preferences.txt /usr/local/share/bifrost/world.txt \
         /usr/local/share/bifrost/cards.txt /usr/local/share/bifrost/gear.txt /usr/local/share/bifrost/services.txt \
         /usr/local/share/bifrost/progression.txt /usr/local/share/bifrost/cashshop.txt /usr/local/share/bifrost/warper_towns.txt /usr/local/share/bifrost/tower.txt /usr/local/share/bifrost/spectate.txt /usr/local/share/bifrost/bg_supplies.txt /usr/local/share/bifrost/battleground.txt /usr/local/share/bifrost/npc_control.txt /usr/local/share/bifrost/leveling.txt \
-        /rathena/db/import/item_db.yml /rathena/db/import/battleground_db.yml \
+        /rathena/db/import/item_db.yml /rathena/db/import/battleground_db.yml /rathena/db/import/item_group_db.yml \
     && chown -R rathena:rathena /rathena
 USER rathena
 CMD ["bash", "/usr/local/bin/start-rathena"]

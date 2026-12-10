@@ -1390,6 +1390,19 @@ export const ui = {
       2: name => `${name} is not taking whispers from you.`,
       3: name => `${name} is not taking whispers.`,
     },
+    // Bifrost's card-drop announcement: who got which card, and where from. Each line is a list of parts, the
+    // item's link in the place of `item` (client/ui/card-window.mjs).
+    found: {
+      monster: (who, item, monster) => [`${who} got `, item, ` from ${monster}`],
+      box: (who, item, box) => [`${who} got `, item, ` from ${box}`],
+      npc: (who, item) => [`${who} got `, item],
+    },
+    itemLink: name => `[${name}]`,
+    itemLinkHint: name => `Show ${name}`,
+  },
+  // The window a card's link in the chat opens (Bifrost's addition): the card's art, name and description.
+  cardWindow: {
+    close: "Close",
   },
   tooltip: {
     weight: "Weight",

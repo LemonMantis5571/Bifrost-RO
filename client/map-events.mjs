@@ -74,6 +74,28 @@ function groundItem(data, bytes, { typed = false, countFirst = false } = {}) {
   }
 }
 
+// ZC_BROADCASTING_SPECIAL_ITEM_OBTAIN (0x07fd): a player got an item flagged DropAnnounce, told to everyone
+// online (clif_broadcast_obtain_special_item in rAthena's clif.cpp). Bifrost flags every card
+// (rathena/card-announce.py). At PACKETVER 20220406 the item id is 4 bytes. The type byte picks the rest:
+//   0 (a box):     <len>.W <type>.B <item>.L <nameLen>.B <name>.24B <boxLen>.B <box item>.L       (39 bytes)
+//   1 (a monster): <len>.W <type>.B <item>.L <nameLen>.B <name>.24B <sourceLen>.B <monster>.24B  (60 bytes)
+//   2 (an NPC):    <len>.W <type>.B <item>.L <nameLen>.B <name>.24B <sourceLen>.B=0              (36 bytes)
+// rAthena's length for types 1 and 2 counts one byte past its struct, so the fields are read by their own
+// lengths and the tail is ignored.
+const announcedSources = ["box", "monster", "npc"]
+
+function itemAnnouncement(data, bytes) {
+  const source = announcedSources[bytes[4]]
+  if (!source || bytes.length < 11) return undefined
+  const nameEnd = Math.min(bytes.length, 10 + bytes[9])
+  const event = { type: "itemAnnounce", source, itemId: data.getUint32(5, true), name: text(bytes, 10, nameEnd) }
+  const sourceLength = bytes[nameEnd] ?? 0
+  const sourceAt = nameEnd + 1
+  if (source === "box" && sourceLength >= 4 && sourceAt + 4 <= bytes.length) event.box = data.getUint32(sourceAt, true)
+  if (source === "monster" && sourceLength > 0) event.monster = text(bytes, sourceAt, Math.min(bytes.length, sourceAt + sourceLength))
+  return event
+}
+
 const normalItemSize = 34
 const equipItemSize = 68
 const skillSize = 37
@@ -374,6 +396,8 @@ export function decodeMapPacket(id, bytes) {
       return { type: "message", channel: "broadcast", text: text(bytes, 4) }
     case 0x01c3:
       return { type: "message", channel: "broadcast", text: text(bytes, 16) }
+    case 0x07fd:
+      return itemAnnouncement(data, bytes)
     case 0x02c1: {
       const msg = text(bytes, 12)
       return { type: "message", channel: classifyChannelMessage(msg), text: msg }

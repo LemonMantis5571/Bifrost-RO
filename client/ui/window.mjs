@@ -20,9 +20,10 @@ globalThis.addEventListener?.("resize", () => {
 })
 
 globalThis.addEventListener?.("keydown", event => {
-  // While a skill is being aimed, Esc cancels the aim instead (see controls.mjs), and while Options waits
-  // for a key, Esc is its answer.
-  const busy = document.documentElement.dataset.aiming || document.documentElement.dataset.binding
+  // While a skill is being aimed, Esc cancels the aim instead (see controls.mjs), while Options waits for a
+  // key, Esc is its answer, and while a card's window is open over the game (card-window.mjs), Esc closes that.
+  const { aiming, binding, modal } = document.documentElement.dataset
+  const busy = aiming || binding || modal
   if (event.key !== "Escape" || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || busy) return
   const top = [...open]
     .filter(win => win.closable)

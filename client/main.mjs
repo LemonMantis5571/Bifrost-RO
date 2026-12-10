@@ -22,6 +22,7 @@ import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
+import { announcement, createCardWindow } from "./ui/card-window.mjs"
 import { createDeathWindow, reviveTokenIds } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
 import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, petArmorKind, usable, wearLocation } from "./ui/inventory.mjs"
@@ -132,6 +133,8 @@ async function start() {
 
   useGameEffects(locale.skillEffects)
   const state = new GameState()
+  // Bifrost's card window: a card link in the chat opens it over the game (client/ui/card-window.mjs).
+  const cardWindow = createCardWindow({ locale, assets })
   const labels = document.createElement("div")
   labels.className = "name-tags"
   uiRoot.append(labels)
@@ -550,6 +553,11 @@ async function start() {
       case "itemAdded":
         if (tidying) break // items only pass through the bag on their way between storages
         locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(itemDisplayName(locale.item(event.item.id), event.item), event.item.count)))
+        break
+      // Bifrost's card-drop announcement: someone online got a card, and its name in the line is a link.
+      case "itemAnnounce":
+        locale.prepareItems([event.itemId, event.box].filter(Boolean)).catch(() => {})
+          .then(() => state.addChat(announcement(event, id => locale.item(id).name)))
         break
       case "cardCompounded": {
         if (!event.ok) {
@@ -1097,6 +1105,7 @@ async function start() {
     for (const request of requests.splice(0)) request.dismiss()
     state.reset()
     for (const window of Object.values(windows)) window.close()
+    cardWindow.close()
     boot.hidden = true
     if (music) titleMusic()
   }
@@ -1748,6 +1757,7 @@ async function start() {
     onSlash: handleSlashCommand,
     onProgressDone: () => session.progressDone(),
     onTargetClick: id => controls?.selectActor(id),
+    onItemLink: id => cardWindow.open(id),
     onTouchAction: {
       attack: () => controls?.attackNearest(),
       loot: () => controls?.lootNearest(),

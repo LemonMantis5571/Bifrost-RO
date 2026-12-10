@@ -117,6 +117,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x07e1, 15], // ZC_SKILLINFO_UPDATE2
   [0x07fa, 8], // RemoveItemFromInventoryPacket
   [0x07fb, 25], // UseSkillSuccessPacket
+  [0x07fd, -1], // ZC_BROADCASTING_SPECIAL_ITEM_OBTAIN: someone got an item flagged DropAnnounce (every card, in Bifrost)
   [0x0b1a, 29], // ZC_USESKILL_ACK (2018-12 and later): the same, plus the attack motion
   [0x084b, 21], // GroundItemAppear3Packet
   [0x08c8, 34], // DamagePacket3

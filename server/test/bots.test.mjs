@@ -7,6 +7,7 @@ import {
   huntZones, isInstanceMap, isTowerMap, jobOf, jobs, kiteCell, lines, nearest, normalizeMapName, parseCommand,
   planRoster, seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townZones, wanderTarget,
 } from "../bots.mjs"
+import { companionRests } from "../bots/combat.mjs"
 
 test("a roster is the same every time, with valid account names and a role for each bot", () => {
   const first = planRoster(12)
@@ -1087,4 +1088,21 @@ test("corner walk timing matches actual path steps, recovery steps stay short, a
   assert.ok(hitPaper?.type === "useSkill" || hitPaper?.type === "useSkillAt")
   if (hitPaper.type === "useSkill") assert.equal(hitPaper.targetId, 902)
   else assert.equal(hitPaper.x, 22)
+})
+
+test("a companion rests beside its owner, and goes back to its owner before resting anywhere else", () => {
+  const settings = { restBelow: 30, restUntil: 90 }
+  const worn = { settings, threat: 0, dead: false, hp: 3077, maxHp: 11606, sp: 3432, maxSp: 3432 }
+  // Back at its save point after a death, with its owner on another map: it does not sit down in town.
+  assert.equal(companionRests({ ...worn, besideOwner: false, resting: false }), false)
+  // And it stands up from a rest it had begun when its owner leaves the map.
+  assert.equal(companionRests({ ...worn, besideOwner: false, resting: true }), false)
+  // Beside its owner it rests below restBelow, and keeps resting until restUntil.
+  assert.equal(companionRests({ ...worn, besideOwner: true, resting: false }), true)
+  assert.equal(companionRests({ ...worn, besideOwner: true, resting: true, hp: 9902 }), true)
+  assert.equal(companionRests({ ...worn, besideOwner: true, resting: true, hp: 10500 }), false)
+  // Never with monsters about, while dead, or for a bot that is nobody's companion.
+  assert.equal(companionRests({ ...worn, besideOwner: true, resting: false, threat: 2 }), false)
+  assert.equal(companionRests({ ...worn, besideOwner: true, resting: false, dead: true }), false)
+  assert.equal(companionRests({ ...worn, besideOwner: true, resting: false, settings: undefined }), false)
 })

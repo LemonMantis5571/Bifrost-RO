@@ -140,3 +140,23 @@ test("every town with a Town Warper also has a walkable Healer & Buffer toggled 
     assert.ok(control.includes(`"Healer & Buffer#${tag}"`), `bifrost_npc_control.txt toggles Healer & Buffer#${tag}`)
   }
 })
+
+test("Old Purple Boxes hold a Bloody Branch 1 time in 20 without losing any of rAthena's items", t => {
+  const dockerfile = readFileSync(path.join(root, "rathena", "Dockerfile"), "utf8")
+  assert.match(dockerfile, /^COPY db\/bifrost_item_group_db\.yml \/rathena\/db\/import\/item_group_db\.yml$/m)
+  const imported = YAML.parse(readFileSync(path.join(root, "rathena", "db", "bifrost_item_group_db.yml"), "utf8"))
+  assert.equal(imported.Header.Type, "ITEM_GROUP_DB")
+  const box = imported.Body.find(group => group.Group === "VIOLETBOX")
+  const list = box?.SubGroups.find(sub => sub.SubGroup === 1)?.List ?? []
+  const branch = list.find(entry => entry.Item === "Bloody_Dead_Branch")
+  assert.ok(branch, "the import adds Bloody_Dead_Branch to VIOLETBOX's SubGroup 1")
+  // rAthena merges by SubGroup and Index; leaving Algorithm out keeps the box's Random algorithm.
+  assert.equal(box.SubGroups[0].Algorithm, undefined, "the import must not change the box's algorithm")
+  const groups = path.join(rathena, "db", "pre-re", "item_group_db.yml")
+  if (!existsSync(groups)) return t.skip("no cached rAthena db (.bifrost/rathena)")
+  const original = YAML.parse(readFileSync(groups, "utf8")).Body.find(group => group.Group === "VIOLETBOX")
+  const entries = original.SubGroups.find(sub => sub.SubGroup === 1).List
+  assert.ok(!entries.some(entry => entry.Index === branch.Index), "the import's Index must not replace one of rAthena's items")
+  const total = entries.reduce((sum, entry) => sum + (entry.Rate ?? 0), 0) + branch.Rate
+  assert.ok(Math.abs(branch.Rate / total - 1 / 20) < 0.0005, `1 box in 20, not 1 in ${(total / branch.Rate).toFixed(1)}`)
+})

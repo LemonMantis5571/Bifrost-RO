@@ -4,6 +4,7 @@ import { globalChannels, parseChannel, parseWhisper } from "../chat-commands.mjs
 import { formatCompact, formatDuration } from "../exp-tracker.mjs"
 import { restedShare } from "../leveling.mjs"
 import { ui } from "../strings.mjs"
+import { lineParts } from "./card-window.mjs"
 import { el } from "./dom.mjs"
 import { menuIcon } from "./icons.mjs"
 import { createMinimap } from "./minimap.mjs"
@@ -31,7 +32,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
-export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = () => {}, onTouchAction = {} }) {
+export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = () => {}, onTouchAction = {}, onItemLink }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -89,6 +90,8 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     ["status", ui.windows.status, "Stat"], ["equipment", ui.windows.equipment, "Equip"], ["inventory", ui.windows.inventory, "Items"],
     ["skills", ui.windows.skills, "Skills"], ["quests", ui.windows.quests, "Quest"], ["party", ui.windows.party, ""], ["guild", ui.windows.guild, "Guild"],
     ["battleground", ui.windows.battleground, "Battle"], ["leveling", ui.windows.leveling, "Guide"], ["options", ui.windows.options, ""], ["world", ui.world.title, "World"], ["worldmap", ui.windows.worldmap, "Map"],
+    // The mailbox has its own button on the original client's menu (menu_icon/bt_mail.bmp); /mail opens it too.
+    ["mail", ui.windows.mail, "Mail"],
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
@@ -181,7 +184,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const channelKeys = ["general", "trade", "lfg", "bg", "party", "guild", "whisper"]
   const visible = entry => {
     if (tab === "all") return true
-    if (tab === "system") return entry.channel === "system" || entry.channel === "broadcast"
+    if (tab === "system") return entry.channel === "system" || entry.channel === "broadcast" || entry.channel === "drop"
     return entry.channel === tab
   }
   const log = el("div", { class: "chat-log", role: "log", "aria-live": "polite" })
@@ -313,6 +316,11 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
         whisperWith(partner)
         input.focus()
       })
+      return node
+    }
+    // Bifrost's card-drop announcement: the card's name is a link that opens its window (card-window.mjs).
+    if (entry.parts) {
+      node.append(...lineParts(entry.parts, onItemLink))
       return node
     }
     node.textContent = entry.channel === "broadcast" ? `${ui.chat.broadcast}: ${entry.text}` : entry.channel === "party" ? `[${ui.chat.party}] ${entry.text}` : entry.channel === "guild" ? `[${ui.chat.guild}] ${entry.text}` : entry.text

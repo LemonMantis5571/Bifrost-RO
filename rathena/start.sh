@@ -138,8 +138,11 @@ ddos_autoreset: 10000
 EOF
 # rAthena says its version in the chat of everyone who signs in; a build without Git history says "Cannot
 # determine SVN/Git version.", which means nothing to a player and reads like an error.
+# broadcast_hide_name: rAthena hides the last two letters of a name in the announcement that someone got an
+# item with DropAnnounce (conf/battle/items.conf). Bifrost's card-drop announcement names the finder in full.
 cat > conf/import/battle_conf.txt <<'EOF'
 display_version: no
+broadcast_hide_name: 0
 EOF
 if [ -f conf/import/bifrost_rates.txt ]; then
     cat conf/import/bifrost_rates.txt >> conf/import/battle_conf.txt

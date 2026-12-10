@@ -1024,3 +1024,9 @@ Body:
       Costume_Head_Low: true
     Refineable: false
     View: 572
+
+# Bifrost's card-drop announcement: rathena/card-announce.py writes this file when the game image is built, with
+# DropAnnounce on every card of rAthena's database. A card added above must set that flag itself.
+Footer:
+  Imports:
+    - Path: db/import/bifrost_card_announce.yml
