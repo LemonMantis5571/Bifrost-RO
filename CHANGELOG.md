@@ -2,6 +2,13 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.8 — 2026-12-10
+
+- **Card Drop Announcements With Card Links.** When a player or bot gets a card from a monster (picked up, looted automatically, or given as an MVP prize), everyone online sees "Name got [Card] from Monster" in the All and System chat tabs. The card's name is a link that opens a small window with its art, name and description; it closes with Esc, a click outside or its close button, and works on phones. rAthena's `DropAnnounce` flag is turned on for every card when the game image is built, and the finder is named in full. This is Bifrost's addition: the original game announced no card drops.
+- **Bloody Branches From Old Purple Boxes.** rAthena's Pre-Renewal data gives players no regular way to earn a Bloody Branch, so the Old Purple Box, which MVPs drop 20 to 55% of the time, now holds one 1 time in 20 (the odds of Gio's purple box in the Veins quest). The box keeps all of its other items.
+- **Mail Button.** The menu has a Mail button for the mailbox, which before opened only with `/mail`.
+- **Companions Come Back Before Resting.** A player's companion bot rests only on its owner's map. After a death it used to rest to 90% at its save point before heading back, which kept a High Priest sitting in Alberta for minutes while its party fought on Comodo's field.
+
 ## v0.9.7 — 2026-12-10
 
 - **Players Can Sign In Beside 1,000 Bots.** rAthena was built to take at most 1,024 connections per server (its `MAXCONN`, which `--enable-epoll` does not raise), so a thousand bot players filled the map server: every later sign-in, a player's or a bot's, ended in "Timed out connecting to the map server." while the server spun at full CPU on the refused connections. rAthena is now built with `--with-maxconn=16384`, and `compose.yml` gives the game container a matching open-file limit. Hosts get the new game server on their next start.
