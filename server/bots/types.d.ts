@@ -118,7 +118,7 @@ export interface CombatContext {
   map: string
   grid?: MapGrid
   groundCells?: Map<string, GroundProtectionEntry>
-  job: { id: number; name: string; archetype: string }
+  job: { id: number; name: string; archetype: string; song?: number }
   anchor?: Point
   stance?: string
   self: BotSelfState

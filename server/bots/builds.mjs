@@ -128,6 +128,7 @@ export const skills = {
   scream: 326,
   fortuneKiss: 329,
   serviceForYou: 330,
+  arrowVulcan: 394,
   trueSight: 380,
   sharpShooting: 382,
   windWalk: 383,
@@ -136,6 +137,8 @@ export const skills = {
   sonicBlow: 136,
   backStab: 212,
   intimidate: 219,
+  rejectSword: 390,
+  fullStrip: 476,
   edp: 378,
   soulBreaker: 379,
   meteorAssault: 406,
@@ -146,6 +149,7 @@ export const skills = {
   weaponPerfection: 112,
   overthrust: 113,
   maximizePower: 114,
+  meltdown: 384,
   axeMastery: 226,
   learningPotion: 227,
   pharmacy: 228,
@@ -254,6 +258,10 @@ export const skillRequirements = {
   212: [[211, 4]], // RG_BACKSTAP
   213: [[51, 1]], // RG_TUNNELDRIVE
   214: [[212, 2], [213, 2]], // RG_RAID
+  215: [[217, 5]], // RG_STRIPWEAPON
+  216: [[218, 5]], // RG_STRIPSHIELD
+  217: [[216, 5]], // RG_STRIPARMOR
+  218: [[211, 2]], // RG_STRIPHELM
   219: [[212, 4], [214, 5]], // RG_INTIMIDATE
   228: [[227, 5]], // AM_PHARMACY
   229: [[228, 4]], // AM_DEMONSTRATION
@@ -330,6 +338,8 @@ export const skillRequirements = {
   380: [[43, 10], [44, 10], [45, 10], [127, 1]], // SN_SIGHT
   382: [[45, 10], [46, 5]], // SN_SHARPSHOOTING
   383: [[45, 9]], // SN_WINDWALK
+  384: [[109, 3], [105, 1], [107, 5], [113, 3]], // WS_MELTDOWN
+  390: [[215, 1]], // ST_REJECTSWORD
   397: [[55, 10], [56, 5], [58, 5], [63, 1]], // LK_SPIRALPIERCE
   398: [[55, 9], [63, 1]], // LK_HEADCRUSH
   400: [[11, 5]], // HW_NAPALMVULCAN
@@ -339,6 +349,7 @@ export const skillRequirements = {
   405: [[284, 4]], // PF_SPIDERWEB
   406: [[132, 3], [134, 5], [136, 5], [379, 1]], // ASC_METEORASSAULT
   407: [[52, 10], [53, 1], [138, 5]], // ASC_CDP
+  476: [[215, 5], [216, 5], [217, 5], [218, 5]], // ST_FULLSTRIP
   478: [[231, 5]], // CR_SLIMPITCHER
   479: [[234, 5], [235, 5], [236, 5], [237, 5]], // CR_FULLPROTECTION
   480: [[251, 5]], // PA_SHIELDCHAIN
@@ -377,6 +388,7 @@ export const efst = {
   autoGuard: 58,
   devotion: 60,
   defender: 62,
+  performing: 69,
   explosionSpirits: 86,
   steelBody: 87,
   auraBlade: 103,
@@ -387,6 +399,8 @@ export const efst = {
   edp: 114,
   trueSight: 115,
   windWalk: 116,
+  meltdown: 117,
+  rejectSword: 120,
   doubleCasting: 186,
   sleep: 878,
   poison: 883,
@@ -646,8 +660,8 @@ const gangsterScarf = gear(5361, 0)                       // Gangster Scarf (+5 
 const rainbowScarf = gear(5463, 0)                        // Rainbow Scarf (+1 INT, +1% MATK, +2 MDEF)
 const chewedPencil = gear(5574, 0)                        // Well-Chewed Pencil (+2 DEX, +3% HIT)
 
-// The jobs bots take. Indices 0..17 preserve the established roster order; 18..20 add key ET Transcendent classes.
-export const jobs = [
+// Preserve the established order so small rosters still get the same mix of jobs.
+const originalJobs = [
   {
     name: "Knight", id: 7, jobLevel: 50, archetype: "tank",
     weapon: weapon(1171, wear.bothHands, 10, cards.abysmalKnight, cards.abysmalKnight), // +10 Zweihander [2x AK]
@@ -766,7 +780,7 @@ export const jobs = [
     stats: [70, 35, 65, 70, 65, 10], skills: alchemistSkills,
   },
   {
-    name: "Bard", id: 19, jobLevel: 50, archetype: "utility", sex: "M", lightArrows: true,
+    name: "Bard", id: 19, jobLevel: 50, archetype: "utility", sex: "M", song: skills.poemOfBragi, lightArrows: true,
     weapon: weapon(1922, wear.rightHand, 10, cards.archerSkeleton, cards.abysmalKnight), // +10 Oriental Lute [AS/AK]
     shield: valkyrjaShield,
     armor: gear(2331, 9, cards.marc), garment: skinOfVentus, shoes: gear(2436, 9, cards.verit),
@@ -775,7 +789,7 @@ export const jobs = [
     stats: [15, 40, 60, 75, 90, 10], skills: bardSkills,
   },
   {
-    name: "Dancer", id: 20, jobLevel: 50, archetype: "utility", sex: "F", lightArrows: true,
+    name: "Dancer", id: 20, jobLevel: 50, archetype: "utility", sex: "F", song: skills.serviceForYou, lightArrows: true,
     weapon: weapon(1976, wear.rightHand, 10, cards.archerSkeleton, cards.abysmalKnight), // +10 Queen's Whip [AS/AK]
     shield: valkyrjaShield,
     armor: gear(2331, 9, cards.marc), garment: skinOfVentus, shoes: gear(2436, 9, cards.verit),
@@ -835,6 +849,29 @@ export const jobs = [
     headTop: ulleVanberk, headMid: roboEye, headLow: gangsterScarf,
     stats: [80, 30, 75, 90, 75, 10], skills: creatorSkills,
   },
+]
+
+// These transcendent jobs inherit the weapon, ammunition and skills of their second job.
+// In rAthena db/pre-re/skill_tree.yml Arrow Vulcan requires the strike for that performer's weapon.
+function advancedJob(base, name, id, stats, extraSkills) {
+  const job = originalJobs.find(entry => entry.name === base)
+  if (!job) throw new Error(`Missing base job for ${name}`)
+  const ring = gear(2729, 0, job.song ? cards.zerom : cards.mantis)
+  const strike = base === "Bard" ? skills.musicalStrike : skills.throwArrow
+  return {
+    ...job, name, id, jobLevel: 70, stats, skills: [...job.skills, ...extraSkills],
+    armor: job.song ? gear(2374, 9, cards.marc) : gear(2375, 9, cards.porcellio),
+    garment: nydhorggGarb, shoes: variantShoes, accLeft: ring, accRight: ring,
+    ...(job.song && { requires: { [skills.arrowVulcan]: [[skills.arrowShower, 5], [strike, 1]] } }),
+  }
+}
+
+export const jobs = [
+  ...originalJobs,
+  advancedJob("Blacksmith", "Whitesmith", 4011, [90, 55, 60, 15, 60, 1], [[skills.meltdown, 10]]),
+  advancedJob("Rogue", "Stalker", 4018, [65, 65, 50, 20, 85, 1], [[skills.rejectSword, 5], [skills.fullStrip, 5]]),
+  advancedJob("Bard", "Clown", 4020, [10, 30, 60, 68, 99, 1], [[skills.arrowVulcan, 10]]),
+  advancedJob("Dancer", "Gypsy", 4021, [10, 30, 60, 68, 99, 1], [[skills.arrowVulcan, 10]]),
 ]
 
 const headgear = [
@@ -1052,11 +1089,11 @@ export const equipLevels = Object.freeze({
 // Which first job each bot job grew from, for the gear its line may wear (Jobs in item_db_equip.yml).
 const jobLines = Object.freeze({
   Knight: "swordman", Crusader: "swordman", "Lord Knight": "swordman", Paladin: "swordman",
-  Blacksmith: "merchant", Alchemist: "merchant", Creator: "merchant",
-  Assassin: "thief", Rogue: "thief", "Assassin Cross": "thief",
+  Blacksmith: "merchant", Whitesmith: "merchant", Alchemist: "merchant", Creator: "merchant",
+  Assassin: "thief", Rogue: "thief", Stalker: "thief", "Assassin Cross": "thief",
   Priest: "acolyte", Monk: "acolyte", "High Priest": "acolyte", Champion: "acolyte",
   Wizard: "mage", Sage: "mage", "High Wizard": "mage", Professor: "mage",
-  Hunter: "archer", Bard: "archer", Dancer: "archer", Sniper: "archer",
+  Hunter: "archer", Bard: "archer", Dancer: "archer", Clown: "archer", Gypsy: "archer", Sniper: "archer",
 })
 const lineIs = (...lines) => job => lines.includes(jobLines[job.name])
 
@@ -1067,8 +1104,8 @@ const standIn = (id, slots, fits = () => true) => ({ id, slots, fits })
 const levelStandIns = Object.freeze({
   weapon: [
     standIn(1611, 2, job => job.name === "Priest" || job.name === "Sage"), // Arc Wand [2] (Level 24)
-    standIn(1912, 2, job => job.name === "Bard"), // Guh Moon Goh [2] (27)
-    standIn(1961, 2, job => job.name === "Dancer"), // Whip [2] (30)
+    standIn(1912, 2, job => job.song === skills.poemOfBragi), // Guh Moon Goh [2] (27)
+    standIn(1961, 2, job => job.song === skills.serviceForYou), // Whip [2] (30)
     standIn(1171, 2, job => job.name === "Lord Knight"), // Zweihander [2] (48)
     standIn(1127, 3, job => job.name === "Creator"), // Saber [3] (27)
   ],
@@ -1165,12 +1202,13 @@ const pick = (list, random) => list[Math.floor(random() * list.length)]
 /**
  * The plan for `count` bots: who they are, where they live, and what they do. Bots already saved keep their
  * account, character and job; new ones are added after them and spread across all 80 Pre-Renewal world maps.
+ * Passing the host's companion registry allows benching unclaimed duplicates to fill missing jobs.
  * Homes are dealt by job (world.mjs `placeHome`), so every town and hunting ground has a mix of jobs. A saved
  * bot whose home was dealt by an older layout gets a new one, marked `relocate` when it moves to another map, so
  * that the host puts its character there before it signs in (bots.mjs). Every bot has a Base Level (`levelFor`;
  * a saved bot keeps the one it has grown to), and a hunter whose ground is too strong for it is moved as well.
  */
-export function planRoster(count, saved = []) {
+export function planRoster(count, saved = [], companions) {
   const load = homeLoad()
   // Deduplicate saved bots by username so upgrading an older or partially duplicated roster never creates collisions.
   const seenSavedUsers = new Set()
@@ -1182,7 +1220,27 @@ export function planRoster(count, saved = []) {
     seenSavedUsers.add(key)
     uniqueSaved.push(bot)
   }
-  const kept = uniqueSaved.slice(0, count).map(bot => ({ ...bot, level: Number.isInteger(bot.level) ? bot.level : levelFor(bot.name, bot.job) }))
+  // A full legacy roster otherwise never sees a new job. Give missing jobs the free slots first,
+  // then bench only unclaimed duplicates. runBots retains every benched account and its inventory.
+  const active = uniqueSaved.slice(0, count)
+  const additions = []
+  if (companions && count >= jobs.length && active.length) {
+    const totals = new Map()
+    for (const bot of active) totals.set(bot.job, (totals.get(bot.job) ?? 0) + 1)
+    for (const job of jobs) {
+      if (totals.has(job.name)) continue
+      if (active.length + additions.length >= count) {
+        const i = active.findLastIndex(bot => totals.get(bot.job) > 1 && !companions[bot.username])
+        if (i < 0) break
+        const [retired] = active.splice(i, 1)
+        totals.set(retired.job, totals.get(retired.job) - 1)
+      }
+      const reserve = uniqueSaved.find(bot => bot.job === job.name)
+      if (reserve) active.push(reserve)
+      else additions.push(job)
+    }
+  }
+  const kept = active.map(bot => ({ ...bot, level: Number.isInteger(bot.level) ? bot.level : levelFor(bot.name, bot.job) }))
   const stays = bot => bot.layout === homeLayout && bot.home && (bot.role !== "hunter" || fitsLevel(bot.home.map, bot.level))
   // Bots already on this layout, on ground they can hold, stay where they are; the others are placed around them.
   for (const bot of kept) if (stays(bot)) load.add(bot.home, bot.job)
@@ -1195,8 +1253,8 @@ export function planRoster(count, saved = []) {
     if (bot.home?.map !== zone.map || bot.relocate) entry.relocate = true
     return entry
   })
-  const usedUsers = new Set(roster.map(bot => bot.username.toLowerCase()))
-  const usedNames = new Set(roster.map(bot => bot.name.toLowerCase()))
+  const usedUsers = seenSavedUsers
+  const usedNames = new Set(uniqueSaved.map(bot => bot.name.toLowerCase()))
   let cursor = roster.length
   const nextUniqueName = () => {
     while (true) {
@@ -1213,7 +1271,7 @@ export function planRoster(count, saved = []) {
   for (let index = roster.length; index < count; index++) {
     const { name, username } = nextUniqueName()
     const random = seeded(index * 7919 + 17)
-    const job = jobs[index % jobs.length]
+    const job = additions.shift() ?? jobs[index % jobs.length]
     // First 12 keep the classic town-heavy balance; larger rosters send ~45% into fields & dungeons worldwide.
     let role
     if (job.buffer) {
@@ -1221,8 +1279,7 @@ export function planRoster(count, saved = []) {
     } else if (index < 12) {
       role = index % 4 === 3 ? "hunter" : index % 3 === 0 ? "sitter" : "wanderer"
     } else {
-      // Every other bot hunts. Jobs come round every 22 bots, an even number, so the turn flips with each round:
-      // otherwise the same eleven jobs would always hunt and the other eleven never leave town.
+      // Every other bot hunts. Flip each round so an even job count never strands half the jobs in town.
       role = (index + Math.floor(index / jobs.length)) % 2 === 1 ? "hunter" : index % 5 === 0 ? "sitter" : "wanderer"
     }
     const level = levelFor(name, job.name)
@@ -1302,8 +1359,8 @@ export const battlegroundGroups = Object.freeze({
   healer: ["High Priest", "Priest", "High Priest", "Priest", "High Priest", "Priest", "High Priest", "Priest", "High Priest", "Priest"],
   front: ["Lord Knight", "Paladin", "Knight", "Crusader", "Lord Knight", "Paladin", "Knight", "Crusader", "Lord Knight", "Paladin"],
   magic: ["High Wizard", "Professor", "Wizard", "Sage", "High Wizard", "Professor", "Wizard", "Sage", "High Wizard", "Wizard"],
-  range: ["Sniper", "Hunter", "Bard", "Dancer", "Sniper", "Hunter", "Sniper", "Dancer", "Bard", "Hunter"],
-  damage: ["Assassin Cross", "Champion", "Rogue", "Creator", "Assassin", "Monk", "Blacksmith", "Alchemist", "Assassin Cross", "Champion"],
+  range: ["Sniper", "Hunter", "Bard", "Dancer", "Sniper", "Hunter", "Sniper", "Gypsy", "Clown", "Hunter"],
+  damage: ["Assassin Cross", "Champion", "Rogue", "Creator", "Assassin", "Monk", "Blacksmith", "Alchemist", "Whitesmith", "Stalker"],
 })
 
 // Enough for every queue at once: 9 waiting for KVM and two full 10 against 10 matches with a player in each.
@@ -1313,6 +1370,8 @@ const groupOfJob = new Map(Object.entries(battlegroundGroups).flatMap(([group, n
 
 /** The job of the `index`th battleground bot: the five parts in turn, each part's list in order. */
 function battlegroundJob(index) {
+  // The last partial round needs a tenth damage slot to cover all ten jobs in the 48-player pool.
+  if (index === battlegroundRosterSize - 1) return battlegroundGroups.damage.at(-1)
   const parts = Object.keys(battlegroundGroups)
   const list = battlegroundGroups[parts[index % parts.length]]
   return list[Math.floor(index / parts.length) % list.length]
@@ -1431,7 +1490,7 @@ export function buildSupplies(bot, job = jobOf(bot.job)) {
   const items = []
   const addItem = (id, amount, equipMask = 0) => items.push([id, amount, equipMask, 0, 0, 0, 0, 0])
 
-  // Weight-safe battle supplies (<48% weight across all 22 jobs so natural HP/SP regeneration stays active).
+  // Weight-safe battle supplies (<48% weight across all jobs so natural HP/SP regeneration stays active).
   addItem(consumables.whitePot, job.extraPots || job.bottles ? 50 : 35)
   addItem(consumables.mastela, 6)
   addItem(consumables.bluePot, job.extraPots ? 14 : 10)

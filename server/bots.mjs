@@ -10,6 +10,7 @@
 //     wings and potions at a Tool Dealer, hunting parties of bots that go out from town and come back, and
 //     hunting quests from the NPCs on the fields, counted in the Quest Log (bots/quests.mjs).
 import { marketPurchase, marketStock } from "./world/economy.mjs"
+import { worldStore } from "./world/store.mjs"
 import { createWorldWorker } from "./world/worker.mjs"
 import { createLife, remember, chooseLifeGoal, memoryGreeting } from "./world/life.mjs"
 import { spawnSync } from "node:child_process"
@@ -226,7 +227,9 @@ export async function runBots({
   llmTimer.unref?.()
   const llm = createLlmResponder({ getConfig: () => llmConfig })
   const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
-  const roster = customRoster ?? (battleground ? planBattlegroundRoster(count, saved, battleground.tier) : planRoster(count, saved))
+  // Protect recruited and pending companions when rotating in jobs added since the last launch.
+  const companions = !battleground && saved.length ? (await worldStore(root).read()).companions : undefined
+  const roster = customRoster ?? (battleground ? planBattlegroundRoster(count, saved, battleground.tier) : planRoster(count, saved, companions))
   const rosterUsers = new Set(roster.map(bot => bot.username))
   const save = customRoster ? async () => {} : async () => {
     // Saved bots the roster no longer uses are kept, so their accounts are found again if it grows.
@@ -1317,6 +1320,8 @@ export async function runBots({
           break
         case "statusEffect":
           this.#setStatus(event.id, event.status, event.on, event.remaining)
+          // A song can end early when SP runs out or the performer changes equipment.
+          if (event.id === this.accountId && event.status === efst.performing && !event.on) this.performingUntil = 0
           break
         case "stateChange":
           if (event.id === this.accountId) {
@@ -1445,6 +1450,7 @@ export async function runBots({
         case "skillFailed":
           this.castingUntil = 0
           if (event.skill === this.pendingMark?.skill) this.#takeBackMark()
+          if (this.job.song && event.skill === this.job.song) this.performingUntil = 0
           // Raging Palm Strike is refused only without Explosion Spirits: whatever the bot thought, Fury is off.
           if (event.skill === skills.palmStrike) this.statuses.get(this.accountId)?.delete(efst.explosionSpirits)
           if (event.skill) {

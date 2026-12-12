@@ -50,7 +50,7 @@ const buff = (skill, level, status, ms, sp, extra = {}) => ({ skill, level, stat
  *   moves      openers and combos on players, tried in order (battleMove).
  *   spares     skills its class AI leaves alone in a battleground, as they spend what a move needs.
  */
-export const playbooks = Object.freeze({
+const baseBooks = {
   // Lord Knights break the enemy's front with Bowling Bash on a clump and bleed a target with Head Crush.
   "Lord Knight": {
     line: "front", reach: 1, picks: "own", prey: holdTheLine, retreatAt: 0.3,
@@ -198,7 +198,7 @@ export const playbooks = Object.freeze({
   Bard: {
     line: "mid", reach: 8, picks: "team", prey: backLineFirst, retreatAt: 0.4, buffs: [],
     moves: [
-      { skill: skills.poemOfBragi, level: 10, on: "self", company: 2, min: 1, near: 14, sp: 85, every: 25000 },
+      { skill: skills.poemOfBragi, level: 10, on: "self", tag: "song", company: 2, min: 1, near: 14, sp: 85, every: 25000 },
       { skill: skills.frostJoke, level: 5, on: "self", min: 3, near: 7, sp: 20, every: 16000 },
       { skill: skills.musicalStrike, level: 5, on: "focus", range: 9, sp: 9, needs: [consumables.arrow] },
     ],
@@ -206,7 +206,7 @@ export const playbooks = Object.freeze({
   Dancer: {
     line: "mid", reach: 8, picks: "team", prey: backLineFirst, retreatAt: 0.4, buffs: [],
     moves: [
-      { skill: skills.serviceForYou, level: 10, on: "self", company: 2, min: 1, near: 14, sp: 85, every: 25000 },
+      { skill: skills.serviceForYou, level: 10, on: "self", tag: "song", company: 2, min: 1, near: 14, sp: 85, every: 25000 },
       { skill: skills.scream, level: 5, on: "self", min: 3, near: 7, sp: 20, every: 16000 },
       { skill: skills.throwArrow, level: 5, on: "focus", range: 9, sp: 9, needs: [consumables.arrow] },
     ],
@@ -282,6 +282,29 @@ export const playbooks = Object.freeze({
       { skill: skills.acidTerror, level: 5, on: "focus", range: 9, sp: 15, needs: [consumables.acidBottle] },
     ],
   },
+}
+
+// Songs and crowd control come first. A performer uses Arrow Vulcan between songs, with the
+// inexpensive instrument or whip strike still available during SC_DANCING.
+function advancedPerformer(book) {
+  const moves = book.moves.slice()
+  moves.splice(-1, 0, { skill: skills.arrowVulcan, level: 10, on: "focus", range: 9, sp: 30, needs: [consumables.arrow] })
+  return { ...book, moves }
+}
+
+export const playbooks = Object.freeze({
+  ...baseBooks,
+  Clown: advancedPerformer(baseBooks.Bard),
+  Gypsy: advancedPerformer(baseBooks.Dancer),
+  Whitesmith: {
+    ...baseBooks.Blacksmith,
+    buffs: [...baseBooks.Blacksmith.buffs, buff(skills.meltdown, 10, efst.meltdown, 60000, 90, { fight: true })],
+  },
+  Stalker: {
+    ...baseBooks.Rogue,
+    buffs: [buff(skills.rejectSword, 5, efst.rejectSword, Infinity, 30, { fight: true })],
+    moves: [{ skill: skills.fullStrip, level: 5, on: "focus", range: 1.5, sp: 30, every: 12000 }, ...baseBooks.Rogue.moves],
+  },
 })
 
 const byJobId = new Map(jobs.map(job => [job.id, playbooks[job.name]]))
@@ -304,6 +327,7 @@ const statusOn = (ctx, id, status) => {
 }
 const ready = (ctx, entry, lastMoves) => {
   const { self, learnedSkills, cooldowns, now } = ctx
+  if (now < (ctx.actDelayUntil ?? 0)) return false
   if (learnedSkills?.size && !learnedSkills.has(entry.skill)) return false
   if (castWouldBreak(ctx, entry.skill)) return false
   if (now < (cooldowns?.get(entry.skill) ?? 0)) return false
@@ -365,6 +389,7 @@ export function battleMove(ctx, playbook, { focus, team, lastMoves } = {}) {
   const target = focus === undefined ? undefined : ctx.units.get(focus)
   const focusEnemy = target?.player && !target.dead && target.position ? target : undefined
   for (const entry of playbook.moves) {
+    if (ctx.performingUntil > now && entry.skill !== skills.musicalStrike && entry.skill !== skills.throwArrow) continue
     if (!ready(ctx, entry, lastMoves)) continue
     const cast = { type: "useSkill", skill: entry.skill, level: entry.level }
     switch (entry.on) {
@@ -395,7 +420,7 @@ export function battleMove(ctx, playbook, { focus, team, lastMoves } = {}) {
           if (near.length < entry.company) continue
         }
         if (entry.tracks !== undefined && statusOn(ctx, self.accountId, entry.tracks)) continue
-        return { ...cast, targetId: self.accountId, ...(entry.tracks !== undefined ? { tracksStatus: entry.tracks, statusMs: entry.ms } : {}) }
+        return { ...cast, targetId: self.accountId, ...(entry.tag ? { tag: entry.tag } : {}), ...(entry.tracks !== undefined ? { tracksStatus: entry.tracks, statusMs: entry.ms } : {}) }
       }
       case "under": {
         if (!passes(entry, undefined, ctx, team)) continue

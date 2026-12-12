@@ -159,6 +159,26 @@ test("a Bard plays Bragi among its team once a fight is on, not on the march, wh
   assert.deepEqual(cast(battleMove(playing, playbooks.Bard, { focus: 70 })), { skill: skills.poemOfBragi, target: 1 })
 })
 
+test("transcendent performers shoot between songs and Stalkers allow time between strip attempts", () => {
+  const foes = [foe(70, 4008, 11, 10)]
+  const tactics = { focus: 70 }
+  for (const [name, strike] of [["Clown", skills.musicalStrike], ["Gypsy", skills.throwArrow]]) {
+    const bot = fighter(name, { foes, items: [consumables.arrow] })
+    assert.equal(battleMove(bot, playbooks[name], tactics)?.skill, skills.arrowVulcan)
+    assert.equal(battleMove({ ...bot, actDelayUntil: NOW + 500 }, playbooks[name], tactics), undefined)
+    bot.performingUntil = NOW + 5000
+    assert.equal(battleMove(bot, playbooks[name], tactics)?.skill, strike)
+    bot.inventory.clear()
+    assert.equal(battleMove(bot, playbooks[name], tactics), undefined)
+  }
+  const stalker = fighter("Stalker", { foes })
+  assert.equal(battleMove(stalker, playbooks.Stalker, tactics)?.skill, skills.fullStrip)
+  tactics.lastMoves = new Map([[skills.fullStrip, NOW - 1000]])
+  assert.equal(battleMove(stalker, playbooks.Stalker, tactics)?.skill, skills.backStab)
+  const smith = fighter("Whitesmith", { foes, mine: [efst.adrenaline, efst.weaponPerfect, efst.overthrust] })
+  assert.equal(nextBuff(smith, playbooks.Whitesmith, { fighting: true })?.skill, skills.meltdown)
+})
+
 test("a Champion keeps its spheres and Fury, then Asura Strikes the target the team opened", () => {
   const knight = [foe(20, 4008, 11, 10)]
   const team = freshTeamPlan()

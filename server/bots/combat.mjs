@@ -53,7 +53,7 @@ export const afterCastDelays = new Map([
   [skills.hpConversion, 1800], [skills.soulChange, 5000], [skills.napalmVulcan, 1000], [skills.gravitationField, 9000],
   [skills.frostJoke, 4000], [skills.scream, 4000], [skills.sharpShooting, 1500], [skills.windWalk, 2000],
   [skills.sonicBlow, 2000], [skills.edp, 2000], [skills.soulBreaker, 2800], [skills.slimPitcher, 1000],
-  [skills.acidDemo, 1000], [skills.asuraStrike, 1000],
+  [skills.acidDemo, 1000], [skills.asuraStrike, 1000], [skills.arrowVulcan, 3000], [skills.fullStrip, 1000],
 ].filter(([id]) => id !== undefined))
 
 /**
@@ -73,6 +73,7 @@ export const breakableCasts = new Map([
   [skills.demonstration, 1000], [skills.acidTerror, 1000], [skills.cpWeapon, 2000], [skills.cpShield, 2000],
   [skills.cpArmor, 2000], [skills.cpHelm, 2000], [skills.resurrectHomun, 2000], [skills.devotion, 3000],
   [skills.absorbSpirits, 2000], [skills.asuraStrike, 2000], [skills.landProtector, 5000], [skills.dispell, 2000],
+  [skills.arrowVulcan, 3800], [skills.meltdown, 1000],
   [skills.musicalStrike, 1500], [skills.throwArrow, 1500], [skills.soulChange, 3000], [skills.sharpShooting, 2000],
   [skills.windWalk, 5600], [skills.napalmVulcan, 1000], [skills.zen, 2000], [skills.memorize, 5000],
   [skills.slimPitcher, 1000], [skills.fullProtection, 2000], [skills.shieldChain, 1000], [skills.doubleCasting, 2000],
@@ -681,19 +682,18 @@ function decideRanged(ctx, allies, mobs) {
 /** Utility (Sage / Professor / Bard / Dancer) tactical AI: Spell Breaker, Dispell, Fog Wall, SP Battery, Land Protector, Bragi/Service. */
 function decideUtility(ctx, allies, mobs) {
   const { self, inventory, statuses, now, grid, forceSp } = ctx
-  const isBard = ctx.job.name === "Bard"
-  const isDancer = ctx.job.name === "Dancer"
+  const { song } = ctx.job
 
   // Bard / Dancer: keep Poem of Bragi or Service For You playing near the party, cancel with Adaptation to
   // Circumstances when catching up or out of combat, and never send blocked basic attacks while performing.
-  if (isBard || isDancer) {
+  if (song) {
+    const isBard = song === skills.poemOfBragi
     const performing = Boolean(ctx.performingUntil && now < ctx.performingUntil)
     const farFromParty = Boolean(ctx.party && ctx.anchor && distance(self.position, ctx.anchor) > 12)
     if (performing && (farFromParty || !mobs.length) && now - (ctx.lastSongAt ?? 0) >= 5500 && canCast(ctx, skills.adaptation, 1)) {
       return { type: "useSkill", skill: skills.adaptation, level: 1, targetId: self.accountId, tag: "cancelSong" }
     }
-    if (!performing && !farFromParty && mobs.length && now - (ctx.lastSongAt ?? 0) > 25000) {
-      const song = isBard ? skills.poemOfBragi : skills.serviceForYou
+    if (!performing && ctx.party && !farFromParty && mobs.length && now - (ctx.lastSongAt ?? 0) > 25000) {
       if (canCast(ctx, song, 85)) return { type: "useSkill", skill: song, level: 10, targetId: self.accountId, tag: "song" }
     }
     if (!performing && mobs.length >= 3 && now - (ctx.lastJokeAt ?? 0) > 16000) {
@@ -704,6 +704,10 @@ function decideUtility(ctx, allies, mobs) {
     if (!target) return undefined
     const dist = distance(self.position, target.position)
     if (dist > 8 || !hasLos(ctx, target.position)) return moveIntoRange(ctx, target.position, 7, { requireLos: true })
+    // rAthena's SC_DANCING allows the basic performer strikes but blocks Arrow Vulcan.
+    if (!performing && ctx.learnedSkills?.has(skills.arrowVulcan) && findItem(inventory, consumables.arrow) && canCast(ctx, skills.arrowVulcan, 30)) {
+      return { type: "useSkill", skill: skills.arrowVulcan, level: 10, targetId: target.id }
+    }
     const strike = isBard ? skills.musicalStrike : skills.throwArrow
     if (pct(self.sp, self.maxSp) > 0.30 && findItem(inventory, consumables.arrow) && canCast(ctx, strike, 10)) {
       return { type: "useSkill", skill: strike, level: 5, targetId: target.id }
@@ -896,7 +900,8 @@ function decideMelee(ctx, allies, mobs) {
   }
 
   // Blacksmith party melee buffs (Adrenaline Rush, Weapon Perfection, Overthrust).
-  if (job.name === "Blacksmith" && mobs.length) {
+  const smith = job.name === "Blacksmith" || job.name === "Whitesmith"
+  if (smith && mobs.length) {
     if (!hasStatus(statuses, self.accountId, efst.adrenaline, now) && canCast(ctx, skills.adrenalineRush, 32)) {
       return { type: "useSkill", skill: skills.adrenalineRush, level: 5, targetId: self.accountId, tracksStatus: efst.adrenaline, statusMs: 140000 }
     }
@@ -964,7 +969,10 @@ function decideMelee(ctx, allies, mobs) {
   }
 
   // Blacksmith: Hammer Fall AoE stun on packs + Mammonite burst on tough targets.
-  if (job.name === "Blacksmith") {
+  if (smith) {
+    if (job.name === "Whitesmith" && (tough || mobs.length > 1) && !hasStatus(statuses, self.accountId, efst.meltdown, now) && canCast(ctx, skills.meltdown, 90)) {
+      return { type: "useSkill", skill: skills.meltdown, level: 10, targetId: self.accountId, tracksStatus: efst.meltdown, statusMs: 60000 }
+    }
     const nearby = mobs.filter(m => distance(self.position, m.position) <= 3)
     if (nearby.length >= 2 && dist <= 2 && canCast(ctx, skills.hammerFall, 10) && now - (ctx.lastHammerAt ?? 0) > 6000) {
       return { type: "useSkillAt", skill: skills.hammerFall, level: 5, x: target.position.x, y: target.position.y, tag: "hammer" }
@@ -974,8 +982,11 @@ function decideMelee(ctx, allies, mobs) {
     }
   }
 
-  // Rogue: Back Stab / Intimidate burst in melee.
-  if (job.name === "Rogue" && dist <= 1.5 && pct(self.sp, self.maxSp) > 0.35) {
+  // Reject Sword ends after three deflections (rAthena ST_REJECTSWORD). The status removal permits a recast.
+  if (job.name === "Stalker" && dist <= 3 && !hasStatus(statuses, self.accountId, efst.rejectSword, now) && canCast(ctx, skills.rejectSword, 30)) {
+    return { type: "useSkill", skill: skills.rejectSword, level: 5, targetId: self.accountId, tracksStatus: efst.rejectSword, statusMs: Infinity }
+  }
+  if ((job.name === "Rogue" || job.name === "Stalker") && dist <= 1.5 && pct(self.sp, self.maxSp) > 0.35) {
     if (canCast(ctx, skills.backStab, 16)) return { type: "useSkill", skill: skills.backStab, level: 10, targetId: target.id }
   }
 

@@ -85,7 +85,7 @@ export function chooseBiolabSquad(leader, candidates, random = Math.random) {
   const isWiz = e => e.jobName === "High Wizard" || e.archetype === "caster"
   const isProf = e => e.jobName === "Professor" || e.jobName === "Sage"
   const isPhysDps = e => e.jobName === "Sniper" || e.jobName === "Champion" || e.jobName === "Assassin Cross" || e.archetype === "ranged" || e.archetype === "melee"
-  const isPerformer = e => e.jobName === "Bard" || e.jobName === "Dancer"
+  const isPerformer = e => Boolean(jobOf(e.jobName)?.song)
 
   // Core pro Bio Lab 3 spine: Tank + High Priest + High Wizard + Physical DPS (for Kathryne!) + Professor (SP/Dispell).
   if (!hasRole(isTank)) take(e => e.jobName === "Paladin") ?? take(isTank)
@@ -98,7 +98,7 @@ export function chooseBiolabSquad(leader, candidates, random = Math.random) {
   if (!hasRole(isTank) || !hasRole(isHealer) || !hasRole(isPhysDps)) return undefined
 
   // Optional pro slots up to 7 companions (8-person party): Bard (Bragi), 2nd High Priest, Sniper/Champion, Dancer.
-  if (picked.length < 7 && !hasRole(isPerformer)) take(e => e.jobName === "Bard") ?? take(isPerformer)
+  if (picked.length < 7 && !hasRole(isPerformer)) take(e => jobOf(e.jobName)?.song === skills.poemOfBragi) ?? take(isPerformer)
   if (picked.length < 7) take(e => e.jobName === "Sniper" || e.jobName === "Champion" || e.jobName === "High Priest")
   while (picked.length < 6) {
     if (!take(e => isPhysDps(e) || isWiz(e) || isHealer(e) || isProf(e) || isPerformer(e))) break
@@ -505,10 +505,10 @@ export function decideBiolabAction(ctx, allies, mobs) {
   }
 
   // ---- 7. BARD / DANCER (CAMP BRAGI / SERVICE FOR YOU) ----
-  if (job.name === "Bard" || job.name === "Dancer") {
+  if (job.song) {
     const performing = Boolean(ctx.performingUntil && now < ctx.performingUntil)
     if (!performing && now - (ctx.lastSongAt ?? 0) > 20000) {
-      const song = job.name === "Bard" ? skills.poemOfBragi : skills.serviceForYou
+      const song = job.song
       if (canCast(ctx, song, 85)) return { type: "useSkill", skill: song, level: 10, targetId: self.accountId, tag: "song" }
     }
     return undefined

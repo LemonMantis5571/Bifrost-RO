@@ -7,6 +7,7 @@ import {
   huntZones, isInstanceMap, isTowerMap, jobOf, jobs, kiteCell, lines, nearest, normalizeMapName, parseCommand,
   planRoster, seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townZones, wanderTarget,
 } from "../bots.mjs"
+import { buildSkills, statCost, statusPoints } from "../bots/builds.mjs"
 import { companionRecovery, companionRests } from "../bots/combat.mjs"
 
 test("a roster is the same every time, with valid account names and a role for each bot", () => {
@@ -24,15 +25,47 @@ test("a roster is the same every time, with valid account names and a role for e
     assert.ok(bot.clothesColor >= 0 && bot.clothesColor <= 3)
   }
   assert.ok(first.some(bot => bot.role === "buffer") && first.some(bot => bot.role === "hunter"))
-  // Priests buff; a Dancer is always female and a Bard always male.
   for (const bot of first) if (jobOf(bot.job).buffer) assert.equal(bot.role, "buffer")
-  for (const bot of planRoster(24)) {
-    if (bot.job === "Dancer") assert.equal(bot.sex, "F")
-    if (bot.job === "Bard") assert.equal(bot.sex, "M")
+  const roster = planRoster(26)
+  assert.equal(new Set(roster.map(bot => bot.job)).size, 26)
+  for (const bot of roster) {
+    if (["Dancer", "Gypsy"].includes(bot.job)) assert.equal(bot.sex, "F")
+    if (["Bard", "Clown"].includes(bot.job)) assert.equal(bot.sex, "M")
   }
-  // All 22 Pre-Renewal jobs (including Paladin, Professor, Champion, Creator) are represented.
-  assert.equal(jobs.length, 22)
-  assert.ok(jobOf("Paladin") && jobOf("Professor") && jobOf("Champion") && jobOf("Creator"))
+})
+
+test("new transcendent jobs have valid level 99 stats and their skill prerequisites", () => {
+  for (const [name, id, skill, level, prerequisite] of [
+    ["Whitesmith", 4011, skills.meltdown, 10, 109], ["Stalker", 4018, skills.fullStrip, 5, 215],
+    ["Clown", 4020, skills.arrowVulcan, 10, skills.musicalStrike], ["Gypsy", 4021, skills.arrowVulcan, 10, skills.throwArrow],
+  ]) {
+    const job = jobOf(name)
+    assert.equal(job.id, id)
+    assert.equal(job.jobLevel, 70)
+    assert.ok(statCost(job.stats) <= statusPoints(99, true))
+    const learned = new Map(buildSkills(job))
+    assert.equal(learned.get(skill), level)
+    assert.ok(learned.has(prerequisite))
+    if (job.song) assert.equal(learned.get(skills.arrowShower), 5)
+  }
+})
+
+test("a full host rotates missing jobs in once, preserving companions and reusing reserves", () => {
+  const saved = planRoster(52).filter(bot => !["Whitesmith", "Stalker", "Clown", "Gypsy"].includes(bot.job))
+  const companion = saved.at(-1)
+  const companions = { [companion.username]: { owner: {} } }
+  const active = planRoster(saved.length, saved, companions)
+  assert.equal(active.length, saved.length)
+  assert.equal(new Set(active.map(bot => bot.job)).size, jobs.length)
+  assert.deepEqual(active.find(bot => bot.username === companion.username), companion)
+  const benched = saved.filter(old => !active.some(bot => bot.username === old.username))
+  assert.equal(benched.length, 4)
+  const all = [...active, ...benched]
+  assert.equal(new Set(all.map(bot => bot.username)).size, all.length)
+  assert.deepEqual(planRoster(saved.length, all, companions), active)
+  assert.deepEqual(planRoster(all.length, all, companions), all)
+  const returning = planRoster(saved.length, [...saved, ...active.slice(-4)], companions)
+  assert.deepEqual(returning, active)
 })
 
 test("saved bots keep their accounts and characters, and more are added after them", () => {
@@ -121,7 +154,7 @@ test("the setup gives every bot carded BIS gear, Basic Skill Lv.9, class skills,
   assert.match(hunter, /[(]9, 1751, 300, 0, 1, 0, 0, 0, 0, 0[)]/, "a Hunter carries Silver Arrows for MVPs")
 })
 
-test("all 22 jobs equip non-overlapping carded BIS gear and Variant Shoes stay +0", () => {
+test("all jobs equip non-overlapping carded BIS gear and Variant Shoes stay +0", () => {
   for (const job of jobs) {
     const rows = buildInventory({ job: job.name, headTop: 0, headMid: 0, headLow: 0 }, job)
     let usedMask = 0
@@ -687,6 +720,26 @@ test("High-Class combat AI uses weapon-valid signature skills (Paladin, LK, HW, 
   const dancer = mk("Dancer", { lastSongAt: 99000 })
   dancer.units.set(503, { id: 503, kind: 5, job: 1002, maxHp: 5000, position: { x: 25, y: 20 }, dead: false })
   assert.equal(decideAction(dancer)?.skill, skills.throwArrow)
+
+  const enemy = { id: 506, kind: 5, job: 1002, maxHp: 8000, position: { x: 21, y: 20 } }
+  for (const [name, song, strike] of [["Clown", skills.poemOfBragi, skills.musicalStrike], ["Gypsy", skills.serviceForYou, skills.throwArrow]]) {
+    const bot = mk(name, { units: new Map([[enemy.id, enemy]]) })
+    assert.equal(decideAction(bot)?.skill, song)
+    assert.equal(decideAction({ ...bot, performingUntil: 120000 })?.skill, strike)
+    bot.party = undefined
+    assert.equal(decideAction(bot)?.skill, skills.arrowVulcan)
+    bot.inventory.clear()
+    assert.equal(decideAction(bot)?.type, "attack")
+  }
+  const smith = mk("Whitesmith", { units: new Map([[enemy.id, enemy]]) })
+  smith.statuses.set(100, new Map([efst.adrenaline, efst.weaponPerfect, efst.overthrust].map(id => [id, Infinity])))
+  assert.equal(decideAction(smith)?.skill, skills.meltdown)
+  smith.statuses.get(100).set(efst.meltdown, Infinity)
+  assert.equal(decideAction(smith)?.skill, skills.mammonite)
+  const stalker = mk("Stalker", { units: new Map([[enemy.id, enemy]]) })
+  assert.equal(decideAction(stalker)?.skill, skills.rejectSword)
+  stalker.statuses.set(100, new Map([[efst.rejectSword, Infinity]]))
+  assert.equal(decideAction(stalker)?.skill, skills.backStab)
 
   // High Wizard uses Napalm Vulcan on single non-boss targets instead of weak Novice/Mage bolts.
   const hw = mk("High Wizard")
