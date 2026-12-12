@@ -7,6 +7,63 @@ import { withoutDoors } from "./navigation.mjs"
 
 export const MAX_BOT_COUNT = 1000
 
+// Only successful sign-ins join the roster. Keep map lists in that same order after warps, since
+// party selection uses the order to break ties. Eligibility still comes from the bot's live state.
+export function createBotIndex(townMaps) {
+  const order = new Map()
+  const maps = new Map()
+  const errands = new Map()
+  const towns = []
+
+  function insert(list, bot) {
+    const rank = order.get(bot)
+    let at = list.length
+    while (at && order.get(list[at - 1]) > rank) at--
+    list.splice(at, 0, bot)
+  }
+
+  function move(bot, previous) {
+    if (!order.has(bot) || previous === bot.map) return
+    const old = maps.get(previous)
+    if (old) {
+      old.splice(old.indexOf(bot), 1)
+      if (!old.length) maps.delete(previous)
+    }
+    if (!maps.has(bot.map)) maps.set(bot.map, [])
+    insert(maps.get(bot.map), bot)
+    const wasTown = townMaps.has(previous)
+    const isTown = townMaps.has(bot.map)
+    if (wasTown && !isTown) towns.splice(towns.indexOf(bot), 1)
+    if (!wasTown && isTown) insert(towns, bot)
+  }
+
+  function changeErrand(bot, previous) {
+    const kind = bot.errand?.kind
+    if (!order.has(bot) || previous === kind) return
+    errands.get(previous)?.delete(bot)
+    if (!kind) return
+    if (!errands.has(kind)) errands.set(kind, new Set())
+    errands.get(kind).add(bot)
+  }
+
+  return {
+    add(bot) {
+      order.set(bot, order.size)
+      move(bot, undefined)
+      changeErrand(bot, undefined)
+    },
+    move,
+    changeErrand,
+    onMap: map => maps.get(map) ?? [],
+    towns,
+    count: kind => errands.get(kind)?.size ?? 0,
+    activeOnMap(kind, map) {
+      for (const bot of errands.get(kind) ?? []) if (bot.map === map) return true
+      return false
+    },
+  }
+}
+
 /**
  * Shared per-map walkability grid cache. All bots on the same map reuse the exact same raw & door-masked
  * grid objects instead of duplicating `Uint8Array` buffers per bot (~150 MB RAM saved at 1,000 bots).

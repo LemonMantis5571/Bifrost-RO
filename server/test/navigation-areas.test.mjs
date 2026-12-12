@@ -2,7 +2,7 @@
 // to a place no path reaches gives up at once instead of searching the whole map at every step.
 import assert from "node:assert/strict"
 import test from "node:test"
-import { areasOf, canReach, planWalk, reachableGoal, stepToward } from "../bots/navigation.mjs"
+import { areasOf, canReach, planPortalWalk, planWalk, reachableGoal, stepToward, withoutDoors } from "../bots/navigation.mjs"
 
 // Two rooms of 20 by 10 cells side by side, split by a wall at x = 10 with no gap, so nothing in one reaches the
 // other. `door` opens one cell of the wall.
@@ -14,6 +14,33 @@ const rooms = ({ door = false } = {}) => {
   if (door) cells[5 * width + 10] = 1
   return { width, height, cells }
 }
+
+test("bots share portal routes only for identical endpoints and door masks", () => {
+  const grid = rooms({ door: true })
+  const from = { x: 2, y: 2 }
+  const to = { x: 18, y: 2 }
+  const route = planPortalWalk(grid, from, to)
+  assert.deepEqual(route, planWalk(grid, from, to))
+  assert.equal(planPortalWalk(grid, { ...from }, { ...to }), route)
+  assert.throws(() => { route[0].x++ }, TypeError)
+  assert.equal(planPortalWalk(grid, to, from)[0].x, to.x)
+  assert.equal(planPortalWalk(grid, { x: 3, y: 2 }, to)[0].x, 3)
+  assert.equal(planPortalWalk(withoutDoors(grid, [[10, 5, 0, 0]]), from, to), undefined)
+  assert.notEqual(planPortalWalk(rooms({ door: true }), from, to), route)
+})
+
+test("the portal cache evicts cold routes before a recently followed one", () => {
+  const grid = { width: 1000, height: 6, cells: new Uint8Array(6000).fill(1) }
+  const cross = y => planPortalWalk(grid, { x: 0, y }, { x: 999, y })
+  const warm = cross(0)
+  const cold = cross(1)
+  cross(2)
+  cross(3)
+  assert.equal(cross(0), warm)
+  cross(4)
+  assert.equal(cross(0), warm)
+  assert.notEqual(cross(1), cold)
+})
 
 test("cells in rooms a wall splits are in different areas, and a door joins them", () => {
   const split = rooms()

@@ -761,25 +761,63 @@ export function nearestSpot(spots, position) {
  * Returns `{ cost, steps }` where each step is one concrete action (`portal`, `npc`, `butterflyWing`, or `warper`),
  * or `undefined` when the destination is quest-locked or unreachable without a custom Warper.
  */
-export function planWorldRoute(graph, fromMap, toMap, {
-  saveMap = "prontera",
-  hasButterflyWing = false,
-  position,
-  visibleWarper, // optional { id, job, position, mode: "all" | "towns_only" } actually spotted in view!
-  warperHubs, // optional { mode: "all" | "towns_only", blockedMaps?: Set<string> } to walk/wing to a town Warper
-  blockedShortcuts = new Set(),
-  blockedEdges = new Set(), // edgeKey()s this bot found shut
-  towerCooldownBlocked = false,
-  maxCost = 18,
-} = {}) {
+export function planWorldRoute(graph, fromMap, toMap, options = {}) {
   const start = normalizeMapName(fromMap)
   const rawGoal = normalizeMapName(toMap)
   if (!start || !rawGoal || start === rawGoal) return undefined
 
   // Outside Endless Tower, any floor 2@tower..6@tower is entered through 1@tower first.
   const goal = !isTowerMap(start) && isTowerMap(rawGoal) ? "1@tower" : rawGoal
+  if ((goal === "e_tower" || isTowerMap(goal)) && !isTowerMap(start) && options.towerCooldownBlocked) return undefined
+  const prev = new Map()
+  const dist = searchWorld(graph, start, goal, options, prev)
+  if (!dist.has(goal)) return undefined
+  const steps = []
+  for (let cur = goal; cur !== start;) {
+    const hop = prev.get(cur)
+    if (!hop) return undefined
+    const e = hop.edge
+    const spot = e.kind === "portal"
+      ? nearestSpot(e.portals, hop.from === start ? options.position : undefined)
+      : e.kind === "npc"
+        ? nearestSpot(e.spots, hop.from === start ? options.position : undefined)
+        : e.spot
+    steps.push({ ...e, from: hop.from, spot })
+    cur = hop.from
+  }
+  steps.reverse()
+  return { cost: dist.get(goal), steps }
+}
+
+// One decision (a hunting ground, shop or quest) can compare dozens of destinations. Share a
+// distance table just for that decision, so a new blocked edge or a map reload takes effect at once.
+export function worldCostsFrom(graph, fromMap, options = {}) {
+  const start = normalizeMapName(fromMap)
+  const fullWarper = options.visibleWarper?.mode === "all" || options.warperHubs?.mode === "all"
+  let distances
+  return toMap => {
+    const goal = normalizeMapName(toMap)
+    if (!start || !goal || goal === start) return undefined
+    // Castle access, tower floors and the full Warper menu depend on the particular goal.
+    if (fullWarper || castleMap.test(goal) || isTowerMap(goal) || goal === "e_tower") {
+      return planWorldRoute(graph, start, goal, options)?.cost
+    }
+    distances ??= searchWorld(graph, start, undefined, options)
+    return distances.get(goal)
+  }
+}
+
+function searchWorld(graph, start, goal, {
+  saveMap = "prontera",
+  hasButterflyWing = false,
+  visibleWarper, // optional { id, job, position, mode: "all" | "towns_only" } actually spotted in view!
+  warperHubs, // optional { mode: "all" | "towns_only", blockedMaps?: Set<string> } to walk/wing to a town Warper
+  blockedShortcuts = new Set(),
+  blockedEdges = new Set(), // edgeKey()s this bot found shut
+  towerCooldownBlocked = false,
+  maxCost = 18,
+}, prev) {
   const castleJourney = castleMap.test(goal) || castleMap.test(start)
-  if ((goal === "e_tower" || isTowerMap(goal)) && !isTowerMap(start) && towerCooldownBlocked) return undefined
 
   const warperEdgesFor = (from, { id, position: spot, mode }, baseCost) => {
     if (isTowerMap(from)) return []
@@ -814,9 +852,8 @@ export function planWorldRoute(graph, fromMap, toMap, {
     startExtras.push(...warperEdgesFor(start, visibleWarper, 0.9))
   }
 
-  // Dijkstra over the ~470-map world graph (<0.5ms).
+  // Only a journey to a particular goal needs the steps back to the start.
   const dist = new Map([[start, 0]])
-  const prev = new Map()
   const queue = [{ map: start, cost: 0 }]
 
   while (queue.length) {
@@ -838,8 +875,9 @@ export function planWorldRoute(graph, fromMap, toMap, {
       neighbors = [...neighbors, ...warperEdgesFor(map, { id: undefined, position: warperSpots[map], mode: warperHubs.mode }, 1.05)]
     }
     for (const edge of neighbors) {
-      // Guild realms are passable for journeys into or out of castles.
-      if (edge.to !== goal && isTransitBlocked(edge.to) && !(castleJourney && guildRealm.test(normalizeMapName(edge.to)))) continue
+      // A room can be a destination even if it cannot be crossed on the way elsewhere.
+      const terminal = isTransitBlocked(edge.to) && !(castleJourney && guildRealm.test(normalizeMapName(edge.to)))
+      if (terminal && goal && edge.to !== goal) continue
       if (blockedEdges.size && blockedEdges.has(edgeKey(edge, map))) continue
       if (towerCooldownBlocked && (edge.to === "e_tower" || isTowerMap(edge.to))) continue
       // Don't route through another town's Kafra if Butterfly Wing from start can jump directly in 1 step.
@@ -847,26 +885,11 @@ export function planWorldRoute(graph, fromMap, toMap, {
       if (nextCost > maxCost) continue
       if (nextCost < (dist.get(edge.to) ?? Infinity)) {
         dist.set(edge.to, nextCost)
-        prev.set(edge.to, { from: map, edge })
-        queue.push({ map: edge.to, cost: nextCost })
+        prev?.set(edge.to, { from: map, edge })
+        if (!terminal || edge.to === goal) queue.push({ map: edge.to, cost: nextCost })
       }
     }
   }
 
-  if (!dist.has(goal)) return undefined
-  const steps = []
-  for (let cur = goal; cur !== start;) {
-    const hop = prev.get(cur)
-    if (!hop) return undefined
-    const e = hop.edge
-    const spot = e.kind === "portal"
-      ? nearestSpot(e.portals, hop.from === start ? position : undefined)
-      : e.kind === "npc"
-        ? nearestSpot(e.spots, hop.from === start ? position : undefined)
-        : e.spot
-    steps.push({ ...e, from: hop.from, spot })
-    cur = hop.from
-  }
-  steps.reverse()
-  return { cost: dist.get(goal), steps }
+  return dist
 }

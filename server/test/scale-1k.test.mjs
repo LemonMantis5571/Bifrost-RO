@@ -11,8 +11,39 @@ import {
 } from "../bots/builds.mjs"
 import { battlegroundNames } from "../bots/world.mjs"
 import {
-  MAX_BOT_COUNT, adaptiveTickScale, createSharedGridCache, loginWaveTuning, pruneTimedMap,
+  MAX_BOT_COUNT, adaptiveTickScale, createBotIndex, createSharedGridCache, loginWaveTuning, pruneTimedMap,
 } from "../bots/scale.mjs"
+
+test("indexed candidates and active errands match roster scans after sign-ins, warps and party changes", () => {
+  const towns = new Set(["prontera", "payon"])
+  const maps = [...towns, "field", "cave"]
+  const index = createBotIndex(towns)
+  const bots = Array.from({ length: 1000 }, (_, i) => ({ id: i, map: maps[i % 4], errand: i % 25 ? undefined : { kind: "party" } }))
+  const check = () => {
+    assert.deepEqual(index.towns, bots.filter(bot => towns.has(bot.map)))
+    for (const map of maps) {
+      const local = bots.filter(bot => bot.map === map)
+      assert.deepEqual(index.onMap(map), local)
+      for (const kind of ["party", "adventure", "mvp"]) {
+        assert.equal(index.count(kind), bots.filter(bot => bot.errand?.kind === kind).length)
+        assert.equal(index.activeOnMap(kind, map), local.some(bot => bot.errand?.kind === kind))
+      }
+    }
+  }
+  index.move({ map: "field" }, "")
+  for (const bot of bots) index.add(bot)
+  check()
+  for (let i = bots.length - 1; i >= 0; i--) {
+    const bot = bots[i]
+    const old = bot.map
+    bot.map = maps[i % 3]
+    index.move(bot, old)
+    const previous = bot.errand?.kind
+    bot.errand = i === 0 ? { kind: "mvp" } : i % 13 ? undefined : { kind: "adventure" }
+    index.changeErrand(bot, previous)
+  }
+  check()
+})
 
 test("1,000-bot roster builds cleanly with unique names disjoint from battlegrounds and spans all 80+ maps", () => {
   assert.equal(MAX_BOT_COUNT, 1000)

@@ -268,6 +268,39 @@ export function planWalk(grid, from, to) {
   return goal ? planRoute(walk, grid.width, grid.height, from, goal, Math.max(60000, grid.width * grid.height)) : undefined
 }
 
+// Bots often arrive on the same warp cell and cross the field to the same exit. Share only those
+// exact walks, separately for each immutable grid (including its door mask). Keep at most 4,096
+// waypoints per grid, so one-off approaches cannot fill memory on a busy server.
+const portalWalks = new WeakMap()
+const waypointBudget = 4096
+
+export function planPortalWalk(grid, from, to) {
+  if (!grid || !from || !to) return undefined
+  const key = `${from.x},${from.y}>${to.x},${to.y}`
+  let cache = portalWalks.get(grid)
+  const hit = cache?.routes.get(key)
+  if (hit) {
+    cache.routes.delete(key)
+    cache.routes.set(key, hit)
+    return hit
+  }
+  const route = planWalk(grid, from, to)
+  if (!route || route.length > waypointBudget) return route
+  if (!cache) {
+    cache = { routes: new Map(), size: 0 }
+    portalWalks.set(grid, cache)
+  }
+  while (cache.size + route.length > waypointBudget) {
+    const oldest = cache.routes.keys().next().value
+    cache.size -= cache.routes.get(oldest).length
+    cache.routes.delete(oldest)
+  }
+  for (const cell of route) Object.freeze(cell)
+  cache.routes.set(key, Object.freeze(route))
+  cache.size += route.length
+  return route
+}
+
 /**
  * The next leg along `route` (from planWalk): the farthest of its next cells the server will walk to in one go.
  * Capped at `walkLimit = 10` (well below rAthena's 17-step `max_walk_path` and 14-step `clearLineBeyond`) so a

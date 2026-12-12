@@ -232,6 +232,25 @@ export function companionRests({ settings, besideOwner, threat, dead, resting, h
   return low < (resting ? settings.restUntil ?? 90 : settings.restBelow ?? 30) / 100
 }
 
+// A companion back from a defeat can have almost no HP and enough SP to heal the whole party.
+// Use the usual targeting, range, skill preferences and gem checks before committing to a rest.
+export function companionRecovery(ctx, { settings, besideOwner, owner, resting, castingUntil }) {
+  if (!ctx.self.position || !companionRests({ ...ctx.self, settings, besideOwner, resting })) return undefined
+  // A respawn and the party can be on opposite sides of the same field. Let the normal catch-up
+  // branch in the party turn take over once the leader is beyond its eighteen-cell leash.
+  if (owner && settings.movement !== "stay") {
+    const position = ctx.units.get(owner.accountId)?.position ?? (owner.x || owner.y ? owner : undefined)
+    if (position && distance(ctx.self.position, position) > 18) return undefined
+  }
+  if (visibleMonsters(ctx, 12).length || ctx.forceHeal || ctx.forceRes || ctx.forceSp || ctx.forceBuff) return undefined
+  if (ctx.now < castingUntil || ctx.now < ctx.actDelayUntil || [1, 2, 3, 4].includes(ctx.self.opt1)) return { type: "wait" }
+  if (ctx.learnedSkills?.size && (ctx.job.archetype === "support" || ctx.companionDuty === "support" || ctx.learnedSkills.has(skills.heal))) {
+    const aid = decideSupport(ctx, partyAllies(ctx), [], true)
+    if (aid) return aid
+  }
+  return { type: "rest" }
+}
+
 /** Step 1: Death & self-preservation (potions, ailment cure, Token of Siegfried). */
 export function decideSurvival(ctx) {
   const { self, job, inventory, map, now, deadSince, party, units } = ctx
@@ -288,7 +307,7 @@ export function decideSurvival(ctx) {
 }
 
 /** Support (Priest / High Priest) tactical AI: Res > Emergency Heal > Status Recovery > Safety Wall > Buffs > Lex Aeterna. */
-function decideSupport(ctx, allies, mobs) {
+function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
   const { self, inventory, statuses, now, forceBuff, forceHeal, forceRes } = ctx
   const blueGem = findItem(inventory, consumables.blueGem)
   const gemCount = blueGem?.count ?? 0
@@ -365,6 +384,9 @@ function decideSupport(ctx, allies, mobs) {
     return moveIntoRange(ctx, injured[0].position, 8, { requireLos: true })
       ?? { type: "useSkill", skill: skills.heal, level: 10, targetId: injured[0].id }
   }
+
+  // Resting companions save their remaining SP for recovery instead of spending it on buff upkeep.
+  if (recoveryOnly) return undefined
 
   // 6. Party buff upkeep (track statuses so buffs are refreshed cleanly rather than spammed; require LOS so walls don't stall buffs).
   const inRangeAllies = allies.filter(a => !a.dead && distance(self.position, a.position) <= 9 && (a.isSelf || hasLos(ctx, a.position)))

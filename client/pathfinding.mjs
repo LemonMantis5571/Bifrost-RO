@@ -85,9 +85,14 @@ export function findPath(isWalkable, width, height, from, to) {
   if (x0 < 0 || x0 >= width || y0 < 0 || y0 >= height) return undefined
   if (x1 < 0 || x1 >= width || y1 < 0 || y1 >= height || !isWalkable(x1, y1)) return undefined
 
-  const table = Array.from({ length: tableSize }, () => ({ x: 0, y: 0, g: 0, f: 0, flag: open, parent: undefined }))
+  // Most legs touch only a few slots. Initialise each on first use, keeping rAthena's zeroed
+  // entry even for (0, 0), which shares the sentinel value of an unused slot.
+  const table = new Array(tableSize)
   const heap = []
-  const entryOf = (x, y) => table[(x + y * maxWalkPath) & (tableSize - 1)]
+  const entryOf = (x, y) => {
+    const index = (x + y * maxWalkPath) & (tableSize - 1)
+    return table[index] ??= { x: 0, y: 0, g: 0, f: 0, flag: open, parent: undefined }
+  }
   const estimate = (x, y) => moveCost * (Math.abs(x1 - x) + Math.abs(y1 - y))
 
   // Offers the cell (x, y), reached from `parent` at cost `g`. Returns true when the search must give up.
@@ -213,19 +218,45 @@ export function reachToward(isWalkable, width, height, from, to) {
   return undefined
 }
 
+// The long-walk search runs synchronously. Keep one workspace for the largest map so walking a few
+// cells costs only the cells touched, even on a large map. A nested search borrows its own workspace.
+let spare
+
+function workspace(size) {
+  const buffer = spare
+  spare = undefined
+  if (buffer && buffer.state.length >= size && buffer.generation < 0x7fffffff) return buffer
+  return { cost: new Float64Array(size), parent: new Int32Array(size), state: new Int32Array(size), generation: 0 }
+}
+
 /**
  * A way from `from` to `to` however far apart they are: a shortest one, round whatever is in between.
  * This is the player's long walk across a map, not what the server walks in one go; nextLeg() cuts it
  * into stretches the server will take. Undefined when there is no way, or none within `limit` cells looked at.
  */
 export function planRoute(isWalkable, width, height, from, to, limit = 60000) {
+  if (!Number.isInteger(from.x) || !Number.isInteger(from.y) || from.x < 0 || from.y < 0 || from.x >= width || from.y >= height) return undefined
+  if (!Number.isInteger(to.x) || !Number.isInteger(to.y)) return undefined
   if (to.x < 0 || to.y < 0 || to.x >= width || to.y >= height || !isWalkable(to.x, to.y)) return undefined
   const goal = to.y * width + to.x
   const origin = from.y * width + from.x
   if (goal === origin) return [{ x: from.x, y: from.y }]
-  const cost = new Map([[origin, 0]])
-  const cameFrom = new Map()
-  const done = new Set()
+  const buffer = workspace(width * height)
+  try {
+    return searchRoute(isWalkable, width, height, origin, goal, to, limit, buffer)
+  } finally {
+    if (!spare || spare.state.length < buffer.state.length) spare = buffer
+  }
+}
+
+function searchRoute(isWalkable, width, height, origin, goal, to, limit, buffer) {
+  // Positive marks mean open, negative marks mean closed. Older generations are unseen, so no
+  // array needs clearing between routes. Float64 keeps the same costs and heap ties as JS numbers.
+  const { cost, parent, state } = buffer
+  const mark = ++buffer.generation
+  state[origin] = mark
+  cost[origin] = 0
+  parent[origin] = -1
   const estimate = cell => {
     const dx = Math.abs((cell % width) - to.x)
     const dy = Math.abs(Math.floor(cell / width) - to.y)
@@ -264,11 +295,11 @@ export function planRoute(isWalkable, width, height, from, to, limit = 60000) {
   let looked = 0
   while (heap.length && looked++ < limit) {
     const [, cell] = take()
-    if (done.has(cell)) continue
-    done.add(cell)
+    if (state[cell] === -mark) continue
+    state[cell] = -mark
     if (cell === goal) {
       const path = []
-      for (let at = goal; at !== undefined; at = cameFrom.get(at)) path.push({ x: at % width, y: Math.floor(at / width) })
+      for (let at = goal; at !== -1; at = parent[at]) path.push({ x: at % width, y: Math.floor(at / width) })
       return path.reverse()
     }
     const x = cell % width
@@ -281,11 +312,12 @@ export function planRoute(isWalkable, width, height, from, to, limit = 60000) {
         if (nx < 0 || ny < 0 || nx >= width || ny >= height || !isWalkable(nx, ny)) continue
         if (dx && dy && (!isWalkable(nx, y) || !isWalkable(x, ny))) continue
         const next = ny * width + nx
-        if (done.has(next)) continue
-        const reached = cost.get(cell) + (dx && dy ? Math.SQRT2 : 1)
-        if (reached < (cost.get(next) ?? Infinity)) {
-          cost.set(next, reached)
-          cameFrom.set(next, cell)
+        if (state[next] === -mark) continue
+        const reached = cost[cell] + (dx && dy ? Math.SQRT2 : 1)
+        if (state[next] !== mark || reached < cost[next]) {
+          state[next] = mark
+          cost[next] = reached
+          parent[next] = cell
           add([reached + estimate(next), next])
         }
       }

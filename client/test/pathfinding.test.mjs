@@ -86,6 +86,27 @@ test("a click too far off leads to the nearest cell on the way that can be walke
   assert.equal(reachToward(cage, 400, 400, at(200, 200), at(260, 215)), undefined)
 })
 
+test("long walks keep their own costs and parents across limits, nested searches and map changes", () => {
+  const from = at(0, 0)
+  const to = at(4, 0)
+  const gap = (x, y) => x !== 2 || y === 2
+  const detour = [from, at(1, 1), at(1, 2), at(2, 2), at(3, 2), at(3, 1), to]
+  assert.equal(planRoute(gap, 5, 3, from, to, 2), undefined)
+  let nested = false
+  const walk = (x, y) => {
+    if (!nested && x === 1) {
+      nested = true
+      assert.equal(planRoute(open, 90, 90, from, at(89, 89)).length, 90)
+    }
+    return gap(x, y)
+  }
+  assert.deepEqual(planRoute(walk, 5, 3, from, to), detour)
+  assert.ok(nested)
+  assert.equal(planRoute(gap, 5, 2, from, to), undefined)
+  assert.deepEqual(planRoute(open, 5, 1, to, from), [to, at(3, 0), at(2, 0), at(1, 0), from])
+  assert.deepEqual(planRoute(gap, 5, 3, from, to), detour)
+})
+
 test("a long walk is planned round what is in the way and taken in legs the server will walk", () => {
   // A wall 80 cells long stands between the start and the goal; the only way is round its southern end.
   const wall = (x, y) => !(x === 220 && y >= 160 && y <= 240)

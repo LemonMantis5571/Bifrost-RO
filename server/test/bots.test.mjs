@@ -7,7 +7,7 @@ import {
   huntZones, isInstanceMap, isTowerMap, jobOf, jobs, kiteCell, lines, nearest, normalizeMapName, parseCommand,
   planRoster, seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townZones, wanderTarget,
 } from "../bots.mjs"
-import { companionRests } from "../bots/combat.mjs"
+import { companionRecovery, companionRests } from "../bots/combat.mjs"
 
 test("a roster is the same every time, with valid account names and a role for each bot", () => {
   const first = planRoster(12)
@@ -585,6 +585,36 @@ test("bots travel by portals, Kafras and ships, and plan around a door that stay
   assert.equal(seen.steps[0].kind, "warper")
 })
 
+test("one world search compares destinations without crossing locked rooms or losing special travel rules", async () => {
+  const { buildTravelGraph, planWorldRoute, worldCostsFrom } = await import("../bots/travel.mjs")
+  const graph = buildTravelGraph({
+    field: [[1, 2, "town"], [2, 3, "prt_gld"], [4, 4, "shop_in"], [6, 7, "e_tower"]],
+    town: [[3, 4, "payon"], [5, 6, "plain"]],
+    prt_gld: [[1, 1, "prtg_cas01"], [2, 2, "hidden"]],
+    shop_in: [[1, 1, "hidden"]],
+    e_tower: [[2, 3, "1@tower"]],
+  })
+  const goals = ["field", "town.gat", "plain", "payon", "prt_gld", "prtg_cas01", "shop_in", "hidden", "e_tower", "3@tower", "geffen", "abyss_03", "unknown"]
+  for (const options of [
+    {}, { maxCost: 1 }, { blockedEdges: new Set(["portal:field:town"]) }, { towerCooldownBlocked: true },
+    { hasButterflyWing: true }, { visibleWarper: { mode: "all" } }, { visibleWarper: { mode: "towns_only" } },
+    { warperHubs: { mode: "all" } },
+  ]) {
+    const cost = worldCostsFrom(graph, "field", options)
+    for (const goal of goals) assert.equal(cost(goal), planWorldRoute(graph, "field", goal, options)?.cost, goal)
+  }
+  let visits = 0
+  const counted = { get(map) { visits++; return graph.get(map) } }
+  const cost = worldCostsFrom(counted, "field")
+  assert.equal(cost("plain"), 2)
+  const first = visits
+  assert.ok(first > 0)
+  assert.equal(cost("hidden"), undefined)
+  assert.equal(cost("shop_in"), 1)
+  assert.equal(cost("payon"), 2)
+  assert.equal(visits, first)
+})
+
 test("castle routes pass through guild realms without opening them to ordinary transit", async () => {
   const { buildTravelGraph, planWorldRoute, isTransitBlocked } = await import("../bots/travel.mjs")
   for (const [realm, castle] of [["prt_gld", "prtg_cas01"], ["pay_gld", "payg_cas05"], ["gef_gld", "gefg_cas03"], ["alde_gld", "aldeg_cas02"]]) {
@@ -1088,6 +1118,39 @@ test("corner walk timing matches actual path steps, recovery steps stay short, a
   assert.ok(hitPaper?.type === "useSkill" || hitPaper?.type === "useSkillAt")
   if (hitPaper.type === "useSkill") assert.equal(hitPaper.targetId, 902)
   else assert.equal(hitPaper.x, 22)
+})
+
+test("a resting High Priest heals the lowest HP ally, then itself, and can revive a fallen ally", () => {
+  const ctx = makeCtx("High Priest")
+  const rest = { settings: {}, besideOwner: true, resting: true }
+  const ally = ctx.party.members.get(200)
+  ctx.self.hp = 1502
+  ctx.self.maxHp = 11606
+  ctx.self.sp = ctx.self.maxSp = 3432
+  ally.hp = 2
+  const heal = id => ({ type: "useSkill", skill: skills.heal, level: 10, targetId: id })
+  assert.deepEqual(companionRecovery(ctx, rest), heal(200))
+  ally.hp = ally.maxHp
+  assert.deepEqual(companionRecovery(ctx, rest), heal(100))
+  ally.dead = true
+  assert.equal(companionRecovery(ctx, rest).skill, skills.resurrection)
+  ally.dead = false
+  ctx.actDelayUntil = ctx.now + 100
+  assert.equal(companionRecovery(ctx, rest).type, "wait")
+  ctx.actDelayUntil = 0
+  ctx.self.sp = 1
+  assert.equal(companionRecovery(ctx, rest).type, "rest")
+  const far = { ...ally, x: 39 }
+  assert.equal(companionRecovery(ctx, { ...rest, owner: far }), undefined)
+  assert.equal(companionRecovery(ctx, { ...rest, owner: far, settings: { movement: "stay" } }).type, "rest")
+  ctx.self.sp = ctx.self.maxSp
+  ctx.learnedSkills.delete(skills.heal)
+  assert.equal(companionRecovery(ctx, rest).type, "rest")
+  ctx.forceHeal = true
+  assert.equal(companionRecovery(ctx, rest), undefined)
+  ctx.forceHeal = false
+  ctx.self.hp = ctx.self.maxHp
+  assert.equal(companionRecovery(ctx, rest), undefined)
 })
 
 test("a companion rests beside its owner, and goes back to its owner before resting anywhere else", () => {

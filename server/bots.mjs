@@ -30,11 +30,11 @@ import {
   ownBaseFor, queueForMap, queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape,
   marchIndependently, unstackCell, withBattlefieldWalls,
 } from "./bots/battle.mjs"
-import { afterCastDelays, companionRests, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
+import { afterCastDelays, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
-  followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planWalk,
+  followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planPortalWalk, planWalk,
   portalSprites, stepToward, towerGateFor, trackWalks, walkDurationMs, wanderTarget, withoutDoors,
 } from "./bots/navigation.mjs"
 import {
@@ -54,7 +54,7 @@ import { siegeView, isCastleMap, emperiumId } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, loadRoomWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadPortalAreas, loadWorldWarps, nearestSpot,
-  edgeKey, officialTransitNpcs, planWorldRoute, warperDungeonMenus, warperFieldMenus, warperSpots, warperTownPatterns,
+  edgeKey, officialTransitNpcs, planWorldRoute, warperDungeonMenus, warperFieldMenus, warperSpots, warperTownPatterns, worldCostsFrom,
 } from "./bots/travel.mjs"
 import { biolabCamps, canEnterBiolab3, chooseBiolabSquad, isBiolab3, noteGroundProtection } from "./bots/biolab.mjs"
 import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell, pickVendingSpot } from "./bots/cities.mjs"
@@ -62,7 +62,7 @@ import {
   branchRules, canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad,
   decideHocusMemberAction, hasAbracadabra, hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
 } from "./bots/events.mjs"
-import { adaptiveTickScale, createSharedGridCache, loginWaveTuning, pruneTimedMap } from "./bots/scale.mjs"
+import { adaptiveTickScale, createBotIndex, createSharedGridCache, loginWaveTuning, pruneTimedMap } from "./bots/scale.mjs"
 
 export {
   ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
@@ -227,9 +227,10 @@ export async function runBots({
   const llm = createLlmResponder({ getConfig: () => llmConfig })
   const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
   const roster = customRoster ?? (battleground ? planBattlegroundRoster(count, saved, battleground.tier) : planRoster(count, saved))
+  const rosterUsers = new Set(roster.map(bot => bot.username))
   const save = customRoster ? async () => {} : async () => {
     // Saved bots the roster no longer uses are kept, so their accounts are found again if it grows.
-    const all = [...roster, ...saved.filter(old => !roster.some(bot => bot.username === old.username))]
+    const all = [...roster, ...saved.filter(old => !rosterUsers.has(old.username))]
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, `${JSON.stringify(all, null, 2)}\n`)
   }
@@ -259,6 +260,7 @@ export async function runBots({
   const greeted = new Set()
   const announcedMvps = new Set()
   const bots = []
+  const population = createBotIndex(townMapSet)
   let stopping = false
   // The MVP hunt under way, if any (#mvpTick): one squad hunts at a time, so every bot's events can carry its
   // number. `telemetry` (bots/telemetry.mjs) is optional; without it the hooks below do nothing.
@@ -316,7 +318,7 @@ export async function runBots({
     try {
       humanMaps.clear()
       for (const bot of bots) {
-        if (!bot.map || bot.session.idle) continue
+        if (!bot.map || humanMaps.has(bot.map) || bot.session.idle) continue
         const members = bot.party?.members
         if (members) {
           let hasHumanMember = false
@@ -604,7 +606,13 @@ export async function runBots({
     // Errands (bots/errands.mjs): the one under way ({ kind: "town" | "party" | "member", ... }), when the next
     // may start, the party this bot was asked to join, its Zeny and weight (in tenths, as rAthena sends them),
     // when a hunter last came out of town and how long it hunts before going back, and its town for errands.
-    errand
+    #errand
+    get errand() { return this.#errand }
+    set errand(value) {
+      const previous = this.#errand?.kind
+      this.#errand = value
+      population.changeErrand(this, previous)
+    }
     nextErrandAt = 0
     invitedTo
     zeny = 0
@@ -820,7 +828,9 @@ export async function runBots({
       const map = normalizeMapName(rawMap)
       const prevMap = this.map
       this.map = map
+      population.move(this, prevMap)
       this.enteredMapAt = Date.now()
+      this.worldResting = false
       this.#clearWalk(position)
       this.units.clear()
       this.groundItems.clear()
@@ -1977,14 +1987,15 @@ export async function runBots({
       if(companion?.owner && actualLeader && !names.has(actualLeader.name) && actualLeader.accountId!==companion.owner.accountId && Date.now()-(this.worldLeaveAt??0)>3000){this.worldLeaveAt=Date.now();this.session.partyLeave()}
       if(this.marketOpen && this.party){this.session.vendingClose();this.marketOpen=false}
       const now = Date.now()
-      const inTown = townZones.some(zone=>zone.map===this.map)
+      const inTown = townMapSet.has(this.map)
       const previousGoal=this.life.goal
       const goal = chooseLifeGoal(this.life, {name:this.plan.name,inTown,resting:this.sitting,bagFull:this.maxWeight>0&&this.weight/this.maxWeight>0.45,canQuest:!this.#withParty()}, now)
       if(this.#withParty())this.worldExplore=undefined
       if(goal!==previousGoal && goal==="explore" && !this.party && !this.errand && this.hp>this.maxHp*0.6 && this.weight<this.maxWeight*0.45){
+        const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 4 })
         const zone=huntZones.filter(zone=>zone.map!==this.map&&zone.level<=levelOf(this.plan)&&zone.level>=levelOf(this.plan)-25)
           .sort((a,b)=>(this.life.visits[a.map]??0)-(this.life.visits[b.map]??0)).slice(0,6)
-          .find(zone=>Boolean(planWorldRoute(travelGraph,this.map,zone.map,{maxCost:4})))
+          .find(zone => cost(zone.map) !== undefined)
         if(zone)this.worldExplore={zone,until:this.life.goalUntil}
       }
       if (goal!==previousGoal && (goal === "story" || goal === "market")) this.nextErrandAt = Math.min(this.nextErrandAt, now)
@@ -2654,7 +2665,8 @@ export async function runBots({
       } else {
         if (longDist || reusableLongWalk) {
           if (!reusableLongWalk && (!this.longWalk || this.longWalk.grid !== grid || distance(this.longWalk.target, target) > 6)) {
-            this.longWalk = { target: { x: target.x, y: target.y }, grid, route: planWalk(grid, here, target) }
+            const plan = exact ? planPortalWalk : planWalk
+            this.longWalk = { target: { x: target.x, y: target.y }, grid, route: plan(grid, here, target) }
           }
           leg = followRoute(grid, here, this.longWalk.route)
           // Strayed from the route (a fight, a knock-back): plan it again next time. With no route at all the
@@ -3046,14 +3058,15 @@ export async function runBots({
     /** A hunting ground (or, for town roles, a town) this bot can walk, sail or teleport to from here, near ones first. */
     #reachableHome() {
       const zones = this.plan.role === "hunter" ? huntZones.filter(zone => fitsLevel(zone.map, levelOf(this.plan))) : townZones
+      const costTo = worldCostsFrom(travelGraph, this.map, { maxCost: 12, blockedEdges: this.blockedEdges })
       const options = []
       for (const zone of zones) {
         if (zone.map === this.map) {
           options.push({ zone, cost: 0 })
           continue
         }
-        const plan = planWorldRoute(travelGraph, this.map, zone.map, { position: this.position, maxCost: 12, blockedEdges: this.blockedEdges })
-        if (plan) options.push({ zone, cost: plan.cost })
+        const cost = costTo(zone.map)
+        if (cost !== undefined) options.push({ zone, cost })
       }
       if (!options.length) return undefined
       options.sort((a, b) => a.cost - b.cost)
@@ -3329,9 +3342,14 @@ export async function runBots({
         }
       }
 
-      // If told to stay/hold: sit down to recover SP when safe and resting.
+      // Recruited companions have their own rest thresholds. Ordinary party members who sat
+      // for SP can finish recovering even when their leader never takes another step.
+      if (!this.companion?.settings && this.sitting && this.maxSp > 0 && this.sp / this.maxSp >= 0.9) {
+        this.session.sit(false)
+        return this.#pause(300)
+      }
       if (this.partyOrder === "stay") {
-        if (!this.sitting && this.maxSp > 0 && this.sp / this.maxSp < 0.85) this.session.sit(true)
+        if (!this.companion?.settings && !this.sitting && this.maxSp > 0 && this.sp / this.maxSp < 0.85) this.session.sit(true)
         return this.#pause(1000)
       }
 
@@ -3353,7 +3371,7 @@ export async function runBots({
           return this.#pause(650)
         }
         // When standing quietly beside the leader with low SP, sit for a moment like a real player.
-        if (this.maxSp > 0 && this.sp / this.maxSp < 0.65 && !this.sitting && visibleMonsters(this.#combatContext(now, this.position), 14).length === 0) {
+        if (!this.companion?.settings && this.maxSp > 0 && this.sp / this.maxSp < 0.65 && !this.sitting && visibleMonsters(this.#combatContext(now, this.position), 14).length === 0) {
           this.session.sit(true)
           return this.#pause(1200)
         }
@@ -3429,7 +3447,8 @@ export async function runBots({
       const home = normalizeMapName(this.plan.home?.map)
       if (this.plan.role !== "hunter") return home
       if (this.baseTown === undefined) {
-        const towns = Object.keys(toolDealers).map(map => ({ map, cost: planWorldRoute(travelGraph, home, map, { maxCost: 10 })?.cost }))
+        const cost = worldCostsFrom(travelGraph, home, { maxCost: 10 })
+        const towns = Object.keys(toolDealers).map(map => ({ map, cost: cost(map) }))
         this.baseTown = baseTownFor(towns) ?? null
       }
       return this.baseTown ?? undefined
@@ -3443,14 +3462,13 @@ export async function runBots({
 
     #freeNear() {
       const here = this.#livePosition()
-      return bots.filter(bot => bot !== this && bot.map === this.map && bot.#isFree() && distance(bot.position, here) <= 22)
+      return population.onMap(this.map).filter(bot => bot !== this && bot.#isFree() && distance(bot.position, here) <= 22)
     }
 
     /** Whether this bot may put a hunting party together now: one party at a time per town, a few in the world. */
     #mayLeadParty() {
       if (this.plan.role === "hunter" || this.plan.role === "buffer" || this.party || !this.position) return false
-      const out = bots.filter(bot => bot.errand?.kind === "party")
-      if (out.length >= Math.max(1, Math.floor(bots.length / 40)) || out.some(bot => bot.map === this.map)) return false
+      if (population.count("party") >= Math.max(1, Math.floor(bots.length / 40)) || population.activeOnMap("party", this.map)) return false
       return this.#freeNear().length >= 2
     }
 
@@ -3462,7 +3480,7 @@ export async function runBots({
       if (!worldHunts.allowed || !worldHunts.enabled || now < worldHunts.nextAt || activeHunt) return false
       if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
       if (levelOf(this.plan) < worldHuntRules.leaderLevel || potionCount(this.inventory) < 15) return false
-      if (bots.some(bot => bot.errand?.kind === "mvp")) return false
+      if (population.count("mvp")) return false
       const chosen = chooseWorldSquad(
         { level: levelOf(this.plan), archetype: this.job.archetype },
         this.#freeNear().filter(bot => potionCount(bot.inventory) >= 10).map(bot => ({ bot, level: levelOf(bot.plan), archetype: bot.job.archetype })),
@@ -3479,9 +3497,10 @@ export async function runBots({
       }
       // What the squad can take (bots/mvps.mjs canTake) comes from each member's level, gear and job.
       const strengthOf = bot => ({ level: levelOf(bot.plan), gear: gearScore(bot.plan), transcendent: isTranscendent(bot.job), archetype: bot.job.archetype })
+      const cost = worldCostsFrom(travelGraph, this.map, { maxCost: worldHuntRules.maxCost, visibleWarper: this.#visibleWarper() })
       const target = chooseWorldHunt(worldHunts.catalog, {
         start: this.map, now, random: this.random, recent: worldHunts.recent, squad: [this, ...chosen.map(entry => entry.bot)].map(strengthOf),
-        travel: (from, to) => planWorldRoute(travelGraph, from, to, { maxCost: worldHuntRules.maxCost, visibleWarper: this.#visibleWarper() })?.cost,
+        travel: (from, to) => cost(to),
       })
       if (!target) {
         worldHunts.nextAt = now + 10 * 60000
@@ -3517,8 +3536,9 @@ export async function runBots({
 
     /** Free high-level candidates across town (same map first, then other towns so distributed cities still form pro squads). */
     #freeSquadCandidates() {
-      const sameMap = bots.filter(bot => bot !== this && bot.map === this.map && bot.#isFree() && potionCount(bot.inventory) >= 12)
-      const otherTowns = bots.filter(bot => bot !== this && bot.map !== this.map && townMapSet.has(bot.map) && bot.#isFree() && potionCount(bot.inventory) >= 12)
+      const ready = bot => bot !== this && bot.#isFree() && potionCount(bot.inventory) >= 12
+      const sameMap = population.onMap(this.map).filter(ready)
+      const otherTowns = population.towns.filter(bot => bot.map !== this.map && ready(bot))
       return [...sameMap, ...otherTowns]
     }
 
@@ -3527,7 +3547,7 @@ export async function runBots({
       if (!biolabRuns.allowed || now < biolabRuns.nextAt) return false
       if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
       if (!canEnterBiolab3({ job: this.job, level: levelOf(this.plan) }) || potionCount(this.inventory) < 15) return false
-      if (bots.some(bot => bot.errand?.kind === "biolab")) return false
+      if (population.count("biolab")) return false
       const route = planWorldRoute(travelGraph, this.map, "lhz_dun03", { maxCost: 14, visibleWarper: this.#visibleWarper() })
       if (!route) return false
       const toInfo = bot => ({ bot, job: bot.job, jobId: bot.job.id, level: levelOf(bot.plan), archetype: bot.job.archetype })
@@ -3562,10 +3582,10 @@ export async function runBots({
       if (!socialEvents.allowed || now < socialEvents.nextHocusAt) return false
       if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
       if (!hasAbracadabra(this) || levelOf(this.plan) < hocusRules.minLevel) return false
-      if (bots.some(bot => bot.errand?.kind === "hocus")) return false
+      if (population.count("hocus")) return false
       const field = pickEventField(
         this.map,
-        dest => planWorldRoute(travelGraph, this.map, dest, { maxCost: 10, visibleWarper: this.#visibleWarper() })?.cost,
+        worldCostsFrom(travelGraph, this.map, { maxCost: 10, visibleWarper: this.#visibleWarper() }),
         this.random, socialEvents.recentFields, now,
       )
       if (!field) return false
@@ -3604,13 +3624,13 @@ export async function runBots({
     #startBranchParty(now) {
       if (!socialEvents.allowed || now < socialEvents.nextBranchAt) return false
       if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
-      if (bots.some(bot => bot.errand?.kind === "branch")) return false
+      if (population.count("branch")) return false
       const branchKind = hasBloodyBranch(this) && levelOf(this.plan) >= branchRules.bloodyMinLevel ? "bloody"
         : hasDeadBranch(this) && levelOf(this.plan) >= branchRules.deadMinLevel ? "dead" : undefined
       if (!branchKind) return false
       const field = pickEventField(
         this.map,
-        dest => planWorldRoute(travelGraph, this.map, dest, { maxCost: 10, visibleWarper: this.#visibleWarper() })?.cost,
+        worldCostsFrom(travelGraph, this.map, { maxCost: 10, visibleWarper: this.#visibleWarper() }),
         this.random, socialEvents.recentFields, now,
       )
       if (!field) return false
@@ -3652,12 +3672,13 @@ export async function runBots({
       if (this.#startBranchParty(now)) return true
       // A healthy slice of bots run native story & dungeon-access quests so the world feels genuinely alive.
       if (now >= this.nextAdventureAt && !this.party && !this.guildOrder && this.plan.role !== "buffer"
-        && potionCount(this.inventory) >= 15 && bots.filter(bot => bot.errand?.kind === "adventure").length < Math.max(2, Math.floor(bots.length / 18))
+        && potionCount(this.inventory) >= 15 && population.count("adventure") < Math.max(2, Math.floor(bots.length / 18))
         && this.random() < 0.35) {
         this.nextAdventureAt = now + between(8 * 60000, 20 * 60000, this.random)
+        const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 8, visibleWarper: this.#visibleWarper() })
         const story = chooseAdventure({
           level: levelOf(this.plan), progress: this.adventureProgress, inventory: this.inventory, random: this.random,
-          cost: map => map === this.map ? 0 : planWorldRoute(travelGraph, this.map, map, { maxCost: 8, visibleWarper: this.#visibleWarper() })?.cost,
+          cost: map => map === this.map ? 0 : cost(map),
         })
         if (story) {
           this.errand = { kind: "adventure", story, since: now, query: true, tries: 0 }
@@ -3932,7 +3953,8 @@ export async function runBots({
           )
           // Ground the party's weakest can hold: monsters not far above its level (world.mjs fitsLevel).
           const weakest = Math.min(levelOf(this.plan), ...chosen.map(entry => levelOf(entry.bot.plan)))
-          const grounds = huntZones.filter(zone => fitsLevel(zone.map, weakest)).map(zone => ({ ...zone, cost: planWorldRoute(travelGraph, this.map, zone.map, { maxCost: 5 })?.cost }))
+          const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 5 })
+          const grounds = huntZones.filter(zone => fitsLevel(zone.map, weakest)).map(zone => ({ ...zone, cost: cost(zone.map) }))
           const ground = partyGroundFor(grounds, this.random)
           if (!chosen.length || !ground) return this.#endErrand()
           errand.ground = ground
@@ -4439,12 +4461,11 @@ export async function runBots({
     #questOffer(now) {
       if (now < this.nextQuestAt || this.plan.role === "buffer" || this.plan.role === "battleground") return undefined
       if (this.party || this.guildOrder || !this.position || this.dead) return undefined
-      const costs = new Map()
+      const costTo = worldCostsFrom(travelGraph, this.map, { maxCost: 8, blockedEdges: this.blockedEdges })
       const cost = (map, giver) => {
         if ((this.giversOff.get(giver) ?? 0) > now) return undefined
         if (map === this.map) return 0
-        if (!costs.has(map)) costs.set(map, planWorldRoute(travelGraph, this.map, map, { position: this.position, maxCost: 8, blockedEdges: this.blockedEdges })?.cost)
-        return costs.get(map)
+        return costTo(map)
       }
       const reach = (from, to) => Boolean(planWorldRoute(travelGraph, from, to, { maxCost: 8 }))
       const offer = chooseQuest({ level: levelOf(this.plan), log: this.questLog, cost, reach, random: this.random })
@@ -5597,17 +5618,29 @@ export async function runBots({
           } else if (this.guildOrder && this.guildId) {
             await this.#guildTick()
           } else if (this.#withParty()) {
-            const settings=this.companion?.settings
-            const threat=this.position&&visibleMonsters(this.#combatContext(Date.now(),this.position),12).length
-            const owner=this.#partyLeader()
-            const besideOwner=Boolean(owner && normalizeMapName(owner.map)===this.map)
-            if(companionRests({ settings, besideOwner, threat, dead: this.dead, resting: this.worldResting, hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp })){
-              this.worldResting=true
-              if(!this.sitting)this.session.sit(true)
-              await this.#pause(1500)
-            }else{
-              this.worldResting=false
-              if(settings?.movement==="roam"&&!this.dead)await this.#roamTick()
+            const settings = this.companion?.settings
+            const now = Date.now()
+            const owner = this.#partyLeader()
+            const recovery = settings && companionRecovery(this.#combatContext(now, this.position), {
+              settings, owner, besideOwner: Boolean(owner && normalizeMapName(owner.map) === this.map),
+              resting: this.worldResting, castingUntil: this.castingUntil,
+            })
+            if (recovery?.type === "wait") {
+              await this.#pause(250)
+            } else if (recovery?.type === "rest") {
+              this.worldResting = true
+              if (!this.sitting) this.session.sit(true)
+              await this.#pause(900)
+            } else if (recovery) {
+              this.worldResting = true
+              this.#executeAction(recovery, now)
+              await this.#pause(450)
+            } else {
+              this.worldResting = false
+              if (this.sitting && !this.dead && settings) {
+                this.session.sit(false)
+                await this.#pause(250)
+              } else if (settings?.movement === "roam" && !this.dead) await this.#roamTick()
               else await this.#partyTick()
             }
           } else {
@@ -5704,6 +5737,7 @@ export async function runBots({
       try {
         await bot.signIn({ quiet })
         bots.push(bot)
+        population.add(bot)
         bot.live()
         if (quiet && bots.length >= nextReport) {
           log(`${bots.length} / ${roster.length} bots online…`)
