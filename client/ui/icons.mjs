@@ -59,6 +59,54 @@ export function icon(assets, path, className = "icon") {
   return canvas
 }
 
+// Bifrost's extra windows reuse pictures from the installed client. Item IDs resolve through
+// the host's item table, so the same controls work with different GRF resource names.
+const itemArt = {
+  clock: 2717, skull: 7005, shield: 2105, crown: 2235, star: 1000, coin: 671, book: 1550,
+  token: 7621, home: 602, item: 603, monster: 9001, exp: 12208, loot: 603, split: 671,
+  positions: 2235, check: 714, hold: 1550, pause: 2717, eye: 611,
+}
+const skillArt = {
+  sword: 2, cross: 28, staff: 19, fist: 259, bow: 46, daggers: 48, hammer: 110, note: 315,
+  flask: 231, gun: 509, moon: 448, npc: 41, pin: 27, leave: 26, expelled: 26, back: 26, play: 411,
+}
+const menuArt = {
+  companions: "party", atlas: "world", news: "quests", map: "worldmap", board: "booking",
+  info: "guild", members: "party", notice: "mail", skills: "skills", scroll: "quests",
+}
+
+// A roster can show the same job dozens of times. Decode and smooth each small picture just
+// once per asset source. Missing optional art leaves the adjacent text label in place.
+const windowArt = new WeakMap()
+
+export function gameIcon(assets, locale, name, className, preferred) {
+  const canvas = el("canvas", { class: className, width: 24, height: 24, hidden: true, "aria-hidden": "true" })
+  if (!assets) return canvas
+  let cache = windowArt.get(assets)
+  if (!cache) windowArt.set(assets, cache = new Map())
+  const key = preferred ?? name
+  if (!cache.has(key)) {
+    cache.set(key, (async () => {
+      const source = document.createElement("canvas")
+      if (iconAllowed(preferred) && await paint(assets, preferred, source)) return source
+      const menu = menuIcons[menuArt[name]]
+      if (menu && await paint(assets, `data/texture/${interfaceFolder}/menu_icon/bt_${menu}.bmp`, source, { smooth: false })) return source
+      const id = itemArt[name]
+      if (id) await locale.prepareItems([id])
+      const path = id ? locale.item(id)?.icon : locale.skill(skillArt[name])?.icon
+      if (iconAllowed(path) && await paint(assets, path, source)) return source
+    })().catch(() => undefined))
+  }
+  cache.get(key).then(source => {
+    if (!source) return
+    canvas.width = source.width
+    canvas.height = source.height
+    canvas.getContext("2d").drawImage(source, 0, 0)
+    canvas.hidden = false
+  })
+  return canvas
+}
+
 // Larger item artwork from the client archive: full card paintings (`cardbmp/*.bmp`) and 75x100 item
 // collection portraits (`collection/*.bmp`). Decoded canvases are cached by path for instant repeat hovers.
 const pictureCache = new Map()

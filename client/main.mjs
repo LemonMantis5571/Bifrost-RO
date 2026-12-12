@@ -1787,7 +1787,7 @@ async function start() {
     skills: createSkills({
       state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill), onAskGates: askSkillGates,
     }),
-    quests: createQuests({ state, locale, session, tracking }),
+    quests: createQuests({ state, locale, session, tracking, assets }),
     party: createParty({ state, locale, session, assets, onWhisper: name => hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => controls?.selectActor(id) }),
     guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: Boolean(watching) }),

@@ -8,6 +8,7 @@ import { lookPalettes, lookSprites } from "./look.mjs"
 
 const sprites = new Map()
 const pictures = new WeakMap()
+const creatures = new WeakMap()
 
 // `palette` recolours the sprite (dyed hair or clothes); without a readable one it keeps its own colours.
 function loadSprite(assets, path, palette) {
@@ -79,9 +80,19 @@ export async function drawPortrait(canvas, { assets, locale, look, direction = 0
  * facing the viewer. Resolves to false when the game files have no such sprite.
  */
 export async function drawCreature(canvas, { assets, sprite }) {
-  const sheet = await loadSprite(assets, sprite)
-  const frame = sheet?.act.actions[0]?.frames[0]
-  return frame ? paint(canvas, layerDraws(sheet, frame, [0, 0])) : false
+  // Scrolling the Atlas can visit hundreds of monsters. Keep only the standing pose, without
+  // pinning the downloaded bytes and every animation frame in the character sprite cache.
+  let poses = creatures.get(assets)
+  if (!poses) creatures.set(assets, poses = new Map())
+  if (!poses.has(sprite)) {
+    if (poses.size >= 96) poses.delete(poses.keys().next().value)
+    const read = ext => assets.load(`data/sprite/${sprite}.${ext}`)
+    poses.set(sprite, Promise.all([read("spr"), read("act")]).then(([spr, act]) => {
+      const frame = act && parseAct(act).actions[0]?.frames[0]
+      return frame && spr ? layerDraws({ spr: parseSpr(spr) }, frame, [0, 0]) : []
+    }).catch(() => []))
+  }
+  return paint(canvas, await poses.get(sprite))
 }
 
 /**

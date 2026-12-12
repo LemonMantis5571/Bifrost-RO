@@ -8,33 +8,12 @@
 // a quest that is opened from its list. Both are built here and style.css shows one of them.
 import { questTimeLine } from "../quest-tracking.mjs"
 import { ui } from "../strings.mjs"
+import { gameIcon } from "./icons.mjs"
 import { el } from "./dom.mjs"
 import { createWindow } from "./window.mjs"
 
-const QUEST_SVG_NS = "http://www.w3.org/2000/svg"
-const QUEST_ICONS = {
-  scroll: "M3.2 2.2h8.6a1.4 1.4 0 0 1 1.4 1.4v8.8a1.4 1.4 0 0 1-1.4 1.4H4.2a2 2 0 0 1-2-2V3.6a1.4 1.4 0 0 1 1-1.4Zm1.5 2.4V6h6.4V4.6H4.7Zm0 2.7v1.4h6.4V7.3H4.7Zm0 2.7v1.4h4.2V10H4.7Z",
-  hold: "M4 2.2h8a1 1 0 0 1 1 1v10.6l-5-3-5 3V3.2a1 1 0 0 1 1-1Z",
-  clock: "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8Zm0 1.5a4.7 4.7 0 1 1 0 9.4 4.7 4.7 0 0 1 0-9.4Zm-.7 1.6v3.5l2.5 1.5.7-1.1-1.9-1.1V4.9H7.3Z",
-  sword: "M12.9 2.1 13.9 3.1 7.4 9.6 8.9 11.1 7.9 12.1 6.3 10.5 4.2 12.6 3.2 11.6 5.3 9.5 3.7 7.9 4.7 6.9 6.2 8.4Z",
-  eye: "M8 3.6c3.2 0 5.9 2 6.8 4.4-.9 2.4-3.6 4.4-6.8 4.4S2.1 10.4 1.2 8C2.1 5.6 4.8 3.6 8 3.6Zm0 1.9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm0 1.3a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z",
-  pause: "M4.5 3h2.4v10H4.5V3Zm4.6 0h2.4v10H9.1V3Z",
-  play: "M4.8 2.8 13 8l-8.2 5.2V2.8Z",
-}
-
-function qGlyph(name, className = "quest-ico") {
-  const svg = document.createElementNS(QUEST_SVG_NS, "svg")
-  svg.setAttribute("viewBox", "0 0 16 16")
-  svg.setAttribute("aria-hidden", "true")
-  svg.setAttribute("class", className)
-  const path = document.createElementNS(QUEST_SVG_NS, "path")
-  path.setAttribute("fill", "currentColor")
-  path.setAttribute("d", QUEST_ICONS[name] ?? QUEST_ICONS.scroll)
-  svg.append(path)
-  return svg
-}
-
-export function createQuests({ state, locale, session, tracking }) {
+export function createQuests({ state, locale, session, tracking, assets }) {
+  const art = (name, className = "quest-ico") => gameIcon(assets, locale, name, className)
   const words = ui.quests
   // Which list is open: the active quests, or those on hold.
   let showing = "active"
@@ -77,14 +56,14 @@ export function createQuests({ state, locale, session, tracking }) {
         shown = undefined
         render()
       },
-    }, qGlyph(key === "active" ? "scroll" : "hold", "quest-ico tab-ico"), el("span", { textContent: label }))
+    }, art(key === "active" ? "scroll" : "hold", "quest-ico tab-ico"), el("span", { textContent: label }))
   }
 
   // A hunt's line: the monster, how many are down, how many the quest asks for, and a thin bar between.
   function huntRow(hunt) {
     const share = hunt.max > 0 ? Math.min(1, hunt.count / hunt.max) : 0
     return el("div", { class: `quest-hunt-row${hunt.max > 0 && hunt.count >= hunt.max ? " done" : ""}` },
-      qGlyph("sword", "quest-ico tiny"),
+      art("sword", "quest-ico tiny"),
       el("span", { class: "monster", textContent: hunt.monster }),
       el("span", { class: "gauge" }, el("i", { style: { width: `${Math.round(share * 100)}%` } })),
       el("span", { class: "count", textContent: hunt.max > 0 ? `${hunt.count} / ${hunt.max}` : String(hunt.count) }))
@@ -101,19 +80,19 @@ export function createQuests({ state, locale, session, tracking }) {
     const crestTone = isExpired ? "expired" : isHunt ? "hunt" : isTimed ? "timed" : "story"
     return el("section", { class: `quest${isTracked ? " tracked" : ""}${isExpired ? " expired" : ""}`, dataset: { quest: quest.id } },
       el("div", { class: "quest-head" },
-        el("span", { class: `quest-crest tone-${crestTone}` }, qGlyph(crestKind, "quest-ico")),
+        el("span", { class: `quest-crest tone-${crestTone}` }, art(crestKind, "quest-ico")),
         el("h3", { textContent: info.title }),
-        time ? el("span", { class: `time${isExpired ? " expired" : ""}` }, qGlyph("clock", "quest-ico tiny"), el("span", { textContent: time })) : null),
+        time ? el("span", { class: `time${isExpired ? " expired" : ""}` }, art("clock", "quest-ico tiny"), el("span", { textContent: time })) : null),
       info.brief ? el("p", { class: "brief", textContent: info.brief }) : null,
       ...(info.summary ?? []).map(line => el("p", { class: "quest-desc", textContent: line })),
       ...(quest.objectives ?? []).map(huntRow),
       el("div", { class: "quest-actions" },
         tracking && quest.active ? el("button", {
           class: `btn small${isTracked ? " primary" : ""}`, type: "button", onClick: () => toggleTrack(quest.id),
-        }, qGlyph("eye", "quest-ico tiny"), el("span", { textContent: isTracked ? words.untrack : words.track })) : null,
+        }, art("eye", "quest-ico tiny"), el("span", { textContent: isTracked ? words.untrack : words.track })) : null,
         el("button", {
           class: "btn small", type: "button", onClick: () => toggleHold(quest.id),
-        }, qGlyph(quest.active ? "pause" : "play", "quest-ico tiny"), el("span", { textContent: quest.active ? words.hold : words.resume }))))
+        }, art(quest.active ? "pause" : "play", "quest-ico tiny"), el("span", { textContent: quest.active ? words.hold : words.resume }))))
   }
 
   function toggleTrack(id) {

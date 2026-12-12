@@ -6,7 +6,7 @@ import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { readDrag, startDrag } from "./drag.mjs"
 import { bar } from "./hud.mjs"
-import { icon, itemPicture } from "./icons.mjs"
+import { gameIcon, icon, itemPicture } from "./icons.mjs"
 import { attachTooltip, hideTooltip } from "./tooltip.mjs"
 import { createWindow } from "./window.mjs"
 
@@ -368,19 +368,6 @@ const costumeLeftSlots = ["costumeTop", "costumeLow"]
 const costumeRightSlots = ["costumeMid", "costumeGarment"]
 const costumeMask = equipSlots.costumeTop | equipSlots.costumeMid | equipSlots.costumeLow | equipSlots.costumeGarment
 
-const EQUIP_SVG_NS = "http://www.w3.org/2000/svg"
-function equipGlyph(d) {
-  const svg = document.createElementNS(EQUIP_SVG_NS, "svg")
-  svg.setAttribute("viewBox", "0 0 16 16")
-  svg.setAttribute("aria-hidden", "true")
-  svg.setAttribute("class", "equip-tab-ico")
-  const path = document.createElementNS(EQUIP_SVG_NS, "path")
-  path.setAttribute("fill", "currentColor")
-  path.setAttribute("d", d)
-  svg.append(path)
-  return svg
-}
-
 // `drawSelf(canvas)` draws the character as they look now.
 export function createEquipment({ state, locale, assets, session, onInspect, onNotice, drawSelf = () => {} }) {
   let equipTab = "gear"
@@ -396,11 +383,11 @@ export function createEquipment({ state, locale, assets, session, onInspect, onN
   const tabGearBtn = el("button", {
     type: "button", role: "tab", class: "equip-tab", "aria-selected": "true",
     onClick: () => { equipTab = "gear"; render() },
-  }, equipGlyph("M8 1.6 13 3.5v4c0 3.3-2.1 5.6-5 6.8-2.9-1.2-5-3.5-5-6.8v-4L8 1.6Z"), el("span", { textContent: ui.equipment.tabs.gear }))
+  }, gameIcon(assets, locale, "shield", "equip-tab-ico"), el("span", { textContent: ui.equipment.tabs.gear }))
   const tabCostumeBtn = el("button", {
     type: "button", role: "tab", class: "equip-tab", "aria-selected": "false",
     onClick: () => { equipTab = "costume"; render() },
-  }, equipGlyph("M2.2 11.8 1.6 4.6 5.2 7.2 8 3.2 10.8 7.2 14.4 4.6 13.8 11.8H2.2Zm0 1.4h11.6v1.2H2.2v-1.2Z"), el("span", { textContent: ui.equipment.tabs.costume }), costumeCountBadge)
+  }, gameIcon(assets, locale, "crown", "equip-tab-ico"), el("span", { textContent: ui.equipment.tabs.costume }), costumeCountBadge)
   const tabBar = el("div", { class: "tabs equip-tabs", role: "tablist" }, tabGearBtn, tabCostumeBtn)
   const paperDoll = el("div", { class: "paper-doll", dataset: { tab: "gear" } }, left, figure, right, ammoHost)
   let renderSeq = 0

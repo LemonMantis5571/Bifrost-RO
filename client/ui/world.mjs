@@ -3,8 +3,8 @@ import { ui } from '../strings.mjs'
 import { el } from './dom.mjs'
 import { createWindow } from './window.mjs'
 import { ask } from './menu.mjs'
-import { icon } from './icons.mjs'
-import { drawPortrait } from '../render/portrait.mjs'
+import { gameIcon, icon } from './icons.mjs'
+import { drawCreature, drawPortrait } from '../render/portrait.mjs'
 import { classIcon, filterCompanions, jobMeta, matchesCompanionRole, parseLevelBound } from './class-icons.mjs'
 
 const SLOT_ORDER = [0x0002, 0x0020, 0x0100, 0x0200, 0x0001, 0x0010, 0x0004, 0x0040, 0x0008, 0x0080, 0x0400, 0x0800, 0x1000]
@@ -14,36 +14,6 @@ const slotRank = loc => {
 }
 
 const pct = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0)
-
-const WORLD_SVG_NS = 'http://www.w3.org/2000/svg'
-const WORLD_ICONS = {
-  companions: 'M6 2.6a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8Zm5 .9a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM2 12.6c0-2 1.8-3.4 4-3.4s4 1.4 4 3.4v.9H2v-.9Zm8.7-2.6c1.8.2 3.3 1.2 3.3 2.8v.7h-2.9v-.9c0-1-.3-1.9-.9-2.6h.5Z',
-  atlas: 'M8 1.6a6.4 6.4 0 1 0 0 12.8A6.4 6.4 0 0 0 8 1.6Zm0 1.4a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm2.6 2.4L9 9l-3.6 1.6L7 7l3.6-1.6ZM8 7.3a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4Z',
-  news: 'M3.2 2.2h8.6a1.4 1.4 0 0 1 1.4 1.4v8.8a1.4 1.4 0 0 1-1.4 1.4H4.2a2 2 0 0 1-2-2V3.6a1.4 1.4 0 0 1 1-1.4Zm1.5 2.4V6h6.4V4.6H4.7Zm0 2.7v1.4h6.4V7.3H4.7Zm0 2.7v1.4h4.2V10H4.7Z',
-  npc: 'M8 2.2a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2ZM3.4 13c0-2.2 2.1-3.8 4.6-3.8s4.6 1.6 4.6 3.8v.8H3.4V13Z',
-  monster: 'M8 1.7c-3 0-5.2 2.1-5.2 4.9 0 1.6.7 2.9 1.8 3.7v2.1c0 .5.4.9.9.9h5c.5 0 .9-.4.9-.9v-2.1c1.1-.8 1.8-2.1 1.8-3.7 0-2.8-2.2-4.9-5.2-4.9ZM6 7.8a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z',
-  item: 'M5.4 2.2h5.2l-.9 2.1H6.3l-.9-2.1ZM4 5.3h8c1.1 0 2 .9 2 2v4.3c0 1.4-1.1 2.4-2.5 2.4h-7C3.1 14 2 13 2 11.6V7.3c0-1.1.9-2 2-2Z',
-  map: 'M2 3.4 6 2l4 1.4L14 2v10.6L10 14l-4-1.4L2 14V3.4Zm4.6.4v7.6l2.8 1V4.8l-2.8-1Z',
-  pin: 'M8 1.7a4.3 4.3 0 0 0-4.3 4.3c0 3 4.3 8.3 4.3 8.3s4.3-5.3 4.3-8.3A4.3 4.3 0 0 0 8 1.7Zm0 5.8a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2Z',
-  clock: 'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8Zm0 1.5a4.7 4.7 0 1 1 0 9.4 4.7 4.7 0 0 1 0-9.4Zm-.7 1.6v3.5l2.5 1.5.7-1.1-1.9-1.1V4.9H7.3Z',
-  sword: 'M12.9 2.1 13.9 3.1 7.4 9.6 8.9 11.1 7.9 12.1 6.3 10.5 4.2 12.6 3.2 11.6 5.3 9.5 3.7 7.9 4.7 6.9 6.2 8.4Z',
-  crown: 'M2.2 11.8 1.6 4.6 5.2 7.2 8 3.2 10.8 7.2 14.4 4.6 13.8 11.8H2.2Zm0 1.4h11.6v1.2H2.2v-1.2Z',
-  star: 'M8 1.5 9.9 5.5 14.2 6.1 11.1 9.1 11.8 13.4 8 11.4 4.2 13.4 4.9 9.1 1.8 6.1 6.1 5.5 8 1.5Z',
-  coin: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2Zm0 1.6a4.4 4.4 0 1 1 0 8.8 4.4 4.4 0 0 1 0-8.8Zm-.7 2v4.8h1.4V5.6H7.3Z',
-  back: 'M9.8 3.2 4.8 8l5 4.8-1.1 1.1L2.6 8l6.1-5.9 1.1 1.1Z',
-}
-
-function wGlyph(name, className = 'world-ico') {
-  const svg = document.createElementNS(WORLD_SVG_NS, 'svg')
-  svg.setAttribute('viewBox', '0 0 16 16')
-  svg.setAttribute('aria-hidden', 'true')
-  svg.setAttribute('class', className)
-  const path = document.createElementNS(WORLD_SVG_NS, 'path')
-  path.setAttribute('fill', 'currentColor')
-  path.setAttribute('d', WORLD_ICONS[name] ?? WORLD_ICONS.atlas)
-  svg.append(path)
-  return svg
-}
 
 function newsCategory(text = '') {
   const lower = text.toLowerCase()
@@ -56,12 +26,31 @@ function newsCategory(text = '') {
 }
 
 export function createWorldWindow({state,session,locale,assets,api,navigation,onNotice=()=>{}}){
+  const art = (name, className = "world-ico") => gameIcon(assets, locale, name, className)
   const w=ui.world
   let tab='companions',selected,query='',roleFilter='all',jobFilter='',minLevel='',maxLevel='',sortBy='level-desc',kind='',page=0,bots=[],requestId=0
   const portraitCache=new Map()
   let observer
   const tabs=el('div',{class:'tabs world-tabs'})
   const content=el('div',{class:'world-content'})
+  // Each creature needs both its animation and sprite archive. Load only rows near the viewport.
+  function visibleDraws() {
+    observer?.disconnect()
+    if (typeof IntersectionObserver !== 'function') return (node, draw) => draw()
+    const pending = new WeakMap()
+    observer = new IntersectionObserver((entries, source) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        source.unobserve(entry.target)
+        pending.get(entry.target)?.()
+        pending.delete(entry.target)
+      }
+    }, {root:content, rootMargin:'140px'})
+    return (node, draw) => {
+      pending.set(node, draw)
+      observer.observe(node)
+    }
+  }
   const status=el('p',{class:'muted','aria-live':'polite'})
   const win=createWindow({name:'world',title:w.title,x:230,y:100,width:580,content:el('div',{},tabs,content,status),onOpen:()=>refresh()})
   const button=(label,action,extraClass='')=>el('button',{type:'button',class:`btn small${extraClass?` ${extraClass}`:''}`,textContent:label,onClick:()=>Promise.resolve(action()).catch(error=>status.textContent=error.message)})
@@ -70,7 +59,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
       const btn=el('button',{
         type:'button',role:'tab',class:'world-tab','aria-selected':String(tab===name),'aria-pressed':String(tab===name),
         onClick:()=>{tab=name;selected=undefined;refresh()},
-      },wGlyph(name,'world-ico tab-ico'),el('span',{textContent:w[name]}))
+      },art(name,'world-ico tab-ico'),el('span',{textContent:w[name]}))
       return btn
     }))
   }
@@ -178,22 +167,13 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     return controls
   }
   function renderCompanionCards(list, countBadge, clearBtn){
-    observer?.disconnect()
     const run=++requestId
     const visible=filterCompanions(bots,{query,role:roleFilter,job:jobFilter,minLevel,maxLevel,sort:sortBy})
     const hasFilter=Boolean(query.trim()||roleFilter!=='all'||jobFilter||parseLevelBound(minLevel)!==undefined||parseLevelBound(maxLevel)!==undefined)
     if(countBadge)countBadge.textContent=visible.length===bots.length?`${bots.length}`:`${visible.length} / ${bots.length}`
     if(clearBtn)clearBtn.hidden=!hasFilter
     const shown=visible.slice(0,80)
-    const pendingDraw=new WeakMap()
-    const useObserver=typeof IntersectionObserver==='function'
-    observer=useObserver?new IntersectionObserver(entries=>{
-      for(const entry of entries){
-        if(!entry.isIntersecting)continue
-        const draw=pendingDraw.get(entry.target)
-        if(draw){pendingDraw.delete(entry.target);observer.unobserve(entry.target);draw()}
-      }
-    },{root:content,rootMargin:'140px'}):undefined
+    const whenVisible = visibleDraws()
 
     const equipStrips=[]
     const equipItemIds=new Set()
@@ -205,24 +185,24 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
       const hpTone=bot.dead||bot.online===false?'dead':hpShare<30?'low':hpShare<65?'mid':'ok'
       const portraitCanvas=el('canvas',{class:'companion-portrait',width:112,height:112,'aria-hidden':'true'})
       const portraitWrap=el('div',{class:`companion-avatar role-${meta.role}${bot.online===false?' offline':''}`},
-        el('span',{class:'companion-avatar-fallback'},classIcon(bot.job,{size:24})),
+        el('span',{class:'companion-avatar-fallback'},classIcon(assets,locale,bot.job,28)),
         portraitCanvas,
-        el('span',{class:`companion-class-badge role-${meta.role}`,title:bot.job},classIcon(bot.job,{size:12})))
+        el('span',{class:`companion-class-badge role-${meta.role}`,title:bot.job},classIcon(assets,locale,bot.job,17)))
 
       const favBtn=bot.companion?el('button',{
         type:'button',
         class:`companion-fav${bot.companion.favorite?' active':''}`,
         title:bot.companion.favorite?w.unfavorite:w.favorite,
         'aria-label':bot.companion.favorite?w.unfavorite:w.favorite,
-        textContent:bot.companion.favorite?'★':'☆',
+        'aria-pressed':String(Boolean(bot.companion.favorite)),
         onClick:()=>command(bot,'favorite',{value:!bot.companion.favorite}).catch(error=>status.textContent=error.message),
-      }):null
+      },art('star')):null
 
       const stateLabel=bot.online===false?'offline':bot.companion?.benched?'off duty':bot.dead?'down':bot.goal||''
       const headLine=el('div',{class:'companion-head'},
         el('strong',{class:'companion-name',textContent:bot.name}),
         favBtn,
-        el('span',{class:`companion-job-pill role-${meta.role}`},classIcon(bot.job,{size:11}),`${bot.job} ${bot.level}`),
+        el('span',{class:`companion-job-pill role-${meta.role}`},`${bot.job} ${bot.level}`),
         el('span',{class:'companion-loc'},bot.map??'',stateLabel?el('span',{class:`companion-goal goal-${stateLabel.replace(/\s+/g,'-')}`,textContent:stateLabel}):null))
 
       const hpBar=el('div',{class:'companion-meter hp',title:`HP ${bot.hp??0} / ${bot.maxHp??0}`},
@@ -255,8 +235,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
         if(selected===bot.id)card.append(settings(bot))
       }
 
-      const draw=()=>paintBust(portraitCanvas,bot)
-      if(observer){pendingDraw.set(card,draw);observer.observe(card)}else draw()
+      whenVisible(card, () => paintBust(portraitCanvas,bot))
       cards.push(card)
     }
 
@@ -337,6 +316,21 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     content.replaceChildren(el('div',{class:'companion-toolbar'},searchRow,controlsRow,filterRow),list)
     updateCards()
   }
+  function atlasBadge(entry, whenVisible) {
+    const kind = entry.kind ?? 'map'
+    const path = kind === 'item' ? locale.item(entry.id)?.icon : undefined
+    const badge = el('span', {class: `atlas-badge${whenVisible ? '' : ' lg'} kind-${kind}`}, path ? icon(assets,path) : art(kind))
+    const sprite = kind === 'monster' && locale.entity(entry.id)?.sprite
+    if (sprite) {
+      const canvas = el('canvas', {width:64, height:64, 'aria-hidden':'true'})
+      const draw = () => drawCreature(canvas,{assets,sprite}).then(shown => {
+        if (shown) badge.replaceChildren(canvas)
+      }).catch(() => {})
+      if (whenVisible) whenVisible(badge, draw)
+      else draw()
+    }
+    return badge
+  }
   async function atlas(){
     observer?.disconnect()
     const run=++requestId
@@ -350,11 +344,9 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     if(itemIds.length)await locale.prepareItems(itemIds)
     if(run!==requestId||tab!=='atlas'||!win.isOpen)return
     const list=el('div',{class:'world-list atlas-list'})
+    const whenVisible = visibleDraws()
     for(const entry of result.entries){
-      const itemIcon=entry.kind==='item'?locale.item(entry.id)?.icon:undefined
-      const badge=itemIcon
-        ? el('span',{class:'atlas-badge kind-item'},icon(assets,itemIcon))
-        : el('span',{class:`atlas-badge kind-${entry.kind??'map'}`},wGlyph(entry.kind??'map','world-ico'))
+      const badge=atlasBadge(entry, whenVisible)
       const subBits=[
         entry.kind?(w[entry.kind]??entry.kind):'',
         entry.id?`#${entry.id}`:'',
@@ -365,7 +357,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
         el('strong',{class:'atlas-name',textContent:entry.name}),
         subBits.length?el('span',{class:'atlas-sub',textContent:subBits.join(' · ')}):null)
       const navBtn=entry.map?el('button',{type:'button',class:'btn small atlas-nav',onClick:()=>navigation.navigate(entry)},
-        wGlyph('pin','world-ico tiny'),el('span',{textContent:w.navigate})):null
+        art('pin','world-ico tiny'),el('span',{textContent:w.navigate})):null
       list.append(el('article',{class:'world-card atlas-card'},badge,mainBtn,navBtn))
     }
     const next=button(w.next,()=>{page++;atlas()});next.disabled=(page+1)*40>=result.total
@@ -374,17 +366,19 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     const foot=el('div',{class:'atlas-foot'},
       el('div',{class:'atlas-pager'},previous,next),
       el('div',{class:'atlas-route-actions'},
-        el('button',{type:'button',class:'btn small',onClick:()=>navigation.next()},wGlyph('atlas','world-ico tiny'),el('span',{textContent:w.walk})),
+        el('button',{type:'button',class:'btn small',onClick:()=>navigation.next()},art('atlas','world-ico tiny'),el('span',{textContent:w.walk})),
         button(w.clearRoute,()=>navigation.stop())))
     content.replaceChildren(toolbar,list,foot)
     if(result.incompleteNpcIndex)status.textContent=w.npcIndexPending
     if(navigation.status)status.textContent=navigation.status
   }
   async function details(entry){
-    const itemIcon=entry.kind==='item'?(await locale.prepareItems([entry.id]),locale.item(entry.id)?.icon):undefined
-    const headBadge=itemIcon
-      ? el('span',{class:'atlas-badge lg kind-item'},icon(assets,itemIcon))
-      : el('span',{class:`atlas-badge lg kind-${entry.kind??'map'}`},wGlyph(entry.kind??'map','world-ico'))
+    const run=++requestId
+    const ids = entry.kind === 'item' ? [entry.id] : (entry.drops ?? []).map(drop => drop.id).filter(Boolean)
+    if (ids.length) await locale.prepareItems(ids)
+    if (run !== requestId || tab !== 'atlas' || !win.isOpen) return
+    observer?.disconnect()
+    const headBadge=atlasBadge(entry)
     const detail=el('article',{class:'world-card atlas-detail'},
       el('div',{class:'atlas-detail-head'},headBadge,el('div',{},
         el('h3',{textContent:entry.name}),
@@ -406,17 +400,17 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
         detail.append(el('div',{class:'atlas-section'},
           el('h4',{textContent:'Drops'}),
           el('div',{class:'atlas-pill-grid'},...entry.drops.map(drop=>el('button',{type:'button',class:'btn small atlas-drop-btn',onClick:()=>{query=String(drop.id??drop.name);kind='item';page=0;atlas()}},
-            wGlyph('item','world-ico tiny'),el('span',{textContent:`${drop.name} (${drop.rate}%)`}))))))
+            drop.id && locale.item(drop.id)?.icon ? icon(assets,locale.item(drop.id).icon,'world-ico') : art('item'),el('span',{textContent:`${drop.name} (${drop.rate}%)`}))))))
       }
       if(entry.locations?.length){
         detail.append(el('div',{class:'atlas-section'},
           el('h4',{textContent:'Spawns'}),
           el('div',{class:'atlas-pill-grid'},...entry.locations.map(location=>el('button',{type:'button',class:'btn small atlas-loc-btn',onClick:()=>navigation.navigate(location)},
-            wGlyph('pin','world-ico tiny'),el('span',{textContent:`${location.map} ×${location.count}`}))))))
+            art('pin','world-ico tiny'),el('span',{textContent:`${location.map} ×${location.count}`}))))))
       }
     }
-    if(entry.map)detail.append(el('button',{type:'button',class:'btn primary small atlas-nav',onClick:()=>navigation.navigate(entry)},wGlyph('pin','world-ico tiny'),el('span',{textContent:w.navigate})))
-    const backBtn=el('button',{type:'button',class:'btn small atlas-back',onClick:()=>atlas()},wGlyph('back','world-ico tiny'),el('span',{textContent:w.back}))
+    if(entry.map)detail.append(el('button',{type:'button',class:'btn primary small atlas-nav',onClick:()=>navigation.navigate(entry)},art('pin','world-ico tiny'),el('span',{textContent:w.navigate})))
+    const backBtn=el('button',{type:'button',class:'btn small atlas-back',onClick:()=>atlas()},art('back','world-ico tiny'),el('span',{textContent:w.back}))
     content.replaceChildren(backBtn,detail)
   }
   async function refresh(clear=true){
@@ -432,14 +426,14 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
           const cat=newsCategory(item.text)
           const timeStr=new Date(item.at).toLocaleTimeString()
           return el('article',{class:`world-card news-card tone-${cat.tone}`},
-            el('span',{class:`news-badge tone-${cat.tone}`,title:cat.label},wGlyph(cat.icon,'world-ico')),
+            el('span',{class:`news-badge tone-${cat.tone}`,title:cat.label},art(cat.icon,'world-ico')),
             el('div',{class:'news-body'},
               el('div',{class:'news-head'},
                 el('strong',{class:'news-bot',textContent:item.bot}),
                 el('span',{class:`news-kind tone-${cat.tone}`,textContent:cat.label}),
-                el('span',{class:'news-time'},wGlyph('clock','world-ico tiny'),el('span',{textContent:timeStr}))),
+                el('span',{class:'news-time'},art('clock','world-ico tiny'),el('span',{textContent:timeStr}))),
               el('p',{class:'news-text',textContent:item.text}),
-              item.map?el('span',{class:'news-map'},wGlyph('pin','world-ico tiny'),el('span',{textContent:item.map})):null))
+              item.map?el('span',{class:'news-map'},art('pin','world-ico tiny'),el('span',{textContent:item.map})):null))
         })
         content.replaceChildren(el('div',{class:'world-list news-list'},...(cards.length?cards:[el('p',{class:'muted',textContent:'No recent chronicle events yet.'})])))
       }

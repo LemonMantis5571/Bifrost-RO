@@ -1222,7 +1222,6 @@ button, input, select { font: inherit; color: inherit; }
   border-radius: 4px; background: radial-gradient(circle at 50% 35%, rgba(36, 44, 66, 0.9), rgba(7, 9, 16, 0.95));
   border: 1px solid rgba(214, 185, 130, 0.28); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
 }
-:root[data-theme="night"] .win-party .member .member-class svg { width: 13px; height: 13px; display: block; }
 :root[data-theme="night"] .win-party .member.same-map .map { color: #b6ebc6; }
 :root[data-theme="night"] .win-party .member.same-map .map-pin { color: #62d48c; }
 :root[data-theme="night"] .win-party .member .sub {
@@ -2311,7 +2310,6 @@ button, input, select { font: inherit; color: inherit; }
 .death-actions .btn { min-height: 30px; height: auto; padding: 5px 12px; font-size: 12px; font-weight: 700; gap: 7px; }
 .death-btn-art { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; }
 .death-btn-art canvas { width: 18px; height: 18px; display: block; }
-.death-btn-art svg { width: 14px; height: 14px; display: block; }
 .death-recap { display: grid; gap: 8px; }
 .death-cause { margin: 0; line-height: 1.45; }
 .rpg-ico { width: 14px; height: 14px; display: inline-block; vertical-align: -2px; flex: none; }
@@ -2334,20 +2332,17 @@ button, input, select { font: inherit; color: inherit; }
 }
 .death-art.lg { width: 38px; height: 38px; border-radius: 6px; border-color: rgba(242, 102, 114, 0.55); background: rgba(16, 8, 14, 0.85); }
 .death-art.lg canvas { width: 30px; height: 30px; }
-.death-art.lg svg { width: 20px; height: 20px; }
 .death-art.sm { width: 20px; height: 20px; border-radius: 4px; color: #ffd47a; }
 .death-art.sm canvas { width: 18px; height: 18px; }
-.death-art.sm svg { width: 12px; height: 12px; }
 .death-art.xs { width: 20px; height: 20px; border-radius: 3px; color: #e2969c; }
 .death-art.xs canvas { width: 16px; height: 16px; }
-.death-art.xs svg { width: 11px; height: 11px; }
 .death-skull-pin {
   position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px;
   display: grid; place-items: center; border-radius: 50%;
   background: #9e1b29; border: 1px solid #ff9aa3; color: #fff0f2;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
-.death-skull-pin svg { width: 10px; height: 10px; }
+.death-skull-pin canvas { width: 13px; height: 13px; }
 .death-banner-left { display: grid; gap: 1px; min-width: 0; }
 .death-kicker { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; color: var(--bad); }
 :root[data-theme="night"] .death-kicker { color: #ff8d97; }
@@ -3315,7 +3310,8 @@ button, input, select { font: inherit; color: inherit; }
 .companion-fav {
   padding: 0 3px; border: 0; background: none; color: #7f8ea8; font-size: 13px; line-height: 1; cursor: pointer;
 }
-.companion-fav.active, .companion-fav:hover { color: #fbbf24; }
+.companion-fav:not(.active):not(:hover) canvas { filter: grayscale(1); opacity: 0.6; }
+.companion-fav canvas { vertical-align: middle; }
 .companion-job-pill {
   display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px;
   font-size: 11px; font-weight: 600; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
@@ -3531,7 +3527,7 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 .equip-wrap { display: grid; gap: 6px; }
 .equip-tabs { margin-bottom: 0; }
 .equip-tab { display: inline-flex; align-items: center; gap: 5px; }
-.equip-tab-ico { width: 12px; height: 12px; display: inline-block; flex: none; }
+.equip-tab-ico { width: 16px; height: 16px; display: inline-block; flex: none; }
 .equip-tab-badge {
   display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px;
   border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 9.5px; font-weight: 800; line-height: 1;
@@ -3540,7 +3536,7 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 
 /* ---- Field Journal: Tabs, Atlas & Chronicle RPG cards ---- */
 .world-ico { width: 14px; height: 14px; display: inline-block; flex: none; }
-.world-ico.tab-ico { width: 12px; height: 12px; }
+.world-ico.tab-ico { width: 18px; height: 18px; }
 .world-ico.tiny { width: 11px; height: 11px; }
 .world-tabs .world-tab { display: inline-flex; align-items: center; gap: 5px; }
 .atlas-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 118px auto; gap: 6px; align-items: center; margin-bottom: 8px; }
@@ -3617,7 +3613,7 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 .news-map { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); }
 
 /* ---- Guild Creation & Guild Tabs RPG polish ---- */
-.guild-ico { width: 13px; height: 13px; display: inline-block; flex: none; }
+.guild-ico { width: 16px; height: 16px; display: inline-block; flex: none; }
 .guild-ico.tiny { width: 11px; height: 11px; }
 .guild-ico.lg { width: 20px; height: 20px; }
 .guild-ico.hero { width: 22px; height: 22px; }
@@ -3656,7 +3652,7 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 
 /* ---- Quest Log RPG cards & icons ---- */
 .quest-ico { width: 13px; height: 13px; display: inline-block; flex: none; }
-.quest-ico.tab-ico { width: 12px; height: 12px; }
+.quest-ico.tab-ico { width: 16px; height: 16px; }
 .quest-ico.tiny { width: 11px; height: 11px; }
 .quest-tab { display: inline-flex; align-items: center; gap: 5px; }
 .quest-list { display: grid; gap: 8px; max-height: 430px; overflow-y: auto; padding-right: 2px; }
