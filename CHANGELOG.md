@@ -2,6 +2,12 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.9.9 — 2026-12-11
+
+- **Sign-in and registration.** Bifrost's account screens have a new illustrated backdrop, larger fields and a Show button for each password. Remember username saves the account name on this device. The Original skin still uses the host's title art and windows when available.
+- **Character selection.** Select a character to play. Open **Manage characters** to request, cancel or confirm a deletion. These controls now sit outside the play buttons.
+- **Night interface.** The character panel shows base and job levels alongside experience percentages. Chat tabs and controls stay readable over bright terrain. On small screens, the menu starts closed unless you saved a preference, and the hotbar leaves more room for chat and the minimap.
+
 ## v0.9.8 — 2026-12-10
 
 - **Card Drop Announcements With Card Links.** When a player or bot gets a card from a monster (picked up, looted automatically, or given as an MVP prize), everyone online sees "Name got [Card] from Monster" in the All and System chat tabs. The card's name is a link that opens a small window with its art, name and description; it closes with Esc, a click outside or its close button, and works on phones. rAthena's `DropAnnounce` flag is turned on for every card when the game image is built, and the finder is named in full. This is Bifrost's addition: the original game announced no card drops.
