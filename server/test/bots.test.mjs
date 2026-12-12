@@ -8,7 +8,9 @@ import {
   planRoster, seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townZones, wanderTarget,
 } from "../bots.mjs"
 import { buildSkills, statCost, statusPoints } from "../bots/builds.mjs"
-import { companionRecovery, companionRests } from "../bots/combat.mjs"
+import { damageRates } from "../bots/elements.mjs"
+import { createAidPlan, rallyPoint } from "../bots/recovery.mjs"
+import { companionRecovery, companionRests, partyAllies, regroupAfterDefeat } from "../bots/combat.mjs"
 
 test("a roster is the same every time, with valid account names and a role for each bot", () => {
   const first = planRoster(12)
@@ -1221,4 +1223,119 @@ test("a companion rests beside its owner, and goes back to its owner before rest
   assert.equal(companionRests({ ...worn, besideOwner: true, resting: false, threat: 2 }), false)
   assert.equal(companionRests({ ...worn, besideOwner: true, resting: false, dead: true }), false)
   assert.equal(companionRests({ ...worn, besideOwner: true, resting: false, settings: undefined }), false)
+})
+
+test("two Priests split rescues, prioritize their fallen healer, and release a failed or expired cast", () => {
+  const aid = createAidPlan()
+  const ctx = makeCtx("High Priest", { aid })
+  ctx.party.members.get(200).hp = 0
+  ctx.party.members.set(300, { accountId: 300, online: true, job: 8, dead: true, x: 22, y: 20 })
+  const first = decideAction(ctx)
+  assert.equal(first.skill, skills.resurrection)
+  assert.equal(first.targetId, 300)
+  aid.sent(ctx.party, 999, first, ctx.now)
+  assert.equal(decideAction(ctx).targetId, 200)
+  aid.failed(ctx.party, 999, first.skill, first.targetId)
+  assert.equal(decideAction(ctx).targetId, 300)
+  aid.sent(ctx.party, 999, first, ctx.now)
+  ctx.now += 3100
+  assert.equal(decideAction(ctx).targetId, 300)
+  ctx.self.sp = 5
+  ctx.inventory = new Map([[8, { id: consumables.yggLeaf, index: 8, count: 2 }]])
+  assert.equal(decideAction(ctx).type, "useItemOn")
+})
+
+test("an instance wipe gives a Priest first use of a token, then allows a backup after a timeout", () => {
+  const aid = createAidPlan()
+  const priest = makeCtx("Priest", { aid, deadSince: 89000 })
+  const sniper = makeCtx("Sniper", { aid, deadSince: 89000 })
+  priest.self.dead = sniper.self.dead = true
+  assert.equal(decideAction(sniper).type, "waitDead")
+  const revive = decideAction(priest)
+  assert.equal(revive.type, "autoRevive")
+  aid.sent(priest.party, 100, revive, priest.now)
+  sniper.now += 5500
+  assert.equal(decideAction(sniper).type, "waitDead")
+  sniper.now += 2000
+  assert.equal(decideAction(sniper).type, "autoRevive")
+  sniper.inventory.clear()
+  assert.equal(decideAction(sniper).type, "waitDead")
+})
+
+test("a party heals before leaving the save point, and a wounded attacker retreats towards its healer", () => {
+  const aid = createAidPlan()
+  const priest = makeCtx("High Priest", { aid, map: "prontera" })
+  priest.self.hp = 2000
+  priest.party.members.get(200).hp = 1
+  const first = regroupAfterDefeat(priest, 112000)
+  assert.equal(first.targetId, 200)
+  aid.sent(priest.party, 999, first, priest.now)
+  assert.equal(regroupAfterDefeat(priest, 112000).targetId, 100)
+  assert.equal(regroupAfterDefeat(priest, 99999), undefined)
+  const fighter = makeCtx("Stalker", { map: "prt_fild08", inventory: new Map() })
+  fighter.self.hp = 2200
+  fighter.party.members.set(300, { accountId: 300, online: true, job: 4009, x: 11, y: 20 })
+  fighter.units.set(501, { id: 501, job: 1002, kind: 5, position: { x: 26, y: 20 } })
+  const retreat = decideAction(fighter)
+  assert.equal(retreat.type, "move")
+  assert.ok(retreat.x < 20)
+  assert.equal(regroupAfterDefeat(fighter, 112000), undefined)
+  fighter.self.hp = 9500
+  assert.ok(decideAction(fighter).x > 20)
+})
+
+test("Pre-Renewal attack and defence axes guide bow and spell choices and preserve a fallback", () => {
+  const rates = damageRates(new Map([[1002, { element: "Earth", elementLevel: 3 }]]), [
+    { Level: 3, Earth: { Earth: -25 }, Water: { Earth: 75 }, Fire: { Earth: 200 }, Wind: { Earth: 0 } },
+  ])
+  const units = new Map([[501, { id: 501, job: 1002, kind: 5, position: { x: 26, y: 20 } }]])
+  const wiz = makeCtx("Wizard", { damageRates: rates, units })
+  wiz.statuses.set(100, new Map([[efst.energyCoat, Infinity]]))
+  assert.equal(decideAction(wiz).skill, skills.fireBolt)
+  wiz.cooldowns.set(skills.fireBolt, wiz.now + 500)
+  assert.equal(decideAction(wiz).skill, skills.coldBolt)
+  units.set(502, { id: 502, job: 1002, kind: 5, position: { x: 27, y: 20 } })
+  assert.equal(decideAction(wiz).skill, skills.meteorStorm)
+  const hunter = makeCtx("Hunter", { damageRates: rates, units })
+  hunter.statuses.set(100, new Map([[efst.concentration, Infinity]]))
+  hunter.inventory.set(8, { index: 8, id: consumables.fireArrow, count: 1 })
+  assert.equal(decideAction(hunter).index, 8)
+  hunter.inventory.get(8).equipped = 0x8000
+  assert.equal(decideAction(hunter).skill, skills.doubleStrafe)
+  hunter.inventory.get(8).count = 0
+  assert.equal(decideAction(hunter).index, 7)
+})
+
+test("two Professors interrupt a boss and a second caster in the same turn", () => {
+  const ctx = makeCtx("Professor", { aid: createAidPlan() })
+  ctx.units.set(501, { id: 501, kind: 5, job: 1002, position: { x: 24, y: 20 }, castingUntil: 101000 })
+  ctx.units.set(502, { id: 502, kind: 5, job: 1039, position: { x: 25, y: 20 }, castingSkill: 653, castingUntil: 102000 })
+  const first = decideAction(ctx)
+  assert.equal(first.skill, skills.spellBreaker)
+  assert.equal(first.targetId, 502)
+  ctx.aid.sent(ctx.party, 999, first, ctx.now)
+  assert.equal(decideAction(ctx).targetId, 501)
+})
+
+test("performers can use the last special arrows and wait for the server to confirm equipment", () => {
+  const ctx = makeCtx("Clown", { party: undefined })
+  ctx.units.set(502, { id: 502, kind: 5, job: 1002, position: { x: 26, y: 20 } })
+  assert.equal(decideAction(ctx).index, 7)
+  ctx.nextAmmoAt = ctx.now + 1000
+  assert.notEqual(decideAction(ctx)?.type, "equip")
+  ctx.inventory.get(7).equipped = 0x8000
+  ctx.now += 2000
+  assert.equal(decideAction(ctx).skill, skills.arrowVulcan)
+})
+
+test("attackers regroup after heavy party losses without dragging the tank back or overriding Stay", () => {
+  const ctx = makeCtx("Stalker", { map: "prt_fild08" })
+  ctx.party.members.get(200).x = 12
+  for (const id of [300, 400]) ctx.party.members.set(id, { accountId: id, online: true, job: 11, dead: true, x: 23, y: 20 })
+  ctx.units.set(501, { id: 501, kind: 5, job: 1002, position: { x: 26, y: 20 } })
+  assert.ok(decideAction(ctx).x < 20)
+  const allies = partyAllies(ctx)
+  const mobs = [...ctx.units.values()]
+  assert.equal(rallyPoint({ ...ctx, holdPosition: true }, allies, mobs), undefined)
+  assert.equal(rallyPoint({ ...ctx, companionDuty: "tank" }, allies, mobs), undefined)
 })

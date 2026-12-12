@@ -58,9 +58,12 @@ export const toolDealers = Object.freeze({
   umbala: { map: "um_in", x: 104, y: 124, door: { x: 138, y: 129 } },
 })
 
-// What the Tool Dealers' potions and wings weigh (db/pre-re/item_db_usable.yml), in tenths as rAthena keeps them,
-// so a bot never buys itself over half its weight, where natural recovery stops.
-export const shopWeights = Object.freeze({ 501: 70, 502: 100, 503: 130, 504: 150, 601: 50, 602: 50 })
+// Item weights in tenths from rAthena db/pre-re/item_db_{etc,usable}.yml.
+export const shopWeights = Object.freeze({
+  501: 70, 502: 100, 503: 130, 504: 150, 601: 50, 602: 50,
+  610: 100, 678: 100, 715: 30, 717: 30, 1750: 1, 1751: 2, 1752: 2, 1757: 1,
+  7135: 10, 7136: 10, 7139: 10, 7142: 10,
+})
 
 // Healing potions a bot drinks, best first: its build's Condensed White Potions and Mastela Fruit, then what a
 // Tool Dealer sells (White, Yellow, Orange, Red). combat.mjs decideSurvival drinks them in this order.
@@ -75,6 +78,48 @@ const countOf = (inventory, id) => {
   let total = 0
   for (const item of inventory.values()) if (item.id === id) total += item.count
   return total
+}
+
+// The optional Bifrost sellers stand together in Prontera (rathena/npc/bifrost_supplies.txt).
+// The ordinary Tool Dealer and Yuno's street seller also work on hosts without helpers
+// (rAthena npc/merchants/shops.txt). Each purchase still requires the item on the live list.
+const pronteraShop = (x, namePattern) => ({ town: "prontera", map: "prontera", x, y: 180, namePattern })
+const vendors = {
+  arrows: pronteraShop(149, /^Archer Supplies/i),
+  gems: pronteraShop(164, /^Mage Supplies/i),
+  poison: pronteraShop(152, /^Assassin Supplies/i),
+  bottles: pronteraShop(146, /^Alchemist Supplies/i),
+  leaves: pronteraShop(143, /^Adventurer Supplies/i),
+}
+const ordinaryVendors = {
+  arrows: { town: "prontera", ...toolDealers.prontera, namePattern: /^Tool Dealer/i },
+  gems: { town: "yuno", map: "yuno", x: 163, y: 187, namePattern: /^Magical Item Seller/i },
+}
+
+// Keep enough for a hunting trip. A Professor's initial Hocus Pocus stock is deliberately
+// larger than an ordinary refill. Do not spend the travel budget replacing all 500 stones.
+function supplyTargets(job) {
+  const c = consumables
+  const targets = []
+  if (job?.arrows || job?.lightArrows) targets.push([c.arrow, job.arrows ? 1200 : 600, "arrows"])
+  if (job?.arrows) targets.push([c.silverArrow, 200, "arrows"], [c.fireArrow, 150, "arrows"], [c.immaterialArrow, 100, "arrows"])
+  if (job?.gems) targets.push([c.blueGem, job.gems, "gems"])
+  if (job?.yellowGems) targets.push([c.yellowGem, job.yellowGems, "gems"])
+  if (job?.poison) targets.push([c.poisonBottle, 10, "poison"])
+  if (job?.bottles) targets.push([c.acidBottle, 40, "bottles"], [c.fireBottle, 40, "bottles"])
+  if (job?.coats) targets.push([c.coatingBottle, 15, "bottles"])
+  if (job?.homunculus) targets.push([c.embryo, 2, "bottles"])
+  if (job?.yggLeaves) targets.push([c.yggLeaf, 3, "leaves"])
+  return targets
+}
+
+/** One class seller to visit before the next hunt, when stock falls to a fifth of the target. */
+export function supplyVendor(job, inventory, helpers) {
+  for (const [id, target, kind] of supplyTargets(job)) {
+    const shop = (helpers ? vendors : ordinaryVendors)[kind]
+    if (!shop || (!helpers && id !== consumables.arrow && id !== consumables.blueGem)) continue
+    if (countOf(inventory, id) <= target / 5) return shop
+  }
 }
 
 /** How many healing potions a bot carries, of every kind it drinks. */
@@ -104,11 +149,10 @@ export function storable(inventory, keep) {
 }
 
 /**
- * What a bot buys from a Tool Dealer's `goods` ({ id, price } from the shop's list): Butterfly Wings back up to
- * five, then the best healing potion on sale until it carries `potionsWanted`, as far as its Zeny and half its
- * weight allow. Weights are in tenths, as rAthena sends them.
+ * Buy wings, class supplies and healing potions from the actual shop list. Cap total weight
+ * at 45% to leave room for loot and natural regeneration. rAthena sends weights in tenths.
  */
-export function shoppingList(goods, inventory, { zeny = 0, weight = 0, maxWeight = 0, potionsWanted = 30 } = {}) {
+export function shoppingList(goods, inventory, { zeny = 0, weight = 0, maxWeight = 0, potionsWanted = 30, job } = {}) {
   const order = []
   let budget = zeny
   let room = maxWeight > 0 ? Math.floor(maxWeight * 0.45) - weight : Infinity
@@ -124,6 +168,11 @@ export function shoppingList(goods, inventory, { zeny = 0, weight = 0, maxWeight
     return amount
   }
   buy(consumables.butterflyWing, 5 - countOf(inventory, consumables.butterflyWing))
+  // Buy the most depleted stacks first, so an almost full stack cannot crowd out a missing one.
+  const supplies = supplyTargets(job).map(([id, target]) => ({ id, target, have: countOf(inventory, id) }))
+  for (const { id, target, have } of supplies.sort((a, b) => a.have / a.target - b.have / b.target)) {
+    if (have < target / 2) buy(id, target - have)
+  }
   const potion = shopPotions.find(id => goods.some(entry => entry.id === id))
   if (potion) buy(potion, potionsWanted - potionCount(inventory))
   return order

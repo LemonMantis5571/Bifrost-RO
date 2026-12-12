@@ -155,7 +155,13 @@ Between those, town bots run errands with the game's own NPCs: they make their t
 
 Bots also take hunting quests, hunters and town bots alike. Each walks to a quest NPC on the fields, takes a quest so it shows in its Quest Log, hunts that monster while the server counts the kills, and comes back for the EXP, often for another round. The NPCs are the game's own: the 18 iRO repeatable hunting quests for levels 2 to 98 (Langry and the Fabres near Geffen, Gregor and the Peco Pecos near Morocc, and more; rAthena ships them switched off, Bifrost's game server loads them, so players can take them too), and Myu's Favor on a Geffen field, a thousand Kobold Archers and not one Wild Rose, for level 99. A hunt broken off for town stays in the Quest Log and is taken up again.
 
+Independent bots check their class supplies before heading out. With **Class Supply Sellers** enabled, they visit Prontera for arrows, gemstones, bottles and other ingredients. Without those helpers they can still buy ordinary arrows in Prontera and Blue Gemstones in Yuno. They pay the shop's prices and keep their load under 45% of capacity when buying. Recruited companions leave class supplies to their owner.
+
 ### In your party
+
+After a defeat, bots heal nearby allies before setting off again. Priests rescue other healers first and coordinate casts so they can revive different party members. In an instance, a Priest gets first chance to use a Token of Siegfried after a wipe. Wounded attackers can fall back toward a nearby healer or party leader while tanks cover them.
+
+Archers and casters choose arrows and spells using the host's Pre-Renewal monster elements and damage tables. Wizards consider the whole pack. Sages and Professors prioritize dangerous boss casts and split interrupts across targets.
 
 Invite a bot by character name (`Alt+Z`) and it joins your party, follows you from map to map, and fights, heals, buffs and resurrects the way its class does: High Priests heal and revive, Paladins tank and use Devotion, High Wizards cast on packs of monsters, Snipers keep their distance. Bots go through the Endless Tower with you. Talk to them in party chat, to all of them or to one by name (`Galen buff`):
 

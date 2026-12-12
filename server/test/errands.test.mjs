@@ -6,7 +6,7 @@ import {
 import { homeLayout } from "../bots/builds.mjs"
 import {
   baseTownFor, chooseErrand, healingPotions, kafras, partyGroundFor, partyName, pickCompanions, potionCount, sellable,
-  shoppingList, storable, toolDealers,
+  shoppingList, storable, supplyVendor, toolDealers,
 } from "../bots/errands.mjs"
 import { withoutDoors } from "../bots/navigation.mjs"
 
@@ -212,4 +212,29 @@ test("walking about keeps off a map's doors, but the map's own cells are left as
   for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (!gate.cells[y * 7 + x]) closed.push(`${x},${y}`)
   assert.equal(closed.length, 15)
   assert.ok(closed.includes("1,2") && closed.includes("5,4") && !closed.includes("0,3") && !closed.includes("3,5"))
+})
+
+test("low class supplies route to an enabled seller, with ordinary shops for arrows and blue gems", () => {
+  const bag = new Map()
+  assert.equal(supplyVendor(jobOf("Gypsy"), bag, false).map, "prt_in")
+  assert.equal(supplyVendor(jobOf("High Priest"), bag, false).map, "yuno")
+  assert.equal(supplyVendor(jobOf("Creator"), bag, false), undefined)
+  assert.equal(supplyVendor(jobOf("Creator"), bag, true).x, 146)
+  assert.equal(supplyVendor(jobOf("Assassin Cross"), bag, true).x, 152)
+  bag.set(1, { id: 1750, count: 100 })
+  bag.set(2, { id: 1750, count: 21 })
+  assert.equal(supplyVendor(jobOf("Clown"), bag, true), undefined)
+  bag.get(2).count--
+  assert.equal(supplyVendor(jobOf("Clown"), bag, true).x, 149)
+})
+
+test("a class refill counts the bag, live prices and remaining weight and buys only listed goods", () => {
+  const goods = [{ id: 1750, price: 1 }, { id: 717, price: 600 }, { id: 7136, price: 200 }, { id: 7135, price: 200 }]
+  const buy = (job, zeny, weight = 0, bag = new Map()) => shoppingList(goods, bag, { job: jobOf(job), zeny, weight, maxWeight: 30000 })
+  assert.deepEqual(buy("High Priest", 1e6, 0, new Map([[2, { id: 717, count: 1 }]])), [{ id: 717, amount: 89 }])
+  assert.deepEqual(buy("High Priest", 1199), [{ id: 717, amount: 1 }])
+  assert.deepEqual(buy("Gypsy", 2000, 13482), [{ id: 1750, amount: 18 }])
+  assert.deepEqual(buy("Creator", 1e6), [{ id: 7136, amount: 40 }, { id: 7135, amount: 40 }])
+  assert.deepEqual(buy("Knight", 1e6), [])
+  assert.deepEqual(buy("High Priest", 1e6, 13500), [])
 })

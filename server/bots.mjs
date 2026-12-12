@@ -31,7 +31,9 @@ import {
   ownBaseFor, queueForMap, queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape,
   marchIndependently, unstackCell, withBattlefieldWalls,
 } from "./bots/battle.mjs"
-import { afterCastDelays, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
+import { createAidPlan } from "./bots/recovery.mjs"
+import { loadCombatData } from "./bots/elements.mjs"
+import { afterCastDelays, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, regroupAfterDefeat, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
@@ -40,7 +42,7 @@ import {
 } from "./bots/navigation.mjs"
 import {
   baseTownFor, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyGroundFor, partyName, pickCompanions,
-  potionCount, sellable, shoppingList, storable, toolDealers,
+  potionCount, sellable, shoppingList, storable, supplyVendor, toolDealers,
 } from "./bots/errands.mjs"
 import {
   applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, questItems, sparedMonsters,
@@ -129,6 +131,7 @@ export async function runBots({
   const { approachCell } = await import("../client/controls.mjs")
   globalThis.location = new URL(url)
 
+  const combatData = battleground ? {} : await loadCombatData(root)
   const nativeWorldWarps = warps ?? await loadWorldWarps(root)
   const worldWarps = structuredClone(nativeWorldWarps)
   const travelGraph = buildTravelGraph(worldWarps)
@@ -202,6 +205,7 @@ export async function runBots({
     recent: new Map(),
     catalog: undefined,
   }
+  let classSellers = false
   const ratesPath = path.join(root, ".bifrost", "admin-rates.json")
   const refreshAdminSettings = async () => {
     try {
@@ -216,6 +220,7 @@ export async function runBots({
         enabled: allowWarper && Boolean(saved?.npcs?.warper ?? saved?.helpers ?? true),
         mode: saved?.warperMode === "towns_only" ? "towns_only" : "all",
       }
+      classSellers = Boolean(saved?.npcs?.classSupplies ?? saved?.helpers)
       worldHunts.enabled = saved?.botMvpHunts !== false
     } catch {
       llmConfig = { ...defaultLlmConfig }
@@ -262,6 +267,7 @@ export async function runBots({
   const partyPacer = new ChatPacer({ gap: 3500, own: 12000 })
   const greeted = new Set()
   const announcedMvps = new Set()
+  const aid = createAidPlan()
   const bots = []
   const population = createBotIndex(townMapSet)
   let stopping = false
@@ -840,6 +846,7 @@ export async function runBots({
       this.lootAttempts.clear()
       this.aggroTargets.clear()
       this.failedResTargets.clear()
+      if (this.dead) this.recoverUntil = this.enteredMapAt + 12000
       this.dead = false
       this.deadSince = 0
       this.sitting = false
@@ -1422,7 +1429,10 @@ export async function runBots({
             this.castTimes.set(event.skill, event.duration)
           } else {
             const unit = this.units.get(event.source)
-            if (unit) unit.castingUntil = until
+            if (unit) {
+              unit.castingUntil = until
+              unit.castingSkill = event.skill
+            }
             // An enemy's casting circle on the ground: step out before the spell lands.
             if (!event.target && (this.#isEnemy(event.source) || unit?.kind === 5)) {
               noteDanger(this.dangers, { ...event, now, castMs: event.duration || 0, seen: now + this.reactionMs })
@@ -1438,6 +1448,7 @@ export async function runBots({
         case "castCancel":
           if (event.id === this.accountId) {
             this.castingUntil = 0
+            if (this.lastSkillSent) aid.failed(this.party, this.accountId, this.lastSkillSent.skill, this.lastSkillSent.targetId)
             // Something hit the bot: it holds its long casts until it is clear (combat.mjs castWouldBreak), so it
             // does not start the same one again at once from the same spot.
             this.lastHitAt = now
@@ -1450,6 +1461,7 @@ export async function runBots({
         case "skillFailed":
           this.castingUntil = 0
           if (event.skill === this.pendingMark?.skill) this.#takeBackMark()
+          if (event.skill === this.lastSkillSent?.skill) aid.failed(this.party, this.accountId, event.skill, this.lastSkillSent?.targetId)
           if (this.job.song && event.skill === this.job.song) this.performingUntil = 0
           // Raging Palm Strike is refused only without Explosion Spirits: whatever the bot thought, Fury is off.
           if (event.skill === skills.palmStrike) this.statuses.get(this.accountId)?.delete(efst.explosionSpirits)
@@ -1577,6 +1589,7 @@ export async function runBots({
         case "revive":
           if (event.id === this.accountId) {
             this.dead = false
+            this.recoverUntil = now + 12000
             this.deadSince = 0
           } else {
             const unit = this.units.get(event.id)
@@ -2357,6 +2370,7 @@ export async function runBots({
           return true
         case "autoRevive":
           this.session.autoRevive()
+          aid.sent(this.party, this.accountId, action, now)
           if (action.emote !== undefined) setTimeout(() => !stopping && this.session.emote(action.emote), 400)
           this.lastActionAt = now
           return true
@@ -2376,6 +2390,7 @@ export async function runBots({
           if (this.sitting) this.session.sit(false)
           this.pendingItemSkillTarget = { targetId: action.targetId, expiresAt: now + 3500 }
           this.session.use(action.index)
+          aid.sent(this.party, this.accountId, action, now)
           this.lastItemAt = now
           this.lastActionAt = now
           if (action.callout === "resurrecting" && this.party && partyPacer.take(this.plan.name)) {
@@ -2383,6 +2398,7 @@ export async function runBots({
           }
           return true
         case "equip":
+          if (action.location === wear.arrow) this.nextAmmoAt = now + 1500
           this.session.equip(action.index, action.location)
           this.lastActionAt = now
           return true
@@ -2404,6 +2420,7 @@ export async function runBots({
           const unit = this.units.get(action.targetId)
           if (unit?.position) this.#face(unit.position)
           this.session.useSkill(action.skill, action.level, action.targetId)
+          aid.sent(this.party, this.accountId, action, now)
           this.lastSkillSent = { skill: action.skill, targetId: action.targetId, at: now }
           const reuse = reuseDelays.get(action.skill)
           if (reuse) this.cooldowns.set(action.skill, Math.max(this.cooldowns.get(action.skill) ?? 0, now + reuse))
@@ -2823,6 +2840,10 @@ export async function runBots({
           || (this.errand?.kind === "member" && ["mvp", "biolab", "hocus", "branch"].includes(this.errand.leader?.errand?.kind))
           ? this.walkGrid ?? this.grid : this.grid,
         groundCells: groundCellsFor(this.map),
+        damageRates: combatData.rates,
+        aid: battleground ? undefined : aid,
+        holdPosition: this.partyOrder === "stay",
+        nextAmmoAt: this.nextAmmoAt,
         job: this.job,
         anchor: anchor ?? livePos,
         stance: this.stance,
@@ -3235,6 +3256,16 @@ export async function runBots({
         && visibleMonsters(this.#combatContext(now, this.position), 2).length > 0
       if (this.#escapeWhenCornered(now)) return this.#pause(700)
 
+      if (!this.dead && now < this.recoverUntil) {
+        if (now < this.castingUntil) return this.#pause(250)
+        const recovery = regroupAfterDefeat(this.#combatContext(now, this.position), this.recoverUntil)
+        if (recovery) {
+          this.#executeAction(recovery, now)
+          return this.#pause(400)
+        }
+        this.recoverUntil = 0
+      }
+
       // Priority 1: Rejoin the party leader when on another map (or entering Endless Tower from `e_tower`).
       // Run survival checks (potions / respawn if dead) first, then travel immediately instead of stalling on local mobs/buffs.
       if (!pinned && this.#needsMapTravel(leader, now)) {
@@ -3495,7 +3526,7 @@ export async function runBots({
       )
       if (!chosen) return false
       try {
-        worldHunts.catalog ??= loadMvpCatalog(root)
+        worldHunts.catalog ??= loadMvpCatalog(root, combatData.stats)
       } catch (error) {
         worldHunts.allowed = false
         log(`Bot MVP hunts are off: ${error.message}`)
@@ -3672,6 +3703,17 @@ export async function runBots({
 
     /** Starts the errand `chooseErrand` picks, if there is one; otherwise decides when to think about it again. */
     #startErrand(now) {
+      // Special trips are for independent bots. A companion's owner manages its inventory,
+      // and a bot never leaves a party to shop or loops on a closed or unaffordable seller.
+      if (!this.party && !this.companion?.owner && this.zeny > 0 && this.maxWeight > 0 && this.weight < this.maxWeight * 0.42
+        && now >= (this.nextSupplyAt ?? 0)) {
+        const vendor = supplyVendor(this.job, this.inventory, classSellers)
+        if (vendor) {
+          this.nextSupplyAt = now + 10 * 60000
+          this.errand = { kind: "town", town: vendor.town, vendor, steps: ["shop"], since: now, tries: 0, stuck: 0 }
+          return true
+        }
+      }
       if (this.#startWorldHunt(now)) return true
       if (this.#startBiolabRun(now)) return true
       if (this.#startHocusParty(now)) return true
@@ -3807,7 +3849,7 @@ export async function runBots({
         errand.stuck = 0
       }
       // Where the step happens: the town, or the map its Tool Dealer stands on (a shop's room, Morocc's ruins).
-      const shop = step === "shop" ? toolDealers[errand.town] : undefined
+      const shop = step === "shop" ? errand.vendor ?? toolDealers[errand.town] : undefined
       const where = shop?.map ?? errand.town
       const here = this.#livePosition(now)
       if (this.map !== where) {
@@ -3840,14 +3882,14 @@ export async function runBots({
       }
       if (this.walkConfirmed && now < this.walkEnd) return this.#pause(300)
       const npc = step === "shop"
-        ? findNamedNpc(this.units.values(), { namePattern: /tool dealer/i, near: spot, maxDist: 6 })
+        ? findNamedNpc(this.units.values(), { namePattern: shop.namePattern ?? /tool dealer/i, near: spot, maxDist: errand.vendor ? 1 : 6 })
         : findNamedNpc(this.units.values(), { sprites: kafraNpcSprites, namePattern: /^Kafra/i, near: spot, maxDist: 6 })
       if (!npc) {
         if (++errand.tries > 6) nextStep()
         return this.#pause(1000)
       }
       this.#face(npc.position)
-      await (step === "shop" ? this.#atShop(npc) : this.#atKafra(npc, step)).catch(error => {
+      await (step === "shop" ? this.#atShop(npc, errand.vendor) : this.#atKafra(npc, step)).catch(error => {
         if (!stopping && roster.length <= 16) log(`${this.plan.name}: ${error.message}`)
       })
       nextStep()
@@ -3860,7 +3902,7 @@ export async function runBots({
      * At a Tool Dealer: sells the loot, then buys Butterfly Wings and potions, with the NPC shop packets a
      * player's client sends (click, ZC_SELECT_DEALTYPE, sell or buy list, the deal).
      */
-    async #atShop(npc) {
+    async #atShop(npc, vendor) {
       const open = async sell => {
         const choice = this.until(event => event.type === "shopChoice", "the Tool Dealer", 6000)
         this.session.talkToNpc(npc.id)
@@ -3875,7 +3917,7 @@ export async function runBots({
         await done
         this.session.shopClose()
       }
-      const loot = sellable(this.inventory, this.#keep(), questItems(this.questLog))
+      const loot = vendor ? [] : sellable(this.inventory, this.#keep(), questItems(this.questLog))
       if (loot.length) {
         const offer = await open(true)
         const takes = new Set(offer.items.map(item => item.index))
@@ -3885,7 +3927,10 @@ export async function runBots({
         await this.#pause(between(800, 1600, this.random))
       }
       const goods = await open(false)
-      const order = shoppingList(goods.items, this.inventory, { zeny: this.zeny, weight: this.weight, maxWeight: this.maxWeight })
+      const order = shoppingList(goods.items, this.inventory, {
+        zeny: this.zeny, weight: this.weight, maxWeight: this.maxWeight,
+        job: this.companion?.owner ? undefined : this.job,
+      })
       if (order.length) await deal(items => this.session.shopBuy(items), order)
       else this.session.shopClose()
     }

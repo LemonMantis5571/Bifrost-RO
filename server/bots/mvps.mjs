@@ -29,12 +29,12 @@ export function parseBossSpawns(text) {
   return spawns
 }
 
-/** The `Mobs` of mob_db.yml as `{ id, name, level, hp, atk, def, mdef, race, element, elementLevel, size }`, for `ids` only. */
+/** The `Mobs` of mob_db.yml as `{ id, name, level, hp, atk, def, mdef, race, element, elementLevel, size }`, restricted to `ids` when given. */
 export function parseMobDb(text, ids) {
-  const wanted = new Set(ids)
+  const wanted = ids && new Set(ids)
   const out = new Map()
   for (const mob of parse(String(text))?.Body ?? []) {
-    if (!wanted.has(mob.Id)) continue
+    if (wanted && !wanted.has(mob.Id)) continue
     out.set(mob.Id, {
       id: mob.Id, name: mob.Name, level: mob.Level ?? 1, hp: mob.Hp ?? 1, atk: [mob.Attack ?? 0, mob.Attack2 ?? mob.Attack ?? 0],
       def: mob.Defense ?? 0, mdef: mob.MagicDefense ?? 0, race: mob.Race ?? "Formless", element: mob.Element ?? "Neutral",
@@ -50,11 +50,11 @@ const filesUnder = dir => readdirSync(dir).flatMap(name => {
 })
 
 /** Every MVP as `{ ...stats, spawns: [{ map, x, y, xs, ys, respawnMs, windowMs }] }`, from the host's rAthena copy. */
-export function loadMvpCatalog(root) {
+export function loadMvpCatalog(root, monsterStats) {
   const rathena = path.join(root, ".bifrost", "rathena")
   const spawns = filesUnder(path.join(rathena, "npc", "pre-re", "mobs")).filter(file => file.endsWith(".txt"))
     .flatMap(file => parseBossSpawns(readFileSync(file, "utf8")))
-  const stats = parseMobDb(readFileSync(path.join(rathena, "db", "pre-re", "mob_db.yml"), "utf8"), spawns.map(spawn => spawn.id))
+  const stats = monsterStats ?? parseMobDb(readFileSync(path.join(rathena, "db", "pre-re", "mob_db.yml"), "utf8"), spawns.map(spawn => spawn.id))
   return buildCatalog(spawns, stats)
 }
 

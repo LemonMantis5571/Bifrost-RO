@@ -7,6 +7,9 @@ import { isMvpMob } from "../../client/mvp.mjs"
 import { approachCell } from "../../client/controls.mjs"
 import { decideBiolabAction } from "./biolab.mjs"
 import { consumables, efst, emotes, skills } from "./builds.mjs"
+import { arrowFor, bestSpell, hasArrows, ratesFor } from "./elements.mjs"
+import { bossDangers } from "./mvps.mjs"
+import { rallyPoint } from "./recovery.mjs"
 import { healingPotions } from "./errands.mjs"
 import { canReach, distance, findDenseCluster, hasLineOfSight, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
 
@@ -252,18 +255,39 @@ export function companionRecovery(ctx, { settings, besideOwner, owner, resting, 
   return { type: "rest" }
 }
 
+// After a defeat, heal at the save point before running back into the field. Only wait
+// for nearby aid briefly. Normal following takes over even if the healer is out of SP.
+export function regroupAfterDefeat(ctx, until) {
+  const { now, self, party } = ctx
+  if (!party || !self.position || self.dead || !(now < until) || ctx.forceRes || ctx.forceHeal || ctx.forceBuff || ctx.forceSp) return
+  if (visibleMonsters(ctx, 13).length) return
+  if (now < ctx.actDelayUntil || [1, 2, 3, 4].includes(self.opt1)) return { type: "wait" }
+  const nearby = partyAllies(ctx).filter(a => distance(a.position, self.position) <= 9)
+  if (ctx.learnedSkills?.has(skills.heal)) {
+    const aid = decideSupport(ctx, nearby, [], true)
+    if (aid) return aid
+  }
+  const survival = decideSurvival(ctx)
+  if (survival) return survival
+  if (pct(self.hp, self.maxHp) < 0.65 && nearby.some(a => !a.dead && !a.isSelf && isSupportJob(a.job))) return { type: "wait" }
+}
+
 /** Step 1: Death & self-preservation (potions, ailment cure, Token of Siegfried). */
 export function decideSurvival(ctx) {
   const { self, job, inventory, map, now, deadSince, party, units } = ctx
   if (self.dead) {
-    const elapsed = now - (deadSince || now)
+    const elapsed = now - (deadSince ?? now)
     const inInstance = isInstanceMap(map)
     const hasLivingPriest = party && [...party.members.values()].some(m =>
       m.accountId !== self.accountId && m.online && (!m.map || !map || m.map === map) && isSupportJob(m.job)
       && !(units.get(m.accountId)?.dead || m.dead || (m.maxHp > 0 && m.hp === 0)))
-    // Inside Endless Tower (or when a living Priest is on the same map), wait for Resurrection instead of leaving.
+    // Allow a cast already in progress to land, even during catch-up travel.
+    if (ctx.aid?.pending(party, "revive", self.accountId, now)) return { type: "waitDead" }
+    // Let a Priest stand first after a wipe. A live Priest may be stranded across a gate or
+    // out of gems, so fall back to a token after a minute instead of waiting forever.
     if (inInstance) {
-      if (!hasLivingPriest && elapsed > 16000 && findItem(inventory, consumables.token)) {
+      const delay = hasLivingPriest ? 60000 : isSupportJob(self.jobId) ? 10000 : 16000
+      if (elapsed > delay && !ctx.aid?.pending(party, "token", undefined, now) && findItem(inventory, consumables.token)) {
         return { type: "autoRevive", emote: emotes.sweat }
       }
       return { type: "waitDead" }
@@ -323,17 +347,24 @@ function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
   // 1. Resurrection on dead party members (Blue Gemstone, or Yggdrasil Leaf backup when out of gems).
   //    Walks down stairs / around obstacles into clear line of sight and rotates past any blocked corpse.
   const canSkillRes = hasGem && canCast(ctx, skills.resurrection, 60)
-  const canLeafRes = !hasGem && Boolean(yggLeaf) && now - (ctx.lastItemAt ?? 0) >= 600
+  const canLeafRes = (!hasGem || (self.maxSp > 0 && self.sp < 60)) && Boolean(yggLeaf)
+    && now >= (ctx.actDelayUntil ?? 0) && now - (ctx.lastItemAt ?? 0) >= 600
+  const available = a => !ctx.aid?.pending(ctx.party, a.dead ? "revive" : "heal", a.id, now)
+  // A healer at the brink of death cannot finish a rescue across the room.
+  if (inCombat && pct(self.hp, self.maxHp) < 0.30 && canCast(ctx, skills.heal, 40)) {
+    return { type: "useSkill", skill: skills.heal, level: 10, targetId: self.accountId }
+  }
   if (canSkillRes || canLeafRes) {
     const failedRes = ctx.failedResTargets
     const fallen = allies
       .filter(a =>
-        !a.isSelf && a.dead && (a.leader || distance(self.position, a.position) <= 45)
+        !a.isSelf && a.dead && available(a) && (a.leader || distance(self.position, a.position) <= 45)
         && (!inInstance || !ctx.grid || canReach(ctx.grid, self.position, a.position, 4500)))
       .sort((a, b) => {
         const aFail = (failedRes?.get(a.id) ?? 0) > now ? 1 : 0
         const bFail = (failedRes?.get(b.id) ?? 0) > now ? 1 : 0
-        return aFail - bFail || (b.leader ? 1 : 0) - (a.leader ? 1 : 0)
+        return aFail - bFail || Number(isSupportJob(b.job)) - Number(isSupportJob(a.job))
+          || Number(Boolean(b.leader)) - Number(Boolean(a.leader)) || Number(isTankJob(b.job)) - Number(isTankJob(a.job))
           || distance(self.position, a.position) - distance(self.position, b.position)
       })[0]
     if (fallen) {
@@ -351,7 +382,7 @@ function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
 
   // 2. Emergency Heal on anyone below 68% HP (lowest HP% first).
   const urgentHeal = allies
-    .filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < 0.68 && distance(self.position, a.position) <= 14)
+    .filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < 0.68 && distance(self.position, a.position) <= 14 && available(a))
     .sort((a, b) => pct(a.hp, a.maxHp) - pct(b.hp, b.maxHp))[0]
   if (urgentHeal && canCast(ctx, skills.heal, 40)) {
     return moveIntoRange(ctx, urgentHeal.position, 8, { requireLos: true })
@@ -375,7 +406,7 @@ function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
   }
 
   // 5. Top-off Heal (< 86% HP) or Sanctuary when multiple allies are injured.
-  const injured = allies.filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < (forceHeal ? 0.96 : (ctx.healAt ?? 0.86)) && distance(self.position, a.position) <= 12)
+  const injured = allies.filter(a => !a.dead && a.maxHp > 0 && pct(a.hp, a.maxHp) < (forceHeal ? 0.96 : (ctx.healAt ?? 0.86)) && distance(self.position, a.position) <= 12 && available(a))
   if (injured.length >= 2 && spareGems && canCast(ctx, skills.sanctuary, 45) && now - (ctx.lastSanctuaryAt ?? 0) > 12000) {
     const spot = injured[0].position
     return { type: "useSkillAt", skill: skills.sanctuary, level: 7, x: spot.x, y: spot.y, tag: "sanctuary" }
@@ -423,7 +454,7 @@ function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
   if (inCombat && canCast(ctx, skills.lexAeterna, 10) && now - (ctx.lastLexAt ?? 0) > 4500) {
     const lexTarget = (mvp && distance(self.position, mvp.position) <= 9 && hasLos(ctx, mvp.position) ? mvp : undefined)
       ?? mobs.find(m => distance(self.position, m.position) <= 9 && hasLos(ctx, m.position) && (m.maxHp >= 15000 || mobs.length === 1))
-    if (lexTarget && !hasStatus(statuses, lexTarget.id, efst.lexAeterna, now)) {
+    if (lexTarget && !ctx.aid?.pending(ctx.party, "lex", lexTarget.id, now) && !hasStatus(statuses, lexTarget.id, efst.lexAeterna, now)) {
       return { type: "useSkill", skill: skills.lexAeterna, level: 1, targetId: lexTarget.id, tag: "lex" }
     }
   }
@@ -601,30 +632,40 @@ function decideCaster(ctx, allies, mobs) {
         rotation.push(skills.gravitationField)
       }
       const pickIndex = (ctx.aoeCycle ?? 0) % rotation.length
-      const chosen = rotation.slice(pickIndex).concat(rotation.slice(0, pickIndex)).find(id => canCast(ctx, id, 78))
+      const pack = losMobs.filter(m => distance(m.position, cluster) <= 4)
+      const order = rotation.slice(pickIndex).concat(rotation.slice(0, pickIndex))
+      const chosen = bestSpell(ctx, pack, order.filter(id => canCast(ctx, id, spellCost.get(id))))
       if (chosen) {
         return { type: "useSkillAt", skill: chosen, level: chosen === skills.gravitationField ? 5 : 10, x: cluster.x, y: cluster.y, tag: "aoe" }
       }
     }
-    // High Wizard signature fast burst (Napalm Vulcan — no knockback!) or Jupitel Thunder / Heaven's Drive.
-    if (canCast(ctx, skills.napalmVulcan, 70) && (ctx.aoeCycle ?? 0) % 2 === 0) {
-      return { type: "useSkill", skill: skills.napalmVulcan, level: 5, targetId: cluster.target.id, tag: "aoe" }
-    }
-    if (canCast(ctx, skills.jupitelThunder, 47)) {
-      return { type: "useSkill", skill: skills.jupitelThunder, level: 10, targetId: cluster.target.id, tag: "aoe" }
-    }
-    if (canCast(ctx, skills.heavensDrive, 28)) {
-      return { type: "useSkillAt", skill: skills.heavensDrive, level: 5, x: cluster.x, y: cluster.y, tag: "aoe" }
-    }
-    const bolt = [skills.coldBolt, skills.fireBolt, skills.lightningBolt][(ctx.aoeCycle ?? 0) % 3]
-    if (canCast(ctx, bolt, 30)) {
-      return { type: "useSkill", skill: bolt, level: 10, targetId: cluster.target.id, tag: "aoe" }
-    }
+    const burst = []
+    if ((ctx.aoeCycle ?? 0) % 2 === 0) burst.push(skills.napalmVulcan)
+    burst.push(skills.jupitelThunder, skills.heavensDrive)
+    const spell = singleSpell(ctx, cluster.target, burst)
+    if (spell) return spell
   }
 
   const target = pickTarget(ctx, mobs, allies)
   if (!target) return undefined
   return moveIntoRange(ctx, target.position, 8, { requireLos: true })
+}
+
+// SP costs at the levels the builds learn (rAthena db/pre-re/skill_db.yml).
+const spellCost = new Map([
+  [skills.stormGust, 78], [skills.meteorStorm, 64], [skills.lordOfVermilion, 96], [skills.gravitationField, 100],
+  [skills.napalmVulcan, 70], [skills.jupitelThunder, 47], [skills.heavensDrive, 44], [skills.earthSpike, 20],
+])
+
+function singleSpell(ctx, target, preferred) {
+  const bolts = [skills.coldBolt, skills.fireBolt, skills.lightningBolt]
+  const start = (ctx.aoeCycle ?? 0) % bolts.length
+  const candidates = [...preferred, ...bolts.slice(start), ...bolts.slice(0, start)]
+  const skill = bestSpell(ctx, [target], candidates.filter(id => canCast(ctx, id, spellCost.get(id) ?? 30)))
+  if (!skill) return undefined
+  if (skill === skills.heavensDrive) return { type: "useSkillAt", skill, level: 5, x: target.position.x, y: target.position.y, tag: "aoe" }
+  const level = skill === skills.napalmVulcan || skill === skills.earthSpike ? 5 : 10
+  return { type: "useSkill", skill, level, targetId: target.id, tag: "aoe" }
 }
 
 /** Ranged DPS (Hunter / Sniper) tactical AI: Buffs, Kiting, Silver Arrow on MVPs, Sharp Shooting / Double Strafe. */
@@ -653,10 +694,13 @@ function decideRanged(ctx, allies, mobs) {
   const target = pickTarget(ctx, mobs, allies)
   if (!target) return undefined
 
-  // Equip Silver Arrows on MVPs if carrying them and not already equipped.
-  if (isMvpMob(target.job, target.maxHp)) {
-    const silver = findItem(inventory, consumables.silverArrow)
-    if (silver && !silver.equipped) return { type: "equip", index: silver.index, location: 0x8000 }
+  // Give the server time to confirm an ammo switch before trying another one.
+  if (now >= (ctx.nextAmmoAt ?? 0)) {
+    const rates = ratesFor(ctx, target)
+    // On a host without monster data keep the old preference for Silver Arrows on MVPs.
+    const preferred = !rates && isMvpMob(target.job, target.maxHp) ? consumables.silverArrow : consumables.arrow
+    const equip = arrowFor(inventory, rates ?? {}, preferred)
+    if (equip) return equip
   }
 
   const dist = distance(self.position, target.position)
@@ -704,12 +748,17 @@ function decideUtility(ctx, allies, mobs) {
     if (!target) return undefined
     const dist = distance(self.position, target.position)
     if (dist > 8 || !hasLos(ctx, target.position)) return moveIntoRange(ctx, target.position, 7, { requireLos: true })
+    if (now >= (ctx.nextAmmoAt ?? 0)) {
+      const equip = arrowFor(inventory, ratesFor(ctx, target) ?? {})
+      if (equip) return equip
+    }
+    const loaded = hasArrows(inventory)
     // rAthena's SC_DANCING allows the basic performer strikes but blocks Arrow Vulcan.
-    if (!performing && ctx.learnedSkills?.has(skills.arrowVulcan) && findItem(inventory, consumables.arrow) && canCast(ctx, skills.arrowVulcan, 30)) {
+    if (!performing && ctx.learnedSkills?.has(skills.arrowVulcan) && loaded && canCast(ctx, skills.arrowVulcan, 30)) {
       return { type: "useSkill", skill: skills.arrowVulcan, level: 10, targetId: target.id }
     }
     const strike = isBard ? skills.musicalStrike : skills.throwArrow
-    if (pct(self.sp, self.maxSp) > 0.30 && findItem(inventory, consumables.arrow) && canCast(ctx, strike, 10)) {
+    if (pct(self.sp, self.maxSp) > 0.30 && loaded && canCast(ctx, strike, 10)) {
       return { type: "useSkill", skill: strike, level: 5, targetId: target.id }
     }
     // Pre-Renewal rAthena blocks normal melee/bow swings during SC_DANCING; cancel the song instead of stalling.
@@ -724,7 +773,12 @@ function decideUtility(ctx, allies, mobs) {
 
   // Sage / Professor:
   // 1. Spell Breaker on ANY enemy currently casting with clear line of sight (critical for stopping MVP Earthquake / Hell's Judgement!).
-  const castingMob = mobs.find(m => m.castingUntil && m.castingUntil > now && distance(self.position, m.position) <= 9 && hasLos(ctx, m.position))
+  // Prioritize dangerous boss spells, then the cast nearest completion. Two Professors can
+  // interrupt different enemies in the same turn without both spending SP on the first.
+  const castingMob = mobs.filter(m => m.castingUntil > now && distance(self.position, m.position) <= 9 && hasLos(ctx, m.position)
+    && !ctx.aid?.pending(ctx.party, "interrupt", m.id, now))
+    .sort((a, b) => Number(Boolean(bossDangers[b.castingSkill])) - Number(Boolean(bossDangers[a.castingSkill]))
+      || a.castingUntil - b.castingUntil)[0]
   if (castingMob && canCast(ctx, skills.spellBreaker, 10)) {
     return { type: "useSkill", skill: skills.spellBreaker, level: 5, targetId: castingMob.id }
   }
@@ -772,15 +826,11 @@ function decideUtility(ctx, allies, mobs) {
   const dist = distance(self.position, target.position)
   if (dist > 9 || !hasLos(ctx, target.position)) return moveIntoRange(ctx, target.position, 8, { requireLos: true })
   const pack = findDenseCluster(mobs.filter(m => hasLos(ctx, m.position)), self.position, 9, 3)
-  if (pack && pack.count >= 2 && canCast(ctx, skills.heavensDrive, 28)) {
+  if (pack && pack.count >= 2 && canCast(ctx, skills.heavensDrive, 44) && (ratesFor(ctx, pack.target)?.Earth ?? 100) >= 100) {
     return { type: "useSkillAt", skill: skills.heavensDrive, level: 5, x: pack.x, y: pack.y, tag: "aoe" }
   }
-  if ((ctx.aoeCycle ?? 0) % 2 === 0 && canCast(ctx, skills.earthSpike, 22)) {
-    return { type: "useSkill", skill: skills.earthSpike, level: 5, targetId: target.id, tag: "aoe" }
-  }
-  const bolt = [skills.coldBolt, skills.fireBolt, skills.lightningBolt][(ctx.aoeCycle ?? 0) % 3]
-  if (canCast(ctx, bolt, 30)) return { type: "useSkill", skill: bolt, level: 10, targetId: target.id, tag: "aoe" }
-  return { type: "attack", targetId: target.id }
+  const preferred = (ctx.aoeCycle ?? 0) % 2 === 0 ? [skills.earthSpike] : []
+  return singleSpell(ctx, target, preferred) ?? { type: "attack", targetId: target.id }
 }
 
 /** Alchemist / Creator tactical AI: Homunculus upkeep, Potion/Slim Pitcher, Chemical Protection, Acid Demo, Acid Terror, Bomb. */
@@ -1102,6 +1152,11 @@ export function decideAction(ctx) {
   if(ctx.companionDuty === "support") {
     const aid=decideSupport(ctx,allies,mobs)
     if(aid)return aid
+  }
+  const rally = rallyPoint(ctx, allies, mobs)
+  if (rally) {
+    const step = moveIntoRange(ctx, rally, 4)
+    if (step) return step
   }
   if(ctx.companionDuty === "attacker" && ctx.job.archetype === "support") {
     const target=pickTarget(ctx,mobs,allies)
