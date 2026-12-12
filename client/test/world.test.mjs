@@ -49,15 +49,19 @@ test('late route answers after cancellation cannot restore the marker',async t=>
  assert.equal(state.navigationMark,undefined)
 })
 
-test('class metadata maps every Pre-Renewal job to a role, emblem and numeric job id, and Night HUD reserves space for session EXP', () => {
+test('class metadata maps every Pre-Renewal job to a role, emblem and numeric job id', () => {
   assert.deepEqual(jobMeta('Sniper'), { icon: 'bow', role: 'ranged', id: 4012 })
   assert.deepEqual(jobMeta('Champion'), { icon: 'fist', role: 'melee', id: 4016 })
   assert.deepEqual(jobMeta('High Priest'), { icon: 'cross', role: 'support', id: 4009 })
   assert.deepEqual(jobMeta('Paladin'), { icon: 'shield', role: 'tank', id: 4015 })
   assert.equal(jobMeta('Sniper', 'support').role, 'support')
+})
+
+test('the Night menu follows the character panel as it grows to show session EXP', () => {
   const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8')
-  assert.match(css, /:root\[data-theme="night"\] \.character-card-hud:has\(\.exp-rate:not\(\[hidden\]\)\)/)
-  assert.match(css, /:root\[data-theme="night"\]:has\(\.character-card-hud \.exp-rate:not\(\[hidden\]\)\) \.dock \{ top: 176px; \}/)
+  // Both panels stay in the flow, so a second line in the purse also moves the menu down.
+  assert.match(css, /:root\[data-theme="night"\] \.character-card-hud,\s*:root\[data-theme="night"\] \.dock\s*\{[^}]*position:\s*relative/)
+  assert.doesNotMatch(css, /:root\[data-theme="night"\] \.character-card-hud\s*\{[^}]*\bheight:/)
   assert.match(css, /:root\[data-skin="on"\] \.character-card-hud \.exp-rate \{ display: none; \}/)
 })
 

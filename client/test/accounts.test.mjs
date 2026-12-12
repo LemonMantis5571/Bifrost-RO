@@ -3,6 +3,76 @@ import { test } from "node:test"
 import { accountRules, checkRegistration, registrationName } from "../accounts.mjs"
 import { GameSession } from "../session.mjs"
 import { ui } from "../strings.mjs"
+import { createScreens } from "../ui/screens.mjs"
+
+// The account screens need only ordinary elements and events until a portrait is drawn.
+function accountScreens(t, callbacks) {
+  const nodes = []
+  class Element extends EventTarget {
+    children = []
+    dataset = {}
+    classes = new Set()
+    classList = {
+      contains: key => this.classes.has(key),
+      toggle: (key, on) => on ? this.classes.add(key) : this.classes.delete(key),
+      remove: key => this.classes.delete(key),
+    }
+    setAttribute(name, value) { this[name] = value }
+    append(...children) { this.children.push(...children) }
+    replaceChildren(...children) { this.children = children }
+    click() { if (!this.disabled) this.dispatchEvent(new Event("click")) }
+    focus() {}
+  }
+  const previous = globalThis.document
+  globalThis.document = {
+    documentElement: new Element(),
+    createElement(tag) {
+      const node = new Element()
+      node.tag = tag
+      nodes.push(node)
+      return node
+    },
+  }
+  t.after(() => { globalThis.document = previous })
+  const screens = createScreens(new Element(), callbacks)
+  const find = name => nodes.find(node => [node.name, node.className, node.textContent, node.tag].includes(name))
+  return { screens, find }
+}
+
+test("password visibility resets when changing forms and submitting a sign-in", t => {
+  let sent
+  const { find } = accountScreens(t, { onLogin: (name, password) => { sent = password } })
+  const input = find("password")
+  const toggle = find("password-toggle")
+  toggle.click()
+  assert.equal(input.type, "text")
+  find(ui.login.createAccount).click()
+  assert.equal(input.type, "password")
+  find(ui.register.back).click()
+  input.value = "secret1"
+  toggle.click()
+  find("form").dispatchEvent(new Event("submit"))
+  assert.equal(sent, "secret1")
+  assert.equal(input.type, "password")
+  assert.equal(input.value, "")
+})
+
+test("managing a pending deletion targets its own character even when another slot is selected", t => {
+  let cancelled
+  const { screens, find } = accountScreens(t, { onDeleteCancel: character => { cancelled = character } })
+  const pending = { slot: 1, name: "Freyja", map: "prontera", deleteDate: 120 }
+  screens.showCharacters([{ slot: 0, name: "Thorgrim", map: "geffen" }, pending], true)
+  const manage = find(ui.characters.manage)
+  assert.equal(manage["aria-expanded"], "false")
+  manage.click()
+  assert.equal(manage["aria-expanded"], "true")
+  const actions = find("character-list").children[1].children.find(node => node.className === "character-actions")
+  actions.children.find(button => button.textContent === ui.characters.cancelDelete).click()
+  assert.equal(cancelled, pending)
+  screens.showCharacters([], true)
+  assert.equal(manage.hidden, true)
+  assert.equal(manage["aria-expanded"], "false")
+})
 
 test("account names are 6 to 21 letters or digits and passwords at least 6 characters", () => {
   const ok = { name: "Thorgrim", password: "secret1", repeat: "secret1" }

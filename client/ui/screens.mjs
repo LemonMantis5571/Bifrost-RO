@@ -23,6 +23,25 @@ const readSavedId = () => { try { return localStorage.getItem(savedIdKey) ?? "" 
 const writeSavedId = value => { try { value ? localStorage.setItem(savedIdKey, value) : localStorage.removeItem(savedIdKey) } catch { /* private mode */ } }
 const pad = number => String(number).padStart(2, "0")
 
+// Keep the toggle outside the label so pressing it never also activates the input.
+function passwordField(title, input, hint) {
+  const toggle = el("button", {
+    class: "password-toggle", type: "button", textContent: ui.login.show,
+    onClick: () => reveal(input.type === "password"),
+  })
+  function reveal(visible) {
+    input.type = visible ? "text" : "password"
+    toggle.textContent = visible ? ui.login.hide : ui.login.show
+    const field = title === ui.register.repeat ? ui.register.confirmation : title
+    toggle.setAttribute("aria-label", `${toggle.textContent} ${field.toLowerCase()}`)
+  }
+  reveal(false)
+  const root = el("div", { class: "password-field" },
+    el("label", { class: "field" }, el("span", { textContent: title }), input, hint && el("small", { textContent: hint })),
+    toggle)
+  return { root, conceal: () => reveal(false) }
+}
+
 const brand = () => el("div", { class: "brand" },
   el("div", { class: "brand-mark", "aria-hidden": "true" }),
   el("div", {},
@@ -39,6 +58,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   // ---- sign in ----
   const username = el("input", { name: "username", required: true, maxLength: 23, autocomplete: "username", spellcheck: false, value: readSavedId() })
   const password = el("input", { name: "password", type: "password", required: true, maxLength: 23, autocomplete: "current-password" })
+  const loginPassword = passwordField(ui.login.password, password)
   const submit = el("button", { class: "btn primary", type: "submit", textContent: ui.login.submit })
   // The login window's first box, which the game uses to pick a server: here the one host there is.
   const server = el("span", { class: "login-server", textContent: ui.appName, "aria-hidden": "true" })
@@ -47,20 +67,24 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
     onSubmit: event => {
       event.preventDefault()
       writeSavedId(saveId.checked ? username.value.trim() : "")
+      loginPassword.conceal()
       onLogin(username.value.trim(), password.value)
       password.value = ""
     },
   },
   server,
   el("label", { class: "field" }, el("span", { textContent: ui.login.username }), username),
-  el("label", { class: "field" }, el("span", { textContent: ui.login.password }), password),
-  el("label", { class: "login-save" }, saveId, el("span", { textContent: ui.login.saveId })),
+  loginPassword.root,
+  el("label", { class: "login-save" }, saveId, el("span", { class: "save-short", textContent: ui.login.saveId }),
+    el("span", { class: "save-long", textContent: ui.login.remember })),
   submit)
 
   // ---- create an account ----
   const newUsername = el("input", { name: "new-username", required: true, maxLength: 21, autocomplete: "username", spellcheck: false })
   const newPassword = el("input", { name: "new-password", type: "password", required: true, maxLength: 23, autocomplete: "new-password" })
   const repeatPassword = el("input", { name: "repeat-password", type: "password", required: true, maxLength: 23, autocomplete: "new-password" })
+  const registrationPassword = passwordField(ui.register.password, newPassword, ui.register.passwordHint)
+  const confirmation = passwordField(ui.register.repeat, repeatPassword)
   const sex = el("select", { name: "sex" },
     el("option", { value: "Male", textContent: ui.register.male }), el("option", { value: "Female", textContent: ui.register.female }))
   const registerSubmit = el("button", { class: "btn primary", type: "submit", textContent: ui.register.submit })
@@ -71,14 +95,15 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       const details = { name: newUsername.value.trim(), password: newPassword.value, repeat: repeatPassword.value }
       const problem = checkRegistration(details)
       if (problem) return setStatus(problem, true)
+      registrationPassword.conceal()
+      confirmation.conceal()
       onRegister(details.name, details.password, sex.value)
       newPassword.value = ""
       repeatPassword.value = ""
     },
   },
   el("label", { class: "field" }, el("span", { textContent: ui.register.username }), newUsername, el("small", { textContent: ui.register.usernameHint })),
-  el("label", { class: "field" }, el("span", { textContent: ui.register.password }), newPassword, el("small", { textContent: ui.register.passwordHint })),
-  el("label", { class: "field" }, el("span", { textContent: ui.register.repeat }), repeatPassword),
+  registrationPassword.root, confirmation.root,
   el("label", { class: "field" }, el("span", { textContent: ui.register.sex }), sex),
   registerSubmit)
 
@@ -93,6 +118,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   const login = el("section", { class: "screen", id: "screen-login", "aria-label": ui.appName }, loginCard)
 
   function setMode(value) {
+    for (const field of [loginPassword, registrationPassword, confirmation]) field.conceal()
     registering = value
     loginForm.hidden = value
     registerForm.hidden = !value
@@ -116,7 +142,15 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   el("label", { class: "field" }, el("span", { textContent: ui.characters.newName }), newName),
   el("button", { class: "btn wide", type: "submit", textContent: ui.characters.create }))
   const characterStatus = el("p", { class: "status-line", role: "status" })
-  const createDivider = el("div", { class: "divider", textContent: ui.characters.create })
+  const manage = el("button", {
+    class: "link-button", type: "button", "aria-expanded": "false", textContent: ui.characters.manage,
+    onClick: () => setManaging(!list.classList.contains("managing")),
+  })
+  function setManaging(active) {
+    list.classList.toggle("managing", active)
+    manage.setAttribute("aria-expanded", String(active))
+    manage.textContent = active ? ui.characters.done : ui.characters.manage
+  }
 
   // The select window's own parts, which Bifrost's look leaves out: the table of the chosen character, the
   // count of characters, the page arrows and dots, and the buttons along its foot.
@@ -169,7 +203,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   const foot = el("div", { class: "character-foot" }, leaveButton, cancelDeleteButton, deleteButton, makeButton, startButton)
 
   function play(character) {
-    for (const button of [...list.querySelectorAll("button"), startButton, makeButton, deleteButton, cancelDeleteButton]) button.disabled = true
+    for (const button of [...list.querySelectorAll("button"), manage, startButton, makeButton, deleteButton, cancelDeleteButton]) button.disabled = true
     setStatus(ui.characters.connecting)
     onSelect(character)
   }
@@ -282,8 +316,8 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   const characters = el("section", { class: "screen", id: "screen-characters", hidden: true, "aria-labelledby": "characters-title" },
     el("div", { class: "card panel" }, brand(),
       el("h2", { id: "characters-title", textContent: ui.characters.title }),
-      list, previous, next, balls, infoTable, count, createDivider, create, characterStatus, foot,
-      el("p", { class: "switch" }, el("button", { class: "link-button", type: "button", textContent: ui.characters.disconnect, onClick: onDisconnect }))),
+      list, previous, next, balls, infoTable, count, create, characterStatus, foot,
+      el("p", { class: "switch character-links" }, manage, el("button", { class: "link-button", type: "button", textContent: ui.characters.disconnect, onClick: onDisconnect }))),
     makeWindow)
 
   // ---- the host has closed ----
@@ -339,7 +373,9 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       closed.hidden = true
       characters.hidden = false
       create.hidden = !canCreate
-      createDivider.hidden = !canCreate
+      manage.hidden = !entries.length
+      manage.disabled = false
+      setManaging(false)
       canMake = canCreate
       makeButton.hidden = !canCreate
       makeButton.disabled = false
@@ -377,15 +413,15 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
           el("span", { class: "where", textContent: mapName(character.map.replace(/[.]gat$/i, "")) }),
           character.deleteDate ? el("span", { class: "delete-tag", textContent: character.deleteDate > 1 ? ui.characters.deleteWait(`${Math.ceil(character.deleteDate / 60)}m`) : ui.characters.deleteReady }) : null),
         el("span", { class: "go", textContent: ui.characters.play })),
-        el("button", {
-          class: "character-card-del", type: "button", title: character.deleteDate ? ui.characters.confirmDelete : ui.characters.delete,
-          textContent: character.deleteDate ? ui.characters.confirmDelete : "×",
-          onClick: event => {
-            event.stopPropagation()
-            choose(character)
-            deleteButton.click()
-          },
-        }))
+        el("div", { class: "character-actions" },
+          character.deleteDate ? el("button", {
+            class: "btn", type: "button", textContent: ui.characters.cancelDelete,
+            onClick: () => { choose(character); cancelDeleteButton.click() },
+          }) : null,
+          el("button", {
+            class: "btn danger", type: "button", textContent: character.deleteDate ? ui.characters.confirmDelete : ui.characters.delete,
+            onClick: () => { choose(character); deleteButton.click() },
+          })))
         return Object.assign(item, { entry, index })
       }))
       count.textContent = slots ? ui.characters.slotsUsed(entries.length, slots) : ""

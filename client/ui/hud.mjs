@@ -54,8 +54,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const jobPct = el("span", { class: "pct" })
   const weight = el("span")
   const zeny = el("span", { class: "zeny" })
-  // The Original look writes the gauges' shares beside them and the purse in two lines, as the game's
-  // Basic Information window does; the other looks show neither.
+  // Night and Original show percentages beside the gauges. Original also uses two lines for the purse.
   const hpShare = el("span", { class: "share" })
   const spShare = el("span", { class: "share" })
   const weightLine = el("span", { class: "line weight-line" })
@@ -95,29 +94,28 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   ]
   // Fallback glyphs if a game installation lacks the original party/option menu bitmaps.
   const glyphs = { party: String.fromCodePoint(0x25c6), options: String.fromCodePoint(0x2699) }
-  // The Original look shows the buttons in a panel under the character's window, which a bar between them
-  // opens and closes, as the game does. The other looks keep the buttons in a column and have no bar.
-  const menuState = () => { try { return localStorage.getItem("bifrost.menu") !== "closed" } catch { return true } }
+  // Night starts with the menu tucked away on phones where the grid would cover the player.
+  // An explicit choice always wins, including one restored from the host.
+  const compact = matchMedia("(max-width: 600px), (max-height: 500px)")
   const menuToggle = el("button", {
-    class: "dock-toggle", type: "button", "aria-expanded": String(menuState()),
-    "aria-label": menuState() ? ui.hud.menuClose : ui.hud.menuOpen, title: menuState() ? ui.hud.menuClose : ui.hud.menuOpen,
+    class: "dock-toggle", type: "button", dataset: { label: ui.windows.menu },
     onClick: () => {
       const open = dock.dataset.open !== "true"
-      dock.dataset.open = String(open)
-      menuToggle.setAttribute("aria-expanded", String(open))
-      menuToggle.setAttribute("aria-label", open ? ui.hud.menuClose : ui.hud.menuOpen)
-      menuToggle.title = open ? ui.hud.menuClose : ui.hud.menuOpen
-      try { localStorage.setItem("bifrost.menu", open ? "open" : "closed") } catch { /* private mode */ }
+      setMenuOpen(open)
+      localStorage.setItem("bifrost.menu", open ? "open" : "closed")
     },
   })
-  localStorage.onRestore(() => {
-    const open = menuState()
+  function setMenuOpen(open) {
     dock.dataset.open = String(open)
     menuToggle.setAttribute("aria-expanded", String(open))
     menuToggle.setAttribute("aria-label", open ? ui.hud.menuClose : ui.hud.menuOpen)
     menuToggle.title = open ? ui.hud.menuClose : ui.hud.menuOpen
-  })
-  const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu, dataset: { open: String(menuState()) } },
+  }
+  function restoreMenu() {
+    const saved = localStorage.getItem("bifrost.menu")
+    setMenuOpen(saved ? saved === "open" : document.documentElement.dataset.theme !== "night" || !compact.matches)
+  }
+  const dock = el("nav", { class: "dock panel", "aria-label": ui.windows.menu },
     menuToggle,
     el("div", { class: "dock-grid" }, ...dockEntries.map(([key, label, fallback]) => {
       const shortcut = ui.windows.shortcuts[key]
@@ -133,6 +131,9 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
       if (key === "leveling") button.hidden = true
       return button
     })))
+  restoreMenu()
+  localStorage.onRestore(restoreMenu)
+  compact.addEventListener("change", restoreMenu)
   // The key of each window, said when the pointer rests on its button.
   function setShortcuts(bindings) {
     for (const [key, label] of dockEntries) {
@@ -254,7 +255,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
       if (saved === "open") return false
     } catch { /* private mode */ }
     // On small touchscreens, start with chat tucked into a single strip so the battlefield stays open.
-    return Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches && (innerWidth <= 600 || innerHeight <= 500))
+    return matchMedia("(pointer: coarse)").matches && compact.matches
   }
   let chatCollapsed = readChatCollapsed()
   let unreadChat = 0
@@ -297,6 +298,9 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     }
   }
   localStorage.onRestore(() => setChatCollapsed(readChatCollapsed(), { save: false }))
+  compact.addEventListener("change", () => {
+    if (document.activeElement !== input) setChatCollapsed(readChatCollapsed(), { save: false })
+  })
   input.addEventListener("keydown", event => {
     event.stopPropagation()
     if (event.key === "Escape") input.blur()

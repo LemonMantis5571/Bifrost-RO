@@ -935,76 +935,46 @@ button, input, select { font: inherit; color: inherit; }
 }
 :root[data-theme="night"] .win-inventory .win-body > div > p.faint { display: none; }
 
-/* Night Basic Information: frosted obsidian card with crisp unclipped 12px HP/SP gauges */
+/* Keep the Night character and menu panels in normal flow. Gaining EXP adds a
+   session rate below the meters, and the menu follows the card's new height. */
+:root[data-theme="night"] .character-card-hud, :root[data-theme="night"] .dock {
+  position: relative; top: 4px; left: 4px; width: 224px;
+}
 :root[data-theme="night"] .character-card-hud {
-  left: 4px; top: 4px; box-sizing: border-box; width: 224px; height: 158px; padding: 0;
-  border: 1px solid rgba(214, 185, 130, 0.34); border-radius: 6px;
-  background: linear-gradient(180deg, rgba(30, 34, 49, 0.92) 0 18px, rgba(214, 185, 130, 0.2) 18px 19px, rgba(11, 14, 22, 0.88) 19px 90px, rgba(16, 20, 32, 0.9) 90px 120px, rgba(9, 12, 19, 0.92) 120px 158px);
-  backdrop-filter: blur(10px) saturate(1.15); -webkit-backdrop-filter: blur(10px) saturate(1.15);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 244, 214, 0.1);
-  color: #f1ede4; font-size: 11px;
+  padding: 8px 10px; border-radius: 6px 6px 0 0; background: rgba(10, 17, 32, 0.92);
+  font-variant-numeric: tabular-nums; color: #ebf1ff;
 }
-:root[data-theme="night"] .character-card-hud:has(.exp-rate:not([hidden])) {
-  height: 172px;
-  background: linear-gradient(180deg, rgba(30, 34, 49, 0.92) 0 18px, rgba(214, 185, 130, 0.2) 18px 19px, rgba(11, 14, 22, 0.88) 19px 90px, rgba(16, 20, 32, 0.9) 90px 134px, rgba(9, 12, 19, 0.92) 134px 172px);
-}
-:root[data-theme="night"] .character-card-hud::before {
-  content: attr(aria-label); left: 8px; right: auto; top: 1px; height: 17px; border-radius: 0; background: none; opacity: 1;
-  color: #f3e4c2; font-size: 11px; font-weight: 700; line-height: 17px; letter-spacing: 0.02em;
-}
-:root[data-theme="night"] .character-card-hud .who { position: absolute; left: 9px; top: 22px; width: 206px; margin: 0; display: block; }
-:root[data-theme="night"] .character-card-hud .name { display: block; color: #ffffff; font-size: 12.5px; font-weight: 700; line-height: 14px; }
-:root[data-theme="night"] .character-card-hud .level, :root[data-theme="night"] .character-card-hud .job-level { display: none; }
-:root[data-theme="night"] .character-card-hud .exp-row .lv { display: inline; font-variant-numeric: tabular-nums; }
-:root[data-theme="night"] .character-card-hud > .job { position: absolute; left: 9px; top: 37px; width: 206px; margin: 0; color: #c7b58e; font-size: 11px; line-height: 12px; }
-:root[data-theme="night"] .character-card-hud .meter-row { position: absolute; left: 0; width: 224px; height: 12px; margin: 0; display: block; }
-:root[data-theme="night"] .character-card-hud .meter-row:has(.hp) { top: 54px; }
-:root[data-theme="night"] .character-card-hud .meter-row:has(.sp) { top: 71px; }
-:root[data-theme="night"] .character-card-hud .meter-row > span:first-child { position: absolute; left: 9px; top: 0; color: #c9bfaa; font-size: 9.5px; font-weight: 700; line-height: 12px; }
-:root[data-theme="night"] .character-card-hud .meter-row .bar {
-  position: absolute; left: 34px; top: 0; width: 138px; height: 12px; border-radius: 3px;
-  border: 1px solid rgba(214, 185, 130, 0.24); background: rgba(4, 6, 12, 0.85);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85); overflow: hidden;
-}
-:root[data-theme="night"] .character-card-hud .bar > .fill { inset: 0 auto 0 0; border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
-:root[data-theme="night"] .character-card-hud .bar.hp > .fill { background: linear-gradient(180deg, #ff796b 0%, #d93b34 55%, #a82320 100%); }
-:root[data-theme="night"] .character-card-hud .bar.sp > .fill { background: linear-gradient(180deg, #6ec0ff 0%, #2f7ad6 55%, #1d56a8 100%); }
-:root[data-theme="night"] .character-card-hud .bar > .value {
-  inset: 0; display: grid; place-items: center; line-height: 1; font-size: 9.5px; font-weight: 700;
-  color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95); font-variant-numeric: tabular-nums;
-}
-:root[data-theme="night"] .character-card-hud .share {
-  display: block; position: absolute; left: 175px; top: 0; width: 39px; text-align: right;
-  color: #d7d0c0; font-size: 10px; line-height: 12px; font-variant-numeric: tabular-nums;
-}
-:root[data-theme="night"] .character-card-hud .exp-rows { position: absolute; left: 7px; top: 93px; width: 208px; margin: 0; gap: 3px; }
-:root[data-theme="night"] .character-card-hud .exp-row { grid-template-columns: 92px 108px 1fr; gap: 0; height: 11px; align-items: center; color: #dcd6c8; font-size: 10.5px; line-height: 11px; white-space: nowrap; }
-:root[data-theme="night"] .character-card-hud .exp-row > span:first-child { padding-left: 3px; }
-:root[data-theme="night"] .character-card-hud .exp-row .pct { display: none; }
-:root[data-theme="night"] .character-card-hud .exp-rate { font-size: 9.5px; line-height: 12px; margin-top: 1px; padding-right: 4px; color: #ffd47a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-:root[data-theme="night"] .character-card-hud .bar.thin { width: 108px; height: 6px; border-radius: 3px; border: 1px solid rgba(214, 185, 130, 0.2); background: rgba(4, 6, 12, 0.85); }
-:root[data-theme="night"] .character-card-hud .purse { position: absolute; left: 7px; top: 123px; width: 208px; display: block; margin: 0; padding: 0; border: 0; }
-:root[data-theme="night"] .character-card-hud:has(.exp-rate:not([hidden])) .purse { top: 137px; }
-:root[data-theme="night"] .character-card-hud .purse > span:not(.line) { display: none; }
-:root[data-theme="night"] .character-card-hud .purse .line { display: block; color: #c7c2b6; font-size: 11px; line-height: 15px; text-align: right; font-variant-numeric: tabular-nums; }
-:root[data-theme="night"] .character-card-hud .purse .line.zeny-line-text { color: #ffd47a; font-weight: 600; }
-:root[data-theme="night"] .character-card-hud .purse .line.heavy { color: #ff9c66; }
+:root[data-theme="night"] .character-card-hud .who { margin: 0; font-size: 14px; }
+:root[data-theme="night"] .character-card-hud .name { font-size: inherit; }
+:root[data-theme="night"] .character-card-hud > .job { color: #bdcce2; }
+:root[data-theme="night"] .character-card-hud .meter-row { grid-template-columns: 20px 1fr 36px; gap: 4px; margin: 4px 0; }
+:root[data-theme="night"] .character-card-hud .meter-row > span { color: #d2dcee; font-size: 11px; }
+:root[data-theme="night"] .character-card-hud .share { display: block; text-align: right; font-weight: 400; }
+:root[data-theme="night"] .character-card-hud .meter-row .bar { height: 16px; border-radius: 4px; }
+:root[data-theme="night"] .character-card-hud .bar > .fill { border-radius: 2px; }
+:root[data-theme="night"] .character-card-hud .bar.hp > .fill { background: linear-gradient(#dc534e, #a52932); }
+:root[data-theme="night"] .character-card-hud .bar.sp > .fill { background: linear-gradient(#3687d6, #2456a7); }
+:root[data-theme="night"] .character-card-hud .bar > .value { font-size: 11px; text-shadow: 0 1px 2px #000; }
+:root[data-theme="night"] .character-card-hud .exp-row { grid-template-columns: 30px 1fr 40px; color: #bdcce2; font-size: 11px; }
+:root[data-theme="night"] .character-card-hud .exp-rate { font-size: 11px; color: var(--gold); text-align: right; }
+:root[data-theme="night"] .character-card-hud .purse { color: #bdcce2; margin-top: 5px; padding-top: 5px; flex-wrap: wrap; gap: 2px 6px; }
+:root[data-theme="night"] .character-card-hud .purse .heavy { color: var(--warn); }
 
 /* Night Menu Dock: frosted 5-column panel right under Basic Information */
 :root[data-theme="night"] .dock {
-  left: 4px; top: 162px; width: 224px; display: block; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+  display: block; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
 }
-:root[data-theme="night"]:has(.character-card-hud .exp-rate:not([hidden])) .dock { top: 176px; }
 :root[data-theme="night"] .dock::before, :root[data-theme="night"] .minimap::before,
 :root[data-theme="night"] .chat::before, :root[data-theme="night"] .skillbar::before { content: none; }
 :root[data-theme="night"] .dock-toggle {
-  display: flex; align-items: center; justify-content: center; width: 224px; height: 12px; min-height: 0; margin: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 24px; min-height: 0; margin: 0; padding: 0;
   border: 1px solid rgba(214, 185, 130, 0.28); border-radius: 0 0 5px 5px;
   background: linear-gradient(180deg, rgba(28, 32, 46, 0.92), rgba(14, 17, 26, 0.94));
-  cursor: pointer; color: #c7b58e; font-size: 8px; line-height: 1;
+  cursor: pointer; color: var(--accent); font-size: 11px; font-weight: 600; line-height: 1;
 }
+:root[data-theme="night"] .dock-toggle::before { content: attr(data-label); }
 :root[data-theme="night"] .dock-toggle:hover { color: #ffe29e; border-color: rgba(235, 194, 108, 0.52); }
-:root[data-theme="night"] .dock-toggle::after { content: "\25b2"; }
+:root[data-theme="night"] .dock-toggle::after { content: "\25b2"; font-size: 8px; }
 :root[data-theme="night"] .dock[data-open="false"] .dock-toggle::after { content: "\25bc"; }
 :root[data-theme="night"] .dock[data-open="false"] .dock-grid { display: none; }
 :root[data-theme="night"] .dock-grid {
@@ -1109,20 +1079,20 @@ button, input, select { font: inherit; color: inherit; }
 }
 :root[data-theme="night"] .status.debuff .time { color: #ffb4a8; }
 
-/* Night Chat: sleek auto-fading bottom-left chat that illuminates on hover or focus */
+/* The chat log recedes when idle, but its channel buttons stay legible over bright terrain. */
 :root[data-theme="night"] .chat {
   left: 6px; bottom: 6px; width: min(460px, calc(100vw - 12px)); border: 0; border-radius: 0; background: none; box-shadow: none;
 }
-:root[data-theme="night"] .chat-bar { transition: opacity 0.18s ease; }
-:root[data-theme="night"] .chat:not(:hover):not(:focus-within):not(.collapsed) .chat-bar { opacity: 0.32; }
 :root[data-theme="night"] .chat .tabs { margin: 0; padding: 0; gap: 2px; border-radius: 0; background: none; }
 :root[data-theme="night"] .chat .tabs button {
-  flex: 0 1 auto; min-height: 0; height: 18px; padding: 0 9px; border-radius: 4px 4px 0 0;
+  flex: 1 0 auto; min-height: 0; height: 24px; padding: 0 6px; border-radius: 4px 4px 0 0;
   border: 1px solid rgba(214, 185, 130, 0.16); border-bottom: 0;
-  background: rgba(11, 14, 22, 0.62); color: #a7aab8; font-size: 11px; font-weight: 500; box-shadow: none;
+  background: rgba(10, 17, 32, 0.9); color: #ccd6e8; font-size: 11px; font-weight: 500; box-shadow: none;
 }
+:root[data-theme="night"] .chat .tabs button:hover { background: #273855; color: white; }
+:root[data-theme="night"] .chat .tabs button:focus-visible { outline-offset: -2px; }
 :root[data-theme="night"] .chat .tabs button[aria-selected="true"] {
-  background: rgba(16, 20, 31, 0.9); border-color: rgba(232, 190, 99, 0.42); color: #ffe29e; font-weight: 700;
+  background: #192539; border-color: var(--accent); color: #ffe29e; font-weight: 700;
 }
 :root[data-theme="night"] .chat-log {
   padding: 5px 8px; background: rgba(8, 11, 18, 0.78);
@@ -1132,15 +1102,16 @@ button, input, select { font: inherit; color: inherit; }
   transition: background 0.18s ease, border-color 0.18s ease;
 }
 :root[data-theme="night"] .chat:not(:hover):not(:focus-within) .chat-log {
-  background: rgba(6, 9, 15, 0.24); border-color: rgba(214, 185, 130, 0.06);
+  background: rgba(6, 12, 24, 0.56); border-color: var(--line);
 }
 :root[data-theme="night"] .chat-form {
-  height: 26px; gap: 0; padding: 0 6px; align-items: center; border-radius: 0 0 5px 5px;
+  height: 32px; gap: 0; padding: 0 6px; align-items: center; border-radius: 0 0 5px 5px;
   background: linear-gradient(180deg, rgba(22, 26, 39, 0.92), rgba(11, 14, 22, 0.96));
   border: 1px solid rgba(214, 185, 130, 0.3);
-  transition: opacity 0.18s ease, border-color 0.18s ease;
+  transition: border-color 0.18s ease;
 }
-:root[data-theme="night"] .chat:not(:hover):not(:focus-within) .chat-form { opacity: 0.55; border-color: rgba(214, 185, 130, 0.16); }
+:root[data-theme="night"] .chat-form:focus-within { border-color: var(--accent); }
+:root[data-theme="night"] .chat-form input::placeholder { color: #adbcd4; }
 :root[data-theme="night"] .chat-form .channel {
   min-width: 0; height: 17px; padding: 0 7px 0 2px; border: 0; border-right: 1px solid rgba(214, 185, 130, 0.22); border-radius: 0; background: none;
   color: #ffd47a; font-size: 11.5px; font-weight: 700; line-height: 1;
@@ -1548,63 +1519,106 @@ button, input, select { font: inherit; color: inherit; }
   text-align: center; box-shadow: var(--shadow); pointer-events: none !important;
 }
 
-/* ---- sign-in and character screens ---- */
+/* Bifrost's own account screens keep the bridge in view on the left. The single grid
+   track can shrink below a long character name, or grow taller than a phone keyboard. */
 .screen {
-  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; overflow: auto;
-  background:
-    radial-gradient(1000px 520px at 50% -8%, rgba(111, 214, 239, 0.16), transparent 60%),
-    radial-gradient(900px 600px at 85% 110%, rgba(166, 139, 255, 0.14), transparent 60%),
-    radial-gradient(1100px 700px at 50% 30%, #15233d 0%, var(--bg) 72%);
+  --surface: rgba(9, 18, 39, 0.93);
+  --field: rgba(3, 10, 24, 0.64);
+  --muted: #b6c3db;
+  --faint: #a4b2cc;
+  --line-strong: #43546f;
+  --accent: #ffcf7a;
+  --primary-bg: linear-gradient(#ffda8e, #ecb656);
+  --primary-line: #ffda8e;
+  --aurora-show: 0;
+  position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: safe center end;
+  padding: 24px clamp(24px, 8vw, 180px); overflow: auto;
+  background: #0b1832 url("/ui/bifrost.webp") left top / cover no-repeat;
+  font-family: var(--font); font-size: 14px; line-height: 1.4;
 }
-.screen { font-family: var(--font); font-size: var(--size); }
-.card { width: min(400px, 100%); padding: 28px; }
-.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.card { width: min(420px, 100%); padding: 32px 36px 24px; }
+.brand { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
 .brand-mark {
   width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; flex: none;
   background: conic-gradient(from 210deg, #6fd6ef, #a68bff, #f2c35b, #6fd6ef); box-shadow: 0 6px 18px rgba(166, 139, 255, 0.35);
 }
 .brand-mark::after { content: ""; width: 20px; height: 10px; border: 3px solid rgba(8, 12, 20, 0.85); border-bottom: 0; border-radius: 20px 20px 0 0; margin-top: 6px; }
-.brand h1 { margin: 0; font-size: 24px; letter-spacing: 0.03em; display: flex; align-items: center; gap: 8px; }
-/* The orange of the README's "status: beta" badge. */
-.beta-badge {
-  padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(255, 160, 80, 0.55); background: rgba(255, 140, 50, 0.14);
-  color: #ffb366; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; line-height: 1.4; text-transform: uppercase; cursor: help;
+.brand h1 {
+  display: flex; align-items: center; gap: 10px; margin: 0; color: #ffe4ad;
+  font: 400 34px/1.15 Georgia, "Times New Roman", serif; letter-spacing: 0.07em; text-transform: uppercase;
 }
-.brand p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; }
-.card h2 { margin: 0 0 16px; font-size: 16px; }
-.card form > .btn.primary { width: 100%; min-height: 36px; margin-top: 4px; }
-.status-line { min-height: 20px; margin: 12px 0 0; color: var(--muted); font-size: 12.5px; }
-.status-line.error { color: var(--bad); }
-.card .switch { margin: 14px 0 0; text-align: center; color: var(--muted); font-size: 12.5px; }
+.beta-badge {
+  padding: 2px 5px; border: 1px solid #97744e; border-radius: 4px; color: var(--accent);
+  font: 600 10px/1.3 var(--font); letter-spacing: 0.08em; cursor: help;
+}
+.brand p { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+.card h2 { margin: 0 0 18px; font-size: 21px; font-weight: 600; }
+.card .field { gap: 6px; margin-bottom: 16px; }
+.card .field > span { font-size: 14px; color: #dce5f6; letter-spacing: normal; }
+.card .field small { font-size: 13px; }
+.card .field :is(input, select) { min-width: 0; height: 44px; padding-inline: 12px; font-size: 16px; }
+.card form > .btn, .card > .btn { width: 100%; min-height: 44px; font-size: 15px; }
+.password-field { position: relative; }
+.password-field .field input { padding-right: 64px; }
+.password-toggle {
+  position: absolute; right: 1px; top: calc(1.4em + 7px); height: 42px; padding: 0 14px;
+  background: none; border: 0; font-weight: 600; color: var(--muted); cursor: pointer;
+}
+.password-toggle:hover { color: var(--accent); }
+.login-save { display: flex; align-items: center; gap: 9px; width: fit-content; min-height: 32px; margin: -6px 0 16px; color: var(--muted); cursor: pointer; }
+.login-save input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.save-short { display: none; }
+.status-line { margin: 12px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.status-line:empty { margin: 0; }
+.status-line.error { color: #ffaba7; }
+.card .switch { margin: 14px 0 0; text-align: center; }
+.card .link-button { min-height: 36px; text-decoration: none; }
+.card .link-button:hover { text-decoration: underline; }
 .card .closed-text { margin: 0 0 18px; color: var(--muted); line-height: 1.5; }
-.character-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
-.character-list li { position: relative; }
+.character-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.character-list:has(.character-card) { margin-bottom: 20px; }
+.character-list li { min-width: 0; }
 .character-card {
-  width: 100%; display: grid; grid-template-columns: 76px 1fr auto; gap: 14px; align-items: center; padding: 8px 14px 8px 8px; text-align: left;
+  width: 100%; display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 14px 6px 6px; text-align: left;
   border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--raised); cursor: pointer; transition: 0.12s;
 }
 .character-card:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .character-card:disabled { opacity: 0.5; cursor: default; }
 .character-card .portrait {
-  width: 76px; height: 95px; border-radius: 9px; image-rendering: pixelated;
-  background: radial-gradient(circle at 50% 70%, rgba(166, 139, 255, 0.28), transparent 70%), var(--sunken);
+  width: 68px; height: 85px; border-radius: 5px; image-rendering: pixelated;
+  background: radial-gradient(ellipse at bottom, #374b73, var(--sunken));
 }
-.character-card .who .where { display: block; color: var(--faint); font-size: 11.5px; }
-.character-card .who strong { display: block; font-size: 14px; }
-.character-card .who span { color: var(--muted); font-size: 12px; }
-.character-card .go { color: var(--accent); font-weight: 700; font-size: 12px; }
-.divider { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.character-card .who { overflow-wrap: anywhere; font-size: 13px; color: var(--muted); }
+.character-card .who strong { display: block; color: var(--text); font-size: 16px; }
+.character-card .where { display: block; font-size: 12px; }
+.character-card .delete-tag { display: block; color: var(--warn); font-weight: 600; }
+.character-card .go { color: var(--accent); font-weight: 700; }
+.character-actions { display: none; }
+.managing .character-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; margin-top: 6px; }
+.character-actions .btn { min-height: 36px; }
+.character-links { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.character-links .link-button:last-child { margin-left: auto; color: var(--muted); }
+
+@media (max-width: 740px) {
+  .screen { place-items: safe end center; padding: 16px 12px max(16px, env(safe-area-inset-bottom)); background-position: 7% top; }
+  .card { padding: 22px 20px 14px; }
+  .brand { gap: 10px; margin-bottom: 16px; padding-bottom: 16px; }
+  .brand h1 { font-size: clamp(23px, 7vw, 30px); gap: 7px; }
+  .brand p { font-size: 13px; }
+  .character-card { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; padding-right: 10px; }
+  .character-card .portrait { width: 56px; height: 70px; }
+}
 
 /* ---- the screens before the game in the Original look (ui/screens.mjs) ----
    The later client's login, select and make windows, from the install's pictures (screenPieces in
    ui/skin.mjs, where the places used here were measured). Each screen changes only when its pictures are
    all there (data-skin-login-screen and its kin); Bifrost's own look never shows these parts. */
-.login-server, .login-save, .character-info, .character-count, .character-pages, .character-page, .character-foot, .character-new, .make-window { display: none; }
+.login-server, .character-info, .character-count, .character-pages, .character-page, .character-foot, .character-new, .make-window { display: none; }
 /* While the art loads, nothing: the login window does not show in one look and then the other. */
 :root[data-skin-pending="on"] .screen { visibility: hidden; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login,
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters {
+  place-items: center;
   background: #10141c var(--skin-loginart, none) center / cover no-repeat;
   font-family: Tahoma, Verdana, "Segoe UI", sans-serif; font-size: 12px; color: #000000;
 }
@@ -1638,6 +1652,9 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-foot .btn:disabled { border-image-source: var(--skin-button-off); opacity: 0.75; }
 
 /* The login window, at 60% of the height as the game puts it. */
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .password-field { display: contents; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login :is(.password-toggle, .save-long) { display: none; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .save-short { display: inline; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) {
   position: absolute; left: calc(50% - 150px); top: 60%; width: 301px; height: 132px; box-shadow: none; zoom: var(--fit-login, 1);
   background: var(--skin-loginbox) left top / 301px 132px no-repeat; image-rendering: pixelated;
@@ -1657,7 +1674,8 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .login-server {
   display: block; position: absolute; left: 15px; top: 11px; width: 134px; height: 20px; padding: 0 4px; color: #3a3a3a; line-height: 20px; text-align: center;
 }
-:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .login-save { display: block; position: absolute; left: 56px; top: 84px; height: 12px; cursor: pointer; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .card:not(.registering) .login-save { display: block; position: absolute; left: 56px; top: 84px; height: 12px; min-height: 0; margin: 0; cursor: pointer; }
+:root[data-skin="on"][data-skin-login-screen="on"] #screen-login .link-button { min-height: 0; }
 :root[data-skin="on"][data-skin-login-screen="on"] #screen-login .login-save input {
   appearance: none; -webkit-appearance: none; display: block; width: 12px; height: 12px; margin: 0; border: 0; background: none; cursor: pointer;
 }
@@ -1705,7 +1723,7 @@ button, input, select { font: inherit; color: inherit; }
   position: relative; width: 576px; height: 358px; box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.5); zoom: var(--fit-select, 1);
   background: var(--skin-selectwin) left top / 576px 358px no-repeat; image-rendering: pixelated;
 }
-:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card :is(.brand, h2, .divider, form, .switch) { display: none; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card :is(.brand, h2, form, .switch) { display: none; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list { position: absolute; inset: 0; display: block; margin: 0; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li { position: absolute; top: 31px; width: 132px; height: 142px; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li:nth-child(3n + 1) { left: 57px; }
@@ -1720,7 +1738,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card:hover:not(:disabled) { border: 0; background: rgba(110, 145, 225, 0.1); }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card :is(.who, .go) { display: none; }
-:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card-del { display: none; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-actions { display: none; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-card .portrait {
   position: absolute; left: 10px; top: 1px; width: 112px; height: 140px; border-radius: 0; background: none;
 }
@@ -3104,6 +3122,37 @@ button, input, select { font: inherit; color: inherit; }
   :root[data-theme] #hud[data-chat="collapsed"] .skillbar:not(.moved), :root[data-skin="on"][data-skin-base="on"] #hud[data-chat="collapsed"] .skillbar:not(.moved) { bottom: 44px; zoom: 0.94; }
 }
 
+/* On tablets the top row needs room for both the map and all nine keys. */
+@media (min-width: 601px) and (max-width: 784px) and (min-height: 501px) {
+  :root[data-theme="night"] .minimap { width: 140px; }
+  :root[data-theme="night"] .minimap canvas { width: 138px; height: 138px; }
+}
+@media (min-width: 601px) and (max-width: 739px) and (min-height: 501px) {
+  :root[data-theme="night"] .skillbar:not(.moved) { zoom: 0.8; left: 292px; }
+  :root[data-theme="night"] .minimap { width: min(140px, calc(100% - 524px)); }
+  :root[data-theme="night"] .minimap canvas { width: 100%; height: auto; }
+}
+@media (max-width: 600px) and (min-height: 501px) {
+  :root[data-theme="night"] .chat { width: calc(100% - 12px); }
+  :root[data-theme="night"] .minimap { max-width: calc(100% - 238px); }
+  :root[data-theme="night"] .minimap canvas { width: 100%; height: auto; }
+  :root[data-theme="night"] .skillbar:not(.moved) {
+    --bar-zoom: 1.08;
+    zoom: var(--bar-zoom); bottom: calc(180px / var(--bar-zoom));
+  }
+  :root[data-theme="night"] #hud[data-chat="collapsed"] .skillbar:not(.moved) { bottom: calc(42px / var(--bar-zoom)); }
+}
+@media (max-width: 389px) and (min-height: 501px) {
+  :root[data-theme="night"] .skillbar:not(.moved) { --bar-zoom: 0.94; }
+}
+@media (max-width: 345px) and (min-height: 501px) {
+  :root[data-theme="night"] .skillbar:not(.moved) { --bar-zoom: 0.83; }
+}
+@media (max-height: 500px) {
+  :root[data-theme="night"] .dock[data-open="true"] { z-index: 7; }
+  :root[data-theme="night"] .dock-grid { max-height: calc(100dvh - 224px); overflow-y: auto; }
+}
+
 /* Touch quick-action bar: hidden on mouse/desktop, shown on coarse-pointer phones & tablets. */
 .touch-pad { display: none; }
 
@@ -3116,6 +3165,8 @@ button, input, select { font: inherit; color: inherit; }
   /* A double tap does not zoom the page, and a held finger neither selects words nor opens the browser's own
      picture menu: holding is the game's right click (client/touch.mjs). */
   html { touch-action: manipulation; }
+  :root[data-theme="night"] .dock-toggle { height: 32px; }
+  :root[data-theme="night"] .chat-form :is(.channel, input, input:focus, .btn) { height: 30px; }
   body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   input, textarea { -webkit-user-select: text; user-select: text; }
   /* The hint of an aimed skill is tapped to drop the skill, as there is no Esc key. */
@@ -3428,18 +3479,7 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 .worldmap-caption { min-height: 1.4em; margin: 6px 0 2px; font-weight: 600; }
 .worldmap-controls { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
 
-/* Character deletion badge/button, Party options bar, Guild Storage History log, and Commerce windows. */
-.character-card-del {
-  position: absolute; top: 6px; right: 6px; min-width: 20px; height: 20px; padding: 0 5px;
-  border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--faint);
-  font-size: 12px; line-height: 18px; cursor: pointer; opacity: 0.65; transition: 0.12s;
-}
-.character-list li:hover .character-card-del, .character-card-del:focus-visible { opacity: 1; }
-.character-card-del:hover {
-  color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent);
-  background: color-mix(in srgb, var(--bad) 14%, transparent);
-}
-.delete-tag { color: var(--warn); font-size: 10.5px; font-weight: 600; }
+/* Party options bar, Guild Storage History log, and Commerce windows. */
 .party-ico { width: 12px; height: 12px; display: inline-block; flex: none; }
 .party-ico.tiny { width: 10px; height: 10px; vertical-align: -1px; }
 .party-ico.map-pin { width: 10px; height: 10px; opacity: 0.7; }

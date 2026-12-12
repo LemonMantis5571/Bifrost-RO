@@ -32,6 +32,9 @@ export const ui = {
     connecting: "Connecting to the login server…",
     loadingCharacters: "Loading characters…",
     createAccount: "New here? Create an account",
+    remember: "Remember username",
+    show: "Show",
+    hide: "Hide",
     // The Original look's login window: its box for remembering the account name, and its short button.
     saveId: "Save ID",
     signUp: "Sign up",
@@ -73,7 +76,8 @@ export const ui = {
     usernameHint: "6 to 21 letters or digits",
     password: "Password",
     passwordHint: "At least 6 characters",
-    repeat: "Repeat the password",
+    repeat: "Confirm password",
+    confirmation: "Password confirmation",
     sex: "Character sex",
     male: "Male",
     female: "Female",
@@ -98,6 +102,8 @@ export const ui = {
     entering: map => `Entering ${map}…`,
     disconnect: "Sign out",
     play: "Play ›",
+    manage: "Manage characters",
+    done: "Done",
     // The Original look's character select and make windows.
     start: "Start",
     make: "Make",
