@@ -61,7 +61,7 @@ export const toolDealers = Object.freeze({
 // Item weights in tenths from rAthena db/pre-re/item_db_{etc,usable}.yml.
 export const shopWeights = Object.freeze({
   501: 70, 502: 100, 503: 130, 504: 150, 601: 50, 602: 50,
-  610: 100, 678: 100, 715: 30, 717: 30, 1750: 1, 1751: 2, 1752: 2, 1757: 1,
+  610: 100, 611: 50, 678: 100, 715: 30, 717: 30, 1750: 1, 1751: 2, 1752: 2, 1757: 1,
   7135: 10, 7136: 10, 7139: 10, 7142: 10,
 })
 
@@ -152,7 +152,7 @@ export function storable(inventory, keep) {
  * Buy wings, class supplies and healing potions from the actual shop list. Cap total weight
  * at 45% to leave room for loot and natural regeneration. rAthena sends weights in tenths.
  */
-export function shoppingList(goods, inventory, { zeny = 0, weight = 0, maxWeight = 0, potionsWanted = 30, job } = {}) {
+export function shoppingList(goods, inventory, { zeny = 0, weight = 0, maxWeight = 0, potionsWanted = 30, job, needsLens } = {}) {
   const order = []
   let budget = zeny
   let room = maxWeight > 0 ? Math.floor(maxWeight * 0.45) - weight : Infinity
@@ -175,6 +175,7 @@ export function shoppingList(goods, inventory, { zeny = 0, weight = 0, maxWeight
   }
   const potion = shopPotions.find(id => goods.some(entry => entry.id === id))
   if (potion) buy(potion, potionsWanted - potionCount(inventory))
+  if (needsLens) buy(611, 1 - countOf(inventory, 611))
   return order
 }
 

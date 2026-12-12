@@ -297,6 +297,9 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x01aa, 10], // ZC_PET_ACT
   // ---- skills that ask the player to choose ----
   [0x0afb, -1], // ZC_AUTOSPELLLIST
+  [0x0188, 8], // ZC_ACK_ITEMREFINING
+  [0x0aa0, 2], // ZC_OPEN_REFINING_UI
+  [0x0aa2, -1], // ZC_REFINING_MATERIAL_LIST
   [0x0221, -1], // ZC_NOTIFY_WEAPONITEMLIST
   [0x0223, 10], // ZC_ACK_WEAPONREFINE
   [0x0b65, -1], // ZC_REPAIRITEMLIST

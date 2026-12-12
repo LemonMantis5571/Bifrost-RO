@@ -32,6 +32,7 @@ import {
   marchIndependently, unstackCell, withBattlefieldWalls,
 } from "./bots/battle.mjs"
 import { createAidPlan } from "./bots/recovery.mjs"
+import { applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor } from "./bots/progression.mjs"
 import { loadCombatData } from "./bots/elements.mjs"
 import { afterCastDelays, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, regroupAfterDefeat, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
@@ -131,7 +132,7 @@ export async function runBots({
   const { approachCell } = await import("../client/controls.mjs")
   globalThis.location = new URL(url)
 
-  const combatData = battleground ? {} : await loadCombatData(root)
+  const combatData = battleground ? {} : await loadCombatData(root, !customRoster)
   const nativeWorldWarps = warps ?? await loadWorldWarps(root)
   const worldWarps = structuredClone(nativeWorldWarps)
   const travelGraph = buildTravelGraph(worldWarps)
@@ -373,7 +374,7 @@ export async function runBots({
 
   // Batch-provision all new, outdated, or DB-missing bots in MariaDB in ~1 second.
   const existingLogins = new Set(database("SELECT LOWER(userid) FROM login WHERE userid LIKE 'bot%';", root).map(([u]) => u))
-  // A bot given a new home (builds.mjs planRoster `relocate`) is set up again too, so its character starts there.
+  // A new home needs an offline position update, but a current build keeps its progress.
   const toProvision = roster.filter(plan => !plan.ready || plan.relocate || (plan.version ?? 1) < buildVersion || !existingLogins.has(plan.username.toLowerCase()))
   if (toProvision.length) {
     log(`Preparing ${toProvision.length} bot account(s) and character(s) across Rune-Midgarts…`)
@@ -393,6 +394,8 @@ export async function runBots({
 
     const creates = []
     const updates = []
+    const moved = new Set()
+    const starters = new Set()
     const gridCache = new Map()
     // A cell to stand on near the bot's home: where a new character starts, or a moved one is put.
     const spawnFor = async plan => {
@@ -415,7 +418,9 @@ export async function runBots({
           plan.name = existing.name
           names.add(plan.name)
         }
-        updates.push({ bot: plan, charId: existing.charId, spawn: plan.relocate ? await spawnFor(plan) : undefined })
+        const moveOnly = plan.relocate && plan.ready && plan.version >= buildVersion
+        if (moveOnly) moved.add(plan)
+        updates.push({ bot: plan, moveOnly, charId: existing.charId, spawn: plan.relocate ? await spawnFor(plan) : undefined })
       } else {
         // Avoid colliding with any existing player or bot character name.
         if (takenNames.has(plan.name.toLowerCase())) {
@@ -433,6 +438,10 @@ export async function runBots({
         takenNames.add(plan.name.toLowerCase())
         // A new character's save point is Prontera's (batchCharacterStatements), whatever an old one saved.
         delete plan.saveMap
+        if (combatData.equipment && !companions?.[plan.username] && plan.role !== "buffer") {
+          const armor = buildInventory(plan).find(row => row[2] === wear.armor)
+          if (combatData.equipment.items.get(armor?.[0])?.slots) starters.add(plan)
+        }
         creates.push({ bot: plan, accountId, spawn: await spawnFor(plan) })
       }
     }
@@ -451,7 +460,7 @@ export async function runBots({
         const charId = accountId ? charIdByAccount.get(accountId) : undefined
         if (charId && !seenCharIds.has(charId)) {
           seenCharIds.add(charId)
-          loadouts.push({ bot: plan, charId })
+          if (!moved.has(plan)) loadouts.push({ bot: plan, charId, starter: starters.has(plan) })
           plan.ready = true
           plan.version = buildVersion
           delete plan.relocate
@@ -460,7 +469,7 @@ export async function runBots({
       const loadoutSql = batchLoadoutStatements(loadouts)
       if (loadoutSql) database(loadoutSql, root)
       await save()
-      log(`Prepared ${loadouts.length} bot(s) (${creates.length} created, ${updates.length} upgraded).`)
+      log(`Prepared ${seenCharIds.size} bot(s) (${creates.length} created, ${updates.length - moved.size} upgraded, ${moved.size} moved).`)
     }
   }
 
@@ -713,6 +722,7 @@ export async function runBots({
 
     constructor(plan) {
       this.plan = plan
+      this.companion = companions?.[plan.username]
       this.job = jobOf(plan.job)
       // Live appearance for the Field Journal's companion portraits; refined on sign-in and `look` packets.
       this.look = {
@@ -1257,6 +1267,11 @@ export async function runBots({
           }
           break
         }
+        case "smithResult":
+        case "itemIdentified":
+        case "cardCompounded":
+          equipmentResult(this.inventory, event)
+          break
         case "equipResult":
           if (event.ok) {
             const entry = this.inventory.get(event.index)
@@ -2908,7 +2923,7 @@ export async function runBots({
         forceSp: now < this.forceSpUntil,
         // A hunting quest (bots/quests.mjs): monsters it forbids, and while its hunt is on, the one it counts.
         spare: this.spared.size ? this.spared : undefined,
-        quarry: ["quest", "adventure"].includes(this.errand?.kind) && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
+        quarry: ["quest", "adventure", "gear"].includes(this.errand?.kind) && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
       }
       // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
       return siegeView(ctx, { guildId: this.guildId, allies: this.guildAllies })
@@ -3433,7 +3448,7 @@ export async function runBots({
         const isCard = itemId >= 4001 && itemId <= 4699
         const maxRange = isCard ? 11 : 8
         if (d >= maxRange) continue
-        const score = isCard ? d - 6 : d
+        const score = this.errand?.target?.id === itemId ? d - 15 : isCard ? d - 6 : d
         if (score < bestScore) {
           best = drop
           bestScore = score
@@ -3468,7 +3483,7 @@ export async function runBots({
     #keep() {
       this.keepIds ??= new Set([...buildInventory(this.plan).map(([id]) => id), ...Object.values(consumables), ...healingPotions, 7285, 7287, 7160, 2657])
       // A player's companion bot sells and stores nothing it carries: its owner manages its bag.
-      if (this.companion?.owner) return new Set([...this.keepIds, ...[...this.inventory.values()].map(item => item.id)])
+      if (this.companion?.owner || this.companion?.pending) return new Set([...this.keepIds, ...[...this.inventory.values()].map(item => item.id)])
       const progress = this.adventureProgress
       const story = this.errand?.kind === "adventure" || (progress && (
         (progress.moscovia > 0 && progress.moscovia < 4)
@@ -3476,7 +3491,13 @@ export async function runBots({
         || (progress.ayothaya > 0 && progress.ayothaya < 3)
         || (progress.amatsu > 0 && progress.amatsu < 6)
       ))
-      return story ? new Set([...this.keepIds, ...adventureItems]) : this.keepIds
+      const keep = new Set(this.keepIds)
+      if (story) for (const id of adventureItems) keep.add(id)
+      if (combatData.equipment) {
+        for (const id of equipmentPlan(this.plan, this.inventory, combatData.equipment.items).keep) keep.add(id)
+        for (const item of this.inventory.values()) if (item.favorite || item.refine || item.cards?.some(Boolean)) keep.add(item.id)
+      }
+      return keep
     }
 
     /** The town this bot runs its errands in: its home, or for a hunter the town with a Tool Dealer nearest its hunting ground. */
@@ -3533,7 +3554,7 @@ export async function runBots({
         return false
       }
       // What the squad can take (bots/mvps.mjs canTake) comes from each member's level, gear and job.
-      const strengthOf = bot => ({ level: levelOf(bot.plan), gear: gearScore(bot.plan), transcendent: isTranscendent(bot.job), archetype: bot.job.archetype })
+      const strengthOf = bot => ({ level: levelOf(bot.plan), gear: gearScore(bot.plan, bot.inventory), transcendent: isTranscendent(bot.job), archetype: bot.job.archetype })
       const cost = worldCostsFrom(travelGraph, this.map, { maxCost: worldHuntRules.maxCost, visibleWarper: this.#visibleWarper() })
       const target = chooseWorldHunt(worldHunts.catalog, {
         start: this.map, now, random: this.random, recent: worldHunts.recent, squad: [this, ...chosen.map(entry => entry.bot)].map(strengthOf),
@@ -3701,7 +3722,90 @@ export async function runBots({
       return true
     }
 
-    /** Starts the errand `chooseErrand` picks, if there is one; otherwise decides when to think about it again. */
+    #gearPlan() {
+      if (!combatData.equipment || !independent(this) || this.busyDialog) return
+      return equipmentPlan(this.plan, this.inventory, combatData.equipment.items)
+    }
+
+    async #upgradeEquipment(now) {
+      this.nextUpgradeAt = now + between(20000, 40000, this.random)
+      const action = this.#gearPlan()?.action
+      if (!action || visibleMonsters(this.#combatContext(now, this.position), 14).length) return false
+      if (this.sitting) {
+        this.session.sit(false)
+        this.nextUpgradeAt = now + 600
+        return true
+      }
+      const ok = await applyEquipment(this, action, () => !stopping && independent(this) && !this.errand)
+      if (ok) {
+        const name = id => combatData.equipment.items.get(id)?.name
+        if (action.card) this.#questNews(`put ${name(action.card.id)} in ${name(action.piece.id)}.`)
+        else if (action.type === "equip") this.#questNews(`equipped ${name(action.piece.id)}.`)
+        // Finish identification, card insertion and equipping on successive solo ticks before taking a trip.
+        this.nextUpgradeAt = now + 600
+      }
+      return true
+    }
+
+    #startGearTrip(now) {
+      if (!combatData.equipment || this.busyDialog || !independent(this) || this.plan.role === "buffer" || now < (this.nextGearAt ?? 0)
+        || this.weight >= this.maxWeight * 0.42 || potionCount(this.inventory) < 15) return false
+      const { goals, refine, needsLens, action } = this.#gearPlan()
+      if (action) return false
+      if (refine ? this.zeny >= 2000 : needsLens && this.zeny >= 40) {
+        // rAthena npc/merchants/refine.txt puts Hollgrehenn in a different room of prt_in from the Tool Dealer.
+        const smith = { map: "prt_in", door: { x: 179, y: 184 }, x: 63, y: 60, namePattern: /^Hollgrehenn/i }
+        const vendor = refine ? smith : toolDealers.prontera
+        this.errand = { kind: "town", town: "prontera", vendor, refine, needsLens, steps: ["shop"], since: now, tries: 0, stuck: 0 }
+        this.nextGearAt = now + 10 * 60000
+        return true
+      }
+      if (!goals.length || population.count("gear") >= Math.max(1, Math.floor(bots.length / 20)) || this.random() >= 0.3) return false
+      this.nextGearAt = now + between(10 * 60000, 20 * 60000, this.random)
+      const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 8, blockedEdges: this.blockedEdges, visibleWarper: this.#visibleWarper() })
+      const target = chooseGearHunt(goals, combatData.equipment.sources, levelOf(this.plan), map => {
+        const distance = cost(map)
+        if (distance === undefined) return
+        return distance + (population.activeOnMap("gear", map) ? 4 : 0)
+      }, this.random)
+      if (!target || this.spared.has(target.mob)) return false
+      this.errand = { kind: "gear", target, since: now, stage: "hunt", quarry: new Set([target.mob]), stuck: 0 }
+      return true
+    }
+
+    async #gearHuntTick(now) {
+      const { target, since } = this.errand
+      if (!independent(this)) return this.#endErrand()
+      if (findItem(this.inventory, target.id)) {
+        this.#questNews(`found ${combatData.equipment.items.get(target.id).name}.`)
+        this.nextUpgradeAt = now
+        this.nextGearAt = now
+        return this.#endErrand()
+      }
+      if (now - since >= 6 * 60000 || this.weight >= this.maxWeight * 0.45 || potionCount(this.inventory) < 10) return this.#endErrand()
+      if (this.map !== target.map) {
+        if (this.#defendOnTheWay(now)) return this.#pause(600)
+        if (await this.#followRoute(target.map, now)) return this.#pause(800)
+        return this.#endErrand()
+      }
+      return this.#huntField(now, this.position)
+    }
+
+    async #refineArmor(npc, original) {
+      // Map changes refresh the inventory. Check the slot again at the counter.
+      const piece = this.#gearPlan()?.refine
+      if (!piece || piece.id !== original.id || piece.index !== original.index || this.zeny < 2000) return
+      const before = piece.refine
+      const opened = this.until(event => event.type === "smithOpen", "the smith", 4500).catch(() => undefined)
+      await this.#talkNpc(npc.id)
+      if (!await opened) return
+      await refineArmor(this, piece, () => !stopping && independent(this) && this.#gearPlan()?.refine === piece)
+      const after = this.inventory.get(piece.index)
+      if (after?.id === piece.id && after.refine === before + 1) {
+        this.#questNews(`refined ${combatData.equipment.items.get(piece.id).name} to +${after.refine}.`)
+      }
+    }
+
     #startErrand(now) {
       // Special trips are for independent bots. A companion's owner manages its inventory,
       // and a bot never leaves a party to shop or loops on a closed or unaffordable seller.
@@ -3718,6 +3822,7 @@ export async function runBots({
       if (this.#startBiolabRun(now)) return true
       if (this.#startHocusParty(now)) return true
       if (this.#startBranchParty(now)) return true
+      if (this.#startGearTrip(now)) return true
       // A healthy slice of bots run native story & dungeon-access quests so the world feels genuinely alive.
       if (now >= this.nextAdventureAt && !this.party && !this.guildOrder && this.plan.role !== "buffer"
         && potionCount(this.inventory) >= 15 && population.count("adventure") < Math.max(2, Math.floor(bots.length / 18))
@@ -3807,6 +3912,7 @@ export async function runBots({
     }
 
     #errandTick(now) {
+      if (this.errand.kind === "gear") return this.#gearHuntTick(now)
       if (this.errand.kind === "town") return this.#townErrandTick(now)
       if (this.errand.kind === "party") return this.#leadPartyTick(now)
       if (this.errand.kind === "mvp") return this.#mvpTick(now)
@@ -3836,6 +3942,7 @@ export async function runBots({
     /** A trip to town: travel there, then each step at its Kafra or Tool Dealer, in the order a player does them. */
     async #townErrandTick(now) {
       const errand = this.errand
+      if ((errand.refine || errand.needsLens) && !independent(this)) return this.#endErrand()
       // Ten minutes is plenty for a town errand; one that takes longer is stuck (a shut door, an NPC not there).
       if (now - errand.since > 10 * 60000) return this.#endErrand()
       if (this.dead) return this.#pause(1000)
@@ -3889,7 +3996,9 @@ export async function runBots({
         return this.#pause(1000)
       }
       this.#face(npc.position)
-      await (step === "shop" ? this.#atShop(npc, errand.vendor) : this.#atKafra(npc, step)).catch(error => {
+      const visit = errand.refine ? this.#refineArmor(npc, errand.refine)
+        : step === "shop" ? this.#atShop(npc, errand.vendor) : this.#atKafra(npc, step)
+      await visit.catch(error => {
         if (!stopping && roster.length <= 16) log(`${this.plan.name}: ${error.message}`)
       })
       nextStep()
@@ -3930,6 +4039,7 @@ export async function runBots({
       const order = shoppingList(goods.items, this.inventory, {
         zeny: this.zeny, weight: this.weight, maxWeight: this.maxWeight,
         job: this.companion?.owner ? undefined : this.job,
+        needsLens: this.#gearPlan()?.needsLens,
       })
       if (order.length) await deal(items => this.session.shopBuy(items), order)
       else this.session.shopClose()
@@ -4782,6 +4892,10 @@ export async function runBots({
           return this.#pause(between(700, 1000, this.random))
         }
       }
+      return this.#huntField(now, anchor, giver)
+    }
+
+    async #huntField(now, anchor, giver) {
       this.#tickHomunculus(now, anchor)
       if (now < this.castingUntil) return this.#pause(300)
       const action = decideAction(this.#combatContext(now, anchor))
@@ -4798,7 +4912,7 @@ export async function runBots({
       }
       // None of its monsters in sight: look further, round the spot where they live.
       this.#walkRandom(this.random() < 0.5 ? anchor : this.position, 30)
-      if (this.random() < 0.03 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questHunt, this.random).replace("%m", giver.monster))
+      if (giver && this.random() < 0.03 && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questHunt, this.random).replace("%m", giver.monster))
       return this.#pause(between(2000, 3500, this.random))
     }
 
@@ -5222,6 +5336,9 @@ export async function runBots({
       }
       // Errands come first: a trip to town, or a hunting party (bots/errands.mjs).
       if (this.errand) return this.#errandTick(now)
+      if (combatData.equipment && this.position && now > this.enteredMapAt + 2500 && now > this.walkEnd
+        && now >= (this.nextUpgradeAt ?? 0) && now >= this.castingUntil
+        && await this.#upgradeEquipment(now)) return this.#pause(700)
       if(this.worldExplore && now>=this.worldExplore.until)this.worldExplore=undefined
       if (!this.worldExplore && now >= this.nextErrandAt && !this.dead && this.position && this.grid && this.#startErrand(now)) return this.#pause(300)
       const homeZone = this.worldExplore?.zone ?? this.plan.home ?? (this.plan.role === "hunter" ? { map: places.field.map, ...places.field.home, radius: 28 } : { map: places.town.map, ...places.town.home, radius: 14 })

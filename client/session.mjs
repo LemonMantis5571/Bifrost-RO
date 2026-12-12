@@ -8,7 +8,7 @@ import {
   battlegroundAdmission, battlegroundApply, battlegroundCancel, buyingStoreBrowse, buyingStoreCancel, buyingStoreClose, buyingStoreOpen, buyingStoreSell, cashShopBuy, chatRoomChange, chatRoomCreate, chatRoomJoin, chatRoomKick, chatRoomLeave, chatRoomOwner, bookingDelete, bookingRegister, bookingSearch, bookingUpdate, cartPut, cartTake, cartToStorage, friendAdd, mailAttach, mailCancel, mailCheckName, mailClose, mailDelete, mailDetach, mailOpen, mailRead, mailRefresh, mailSend, mailTakeItems, mailTakeZeny, mailWrite, friendRemove, friendReply,
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, mainCashShopBuy, mainCashShopClose, mainCashShopList, mainCashShopOpen, marketShopBuy, marketShopClose, questActive, searchStore, searchStoreClick, searchStoreClose, searchStoreNextPage, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
-  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, deleteCharacterAccept, deleteCharacterCancel, deleteCharacterReserve, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, setFavorite, doridori, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
+  PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, craftArrows, createCharacter, deleteCharacterAccept, deleteCharacterCancel, deleteCharacterReserve, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, smithSelect, smithRefine, smithClose, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, setFavorite, doridori, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite,
   partyLeave, partyOption, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
@@ -181,6 +181,9 @@ export class GameSession {
   hatchEgg(index) { return this.#act(() => selectPetEgg(index)) }
   // Skills that ask the player to choose: Auto Spell, Weapon Refine, Weapon Repair, Change Cart, Feeling.
   selectAutoSpell(skillId) { return this.#act(() => selectAutoSpell(skillId)) }
+  smithSelect(index) { return this.#act(() => smithSelect(index)) }
+  smithRefine(index, material) { return this.#act(() => smithRefine(index, material)) }
+  smithClose() { return this.#act(() => smithClose()) }
   refineWeapon(index) { return this.#act(() => refineWeapon(index)) }
   repairItem(item) { return this.#act(() => repairItem(item)) }
   changeCart(type) { return this.#act(() => changeCart(type)) }

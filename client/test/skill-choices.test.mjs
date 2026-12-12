@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decodeMapPacket } from "../map-events.mjs"
-import { PacketStream, changeCart, lengths, refineWeapon, repairItem, saveStarPlace, selectAutoSpell } from "../protocol.mjs"
+import { PacketStream, changeCart, lengths, refineWeapon, repairItem, smithClose, smithRefine, smithSelect, saveStarPlace, selectAutoSpell } from "../protocol.mjs"
 import { cartSprite } from "../render/look.mjs"
 
 function frame(id, size, fill) {
@@ -112,4 +112,26 @@ test("each cart type is drawn from the install's cart sprites, a baby's and a Su
 test("Weapon Refine's outcome decodes with the weapon it was for", () => {
   const bytes = frame(0x0223, 10, data => { data.setUint32(2, 1, true); data.setUint32(6, 1201, true) })
   assert.deepEqual(decodeMapPacket(0x0223, bytes), { type: "refineResult", result: 1, itemId: 1201 })
+})
+
+test("the NPC refiners quote four-byte material ids, prices and chances for the selected inventory index", () => {
+  const bytes = frame(0x0aa2, 25, data => {
+    data.setUint16(2, 25, true)
+    data.setUint16(4, 23, true)
+    data.setUint32(7, 985, true)
+    data.setUint8(11, 100)
+    data.setInt32(12, 2000, true)
+    data.setUint32(16, 70000, true)
+    data.setUint8(20, 90)
+    data.setInt32(21, 3000, true)
+  })
+  assert.deepEqual(decodeMapPacket(0x0aa0, Uint8Array.of(160, 10)), { type: "smithOpen" })
+  assert.deepEqual(decodeMapPacket(0x0aa2, bytes), { type: "smithMaterials", index: 23, materials: [
+    { id: 985, chance: 100, price: 2000 }, { id: 70000, chance: 90, price: 3000 },
+  ] })
+  assert.deepEqual([...smithSelect(23)], [161, 10, 23, 0])
+  assert.deepEqual([...smithRefine(23, 985)], [163, 10, 23, 0, 217, 3, 0, 0, 0])
+  assert.deepEqual([...smithClose()], [164, 10])
+  assert.deepEqual(decodeMapPacket(0x0188, Uint8Array.of(136, 1, 0, 0, 23, 0, 4, 0)),
+    { type: "smithResult", index: 23, ok: true, refine: 4 })
 })

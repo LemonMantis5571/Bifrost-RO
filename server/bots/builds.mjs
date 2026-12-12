@@ -1150,7 +1150,15 @@ export function gearForLevel(job, level = 99) {
  * battleground bots (gearForTier). Each piece counts 1, plus a tenth per refine and a half per card. Bifrost's own
  * measure, for choosing an MVP a bot squad can take (bots/mvps.mjs).
  */
-export function gearScore(bot) {
+export function gearScore(bot, inventory) {
+  if (inventory?.size) {
+    let score = 0
+    for (const item of inventory.values()) {
+      if (!item.equipped || item.equipped >= wear.costumeTop) continue
+      score += 1 + (item.refine ?? 0) / 10 + (item.cards ?? []).filter(Boolean).length / 2
+    }
+    return Math.min(1.25, score / 17)
+  }
   const job = gearForLevel(gearForTier(jobOf(bot?.job), bot?.gearTier), levelOf(bot))
   if (!job) return 0
   let score = 0
@@ -1657,7 +1665,11 @@ export function batchCharacterStatements(creates, updates) {
         + ` last_map, last_x, last_y, save_map, save_x, save_y) VALUES ${values.join(", ")};`,
     )
   }
-  for (const { bot, charId, spawn } of updates) {
+  for (const { bot, charId, spawn, moveOnly } of updates) {
+    if (moveOnly) {
+      statements.push("UPDATE `char` SET last_map=" + quote(spawn.map) + ", last_x=" + spawn.x + ", last_y=" + spawn.y + " WHERE char_id=" + charId + ";")
+      continue
+    }
     const job = jobOf(bot.job)
     const level = levelOf(bot)
     const [str, agi, vit, int, dex, luk] = statsForLevel(job, level)
@@ -1683,9 +1695,14 @@ export function batchLoadoutStatements(entries) {
     const ids = chunk.map(e => e.charId).join(", ")
     const invRows = []
     const skillRows = []
-    for (const { bot, charId } of chunk) {
+    for (const { bot, charId, starter } of chunk) {
       const job = jobOf(bot.job)
       for (const row of buildInventory(bot, job)) {
+        // Only newly created independent world bots grow into their planned armour.
+        if (starter && row[2] === wear.armor) {
+          row[3] = Math.min(3, row[3])
+          row.fill(0, 4)
+        }
         invRows.push(inventoryValue(charId, row))
       }
       for (const [id, lv] of buildSkills(job)) {

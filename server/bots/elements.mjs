@@ -4,13 +4,16 @@ import path from "node:path"
 import { parse } from "yaml"
 import { consumables, skills, wear } from "./builds.mjs"
 import { parseMobDb } from "./mvps.mjs"
+import { equipmentIndex } from "./progression.mjs"
 
-export async function loadCombatData(root) {
+export async function loadCombatData(root, progression = false) {
   const dir = path.join(root, ".bifrost", "rathena", "db", "pre-re")
   try {
     const [monsters, attributes] = await Promise.all(["mob_db.yml", "attr_fix.yml"].map(name => readFile(path.join(dir, name), "utf8")))
-    const stats = parseMobDb(monsters)
-    return { stats, rates: damageRates(stats, parse(attributes).Body) }
+    const drops = progression ? new Map() : undefined
+    const stats = parseMobDb(monsters, undefined, drops)
+    const equipment = progression ? await equipmentIndex(root, drops, stats) : undefined
+    return { stats, equipment, rates: damageRates(stats, parse(attributes).Body) }
   } catch (error) {
     // Minimal hosts and test fixtures can lack one of the tables. Keep the usual rotations.
     if (error.code === "ENOENT") return {}

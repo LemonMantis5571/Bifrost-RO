@@ -424,6 +424,23 @@ export function mercMenu(command) {
 // CZ_SELECTAUTOSPELL (0x01ce): the spell Auto Spell takes, from its list.
 export const selectAutoSpell = skillId => withId(0x01ce, skillId)
 
+// rAthena packets_struct.hpp uses the client inventory index and a four-byte material
+// id for CZ_REQ_REFINING. The last byte stays zero to decline Blacksmith Blessing.
+export function smithSelect(index) {
+  const bytes = packet(0x0aa1, 4)
+  view(bytes).setUint16(2, index, true)
+  return bytes
+}
+
+export function smithRefine(index, material) {
+  const bytes = packet(0x0aa3, 9)
+  view(bytes).setUint16(2, index, true)
+  view(bytes).setUint32(4, material, true)
+  return bytes
+}
+
+export const smithClose = () => packet(0x0aa4, 2)
+
 // CZ_REQ_WEAPONREFINE (0x0222): refines the weapon at this index, from Weapon Refine's list.
 export const refineWeapon = index => withId(0x0222, index)
 
