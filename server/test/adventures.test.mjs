@@ -45,7 +45,7 @@ test("Moscovia bots hear the story and gather every original ship-repair materia
     assert.ok(adventureItems.has(next.item), "story materials are not sold during a supply trip")
   }
   assert.equal(adventureStep("moscovia", progress(3), inventory(drops)).npc, "Mr. Ibanoff#npc")
-  assert.equal(adventureStep("moscovia", progress(4), inventory([])).type, "complete")
+  assert.equal(adventureStep("moscovia", progress(4), inventory([])).npc, "Mr. Ibanoff#npc")
 })
 
 test("Fishbone bots earn the favor with twenty Jellopy, solve the Cube Room, and respect existing laboratory access", () => {
@@ -65,7 +65,8 @@ test("bots choose reachable level-appropriate unfinished chapters and hunt outsi
   assert.equal(
     chooseAdventure({
       level: 99,
-      progress: progress(4, 10, { laboratoryAccess: true, culvertAccess: true, turtleAccess: true, ayothaya: 3, amatsu: 6 }),
+      skip: new Set(["abyss"]),
+      progress: progress(41, 10, { brasilis: 8, laboratoryAccess: true, culvertAccess: true, turtleAccess: true, ayothaya: 3, amatsu: 6 }),
       inventory: inventory([[7285, 1], [2278, 1]]),
       cost: () => 0,
     }),
@@ -86,4 +87,58 @@ test("a solo priest hunts instead of endlessly kiting, while party priests retai
   }
   assert.deepEqual(decideAction(ctx), { type: "attack", targetId: 2 })
   assert.equal(decideAction({ ...ctx, party: { members: new Map() } }), undefined)
+})
+
+test("Moscovia follows the map clock, both crossings, random bearings and the deck lookout", () => {
+  const state = parseAdventureProgress("bifrost:adventure 4 0 0 0 0 0 0 0 0 0 6 15")
+  assert.equal(state.brasilis, 6)
+  assert.equal(adventureStep("moscovia", state, inventory([])).type, "defer")
+  const sail = (n, map = "mosk_ship", items = []) => adventureStep("moscovia", progress(n, 0, { hour: 18 }), inventory(items), { map })
+  for (const [n, expected] of [[5, "East"], [7, "North"], [20, "East"], [22, "North"], [92, "West"], [243, "South"]]) {
+    assert.equal(sail(n).npc, "rudder#ship")
+    assert.ok(sail(n).menus[0].test(expected))
+  }
+  for (const n of [4, 6, 8, 10, 11, 19, 21, 23, 25, 26]) assert.equal(sail(n).npc, "Mr. Ibanoff#npc2")
+  assert.equal(sail(12).type, "warp")
+  assert.equal(sail(13, "mosk_fild01").npc, "Aged Stranger#npc")
+  assert.equal(sail(16, "moscovia").door.x, 256)
+  assert.ok(sail(17, "mosk_in").menus[0].test("Tell the story all the while."))
+  assert.ok(sail(18, "moscovia").menus[0].test("Try again to find Whale Island."))
+  assert.equal(sail(30, "mosk_fild01").menus.length, 2)
+  const items = [[7201, 30], [7197, 20], [7106, 20], [7065, 10]]
+  for (const [i, [item]] of items.entries()) {
+    assert.equal(sail(33, "moscovia", items.slice(0, i)).item, item)
+    assert.ok(adventureItems.has(item))
+  }
+  assert.equal(sail(33, "moscovia", items).npc, "Mr. Ibanoff#npc")
+  assert.ok(sail(34, "mosk_fild01").menus[0].test("I want to learn the Gusli"))
+  assert.equal(sail(37, "mosk_fild01", [[2707, 1]]).type, "gusli")
+  assert.equal(sail(38, "moscovia").npc, "Csar Alexsay III#npc")
+  assert.equal(sail(41, "mosk_in").type, "complete")
+})
+
+test("Brasilis requires the coconut, puzzle inputs and the ghost's final hand-in", () => {
+  const step = (stage, map = "bra_in01", x = 140, bag = []) =>
+    adventureStep("brasilis", { brasilis: stage }, inventory(bag), { map, position: { x, y: 180 } })
+  assert.equal(step(0, "brasilis").npc, "Pedro#bra")
+  assert.equal(step(1, "brasilis").type, "buy")
+  assert.equal(step(1, "brasilis", 100, [[11515, 1]]).npc, "Curator#bra")
+  assert.deepEqual([2, 3, 4, 5].map(stage => step(stage).inputs[1]), [7, 3, 1, 7])
+  assert.equal(step(6).inputs.length, 1)
+  assert.equal(step(7, "bra_in01", 206).npc, "Open Manhole#todunbra")
+  assert.equal(step(8).type, "complete")
+})
+
+test("Abyss Lake takes the island portal after the column consumes the drops", () => {
+  const step = (map, x, y, bag = []) => adventureStep("abyss", {}, inventory(bag), { map, position: { x, y } })
+  assert.equal(step("hu_fild05", 168, 304).item, 1035)
+  assert.equal(step("hu_fild05", 168, 304, [[1035, 1], [1036, 1], [1037, 1]]).npc, "Column#abyss1")
+  assert.equal(step("hu_fild05", 184, 204).x, 196)
+  assert.equal(step("abyss_01", 260, 268).type, "complete")
+})
+
+test("a bot can resume a quest on a reachable gathering map even if the quest town is distant", () => {
+  const options = { level: 99, progress: progress(33), cost: map => map === "um_fild02" ? 2 : undefined }
+  assert.equal(chooseAdventure(options).key, "moscovia")
+  assert.equal(chooseAdventure({ ...options, skip: new Set(["moscovia"]) }), undefined)
 })

@@ -2,7 +2,7 @@
 // Bifrost bots' native Pre-Renewal story & dungeon-access quests. Requirements, coordinates, indoor doors,
 // keypad inputs, and menu wording come directly from rAthena's official quest scripts at RATHENA_REF:
 //   - npc/quests/quests_lighthalzen.txt & npc/warps/dungeons/lhz_dun.txt (Bio Lab / Regenschirm Cube Room)
-//   - npc/quests/quests_moscovia.txt (The Moving Island: repairing Ibanoff's ship)
+//   - npc/quests/quests_moscovia.txt (The Moving Island)
 //   - npc/quests/quests_prontera.txt (Prontera Culvert Campaign)
 //   - npc/quests/quests_alberta.txt (Turtle Island Expedition)
 //   - npc/quests/quests_ayothaya.txt (Ayothaya Ancient Shrine / Holy Threads)
@@ -10,22 +10,26 @@
 //   - npc/quests/mrsmile.txt (Smile Assistance Mask Quest)
 // The server owns all quest variables and rewards; bots only travel, talk, input real puzzle answers, and gather drops.
 
+import { abyssStep, brasilisStep, expeditionItems, voyageStep } from "./expeditions.mjs"
+
 export const adventures = Object.freeze([
   { key: "culvert", title: "Prontera Culvert Campaign", map: "prontera", minLevel: 15 },
   { key: "mrsmile", title: "Smile Assistance: crafting Mr. Smile", map: "prontera", minLevel: 10 },
   { key: "ayothaya", title: "Ayothaya Ancient Shrine: Holy Threads", map: "ayothaya", minLevel: 45 },
+  { key: "brasilis", title: "The Ghost of the Brasilis Museum", map: "brasilis", minLevel: 40 },
+  { key: "abyss", title: "Abyss Lake Expedition", map: "hu_fild05", minLevel: 80 },
   { key: "turtle", title: "Turtle Island Expedition", map: "alberta", minLevel: 50 },
-  { key: "moscovia", title: "The Moving Island: repairing Ibanoff's ship", map: "moscovia", minLevel: 50 },
+  { key: "moscovia", title: "The Moving Island", map: "moscovia", minLevel: 50 },
   { key: "amatsu", title: "Amatsu Dungeon: the Feudal Lord's Permit", map: "amatsu", minLevel: 55 },
   { key: "biolab", title: "Regenschirm: Bio Lab Cube Room", map: "lighthalzen", minLevel: 60 },
 ])
 
 /**
  * Parses BifrostAdventure's read-only status line (rathena/npc/bifrost_adventure.txt).
- * Supports both the legacy 3-number line and the full 10-number native quest progress line.
+ * Supports both the legacy 3-number line and the 10-number line before Brasilis and the map server clock were added.
  */
 export function parseAdventureProgress(text) {
-  const match = /^bifrost:adventure (\d+) (\d+) (\d+)(?: (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+))?$/.exec(String(text).trim())
+  const match = /^bifrost:adventure (\d+) (\d+) (\d+)(?: (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)(?: (\d+) (\d+))?)?$/.exec(String(text).trim())
   if (!match) return undefined
   const misc = Number(match[3])
   return {
@@ -41,6 +45,8 @@ export function parseAdventureProgress(text) {
     amatsu: Number(match[8] ?? 0),
     turtle: Number(match[9] ?? 0),
     umbala: Number(match[10] ?? 0),
+    brasilis: match[11] === undefined ? undefined : Number(match[11]),
+    hour: match[12] === undefined ? undefined : Number(match[12]),
   }
 }
 
@@ -48,6 +54,7 @@ const count = (inventory, item) => [...inventory.values()].reduce((sum, stack) =
 
 // Protect all native quest drops and dungeon access passes from being sold at a Tool Dealer.
 export const adventureItems = new Set([
+  ...expeditionItems,
   909,  // Jellopy (Fishbone / Mr. Smile)
   914,  // Fluff (Mr. Smile)
   705,  // Clover (Mr. Smile)
@@ -160,6 +167,9 @@ function cubeRoomPuzzleStep(progress, inventory) {
  */
 export function adventureStep(key, progress, inventory, { map, position } = {}) {
   if (!progress) return { type: "query" }
+
+  if (key === "brasilis") return brasilisStep(progress.brasilis, inventory, map, position)
+  if (key === "abyss") return abyssStep(inventory, map, position)
 
   if (key === "biolab") {
     if (progress.laboratoryAccess) return { type: "complete" }
@@ -282,7 +292,7 @@ export function adventureStep(key, progress, inventory, { map, position } = {}) 
   }
 
   if (key !== "moscovia") return { type: "complete" }
-  if (progress.moscovia >= 4) return { type: "complete" }
+  if (progress.moscovia >= 4) return voyageStep(progress, inventory, map)
   if (progress.moscovia === 0) {
     return {
       type: "talk", map: "moscovia", x: 171, y: 71, npc: "Berbayeff#npc",
@@ -304,15 +314,26 @@ export function adventureStep(key, progress, inventory, { map, position } = {}) 
   return { ...ibanoff, menus: [] }
 }
 
-/** Nearby unfinished chapters, keeping bot choices within their level and actual routes. */
-export function chooseAdventure({ level, progress, inventory = new Map(), cost, random = Math.random, maxCost = 8 }) {
-  const near = adventures
-    .filter(story => level >= story.minLevel && adventureStep(story.key, progress, inventory).type !== "complete")
-    .map(story => ({ story, cost: cost(story.map) }))
-    .filter(entry => entry.cost !== undefined && entry.cost <= maxCost)
-    .sort((a, b) => a.cost - b.cost)
-    .slice(0, 3)
-  return near.length ? near[Math.floor(random() * near.length)].story : undefined
+/** Prefer resumable chapters and the actual next destination, including the field for a missing drop.
+ * Every reachable expedition keeps a chance, even with several nearby quests still open. */
+export function chooseAdventure({ level, progress, inventory = new Map(), cost, random = Math.random, maxCost = 8,
+  map, position, visits = {}, skip = new Set() }) {
+  const options = []
+  let total = 0
+  for (const story of adventures) {
+    if (level < story.minLevel || skip.has(story.key)) continue
+    const step = adventureStep(story.key, progress, inventory, { map, position })
+    if (step.type === "complete" || step.type === "defer") continue
+    const goal = step.map === map && map ? map : step.door?.map ?? step.map ?? story.map
+    const distance = goal === map ? 0 : cost(goal)
+    if (!Number.isFinite(distance) || distance > maxCost) continue
+    const resume = progress?.[story.key] > 0
+    const weight = (resume ? 4 : 1) * (visits[goal] ? 1 : 1.5) / (1 + distance)
+    total += weight
+    options.push({ story, total })
+  }
+  const roll = random() * total
+  return options.find(entry => roll < entry.total)?.story
 }
 
 // Public comments follow an observed native milestone, never a timer pretending a quest was completed.
@@ -321,6 +342,9 @@ export function adventureLine(key, stage) {
     moscovia: {
       1: "Berbayeff says an island moves out at sea. I want to see it for myself.",
       2: "Ibanoff has traveled all over Rune-Midgarts. Maybe he will lend me his ship.",
+      13: "Whale Island is real! I can see someone on the shore.",
+      30: "We found Whale Island again. I need proof for the Csar.",
+      38: "I can play the Gusli now. Time to perform for the Csar.",
       3: "Ibanoff's ship needs repairs. I will have to find the materials first.",
     },
     biolab: {

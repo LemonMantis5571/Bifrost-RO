@@ -519,6 +519,11 @@ export const officialTransitNpcs = Object.freeze([
     matchers: [/Return to Alberta/i],
     cost: 1.8,
   },
+  // The Brasilis crew in npc/cities/brasilis.txt has its Pre-Renewal departure in npc/pre-re/cities/brasilis.txt.
+  { id: "shipBrasilis", from: "alberta", to: "brasilis", spot: { x: 247, y: 115 }, sprites: [100],
+    namePattern: /^Crewman/i, matchers: [/Take me to Brasilis/i], cost: 1.8 },
+  { id: "shipBrasilisReturn", from: "brasilis", to: "alberta", spot: { x: 316, y: 57 }, sprites: [100],
+    namePattern: /^Crewman/i, matchers: [/Go back to Alberta/i], cost: 1.8 },
   // Official Pre-Renewal dungeon transit NPCs (require native quest access where applicable; rAthena checks it).
   {
     id: "culvertGuardian",

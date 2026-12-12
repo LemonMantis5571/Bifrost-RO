@@ -51,6 +51,11 @@ COPY --from=build /rathena/npc ./npc
 # them so players and its world bots have repeatable quests between levels 2 and 98.
 RUN sed -i 's#^//\(npc: npc/pre-re/quests/collection/\)#\1#' npc/pre-re/scripts_athena.conf \
     && grep -c '^npc: npc/pre-re/quests/collection/' npc/pre-re/scripts_athena.conf | grep -qx 18
+# rAthena documents the bRO/jRO Pre-Renewal Brasilis set at the end of scripts_athena.conf.
+# Enable its crossing, museum, dungeon spawns and summon entries together.
+RUN sed -i '/^\/\/ -------------------- Pre-Renewal Brasilis/,$ s#^//npc: #npc: #' npc/pre-re/scripts_athena.conf \
+    && grep -q '^npc: npc/pre-re/cities/brasilis.txt' npc/pre-re/scripts_athena.conf \
+    && sed -i '/^#Body:/s/^#//; /^#  - Group: BLOODY_DEAD_BRANCH/,$ s/^#//' db/import-tmpl/mob_summon.yml
 COPY start.sh /usr/local/bin/start-rathena
 COPY npc/bifrost_storage.txt /usr/local/share/bifrost/storage.txt
 COPY npc/bifrost_helper.txt /usr/local/share/bifrost/helper.txt

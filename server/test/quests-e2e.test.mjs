@@ -140,7 +140,7 @@ test("end-to-end Bio Lab adventure solves every stage from Uptown Lighthalzen th
   }
 })
 
-test("end-to-end Culvert, Turtle, Ayothaya, Amatsu, Moscovia, and Mr. Smile adventures all finish cleanly", () => {
+test("end-to-end Culvert, Turtle, Ayothaya, Amatsu, and Mr. Smile adventures all finish cleanly", () => {
   // 1. Culvert
   const culvert = freshProgress()
   const cStep = adventureStep("culvert", culvert, invOf([]))
@@ -209,9 +209,17 @@ test("end-to-end Culvert, Turtle, Ayothaya, Amatsu, Moscovia, and Mr. Smile adve
   assert.ok(craft.menus[0].test("Construct ^3355FFMr. Smile^000000 "))
   smileBag.set(2278, { id: 2278, count: 1 })
   assert.equal(adventureStep("mrsmile", freshProgress(), smileBag).type, "complete")
+})
 
-  // Every adventure registered in `adventures` is tested above.
-  assert.equal(adventures.length, 7)
+test("every registered adventure recognizes its actual end state", () => {
+  const finished = freshProgress({
+    moscovia: 41, biolab: 10, laboratoryAccess: true, culvertAccess: true, turtleAccess: true,
+    ayothaya: 3, amatsu: 6, brasilis: 8,
+  })
+  const items = invOf([[2278, 1], [7285, 1], [7160, 1], [2657, 1], [2707, 1]])
+  for (const { key } of adventures) {
+    assert.equal(adventureStep(key, finished, items, { map: "abyss_01" }).type, "complete", key)
+  }
 })
 
 test("end-to-end hunting quest lifecycle for all 19 quest givers (50 quest IDs)", () => {
@@ -260,7 +268,7 @@ test("live rAthena audit: every quest NPC, walkable cell, mob drop, and official
   }
 
   // 2. Official Pre-Renewal dungeon transit routes work WITHOUT custom Warper (Bio Lab 1/2/3, Ayothaya, Amatsu, Culvert, Turtle, Odin).
-  for (const dungeon of ["lhz_dun01", "lhz_dun02", "lhz_dun03", "ayo_fild02", "ayo_dun01", "ama_dun01", "prt_sewb1", "tur_dun01", "odin_tem01"]) {
+  for (const dungeon of ["lhz_dun01", "lhz_dun02", "lhz_dun03", "ayo_fild02", "ayo_dun01", "ama_dun01", "prt_sewb1", "tur_dun01", "odin_tem01", "brasilis", "hu_fild05", "moscovia", "prtg_cas01"]) {
     const route = planWorldRoute(graph, "prontera", dungeon, { maxCost: 30 })
     assert.ok(route, `prontera -> ${dungeon} must be reachable via official Pre-Renewal transit`)
   }
@@ -289,8 +297,16 @@ test("live rAthena audit: every quest NPC, walkable cell, mob drop, and official
     [1180, 1022, "pay_fild11"],
     [1494, 7190, "um_fild02"],
     [1264, 523, "iz_dun04"],
+    [1495, 7201, "um_fild02"],
+    [1493, 7197, "um_fild01"],
+    [1372, 7106, "ein_fild06"],
+    [1323, 7065, "cmd_fild04"],
+    [1155, 1035, "hu_fild07"],
+    [1156, 1036, "hu_fild04"],
+    [1384, 1037, "hu_fild04"],
   ]
   for (const [mobId, itemId, map] of gatherChecks) {
+    assert.ok(planWorldRoute(graph, "prontera", map, { maxCost: 30 }), "Route to gather on " + map)
     const mob = mobById.get(mobId)
     const aegis = aegisById.get(itemId)
     assert.ok(mob, `mob ${mobId} exists in mob_db.yml`)

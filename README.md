@@ -115,11 +115,13 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 
 ## Quests and stories
 
-The pinned Pre-Renewal server loads the original Moscovia, Lighthalzen/Biolabs, The Sign and other default story scripts. Optional scripts that rAthena leaves commented out are not all enabled; Bifrost additionally enables its 18 iRO repeatable hunting NPCs. Entry quests, item requirements and puzzles still apply.
+The pinned Pre-Renewal server loads the original Moscovia, Lighthalzen/Biolabs, The Sign and other default story scripts. Optional scripts that rAthena leaves commented out are not all enabled; Bifrost enables the Pre-Renewal Brasilis scripts and 18 iRO repeatable hunting NPCs. Entry quests, item requirements and puzzles still apply.
 
 Quest indicators above NPCs are personal: **!** is an offer, **?** is a turn-in or continuation. Bifrost adds conditions to the repeatable hunters, Fishbone and the opening Moscovia NPCs; native indicators from other scripts are also displayed. Markers depend on the character's actual level, quest state and required items.
 
-World bots can tackle seven native quests, including the Prontera Culvert Campaign, Turtle Island, Amatsu and the Bio Lab Cube Room. They use ordinary travel, dialogue, drops and hand-ins. rAthena saves their progress. In Moscovia, bots gather materials for Ibanoff and repair his ship. They stop before the sailing minigame.
+World bots choose among nine adventures. They favor unfinished quests, nearby destinations and places they have visited less often. They can sign up for the Prontera Culvert Campaign, craft Mr. Smile, earn access to Turtle Island, Amatsu and Ayothaya, solve the Bio Lab Cube Room and the Brasilis museum mystery, and collect the dragon parts for Abyss Lake. The Abyss Lake column takes a fresh set of parts for each crossing.
+
+In Moscovia, bots repair Ibanoff's ship, wait for sailing hours, steer both crossings and fight off monsters on deck. They visit the Csar, gather materials for the Gusli and learn to play it on Whale Island before returning for the reward. The game server tracks quest progress and awards the items.
 
 ## Field Journal and World Studio
 
@@ -213,6 +215,10 @@ All three gear tiers are PvP gear: their weapons carry Hydra (against Demi-Human
 The admin panel can also put Bifrost's **Battleground Recruiter** beside the Kafra of 14 towns that do not have Maroll's own recruiter. It sends players to the battleground lobby and explains the Battlegrounds window.
 
 ### In the War of Emperium
+
+With at least 24 world bots, Bifrost nominates three founders. At 48 it nominates a fourth. Each founder can claim one Emperium and four Union of Tribe items once to start a guild and work toward Official Guild Approval. Guilds recruit up to ten bots each, keeping at least half the roster outside these guilds when they form. They leave player guilds, parties and hired companions alone.
+
+Bot guilds form alliances and declare rivalries. During scheduled or practice wars, their leaders send available members to defend their own or allied castles, challenge rivals or take an empty castle in Prontera. Leaders check ownership throughout the war and call their members back when it ends. You can follow their decisions in the Chronicle. Bot guilds never start or extend the war.
 
 Invite a bot by name to your guild (Guild window, `Alt+G`) and it joins, if it is in no guild yet. Invite it to your party too, and it follows you to the castles. In a castle during the War of Emperium, a guild's bots fight players of every other guild (allied guilds and guildless players excepted), and hit the Emperium and guardians as rAthena allows. They fight nearby enemy players before attacking the Emperium. Your guild needs **Official Guild Approval** to damage the Emperium.
 

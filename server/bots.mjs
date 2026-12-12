@@ -49,6 +49,7 @@ import {
   applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, questItems, sparedMonsters,
 } from "./bots/quests.mjs"
 import { routineRole } from "./bots/world.mjs"
+import { createGuilds, guildFounders } from "./bots/guilds.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./bots/adventures.mjs"
 import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
@@ -478,6 +479,9 @@ export async function runBots({
       `INSERT IGNORE INTO bifrost_world_bots (account_id) SELECT account_id FROM login WHERE userid IN (${roster.map(plan=>quote(plan.username)).join(",")});`, root)
   }
 
+  const founders = battleground || customRoster ? new Map() : guildFounders(roster, companions, sql => database(sql, root))
+  const guilds = founders.size ? createGuilds(bots, founders) : undefined
+
   class Bot {
     plan
     job
@@ -646,7 +650,9 @@ export async function runBots({
     questLog = new Map()
     spared = new Set()
     adventureProgress
+    adventureCheckedAt = 0
     nextAdventureAt = 0
+    adventureCooldowns = new Map()
     lastHuntWake = 0
     nextQuestAt = 0
     giversOff = new Map()
@@ -722,6 +728,8 @@ export async function runBots({
 
     constructor(plan) {
       this.plan = plan
+      this.guildSeat = founders.get(plan.username)
+      this.foundingUntil = this.guildSeat === undefined ? 0 : Date.now() + 100000
       this.companion = companions?.[plan.username]
       this.job = jobOf(plan.job)
       // Live appearance for the Field Journal's companion portraits; refined on sign-in and `look` packets.
@@ -852,6 +860,7 @@ export async function runBots({
       this.worldResting = false
       this.#clearWalk(position)
       this.units.clear()
+      this.touchedNpc = undefined
       this.groundItems.clear()
       this.lootAttempts.clear()
       this.aggroTargets.clear()
@@ -1807,22 +1816,23 @@ export async function runBots({
           break
         case "guildInfo":
         case "guildBelong":
-          if (this.guildId !== (event.guildId || 0)) {
-            this.guildOrder = undefined
-            this.guildAllies = new Set()
-          }
+          if (this.guildId !== (event.guildId || 0)) this.#resetGuild()
           this.guildId = event.guildId || 0
+          this.guildName = event.name
+          this.guildMaster = event.masterCharId === this.session.characterId || event.master === true
           break
         case "guildRelations":
           this.guildAllies = new Set(event.relations.filter(entry => entry.relation === 0).map(entry => entry.guildId))
+          break
+        case "guildRelationRemoved":
+          this.guildAllies.delete(event.guildId)
+          this.guildRivals?.delete(event.guildId)
           break
         case "guildBroken":
         case "guildLeave":
           // guildLeave names the character that left or was expelled; guildBroken is the whole guild gone.
           if ((event.type === "guildBroken" && event.result === 0) || event.charId === this.session.characterId) {
-            this.guildId = 0
-            this.guildOrder = undefined
-            this.guildAllies = new Set()
+            this.#resetGuild()
           }
           break
         case "partyInvite":
@@ -1839,7 +1849,11 @@ export async function runBots({
           break
         case "message": {
           const progress = parseAdventureProgress(event.text)
-          if (progress) { this.adventureProgress = progress; break }
+          if (progress) {
+            this.adventureProgress = progress
+            this.adventureCheckedAt = Date.now()
+            break
+          }
         }
           // Flavius tells the map when a Crystal loses its Guardians and when a round ends.
           if (this.plan.role === "battleground" && hasObjectives(this.map) && noteAnnouncement(this.field, event.text)) {
@@ -1887,12 +1901,15 @@ export async function runBots({
         if (event.type === "npcSay") {
           // Only marks the dialogue as open; its next, menu or close answer it.
         } else if (event.type === "npcNext") setTimeout(() => !stopping && this.session.npcContinue(id), between(250, 600, this.random))
-        else if (event.type === "npcMenu") this.session.npcSelect(id, 255)
-        else {
+        else if (event.type === "npcMenu") {
+          this.session.npcSelect(id, 255)
+          this.touchedNpc = undefined
+        } else {
           this.session.npcCancel(id)
           this.touchedNpc = undefined
         }
       }
+      if (guilds && (event.type.startsWith("guild") || event.type === "message")) guilds.onEvent(this, event)
       for (const waiter of [...this.waiters]) waiter(event)
     }
 
@@ -1945,6 +1962,7 @@ export async function runBots({
     // bots fight for whichever team the queue gives them, so they stay out of guilds as they do of parties.
     #onGuildInvite(event) {
       const accept = this.plan.role !== "battleground" && !this.guildId
+        && (!guilds?.isBotGuild(event.guildId) || (!this.companion?.owner && !this.companion?.pending && !this.party))
       this.session.guildReply(event.guildId, accept)
       // rAthena's guild_member_added sends belonginfo before its cached member position is always ready.
       // Ask for confirmed guild information after the join rather than treating an accepted invite as proof.
@@ -2002,6 +2020,7 @@ export async function runBots({
         archetype: this.job.archetype, level: this.plan.level, look: this.look ? { ...this.look } : undefined,
         equipped, map: this.map, position: this.position, accountId: this.accountId, leaderAccountId: leader?.accountId,
         hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp, dead: this.dead,
+        guild: this.guildId ? this.guildName : undefined,
         goal: this.life?.goal, temperament: this.life?.temperament,
         skills: [...this.learnedSkills].map(([id,value]) => ({id,level:typeof value === "number" ? value : value.level})),
         inventory: this.companion?.owner ? [...this.inventory.values()] : undefined }
@@ -2025,7 +2044,7 @@ export async function runBots({
       const previousGoal=this.life.goal
       const goal = chooseLifeGoal(this.life, {name:this.plan.name,inTown,resting:this.sitting,bagFull:this.maxWeight>0&&this.weight/this.maxWeight>0.45,canQuest:!this.#withParty()}, now)
       if(this.#withParty())this.worldExplore=undefined
-      if(goal!==previousGoal && goal==="explore" && !this.party && !this.errand && this.hp>this.maxHp*0.6 && this.weight<this.maxWeight*0.45){
+      if(now >= this.foundingUntil && goal!==previousGoal && goal==="explore" && !this.party && !this.errand && this.hp>this.maxHp*0.6 && this.weight<this.maxWeight*0.45){
         const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 4 })
         const zone=huntZones.filter(zone=>zone.map!==this.map&&zone.level<=levelOf(this.plan)&&zone.level>=levelOf(this.plan)-25)
           .sort((a,b)=>(this.life.visits[a.map]??0)-(this.life.visits[b.map]??0)).slice(0,6)
@@ -2109,6 +2128,7 @@ export async function runBots({
         return
       }
       if (order.action === "cancel") {
+        if (this.guildOrder?.automatic || guilds?.isBotGuild(this.guildId)) this.declinedWar = true
         this.guildOrder = undefined
       } else if (order.action === "retreat") {
         this.guildOrder = { action: "retreat", map: "prontera", point: { x: 156, y: 185 } }
@@ -2341,12 +2361,25 @@ export async function runBots({
       }
     }
 
+    #resetGuild() {
+      this.guildId = 0
+      this.guildMaster = false
+      this.guildRivals = undefined
+      this.guildSize = undefined
+      this.guildPoints = undefined
+      this.guildRefresh = 0
+      this.approved = false
+      this.guildOrder = undefined
+      this.guildAllies = new Set()
+      this.guildName = undefined
+      this.knownRelations = undefined
+      this.lastCampaign = undefined
+    }
+
     async signIn({ quiet = false } = {}) {
       // A disconnected bot may have been expelled while offline. Re-establish membership from server
       // packets before accepting new orders, rather than retaining a stale guild or its orders.
-      this.guildId = 0
-      this.guildOrder = undefined
-      this.guildAllies = new Set()
+      this.#resetGuild()
       const { plan } = this
       const list = await this.#characters()
       const mine = list.characters.find(character => character.name === plan.name) ?? list.characters[0]
@@ -2577,7 +2610,8 @@ export async function runBots({
           }
           if (event.type === "npcMenu") {
             const pattern = matchers[repeatLast ? Math.min(matcherIdx++, matchers.length - 1) : matcherIdx++]
-            const choice = pattern ? event.options.findIndex(opt => pattern.test(opt)) : -1
+            // rAthena select() counts only visible choices on the wire. The rudder has a leading blank.
+            const choice = pattern ? event.options.filter(Boolean).findIndex(opt => pattern.test(opt)) : -1
             if (choice < 0) {
               this.session.npcSelect(event.id, 255)
               return { ok: false, text: transcript }
@@ -2926,7 +2960,8 @@ export async function runBots({
         quarry: ["quest", "adventure", "gear"].includes(this.errand?.kind) && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
       }
       // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
-      return siegeView(ctx, { guildId: this.guildId, allies: this.guildAllies })
+      const allies = this.guildOrder?.automatic ? guilds?.alliesFor(this.guildId) : undefined
+      return siegeView(ctx, { guildId: this.guildId, allies: allies ?? this.guildAllies })
     }
 
     /** Runs the Alchemist/Creator's active Homunculus independently alongside the master's turn. */
@@ -3208,9 +3243,26 @@ export async function runBots({
       return false
     }
 
+    campaignOrder(order) {
+      if (order && this.errand) this.#endErrand()
+      this.guildOrder = order
+      this.route = undefined
+      this.target = undefined
+      if (order && this.sitting && !this.dead) this.session.sit(false)
+      this.#wake()
+    }
+
     /** Guild orders take priority over party following, and survive a respawn until cancelled or dismissed. */
     async #guildTick() {
       const now = Date.now(), order = this.guildOrder
+      if (order.automatic && (this.companion?.owner || this.companion?.pending || this.party)) {
+        this.campaignOrder(undefined)
+        return
+      }
+      if (order.automatic && this.dead) {
+        if (now - this.deadSince >= 4000) this.session.respawn()
+        return this.#pause(1000)
+      }
       if (!this.position) return this.#pause(500)
       const traveling = this.map !== order.map || order.action === "retreat"
       const context = this.#combatContext(now, this.position)
@@ -3486,13 +3538,20 @@ export async function runBots({
       if (this.companion?.owner || this.companion?.pending) return new Set([...this.keepIds, ...[...this.inventory.values()].map(item => item.id)])
       const progress = this.adventureProgress
       const story = this.errand?.kind === "adventure" || (progress && (
-        (progress.moscovia > 0 && progress.moscovia < 4)
+        (progress.moscovia > 0 && progress.moscovia < 39)
+        || (progress.brasilis > 0 && progress.brasilis < 8)
         || (progress.biolab > 0 && !progress.laboratoryAccess)
         || (progress.ayothaya > 0 && progress.ayothaya < 3)
         || (progress.amatsu > 0 && progress.amatsu < 6)
       ))
       const keep = new Set(this.keepIds)
       if (story) for (const id of adventureItems) keep.add(id)
+      if (this.guildSeat !== undefined) {
+        keep.add(714)
+        keep.add(658)
+      }
+      if (this.abyssStarted) for (const id of [1035, 1036, 1037]) keep.add(id)
+      keep.add(2707)
       if (combatData.equipment) {
         for (const id of equipmentPlan(this.plan, this.inventory, combatData.equipment.items).keep) keep.add(id)
         for (const item of this.inventory.values()) if (item.favorite || item.refine || item.cards?.some(Boolean)) keep.add(item.id)
@@ -3514,7 +3573,7 @@ export async function runBots({
 
     /** A bot a party leader may ask along: a town bot on its own, with nothing under way. */
     #isFree() {
-      return this.plan.role !== "hunter" && this.plan.role !== "battleground" && !this.errand && !this.party && !this.dead
+      return Date.now() >= this.foundingUntil && this.plan.role !== "hunter" && this.plan.role !== "battleground" && !this.errand && !this.party && !this.dead
         && !this.guildOrder && !this.busyDialog && !this.session.idle && Boolean(this.position)
     }
 
@@ -3807,6 +3866,7 @@ export async function runBots({
     }
 
     #startErrand(now) {
+      if (now < this.foundingUntil) return false
       // Special trips are for independent bots. A companion's owner manages its inventory,
       // and a bot never leaves a party to shop or loops on a closed or unaffordable seller.
       if (!this.party && !this.companion?.owner && this.zeny > 0 && this.maxWeight > 0 && this.weight < this.maxWeight * 0.42
@@ -3824,16 +3884,22 @@ export async function runBots({
       if (this.#startBranchParty(now)) return true
       if (this.#startGearTrip(now)) return true
       // A healthy slice of bots run native story & dungeon-access quests so the world feels genuinely alive.
-      if (now >= this.nextAdventureAt && !this.party && !this.guildOrder && this.plan.role !== "buffer"
+      if (now >= this.nextAdventureAt && !this.companion?.owner && !this.companion?.pending && !this.party && !this.guildOrder && this.plan.role !== "buffer"
         && potionCount(this.inventory) >= 15 && population.count("adventure") < Math.max(2, Math.floor(bots.length / 18))
         && this.random() < 0.35) {
         this.nextAdventureAt = now + between(8 * 60000, 20 * 60000, this.random)
         const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 8, visibleWarper: this.#visibleWarper() })
         const story = chooseAdventure({
-          level: levelOf(this.plan), progress: this.adventureProgress, inventory: this.inventory, random: this.random,
+          level: levelOf(this.plan),
+          // Allow a fresh check after a closed sailing window, even when no other story is available.
+          progress: now - this.adventureCheckedAt < 15 * 60000 ? this.adventureProgress
+            : this.adventureProgress && { ...this.adventureProgress, hour: undefined },
+          inventory: this.inventory, random: this.random, map: this.map, position: this.position, visits: this.life?.visits,
+          skip: new Set([...this.adventureCooldowns].filter(([, until]) => until > now).map(([key]) => key)),
           cost: map => map === this.map ? 0 : cost(map),
         })
         if (story) {
+          if (story.key === "abyss") this.abyssStarted = true
           this.errand = { kind: "adventure", story, since: now, query: true, tries: 0 }
           this.route = undefined
           if (this.sitting) this.session.sit(false)
@@ -3906,6 +3972,12 @@ export async function runBots({
       if (this.plan.role === "hunter" && errand.kind === "town") {
         this.huntStartedAt = now
         this.huntLengthMs = between(15 * 60000, 30 * 60000, this.random)
+      }
+      if (errand.kind === "adventure") {
+        this.adventureCooldowns.set(errand.story.key, now + (errand.finished ? 60 : 6) * 60000)
+        if (errand.accessory && !this.companion?.owner && !this.companion?.pending && !this.dead
+          && this.inventory.get(errand.accessory.index)?.id === errand.accessory.id
+          && findItem(this.inventory, 2707)?.equipped === wear.accRight) this.session.equip(errand.accessory.index, wear.accRight)
       }
       if (errand.kind === "quest") this.nextQuestAt = now + between(10 * 60000, 25 * 60000, this.random)
       this.nextErrandAt = now + (this.plan.role === "hunter" ? 20000 : between(3 * 60000, 8 * 60000, this.random))
@@ -4011,7 +4083,7 @@ export async function runBots({
      * At a Tool Dealer: sells the loot, then buys Butterfly Wings and potions, with the NPC shop packets a
      * player's client sends (click, ZC_SELECT_DEALTYPE, sell or buy list, the deal).
      */
-    async #atShop(npc, vendor) {
+    async #atShop(npc, vendor, questItem) {
       const open = async sell => {
         const choice = this.until(event => event.type === "shopChoice", "the Tool Dealer", 6000)
         this.session.talkToNpc(npc.id)
@@ -4036,6 +4108,13 @@ export async function runBots({
         await this.#pause(between(800, 1600, this.random))
       }
       const goods = await open(false)
+      if (questItem) {
+        const offer = goods.items.find(item => item.id === questItem)
+        if (offer && offer.price <= this.zeny && !this.companion?.owner && !this.companion?.pending) {
+          await deal(items => this.session.shopBuy(items), [{ id: questItem, amount: 1 }])
+        } else this.session.shopClose()
+        return
+      }
       const order = shoppingList(goods.items, this.inventory, {
         zeny: this.zeny, weight: this.weight, maxWeight: this.maxWeight,
         job: this.companion?.owner ? undefined : this.job,
@@ -4649,6 +4728,7 @@ export async function runBots({
      */
     async #questTick(now) {
       const errand = this.errand
+      if (this.companion?.owner || this.companion?.pending || this.party) return this.#endErrand()
       if (now - errand.since > 90 * 60000) return this.#endErrand()
       if (this.dead) return this.#pause(1000)
       if (errand.stage === "hunt") return this.#questHunt(now)
@@ -4746,12 +4826,23 @@ export async function runBots({
       if (now - errand.since > 90 * 60000 || this.dead || potionCount(this.inventory) < 10) return this.#endErrand()
       // Login NPCs briefly own the character after every map change, so do not whisper into their script.
       if (now - this.enteredMapAt < 2500) return this.#pause(700)
-      if (errand.query || !this.adventureProgress) {
+      if (this.touchedNpc) return this.#pause(500)
+      if (this.map === "mosk_ship") {
+        const ctx = this.#combatContext(now, this.position)
+        if (visibleMonsters(ctx, 22).length) {
+          const action = decideAction(ctx)
+          if (action) this.#executeAction(action, now)
+          errand.query = true
+          return this.#pause(600)
+        }
+      }
+      if (errand.query || !this.adventureProgress || errand.observedMap !== this.map) {
         const previous = this.adventureProgress?.[errand.story.key]
         const reply = this.until(event => event.type === "message" && parseAdventureProgress(event.text), "native quest progress", 6000)
         this.session.whisper("npc:BifrostAdventure", "state")
         try { await reply } catch { return this.#endErrand() }
         errand.query = false
+        errand.observedMap = this.map
         const current = this.adventureProgress[errand.story.key]
         const said = current > previous && adventureLine(errand.story.key, current)
         if (said && pacerFor(this.map).take(this.plan.name)) this.say(said)
@@ -4759,7 +4850,14 @@ export async function runBots({
       }
       const here = this.#livePosition(now)
       const step = adventureStep(errand.story.key, this.adventureProgress, this.inventory, { map: this.map, position: here })
-      const key = `${step.type}:${step.npc ?? step.item ?? `${step.x},${step.y}`}`
+      if (step.type === "defer") return this.#endErrand()
+      if (step.type === "gusli") {
+        if (++errand.tries > 5) return this.#endErrand()
+        errand.accessory ??= [...this.inventory.values()].find(item => item.equipped === wear.accRight)
+        this.session.equip(step.item.index, wear.accRight)
+        return this.#pause(900)
+      }
+      const key = `${this.adventureProgress[errand.story.key]}:${step.type}:${step.npc ?? step.item ?? `${step.x},${step.y}`}`
       if (key !== errand.step) {
         errand.step = key
         errand.tries = 0
@@ -4769,7 +4867,10 @@ export async function runBots({
         }
       }
       if (step.type === "complete") {
-        const progressed = errand.story.key === "biolab"
+        if (errand.story.key === "abyss") this.abyssStarted = false
+        errand.finished = true
+        const progressed = errand.story.key === "abyss" ? this.map === "abyss_01"
+          : errand.story.key === "biolab"
           ? this.adventureProgress.laboratoryAccess
           : errand.story.key === "culvert"
             ? this.adventureProgress.culvertAccess
@@ -4783,7 +4884,9 @@ export async function runBots({
         if (pacerFor(this.map).take(this.plan.name)) {
           const doneLine = {
             biolab: "Regenschirm's secret passage is open! I can enter Bio Lab through the Sewer Pipe now.",
-            moscovia: "Ibanoff has the materials. His ship is ready; the tides will decide when it sails.",
+            moscovia: "The Csar heard my story about Whale Island. I can return with the Gusli!",
+            brasilis: "The ghost is at peace. The passage to the waterfall is open!",
+            abyss: "The dragon relics opened the passage. We made it into Abyss Lake!",
             culvert: "Signed up for the Prontera Culvert campaign. Ready to clear the sewers!",
             turtle: "Grandpa Turtle pointed me to Gotanblue on the Alberta docks for Turtle Island.",
             ayothaya: "Boonthom wove the Holy Threads. Now I can cross into Ayothaya's Ancient Shrine!",
@@ -4813,6 +4916,7 @@ export async function runBots({
         return this.#endErrand()
       }
       if (step.type === "warp") {
+        errand.query = this.map === "mosk_ship"
         // Exact portal step (e.g. navigating the deterministic Bio Lab Cube Room maze rooms).
         if (this.#walkToward(step, { exact: true })) return this.#pause(between(600, 900, this.random))
         if (distance(here, step) <= 1.5 && now - this.lastMoveAt > 2500) {
@@ -4832,7 +4936,7 @@ export async function runBots({
         this.#walkRandom(this.random() < 0.5 ? step : this.position, 28)
         return this.#pause(between(1000, 2200, this.random))
       }
-      const npc = findNamedNpc(this.units.values(), { namePattern: new RegExp(`^${step.npc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(#|$)`), near: step, maxDist: 8 })
+      const npc = findNamedNpc(this.units.values(), { namePattern: new RegExp(`^${step.npc.split("#")[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(#|$)`), near: step, maxDist: 8 })
       if (distance(this.#livePosition(now), step) > 3) {
         if (!this.#walkToward(step) && ++errand.tries > 10) return this.#endErrand()
         return this.#pause(700)
@@ -4841,11 +4945,17 @@ export async function runBots({
       if (this.walkConfirmed && now < this.walkEnd) return this.#pause(300)
       const maxTries = step.retryable ? 30 : 12
       if (++errand.tries > maxTries) return this.#endErrand()
+      if (step.type === "buy") {
+        await this.#atShop(npc, true, step.item)
+        return this.#pause(1000)
+      }
       const before = this.adventureProgress[errand.story.key]
       const result = await this.#talkNpc(npc.id, step.menus, { repeatLast: true, readDelay: true, inputs: step.inputs ?? [] })
       errand.query = true
       if (!result.ok && errand.tries > (step.retryable ? 8 : 3)) return this.#endErrand()
-      this.#questNews(`spoke to ${step.npc} for ${errand.story.title} (stage ${before}).`)
+      // The first trip home includes a twenty-second sleep2 in quests_moscovia.txt.
+      if (before === 13 && this.map === "mosk_fild01") return this.#pause(21000)
+      if (result.ok && errand.tries === 1) this.#questNews(`spoke to ${step.npc} for ${errand.story.title} (stage ${before}).`)
       return this.#pause(between(1000, 2200, this.random))
     }
 
@@ -5329,7 +5439,7 @@ export async function runBots({
 
     async #soloTick() {
       const now = Date.now()
-      if(this.#marketTick(now))return this.#pause(1200)
+      if(now >= this.foundingUntil && this.#marketTick(now))return this.#pause(1200)
       if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(this.#combatContext(now,this.position),10).length) {
         if(!this.sitting)this.session.sit(true)
         return this.#pause(3000)
@@ -5921,6 +6031,9 @@ export async function runBots({
   }
 
   await Promise.all(Array.from({ length: Math.min(concurrency, roster.length) }, (_, i) => worker(i)))
+  const guildTimer = guilds && setInterval(() => {
+    try { guilds.tick() } catch (error) { log("Bot guilds: " + error.message) }
+  }, 2500)
   const mapsPopulated = new Set(bots.map(b => b.map).filter(Boolean)).size
   log(`${bots.length} of ${roster.length} bots are playing across ${mapsPopulated} map${mapsPopulated === 1 ? "" : "s"}${failed ? ` (${failed} failed)` : ""}.`)
 
@@ -5955,6 +6068,7 @@ export async function runBots({
     stop() {
       const flushed = worldWorker?.stop().catch(error => log(error.message))
       stopping = true
+      clearInterval(guildTimer)
       clearInterval(queueTimer)
       clearInterval(llmTimer)
       clearInterval(humanMapsTimer)
