@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import {
   ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
@@ -1368,4 +1369,15 @@ test("a Rogue steps behind its target before Back Stab, which rAthena takes only
   assert.deepEqual(decideAction(rogue({ x: 22, y: 20 }, 6)), { type: "move", x: 20, y: 20 })
   // Nobody knows which way the Poring faces: plain hits, no Back Stab.
   assert.deepEqual(decideAction(rogue({ x: 20, y: 20 }, undefined)), { type: "attack", targetId: 900 })
+})
+
+test("market bots get a cart that stays, then open their shops with Vending, not Discount", () => {
+  // rAthena db/pre-re/skill_db.yml: 41 is MC_VENDING, the skill that opens a shop; 37 is MC_DISCOUNT, a passive.
+  assert.equal(skills.vending, 41)
+  // Pushcart needs Enlarge Weight Limit 5 in rAthena's skill tree, which the merchant builds leave out, so a Pushcart
+  // taught the usual way is cleared at the next skill tree check and setcart refuses. Granted (flag 3), it stays.
+  const script = readFileSync(new URL("../../rathena/npc/bifrost_world.txt", import.meta.url), "utf8")
+  const cart = script.slice(script.indexOf("script\tBifrostBotWorld"), script.indexOf("setcart 1;"))
+  assert.match(cart, /skill "MC_PUSHCART",10,3;/)
+  assert.match(cart, /skill "MC_VENDING",10,3;/)
 })

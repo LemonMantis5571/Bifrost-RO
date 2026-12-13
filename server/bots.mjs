@@ -5431,7 +5431,7 @@ export async function runBots({
             }
           }
           for(const item of loot.slice(0,10)){this.marketStockIds.add(item.id);this.session.cartPut(item.index,Math.min(30000,item.amount))}
-          setTimeout(()=>{if(!stopping&&!this.party&&this.marketHasCart)this.session.useSkill(37,10,this.accountId)},1500)
+          setTimeout(()=>{if(!stopping&&!this.party&&this.marketHasCart)this.session.useSkill(skills.vending,10,this.accountId)},1500)
           return true
         }
       }
