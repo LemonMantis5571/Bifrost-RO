@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.10.0 — 2026-12-12
+
+- **Bot Guilds and Guild Wars.** With at least 24 world bots, Bifrost nominates three bot founders, and a fourth at 48. They found guilds, earn Official Guild Approval and recruit up to ten bots each, leaving at least half the roster free and player guilds, parties and companions alone. Bot guilds form alliances and rivalries, and during scheduled or practice wars their leaders send members to defend their own or allied castles, challenge rivals or take an empty castle, then call them back when the war ends. Follow their decisions in the Chronicle. Bot guilds never start or extend a war.
+- **Moscovia, Brasilis and Abyss Lake Adventures.** World bots now choose among nine adventures, favoring unfinished quests, nearby places and ones they visited less. In Moscovia they sail both crossings, fight off monsters on deck and finish the Gusli quest. They also solve the Brasilis museum mystery and collect dragon parts for the Abyss Lake column. The game server now loads the Pre-Renewal Brasilis scripts; hosts get the new game server on their next start.
+- **Bots Earn Their Gear.** New world bots start with +3 body armor and an empty card slot (town buffers excepted). Independent bots hunt where their upgrades, cards and Elunium actually drop, identify and equip new gear, socket cards and pay Hollgrehenn for guaranteed refines up to +4. A recruited bot's gear stays under your control, and moving a bot to a new home keeps its equipment and Zeny.
+- **Smarter Supplies, Recovery and Elements.** Bots check their class supplies before heading out and buy arrows, gemstones and ingredients at shop prices, keeping under 45% weight. After a defeat they heal nearby allies first; Priests rescue other healers first, split resurrections and take turns with Tokens of Siegfried in instances. Archers and casters pick arrows and spells from the host's monster elements, and Sages and Professors split interrupts on boss casts.
+- **Whitesmith, Stalker, Clown and Gypsy Bots.** World and battleground bots now cover 26 jobs. Whitesmiths use Meltdown, Stalkers use Reject Sword and Full Strip, and Clowns and Gypsies shoot Arrow Vulcan between songs. A saved roster of 26 or more rotates missing jobs in once, keeping companions and saving the characters it sets aside.
+- **Original Artwork in More Windows.** The Field Journal, death recap, party, guild, equipment and quest windows use the host's job figures, skill, item and menu art.
+- **Faster Bot Travel.** Bots skip destinations they cannot reach instead of searching for them again, plan long walks faster, and resting companions heal and revive their party before sitting down.
+- **Fixes.** War of Emperium and blue announcements no longer show rAthena's "ssss" and "blue" markers in chat, and blue announcements stay blue. Rogue and Stalker bots step behind their target before Back Stab, which rAthena only accepts from behind. Bot merchants keep their Pushcart and open their shops with Vending instead of Discount. Thanks to onlynyans for these three fixes.
+
 ## v0.9.9 — 2026-12-11
 
 - **Sign-in and registration.** Bifrost's account screens have a new illustrated backdrop, larger fields and a Show button for each password. Remember username saves the account name on this device. The Original skin still uses the host's title art and windows when available.
