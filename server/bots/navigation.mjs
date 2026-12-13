@@ -132,6 +132,24 @@ export function facingDirection(from, to) {
   return ((Math.round(Math.atan2(-dx, dy) / (Math.PI / 4)) % 8) + 8) % 8
 }
 
+/** One cell's step in each protocol direction (0..7: N, NW, W, SW, S, SE, E, NE), as `facingDirection` counts them. */
+export const directionSteps = Object.freeze([[0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1]])
+
+/**
+ * Which way another unit faces after a map event about it (`entity`, `walk`, `stop` or `turn`), given what the bot
+ * knew of it before (`unit`, with its `facing` and the `walk` it was on), or undefined while nobody knows.
+ * A standing unit's `entity` and a `turn` (ZC_CHANGE_DIRECTION) say it outright; a walk leaves the unit facing the
+ * way it went, and a walk cut short faces from where it started to where it stopped. rAthena turns nobody when they
+ * attack (attack_direction_change: 0 in conf/battle/battle.conf), so a monster keeps facing where it last walked.
+ */
+export function facingAfter(unit, event) {
+  if (event.type === "turn" || (event.type === "entity" && event.direction !== undefined)) return event.direction
+  const from = event.type === "stop" ? unit?.walk?.from : event.from
+  const to = event.type === "entity" ? event.to : event.position
+  if (from && to && (from.x !== to.x || from.y !== to.y)) return facingDirection(from, to)
+  return unit?.facing
+}
+
 /**
  * A random cell within `radius` of `home` that can be stood on and that `avoid` does not turn down (bots keep
  * away from portals when idling), or undefined after a few tries.
