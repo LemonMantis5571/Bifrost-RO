@@ -2,6 +2,12 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.10.1 — 2026-12-12
+
+- **Skill Hit Sounds.** Physical skills such as Bash, Mammonite, Back Stab, Sonic Blow, Double Strafe and Holy Cross now land with your weapon's hit sound on top of their own sound, as in the original client. Multi-hit attacks, including Sonic Blow and Double Attack, play it once for each hit. Spells keep only their own sound. Hosts rebuild their text tables on the next start.
+- **Bot Guild Emblems.** Each of Bifrost's four bot guilds now has its own emblem: an owl for Amber Owls, a snowflake for Frost Hounds, a sun for Sunlit Vale and a crown for Winter Court. Its bot leader sets it once, and its members show it beside their guild name. A guild that already has an emblem keeps it.
+- **Guilds in the Field Journal and Admin Page.** Companion cards show each bot's guild, in gold for a bot guild and in blue for a player's guild it joined. Filter companions by guild, or find them by guild name. The admin page's Guilds table tags the guilds that bots lead.
+
 ## v0.10.0 — 2026-12-12
 
 - **Bot Guilds and Guild Wars.** With at least 24 world bots, Bifrost nominates three bot founders, and a fourth at 48. They found guilds, earn Official Guild Approval and recruit up to ten bots each, leaving at least half the roster free and player guilds, parties and companions alone. Bot guilds form alliances and rivalries, and during scheduled or practice wars their leaders send members to defend their own or allied castles, challenge rivals or take an empty castle, then call them back when the war ends. Follow their decisions in the Chronicle. Bot guilds never start or extend a war.
