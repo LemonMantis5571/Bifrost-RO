@@ -8,7 +8,7 @@ import {
   huntZones, isInstanceMap, isTowerMap, jobOf, jobs, kiteCell, lines, nearest, normalizeMapName, parseCommand,
   planRoster, seeded, setupStatements, skills, socialReply, stepToward, towerGateFor, townZones, wanderTarget,
 } from "../bots.mjs"
-import { buildSkills, statCost, statusPoints } from "../bots/builds.mjs"
+import { buildSkills, startingZeny, statCost, statusPoints, zenyRefillStatement } from "../bots/builds.mjs"
 import { damageRates } from "../bots/elements.mjs"
 import { createAidPlan, rallyPoint } from "../bots/recovery.mjs"
 import { companionRecovery, companionRests, partyAllies, regroupAfterDefeat } from "../bots/combat.mjs"
@@ -1380,4 +1380,18 @@ test("market bots get a cart that stays, then open their shops with Vending, not
   const cart = script.slice(script.indexOf("script\tBifrostBotWorld"), script.indexOf("setcart 1;"))
   assert.match(cart, /skill "MC_PUSHCART",10,3;/)
   assert.match(cart, /skill "MC_VENDING",10,3;/)
+})
+
+test("a start gives signed-out bots below their starting zeny that back, and leaves richer or signed-in ones alone", () => {
+  assert.equal(startingZeny, 5000000)
+  const roster = planRoster(3)
+  const sql = zenyRefillStatement([...roster, { username: "bot'x" }])
+  assert.match(sql, /^UPDATE `char` c JOIN login l ON l\.account_id = c\.account_id SET c\.zeny = 5000000 WHERE /)
+  assert.match(sql, /c\.online = 0 AND c\.zeny < 5000000/)
+  for (const bot of roster) assert.ok(sql.includes(`'${bot.username}'`), bot.username)
+  assert.ok(sql.includes("'bot''x'"), "account names are quoted")
+  assert.equal(zenyRefillStatement([]), "")
+  // A bot is set up with the same purse the refill gives back.
+  const created = batchCharacterStatements([{ bot: roster[0], accountId: 2000000, spawn: { map: "prontera", x: 156, y: 185 } }], [])
+  assert.ok(created.includes(` ${startingZeny}, 99999,`))
 })

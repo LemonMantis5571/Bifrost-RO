@@ -1608,6 +1608,22 @@ export function homunculusStatements(entries) {
   return statements.join("\n")
 }
 
+/** The zeny a bot is set up with, and what the refill at each start gives back (zenyRefillStatement). */
+export const startingZeny = 5000000
+
+/**
+ * The SQL that gives the bots of `bots` (roster plans) their starting zeny back when they hold less, or "" for none.
+ * Bots buy potions, wings, arrows and gemstones on their town trips and earn little back from the loot they sell,
+ * so without it every hunter's purse only shrinks. rAthena keeps a signed-in character's zeny in memory and writes
+ * it back when it saves, so only signed-out characters are changed; one the server still holds from a stop seconds
+ * ago is refilled at the next start. A bot with more keeps it.
+ */
+export function zenyRefillStatement(bots) {
+  if (!bots.length) return ""
+  return `UPDATE \`char\` c JOIN login l ON l.account_id = c.account_id SET c.zeny = ${startingZeny}`
+    + ` WHERE c.online = 0 AND c.zeny < ${startingZeny} AND l.userid IN (${bots.map(bot => quote(bot.username)).join(", ")});`
+}
+
 /**
  * The SQL that turns a freshly made Novice into (or upgrades an offline bot to) its full Pre-Renewal build.
  * The character must be offline when this runs.
@@ -1626,7 +1642,7 @@ export function setupStatements(bot, charId, spawn, { preserveMap = false } = {}
   const statements = [
     `UPDATE \`char\` SET class=${job.id}, base_level=${level}, base_exp=0, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
       + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(gearForLevel(job, level))},`
-      + ` zeny=5000000, hp=99999, sp=99999${mapClause} WHERE char_id=${charId};`,
+      + ` zeny=${startingZeny}, hp=99999, sp=99999${mapClause} WHERE char_id=${charId};`,
     `DELETE FROM inventory WHERE char_id=${charId};`,
     `INSERT INTO inventory (char_id, nameid, amount, equip, identify, refine, card0, card1, card2, card3) VALUES ${items.map(row => inventoryValue(charId, row)).join(", ")};`,
     `DELETE FROM skill WHERE char_id=${charId};`,
@@ -1658,7 +1674,7 @@ export function batchCharacterStatements(creates, updates) {
       const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
       return `(${accountId}, 0, ${quote(bot.name)}, ${quote(bot.sex)}, ${job.id}, ${level}, ${job.jobLevel},`
         + ` ${str}, ${agi}, ${vit}, ${int}, ${dex}, ${luk}, 0, 0, ${bot.hair}, ${bot.hairColor}, ${clothesColor}, ${shieldLook(job)},`
-        + ` 5000000, 99999, 99999, 99999, 99999, ${quote(spawn.map)}, ${spawn.x}, ${spawn.y}, 'prontera', 156, 185)`
+        + ` ${startingZeny}, 99999, 99999, 99999, 99999, ${quote(spawn.map)}, ${spawn.x}, ${spawn.y}, 'prontera', 156, 185)`
     })
     statements.push(
       `INSERT INTO \`char\` (account_id, char_num, name, sex, class, base_level, job_level, str, agi, vit, \`int\`, dex, luk,`
@@ -1680,7 +1696,7 @@ export function batchCharacterStatements(creates, updates) {
     statements.push(
       `UPDATE \`char\` SET class=${job.id}, base_level=${level}, base_exp=0, job_level=${job.jobLevel}, str=${str}, agi=${agi}, vit=${vit}, \`int\`=${int}, dex=${dex}, luk=${luk},`
         + ` status_point=0, skill_point=0, hair=${bot.hair}, hair_color=${bot.hairColor}, clothes_color=${clothesColor}, shield=${shieldLook(gearForLevel(job, level))},`
-      + ` zeny=5000000, hp=99999, sp=99999${moved} WHERE char_id=${charId};`,
+      + ` zeny=${startingZeny}, hp=99999, sp=99999${moved} WHERE char_id=${charId};`,
     )
   }
   return statements.join("\n")
