@@ -2,6 +2,10 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.10.2 — 2026-12-13
+
+- **Bot Zeny Refill.** Bot players spend Zeny on potions, wings, arrows and gemstones and earn little back, so their purses only shrank. Each time the bots start, a signed-out bot with less than the 5,000,000 Zeny it was set up with gets it back; a bot with more keeps it, and bots already signed in are left alone. This is Bifrost's own addition, on by default: hosts can turn it off with the new **Bot zeny** card in the Admin page, which applies at the bots' next start without restarting the game server.
+
 ## v0.10.1 — 2026-12-12
 
 - **Skill Hit Sounds.** Physical skills such as Bash, Mammonite, Back Stab, Sonic Blow, Double Strafe and Holy Cross now land with your weapon's hit sound on top of their own sound, as in the original client. Multi-hit attacks, including Sonic Blow and Double Attack, play it once for each hit. Spells keep only their own sound. Hosts rebuild their text tables on the next start.
