@@ -6,8 +6,11 @@ OnWhisperGlobal:
 	query_sql "SELECT COUNT(*) FROM bifrost_world_bots WHERE account_id=" + getcharid(3), .@known;
 	if (!.@known) end;
 	if (Class != JOB_MERCHANT && Class != JOB_BLACKSMITH && Class != JOB_WHITESMITH && Class != JOB_ALCHEMIST && Class != JOB_CREATOR) end;
-	if (getskilllv("MC_PUSHCART") < 10) skill "MC_PUSHCART",10,0;
-	if (getskilllv("MC_VENDING") < 10) skill "MC_VENDING",10,0;
+	// Granted (flag 3, ADDSKILL_PERMANENT_GRANTED), because rAthena's skill tree check (pc_calc_skilltree, run on every
+	// status recalculation) clears a skill whose prerequisites are missing: Pushcart needs Enlarge Weight Limit 5,
+	// which the bots' merchant builds leave out, and setcart refuses without Pushcart.
+	if (getskilllv("MC_PUSHCART") < 10) skill "MC_PUSHCART",10,3;
+	if (getskilllv("MC_VENDING") < 10) skill "MC_VENDING",10,3;
 	setcart 1;
 	end;
 }

@@ -143,6 +143,7 @@ export const skills = {
   soulBreaker: 379,
   meteorAssault: 406,
   // Merchant / Blacksmith / Alchemist / Creator
+  vending: 41,
   mammonite: 42,
   hammerFall: 110,
   adrenalineRush: 111,

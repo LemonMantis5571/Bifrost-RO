@@ -311,7 +311,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   })
 
   const line = entry => {
-    const node = el("p", { class: entry.channel })
+    const node = el("p", { class: entry.blue ? `${entry.channel} blue` : entry.channel })
     if (entry.channel === "whisper") {
       // Clicking a whisper answers it.
       const partner = entry.from ?? entry.to

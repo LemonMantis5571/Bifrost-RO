@@ -38,7 +38,7 @@ import { afterCastDelays, companionRecovery, decideAction, decideHomunculus, dec
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
-  followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planPortalWalk, planWalk,
+  facingAfter, followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planPortalWalk, planWalk,
   portalSprites, stepToward, towerGateFor, trackWalks, walkDurationMs, wanderTarget, withoutDoors,
 } from "./bots/navigation.mjs"
 import {
@@ -1375,6 +1375,8 @@ export async function runBots({
             position: pos,
             hp: event.hp, maxHp: event.maxHp, dead: event.dead, sitting: event.sitting,
             opt1: event.opt1, opt2: event.opt2,
+            // Which way it faces, for Back Stab (bots/combat.mjs decideMelee).
+            facing: facingAfter(this.units.get(event.id), event),
             // A player's guild, for telling friend from foe in the War of Emperium (bots/siege.mjs).
             guildId: event.guildId ?? this.units.get(event.id)?.guildId,
           })
@@ -1416,6 +1418,11 @@ export async function runBots({
           if (unit) unit.name = event.name
           break
         }
+        case "turn": {
+          const unit = this.units.get(event.id)
+          if (unit) unit.facing = event.direction
+          break
+        }
         case "health": {
           const unit = this.units.get(event.id)
           if (unit) {
@@ -1432,6 +1439,7 @@ export async function runBots({
             this.#clearWalk(event.position)
           } else {
             const unit = this.units.get(event.id)
+            if (unit && (event.type === "walk" || event.type === "stop")) unit.facing = facingAfter(unit, event)
             if (unit && event.type === "walk" && event.from && event.position) unit.walk = { from: event.from, to: event.position, at: now, speed: unit.speed }
             else if (unit) unit.position = event.position
             const member = this.party?.members.get(event.id)
@@ -5423,7 +5431,7 @@ export async function runBots({
             }
           }
           for(const item of loot.slice(0,10)){this.marketStockIds.add(item.id);this.session.cartPut(item.index,Math.min(30000,item.amount))}
-          setTimeout(()=>{if(!stopping&&!this.party&&this.marketHasCart)this.session.useSkill(37,10,this.accountId)},1500)
+          setTimeout(()=>{if(!stopping&&!this.party&&this.marketHasCart)this.session.useSkill(skills.vending,10,this.accountId)},1500)
           return true
         }
       }

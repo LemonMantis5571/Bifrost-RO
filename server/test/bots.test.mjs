@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import {
   ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
@@ -11,6 +12,7 @@ import { buildSkills, statCost, statusPoints } from "../bots/builds.mjs"
 import { damageRates } from "../bots/elements.mjs"
 import { createAidPlan, rallyPoint } from "../bots/recovery.mjs"
 import { companionRecovery, companionRests, partyAllies, regroupAfterDefeat } from "../bots/combat.mjs"
+import { facingAfter } from "../bots/navigation.mjs"
 
 test("a roster is the same every time, with valid account names and a role for each bot", () => {
   const first = planRoster(12)
@@ -738,7 +740,8 @@ test("High-Class combat AI uses weapon-valid signature skills (Paladin, LK, HW, 
   assert.equal(decideAction(smith)?.skill, skills.meltdown)
   smith.statuses.get(100).set(efst.meltdown, Infinity)
   assert.equal(decideAction(smith)?.skill, skills.mammonite)
-  const stalker = mk("Stalker", { units: new Map([[enemy.id, enemy]]) })
+  // The Poring faces east, away from the Stalker west of it, so the Stalker stands behind it for Back Stab.
+  const stalker = mk("Stalker", { units: new Map([[enemy.id, { ...enemy, facing: 6 }]]) })
   assert.equal(decideAction(stalker)?.skill, skills.rejectSword)
   stalker.statuses.set(100, new Map([[efst.rejectSword, Infinity]]))
   assert.equal(decideAction(stalker)?.skill, skills.backStab)
@@ -1338,4 +1341,43 @@ test("attackers regroup after heavy party losses without dragging the tank back 
   const mobs = [...ctx.units.values()]
   assert.equal(rallyPoint({ ...ctx, holdPosition: true }, allies, mobs), undefined)
   assert.equal(rallyPoint({ ...ctx, companionDuty: "tank" }, allies, mobs), undefined)
+})
+
+test("other units keep the way they face from what the map server says about them", () => {
+  assert.equal(facingAfter(undefined, { type: "entity", id: 900, from: { x: 5, y: 5 }, direction: 6 }), 6)
+  assert.equal(facingAfter(undefined, { type: "entity", id: 900, from: { x: 5, y: 5 }, to: { x: 5, y: 9 } }), 0)
+  assert.equal(facingAfter({ facing: 6 }, { type: "walk", id: 900, from: { x: 5, y: 5 }, position: { x: 2, y: 5 } }), 2)
+  // A walk cut short faces from where it started to where it stopped.
+  assert.equal(facingAfter({ facing: 2, walk: { from: { x: 5, y: 5 }, to: { x: 9, y: 9 } } }, { type: "stop", id: 900, position: { x: 6, y: 5 } }), 6)
+  assert.equal(facingAfter({ facing: 2 }, { type: "turn", id: 900, direction: 4 }), 4)
+  assert.equal(facingAfter({ facing: 2 }, { type: "stop", id: 900, position: { x: 6, y: 5 } }), 2)
+  assert.equal(facingAfter(undefined, { type: "entity", id: 900, from: { x: 5, y: 5 } }), undefined)
+})
+
+test("a Rogue steps behind its target before Back Stab, which rAthena takes only from behind", () => {
+  const rogue = (position, facing) => makeCtx("Rogue", {
+    map: "prt_fild08", party: undefined,
+    self: { ...makeCtx("Rogue").self, position, hp: 5000, maxHp: 5000, sp: 300, maxSp: 300 },
+    units: new Map([[900, { id: 900, kind: 5, job: 1002, position: { x: 21, y: 20 }, hp: 50, maxHp: 50, facing }]]),
+  })
+  // Beside a Poring that faces it (west), it steps to the cell behind (east of) the Poring.
+  assert.deepEqual(decideAction(rogue({ x: 20, y: 20 }, 2)), { type: "move", x: 22, y: 20 })
+  // From behind, or one step to the side of behind, it sends Back Stab.
+  assert.deepEqual(decideAction(rogue({ x: 22, y: 20 }, 2)), { type: "useSkill", skill: skills.backStab, level: 10, targetId: 900 })
+  assert.equal(decideAction(rogue({ x: 22, y: 21 }, 2)).skill, skills.backStab)
+  // The Poring turned to face it after a Back Stab: it steps across to the other side.
+  assert.deepEqual(decideAction(rogue({ x: 22, y: 20 }, 6)), { type: "move", x: 20, y: 20 })
+  // Nobody knows which way the Poring faces: plain hits, no Back Stab.
+  assert.deepEqual(decideAction(rogue({ x: 20, y: 20 }, undefined)), { type: "attack", targetId: 900 })
+})
+
+test("market bots get a cart that stays, then open their shops with Vending, not Discount", () => {
+  // rAthena db/pre-re/skill_db.yml: 41 is MC_VENDING, the skill that opens a shop; 37 is MC_DISCOUNT, a passive.
+  assert.equal(skills.vending, 41)
+  // Pushcart needs Enlarge Weight Limit 5 in rAthena's skill tree, which the merchant builds leave out, so a Pushcart
+  // taught the usual way is cleared at the next skill tree check and setcart refuses. Granted (flag 3), it stays.
+  const script = readFileSync(new URL("../../rathena/npc/bifrost_world.txt", import.meta.url), "utf8")
+  const cart = script.slice(script.indexOf("script\tBifrostBotWorld"), script.indexOf("setcart 1;"))
+  assert.match(cart, /skill "MC_PUSHCART",10,3;/)
+  assert.match(cart, /skill "MC_VENDING",10,3;/)
 })

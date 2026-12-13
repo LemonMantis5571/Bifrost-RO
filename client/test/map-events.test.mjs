@@ -56,6 +56,23 @@ test("server text is read as a single-byte code page, not UTF-8", () => {
   assert.equal(new DataView(request.buffer).getUint16(2, true), request.length)
 })
 
+test("announcements drop rAthena's blue and War of Emperium markers, and blue ones stay blue", () => {
+  const broadcast = message => {
+    const body = [...Buffer.from(message, "latin1"), 0]
+    return decodeMapPacket(0x009a, Uint8Array.of(0x9a, 0x00, (body.length + 4) & 0xff, (body.length + 4) >> 8, ...body))
+  }
+  assert.deepEqual(broadcast("ssssThe [Neuschwanstein] castle is currently unoccupied."),
+    { type: "message", channel: "broadcast", text: "The [Neuschwanstein] castle is currently unoccupied." })
+  assert.deepEqual(broadcast("blueThe server restarts in 5 minutes."),
+    { type: "message", channel: "broadcast", text: "The server restarts in 5 minutes.", blue: true })
+  assert.deepEqual(broadcast("Welcome to the event!"), { type: "message", channel: "broadcast", text: "Welcome to the event!" })
+
+  const state = new GameState()
+  state.apply(broadcast("blueThe server restarts in 5 minutes."))
+  assert.equal(state.chat.at(-1).blue, true)
+  assert.equal(state.chat.at(-1).text, "The server restarts in 5 minutes.")
+})
+
 test("the quest list carries ids, state and hunting progress", () => {
   // The quest packet a real rAthena sent for quest 1100 with 7 of 20 Zerom hunted.
   const bytes = Uint8Array.from(Buffer.from(

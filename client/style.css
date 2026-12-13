@@ -1949,6 +1949,7 @@ button, input, select { font: inherit; color: inherit; }
 .chat-log .bg { color: #ffa85c; }
 .chat-log .system { color: #ffd98a; }
 .chat-log .broadcast { color: #ffb06b; font-weight: 600; }
+.chat-log .broadcast.blue { color: #8cc8ff; }
 .chat-log .self { color: #b4f0b8; }
 .chat-log .public { color: #f2f5fa; }
 .chat-log .party { color: var(--party); }
