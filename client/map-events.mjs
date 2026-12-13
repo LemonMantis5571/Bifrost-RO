@@ -12,6 +12,14 @@ export function text(bytes, offset = 0, end = bytes.length) {
   return windows1252.decode(stop < 0 ? field : field.subarray(0, stop))
 }
 
+// rAthena's clif_broadcast puts "blue" in front of a blue announcement and "ssss" in front of a War of
+// Emperium one: markers the original client reads and never shows. Without them a broadcast is yellow.
+function broadcast(message) {
+  if (message.startsWith("blue")) return { type: "message", channel: "broadcast", text: message.slice(4), blue: true }
+  if (message.startsWith("ssss")) return { type: "message", channel: "broadcast", text: message.slice(4) }
+  return { type: "message", channel: "broadcast", text: message }
+}
+
 // Parameter ids shared by the status packets (SP_* in rAthena).
 export const parameter = {
   0: "speed", 1: "baseExp", 2: "jobExp", 4: "manner", 5: "hp", 6: "maxHp", 7: "sp", 8: "maxSp", 9: "statusPoints",
@@ -393,7 +401,7 @@ export function decodeMapPacket(id, bytes) {
     case 0x008e:
       return { type: "chat", self: true, text: text(bytes, 4) }
     case 0x009a:
-      return { type: "message", channel: "broadcast", text: text(bytes, 4) }
+      return broadcast(text(bytes, 4))
     case 0x01c3:
       return { type: "message", channel: "broadcast", text: text(bytes, 16) }
     case 0x07fd:

@@ -938,7 +938,7 @@ export class GameState {
           }
           return true
         }
-        this.addChat({ channel: event.channel, text: event.text })
+        this.addChat(event.blue ? { channel: event.channel, text: event.text, blue: true } : { channel: event.channel, text: event.text })
         return true
       }
       case "npcSay": {
