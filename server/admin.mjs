@@ -96,6 +96,9 @@ export const defaultRates = Object.freeze({
   battlegroundAnnounce: true,
   // Bifrost's own: strong bot players now and then form a squad and hunt an MVP on their own. Applies live.
   botMvpHunts: true,
+  // Bifrost's own: each start of the bots gives a signed-out bot below its starting 5,000,000 zeny that back.
+  // Applies at the bots' next start.
+  botZenyRefill: true,
   // Optional LLM conversational chat for bot players (Ollama or OpenAI-compatible API). Applies live.
   llmEnabled: defaultLlmConfig.enabled,
   llmEndpoint: defaultLlmConfig.endpoint,
@@ -311,6 +314,7 @@ export function validateRates(input = {}) {
     battlegroundTier: battlegroundTiers.includes(input.battlegroundTier) ? input.battlegroundTier : defaultRates.battlegroundTier,
     battlegroundAnnounce: bool("battlegroundAnnounce"),
     botMvpHunts: bool("botMvpHunts"),
+    botZenyRefill: bool("botZenyRefill"),
     llmEnabled: bool("llmEnabled"),
     llmEndpoint: llmEndpoint || defaultRates.llmEndpoint,
     llmModel: llmModel || defaultRates.llmModel,

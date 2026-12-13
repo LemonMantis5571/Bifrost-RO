@@ -22,7 +22,7 @@ import {
   accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames, buffs,
   buildInventory, buildSkills, buildVersion, cards, consumables, efst, emotes, fitsLevel, gearScore, homunculusSpecFor,
   homunculusStatements, homunculusTemplates, huntZones, isTranscendent, jobOf, jobs, levelOf, places, planBattlegroundRoster,
-  planRoster, quote, roles, seeded, setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
+  planRoster, quote, roles, seeded, setupStatements, skills, townSpots, townZones, wear, worldZoneFor, zenyRefillStatement,
 } from "./bots/builds.mjs"
 import {
   battleSpot, battleView, battlegroundQueues, chooseForQueue, dangerAt, defenderReach, dutyFor, dutyPoint, enemyBaseFor,
@@ -208,6 +208,7 @@ export async function runBots({
     catalog: undefined,
   }
   let classSellers = false
+  let zenyRefill = true
   const ratesPath = path.join(root, ".bifrost", "admin-rates.json")
   const refreshAdminSettings = async () => {
     try {
@@ -224,6 +225,7 @@ export async function runBots({
       }
       classSellers = Boolean(saved?.npcs?.classSupplies ?? saved?.helpers)
       worldHunts.enabled = saved?.botMvpHunts !== false
+      zenyRefill = saved?.botZenyRefill !== false
     } catch {
       llmConfig = { ...defaultLlmConfig }
       warperConfig = { enabled: allowWarper, mode: "all" }
@@ -477,6 +479,12 @@ export async function runBots({
   if(!battleground && roster.length){
     database("CREATE TABLE IF NOT EXISTS bifrost_world_bots (account_id INT PRIMARY KEY);" +
       `INSERT IGNORE INTO bifrost_world_bots (account_id) SELECT account_id FROM login WHERE userid IN (${roster.map(plan=>quote(plan.username)).join(",")});`, root)
+  }
+
+  // Bifrost's own: the bots signed out below their starting zeny get it back before they sign in (Admin "Bot zeny").
+  if (zenyRefill && !customRoster && roster.length) {
+    database(zenyRefillStatement(roster), root)
+    log("Bots signed out below their starting zeny have it back.")
   }
 
   const founders = battleground || customRoster ? new Map() : guildFounders(roster, companions, sql => database(sql, root))

@@ -101,6 +101,7 @@ function collectRatesPayload() {
     battlegroundTier: bgForm.elements.battlegroundTier.value,
     battlegroundAnnounce: bgForm.elements.battlegroundAnnounce.checked,
     botMvpHunts: Boolean(ratesForm.elements.botMvpHunts?.checked),
+    botZenyRefill: Boolean(ratesForm.elements.botZenyRefill?.checked),
     llmEnabled: Boolean(ratesForm.elements.llmEnabled?.checked),
     llmEndpoint: ratesForm.elements.llmEndpoint?.value.trim() ?? "",
     llmModel: ratesForm.elements.llmModel?.value.trim() ?? "",
@@ -126,6 +127,7 @@ function updateSaveBar() {
     || draft.battlegroundTier !== saved.battlegroundTier
     || draft.battlegroundAnnounce !== (saved.battlegroundAnnounce !== false)
     || draft.botMvpHunts !== (saved.botMvpHunts !== false)
+    || draft.botZenyRefill !== (saved.botZenyRefill !== false)
     || draft.llmEnabled !== Boolean(saved.llmEnabled)
     || draft.llmEndpoint !== (saved.llmEndpoint ?? "")
     || draft.llmModel !== (saved.llmModel ?? "")
@@ -263,6 +265,7 @@ function renderOverview() {
   form.elements.motd.value = rates.motd ?? ""
   form.elements.customBattleConf.value = rates.customBattleConf ?? ""
   if (form.elements.botMvpHunts) form.elements.botMvpHunts.checked = rates.botMvpHunts !== false
+  if (form.elements.botZenyRefill) form.elements.botZenyRefill.checked = rates.botZenyRefill !== false
   if (form.elements.llmEnabled) form.elements.llmEnabled.checked = Boolean(rates.llmEnabled)
   if (form.elements.llmEndpoint) form.elements.llmEndpoint.value = rates.llmEndpoint ?? "http://127.0.0.1:11434/v1/chat/completions"
   if (form.elements.llmModel) form.elements.llmModel.value = rates.llmModel ?? "llama3.2"
