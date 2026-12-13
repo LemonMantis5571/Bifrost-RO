@@ -305,6 +305,9 @@ export async function buildSkills({ database, skillTree, descriptions, itemNames
     }
     // A skill that a quest gives costs no skill point, and the server leaves it out when it counts them.
     if (entry.Flags?.IsQuest || (entry.Flags?.IsWedding && !entry.Flags?.IsSpirit)) record.free = true
+    // A physical skill (Type: Weapon in rAthena's skill_db) lands with the weapon, so the client plays the weapon's
+    // hit sound for it as for a plain blow (client/render/scene.mjs).
+    if (entry.Type === "Weapon") record.physical = true
     const area = skillArea(entry)
     if (area !== undefined) record.area = area
     skills[String(entry.Id)] = record

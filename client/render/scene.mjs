@@ -807,9 +807,16 @@ export class Scene {
         this.later.push({
           at: now + delay,
           run: time => {
+            // A plain blow, and a physical skill (Bash, Mammonite, Sonic Blow, Double Strafe...), sound like the weapon
+            // landing, on top of the skill's own sound, as in the original client: once for each hit, so a Double
+            // Attack or a Sonic Blow is heard as many times as its numbers show. Spells do not, and neither does a
+            // skill whose own hit sound already is a weapon's.
+            const physical = event.skill && this.locale.skill?.(event.skill)?.physical
+            const weaponHit = weapon !== undefined && (event.skill
+              ? physical && !effect?.notifyOnly && !effect?.hitSound?.startsWith("_hit_")
+              : !cast && !effect?.hitSound && !effect?.element && !effect?.notifyOnly)
             if (event.damage > 0) {
-              // Spells and skills with a sound of their own do not also clang like the weapon.
-              if (weapon !== undefined && !cast && !effect?.hitSound && !effect?.element && !effect?.notifyOnly) this.#sound(hitSound(weapon), target, time)
+              if (weaponHit) this.#sound(hitSound(weapon), target, time)
               if (target.kind === "player") {
                 this.#sound(armorSound(target.look?.job ?? 0), target, time, 0.8)
                 this.#voice(target, "damage", time)
@@ -830,6 +837,7 @@ export class Scene {
                 if (i === 0) this.#float(target, String(perHit), tone, time)
                 else this.later.push({ at: when, run: t => {
                   this.#float(target, String(perHit), tone, t)
+                  if (weaponHit) this.#sound(hitSound(weapon), target, t)
                   if (effect?.hitTurn || (effect?.hitBuiltin && i < 5)) playHit(t)
                 } })
               }

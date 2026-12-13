@@ -161,6 +161,30 @@ test("Arrow Shower is hit-driven and secondary victims do not release another bo
   assert.equal(scene.effects.quads(scene.camera, 970).length, 1)
 })
 
+test("a physical skill lands with the weapon's hit sound as well as its own, and a spell does not", t => {
+  const { scene, sounds } = skillScene(t)
+  // Mammonite (42) is Type: Weapon in rAthena's skill_db; Cold Bolt (14) is Type: Magic. The player holds a sword.
+  scene.locale = { weaponKind: () => 2, skill: id => ({ id, physical: id === 42 || id === 136 }) }
+  const land = (skill, at, hits = 1) => {
+    scene.handle({ type: "attack", skill, source: 1, target: 2, damage: 40 * hits, attackMotion: 300, hits }, at)
+    while (scene.later.length) for (const job of scene.later.splice(0)) job.run(job.at)
+  }
+  const clangs = () => sounds.filter(file => file === "_hit_sword.wav").length
+  land(42, 100)
+  assert.ok(sounds.includes("effect/merch_maemor.wav"), "Mammonite keeps its own sound")
+  assert.ok(sounds.includes("_hit_sword.wav"), "and lands like the sword")
+  sounds.length = 0
+  land(14, 2000)
+  assert.ok(!sounds.includes("_hit_sword.wav"), "Cold Bolt does not clang like the sword")
+  // Each hit of a multi-hit blow is heard: Sonic Blow (136) lands 8, a Double Attack 2.
+  sounds.length = 0
+  land(136, 4000, 8)
+  assert.equal(clangs(), 8, "Sonic Blow clangs once per hit")
+  sounds.length = 0
+  land(undefined, 6000, 2)
+  assert.equal(clangs(), 2, "a Double Attack clangs twice")
+})
+
 test("a legacy trap look update stops its model and triggers Skid Trap once", t => {
   const { scene, sounds } = skillScene(t)
   scene.handle({ type: "skillUnit", id: 41, creator: 1, unit: 0x90, x: 2, y: 1, visible: true }, 100)
