@@ -1127,11 +1127,18 @@ export function createAdminBackend({
     },
 
     listGuilds() {
+      // A guild led by one of Bifrost's bot founders (bifrost_guild_founders, server/bots/guilds.mjs) is a bot guild.
+      // The table appears with the first founders, so a world with fewer bots has none.
+      const [founders] = queryDb(`SELECT COUNT(*) AS n FROM information_schema.tables
+        WHERE table_schema = DATABASE() AND table_name = 'bifrost_guild_founders';`)
+      const botColumn = Number(founders?.n) ? "MAX(f.char_id IS NOT NULL)" : "0"
+      const botJoin = Number(founders?.n) ? "LEFT JOIN bifrost_guild_founders f ON f.char_id = g.char_id" : ""
       const rows = queryDb(`
         SELECT g.guild_id, g.name, g.master, g.guild_lv, g.max_member,
-               COUNT(m.char_id) AS member_count
+               COUNT(DISTINCT m.char_id) AS member_count, ${botColumn} AS bot_guild
         FROM guild g
         LEFT JOIN guild_member m ON m.guild_id = g.guild_id
+        ${botJoin}
         GROUP BY g.guild_id
         ORDER BY g.guild_id ASC;
       `)
@@ -1142,6 +1149,7 @@ export function createAdminBackend({
         level: Number(row.guild_lv),
         maxMembers: Number(row.max_member),
         members: Number(row.member_count),
+        bot: Number(row.bot_guild) === 1,
       }))
     },
 

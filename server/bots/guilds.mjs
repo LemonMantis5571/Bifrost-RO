@@ -1,6 +1,7 @@
 // Bifrost's independent guilds use the player's guild packets. The server owns membership,
 // diplomacy, skill points and castle possession. Only the founder nominations belong to Bifrost.
 import { quote } from "./builds.mjs"
+import { packedBotEmblem } from "./emblems.mjs"
 import { emperiumSpots } from "./castles.mjs"
 import { isCastleMap } from "./siege.mjs"
 
@@ -63,6 +64,8 @@ export function campaign(owners, guildId, allies, rivals) {
 const independent = bot => !bot.worldTrade && !bot.companion?.owner && !bot.companion?.pending && !bot.party && !bot.session.idle
 const available = bot => independent(bot) && !bot.dead && !bot.busyDialog && !bot.marketOpen && !bot.touchedNpc
 const master = bot => bot?.guildId && bot.guildMaster && bot.guildName === banners[bot.guildSeat]
+/** The guilds that Bifrost's bot founders lead, by guild id: a bot that joined a player's guild is not in one. */
+export const botGuildIds = bots => new Set(bots.filter(bot => bot.guildSeat !== undefined && master(bot)).map(bot => bot.guildId))
 const item = (bot, id) => [...bot.inventory.values()].find(entry => entry.id === id && entry.count && !entry.favorite)
 const sameSide = (a, b) => a % 2 === b % 2
 
@@ -135,6 +138,14 @@ export function createGuilds(bots, founders) {
     if (leader.reportedGuild !== leader.guildId) {
       leader.reportedGuild = leader.guildId
       announce(leader, "leads " + leader.guildName + ".")
+    }
+    // A bot guild without an emblem gets its own (bots/emblems.mjs), so its members stand out in the world. The
+    // guild refresh below reports the new version; until then the upload is tried again at most once a minute.
+    if (leader.guildEmblem === 0 && now >= (leader.emblemAt ?? 0)) {
+      leader.emblemAt = now + 60000
+      leader.session.guildEmblemUpload(packedBotEmblem(seat))
+      leader.guildRefresh = now + 3000
+      return
     }
     if (now >= (leader.guildRefresh ?? 0)) {
       leader.session.guildMenu()

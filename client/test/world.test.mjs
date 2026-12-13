@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { ui } from '../strings.mjs'
-import { filterCompanions, jobMeta } from '../ui/class-icons.mjs'
+import { filterCompanions, jobMeta, noGuild } from '../ui/class-icons.mjs'
 import { createWorldClient } from '../world-api.mjs'
 import { createWorldNavigation } from '../world-navigation.mjs'
 
@@ -88,4 +88,16 @@ test('companion filtering supports job, min/max level, role chips, text search, 
   // Role filter (dps -> Sniper) and name sort.
   assert.deepEqual(filterCompanions(roster, { role: 'dps' }).map(b => b.name), ['Arlo'])
   assert.deepEqual(filterCompanions(roster, { sort: 'name' }).map(b => b.name), ['Jules', 'Amara', 'Arlo', 'Bram', 'Calyn'])
+})
+
+test('companions can be filtered and found by guild, or by having none', () => {
+  const roster = [
+    { name: 'Aldric', job: 'Lord Knight', level: 99, guild: 'Amber Owls', botGuild: true },
+    { name: 'Brin', job: 'Sniper', level: 90, guild: 'Amber Owls', botGuild: true },
+    { name: 'Cassia', job: 'Paladin', level: 95, guild: 'My Player Guild', botGuild: false },
+    { name: 'Dara', job: 'Priest', level: 70 },
+  ]
+  assert.deepEqual(filterCompanions(roster, { guild: 'Amber Owls' }).map(b => b.name), ['Aldric', 'Brin'])
+  assert.deepEqual(filterCompanions(roster, { guild: noGuild }).map(b => b.name), ['Dara'])
+  assert.deepEqual(filterCompanions(roster, { query: 'player guild' }).map(b => b.name), ['Cassia'])
 })

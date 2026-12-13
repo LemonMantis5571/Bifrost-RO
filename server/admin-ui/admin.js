@@ -389,7 +389,7 @@ function renderSocial() {
     gBody.innerHTML = state.guilds.map(g => `
       <tr>
         <td>${g.guildId}</td>
-        <td><strong>${escapeHtml(g.name)}</strong></td>
+        <td><strong>${escapeHtml(g.name)}</strong>${g.bot ? ' <span class="tag bot-guild" title="Led by one of Bifrost\'s bot founders">Bot guild</span>' : ""}</td>
         <td>${escapeHtml(g.master)}</td>
         <td>Lv. ${g.level}</td>
         <td>${g.members} / ${g.maxMembers}</td>

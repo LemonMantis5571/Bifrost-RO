@@ -70,7 +70,10 @@ export function matchesCompanionRole(bot, roleFilter) {
 }
 
 /** Filters and sorts companion roster entries by role chip, exact job, level range, text query, and sort mode. */
-export function filterCompanions(bots, { query = "", role = "all", job = "", minLevel, maxLevel, sort = "level-desc" } = {}) {
+// The guild filter's value for bots in no guild; any other value is a guild's name.
+export const noGuild = "\u0000none"
+
+export function filterCompanions(bots, { query = "", role = "all", job = "", guild = "", minLevel, maxLevel, sort = "level-desc" } = {}) {
   const text = query.trim().toLowerCase()
   const wantedJob = job.trim().toLowerCase()
   const minLv = parseLevelBound(minLevel)
@@ -79,10 +82,11 @@ export function filterCompanions(bots, { query = "", role = "all", job = "", min
     .filter(bot => {
       if (!matchesCompanionRole(bot, role)) return false
       if (wantedJob && String(bot.job ?? "").toLowerCase() !== wantedJob) return false
+      if (guild && (guild === noGuild ? Boolean(bot.guild) : bot.guild !== guild)) return false
       const lv = Number(bot.level ?? 0)
       if (minLv !== undefined && lv < minLv) return false
       if (maxLv !== undefined && lv > maxLv) return false
-      if (text && !`${bot.name} ${bot.job} ${bot.map ?? ""}`.toLowerCase().includes(text)) return false
+      if (text && !`${bot.name} ${bot.job} ${bot.map ?? ""} ${bot.guild ?? ""}`.toLowerCase().includes(text)) return false
       return true
     })
     .sort((a, b) => {

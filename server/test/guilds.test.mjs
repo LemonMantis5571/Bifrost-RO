@@ -1,7 +1,9 @@
 // Synthetic bot sessions exercise Bifrost's guild decisions without changing a player's guild or WoE clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { campaign, createGuilds, guildFounders, parseWar } from "../bots/guilds.mjs"
+import { inflateSync } from "node:zlib"
+import { botGuildIds, campaign, createGuilds, guildFounders, parseWar } from "../bots/guilds.mjs"
+import { botEmblem, packedBotEmblem } from "../bots/emblems.mjs"
 
 function member(accountId, extras = {}) {
   const calls = []
@@ -122,4 +124,43 @@ test("confirmed active wars muster free members, respect player orders and expir
   guilds.tick(now + 46000)
   assert.equal(free.guildOrder.action, "retreat")
   assert.equal(player.guildOrder.action, "rally")
+})
+
+test("a bot guild without an emblem gets its own once, and an emblem already set is left alone", () => {
+  const leader = chief(0)
+  Object.assign(leader, { guildEmblem: 0, guildRefresh: 0, guildRivals: undefined })
+  const guilds = controller([leader])
+  guilds.tick(10000)
+  const uploads = () => leader.calls.filter(([action]) => action === "guildEmblemUpload")
+  assert.equal(uploads().length, 1)
+  assert.deepEqual(uploads()[0][1], packedBotEmblem(0))
+  guilds.tick(20000)
+  assert.equal(uploads().length, 1, "no second upload while the first is answered")
+  leader.guildEmblem = 1
+  guilds.tick(90000)
+  assert.equal(uploads().length, 1, "a guild with an emblem keeps it")
+})
+
+test("each bot guild's emblem is a 24 by 24 bitmap rAthena accepts, and each looks different", () => {
+  const pictures = []
+  for (let seat = 0; seat < 4; seat++) {
+    const bitmap = inflateSync(packedBotEmblem(seat))
+    assert.equal(bitmap.readUInt16LE(0), 0x4d42)
+    assert.equal(bitmap.readUInt32LE(2), bitmap.length)
+    assert.deepEqual([bitmap.readInt32LE(18), bitmap.readInt32LE(22), bitmap.readUInt16LE(28)], [24, 24, 24])
+    // rAthena refuses an emblem more than emblem_transparency_limit (80) percent see-through (clif_validate_emblem).
+    const { rgba } = botEmblem(seat)
+    let clear = 0
+    for (let i = 3; i < rgba.length; i += 4) if (!rgba[i]) clear++
+    assert.ok(clear / 576 < 0.8)
+    pictures.push(Buffer.from(rgba).toString("base64"))
+  }
+  assert.equal(new Set(pictures).size, 4)
+})
+
+test("only guilds led by a bot founder count as bot guilds", () => {
+  const owls = chief(0), hounds = chief(1)
+  hounds.guildName = "Player Guild"
+  const invited = member(5, { guildId: 99, guildMaster: true, guildName: "Amber Owls" })
+  assert.deepEqual([...botGuildIds([owls, hounds, invited])], [10])
 })

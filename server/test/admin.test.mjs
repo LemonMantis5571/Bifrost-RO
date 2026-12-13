@@ -383,3 +383,22 @@ test("bot MVP hunts are on unless switched off, and the switch needs no restart"
   assert.equal(off.botMvpHunts, false)
   assert.equal(settingsRequireRestart(fresh, off), false)
 })
+
+test("the guild list marks guilds led by a bot founder, and works before there are any founders", () => {
+  const rows = [
+    { guild_id: "14", name: "Amber Owls", master: "Aldric", guild_lv: "2", max_member: "16", member_count: "10", bot_guild: "1" },
+    { guild_id: "20", name: "Valkyries", master: "KnightA", guild_lv: "10", max_member: "36", member_count: "3", bot_guild: "0" },
+  ]
+  const run = founders => {
+    const queries = []
+    const backend = createAdminBackend({ root: "/tmp/bifrost", queryDb: sql => {
+      queries.push(sql)
+      return sql.includes("information_schema") ? [{ n: founders ? "1" : "0" }] : rows
+    } })
+    return { guilds: backend.listGuilds(), sql: queries.at(-1) }
+  }
+  const { guilds, sql } = run(true)
+  assert.deepEqual(guilds.map(guild => [guild.name, guild.bot]), [["Amber Owls", true], ["Valkyries", false]])
+  assert.match(sql, /bifrost_guild_founders f ON f\.char_id = g\.char_id/)
+  assert.doesNotMatch(run(false).sql, /bifrost_guild_founders/)
+})

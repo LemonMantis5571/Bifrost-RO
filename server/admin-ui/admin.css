@@ -239,3 +239,9 @@ tr:last-child td { border-bottom: none; }
 .npc-item .npc-meta { display: flex; flex-direction: column; min-width: 0; }
 .npc-item .npc-meta strong { font-weight: 600; }
 .npc-item .npc-meta span { color: var(--muted); }
+
+/* Marks a guild led by one of Bifrost's bot founders in the Guilds table. */
+.tag.bot-guild {
+  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;
+  color: var(--warn); border: 1px solid currentColor; vertical-align: middle;
+}

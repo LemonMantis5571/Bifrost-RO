@@ -685,6 +685,8 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .role-melee { color: #b91c1c; }
 :root[data-skin="on"] .companion-gear-slot { background: #f1f5f9; border-color: #cbd5e1; }
 :root[data-skin="on"] .companion-goal { background: rgba(15, 23, 42, 0.08); color: #334155; }
+:root[data-skin="on"] .companion-guild { background: rgba(2, 132, 199, 0.1); color: #075985; border-color: rgba(2, 132, 199, 0.35); }
+:root[data-skin="on"] .companion-guild.bot-guild { background: rgba(161, 98, 7, 0.1); color: #854d0e; border-color: rgba(161, 98, 7, 0.4); }
 :root[data-skin="on"] .companion-controls .btn.danger { color: #b91c1c; border-color: rgba(185, 28, 28, 0.45); }
 :root[data-skin="on"][data-skin-cursors="on"] #stage { cursor: var(--skin-cursor-default, default); }
 :root[data-skin="on"][data-skin-cursors="on"] #stage[data-cursor="attack"] { cursor: var(--skin-cursor-attack, var(--cursor-attack, crosshair)); }
@@ -3248,6 +3250,7 @@ button, input, select { font: inherit; color: inherit; }
 .companion-clear[hidden] { display: none; }
 .companion-filter-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .companion-job-select { flex: 1 1 160px; min-width: 130px; }
+.companion-guild-select { flex: 1 1 150px; min-width: 120px; }
 .companion-sort-select { flex: 0 1 138px; min-width: 118px; }
 .companion-level-range { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .companion-lv-label, .companion-lv-sep { font-size: 11px; color: var(--muted); user-select: none; }
@@ -3329,6 +3332,12 @@ button, input, select { font: inherit; color: inherit; }
 .companion-goal.goal-market { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
 .companion-goal.goal-help, .companion-goal.goal-story { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
 .companion-goal.goal-off-duty, .companion-goal.goal-offline { background: rgba(100, 116, 139, 0.22); color: #94a3b8; }
+/* A bot's guild; Bifrost's bot guilds in gold, a player's guild in blue. */
+.companion-guild {
+  padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 600; white-space: nowrap;
+  background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3);
+}
+.companion-guild.bot-guild { background: rgba(234, 179, 8, 0.16); color: #fcd34d; border-color: rgba(234, 179, 8, 0.35); }
 
 .companion-meters { display: grid; grid-template-columns: 1fr 0.72fr; gap: 5px; }
 .companion-meters:not(:has(.sp)) { grid-template-columns: 1fr; }

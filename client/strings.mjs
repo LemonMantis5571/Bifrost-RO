@@ -293,7 +293,7 @@ export const ui = {
     class: "Class role", tank: "Tank", support: "Support", attacker: "Attacker", follow: "Follow", stay: "Stay", roam: "Roam",
     healAt: "Heal below HP %", restBelow: "Rest below %", restUntil: "Recover until %", skills: "Allowed skills", gear: "Bag and equipment",
     trade: "Trade supplies", returnItem: "Return one", wear: "Equip", remove: "Unequip", buff: "Buff", heal: "Heal", res: "Revive", portal: "Next portal",
-    searchCompanions: "Find a companion by name or job", searchAtlas: "Search NPCs, maps, items and monsters", kind: "Search category",
+    searchCompanions: "Find a companion by name, job or guild", botGuild: "A Bifrost bot guild", playerGuild: "A player's guild", searchAtlas: "Search NPCs, maps, items and monsters", kind: "Search category",
     all: "All", npc: "NPCs", monster: "Monsters", item: "Items", map: "Maps", next: "Next", previous: "Previous", results: "results",
     navigate: "Mark route", walk: "Walk to next marker", clearRoute: "Clear route", back: "Back", weight: "Weight", price: "Price",
     hiringFee: (zeny,item,count) => `Recruit this companion for ${zeny.toLocaleString("en-US")} Zeny${item ? ` and ${count} of item ${item}` : ""}?`,

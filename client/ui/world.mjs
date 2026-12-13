@@ -5,7 +5,7 @@ import { createWindow } from './window.mjs'
 import { ask } from './menu.mjs'
 import { gameIcon, icon } from './icons.mjs'
 import { drawCreature, drawPortrait } from '../render/portrait.mjs'
-import { classIcon, filterCompanions, jobMeta, matchesCompanionRole, parseLevelBound } from './class-icons.mjs'
+import { classIcon, filterCompanions, jobMeta, matchesCompanionRole, noGuild, parseLevelBound } from './class-icons.mjs'
 
 const SLOT_ORDER = [0x0002, 0x0020, 0x0100, 0x0200, 0x0001, 0x0010, 0x0004, 0x0040, 0x0008, 0x0080, 0x0400, 0x0800, 0x1000]
 const slotRank = loc => {
@@ -28,7 +28,7 @@ function newsCategory(text = '') {
 export function createWorldWindow({state,session,locale,assets,api,navigation,onNotice=()=>{}}){
   const art = (name, className = "world-ico") => gameIcon(assets, locale, name, className)
   const w=ui.world
-  let tab='companions',selected,query='',roleFilter='all',jobFilter='',minLevel='',maxLevel='',sortBy='level-desc',kind='',page=0,bots=[],requestId=0
+  let tab='companions',selected,query='',roleFilter='all',jobFilter='',guildFilter='',minLevel='',maxLevel='',sortBy='level-desc',kind='',page=0,bots=[],requestId=0
   const portraitCache=new Map()
   let observer
   const tabs=el('div',{class:'tabs world-tabs'})
@@ -168,8 +168,8 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
   }
   function renderCompanionCards(list, countBadge, clearBtn){
     const run=++requestId
-    const visible=filterCompanions(bots,{query,role:roleFilter,job:jobFilter,minLevel,maxLevel,sort:sortBy})
-    const hasFilter=Boolean(query.trim()||roleFilter!=='all'||jobFilter||parseLevelBound(minLevel)!==undefined||parseLevelBound(maxLevel)!==undefined)
+    const visible=filterCompanions(bots,{query,role:roleFilter,job:jobFilter,guild:guildFilter,minLevel,maxLevel,sort:sortBy})
+    const hasFilter=Boolean(query.trim()||roleFilter!=='all'||jobFilter||guildFilter||parseLevelBound(minLevel)!==undefined||parseLevelBound(maxLevel)!==undefined)
     if(countBadge)countBadge.textContent=visible.length===bots.length?`${bots.length}`:`${visible.length} / ${bots.length}`
     if(clearBtn)clearBtn.hidden=!hasFilter
     const shown=visible.slice(0,80)
@@ -203,7 +203,9 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
         el('strong',{class:'companion-name',textContent:bot.name}),
         favBtn,
         el('span',{class:`companion-job-pill role-${meta.role}`},`${bot.job} ${bot.level}`),
-        el('span',{class:'companion-loc'},bot.map??'',stateLabel?el('span',{class:`companion-goal goal-${stateLabel.replace(/\s+/g,'-')}`,textContent:stateLabel}):null))
+        el('span',{class:'companion-loc'},bot.map??'',stateLabel?el('span',{class:`companion-goal goal-${stateLabel.replace(/\s+/g,'-')}`,textContent:stateLabel}):null),
+        // Its guild: one of Bifrost's bot guilds, or a player's guild that invited it.
+        bot.guild?el('span',{class:`companion-guild${bot.botGuild?' bot-guild':''}`,title:bot.botGuild?w.botGuild:w.playerGuild,textContent:bot.guild}):null)
 
       const hpBar=el('div',{class:'companion-meter hp',title:`HP ${bot.hp??0} / ${bot.maxHp??0}`},
         el('div',{class:`companion-meter-fill ${hpTone}`,style:{width:`${hpShare}%`}}),
@@ -268,6 +270,19 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
       ...jobNames.map(name=>el('option',{value:name,textContent:`${name} (${jobCounts.get(name)})`})))
     jobSelect.value=jobFilter
 
+    // Guild selector: every guild a bot in the roster belongs to, then the bots in none.
+    const guildCounts=new Map()
+    for(const bot of bots){if(bot.guild)guildCounts.set(bot.guild,(guildCounts.get(bot.guild)??0)+1)}
+    const guildNames=[...guildCounts.keys()].sort((a,b)=>a.localeCompare(b))
+    const unguilded=bots.filter(bot=>!bot.guild).length
+    if(guildFilter&&guildFilter!==noGuild&&!guildCounts.has(guildFilter))guildFilter=''
+    const guildSelect=el('select',{class:'input companion-guild-select','aria-label':'Filter by guild'},
+      el('option',{value:'',textContent:'All guilds'}),
+      ...guildNames.map(name=>el('option',{value:name,textContent:`${name} (${guildCounts.get(name)})`})),
+      el('option',{value:noGuild,textContent:`No guild (${unguilded})`}))
+    guildSelect.value=guildFilter
+    guildSelect.onchange=()=>{guildFilter=guildSelect.value;updateCards()}
+
     const minInput=el('input',{class:'input companion-lv-input',type:'number',min:1,max:99,placeholder:'Min',value:minLevel,'aria-label':'Minimum level'})
     const maxInput=el('input',{class:'input companion-lv-input',type:'number',min:1,max:99,placeholder:'Max',value:maxLevel,'aria-label':'Maximum level'})
     minInput.oninput=()=>{minLevel=minInput.value;updateCards()}
@@ -307,12 +322,12 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
       updateCards()
     }
     clearBtn.onclick=()=>{
-      query='';roleFilter='all';jobFilter='';minLevel='';maxLevel=''
-      search.value='';jobSelect.value='';minInput.value='';maxInput.value=''
+      query='';roleFilter='all';jobFilter='';guildFilter='';minLevel='';maxLevel=''
+      search.value='';jobSelect.value='';guildSelect.value='';minInput.value='';maxInput.value=''
       renderFilters();updateCards()
     }
     renderFilters()
-    const controlsRow=el('div',{class:'companion-filter-controls'},jobSelect,levelRange,sortSelect)
+    const controlsRow=el('div',{class:'companion-filter-controls'},jobSelect,guildSelect,levelRange,sortSelect)
     content.replaceChildren(el('div',{class:'companion-toolbar'},searchRow,controlsRow,filterRow),list)
     updateCards()
   }

@@ -3,6 +3,7 @@ import { readdir, unlink, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { loadMarketPrices } from './economy.mjs'
 import { atomicJson, readJson } from './store.mjs'
+import { botGuildIds } from '../bots/guilds.mjs'
 export async function createWorldWorker({root,bots,log=()=>{},onTopology=()=>{}}) {
   const folder=path.join(root,'.bifrost','world')
   const lives=await readJson(path.join(folder,'lives.json'),{})
@@ -37,7 +38,9 @@ export async function createWorldWorker({root,bots,log=()=>{},onTopology=()=>{}}
         await unlink(file)
       }
       if(++ticks%5===0){
-        const views=bots.map(bot=>bot.worldView?.()).filter(Boolean)
+        // A bot's guild is marked as one of Bifrost's bot guilds, or a player's guild it was invited into.
+        const botGuilds=botGuildIds(bots)
+        const views=bots.map(bot=>bot.worldView?.()).filter(Boolean).map(view=>view.guildId?{...view,botGuild:botGuilds.has(view.guildId)}:view)
         for(const bot of bots){if(bot.life)lives[bot.plan.username]=bot.life;while(bot.worldNews?.length){const item=bot.worldNews.shift();news.push({...item,bot:bot.plan.name,at:Date.now()})}}
         news.splice(0,Math.max(0,news.length-60))
         await atomicJson(path.join(folder,'runtime.json'),{at:Date.now(),bots:views,news})

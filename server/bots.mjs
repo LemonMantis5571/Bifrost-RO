@@ -1828,6 +1828,8 @@ export async function runBots({
           this.guildId = event.guildId || 0
           this.guildName = event.name
           this.guildMaster = event.masterCharId === this.session.characterId || event.master === true
+          // The emblem's version: 0 until the master sets one (bots/guilds.mjs gives a bot guild its own).
+          if (event.emblem !== undefined) this.guildEmblem = event.emblem
           break
         case "guildRelations":
           this.guildAllies = new Set(event.relations.filter(entry => entry.relation === 0).map(entry => entry.guildId))
@@ -2028,7 +2030,7 @@ export async function runBots({
         archetype: this.job.archetype, level: this.plan.level, look: this.look ? { ...this.look } : undefined,
         equipped, map: this.map, position: this.position, accountId: this.accountId, leaderAccountId: leader?.accountId,
         hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp, dead: this.dead,
-        guild: this.guildId ? this.guildName : undefined,
+        guild: this.guildId ? this.guildName : undefined, guildId: this.guildId || undefined,
         goal: this.life?.goal, temperament: this.life?.temperament,
         skills: [...this.learnedSkills].map(([id,value]) => ({id,level:typeof value === "number" ? value : value.level})),
         inventory: this.companion?.owner ? [...this.inventory.values()] : undefined }
@@ -2380,6 +2382,7 @@ export async function runBots({
       this.guildOrder = undefined
       this.guildAllies = new Set()
       this.guildName = undefined
+      this.guildEmblem = undefined
       this.knownRelations = undefined
       this.lastCampaign = undefined
     }
