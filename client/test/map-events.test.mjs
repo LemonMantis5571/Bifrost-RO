@@ -191,7 +191,10 @@ test("Sense (0x018c), crafting (0x018d/0x018f), showEquip (0x02da), View Equipme
   const resBuf = new Uint8Array(8)
   const rv = new DataView(resBuf.buffer)
   rv.setUint16(0, 0x018f, true); rv.setInt16(2, 0, true); rv.setUint32(4, 501, true)
-  assert.deepEqual(decodeMapPacket(0x018f, resBuf), { type: "makingResult", ok: true, itemId: 501 })
+  for (const [code, ok] of [[0,true], [1,false], [2,true], [3,false], [4,true], [5,false], [6,true], [7,false], [8,false]]) {
+    rv.setInt16(2, code, true)
+    assert.deepEqual(decodeMapPacket(0x018f, resBuf), { type: "makingResult", ok, itemId: 501 })
+  }
 
   // 0x0b37 ZC_EQUIPWIN_MICROSCOPE_V7 (47B header + 68B item)
   const inspBuf = new Uint8Array(47 + 68)

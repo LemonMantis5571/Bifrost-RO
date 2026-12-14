@@ -8,14 +8,18 @@ export function createLife(name, saved = {}) {
     energy: 0.6 + (seed % 30) / 100, confidence: 0.5, goal: 'settle', goalUntil: 0, memories: [], relationships: {}, visits: {}, ...saved }
 }
 export function remember(life, event, now = Date.now()) {
-  if (!event || !['helped', 'rescued', 'party', 'died', 'quest', 'discovery', 'trade', 'boss'].includes(event.kind)) return
+  if (!event || !['helped', 'rescued', 'party', 'died', 'quest', 'discovery', 'trade', 'boss', 'rival', 'expedition'].includes(event.kind)) return
   const last = life.memories.at(-1)
-  if (last?.kind === event.kind && last?.who === event.who && now - last.at < 30000) return
+  if (last?.kind === event.kind && last?.who === (event.who ?? '') && now - last.at < 30000) return
   life.memories.push({ kind: event.kind, who: String(event.who ?? '').slice(0, 24), map: String(event.map ?? '').slice(0, 24), at: now })
   life.memories = life.memories.slice(-32)
   if (event.who) {
     const key = String(event.who).slice(0, 24)
-    life.relationships[key] = { trust: Math.min(10, (life.relationships[key]?.trust ?? 0) + (event.kind === 'rescued' ? 3 : 1)), seen: now }
+    const prior = life.relationships[key]
+    const delta = ({ rescued: 3, expedition: 2, rival: -3 })[event.kind] ?? 1
+    const trust = Math.max(-10, Math.min(10, (prior?.trust ?? 0) + delta))
+    if (key === "__proto__") return
+    life.relationships[key] = { trust, seen: now, bond: trust <= -3 ? "rival" : trust >= 8 ? "loyal" : trust >= 4 ? "friend" : "acquaintance" }
     const ranked = Object.entries(life.relationships).sort((a,b) => b[1].seen-a[1].seen).slice(0,24)
     life.relationships = Object.fromEntries(ranked)
   }
@@ -38,6 +42,10 @@ export function chooseLifeGoal(life, context, now = Date.now()) {
   return life.goal
 }
 export function memoryGreeting(life, name) {
+  const bond = life.relationships[name]?.bond
+  if (bond === "rival") return `${name}, I remember our last fight. Ready for a rematch?`
+  const journey = life.memories.findLast(m => m.who === name && m.kind === "expedition")
+  if (journey && (bond === "friend" || bond === "loyal")) return `${name}! Remember our run in ${journey.map}? Count me in.`
   const memory = life.memories.findLast(item => item.who === name && ['rescued','quest','party','trade'].includes(item.kind))
   if (!memory) return undefined
   if (memory.kind === 'rescued') return `${name}, good to see you. I remember that rescue in ${memory.map}.`

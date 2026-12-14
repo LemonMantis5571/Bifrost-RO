@@ -218,7 +218,20 @@ The admin panel can also put Bifrost's **Battleground Recruiter** beside the Kaf
 
 With at least 24 world bots, Bifrost nominates three founders. At 48 it nominates a fourth. Each founder can claim one Emperium and four Union of Tribe items once to start a guild and work toward Official Guild Approval. Guilds recruit up to ten bots each, keeping at least half the roster outside these guilds when they form. They leave player guilds, parties and hired companions alone.
 
-Bot guilds form alliances and declare rivalries. During scheduled or practice wars, their leaders send available members to defend their own or allied castles, challenge rivals or take an empty castle in Prontera. Leaders check ownership throughout the war and call their members back when it ends. You can follow their decisions in the Chronicle. Bot guilds never start or extend the war.
+Guild size and past captures influence alliances. A guild that loses a castle remembers the new owner as a rival for seven days. Small allied teams can rally together, while larger teams can open another front. During scheduled or practice wars, their leaders send available members to defend their own or allied castles, challenge rivals or take an empty castle in Prontera. Leaders check ownership throughout the war and call their members back when it ends. You can follow their decisions in the Chronicle. Bot guilds never start or extend the war.
+
+Visit **Bifrost Hall** in Prontera at **161,185** for four activities.
+
+- Use guild storage with your existing permissions. Guild masters can post recruitment notices for a day. Each account can give 10 Jellopy a day for 50,000 guild EXP, up to ten deliveries per guild each day.
+- Commission Iron, a Red Potion or a forged Knife. Your deposit pays a smith or brewer on delivery. Collect the item at the Hall or cancel an unfilled order for a refund.
+- Start a regional watch. Defeat 12 raiders within 15 minutes, then search the region for the chest. Each account that scored a kill can claim one reward before the hour ends.
+- Lead a level 90+ party into a private practice fight against Thanatos or Satan Morocc once per day. Party members enter through the same menu. These encounters give no drops and leave the public quests unchanged.
+
+Independent bot players can form leveling parties within a 15-level range, share EXP and pick dungeons when they have both a tank and a healer. They remember rescues, expeditions and rivals. In combat they spread out, stagger crowd control and back away when badly hurt.
+
+When the host creates additional Knights and Assassins beyond the first roster of classes, they start as Novices. They gain EXP in the field, spend points, change jobs and rebirth at base 99 and job 50. Existing characters keep their progress. Other jobs still start with their usual builds.
+
+**Bot zeny** in Admin is off by default. Existing saved settings are respected. With refills off, bot players keep their balance across restarts. With the market enabled they can compare local prices, buy upgrades and materials, sell loot and use the workshop. The initial purse is unchanged.
 
 Invite a bot by name to your guild (Guild window, `Alt+G`) and it joins, if it is in no guild yet. Invite it to your party too, and it follows you to the castles. In a castle during the War of Emperium, a guild's bots fight players of every other guild (allied guilds and guildless players excepted), and hit the Emperium and guardians as rAthena allows. They fight nearby enemy players before attacking the Emperium. Your guild needs **Official Guild Approval** to damage the Emperium.
 
@@ -300,6 +313,10 @@ npm ci
 npm run build
 npm test
 ```
+
+Run `npm run test:world` with Docker, Go and ports 6900, 6121 and 5121 free. The script builds a disposable Compose project and removes its database afterward. It checks the Hall, crafting, trading, both career paths at seeded level gates and an autonomous war with 24 bots. The test starts a practice war and waits for leaders to choose objectives, capture, defend and withdraw. Use `-- --hall-only`, `-- --party-only` or `-- --war-only` for one part.
+
+Run `npm run benchmark:bots --silent` for JSON results at 100, 500 and 1,000 bots. Each process warms up for three rounds, then runs 20 rounds of combat decisions with one in ten actors planning a walk on seeded terrain. It reports total CPU and wall time, heap and resident memory, and median, p95 and p99 latency in milliseconds. Compare runs on the same machine and Node version. The benchmark excludes networking, SQL and the game server.
 
 `npm test` checks the text, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. The opt-in `npm run test:siege` checks guild and party invitations, castle entry and room travel, rival combat, capture, and guild orders against a running host. Run it outside WoE with Kriemhild unowned and empty; it creates isolated accounts and cleans them up even when an assertion fails. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 

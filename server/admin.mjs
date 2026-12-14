@@ -98,7 +98,7 @@ export const defaultRates = Object.freeze({
   botMvpHunts: true,
   // Bifrost's own: each start of the bots gives a signed-out bot below its starting 5,000,000 zeny that back.
   // Applies at the bots' next start.
-  botZenyRefill: true,
+  botZenyRefill: false,
   // Optional LLM conversational chat for bot players (Ollama or OpenAI-compatible API). Applies live.
   llmEnabled: defaultLlmConfig.enabled,
   llmEndpoint: defaultLlmConfig.endpoint,

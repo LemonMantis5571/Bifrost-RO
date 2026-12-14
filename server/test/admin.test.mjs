@@ -376,9 +376,12 @@ test("GET /api/update caches release checks, reports newer releases, and require
   assert.equal(calls, 2)
 })
 
-test("the bots' zeny refill is on unless switched off, and the switch needs no restart", () => {
+test("the bots' zeny refill is opt-in, and the switch needs no restart", () => {
   const fresh = validateRates({})
-  assert.equal(fresh.botZenyRefill, true)
+  assert.equal(fresh.botZenyRefill, false)
+  const on = validateRates({ botZenyRefill: true })
+  assert.equal(on.botZenyRefill, true)
+  assert.equal(settingsRequireRestart(fresh, on), false)
   const off = validateRates({ botZenyRefill: false })
   assert.equal(off.botZenyRefill, false)
   assert.equal(settingsRequireRestart(fresh, off), false)

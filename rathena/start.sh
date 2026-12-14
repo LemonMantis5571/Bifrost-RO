@@ -280,6 +280,8 @@ if [[ -f /bifrost-world/map_cache.dat ]]; then
         grep -Eq "^${world_map}([[:space:]]|$)" db/map_index.txt || echo "$world_map" >> db/map_index.txt
     done < /bifrost-world/map_index.txt
 fi
+cp /usr/local/share/bifrost/hall.txt npc/custom/bifrost_hall.txt
+grep -q 'bifrost_hall' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_hall.txt' >> npc/scripts_custom.conf
 grep -q 'bifrost_world' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_world.txt' >> npc/scripts_custom.conf
 grep -q 'bifrost_preferences' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_preferences.txt' >> npc/scripts_custom.conf
 grep -q 'bifrost_adventure' npc/scripts_custom.conf || echo 'npc: npc/custom/bifrost_adventure.txt' >> npc/scripts_custom.conf

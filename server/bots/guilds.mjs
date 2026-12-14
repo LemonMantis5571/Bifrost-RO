@@ -1,5 +1,6 @@
 // Bifrost's independent guilds use the player's guild packets. The server owns membership,
 // diplomacy, skill points and castle possession. Only the founder nominations belong to Bifrost.
+import { objective, observeConquest, partners } from "./strategy.mjs"
 import { quote } from "./builds.mjs"
 import { packedBotEmblem } from "./emblems.mjs"
 import { emperiumSpots } from "./castles.mjs"
@@ -51,14 +52,10 @@ export function parseWar(text) {
   if (match) return { active: true, owners: match[1].trim().split(" ").map(Number) }
 }
 
-export function campaign(owners, guildId, allies, rivals) {
-  // Defend our own holdings, then help an ally. Prefer challenging a rival over an empty castle.
-  const own = owners.indexOf(guildId)
-  const ally = owners.findIndex(id => id && allies.has(id))
-  const rival = owners.findIndex(id => id && rivals.has(id))
-  const target = [own, ally, rival, owners.indexOf(0), 0].find(index => index >= 0)
+export function campaign(owners, guildId, allies, rivals, options) {
+  const target = objective(owners, guildId, allies, rivals, options)
   const map = "prtg_cas0" + (target + 1)
-  return { action: target === own || target === ally ? "defend" : "siege", map, point: emperiumSpots[map], automatic: true }
+  return { action: owners[target] === guildId || allies.has(owners[target]) ? "defend" : "siege", map, point: emperiumSpots[map], automatic: true }
 }
 
 const independent = bot => !bot.worldTrade && !bot.companion?.owner && !bot.companion?.pending && !bot.party && !bot.session.idle
@@ -67,7 +64,7 @@ const master = bot => bot?.guildId && bot.guildMaster && bot.guildName === banne
 /** The guilds that Bifrost's bot founders lead, by guild id: a bot that joined a player's guild is not in one. */
 export const botGuildIds = bots => new Set(bots.filter(bot => bot.guildSeat !== undefined && master(bot)).map(bot => bot.guildId))
 const item = (bot, id) => [...bot.inventory.values()].find(entry => entry.id === id && entry.count && !entry.favorite)
-const sameSide = (a, b) => a % 2 === b % 2
+
 
 export function createGuilds(bots, founders) {
   const seats = new Set(founders.values())
@@ -88,13 +85,16 @@ export function createGuilds(bots, founders) {
       const status = parseWar(event.text)
       if (status) {
         bot.warRequestedUntil = 0
+        if (status.active && war?.active && now < war.expires) {
+          observeConquest(leaders().filter(master), war.owners, status.owners, now)
+        }
         war = { ...status, expires: now + 30000 }
       }
     }
     if (event.type === "guildAllyRequest") {
       const partner = leaders().find(other => other.accountId === event.accountId)
       if (master(bot) && master(partner) && independent(bot) && independent(partner)
-        && sameSide(bot.guildSeat, partner.guildSeat) && event.name === partner.guildName) {
+        && partners(bot, partner, leaders().filter(master), now) && event.name === partner.guildName) {
         bot.session.guildAllyReply(event.accountId, true)
       }
     }
@@ -109,6 +109,8 @@ export function createGuilds(bots, founders) {
       const skill = event.skills.find(skill => skill.id === approval)
       bot.approved = Boolean(skill?.level)
       bot.guildPoints = event.points
+      // GD_KAFRACONTRACT, GD_GUARDRESEARCH, GD_EXTENSION and GD_LEADERSHIP.
+      bot.nextGuildSkill = [10001, 10002, 10004, 10006].find(id => event.skills.some(s => s.id === id && s.upgradable))
     }
     if (event.type === "guildMembers") bot.guildSize = event.members.length
     if (event.type === "guildRelations") {
@@ -161,12 +163,29 @@ export function createGuilds(bots, founders) {
       return
     }
     if ((war?.active && now < war.expires) || !leader.guildRivals || !leader.guildSize) return
-    // Alternate banners form opposing coalitions. Requests are made only between authenticated bot masters.
+    if (leader.approved && leader.guildPoints > 0 && leader.nextGuildSkill) {
+      leader.session.addSkillPoint(leader.nextGuildSkill)
+      leader.guildPoints = undefined
+      leader.guildRefresh = now + 5000
+      return
+    }
+    if (leader.life && now >= (leader.hallAt ?? 0)) {
+      leader.session.whisper("npc:Bifrost Hall", "recruit")
+      leader.hallAt = now + 12 * 3600000
+    }
+    // Give a treaty time to settle before revisiting it. Only change relations with bot masters.
     if (now >= (leader.diplomacyAt ?? 0)) {
       for (const other of chiefs) {
-        if (other === leader || !master(other) || !available(other) || leader.guildAllies.has(other.guildId)
-          || leader.guildRivals.has(other.guildId)) continue
-        if (sameSide(seat, other.guildSeat)) {
+        if (other === leader || !master(other) || !available(other)) continue
+        const friendly = partners(leader, other, chiefs.filter(master), now)
+        const allied = leader.guildAllies.has(other.guildId)
+        const rival = leader.guildRivals.has(other.guildId)
+        if (friendly ? allied : rival) continue
+        if (allied || rival) {
+          if (now < (leader.treatyAt ?? 0) || !leader.knownRelations?.has(other.guildId)) continue
+          leader.session.guildRelationDelete(other.guildId, allied ? 0 : 1)
+          leader.treatyAt = now + 300000
+        } else if (friendly) {
           if (seat > other.guildSeat) continue
           leader.session.guildAlly(other.accountId)
         } else leader.session.guildOppose(other.accountId)
@@ -202,9 +221,13 @@ export function createGuilds(bots, founders) {
     for (const leader of chiefs) manage(leader, chiefs, now)
     const commands = new Map()
     if (war?.active && now < war.expires) {
-      for (const chief of chiefs) {
+      for (const chief of [...chiefs].sort((a,b) => (b.guildSize ?? 0) - (a.guildSize ?? 0) || a.guildId - b.guildId)) {
         if (!master(chief) || !chief.approved || !independent(chief) || chief.declinedWar) continue
-        const order = campaign(war.owners, chief.guildId, chief.guildAllies, chief.guildRivals ?? new Set())
+        const alliedOrder = [...chief.guildAllies].map(id => commands.get(id)).find(Boolean)
+        const order = campaign(war.owners, chief.guildId, chief.guildAllies, chief.guildRivals ?? new Set(), {
+          record: chief.life?.campaigns, now, strength: chief.guildSize,
+          rally: alliedOrder ? Number(alliedOrder.map.at(-1)) - 1 : undefined,
+        })
         commands.set(chief.guildId, order)
         if (chief.lastCampaign !== order.action + order.map) {
           chief.lastCampaign = order.action + order.map
@@ -215,6 +238,12 @@ export function createGuilds(bots, founders) {
     for (const bot of bots) {
       if (bot.guildOrder && !bot.guildOrder.automatic) continue
       const command = commands.get(bot.guildId)
+      if (!war?.active && bot.guildId && bot.map === "prontera" && !bot.errand && available(bot)
+        && now >= (bot.contributedAt ?? 0) && chiefs.some(c => master(c) && c.guildId === bot.guildId)
+        && item(bot, 909)?.count >= 30) {
+        bot.session.whisper("npc:Bifrost Hall", "supply")
+        bot.contributedAt = now + 86400000
+      }
       if (!war?.active) {
         bot.lastCampaign = undefined
         bot.declinedWar = false

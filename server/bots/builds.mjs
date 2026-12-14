@@ -527,6 +527,7 @@ const championSkills = [...monkSkills, [skills.palmStrike, 5], [skills.zen, 1]]
 const assassinSkills = [[134, 10], [skills.cloaking, 10], [skills.sonicBlow, 10]]
 const sinxSkills = [...assassinSkills, [skills.edp, 5], [skills.soulBreaker, 10], [skills.meteorAssault, 10]]
 const blacksmithSkills = [
+  [94, 5], [98, 3], // BS_IRON and BS_DAGGER in db/pre-re/skill_tree.yml.
   [107, 10], [skills.mammonite, 10], [skills.hammerFall, 5],
   [skills.adrenalineRush, 5], [skills.weaponPerfection, 5], [skills.overthrust, 5], [skills.maximizePower, 5],
 ]
@@ -1250,7 +1251,7 @@ export function planRoster(count, saved = [], companions) {
     }
   }
   const kept = active.map(bot => ({ ...bot, level: Number.isInteger(bot.level) ? bot.level : levelFor(bot.name, bot.job) }))
-  const stays = bot => bot.layout === homeLayout && bot.home && (bot.role !== "hunter" || fitsLevel(bot.home.map, bot.level))
+  const stays = bot => bot.career && bot.home || bot.layout === homeLayout && bot.home && (bot.role !== "hunter" || fitsLevel(bot.home.map, bot.level))
   // Bots already on this layout, on ground they can hold, stay where they are; the others are placed around them.
   for (const bot of kept) if (stays(bot)) load.add(bot.home, bot.job)
   const roster = kept.map((bot, index) => {
@@ -1668,9 +1669,9 @@ export function batchCharacterStatements(creates, updates) {
   for (let i = 0; i < creates.length; i += chunkSize) {
     const chunk = creates.slice(i, i + chunkSize)
     const values = chunk.map(({ bot, accountId, spawn }) => {
-      const job = jobOf(bot.job)
-      const level = levelOf(bot)
-      const [str, agi, vit, int, dex, luk] = statsForLevel(job, level)
+      const job = bot.career ? { id: 0, jobLevel: 1 } : jobOf(bot.job)
+      const level = bot.career ? 1 : levelOf(bot)
+      const [str, agi, vit, int, dex, luk] = bot.career ? [9, 9, 1, 1, 9, 1] : statsForLevel(job, level)
       const clothesColor = Number.isInteger(bot.clothesColor) ? bot.clothesColor : 0
       return `(${accountId}, 0, ${quote(bot.name)}, ${quote(bot.sex)}, ${job.id}, ${level}, ${job.jobLevel},`
         + ` ${str}, ${agi}, ${vit}, ${int}, ${dex}, ${luk}, 0, 0, ${bot.hair}, ${bot.hairColor}, ${clothesColor}, ${shieldLook(job)},`
@@ -1683,7 +1684,8 @@ export function batchCharacterStatements(creates, updates) {
     )
   }
   for (const { bot, charId, spawn, moveOnly } of updates) {
-    if (moveOnly) {
+    if (moveOnly || bot.career) {
+      if (!spawn) continue
       statements.push("UPDATE `char` SET last_map=" + quote(spawn.map) + ", last_x=" + spawn.x + ", last_y=" + spawn.y + " WHERE char_id=" + charId + ";")
       continue
     }
@@ -1714,6 +1716,13 @@ export function batchLoadoutStatements(entries) {
     const skillRows = []
     for (const { bot, charId, starter } of chunk) {
       const job = jobOf(bot.job)
+      if (bot.career) {
+        for (const row of [[1201, 1, wear.rightHand, 0], [2301, 1, wear.armor, 0], [501, 40, 0, 0], [602, 2, 0, 0]]) {
+          invRows.push(inventoryValue(charId, row))
+        }
+        statements.push("INSERT INTO char_reg_num (char_id, `key`, `index`, value) VALUES (" + charId + ",'BFApprentice',0," + (bot.job === "Knight" ? 1 : 2) + ");")
+        continue
+      }
       for (const row of buildInventory(bot, job)) {
         // Only newly created independent world bots grow into their planned armour.
         if (starter && row[2] === wear.armor) {

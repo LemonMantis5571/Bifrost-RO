@@ -1,0 +1,288 @@
+// Bot-only job changes follow the milestones and rebirth reset in bifrost_progression.txt.
+// Career accounts are registered by the host when it creates new Novices.
+-	script	BifrostCareers	-1,{
+	end;
+OnWhisperGlobal:
+	if (!BFApprentice) end;
+	.@action$ = @whispervar0$;
+	if ((Class == Job_Novice || Class == Job_Novice_High) && JobLevel >= 10) {
+		if (.@action$ == "sword" && BFApprentice == 1) jobchange (Class == Job_Novice ? Job_Swordman : Job_Swordman_High);
+		else if (.@action$ == "thief" && BFApprentice == 2) jobchange (Class == Job_Novice ? Job_Thief : Job_Thief_High);
+		else end;
+	} else if (.@action$ == "advance" && JobLevel >= 40) {
+		if (Class == Job_Swordman) jobchange Job_Knight;
+		else if (Class == Job_Thief) jobchange Job_Assassin;
+		else if (Class == Job_Swordman_High) jobchange Job_Lord_Knight;
+		else if (Class == Job_Thief_High) jobchange Job_Assassin_Cross;
+		else end;
+	} else if (.@action$ == "rebirth" && BaseLevel == 99 && JobLevel == 50 && (Class == Job_Knight || Class == Job_Assassin)) {
+		jobchange Job_Novice_High;
+		resetlvl(1);
+		StatusPoint = 100;
+	} else end;
+	dispbottom "bifrost:career " + Class + " " + BaseLevel + " " + JobLevel;
+	end;
+}
+
+// Bifrost's guild headquarters, regional contracts and private party challenges.
+// Guild storage and guild experience use rAthena's guildopenstorage and guildgetexp.
+prontera,161,185,3	script	Bifrost Hall	734,{
+	mes "[Bifrost Hall]";
+	switch (select("Guild headquarters:Workshop commissions:Regional watch:Party challenges:Leave")) {
+	case 1:
+		.@g = getcharid(2);
+		mes "Recruitment board";
+		for (.@i = 0; .@i < 16; ++.@i) {
+			.@id = $BFRecruit[.@i];
+			if (.@id && $BFRecruitUntil[.@i] > gettimetick(2))
+				mes getguildname(.@id) + " - " + getguildmaster(.@id);
+		}
+		if (!.@g) { mes "Contact a guild leader to join."; close; }
+		mes "Guild supply runs completed today " + ($BFSupplyDay[.@g] == gettime(DT_YYYYMMDD) ? $BFSupply[.@g] : 0) + "/10.";
+		switch (select("Open guild storage:Post recruitment for one day:Contribute 10 Jellopy for guild EXP:Leave")) {
+		case 1:
+			close2;
+			if (guildopenstorage()) dispbottom "Guild storage is unavailable. Check your guild permissions.";
+			end;
+		case 2:
+			if (getguildmasterid(.@g) != getcharid(0)) { mes "Only the guild master may post."; close; }
+			callsub S_Post,.@g;
+			close;
+		case 3:
+			close2;
+			callsub S_Supply,.@g;
+			end;
+		}
+		close;
+	case 2:
+		mes "A commission pays a smith or brewer when they deliver the goods. Collect your order here or reclaim an unfilled deposit.";
+		callsub S_Workshop,0;
+		close;
+	case 3:
+		if (!.target && gettimetick(2) >= .next) callsub S_Start;
+		if (.target) {
+			mes "Clear the invasion on " + .region$ + " near " + .x + "," + .y + ".";
+			mes "Regional progress " + .kills + "/" + .target + ".";
+		} else if (.won && gettimetick(2) < .next) mes "The region is safe. Contributors can search for the chest on " + .region$ + ".";
+		else mes "The watch is quiet. Check back in " + (.next - gettimetick(2)) + " seconds.";
+		close;
+	case 4:
+		mes "Level 90 or higher. A party leader opens a private challenge once per day. Members enter the same challenge here. These practice encounters grant no drops.";
+		.@mode = select("Thanatos Tower:Satan Morocc:Leave");
+		if (.@mode == 3) close;
+		close2;
+		callsub S_Raid,.@mode;
+		end;
+	}
+	close;
+
+S_Post:
+	.@g = getarg(0);
+	.@slot = -1;
+	for (.@i = 0; .@i < 16; ++.@i) {
+		if ($BFRecruit[.@i] == .@g) { .@slot = .@i; break; }
+		if (.@slot < 0 && $BFRecruitUntil[.@i] <= gettimetick(2)) .@slot = .@i;
+	}
+	if (.@slot < 0) { dispbottom "The board is full."; return; }
+	$BFRecruit[.@slot] = .@g;
+	$BFRecruitUntil[.@slot] = gettimetick(2) + 86400;
+	dispbottom "Recruitment notice posted.";
+	return;
+
+S_Supply:
+	.@g = getarg(0);
+	if (!.@g || .@g != getcharid(2)) return;
+	.@today = gettime(DT_YYYYMMDD);
+	if ($BFSupplyDay[.@g] != .@today) { $BFSupplyDay[.@g] = .@today; $BFSupply[.@g] = 0; }
+	if (#BFContributed == .@today || $BFSupply[.@g] >= 10) { dispbottom "Daily contribution limit reached."; return; }
+	if (countitem(909) < 10) { dispbottom "Bring 10 Jellopy."; return; }
+	delitem 909,10;
+	#BFContributed = .@today;
+	++$BFSupply[.@g];
+	guildgetexp 50000;
+	dispbottom "Your supply run earned 50,000 guild EXP.";
+	return;
+
+// Each character may fund one outstanding work order. A match consumes actual stock and pays
+// the crafter in the same script turn. No sleep, menu or player input occurs during settlement.
+S_Workshop:
+	.@bot = getarg(0);
+	setarray .@products[1],998,501,1201;
+	setarray .@fees[1],1500,300,5000;
+	.@cid = getcharid(0);
+	if (!.@bot) {
+		if (BFOrder) {
+			.@kind = BFOrder;
+			.@slot = BFOrderSlot;
+			if ($BFClient[.@slot] != .@cid) return;
+			if ($BFFilled[.@slot]) {
+				.@id = .@products[.@kind];
+				if (!checkweight(.@id,1)) { mes "Make room in your bag first."; return; }
+				if (.@kind == 3) getitem2 .@id,1,1,0,0,255,0,$BFFilled[.@slot] & 65535,$BFFilled[.@slot] >> 16;
+				else getitem .@id,1;
+				mes "Your commission is ready.";
+			} else {
+				if (select("Keep waiting:Cancel order") == 1) return;
+				if ($BFFilled[.@slot] || Zeny > 1000000000 - .@fees[.@kind]) return;
+				Zeny += .@fees[.@kind];
+			}
+			$BFClient[.@slot] = 0;
+			$BFProduct[.@slot] = 0;
+			$BFFilled[.@slot] = 0;
+			BFOrder = 0;
+			return;
+		}
+		.@action = select("Commission an item:Deliver a finished item:Leave");
+		if (.@action == 3) return;
+		.@kind = select("Iron - 1,500 Zeny:Red Potion - 300 Zeny:Forged Knife - 5,000 Zeny:Leave");
+		if (.@kind == 4) return;
+		if (.@action == 1) {
+			if (Zeny < .@fees[.@kind]) { mes "Insufficient Zeny."; return; }
+			for (.@i = 0; .@i < 64; ++.@i) if (!$BFClient[.@i]) {
+				Zeny -= .@fees[.@kind];
+				BFOrder = .@kind;
+				BFOrderSlot = .@i;
+				$BFClient[.@i] = .@cid;
+				$BFProduct[.@i] = .@kind;
+				mes "Your commission is on the board.";
+				return;
+			}
+			mes "The board is full.";
+			return;
+		}
+	}
+	.@smith = Class == Job_Blacksmith || Class == Job_Whitesmith;
+	.@brewer = Class == Job_Alchemist || Class == Job_Creator;
+	for (.@i = 0; .@i < 64; ++.@i) {
+		.@job = $BFProduct[.@i];
+		if (!.@job || $BFFilled[.@i] || $BFClient[.@i] == .@cid || (!.@bot && .@kind != .@job)) continue;
+		if (.@job == 2 ? !.@brewer : !.@smith) continue;
+		.@id = .@products[.@job];
+		if (Zeny > 1000000000 - .@fees[.@job]) continue;
+		if (.@job == 3) {
+			if (!countitem2(1201,1,0,0,255,0,.@cid & 65535,.@cid >> 16)) continue;
+			delitem2 1201,1,1,0,0,255,0,.@cid & 65535,.@cid >> 16;
+		} else {
+			if (!countitem(.@id)) continue;
+			delitem .@id,1;
+		}
+		Zeny += .@fees[.@job];
+		$BFFilled[.@i] = .@cid;
+		dispbottom "Commission delivered. Earned " + .@fees[.@job] + " Zeny.";
+		return;
+	}
+	if (!.@bot) mes "No matching order or eligible stock. Smiths supply Iron and their own plain forged Knives. Brewers supply Red Potions.";
+	return;
+
+S_Raid:
+	.@mode = getarg(0);
+	.@party = getcharid(1);
+	if (!.@party || BaseLevel < 90 || strcharinfo(3) != "prontera") { dispbottom "Form a party and reach level 90 first."; return; }
+	.@name$ = .@mode == 1 ? "Bifrost Tower Watch" : "Bifrost Rift Watch";
+	.@base$ = .@mode == 1 ? "thana_boss" : "moc_fild21";
+	.@iid = instance_id(IM_PARTY);
+	if (.@iid <= 0 && is_party_leader(.@party)) {
+		if (#BFWatchDay == gettime(DT_YYYYMMDD)) { dispbottom "You already led a challenge today."; return; }
+		.@iid = instance_create(.@name$);
+		if (.@iid <= 0) { dispbottom "Unable to reserve the challenge."; return; }
+		.@map$ = instance_mapname(.@base$,.@iid);
+		if (.@map$ == "" || .@map$ == .@base$) { dispbottom "The challenge map is unavailable."; return; }
+		setmapflag .@map$,mf_nomobloot;
+		setmapflag .@map$,mf_nomvploot;
+		// Boss cells and ids follow npc/quests/thana_quest.txt and quests_morocc.txt.
+		if (.@mode == 1) monster .@map$,141,218,"Thanatos Phantom",1708,1,"Bifrost Hall::OnVictory";
+		else monster .@map$,177,217,"Satan Morocc",1916,1,"Bifrost Hall::OnVictory";
+		#BFWatchDay = gettime(DT_YYYYMMDD);
+	}
+	if (.@iid <= 0) { dispbottom "Wait for your party leader to open this challenge."; return; }
+	if (instance_enter(.@name$) != IE_OK) dispbottom "Wait for your party leader to open this challenge.";
+	return;
+OnVictory:
+	mapannounce strcharinfo(3),"Bifrost Hall - Your party defeated the guardian. Returning to Prontera in 15 seconds.",bc_map;
+	.@map$ = strcharinfo(3);
+	sleep 15000;
+	mapwarp .@map$,"prontera",156,185;
+	end;
+
+// The first visitor starts a regional watch. Only tagged monsters count. A chest requires
+// participation in this specific watch and may be opened once per account.
+S_Start:
+	.won = 0;
+	.kills = 0;
+	.target = 12;
+	.round = gettimetick(2);
+	.next = .round + 3600;
+	.west = !.west;
+	.region$ = .west ? "gef_fild07" : "prt_fild08";
+	.x = .west ? 185 : 176;
+	.y = .west ? 192 : 233;
+	areamonster .region$,.x-5,.y-5,.x+5,.y+5,"Watch raider",.west ? 1007 : 1002,.target,"Bifrost Hall::OnRaider";
+	announce "Bifrost watch - Defeat 12 raiders on " + .region$ + " near " + .x + "," + .y + " within 15 minutes.",bc_all;
+	initnpctimer;
+	return;
+OnTimer900000:
+	stopnpctimer;
+	if (.target) {
+		.target = 0;
+		killmonster .region$,"Bifrost Hall::OnRaider";
+		announce "Bifrost watch - The raiders escaped.",bc_all;
+	}
+	end;
+OnRaider:
+	if (!.target) end;
+	#BFWatch = .round;
+	++.kills;
+	if (.kills < .target) { dispbottom "Regional watch " + .kills + "/" + .target + "."; end; }
+	.won = 1;
+	.target = 0;
+	stopnpctimer;
+	announce "Bifrost watch - The region is safe! Contributors, search east of the invasion for a treasure chest.",bc_all;
+	end;
+OnClaim:
+	if (!.won || gettimetick(2) >= .next || #BFWatch != .round || #BFTreasure == .round || strcharinfo(3) != .region$) { dispbottom "No treasure to claim."; end; }
+	if (!checkweight(603,1)) { dispbottom "Make room in your bag."; end; }
+	#BFTreasure = .round;
+	getitem 603,1;
+	end;
+OnWhisperGlobal:
+	query_sql "SELECT COUNT(*) FROM bifrost_world_bots WHERE account_id=" + getcharid(3),.@bot;
+	if (!.@bot) end;
+	if (@whispervar0$ == "recruit" && getcharid(2) && getguildmasterid(getcharid(2)) == getcharid(0)) callsub S_Post,getcharid(2);
+	if (strcharinfo(3) != "prontera") end;
+	if (@whispervar0$ == "supply" && getcharid(2)) callsub S_Supply,getcharid(2);
+	// Buy missing tools at db/pre-re item prices. Legacy smith builds lacked production skills.
+	if (@whispervar0$ == "tools") {
+		if (Class == Job_Blacksmith || Class == Job_Whitesmith) {
+			if (!getskilllv("BS_IRON")) skill "BS_IRON",5,3;
+			if (!getskilllv("BS_DAGGER")) skill "BS_DAGGER",3,3;
+			if (countitem(998)) .@tool = 613;
+			else .@tool = 612;
+			.@cost = .@tool == 613 ? 1000 : 150;
+			if (!countitem(.@tool) && Zeny >= .@cost && checkweight(.@tool,1)) {
+				Zeny -= .@cost;
+				getitem .@tool,1;
+			}
+		}
+		if (Class == Job_Alchemist || Class == Job_Creator) {
+			if (!countitem(7144) && Zeny >= 100000 && checkweight(7144,1)) { Zeny -= 100000; getitem 7144,1; }
+			if (!countitem(7134) && Zeny >= 8 && checkweight(7134,1)) { Zeny -= 8; getitem 7134,1; }
+			if (!countitem(1093) && Zeny >= 10 && checkweight(1093,1)) { Zeny -= 10; getitem 1093,1; }
+		}
+		end;
+	}
+	if (@whispervar0$ == "deliver") callsub S_Workshop,1;
+	if (@whispervar0$ != "tower" && @whispervar0$ != "rift") end;
+	if (instance_id(IM_PARTY) <= 0) { dispbottom "Wait for your party leader to open this challenge."; end; }
+	if (@whispervar0$ == "tower") callsub S_Raid,1;
+	if (@whispervar0$ == "rift") callsub S_Raid,2;
+	end;
+}
+
+gef_fild07,195,192,4	script	Watch Chest#west	1324,{
+	doevent "Bifrost Hall::OnClaim";
+	end;
+}
+prt_fild08,186,233,4	script	Watch Chest#south	1324,{
+	doevent "Bifrost Hall::OnClaim";
+	end;
+}

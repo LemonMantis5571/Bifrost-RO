@@ -1,0 +1,23 @@
+# Bifrost party challenges copy terrain only. The original public quest NPCs stay on their own maps.
+Header:
+  Type: INSTANCE_DB
+  Version: 2
+Body:
+  - Id: 101
+    Name: Bifrost Tower Watch
+    TimeLimit: 1800
+    IdleTimeOut: 180
+    NoNpc: true
+    Enter:
+      Map: thana_boss
+      X: 149
+      Y: 218
+  - Id: 102
+    Name: Bifrost Rift Watch
+    TimeLimit: 1800
+    IdleTimeOut: 180
+    NoNpc: true
+    Enter:
+      Map: moc_fild21
+      X: 186
+      Y: 217

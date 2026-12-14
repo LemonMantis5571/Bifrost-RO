@@ -41,3 +41,42 @@ The host owns configuration, companion records and content packs. A bot worker c
 Automated checks cover native map-reader round trips and mapcache agreement, script quoting and bounds, concurrent saves, capability identity, ownership between characters, paid-receipt recovery, offline companions, market prices and spending limits, navigation races and persistent memories. The existing client and bot suites remain required.
 
 Live native NPC execution, window appearance, vending, trades and custom-map entry must also be checked against a rebuilt running rAthena. Source and mocked tests do not establish those flows as live-verified.
+
+### Where bot behavior lives
+
+`server/bots.mjs` owns sign-in, packet dispatch and scheduling. Follow a decision into these modules under `server/bots/` to change it.
+
+| Task | Modules |
+| --- | --- |
+| Prepare offline characters and plan promotions | `provision.mjs`, `builds.mjs`, `careers.mjs` |
+| Talk to NPCs, shop and store loot | `dialogue.mjs`, `services.mjs` |
+| Run stalls and craft orders | `market.mjs`, `workshop.mjs`, `../world/economy.mjs` |
+| Choose allies, targets and guild orders | `strategy.mjs`, `guilds.mjs` |
+| Pick party members, routes and combat actions | `squads.mjs`, `travel.mjs`, `combat.mjs` |
+| Store relationships, occupation goals and campaign history | `../world/life.mjs`, `../world/worker.mjs` |
+
+The map server owns item creation, payments, guild storage, castle ownership and job changes. The Hall's scripts live in `rathena/npc/bifrost_hall.txt`. Rebuild the game image to pick up both the scripts and the instance definitions.
+
+### Reproducing a world run
+
+Run `npm run test:world` from the checkout with the three game ports free. The command creates a disposable Compose project, runs the Go bridge and uses the real login, character and map servers. It removes its containers and temporary database on exit. Keep the normal host offline for this test. The test needs no player accounts or local game installation.
+
+- `npm run test:world -- --hall-only` funds commissions, crafts and delivers items, checks a vending sale, opens guild storage, clears the regional watch, tests the chest limit and joins two private boss encounters. The test checks each boss spawn. It also starts both apprentice paths at each promotion gate to verify job changes and rebirth.
+- `npm run test:world -- --party-only` gives a Hunter a recruiting turn with three candidates. It checks the accepted invitations, the server's EXP flag and saved memories after logout.
+- `npm run test:world -- --war-only` starts 24 bot players and waits for guild creation, recruitment, approval and diplomacy. The test starts and stops a practice war. The leaders choose their own castles. A pass requires distinct objectives, a defending guild with a server-recorded capture, and withdrawal.
+
+### Measuring bot decisions
+
+Run `npm run benchmark:bots --silent` and save the JSON alongside the commit and machine details. The benchmark starts a fresh Node process for each size. A fixed seed places five monsters around each bot on a synthetic 96 by 96 grid. Each bot chooses one combat action per round. A rotating tenth also requests a route across five walls with alternating openings. Three warm-up rounds precede the 20 measured rounds.
+
+One Windows run with Node 24.16.0 on an AMD Ryzen 7 8700G produced the following measurements. CPU time covers all 20 measured rounds and peak RSS covers the process lifetime. Each latency column shows the 95th percentile in milliseconds.
+
+| Bots | CPU ms | Peak RSS MiB | Decision ms | Walk plans | Walk ms | Round ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 516 | 74.2 | 0.0253 | 200 | 2.31 | 20.3 |
+| 500 | 1,937 | 91.7 | 0.0205 | 1,000 | 2.44 | 110.3 |
+| 1,000 | 3,812 | 92.9 | 0.0160 | 2,000 | 2.43 | 213.9 |
+
+A second run on the same machine produced a 167.6 ms p95 round at 1,000 bots, compared with 213.9 ms above. Repeat the benchmark before attributing a difference to a code change.
+
+A long walk costs much more than a combat decision here. Check route frequency and cache hits on live maps before changing the planner. Exact portal routes already share a cache. Network traffic, SQL, map-server CPU and the bot session scheduler are outside this measurement.

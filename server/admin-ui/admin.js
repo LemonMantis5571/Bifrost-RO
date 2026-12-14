@@ -127,7 +127,7 @@ function updateSaveBar() {
     || draft.battlegroundTier !== saved.battlegroundTier
     || draft.battlegroundAnnounce !== (saved.battlegroundAnnounce !== false)
     || draft.botMvpHunts !== (saved.botMvpHunts !== false)
-    || draft.botZenyRefill !== (saved.botZenyRefill !== false)
+    || draft.botZenyRefill !== (saved.botZenyRefill === true)
     || draft.llmEnabled !== Boolean(saved.llmEnabled)
     || draft.llmEndpoint !== (saved.llmEndpoint ?? "")
     || draft.llmModel !== (saved.llmModel ?? "")
@@ -265,7 +265,7 @@ function renderOverview() {
   form.elements.motd.value = rates.motd ?? ""
   form.elements.customBattleConf.value = rates.customBattleConf ?? ""
   if (form.elements.botMvpHunts) form.elements.botMvpHunts.checked = rates.botMvpHunts !== false
-  if (form.elements.botZenyRefill) form.elements.botZenyRefill.checked = rates.botZenyRefill !== false
+  if (form.elements.botZenyRefill) form.elements.botZenyRefill.checked = rates.botZenyRefill === true
   if (form.elements.llmEnabled) form.elements.llmEnabled.checked = Boolean(rates.llmEnabled)
   if (form.elements.llmEndpoint) form.elements.llmEndpoint.value = rates.llmEndpoint ?? "http://127.0.0.1:11434/v1/chat/completions"
   if (form.elements.llmModel) form.elements.llmModel.value = rates.llmModel ?? "llama3.2"

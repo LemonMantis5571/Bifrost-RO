@@ -304,9 +304,10 @@ export function decodeMapPacket(id, bytes) {
       }
       return { type: "makableItems", items }
     }
-    // ZC_ACK_REQMAKINGITEM (0x018f, 8B): result 0 = crafted, 1 = failed.
+    // rAthena src/map/skill.cpp calls clif_produceeffect with separate pairs for forging,
+    // Pharmacy, cooking and mixing. Each pair has an even success and an odd failure.
     case 0x018f:
-      return { type: "makingResult", ok: data.getInt16(2, true) === 0, itemId: data.getUint32(4, true) }
+      return { type: "makingResult", ok: [0, 2, 4, 6].includes(data.getInt16(2, true)), itemId: data.getUint32(4, true) }
     // ZC_CONFIG_NOTIFY (0x02da, 3B): whether others may inspect this character's equipment.
     case 0x02da:
       return { type: "showEquip", open: bytes[2] === 1 }
