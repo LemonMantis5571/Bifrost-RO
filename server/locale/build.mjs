@@ -320,7 +320,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const appearance = buildAppearance({ names: known })
   appearance.equipment = await buildEquipment({ read: name => tryRead(assets, name), catalog, names: known, log })
   // Whether each garment is drawn over or under the body, frame by frame, from the client's own scripts.
-  const garmentLayers = await readGarmentLayers({ read: name => tryRead(assets, name), robes: Object.keys(appearance.equipment.robes), jobs: Object.keys(jobs), log })
+  const garmentLayers = await readGarmentLayers({ read: name => tryRead(assets, name), robes: Object.keys(appearance.equipment.robes), jobs: Object.keys(jobs), sprites: Object.fromEntries(Object.values(jobs).map(job => [job.id, job.bodySprite?.male ?? job.bodySprite?.female])), log })
   if (garmentLayers) appearance.equipment.garmentLayers = garmentLayers
   // How far in front each headgear look is drawn, from the client's own priority table.
   const layerPriority = await readLayerPriority({ read: name => tryRead(assets, name), log })

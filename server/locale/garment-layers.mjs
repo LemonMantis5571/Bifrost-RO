@@ -35,9 +35,11 @@ export const frameListed = (entry, frame) => (Array.isArray(entry) ? entry.inclu
 
 /**
  * Reads the client's garment layering. `read(name)` gives a file's bytes; `robes` are the garment look ids;
- * `jobs` the job ids. Resolves to undefined when the client has no such scripts or their tables are empty.
+ * `jobs` the job ids; `sprites` each job's body sprite (job id -> sprite path), so a job without lists of its own
+ * uses those of the job whose sprite it shares (see below). Resolves to undefined when the client has no such
+ * scripts or their tables are empty.
  */
-export async function readGarmentLayers({ read, robes = [], jobs = [], log }) {
+export async function readGarmentLayers({ read, robes = [], jobs = [], sprites = {}, log }) {
   const globals = new LuaTable()
   const lua = createLua({ globals })
   let loaded = 0
@@ -80,9 +82,26 @@ export async function readGarmentLayers({ read, robes = [], jobs = [], log }) {
     const used = call(set.borrow, Number(job))
     if (typeof used === "number" && used !== Number(job)) borrows[job] = used
   }
+  // The client's tables list jobs by the sprite they draw: the High first classes, the transcendent third jobs and
+  // the Expanded Super Novice have no lists of their own and wear the sprites of Swordman, Rune Knight, Super Novice
+  // and so on, which do. Such a job uses the lists of the listed job with the same body sprite (the lowest id),
+  // since taking "no list" literally would put the garment over the body in every facing.
+  const listed = new Set(Object.keys(tables.big.male ?? {}))
+  const bySprite = new Map()
+  for (const job of [...listed].map(Number).sort((a, b) => a - b)) if (sprites[job] && !bySprite.has(sprites[job])) bySprite.set(sprites[job], job)
+  const spriteBorrows = new Set()
+  for (const job of jobs) {
+    if (listed.has(String(job)) || borrows[job] !== undefined) continue
+    const shared = bySprite.get(sprites[job])
+    if (shared !== undefined && shared !== Number(job)) {
+      borrows[job] = shared
+      spriteBorrows.add(String(job))
+    }
+  }
   const layers = { sizes, borrows, under: tables }
 
   // The rule (garmentOnTop in client/render/actor.mjs) against the client's own function, on a sample.
+  // A job that borrows by sprite is checked as the job it borrows from, the one the client's lists are for.
   const sample = [...new Set([0, 1, 7, 8, 13, ...jobs.slice(0, 40)].map(Number))]
   let differ = 0
   for (const sex of [male, female]) {
@@ -90,7 +109,7 @@ export async function readGarmentLayers({ read, robes = [], jobs = [], log }) {
       for (let act = 0; act < 104; act += 3) {
         for (let frame = 0; frame < 8; frame++) {
           const robe = robes.find(id => !sizes[id]) ?? 0
-          const client = Boolean(call(set.onTop, Number(robe), sex, job, act, frame))
+          const client = Boolean(call(set.onTop, Number(robe), sex, spriteBorrows.has(String(job)) ? layers.borrows[job] : job, act, frame))
           const listed = layers.under.big[sex === female ? "female" : "male"]?.[layers.borrows[job] ?? job]
           const ours = !listed || listed[act] === undefined || !frameListed(listed[act], frame)
           if (client !== ours) differ++
