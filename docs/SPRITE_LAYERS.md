@@ -23,19 +23,19 @@ The client asks `GetLayerPriority(direction, layer, acc_id)` in `data/luafiles51
 - The slot defaults are middle 100, upper 200, lower 300 and garment 400 in all three current clients. Older copies of the table have no garment default.
 - The tables differ by client: iRO lists 250 looks, kRO 500, jRO 505. The same look can have an entry in one client and none in another.
 
-What the numbers mean: **a larger number is drawn further in front, and a negative number goes behind the body and head. likely.** The client program does the sorting, and it wasn't disassembled. But the table's own entries only make sense this way, and the two renderers that read the table do it this way:
+What the numbers mean: **a larger number is drawn further in front, and a negative number goes behind the body and head. likely.** The client program does the sorting, and it wasn't disassembled. But the table's own entries only make sense this way, and the open-source renderers that read the table do it this way:
 
 - long wigs are 143 to 153 (under hats at 200), and ear wings and ribbons 171 (over long hair);
 - pipes and cigars are 301 to 303 (just over lower headgear);
 - a kotatsu, pools, tents and pets at the feet are 403 or 404, over the garment (they must cover sitting legs);
 - C_God_Of_Sun_Poring has -100 in the facings toward the camera (a sun disc that has to be behind the head) and 304 otherwise;
-- ragassets sorts by ascending priority and puts negative items behind the body (`gateway/internal/render/engine/engine.go`, `layer_order_test.go`, in [adsonpleal/ragassets](https://github.com/adsonpleal/ragassets)); roBrowserLegacy draws head, middle, upper, lower in that order.
+- an open-source renderer that reads the table sorts by ascending priority and puts negative items behind the body, and open-source web clients draw head, middle, upper, lower, the same order the slot defaults give.
 
 Where the body sits on that scale isn't written anywhere. The data puts it between -100 and 52 (C_Medjed_Cloth, a sheet over the whole body, is 53 and must cover the head), so Bifrost treats it as 0.
 
-The garment always takes the slot default (400) in Bifrost. The table is keyed by headgear look ids, and garment ids would collide with them; ragassets makes the same choice. **likely**
+The garment always takes the slot default (400) in Bifrost. The table is keyed by headgear look ids, and garment ids would collide with them; the open-source renderer that reads the table makes the same choice. **likely**
 
-Older references draw the headgear in another order: lower, middle, upper, with upper frontmost ([rdw-archive/RagnarokFileFormats ACT.MD](https://github.com/rdw-archive/RagnarokFileFormats/blob/master/ACT.MD), "Draw Layers", and the original roBrowser). Both predate the priority table, so they describe older clients.
+Older references, community notes on the ACT format and early web clients, draw the headgear in another order: lower, middle, upper, with upper frontmost. They predate the priority table, so they describe older clients.
 
 Bifrost reads the table with `server/locale/layer-priority.mjs` into `appearance.json` (`equipment.layerPriority`), and `layerPriority` in `client/render/actor.mjs` answers the same way the client's function does. `server/test/layer-priority.test.mjs` checks it against the client's own `GetLayerPriority` for every listed look, facing and slot when `BIFROST_GAME_ASSETS` points at an install.
 
@@ -57,8 +57,8 @@ Without either table (tables built before locale version 17, or a client without
 
 - **Hat effects.** `data/luafiles514/lua files/hateffectinfo/` lists animated effects (`.str` files) that some headgear plays, each with one fixed flag, `isRenderBeforeCharacter`, for drawing it behind the character. Bifrost draws no hat effects. Some effects have no file in any current client: C_Consecrate_F_Aureola's `ConsecrateAureola.str` is missing in iRO, kRO and jRO alike.
 - **Riding.** Headgear with an `isIgnoreRiding` entry, and the `_rd` sprite variants some headgear has for mounted characters, aren't used.
-- **Garments that stay below the headgear.** zrenderer draws a garment that is on top between the body and the head, unless `IsTopLayer` (from `datainfo/spriterobename.lub`'s `RobeTopLayer`) says otherwise. Bifrost draws it over all headgear, as the priority defaults (garment 400) suggest. Not settled.
-- **Head behind the body.** `data/imf/*.imf` files can put the head behind the body on some frames; zrenderer reads them. Bifrost always draws the head after the body.
+- **Garments that stay below the headgear.** An open-source renderer draws a garment that is on top between the body and the head, unless `IsTopLayer` (from `datainfo/spriterobename.lub`'s `RobeTopLayer`) says otherwise. Bifrost draws it over all headgear, as the priority defaults (garment 400) suggest. Not settled.
+- **Head behind the body.** `data/imf/*.imf` files can put the head behind the body on some frames, and open-source renderers read them. Bifrost always draws the head after the body.
 
 ## A worked example
 
@@ -71,8 +71,5 @@ A Cardinal wearing C_2022Cosutama_Imp_JP (middle, look 2299, an imp on the head 
 ## Sources
 
 - The client files named above, in the iRO, kRO and jRO data.grf.
-- [adsonpleal/ragassets](https://github.com/adsonpleal/ragassets), a Go port of zrenderer that reads the priority table.
-- [zhad3/zrenderer](https://github.com/zhad3/zrenderer) (`source/sprite.d`, `source/app.d`), for garments, `IsTopLayer` and `.imf`.
-- [rdw-archive/RagnarokFileFormats](https://github.com/rdw-archive/RagnarokFileFormats/blob/master/ACT.MD), for the older fixed order.
-- roBrowser and roBrowserLegacy (`src/Renderer/Entity/EntityRender.js`).
+- Open-source renderers and web clients that read the same files, for the sorting direction, garments, `IsTopLayer`, `.imf` and the older fixed order.
 - A decompiled `GetLayerPriority` posted on the rAthena forums (the forum refuses automated fetches; the same function was read from the client's bytecode).
