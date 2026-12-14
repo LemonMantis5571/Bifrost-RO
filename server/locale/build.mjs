@@ -33,7 +33,9 @@
 //                          headFolder: {male, female}, equipmentSprite: {male: {weapon, shield, robe}, female} } }
 //                      paths relative to data/sprite/ without extension; null if absent
 //   appearance.json    { hairStyles: { human|doram: { male: number[], female: number[] } },
-//                        equipment: { weapons, weaponBase, shields, numberedShield, accessories, accessoryFolder, robes, robeFolder } }
+//                        equipment: { weapons, weaponBase, shields, numberedShield, accessories, accessoryFolder, robes, robeFolder,
+//                                     garmentLayers?: { sizes, borrows, under },  garment over or under the body (garment-layers.mjs)
+//                                     layerPriority?: { defaults, items } } }  how far in front each headgear is drawn (layer-priority.mjs)
 //                      the sprite names behind the view ids the server sends for what a character wears (equipment.mjs)
 //   entities.json      { "<view id>": { kind: "player"|"npc"|"monster"|"homunculus"|"mercenary", sprite, name?, spriteFemale?,
 //                      level?, hp? } }  a monster's level and full health come from the server's database
@@ -78,9 +80,11 @@ import { attachClassicIcons, attachStatusIcons, buildStatus, readKoreanSkillName
 import { fetchRathenaData } from "./rathena-data.mjs"
 import { plainText, readDatabase } from "./util.mjs"
 import { buildWarps } from "./warps.mjs"
+import { readGarmentLayers } from "./garment-layers.mjs"
+import { readLayerPriority } from "./layer-priority.mjs"
 import { buildWorldMap } from "./worldmap.mjs"
 
-export const localeVersion = 16
+export const localeVersion = 17
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -315,6 +319,12 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const { entities } = buildEntities({ jobs, entityNames, mobs: mobById, facts: mobFacts, catalog, log })
   const appearance = buildAppearance({ names: known })
   appearance.equipment = await buildEquipment({ read: name => tryRead(assets, name), catalog, names: known, log })
+  // Whether each garment is drawn over or under the body, frame by frame, from the client's own scripts.
+  const garmentLayers = await readGarmentLayers({ read: name => tryRead(assets, name), robes: Object.keys(appearance.equipment.robes), jobs: Object.keys(jobs), sprites: Object.fromEntries(Object.values(jobs).map(job => [job.id, job.bodySprite?.male ?? job.bodySprite?.female])), log })
+  if (garmentLayers) appearance.equipment.garmentLayers = garmentLayers
+  // How far in front each headgear look is drawn, from the client's own priority table.
+  const layerPriority = await readLayerPriority({ read: name => tryRead(assets, name), log })
+  if (layerPriority) appearance.equipment.layerPriority = layerPriority
 
   // --- maps ------------------------------------------------------------------------------------
   const mapNames = new Set()

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { findPath } from "../pathfinding.mjs"
 import { layerState } from "../formats/str.mjs"
-import { Actor, attackSliceFor, layerOrder } from "../render/actor.mjs"
+import { Actor, attackSliceFor, garmentOnTop, layerOrder, layerPriority, lookPriority } from "../render/actor.mjs"
 import { Camera } from "../render/camera.mjs"
 import { layerQuad } from "../render/sprites.mjs"
 
@@ -382,4 +382,41 @@ test("a player's head turns right or left while standing or sitting, as the orig
   // A walk looks straight ahead again.
   actor.walk([{ x: 0, y: 0 }, { x: 1, y: 0 }], 0)
   assert.equal(actor.headDir, 0)
+})
+
+test("a garment's side follows the client's tables frame by frame, and the facing without them", () => {
+  // Male Knight (7): standing facing 0, frames 0-2 listed (under); walking facing 2, frames 0 and 5-7 listed.
+  const layers = { sizes: { 9: "small" }, borrows: { 4014: 7 }, under: { big: { male: { 7: { 0: 0b111, 10: [0, 5, 6, 7] } }, female: {} }, small: { male: {}, female: {} } } }
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 0, frame: 1 }), false)
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 0, frame: 3 }), true, "a frame not listed is on top")
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 10, frame: 5 }), false)
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 4, frame: 0 }), true, "an action not listed is on top")
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 4014, act: 0, frame: 0 }), false, "a job uses the lists of the job it borrows from")
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 9, act: 0, frame: 0 }), true, "a job with no list is always on top")
+  assert.equal(garmentOnTop(layers, { robe: 9, sex: "Male", job: 7, act: 0, frame: 0 }), true, "a small garment uses the small tables")
+  assert.equal(garmentOnTop(undefined, { robe: 1, sex: "Male", job: 7, act: 0, frame: 0 }), undefined)
+  assert.deepEqual(layerOrder(0, true).slice(-4), ["headBottom", "robe", "weapon", "shield"])
+  assert.equal(layerOrder(0)[0], "robe", "without the tables, facing the camera puts the garment behind")
+  assert.equal(layerOrder(4).at(-2), "robe", "and facing away puts it over the back")
+})
+
+test("headgear is ordered by the client's layer priority, larger in front and negative behind the body", () => {
+  // Defaults and the order they give, the same as without a table.
+  assert.deepEqual(layerOrder(0, false), ["robe", "body", "head", "headMid", "headTop", "headBottom", "weapon", "shield"])
+  assert.deepEqual(layerOrder(4, true), ["shield", "body", "head", "headMid", "headTop", "headBottom", "robe", "weapon"])
+  const table = { defaults: { headMid: 100, headTop: 200, headBottom: 300, robe: 400 }, items: { 2299: { d: 301 }, 2669: { d: 304, dir: { 0: -100 } }, 2803: { d: -300 }, 1812: { d: 404 } } }
+  assert.equal(layerPriority(table, "headMid", 2299, 0), 301)
+  assert.equal(layerPriority(table, "headTop", 2669, 0), -100, "a facing's own number wins")
+  assert.equal(layerPriority(table, "headTop", 2669, 4), 304, "then the look's default")
+  assert.equal(layerPriority(table, "headBottom", 9999, 0), 300, "then the slot's")
+  assert.equal(layerPriority(table, "robe", 2299, 0), 400, "the garment takes the slot default, not a headgear look's number")
+  // A middle headgear at 301 comes in front of a plain lower one (300).
+  const front = layerOrder(0, false, lookPriority(table, { headMid: 2299, headBottom: 2396 }, 0))
+  assert.ok(front.indexOf("headMid") > front.indexOf("headBottom"))
+  // Negative numbers go behind the body, the more negative further back, after a garment drawn under the body.
+  const back = layerOrder(0, false, lookPriority(table, { headTop: 2669, headBottom: 2803 }, 0))
+  assert.deepEqual(back.slice(0, 5), ["robe", "headBottom", "headTop", "body", "head"])
+  // 4xx comes in front of a garment drawn on top (400).
+  const over = layerOrder(4, true, lookPriority(table, { headBottom: 1812, robe: 1 }, 4))
+  assert.ok(over.indexOf("headBottom") > over.indexOf("robe"))
 })

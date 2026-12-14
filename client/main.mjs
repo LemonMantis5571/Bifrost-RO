@@ -51,7 +51,7 @@ import { createHomunculus } from "./ui/homunculus.mjs"
 import { createPet } from "./ui/pet.mjs"
 import { createRanking } from "./ui/ranking.mjs"
 import { createWorldMap } from "./ui/worldmap.mjs"
-import { spriteDirection } from "./render/actor.mjs"
+import { spriteDirection, useGarmentLayers, useLayerPriority } from "./render/actor.mjs"
 import { createMercenary } from "./ui/mercenary.mjs"
 import { createEquipInspect, createSense } from "./ui/inspect.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
@@ -132,6 +132,8 @@ async function start() {
   if (!(await assets.bytes("data/prontera.gat"))) return fail(ui.inviteInvalid)
 
   useGameEffects(locale.skillEffects)
+  useGarmentLayers(locale.garmentLayers)
+  useLayerPriority(locale.layerPriority)
   const state = new GameState()
   // Bifrost's card window: a card link in the chat opens it over the game (client/ui/card-window.mjs).
   const cardWindow = createCardWindow({ locale, assets })
