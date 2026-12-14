@@ -2,6 +2,10 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.10.3 — 2026-12-14
+
+- **Garments and Headgear Stack as in the Original Client.** A garment now sits over or under the body frame by frame, by the job, sex, facing and step the original client's own tables list: a Novice wears it over the back in more facings than a Knight, and a walking Knight's wings switch sides partway through a step. Headgear stacks by the client's per-item layer priority instead of a fixed middle, upper, lower order, so long wigs sit under hats, pipes and ear pieces over lower headgear, pets and props at the feet in front of the garment, and backdrops behind the character. The game world, the character screen and equipment portraits all follow it. Hosts rebuild their text tables once on the next start; an install without these tables keeps the old order.
+
 ## v0.10.2 — 2026-12-13
 
 - **Bot Zeny Refill.** Bot players spend Zeny on potions, wings, arrows and gemstones and earn little back, so their purses only shrank. Each time the bots start, a signed-out bot with less than the 5,000,000 Zeny it was set up with gets it back; a bot with more keeps it, and bots already signed in are left alone. This is Bifrost's own addition, on by default: hosts can turn it off with the new **Bot zeny** card in the Admin page, which applies at the bots' next start without restarting the game server.
