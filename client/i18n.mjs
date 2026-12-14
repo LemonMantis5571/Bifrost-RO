@@ -289,6 +289,12 @@ export class Locale {
     return this.#t.appearance?.equipment?.garmentLayers
   }
 
+  // How far in front each headgear look is drawn, from the client's priority table
+  // (server/locale/layer-priority.mjs); undefined in tables built before it.
+  get layerPriority() {
+    return this.#t.appearance?.equipment?.layerPriority
+  }
+
   get skillEffects() {
     return this.#t.skillfx ?? {}
   }

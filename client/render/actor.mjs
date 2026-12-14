@@ -73,13 +73,23 @@ export function attackSliceFor(job, weaponKind, skill) {
 
 // The order a player's sprites are drawn in, back to front, for the direction the sprite shows (0 = facing
 // the camera, 4 = facing away). Matches RO EntityRender: shield goes behind on directions 2..5, headgear is
-// Mid -> Top -> Bottom. The garment goes over the body when `robeOnTop` says so (garmentOnTop, the client's own
-// tables), and otherwise by facing: behind when facing front (0..2, 6..7), over the back when facing away (3..5).
+// ordered by `priority` (layerPriority, the client's own table): a larger number in front, a negative one behind
+// the body and head; by default middle 100, upper 200, lower 300 and the garment 400, so Mid -> Top -> Bottom.
+// The garment goes over the body when `robeOnTop` says so (garmentOnTop, the client's own tables), and otherwise
+// by facing: behind when facing front (0..2, 6..7), over the back when facing away (3..5). docs/SPRITE_LAYERS.md
+// has the evidence for each rule.
 const facingAway = shown => shown >= 3 && shown <= 5
 const shieldBehind = shown => shown >= 2 && shown <= 5
-export function layerOrder(shown, robeOnTop = facingAway(shown)) {
-  const headParts = ["head", "headMid", "headTop", "headBottom"]
-  const bodyBlock = robeOnTop ? ["body", ...headParts, "robe"] : ["robe", "body", ...headParts]
+const slotPriority = { headMid: 100, headTop: 200, headBottom: 300, robe: 400 }
+export function layerOrder(shown, robeOnTop = facingAway(shown), priority = slotPriority) {
+  const rank = part => priority[part] ?? slotPriority[part]
+  // The sort is stable, so pieces with the same number keep the slots' order.
+  const byRank = (a, b) => rank(a) - rank(b)
+  const worn = ["headMid", "headTop", "headBottom"]
+  const behind = worn.filter(part => rank(part) < 0).sort(byRank)
+  const front = [...worn.filter(part => rank(part) >= 0), ...(robeOnTop ? ["robe"] : [])].sort(byRank)
+  // A garment under the body is drawn first of all, then anything behind the body, then the body and head.
+  const bodyBlock = [...(robeOnTop ? [] : ["robe"]), ...behind, "body", "head", ...front]
   return shieldBehind(shown) ? ["shield", ...bodyBlock, "weapon"] : [...bodyBlock, "weapon", "shield"]
 }
 
@@ -96,9 +106,22 @@ export function garmentOnTop(layers, { robe, sex, job, act, frame }) {
   return Array.isArray(listed) ? !listed.includes(frame) : !(frame >= 0 && frame <= 30 && (listed >> frame) & 1)
 }
 
-// The garment tables of the host's text tables, which the game sets once they have loaded.
+// How far in front a headgear look is drawn in `facing` (the client's GetLayerPriority): the look's own number for
+// that facing, else its default, else the slot's. The garment always takes the slot default: the client's table is
+// keyed by headgear look ids, which garment ids would collide with.
+export function layerPriority(table, part, view, facing) {
+  const item = part !== "robe" && view ? table?.items?.[view] : undefined
+  return item?.dir?.[facing] ?? item?.d ?? table?.defaults?.[part] ?? slotPriority[part]
+}
+
+// Each worn piece's priority for a look in `facing`, for layerOrder.
+export const lookPriority = (table, look, facing) => Object.fromEntries(["headMid", "headTop", "headBottom", "robe"].map(part => [part, layerPriority(table, part, look?.[part], facing)]))
+
+// The garment and priority tables of the host's text tables, which the game sets once they have loaded.
 let garmentLayers
+let priorityTable
 export const useGarmentLayers = layers => { garmentLayers = layers }
+export const useLayerPriority = table => { priorityTable = table }
 
 // States that play once, fitted into their duration. Dying also plays once, but holds its last frame.
 const passing = new Set(["attack", "hurt", "pick", "skill", "perform1", "perform2", "perform3", "perform4"])
@@ -569,7 +592,7 @@ export class Actor {
     const robeOnTop = this.sheets.robe && this.look
       ? garmentOnTop(garmentLayers, { robe: this.look.robe, sex: this.look.sex ?? this.sex, job: this.look.job, act: actionIndex, frame: bodyFrameIndex })
       : undefined
-    for (const part of layerOrder(shown, robeOnTop ?? facingAway(shown))) {
+    for (const part of layerOrder(shown, robeOnTop ?? facingAway(shown), lookPriority(priorityTable, this.look, shown))) {
       const sheet = this.sheets[part]
       if (!sheet) continue
       const frame = part === "body" ? bodyFrame : this.#partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)
