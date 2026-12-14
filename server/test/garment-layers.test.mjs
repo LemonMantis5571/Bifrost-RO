@@ -5,7 +5,7 @@ import { test } from "node:test"
 import { garmentOnTop } from "../../client/render/actor.mjs"
 import { openAssets } from "../assets.mjs"
 import { readGarmentLayers } from "../locale/garment-layers.mjs"
-import { LuaTable, createLua, parseBytecode } from "../lua/index.mjs"
+import { LuaTable, createLua, loadLua } from "../lua/index.mjs"
 
 const gameDir = process.env.BIFROST_GAME_ASSETS
 test("garment layers match the client's own function", { skip: !gameDir && "BIFROST_GAME_ASSETS is not set" }, async () => {
@@ -22,9 +22,11 @@ test("garment layers match the client's own function", { skip: !gameDir && "BIFR
   const globals = new LuaTable()
   const lua = createLua({ globals })
   const folder = "data/luafiles514/lua files/spreditinfo/"
+  // Some installs keep a file as plain text instead of compiled bytecode (the older 2dlayerdir_f.lub in one
+  // install), so each is loaded by whichever reader its form needs.
   for (const file of ["_new_biglayerdir_male.lub", "_new_biglayerdir_female.lub", "_new_smalllayerdir_male.lub", "_new_smalllayerdir_female.lub", "2dlayerdir_f.lub", "_new_2dlayerdir_f.lub"]) {
     const bytes = await read(folder + file)
-    if (bytes) lua.runChunk(parseBytecode(bytes).main)
+    if (bytes) loadLua(bytes, { globals })
   }
   const drawOnTop = globals.get("_New_DrawOnTop")
   if (!drawOnTop) return
