@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { findPath } from "../pathfinding.mjs"
 import { layerState } from "../formats/str.mjs"
-import { Actor, attackSliceFor, layerOrder } from "../render/actor.mjs"
+import { Actor, attackSliceFor, garmentOnTop, layerOrder } from "../render/actor.mjs"
 import { Camera } from "../render/camera.mjs"
 import { layerQuad } from "../render/sprites.mjs"
 
@@ -382,4 +382,20 @@ test("a player's head turns right or left while standing or sitting, as the orig
   // A walk looks straight ahead again.
   actor.walk([{ x: 0, y: 0 }, { x: 1, y: 0 }], 0)
   assert.equal(actor.headDir, 0)
+})
+
+test("a garment's side follows the client's tables frame by frame, and the facing without them", () => {
+  // Male Knight (7): standing facing 0, frames 0-2 listed (under); walking facing 2, frames 0 and 5-7 listed.
+  const layers = { sizes: { 9: "small" }, borrows: { 4014: 7 }, under: { big: { male: { 7: { 0: 0b111, 10: [0, 5, 6, 7] } }, female: {} }, small: { male: {}, female: {} } } }
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 0, frame: 1 }), false)
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 0, frame: 3 }), true, "a frame not listed is on top")
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 10, frame: 5 }), false)
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 7, act: 4, frame: 0 }), true, "an action not listed is on top")
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 4014, act: 0, frame: 0 }), false, "a job uses the lists of the job it borrows from")
+  assert.equal(garmentOnTop(layers, { robe: 1, sex: "Male", job: 9, act: 0, frame: 0 }), true, "a job with no list is always on top")
+  assert.equal(garmentOnTop(layers, { robe: 9, sex: "Male", job: 7, act: 0, frame: 0 }), true, "a small garment uses the small tables")
+  assert.equal(garmentOnTop(undefined, { robe: 1, sex: "Male", job: 7, act: 0, frame: 0 }), undefined)
+  assert.deepEqual(layerOrder(0, true).slice(-4), ["headBottom", "robe", "weapon", "shield"])
+  assert.equal(layerOrder(0)[0], "robe", "without the tables, facing the camera puts the garment behind")
+  assert.equal(layerOrder(4).at(-2), "robe", "and facing away puts it over the back")
 })

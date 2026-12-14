@@ -3,7 +3,7 @@
 // Actor.quads), from the game's own SPR and ACT files.
 import { parseAct } from "../formats/act.mjs"
 import { parseSpr } from "../formats/spr.mjs"
-import { layerOrder } from "./actor.mjs"
+import { garmentOnTop, layerOrder } from "./actor.mjs"
 import { lookPalettes, lookSprites } from "./look.mjs"
 
 const sprites = new Map()
@@ -62,7 +62,9 @@ export async function drawPortrait(canvas, { assets, locale, look, direction = 0
   const bodyFrame = frameOf(sheets.body)
   const bodyAnchor = bodyFrame?.anchors?.[0]
   const draws = []
-  for (const part of layerOrder(direction)) {
+  // The garment's side, as the client decides it for standing in this facing (garmentOnTop).
+  const robeOnTop = look.robe ? garmentOnTop(locale.garmentLayers, { robe: look.robe, sex: look.sex, job: look.job, act: direction, frame: 0 }) : undefined
+  for (const part of robeOnTop === undefined ? layerOrder(direction) : layerOrder(direction, robeOnTop)) {
     if (bust && (part === "weapon" || part === "shield")) continue
     const sheet = sheets[part]
     const frame = sheet && frameOf(sheet)

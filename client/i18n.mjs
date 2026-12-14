@@ -283,6 +283,12 @@ export class Locale {
   }
 
   // What the game files have for each skill beyond the hand-made table: see client/skill-effects.mjs.
+  // Whether a garment is drawn over or under the body, frame by frame, from the client's own scripts
+  // (server/locale/garment-layers.mjs); undefined in tables built before it, or from a client without them.
+  get garmentLayers() {
+    return this.#t.appearance?.equipment?.garmentLayers
+  }
+
   get skillEffects() {
     return this.#t.skillfx ?? {}
   }
