@@ -71,7 +71,7 @@ const skillArt = {
   flask: 231, gun: 509, moon: 448, npc: 41, pin: 27, leave: 26, expelled: 26, back: 26, play: 411,
 }
 const menuArt = {
-  companions: "party", atlas: "world", news: "quests", map: "worldmap", board: "booking",
+  wardrobe: "equipment", companions: "party", atlas: "world", news: "quests", map: "worldmap", board: "booking",
   info: "guild", members: "party", notice: "mail", skills: "skills", scroll: "quests",
 }
 

@@ -1320,6 +1320,12 @@ export async function startAdmin({
           return sendJson(response, 401, { error: "Admin token required." })
         }
 
+        if (pathname === "/api/world/costumes" && world && ["GET", "POST"].includes(request.method)) {
+          try {
+            const input = request.method === "POST" ? await readJsonBody(request, 12000000) : undefined
+            return sendJson(response, 200, await world.wardrobe.admin(input))
+          } catch (error) { return sendJson(response, error.status ?? 400, { error: error.message }) }
+        }
         if(pathname==="/api/world/map" && world && request.method==="GET") {
           try{return sendJson(response,200,await world.map(url.searchParams.get("name")))}catch(error){return sendJson(response,error.status??400,{error:error.message})}
         }
@@ -1474,7 +1480,8 @@ export async function startAdmin({
         return response.end()
       }
 
-      const fileMap = { "/": "index.html", "/index.html": "index.html", "/admin.css": "admin.css", "/admin.js": "admin.js", "/world.html": "world.html", "/world.js": "world.js" }
+      const fileMap = { "/": "index.html", "/index.html": "index.html", "/admin.css": "admin.css", "/admin.js": "admin.js", "/world.html": "world.html", "/world.js": "world.js",
+        "/costumes.html": "costumes.html", "/costumes.js": "costumes.js", "/costumes.css": "costumes.css" }
       const target = fileMap[pathname]
       if (!target) {
         response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })

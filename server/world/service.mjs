@@ -9,6 +9,7 @@ import path from 'node:path'
 import { openMapCache } from '../mapcache.mjs'
 import { worldStore, owns, companionSettings, readJson } from './store.mjs'
 import { buildCatalog, searchCatalog, atlasRoute } from './catalog.mjs'
+import { createWardrobe } from './costumes.mjs'
 import { validateMod, buildModRuntime } from './mods.mjs'
 const execute=promisify(execFile)
 async function nativeBootStamp(root){const {stdout:id}=await execute('docker',['compose','ps','-q','game'],{cwd:root});if(!/^[a-f0-9]{12,64}$/.test(id.trim()))throw new Error('The game container is not running');return (await execute('docker',['inspect','--format','{{.State.StartedAt}}',id.trim()],{cwd:root})).stdout.trim()}
@@ -20,6 +21,7 @@ async function body(request) {
 }
 export function createWorldService({root,preferences,catalogBuilder=buildCatalog,query=statement=>gameQuery(root,statement),bootStamp=()=>nativeBootStamp(root)}) {
   const store=worldStore(root)
+  const wardrobe=createWardrobe(store.folder)
   const buckets=new Map()
   let catalogPromise,catalogStamp
   const catalog=async()=>{
@@ -139,7 +141,7 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
     return {saved:true,restartRequired:true}
   }
   return {
-    store,admin,catalog,
+    store,admin,catalog,wardrobe,
     async activate(){
       const stamp=await bootStamp()
       const previous=await readJson(path.join(store.folder,'active.json'),null)
@@ -168,7 +170,15 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
         if(request.method==='GET'&&suffix==='route')return reply(200,{route:atlasRoute((await catalog()).warps,url.searchParams.get('from'),url.searchParams.get('to'))})
         if(request.method==='GET'&&suffix==='quests')return reply(200,await readJson(path.join(store.folder,'active/quests.json'),{}))
         if(request.method==='GET'&&suffix==='news')return reply(200,{news:(await store.snapshot()).news.slice(-30)})
+        if (request.method === 'GET' && suffix === 'costumes') return reply(200, await wardrobe.snapshot(url.searchParams.get('v')))
+        if (request.method === 'GET' && /^costumes\/[a-f0-9]{64}$/.test(suffix)) {
+          const image = await wardrobe.image(suffix.slice(9))
+          if (!image) return reply(404,{error:'Costume unavailable.'})
+          response.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'})
+          return response.end(image)
+        }
         const identity=await actor(request)
+        if (request.method === 'POST' && suffix === 'costumes') return reply(200, await wardrobe.equip(identity, await body(request)))
         if(request.method==='GET'&&suffix==='companions'){
           await reconcile()
           const [data,runtime]=await Promise.all([store.read(),store.snapshot()])

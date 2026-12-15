@@ -56,7 +56,7 @@ const channelsOf = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }
  * @param {Uint8Array} bytes
  * @returns {{width:number,height:number,rgba:Uint8Array}} straight RGBA, top-down
  */
-export function decodePng(bytes) {
+export function decodePng(bytes, { maxPixels = Infinity } = {}) {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (file.length < 8 || !file.subarray(0, 8).equals(signature)) throw new Error("PNG: not a PNG file.")
   let header
@@ -86,7 +86,8 @@ export function decodePng(bytes) {
   }
   if (kind === 3 && !palette) throw new Error("PNG: a palette picture without its palette.")
   const row = width * channels
-  const raw = inflateSync(Buffer.concat(data))
+  if (!width || !height || width * height > maxPixels) throw new Error("PNG dimensions exceed the limit.")
+  const raw = inflateSync(Buffer.concat(data), { maxOutputLength: (row + 1) * height })
   if (raw.length < (row + 1) * height) throw new Error("PNG: the picture data is too short.")
 
   // Undo each row's filter in place: a byte was stored as its difference from the byte one pixel to the

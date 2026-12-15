@@ -127,6 +127,8 @@ In Moscovia, bots repair Ibanoff's ship, wait for sailing hours, steer both cros
 
 The **Field Journal** menu button opens character-owned companion controls, an item/monster/NPC atlas, portal navigation and observed world news. Companions have configurable skills, duties, healing and resting thresholds, real equipment and supply trading, and saved ownership across sessions. Bots keep temperaments, goals and bounded memories; off-duty companions carry on with independent routines.
 
+In **Admin → Costumes**, publish layered PNG outfits to **Field Journal → Wardrobe**. Players can rotate a preview, wear a look or remove it without changing equipment or stats. The [costume guide](docs/COSTUMES.md) covers sprite sheets, animation and sharing packs. Costume changes apply while the game is running.
+
 The local admin page's **World studio** creates portable content packs: paint new terrain and walkability, place NPCs, collection quests, monsters, shops and warps, and export/import the result. Collection quests use native Quest Log entries and personal markers. Saving prepares the next game-server start; restart from Admin when players are ready. World Studio also enables real bot vending/customer activity and optional hiring fees. Markets and fees are off by default.
 
 See [Living world](docs/LIVING_WORLD.md) for the controls, architecture, supported editor tools and verification limits. These features require the updated game-server image; refreshing only a browser does not install the native helpers.

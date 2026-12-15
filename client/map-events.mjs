@@ -138,6 +138,8 @@ function entity(id, bytes) {
     type: "entity",
     kind: bytes[4],
     id: data.getUint32(5, true),
+    // rAthena clif.cpp sets GID to the character id in idle, walking and spawn packets.
+    ...(bytes[4] === 0 ? { characterId: data.getUint32(9, true) } : {}),
     speed: data.getUint16(13, true),
     opt1: data.getInt16(15, true),
     opt2: data.getInt16(17, true),

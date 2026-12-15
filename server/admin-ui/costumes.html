@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Costume studio · Bifrost</title>
+  <link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/costumes.css">
+</head>
+<body>
+<main id="studio">
+  <nav><a href="/">Bifrost Admin</a> / <a href="/world.html">World studio</a> / Costumes</nav>
+  <div class="heading"><div><h1>Costume studio</h1><p>Publish a look to the Field Journal. Players keep their gear and stats.</p></div>
+    <button id="save" class="btn primary">Publish costume</button>
+  </div>
+  <p role="status" id="status"></p>
+  <div class="workspace">
+    <aside>
+      <h2>Collection</h2>
+      <div id="library"></div>
+      <button class="btn" id="new">+ New costume</button>
+      <hr>
+      <label class="btn">Import JSON<input hidden id="import" type="file" accept=".json,application/json"></label>
+      <button class="btn" id="export">Export JSON</button>
+    </aside>
+    <section class="preview">
+      <div class="bar"><h2 id="title">Preview</h2><span id="facing"></span></div>
+      <canvas width="768" height="768" id="stage" aria-label="Costume on a fitting guide"></canvas>
+      <div class="spin"><button id="left" class="btn" aria-label="Turn left">‹</button>
+        <label><input id="guide" type="checkbox" checked> Fitting guide</label>
+        <button id="right" class="btn" aria-label="Turn right">›</button></div>
+      <p>Drag the selected layer to position it. Try it on your character in Field Journal → Wardrobe.</p>
+    </section>
+    <section id="editor">
+      <h2>Costume</h2>
+      <div class="fields"><label>Name<input maxlength="48" id="name"></label><label>Pack ID<input maxlength="40" id="id"></label></div>
+      <div class="checks"><label><input type="checkbox" id="enabled"> Available</label>
+        <label><input type="checkbox" id="hideHeadgear"> Hide headgear</label><label><input type="checkbox" id="hideRobe"> Hide robe</label></div>
+      <hr>
+      <div class="bar"><h2>Layers</h2><label class="btn">+ Add PNG<input hidden id="add" type="file" accept="image/png" multiple></label></div>
+      <div id="layers"></div>
+      <div id="options">
+        <div class="fields">
+          <label>Attachment<select id="slot"><option value="head">Head</option><option value="body">Body</option><option value="back">Back</option><option value="front">Foreground</option><option value="feet">Feet</option></select></label>
+          <label>Scale (%)<input id="scale" type="number" min="10" max="300"></label>
+          <label>X offset<input id="x" type="number" min="-128" max="128"></label>
+          <label>Y offset<input id="y" type="number" min="-128" max="128"></label>
+          <label>Directional rows<select id="directions"><option value="1">1 · All directions</option><option value="8">8 · One per facing</option></select></label>
+          <label>Frame columns<input type="number" min="1" max="16" id="frames"></label>
+          <label>Frame time (ms)<input type="number" min="0" max="5000" id="interval"></label>
+          <label class="note">Use 0 to sync frames with the actor's pose.</label>
+        </div>
+        <div class="bar"><label class="btn">Replace PNG<input hidden id="replace" type="file" accept="image/png"></label>
+          <button class="btn danger" id="remove">Remove layer</button></div>
+      </div>
+      <button class="btn danger" id="delete">Delete costume</button>
+    </section>
+  </div>
+</main>
+<script type="module" src="/costumes.js"></script>
+</body></html>

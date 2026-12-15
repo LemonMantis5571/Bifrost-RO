@@ -565,6 +565,7 @@ export class Scene {
     const actor = new Actor({
       id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex, speed: this.selfSpeed,
     })
+    actor.characterId = character.id
     actor.look = look ? { ...look } : lookOf(character, character.sex)
     if (this.spectating) actor.option = spectatorHide
     if (this.partyName) actor.partyName = this.partyName
@@ -612,6 +613,7 @@ export class Scene {
           if (keptSpirits) actor.spirits = { ...keptSpirits }
           this.actors.set(event.id, actor)
           if (kind === "player") {
+            actor.characterId = event.characterId
             actor.look = lookOf(event, event.sex === 1 ? "Male" : "Female")
             const member = !actor.self ? this.partyMembers?.get(actor.id) : undefined
             if (member) {
@@ -1819,7 +1821,7 @@ export class Scene {
     const drawn = [...this.corpses, ...this.actors.values()].map(actor => ({
       depth: depthOf(actor.anchorPoint(this.heightAt, now)),
       quads: () => {
-        const layers = actor.quads(this.camera, this.heightAt, now)
+        const layers = actor.quads(this.camera, this.heightAt, now, actor.characterId && this.costumes?.current(actor.characterId))
         if (actor === lit && !actor.self) for (const quad of layers) for (let channel = 0; channel < 3; channel++) quad.color[channel] *= hoverLight
         return layers
       },
@@ -2157,7 +2159,8 @@ export class Scene {
     for (const actor of this.actors.values()) {
       const tag = this.tags.get(actor.id)
       if (!tag) continue
-      const point = this.camera.project(actor.headPoint(this.camera, this.heightAt, now, 0.12), width, height)
+      const clearance = Math.max(0, (actor.costumeTop ?? 0) - (actor.spriteTop ?? 0))
+      const point = this.camera.project(actor.headPoint(this.camera, this.heightAt, now, 0.12 + clearance), width, height)
       const offscreen = !point || point.x < -140 || point.x > width + 140 || point.y < -90 || point.y > height + 90
       const hidden = offscreen || !actor.name || (!actor.sheets?.body && actor.kind !== "player")
         || actor.opacity(now) <= 0 || (!actor.self && actor.concealed)

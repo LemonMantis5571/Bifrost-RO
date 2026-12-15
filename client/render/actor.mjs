@@ -1,5 +1,6 @@
 // A player, NPC or monster standing in the world: where it is, which way it faces and which animation
 // frame to draw. Position follows a path of cells at the speed the server reports.
+import { costumeOrder, costumeLayer } from "./costumes.mjs"
 import { layerQuad, spritePixelSize } from "./sprites.mjs"
 
 const defaultStepMs = 150
@@ -558,7 +559,7 @@ export class Actor {
   }
 
   // Camera-facing quads for every sprite layer of this actor.
-  quads(camera, heightAt, now) {
+  quads(camera, heightAt, now, costume) {
     const body = this.sheets.body
     const bodyOpacity = this.opacity(now)
     if (!body || bodyOpacity <= 0) return []
@@ -584,6 +585,8 @@ export class Actor {
     if (body.act.events.length && this.action !== "perform") this.#noteSounds(body, bodyAct, action, now)
     const bodyAnchor = bodyFrame.anchors?.[0]
     const quads = []
+    // Keep name tags above hats without widening the selectable area or the ground ring.
+    this.costumeTop = 0
     let figure = 0 // the body's and head's quads, which the name tag and hit box are measured from
     const cart = this.#cartQuads(position, heightAt, camera, shown)
     // The cart trails behind the merchant: hidden by the body when they face the camera, in front of it
@@ -592,7 +595,16 @@ export class Actor {
     const robeOnTop = this.sheets.robe && this.look
       ? garmentOnTop(garmentLayers, { robe: this.look.robe, sex: this.look.sex ?? this.sex, job: this.look.job, act: actionIndex, frame: bodyFrameIndex })
       : undefined
-    for (const part of layerOrder(shown, robeOnTop ?? facingAway(shown), lookPriority(priorityTable, this.look, shown))) {
+    for (const part of costumeOrder(layerOrder(shown, robeOnTop ?? facingAway(shown), lookPriority(priorityTable, this.look, shown)), costume, shown)) {
+      if (typeof part !== "string") {
+        const layer = costumeLayer(part, bodyAnchor, shown, frozen ? 0 : now, bodyFrameIndex, bodyAct.frames.length)
+        const quad = layerQuad(part.sheet, layer, origin, camera)
+        if (quad) {
+          quads.push(quad)
+          this.costumeTop = Math.max(this.costumeTop, quad.top)
+        }
+        continue
+      }
       const sheet = this.sheets[part]
       if (!sheet) continue
       const frame = part === "body" ? bodyFrame : this.#partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)

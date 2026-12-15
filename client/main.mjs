@@ -28,6 +28,7 @@ import { createHud } from "./ui/hud.mjs"
 import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, petArmorKind, usable, wearLocation } from "./ui/inventory.mjs"
 import { ask, askAmount, askText, chooseOption, openMenu } from "./ui/menu.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
+import { createCostumes } from "./render/costumes.mjs"
 import { createWorldClient } from "./world-api.mjs"
 import { createWorldNavigation } from "./world-navigation.mjs"
 import { createWorldWindow } from "./ui/world.mjs"
@@ -143,6 +144,7 @@ async function start() {
   let scene
   try {
     scene = new Scene(canvas, assets, locale, labels)
+    scene.costumes = createCostumes(scene.gl, worldApi, invite)
   } catch (error) {
     console.error(error)
     return fail(ui.errors.webglMissing)
@@ -1017,6 +1019,7 @@ async function start() {
     state.accountId = session.accountId
     worldApi.request("quests").then(value => locale.addWorldQuests(value)).catch(() => {})
     state.characterId = session.characterId ?? 0
+    scene.costumes.start()
     state.apply({ type: "changeMap", map: event.map })
     state.position = event.position
     controls.reset()
@@ -1083,6 +1086,7 @@ async function start() {
 
   function leaveGame({ music = true } = {}) {
     preferenceSync.stop()
+    scene.costumes.stop()
     assets.invalidateGenerated()
     worldNavigation?.stop()
     entering = undefined
@@ -1773,7 +1777,7 @@ async function start() {
   })
   hud.root.append(skillbar.root)
   Object.assign(windows, {
-    world: createWorldWindow({ state, session, locale, assets, api: worldApi, navigation: worldNavigation, onNotice: tell }),
+    world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
     inventory: createInventory({
       state, locale, assets, onActivate: activateItem, onMenu: itemMenu, onInspect: inspectItem,
       onCompoundDrop: (cardIndex, equipIndex) => compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
@@ -1782,7 +1786,7 @@ async function start() {
       state, locale, assets, session, onInspect: inspectItem, onNotice: tell,
       drawSelf: canvas => {
         const look = scene.selfLook ?? (character && lookOf(character, character.sex))
-        if (look) drawPortrait(canvas, { assets, locale, look }).catch(error => console.warn(error))
+        if (look) drawPortrait(canvas, { assets, locale, look, costume: scene.costumes.current(state.characterId) }).catch(error => console.warn(error))
       },
     }),
     status: createStatus({ state, session, locale }),

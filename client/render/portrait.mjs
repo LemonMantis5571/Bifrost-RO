@@ -1,6 +1,7 @@
 // A character drawn into a 2D canvas, standing and facing the viewer: the character screen's cards and the
 // Equipment window show it. The layers are laid out exactly as the world renderer lays them out (see
 // Actor.quads), from the game's own SPR and ACT files.
+import { costumeOrder, costumeLayer } from "./costumes.mjs"
 import { parseAct } from "../formats/act.mjs"
 import { parseSpr } from "../formats/spr.mjs"
 import { garmentOnTop, layerOrder, lookPriority } from "./actor.mjs"
@@ -50,7 +51,7 @@ function picture(frame) {
  * head, headgear and shoulders when `crop` is `"bust"`). Resolves to false when the game files have no
  * body sprite for the job.
  */
-export async function drawPortrait(canvas, { assets, locale, look, direction = 0, crop = "full" }) {
+export async function drawPortrait(canvas, { assets, locale, look, direction = 0, crop = "full", costume, time = 0 }) {
   const bust = crop === "bust"
   const paths = await lookSprites(locale, look)
   const parts = Object.keys(paths).filter(part => !bust || (part !== "weapon" && part !== "shield"))
@@ -64,7 +65,12 @@ export async function drawPortrait(canvas, { assets, locale, look, direction = 0
   const draws = []
   // The garment's side, as the client decides it for standing in this facing (garmentOnTop).
   const robeOnTop = look.robe ? garmentOnTop(locale.garmentLayers, { robe: look.robe, sex: look.sex, job: look.job, act: direction, frame: 0 }) : undefined
-  for (const part of layerOrder(direction, robeOnTop ?? undefined, lookPriority(locale.layerPriority, look, direction))) {
+  for (const part of costumeOrder(layerOrder(direction, robeOnTop ?? undefined, lookPriority(locale.layerPriority, look, direction)), costume, direction)) {
+    if (typeof part !== "string") {
+      const layer = costumeLayer(part, bodyAnchor, direction, time)
+      draws.push(...layerDraws(part.sheet, { layers:[layer] }, [0,0], part.slot === "head"))
+      continue
+    }
     if (bust && (part === "weapon" || part === "shield")) continue
     const sheet = sheets[part]
     const frame = sheet && frameOf(sheet)

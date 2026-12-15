@@ -287,7 +287,12 @@ export const ui = {
     watchTitle: name => `Watch ${name} without playing`,
   },
   world: {
-    title: "Field Journal", companions: "Companions", atlas: "Atlas", news: "Chronicle",
+    title: "Field Journal", companions: "Companions", atlas: "Atlas", news: "Chronicle", wardrobe: "Wardrobe",
+    noCostumes: "No costumes are available. The host can add them in Admin under Costumes.",
+    costumeHint: "Bifrost costumes are visible to other players on this host. Your stats and gear stay the same.",
+    costumeWear: "Wear costume", costumeRemove: "Remove costume", costumeWorn: "Wearing", costumePreview: "Preview",
+    costumeLeft: "Turn left", costumeRight: "Turn right", costumeError: "Could not load this costume.",
+    costumeSaved: "Wardrobe updated.", costumeReset: "Showing your equipped gear.",
     recruit: "Recruit", bench: "Off duty", summon: "Call back", release: "Release", favorite: "Favorite", unfavorite: "Unfavorite",
     configure: "Configure", stance: "Combat", duty: "Duty", movement: "Movement", balanced: "Defend", aggressive: "Engage", passive: "Support only",
     class: "Class role", tank: "Tank", support: "Support", attacker: "Attacker", follow: "Follow", stay: "Stay", roam: "Roam",

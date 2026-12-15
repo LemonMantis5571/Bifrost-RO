@@ -1,0 +1,32 @@
+/* Costume authoring shares the host palette and stays usable on narrow admin screens. */
+#studio { max-width:1180px; margin:auto; padding:28px 24px 60px; font-size:14px; }
+#studio nav { color:#95aac6; margin-bottom:24px; }
+#studio a { color:#c2d8ff; text-decoration:none; }
+#studio h1 { font-size:28px; font-weight:650; letter-spacing:-.7px; }
+#studio h2 { font-size:16px; color:#f2e5c4; overflow-wrap:anywhere; }
+#studio p, .note { color:#a6b5cc; margin:6px 0; }
+#studio #status { color:#f3ca82; min-height:22px; }
+.heading, .bar, .spin, .checks { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.workspace { display:grid; grid-template-columns:200px minmax(280px,1fr) 350px; gap:16px; align-items:start; }
+.workspace > * { padding:18px; border:1px solid var(--line-strong); border-radius:10px; background:var(--paper); }
+#studio .btn { display:inline-flex; justify-content:center; align-items:center; font-size:13px; min-height:34px; padding:6px 12px; text-align:center; cursor:pointer; }
+#studio #save { padding:10px 25px; font-weight:700; }
+#studio aside .btn, #studio #delete { width:100%; margin-top:8px; }
+#studio hr { border:0; border-top:1px solid var(--line); margin:18px 0; }
+#studio .fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+#studio .fields label { display:grid; gap:4px; align-content:center; color:#b7c6dc; min-width:0; font-size:12px; }
+#studio .fields input, #studio select { min-width:0; width:100%; border:1px solid var(--line-strong); background:#080e1b; color:var(--text); padding:7px; border-radius:5px; font:inherit; font-size:14px; }
+#studio .checks { gap:10px; flex-wrap:wrap; justify-content:flex-start; font-size:12px; }
+#studio .checks label, #studio .spin label { display:inline-flex; align-items:center; gap:4px; }
+#studio input[type=checkbox] { width:15px; height:15px; margin:0; accent-color:#f1c577; vertical-align:middle; }
+#stage { display:block; width:100%; margin:14px 0; background:radial-gradient(ellipse at 50% 42%,#36496c,#142035 70%); border:1px solid var(--line); border-radius:8px; cursor:move; touch-action:none; }
+#studio .spin { justify-content:center; margin-bottom:18px; }
+#studio .spin button { font-size:20px; line-height:1; }
+#library, #layers { display:grid; gap:5px; margin:12px 0; max-height:30vh; overflow:auto; }
+#studio .choice { padding:7px 9px; display:flex; align-items:center; width:100%; gap:10px; border-radius:5px; border:1px solid transparent; color:var(--text); background:var(--raised); text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+#studio .choice:hover { background:var(--hover); }
+#studio .choice[aria-pressed=true] { border-color:#729eeb; background:#1a304e; }
+.choice canvas { flex:none; image-rendering:pixelated; }
+#facing { color:#abbfdf; white-space:nowrap; }
+@media(max-width:930px) { .workspace { grid-template-columns:1fr 1fr; } .workspace aside { grid-column:span 2; } #studio aside .btn { width:auto; } }
+@media(max-width:650px) { .workspace { display:block; } .workspace > * { margin:10px 0; } .heading { align-items:start; flex-direction:column; } }

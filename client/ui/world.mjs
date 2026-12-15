@@ -1,4 +1,5 @@
 // Bifrost's field journal combines companions, the server atlas and observed world news in one window.
+import { showWardrobe } from "./wardrobe.mjs"
 import { ui } from '../strings.mjs'
 import { el } from './dom.mjs'
 import { createWindow } from './window.mjs'
@@ -25,7 +26,7 @@ function newsCategory(text = '') {
   return { icon: 'news', tone: 'story', label: 'Chronicle' }
 }
 
-export function createWorldWindow({state,session,locale,assets,api,navigation,onNotice=()=>{}}){
+export function createWorldWindow({state,session,locale,assets,api,costumes,selfLook,navigation,onNotice=()=>{}}){
   const art = (name, className = "world-ico") => gameIcon(assets, locale, name, className)
   const w=ui.world
   let tab='companions',selected,query='',roleFilter='all',jobFilter='',guildFilter='',minLevel='',maxLevel='',sortBy='level-desc',kind='',page=0,bots=[],requestId=0
@@ -55,7 +56,7 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
   const win=createWindow({name:'world',title:w.title,x:230,y:100,width:580,content:el('div',{},tabs,content,status),onOpen:()=>refresh()})
   const button=(label,action,extraClass='')=>el('button',{type:'button',class:`btn small${extraClass?` ${extraClass}`:''}`,textContent:label,onClick:()=>Promise.resolve(action()).catch(error=>status.textContent=error.message)})
   function renderTabs(){
-    tabs.replaceChildren(...['companions','atlas','news'].map(name=>{
+    tabs.replaceChildren(...['companions','atlas','news','wardrobe'].map(name=>{
       const btn=el('button',{
         type:'button',role:'tab',class:'world-tab','aria-selected':String(tab===name),'aria-pressed':String(tab===name),
         onClick:()=>{tab=name;selected=undefined;refresh()},
@@ -432,11 +433,19 @@ export function createWorldWindow({state,session,locale,assets,api,navigation,on
     if(clear)status.textContent=''
     renderTabs()
     try{
-      if(tab==='companions'){const result=await api.request('companions');bots=result.bots;state.companions=bots.filter(bot=>bot.companion&&!bot.companion.benched&&bot.online!==false);if(win.isOpen)renderCompanions()}
+      if(tab==='companions'){const result=await api.request('companions');bots=result.bots;state.companions=bots.filter(bot=>bot.companion&&!bot.companion.benched&&bot.online!==false);if(win.isOpen && tab==='companions')renderCompanions()}
+      if(tab==='wardrobe'){
+        observer?.disconnect()
+        const request = ++requestId
+        await costumes.sync()
+        if (tab==='wardrobe' && request===requestId && win.isOpen)
+          showWardrobe({ content, status, state, costumes, selfLook, assets, locale, button, api })
+      }
       if(tab==='atlas')await atlas()
       if(tab==='news'){
         observer?.disconnect()
         const result=await api.request('news')
+        if (tab!=='news') return
         const cards=result.news.slice().reverse().map(item=>{
           const cat=newsCategory(item.text)
           const timeStr=new Date(item.at).toLocaleTimeString()

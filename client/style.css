@@ -3695,3 +3695,18 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 .quest-hunt-row .count { font-weight: 700; font-variant-numeric: tabular-nums; }
 .quest-actions { display: flex; justify-content: flex-end; gap: 6px; padding-top: 2px; }
 .quest-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
+
+/* The wardrobe keeps the character visible while scrolling a host's collection. */
+.wardrobe-panel { display:grid; grid-template-columns: 47% 1fr; gap:12px; margin:6px 0 10px; }
+.wardrobe-stage { background: radial-gradient(ellipse at 50% 58%, #465477, #172035 74%); border:1px solid #607095; border-radius:6px; overflow:hidden; }
+.wardrobe-stage canvas { display:block; width:100%; image-rendering:pixelated; }
+.wardrobe-spin, .wardrobe-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.wardrobe-spin { justify-content:space-between; background:#111625cc; padding:6px; color:#fff2cb; }
+.wardrobe-spin strong { flex:1; overflow-wrap:anywhere; text-align:center; }
+.wardrobe-spin button { min-width:28px; }
+.wardrobe-options { min-width:0; display:flex; flex-direction:column; gap:8px; }
+.wardrobe-badge { color:#c59a49; font-weight:bold; }
+.wardrobe-list { flex:1; max-height:222px; overflow:auto; }
+.wardrobe-choice { width:100%; text-align:left; padding:9px; color:inherit; font:inherit; background:transparent; border:1px solid transparent; border-radius:4px; overflow-wrap:anywhere; cursor:pointer; }
+.wardrobe-choice:hover { background:#718aca22; }
+.wardrobe-choice[aria-pressed=true] { border-color:#7896cf; background:#718aca33; font-weight:bold; }
