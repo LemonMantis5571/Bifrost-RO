@@ -1,6 +1,7 @@
 // A player, NPC or monster standing in the world: where it is, which way it faces and which animation
 // frame to draw. Position follows a path of cells at the speed the server reports.
 import { costumeOrder, costumeLayer } from "./costumes.mjs"
+import { crownAnchor, outfitAnchor, outfitPose } from "./costume-base.mjs"
 import { layerQuad, spritePixelSize } from "./sprites.mjs"
 
 const defaultStepMs = 150
@@ -560,6 +561,10 @@ export class Actor {
 
   // Camera-facing quads for every sprite layer of this actor.
   quads(camera, heightAt, now, costume) {
+    // Measure the underlying job once, even if the actor first appears already dressed.
+    // Picking and ground rings must keep the same bounds after changing outfits.
+    const replaced = costume?.base === "outfit"
+    if (replaced && this.measuredSheets !== this.sheets && !this.dead) this.quads(camera, heightAt, now)
     const body = this.sheets.body
     const bodyOpacity = this.opacity(now)
     if (!body || bodyOpacity <= 0) return []
@@ -583,7 +588,9 @@ export class Actor {
     const bodyFrame = bodyAct.frames[bodyFrameIndex]
     if (!bodyFrame) return []
     if (body.act.events.length && this.action !== "perform") this.#noteSounds(body, bodyAct, action, now)
-    const bodyAnchor = bodyFrame.anchors?.[0]
+    const outfit = replaced && outfitPose(this.action, bodyFrameIndex, bodyAct.frames.length, shown)
+    const headFrame = this.sheets.head && this.#partFrame("head", this.sheets.head, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)
+    const bodyAnchor = outfit ? outfitAnchor(outfit, headFrame) : bodyFrame.anchors?.[0]
     const quads = []
     // Keep name tags above hats without widening the selectable area or the ground ring.
     this.costumeTop = 0
@@ -597,7 +604,9 @@ export class Actor {
       : undefined
     for (const part of costumeOrder(layerOrder(shown, robeOnTop ?? facingAway(shown), lookPriority(priorityTable, this.look, shown)), costume, shown)) {
       if (typeof part !== "string") {
-        const layer = costumeLayer(part, bodyAnchor, shown, frozen ? 0 : now, bodyFrameIndex, bodyAct.frames.length)
+        if (outfit && outfit.column === 15 && part.slot === "crown") continue
+        const anchor = part.slot === "crown" ? crownAnchor(bodyAnchor, headFrame) : bodyAnchor
+        const layer = costumeLayer(part, anchor, shown, frozen ? 0 : now, bodyFrameIndex, bodyAct.frames.length, outfit)
         const quad = layerQuad(part.sheet, layer, origin, camera)
         if (quad) {
           quads.push(quad)
@@ -607,7 +616,7 @@ export class Actor {
       }
       const sheet = this.sheets[part]
       if (!sheet) continue
-      const frame = part === "body" ? bodyFrame : this.#partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)
+      const frame = part === "body" ? bodyFrame : part === "head" ? headFrame : this.#partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)
       if (!frame) continue
       // Everything worn hangs off the body's attachment point, the head and headgear in particular.
       const anchor = frame.anchors?.[0]
@@ -617,12 +626,15 @@ export class Actor {
         const quad = layerQuad(sheet, layer, origin, camera, offset)
         if (!quad) continue
         quads.push(quad)
-        if (part === "body" || part === "head") figure++
+        if (part === "body" || part === "head") {
+          figure++
+          if (replaced) this.costumeTop = Math.max(this.costumeTop, quad.top)
+        }
       }
     }
     if (facingAway(shown)) quads.push(...cart)
     // The name tag should stay level while the animation bobs up and down.
-    if (figure && this.measuredSheets !== this.sheets && !this.dead) {
+    if (figure && !replaced && this.measuredSheets !== this.sheets && !this.dead) {
       const measured = quads.filter(quad => quad.sheet === body || quad.sheet === this.sheets.head)
       this.spriteTop = Math.max(0, ...measured.map(quad => quad.top))
       this.spriteReach = Math.max(0, ...measured.map(quad => quad.reach))

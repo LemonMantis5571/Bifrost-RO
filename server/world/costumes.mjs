@@ -16,9 +16,11 @@ export function validateCostume(raw) {
   if (!validId(raw?.id)) throw Error("Use a lowercase costume id with letters, numbers and hyphens.")
   if (typeof raw.name !== "string" || !raw.name.trim() || raw.name.length > 48) throw Error("Enter a costume name of up to 48 characters.")
   if (!Array.isArray(raw.layers) || !raw.layers.length || raw.layers.length > 8) throw Error("Provide one to eight layers.")
+  const base = raw.base ?? "job"
+  if (!["job", "outfit"].includes(base)) throw Error("Invalid costume base.")
   let pixels = 0
   const layers = raw.layers.map(layer => {
-    if (!["back","body","head","front","feet"].includes(layer.slot)) throw Error("Invalid attachment point.")
+    if (!["back","body","head","crown","front","feet"].includes(layer.slot)) throw Error("Invalid attachment point.")
     const directions = layer.directions ?? 1
     if (![1,8].includes(directions)) throw Error("Use one or eight rows.")
     const frames = number(layer.frames ?? 1, 1, 16, "frame count")
@@ -38,7 +40,8 @@ export function validateCostume(raw) {
     return { slot: layer.slot, x: number(layer.x ?? 0,-128,128,"horizontal offset"),
       y: number(layer.y ?? 0,-128,128,"vertical offset"), scale, frames, directions, interval, png }
   })
-  return { id:raw.id, name:raw.name.trim(), enabled:raw.enabled !== false,
+  if (base === "outfit" && !layers.some(l => l.slot === "body")) throw Error("A full outfit needs a body layer.")
+  return { id:raw.id, base, name:raw.name.trim(), enabled:raw.enabled !== false,
     hideHeadgear:raw.hideHeadgear === true, hideRobe:raw.hideRobe === true, layers }
 }
 

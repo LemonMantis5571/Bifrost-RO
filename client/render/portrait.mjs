@@ -2,6 +2,7 @@
 // Equipment window show it. The layers are laid out exactly as the world renderer lays them out (see
 // Actor.quads), from the game's own SPR and ACT files.
 import { costumeOrder, costumeLayer } from "./costumes.mjs"
+import { crownAnchor, outfitAnchor, outfitPose } from "./costume-base.mjs"
 import { parseAct } from "../formats/act.mjs"
 import { parseSpr } from "../formats/spr.mjs"
 import { garmentOnTop, layerOrder, lookPriority } from "./actor.mjs"
@@ -61,14 +62,16 @@ export async function drawPortrait(canvas, { assets, locale, look, direction = 0
   if (!sheets.body) return false
   const frameOf = sheet => (sheet.act.actions[direction] ?? sheet.act.actions[0])?.frames[0]
   const bodyFrame = frameOf(sheets.body)
-  const bodyAnchor = bodyFrame?.anchors?.[0]
+  const outfit = costume?.base === "outfit" && outfitPose()
+  const bodyAnchor = outfit ? outfitAnchor(outfit, sheets.head && frameOf(sheets.head)) : bodyFrame?.anchors?.[0]
   const draws = []
   // The garment's side, as the client decides it for standing in this facing (garmentOnTop).
   const robeOnTop = look.robe ? garmentOnTop(locale.garmentLayers, { robe: look.robe, sex: look.sex, job: look.job, act: direction, frame: 0 }) : undefined
   for (const part of costumeOrder(layerOrder(direction, robeOnTop ?? undefined, lookPriority(locale.layerPriority, look, direction)), costume, direction)) {
     if (typeof part !== "string") {
-      const layer = costumeLayer(part, bodyAnchor, direction, time)
-      draws.push(...layerDraws(part.sheet, { layers:[layer] }, [0,0], part.slot === "head"))
+      const anchor = part.slot === "crown" && sheets.head ? crownAnchor(bodyAnchor, frameOf(sheets.head)) : bodyAnchor
+      const layer = costumeLayer(part, anchor, direction, time, 0, 1, outfit)
+      draws.push(...layerDraws(part.sheet, { layers:[layer] }, [0,0], part.slot === "head" || part.slot === "crown"))
       continue
     }
     if (bust && (part === "weapon" || part === "shield")) continue

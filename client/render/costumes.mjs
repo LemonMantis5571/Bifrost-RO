@@ -14,22 +14,26 @@ export function costumeOrder(parts, costume, facing) {
   for (const part of parts) {
     if (costume.hideHeadgear && ["headTop","headMid","headBottom"].includes(part)) continue
     if (costume.hideRobe && part === "robe") continue
+    if (costume.base === "outfit" && part === "body") continue
     if (part === "head") append("body")
     result.push(part)
   }
   if (rear) append("back")
   append("head")
+  append("crown")
   append("front")
   return result
 }
 
-export function costumeLayer(layer, anchor, facing, now, pose = 0, count = 1) {
-  const column = layer.interval ? Math.floor(now / layer.interval) % layer.frames :
+export function costumeLayer(layer, anchor, facing, now, pose = 0, count = 1, outfit) {
+  const column = outfit && layer.slot === "body" && layer.frames === 16 ? outfit.column :
+    layer.interval ? Math.floor(now / layer.interval) % layer.frames :
     Math.min(layer.frames - 1, Math.floor(pose * layer.frames / count))
   const row = layer.directions === 8 ? facing : 0
-  const point = layer.slot === "feet" ? undefined : anchor
+  const point = layer.slot === "feet" ? undefined : layer.slot === "body" && outfit ? outfit : anchor
+  const fallen = column === 15 && layer.slot === "body" && outfit?.column === 15
   return { sprType:0, sprIndex:row * layer.frames + column,
-    x:(point?.x ?? 0) + layer.x, y:(point?.y ?? 0) + layer.y,
+    x:fallen ? layer.x : (point?.x ?? 0) + layer.x, y:fallen ? 0 : (point?.y ?? 0) + layer.y,
     scaleX:layer.scale / 100, scaleY:layer.scale / 100 }
 }
 

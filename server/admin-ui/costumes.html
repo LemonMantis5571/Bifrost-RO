@@ -32,6 +32,13 @@
     <section id="editor">
       <h2>Costume</h2>
       <div class="fields"><label>Name<input maxlength="48" id="name"></label><label>Pack ID<input maxlength="40" id="id"></label></div>
+      <div class="fields"><label>Outfit base<select id="base"><option value="job">Job clothing</option><option value="outfit">Full outfit</option></select></label>
+        <label id="poseField">Preview pose<select id="pose">
+          <option value="0">Standing</option><option value="walk">Walking</option><option value="9">Sitting</option>
+          <option value="10">Reaching</option><option value="11">Hit</option><option value="12">Wind-up</option>
+          <option value="13">Strike</option><option value="14">Casting</option><option value="15">Fallen</option>
+        </select></label>
+      </div>
       <div class="checks"><label><input type="checkbox" id="enabled"> Available</label>
         <label><input type="checkbox" id="hideHeadgear"> Hide headgear</label><label><input type="checkbox" id="hideRobe"> Hide robe</label></div>
       <hr>
@@ -39,7 +46,7 @@
       <div id="layers"></div>
       <div id="options">
         <div class="fields">
-          <label>Attachment<select id="slot"><option value="head">Head</option><option value="body">Body</option><option value="back">Back</option><option value="front">Foreground</option><option value="feet">Feet</option></select></label>
+          <label>Attachment<select id="slot"><option value="head">Head</option><option value="crown">Crown of head</option><option value="body">Body</option><option value="back">Back</option><option value="front">Foreground</option><option value="feet">Feet</option></select></label>
           <label>Scale (%)<input id="scale" type="number" min="10" max="300"></label>
           <label>X offset<input id="x" type="number" min="-128" max="128"></label>
           <label>Y offset<input id="y" type="number" min="-128" max="128"></label>

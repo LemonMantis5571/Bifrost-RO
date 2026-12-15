@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createCostumes, costumeLayer, costumeOrder } from "../render/costumes.mjs"
+import { crownAnchor, outfitAnchor, outfitPose } from "../render/costume-base.mjs"
 import { Actor } from "../render/actor.mjs"
 import { Camera } from "../render/camera.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
@@ -38,6 +39,44 @@ test("a hidden native hat returns on removal and a costume never enlarges the hi
   assert.ok(actor.costumeTop>actor.spriteTop)
   assert.deepEqual(draw(),[body,headTop])
   assert.equal(actor.costumeTop,0)
+})
+
+test("the custom outfit follows movement and combat while the head and cap stay together", () => {
+  const rear = { anchors:[{x:11,y:-73}], layers:[{x:0,y:-67,sprIndex:1}] }
+  const outfit = {...layer,slot:"body",frames:16,interval:0,x:0,y:28}
+  for (const [action,index,column] of [["idle",0,0],["sit",0,9],["pick",1,10],["hurt",0,11],
+    ["attack",1,12],["attack",6,13],["cast",0,14],["die",0,15]]) {
+    const pose = outfitPose(action,index,8,4)
+    const head = crownAnchor(outfitAnchor(pose,rear),rear)
+    assert.equal(head.x,pose.x)
+    assert.equal(head.y,pose.y-(action==="die"?0:10))
+    const frame = costumeLayer(outfit,null,4,180,index,8,pose)
+    assert.equal(frame.sprIndex,4*16+column)
+  }
+  assert.deepEqual(Array.from({length:8},(_,i)=>outfitPose("walk",i,8).column),[1,2,3,4,5,6,7,8])
+})
+
+test("a full outfit replaces only job clothing and preserves targeting and equipped combat layers", () => {
+  const frame = { layers:[{ x:0, y:-25, sprIndex:0 }], anchors:[{ x:0,y:-35 }], eventId:-1 }
+  const sheet = (width=20) => ({
+    act:{ events:[], actions:Array(104).fill({ frames:[frame], interval:100 }) },
+    frameRect:l=>({ idx:l.sprIndex, width, height:30, u0:0, v0:0, u1:1, v1:1 }),
+  })
+  const body=sheet(), head=sheet(), weapon=sheet(), shield=sheet(), dress=sheet(64), hat=sheet()
+  const actor = new Actor({ id:1, kind:"player", cell:{x:5,y:6}, direction:0, sheets:{body,head,weapon,shield} })
+  const camera=new Camera()
+  camera.yaw=0
+  camera.update()
+  const pack={base:"outfit", layers:[{...layer,slot:"body",frames:16,sheet:dress},{...layer,slot:"crown",sheet:hat}]}
+  const draw=costume=>actor.quads(camera,()=>0,100,costume)
+  const clothed=draw(pack)
+  assert.deepEqual(clothed.map(q=>q.sheet),[dress,head,weapon,shield,hat])
+  const bounds=[actor.spriteTop,actor.spriteReach]
+  assert.deepEqual(draw().map(q=>q.sheet),[body,head,weapon,shield])
+  assert.deepEqual([actor.spriteTop,actor.spriteReach],bounds)
+  assert.equal(actor.sheets.body,body)
+  actor.cast(0,500)
+  assert.equal(draw(pack).find(q=>q.sheet===dress).rect.idx,14)
 })
 
 test("costume textures are loaded on demand, shared between wearers and freed on removal",async()=>{

@@ -13,6 +13,7 @@ import { createServer } from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
+import { costumeGuide } from "./world/costume-guide.mjs"
 import { qrSvg } from "./qr.mjs"
 import { readVersion, updateStatus } from "./releases.mjs"
 
@@ -1204,6 +1205,7 @@ const staticTypes = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
 }
 
 function tokenMatches(provided, expected) {
@@ -1273,6 +1275,7 @@ export async function findRunningAdmin(root, { fetchImpl = fetch } = {}) {
  */
 export async function startAdmin({
   root,
+  assets,
   projectDir = root,
   token = randomBytes(32).toString("hex"),
   port = 0,
@@ -1320,6 +1323,10 @@ export async function startAdmin({
           return sendJson(response, 401, { error: "Admin token required." })
         }
 
+        if (pathname === "/api/world/costumes/guide" && request.method === "GET") {
+          const guide = assets && await costumeGuide(root, assets).catch(() => undefined)
+          return sendJson(response, 200, { guide })
+        }
         if (pathname === "/api/world/costumes" && world && ["GET", "POST"].includes(request.method)) {
           try {
             const input = request.method === "POST" ? await readJsonBody(request, 12000000) : undefined
@@ -1481,7 +1488,8 @@ export async function startAdmin({
       }
 
       const fileMap = { "/": "index.html", "/index.html": "index.html", "/admin.css": "admin.css", "/admin.js": "admin.js", "/world.html": "world.html", "/world.js": "world.js",
-        "/costumes.html": "costumes.html", "/costumes.js": "costumes.js", "/costumes.css": "costumes.css" }
+        "/costumes.html": "costumes.html", "/costumes.js": "costumes.js", "/costumes.css": "costumes.css",
+        "/costume-base.mjs": "../../client/render/costume-base.mjs" }
       const target = fileMap[pathname]
       if (!target) {
         response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })

@@ -13,19 +13,22 @@ Uncheck **Available** and publish again to hide a look temporarily. Re-enabling 
 
 ## Make a costume
 
-Choose **+ New costume**, give it a name and select **+ Add PNG**. Start with a transparent 32 × 32 hat. Use **Head**, one row and one column. Drag on the fitting guide to move the selected layer. Negative Y moves it up. **Hide headgear** and **Hide robe** suppress the corresponding equipment art while the costume is visible.
+Choose **+ New costume**, give it a name and select **+ Add PNG**. Start with a transparent 32 × 32 hat. Use **Crown of head**, one row, one column and a Y offset of −10. Drag on the fitting guide to move the selected layer. Negative Y moves it up. **Hide headgear** and **Hide robe** suppress the corresponding equipment art while the costume is visible.
 
-The guide approximates a standing character. Check the fit on the intended job in the Wardrobe and while walking, sitting and attacking. The client follows the body sprite's attachment point. Wide clothing can clip on some jobs and poses.
+Choose **Job clothing** to layer art over a character's gear. Choose **Full outfit** to replace the job's clothing with your own **Body** layer. The character keeps their face, hair, job, weapon, shield and combat actions. Full outfits share the same proportions across jobs. Check long hair, large shields and mounted jobs for clipping.
+
+The editor uses a sample head from the host's game files when available. Use **Preview pose** to check a full outfit in motion, then check the fit on your character in the Wardrobe.
 
 | Attachment | Where the layer is drawn |
 | --- | --- |
 | Feet | Behind the character, centered at ground level |
 | Back | Behind the body, in front when facing away |
-| Body | Above the body and below the head |
+| Body | Below the head, over job clothing or in its place for full outfits |
 | Head | Above the head and native accessories |
+| Crown of head | Relative to the center of the actual head picture, above other hats |
 | Foreground | Above the other costume layers |
 
-Layers in the same slot draw in list order. All slots except Feet follow the body's head attachment point. Offsets run from −128 to 128 pixels and scale from 10% to 300%.
+Layers in the same slot draw in list order. Offsets run from −128 to 128 pixels and scale from 10% to 300%.
 
 ### Sprite sheets
 
@@ -43,6 +46,23 @@ Use equal cells with no gutters. Columns are animation frames, from 1 to 16. Use
 | 8 | Front right |
 
 For example, four animation frames of a 32 × 32 hat in eight directions need a 128 × 256 PNG. Set **Frame columns** to 4 and **Directional rows** to 8. Set **Frame time** to 150 ms for a 600 ms loop, or 0 to follow the character's action progress. A standing portrait shows the first pose-synced frame.
+
+### Full outfit poses
+
+For a combat-ready **Body** sheet, use **Full outfit** and 16 columns. The character's actions select the column automatically. Frame time has no effect on this sheet. Other layers can still animate independently.
+
+| Columns, from left to right | Pose |
+| --- | --- |
+| 1 | Standing or ready |
+| 2–9 | Walking cycle |
+| 10 | Sitting |
+| 11 | Reaching for an item |
+| 12 | Taking a hit |
+| 13–14 | Winding up and striking |
+| 15 | Casting or performing |
+| 16 | Fallen |
+
+For example, try 64 × 72 pixel cells at 100% scale with Y offset 28. The neck sits 55 displayed pixels above ground when standing, 35 when seated. Center the fallen cell on the ground with the neck 21 displayed pixels left of center for rows 1–5 and right for rows 6–8, 12 pixels above ground. The crown hides for this pose.
 
 ## Share and back up
 

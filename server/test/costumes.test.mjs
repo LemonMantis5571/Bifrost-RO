@@ -35,6 +35,17 @@ test("the editor accepts only bounded PNG layers and equally sized cells", () =>
   assert.throws(()=>validateCostume({...pack,layers:[{...layer,png:large.toString("base64")}]}),/dimensions/)
 })
 
+test("full outfits require body art and preserve the separate crown attachment", () => {
+  const old = validateCostume(pack)
+  assert.equal(old.base,"job")
+  const custom = {...pack,base:"outfit",layers:[{...layer,slot:"body"},{...layer,slot:"crown"}]}
+  const result = validateCostume(custom)
+  assert.equal(result.base,"outfit")
+  assert.deepEqual(result.layers.map(l=>l.slot),["body","crown"])
+  assert.throws(()=>validateCostume({...pack,base:"outfit"}),/body/)
+  assert.throws(()=>validateCostume({...pack,base:"other"}),/base/)
+})
+
 test("published sheets are hashed once, survive restart and stop being served when hidden", async t => {
   const dir = await folder(t)
   const wardrobe = createWardrobe(dir)
