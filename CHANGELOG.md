@@ -2,6 +2,16 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.0 — 2026-12-14
+
+- **Custom costumes and Wardrobe.** Hosts can publish layered PNG outfits in **Admin → Costumes**. Players can preview eight directions and wear or remove a look in **Field Journal → Wardrobe**. A full outfit replaces job clothing while keeping the character’s hair, equipment, stats and combat actions. The editor previews movement, attacks and casting.
+- **MVP health bars.** A wider gold frame, MVP badge and pointer identify a boss in a crowd, even before the first hit. The top boss bar and regular monster bars keep their familiar appearance.
+- **Bifrost Hall.** Visit Prontera at **161,185** for guild storage, recruitment notices, crafting commissions and regional treasure hunts. Level 90+ parties can practice against Thanatos or Satan Morocc in private encounters with no drops.
+- **Bot parties and progression.** Independent bot players can form leveling parties, share EXP and choose dungeon runs with a tank and healer. Additional Knights and Assassins beyond the initial roster start as Novices, change jobs and work toward rebirth. Existing characters keep their progress.
+- **Markets and Zeny.** Automatic startup refills are now **off by default**. Hosts keep their saved settings. When the market is enabled, bot players compare prices, buy upgrades and materials, sell loot and use the workshop.
+- **Guild campaigns.** Guild size, past captures and rivalries influence alliances and castle choices. Bot guilds can rally together or split their forces during scheduled and practice wars. Follow their decisions in the Chronicle.
+- **Host tools.** Run `npm run benchmark:bots --silent` to measure 100, 500 and 1,000 bot players. The new `npm run test:world` integration suite includes an autonomous castle siege.
+
 ## v0.10.3 — 2026-12-14
 
 - **Garments and Headgear Stack as in the Original Client.** A garment now sits over or under the body frame by frame, by the job, sex, facing and step the original client's own tables list: a Novice wears it over the back in more facings than a Knight, and a walking Knight's wings switch sides partway through a step. Headgear stacks by the client's per-item layer priority instead of a fixed middle, upper, lower order, so long wigs sit under hats, pipes and ear pieces over lower headgear, pets and props at the feet in front of the garment, and backdrops behind the character. The game world, the character screen and equipment portraits all follow it. Hosts rebuild their text tables once on the next start; an install without these tables keeps the old order.
