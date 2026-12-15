@@ -3,7 +3,7 @@
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
 import { emotionAction } from "../emotions.mjs"
-import { isMvpMob } from "../mvp.mjs"
+import { isMvpMob, monsterHealth } from "../mvp.mjs"
 import { areaCells, areaRadius, castTargetSize } from "../skill-area.mjs"
 import { ui } from "../strings.mjs"
 import { defaultDisplay } from "../display.mjs"
@@ -663,6 +663,7 @@ export class Scene {
         const partyMember = !actor.self ? this.partyMembers?.get(actor.id) : undefined
         if (event.maxHp > 0) this.#setHealth(actor, event.hp, event.maxHp)
         else if (partyMember?.maxHp > 0) this.#setHealth(actor, partyMember.hp, partyMember.maxHp)
+        else if (fresh && kind === "monster") this.#showHealth(actor)
         if (partyMember?.maxSp > 0) this.#setMana(actor, partyMember.sp, partyMember.maxSp)
         if (event.dead && !actor.dead) {
           actor.die(-Infinity)
@@ -2048,13 +2049,17 @@ export class Scene {
 
   #showHealth(actor) {
     const known = actor.maxHp > 0
-    const inParty = !actor.self && this.partyMembers?.has(actor.id)
-    const watched = actor.kind === "monster" && !actor.dead && (actor.id === this.targetId || actor === this.hovered?.actor)
-    const shown = actor.self
+    if (actor.kind === "monster") {
+      const { boss, shown, share } = monsterHealth(actor, actor.id === this.targetId || actor === this.hovered?.actor)
+      const tag = this.tags.get(actor.id)
+      tag?.classList.toggle("mvp", boss)
+      this.#setBar(actor, "health", shown, share)
+      if (boss && shown && tag) tag.querySelector(".health").dataset.badge = ui.mvpBadge
+      return
+    }
+    const shown = actor.self || this.partyMembers?.has(actor.id)
       ? known && !actor.dead && actor.hp > 0
-      : inParty
-        ? known && !actor.dead && actor.hp > 0
-        : (known && actor.hp < actor.maxHp) || watched
+      : known && actor.hp < actor.maxHp
     this.#setBar(actor, "health", shown, known ? actor.hp / actor.maxHp : 1)
   }
 
@@ -2160,7 +2165,7 @@ export class Scene {
       const tag = this.tags.get(actor.id)
       if (!tag) continue
       const clearance = Math.max(0, (actor.costumeTop ?? 0) - (actor.spriteTop ?? 0))
-      const point = this.camera.project(actor.headPoint(this.camera, this.heightAt, now, 0.12 + clearance), width, height)
+      const point = this.camera.project(actor.headPoint(this.camera, this.heightAt, now, 0.12 + clearance + (actor.monsterLabelOffset ?? 0)), width, height)
       const offscreen = !point || point.x < -140 || point.x > width + 140 || point.y < -90 || point.y > height + 90
       const hidden = offscreen || !actor.name || (!actor.sheets?.body && actor.kind !== "player")
         || actor.opacity(now) <= 0 || (!actor.self && actor.concealed)

@@ -2505,6 +2505,27 @@ button, input, select { font: inherit; color: inherit; }
 .name-tag .health, .name-tag .mana, .name-tag .cast { display: block; width: 46px; height: 6px; margin: 2px auto 0; border-radius: 3px; background: #1b2232; border: 1px solid #070a10; overflow: hidden; }
 .name-tag .health i, .name-tag .mana i { display: block; height: 100%; background: linear-gradient(#8fe38a, #3fae5a); transition: width 0.15s; }
 .name-tag.monster .health i, .name-tag .health.low i { background: linear-gradient(#ff9d94, #e0483f); }
+/* Keep the pointer over the boss, even when its badge extends past a crowded group of mobs. */
+.name-tag.monster.mvp { z-index: 1; }
+.name-tag.monster.mvp .health {
+  position: relative; overflow: visible; width: 76px; height: 9px; margin: 5px auto 7px;
+  border: 1px solid #ffdc80; border-radius: 2px; background: #28151d;
+  box-shadow: 0 0 0 1px #241409, 0 2px 4px #000b;
+}
+.name-tag.monster.mvp .health i {
+  background: linear-gradient(#ffb26e, #fa583d 45%, #c01932);
+}
+.name-tag.monster.mvp .health::before {
+  content: attr(data-badge); position: absolute; right: calc(100% + 1px); top: 50%; transform: translateY(-50%);
+  padding: 0 3px; border-radius: 3px 0 0 3px; background: linear-gradient(#ffe998, #e9a637);
+  box-shadow: 0 0 0 1px #241409, 0 2px 4px #0009; color: #301604; text-shadow: none;
+  font: 900 9px/13px var(--font);
+}
+.name-tag.monster.mvp .health::after {
+  content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+  border: 5px solid transparent; border-top: 6px solid #ffdc80; border-bottom: 0;
+  filter: drop-shadow(0 2px 1px #1d0e04);
+}
 /* The player's own character and party members: health over SP, as in the game. */
 .name-tag .mana { margin-top: -1px; }
 .name-tag .mana i { background: linear-gradient(#9bd4ff, #3c86e0); }

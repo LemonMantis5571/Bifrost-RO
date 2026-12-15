@@ -10,6 +10,18 @@ const route = (from, to) => findPath(() => true, 32, 32, from, to)
 const cell = (x, y = 1) => ({ x, y })
 const actorAt = x => new Actor({ id: 1, kind: "player", cell: cell(x), speed: 100 })
 
+test("faint monster effects do not move the HP bar away from the body or shrink targeting", () => {
+  const layers = [150, 100].map((alpha, i) => ({ sprIndex:i, x:0, y:-50 - 80 * i, color:[255,255,255,alpha] }))
+  const body = { act:{ events:[], actions:[{ frames:[{ layers, eventId:-1 }], interval:100 }] },
+    frameRect:() => ({ width:30, height:60, u0:0, v0:0, u1:1, v1:1 }) }
+  const actor = new Actor({ id:1, kind:"monster", cell:cell(1), sheets:{ body } })
+  const camera = new Camera()
+  camera.update()
+  const [figure, effect] = actor.quads(camera, () => 0, 0)
+  assert.equal(actor.spriteTop, effect.top)
+  assert.equal(actor.spriteTop + actor.monsterLabelOffset, figure.top)
+})
+
 test("an actor joins the server's route at its next cell, in the server's time, without jumping", () => {
   const actor = actorAt(1)
   actor.followWalk(cell(1), cell(10), 0, route)

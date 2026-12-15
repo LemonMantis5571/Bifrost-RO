@@ -7,3 +7,11 @@ export const mvpMobIds = new Set([
 ])
 
 export const isMvpMob = (job, maxHp = 0) => mvpMobIds.has(job) || maxHp >= 100000
+
+// Bifrost uses the same MVP rule as the top target frame, including before the first hit.
+export function monsterHealth(actor, watched) {
+  const known = actor.maxHp > 0
+  const boss = isMvpMob(actor.job, known ? actor.maxHp : actor.fullHp)
+  const shown = !actor.dead && (boss || watched || (known && actor.hp < actor.maxHp))
+  return { boss, shown, share:known ? actor.hp / actor.maxHp : 1 }
+}

@@ -3,6 +3,7 @@
 
 export const ui = {
   appName: "Bifrost",
+  mvpBadge: "MVP",
   tagline: "Ragnarok Online with friends",
   beta: "Beta",
   betaHint: "Bifrost is in beta: expect rough edges, and report what breaks on GitHub.",

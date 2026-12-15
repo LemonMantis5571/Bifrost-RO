@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { decodeMapPacket } from "../map-events.mjs"
-import { isMvpMob } from "../mvp.mjs"
+import { isMvpMob, monsterHealth } from "../mvp.mjs"
 import { PacketStream, lengths } from "../protocol.mjs"
 import { GameState } from "../state.mjs"
 
@@ -133,6 +133,18 @@ test("cutins and spirit sphere counts update state and clear cleanly", () => {
   assert.equal(state.self.spirits, 5)
   state.apply({ type: "spirits", id: 2000002, count: 3, kind: "spirit" })
   assert.equal(state.self.spirits, 5)
+})
+
+test("MVP overhead bars stay identifiable from first sight to low HP and disappear on death", () => {
+  const boss = { job:1492 }
+  assert.deepEqual(monsterHealth(boss, false), { boss:true, shown:true, share:1 })
+  assert.deepEqual(monsterHealth({ ...boss, hp:1, maxHp:100 }, false), { boss:true, shown:true, share:0.01 })
+  assert.equal(monsterHealth({ ...boss, dead:true }, true).shown, false)
+  const mob = { job:1002, maxHp:50, hp:50 }
+  assert.equal(monsterHealth(mob, false).shown, false)
+  assert.deepEqual(monsterHealth(mob, true), { boss:false, shown:true, share:1 })
+  assert.deepEqual(monsterHealth({ ...mob, hp:10 }, false), { boss:false, shown:true, share:0.2 })
+  assert.equal(monsterHealth({ job:9999, fullHp:120000 }, false).boss, true)
 })
 
 test("death recap tracks killer, incoming hits, and damage dealt to MVPs and resets on revive", () => {

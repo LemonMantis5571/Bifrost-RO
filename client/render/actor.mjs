@@ -626,6 +626,12 @@ export class Actor {
       const measured = quads.filter(quad => quad.sheet === body || quad.sheet === this.sheets.head)
       this.spriteTop = Math.max(0, ...measured.map(quad => quad.top))
       this.spriteReach = Math.max(0, ...measured.map(quad => quad.reach))
+      // Samurai Specter's ACT includes faint wisps high above its helmet. Keep them in the
+      // selection bounds but anchor monster bars to the solid figure when one is present.
+      if (this.kind === "monster") {
+        const top = Math.max(0, ...measured.filter(quad => quad.color[3] >= 0.5).map(quad => quad.top))
+        this.monsterLabelOffset = top ? top - this.spriteTop : 0
+      }
       this.measuredSheets = this.sheets
     }
     let opacity = bodyOpacity
