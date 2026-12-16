@@ -2,6 +2,10 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.4 — 2026-12-16
+
+- **The Companion Window's Buff Button Works Again.** In v0.11.3, pressing **Buff** on a hired companion answered with an error and cast nothing; asking in chat worked. The button now asks for the common buffs on the whole party, as typing "buff" does. Every button in that window is now tested to mean the same as typing its word, so a change to how chat is read cannot break them again.
+
 ## v0.11.3 — 2026-12-16
 
 - **Bots Cast the Buffs You Ask For.** "Buffs please" in party chat used to have the Priest cast Blessing on herself over and over while nobody else got anything. Now each buff goes round the party once, starting with whoever asked, and counts only once the server takes it. Name the buff you want (`agi?`, `kyrie pls`, `bragi`, `agi for all`), and anyone in the party may ask, not only the leader. Two casters share the work. A free bot nearby also answers players outside its party, in public chat or a whisper. A Bard or Dancer walks up and plays the song you name for a minute, and a bot that cannot cast something just now says so instead of promising.
