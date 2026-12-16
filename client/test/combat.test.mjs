@@ -135,6 +135,38 @@ test("performance and reveal effects follow server unit and option lifetimes", t
   assert.equal(scene.effects.quads(scene.camera, 3101).length, 0)
 })
 
+test("someone sitting stays seated under a Priest's buffs, and sits down at the end of a walk", t => {
+  const { scene } = skillScene(t)
+  const self = scene.actors.get(1)
+  scene.handle({ type: "posture", id: 1, sitting: true }, 100)
+  // rAthena names whoever receives these as their source too: Angelus, Kyrie Eleison, Magnificat, Gloria.
+  for (const skill of [33, 73, 74, 75]) {
+    scene.handle({ type: "skillEffect", skill, source: 1, target: 1, ok: true }, 200)
+    assert.equal(self.action, "sit", `skill ${skill}`)
+  }
+  scene.handle({ type: "posture", id: 1, sitting: false }, 300)
+  assert.equal(self.action, "idle")
+  scene.handle({ type: "skillEffect", skill: 73, source: 1, target: 1, ok: true }, 400)
+  assert.equal(self.action, "skill", "standing, the motion plays as before")
+
+  // The server stops a walk to sit (pc_setsit), a moment before the walk drawn here is over.
+  const other = scene.actors.get(2)
+  other.walk([{ x: 2, y: 1 }, { x: 3, y: 1 }], 1000)
+  scene.handle({ type: "posture", id: 2, sitting: true }, 1050)
+  other.position(1050)
+  assert.equal(other.action, "walk")
+  other.position(1000 + other.speed)
+  assert.equal(other.action, "sit")
+
+  // A fighting stance still held ends when its owner sits down.
+  other.sitting = false
+  other.attack({ x: 4, y: 1 }, 2000, 400)
+  other.position(2450)
+  assert.equal(other.action, "ready")
+  scene.handle({ type: "posture", id: 2, sitting: true }, 2500)
+  assert.equal(other.action, "sit")
+})
+
 test("Sanctuary uses one cast effect and keeps its field until the unit goes away", async t => {
   const { scene, sounds } = skillScene(t)
   scene.handle({ type: "groundSkill", skill: 70, source: 1, x: 1, y: 1 }, 100)

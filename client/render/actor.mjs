@@ -228,9 +228,19 @@ export class Actor {
     if (this.state === "cast") this.setState("idle", now)
   }
 
-  // Plays the release motion when a skill fires (ACTION.SKILL frames 0..N, then settles into READYFIGHT).
+  // Sits down or stands up, as the server says. Sitting also ends a fighting stance still held. An actor that is a
+  // step behind the server finishes its walk first and is shown sitting where it ends.
+  sit(sitting, now) {
+    this.sitting = sitting
+    if (sitting && !this.path && !this.dead) this.setState("idle", now)
+  }
+
+  // Plays the release motion when a skill fires (ACTION.SKILL frames 0..N, then settles into READYFIGHT). Someone
+  // sitting has cast nothing: rAthena takes no skill from them (clif_parse_skill_toid, pc_issit), but names whoever
+  // receives Kyrie Eleison, Magnificat, Angelus or Gloria as its source too (clif_skill_nodamage(target, *target)
+  // in src/map/skills/acolyte). Playing the motion for them stood them up on screen while they still sat.
   skillMotion(now, { skill, towards, duration = 560 } = {}) {
-    if (this.dead || this.kind !== "player") return
+    if (this.dead || this.sitting || this.kind !== "player") return
     if (towards) {
       const here = this.position(now)
       const facing = directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
@@ -238,7 +248,6 @@ export class Actor {
     }
     if (skill && idleActionSkills.has(skill)) return
     if (this.path || this.state === "attack") return
-    this.sitting = false
     if (skill && pickupActionSkills.has(skill)) {
       this.#play("pick", now, duration)
       return

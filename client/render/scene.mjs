@@ -857,11 +857,9 @@ export class Scene {
         if (actor) this.#setHealth(actor, event.hp, event.maxHp)
         break
       }
-      case "posture": {
-        const actor = this.actors.get(event.id)
-        if (actor && !actor.path) actor.sitting = event.sitting
+      case "posture":
+        this.actors.get(event.id)?.sit(event.sitting, now)
         break
-      }
       case "pickUp":
         this.actors.get(event.id)?.pickUp(now)
         break
