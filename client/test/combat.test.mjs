@@ -552,6 +552,24 @@ test("skill pursuit intercepts a moving MVP and keeps retrying until server conf
   }
 })
 
+test("someone who teleports or signs out fades in the teleport light, and one who walks off or hides does not", t => {
+  const { scene, sounds } = skillScene(t)
+  const leave = (reason, option = 0) => {
+    const actor = new Actor({ id: 2, kind: "player", cell: { x: 2, y: 1 }, sheets: { body: { act: { actions: [], events: [] } } } })
+    actor.option = option
+    scene.actors.set(2, actor)
+    scene.corpses = []
+    sounds.length = 0
+    scene.handle({ type: "vanish", id: 2, reason }, 1000)
+    assert.equal(scene.actors.has(2), false)
+    return [scene.corpses.length, sounds.length]
+  }
+  assert.deepEqual([2, 3].map(reason => leave(reason)), [[1, 1], [1, 1]])
+  assert.equal(scene.corpses[0].opacity(1250), 0.5)
+  assert.deepEqual(leave(0), [0, 0], "out of sight")
+  assert.deepEqual(leave(3, 0x0002), [0, 0], "hidden: nobody saw them there")
+})
+
 test("a click turns a seated character on the spot, and one with Shift held a standing one", t => {
   t.after(() => {
     delete globalThis.document
