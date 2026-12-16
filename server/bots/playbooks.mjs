@@ -11,7 +11,7 @@
 // db/pre-re/skill_db.yml at the commit rathena/Dockerfile pins.
 import { consumables, efst, jobs, skills } from "./builds.mjs"
 import { castWouldBreak } from "./combat.mjs"
-import { distance, findDenseCluster } from "./navigation.mjs"
+import { distance, findDenseCluster, isBehind } from "./navigation.mjs"
 
 // Skills rAthena refuses on a battleground map (flag 8 in db/pre-re/skill_nocast_db.txt) that a bot build learns:
 // Body Relocation, Assumptio and Intimidate. A bot that tried them only got "skill failed" back.
@@ -254,7 +254,7 @@ const baseBooks = {
   },
   Rogue: {
     line: "front", reach: 1, picks: "team", prey: backLineFirst, retreatAt: 0.35, buffs: [],
-    moves: [{ skill: skills.backStab, level: 10, on: "focus", range: 1.5, sp: 16 }],
+    moves: [{ skill: skills.backStab, level: 10, on: "focus", if: "behind", range: 1.5, sp: 16 }],
   },
   // Blacksmiths fight with Adrenaline Rush, Weapon Perfection and Overthrust up, stun a clump with Hammer Fall.
   Blacksmith: {
@@ -363,6 +363,8 @@ const checks = {
   fresh: (unit, ctx, team) => !checks.opened(unit, ctx, team),
   frozen: unit => unit.opt1 === 2,
   magic: unit => roleOf.get(unit.job) === "support" || roleOf.get(unit.job) === "caster",
+  // Elsewhere the class AI steps round the target first (combat.mjs decideMelee).
+  behind: (unit, ctx) => isBehind(ctx.self.position, unit),
   tank: unit => roleOf.get(unit.job) === "tank",
   clump: (unit, ctx) => enemiesOf(ctx).filter(other => distance(other.position, unit.position) <= 2).length >= 2,
   pressed: (_, ctx) => enemiesOf(ctx).some(enemy => distance(enemy.position, ctx.self.position) <= 2.5),

@@ -12,7 +12,7 @@ import { arrowFor, bestSpell, hasArrows, ratesFor } from "./elements.mjs"
 import { bossDangers } from "./mvps.mjs"
 import { rallyPoint } from "./recovery.mjs"
 import { healingPotions } from "./errands.mjs"
-import { canReach, directionSteps, distance, facingDirection, findDenseCluster, hasLineOfSight, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
+import { canReach, directionSteps, distance, findDenseCluster, hasLineOfSight, isBehind, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
 
 // opt1 values in rAthena (entity / stateChange): 1=Stone, 2=Freeze, 3=Stun, 4=Sleep, 6=Petrifying.
 const hardControlOpt1 = new Set([1, 2, 3, 4, 6])
@@ -1086,16 +1086,14 @@ function decideMelee(ctx, allies, mobs) {
   if (job.name === "Stalker" && dist <= 3 && !hasStatus(statuses, self.accountId, efst.rejectSword, now) && canCast(ctx, skills.rejectSword, 30)) {
     return { type: "useSkill", skill: skills.rejectSword, level: 5, targetId: self.accountId, tracksStatus: efst.rejectSword, statusMs: Infinity }
   }
-  // Back Stab lands only from behind. Pre-Renewal rAthena refuses it unless the caster's direction to the target is
-  // the target's facing or one step either side (skill.cpp RG_BACKSTAP, map.cpp map_check_dir), and sends no reply,
-  // which is why it is held a moment after each try (reuseDelays). So the bot steps to the cell behind the target
+  // Back Stab lands only from behind (navigation.mjs isBehind). rAthena refuses it from anywhere else and sends no
+  // reply, which is why it is held a moment after each try (reuseDelays). So the bot steps to the cell behind the target
   // first. A target turns to face whoever lands one (skills/thief/backstab.cpp), so the next comes from the other
   // side. With the target's facing unknown, or no way behind it, the bot hits it as before.
   if ((job.name === "Rogue" || job.name === "Stalker") && target.facing !== undefined && dist <= 3 && pct(self.sp, self.maxSp) > 0.35 && canCast(ctx, skills.backStab, 16)) {
     const [dx, dy] = directionSteps[target.facing]
     const behind = { x: Math.round(target.position.x) - dx, y: Math.round(target.position.y) - dy }
-    const turn = (facingDirection(self.position, target.position) - target.facing + 8) % 8
-    if (dist > 0 && dist <= 1.5 && (turn === 0 || turn === 1 || turn === 7)) {
+    if (dist <= 1.5 && isBehind(self.position, target)) {
       return { type: "useSkill", skill: skills.backStab, level: 10, targetId: target.id }
     }
     if (isWalkable(ctx.grid, behind.x, behind.y) && canReach(ctx.grid, self.position, behind, 200)) return { type: "move", x: behind.x, y: behind.y }
