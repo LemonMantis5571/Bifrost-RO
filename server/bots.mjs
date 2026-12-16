@@ -57,7 +57,7 @@ import {
 import { routineRole } from "./bots/world.mjs"
 import { createGuilds, guildFounders } from "./bots/guilds.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./bots/adventures.mjs"
-import { ChatPacer, lines, nameIn, parseCommand, socialReply } from "./bots/social.mjs"
+import { ChatPacer, companionCommand, lines, nameIn, parseCommand, socialReply } from "./bots/social.mjs"
 import { buffOrder, givenKey, listBuffs, readBuffRequest, shareBuffs, supportBuffs } from "./bots/buffs.mjs"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, worldHuntRules, searchWaypoints, spawnArea } from "./bots/mvps.mjs"
@@ -2087,7 +2087,12 @@ export async function runBots({
       }
       if (command.action === "settings") return "Combat preferences saved"
       // The order's own word stands for the line a player would have typed: "buff" is read for which buffs it asks.
-      if (command.action === "order") { this.#handleCommand({action:command.order,targetBot:this.plan.name,raw:command.order},leader.name); return "Order received" }
+      if (command.action === "order") {
+        const order = companionCommand(command.order, this.plan.name)
+        if (!order) throw new Error("Unknown order")
+        this.#handleCommand(order, leader.name)
+        return "Order received"
+      }
       if(command.action === "equip" || command.action === "unequip") {
         const item=this.inventory.get(command.index)
         if(!item)throw new Error("The item is no longer in this bag")

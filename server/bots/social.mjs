@@ -263,6 +263,19 @@ export function parseCommand(text, knownNames = []) {
   return undefined
 }
 
+/** The orders the companion window may send a hired bot (world/service.mjs accepts only these), each a party command. */
+export const companionOrders = ["follow", "stay", "aggressive", "defensive", "buff", "heal", "res", "sp", "portal", "tower", "reset"]
+
+/**
+ * The command a companion window order gives `botName`: the same as its word typed in party chat. The button once
+ * sent the bare action, and when the buff command came to read the words of a request (buffs.mjs), it had none to
+ * read and failed. Undefined for an order that is not a party command.
+ */
+export function companionCommand(order, botName) {
+  const command = companionOrders.includes(order) ? parseCommand(order, [botName]) : undefined
+  return command && command.action === order ? { ...command, targetBot: botName } : undefined
+}
+
 /** Picks a human-like reply when someone talks directly to a bot in public or whisper chat. */
 export function socialReply(text, botName, jobName, random = Math.random) {
   const msg = (text.includes(" : ") ? text.slice(text.indexOf(" : ") + 3) : text).trim().toLowerCase()

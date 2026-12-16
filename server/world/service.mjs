@@ -11,6 +11,7 @@ import { worldStore, owns, companionSettings, readJson } from './store.mjs'
 import { buildCatalog, searchCatalog, atlasRoute } from './catalog.mjs'
 import { createWardrobe } from './costumes.mjs'
 import { validateMod, buildModRuntime } from './mods.mjs'
+import { companionOrders } from '../bots/social.mjs'
 const execute=promisify(execFile)
 async function nativeBootStamp(root){const {stdout:id}=await execute('docker',['compose','ps','-q','game'],{cwd:root});if(!/^[a-f0-9]{12,64}$/.test(id.trim()))throw new Error('The game container is not running');return (await execute('docker',['inspect','--format','{{.State.StartedAt}}',id.trim()],{cwd:root})).stdout.trim()}
 const error=(status,message)=>Object.assign(new Error(message),{status})
@@ -117,7 +118,7 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
       if(action==='summon')entry.benched=false
       return {settings:entry?.settings??{}}
     })
-    if(action==='order'&&!['follow','stay','aggressive','defensive','buff','heal','res','sp','portal','tower','reset'].includes(input.order))throw error(400,'Invalid order')
+    if(action==='order'&&!companionOrders.includes(input.order))throw error(400,'Invalid order')
     if(['returnItem','equip','unequip'].includes(action)&&(!Number.isInteger(input.index)||input.index<2||input.index>65535||!Number.isInteger(input.count??1)||(input.count??1)<1||(input.count??1)>30000))throw error(400,'Invalid item')
     if(paidReceipt)await query(`UPDATE bifrost_world_hires SET consumed=1 WHERE code='${paidReceipt}';`)
     if(offline)return {status:'done',message:'Saved for the companion’s next login'}
