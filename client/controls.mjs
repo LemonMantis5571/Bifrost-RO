@@ -114,6 +114,14 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     return true
   }
 
+  // What a click on free ground or on someone to walk up to does. Sitting, the server moves nobody (unit_can_move,
+  // pc_issit), and with Shift held the character is asked to stay: both turn it on the spot, as in the original client.
+  function goTo(cell, { stay = false } = {}) {
+    if (!stay && !state.self.sitting) return walkTo(cell)
+    const turned = scene.turnSelfTowards(cell)
+    if (turned) session.turn(turned.direction, turned.headDirection)
+  }
+
   // Once a leg is walked, the next is asked for. The next is only worked out when the character has
   // really arrived and stands still: asked for a step early, the server would plan it from the cell
   // before, and one step more can be one too many for it. A leg that was refused or cut short is asked
@@ -353,7 +361,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (aiming) return cast(target)
     if (!target) return
     if (target.kind === "cell") {
-      walkTo(target)
+      goTo(target, { stay: event.shiftKey })
     } else if (target.kind === "item") {
       take(target.item)
     } else if (target.actor.kind === "npc") {
@@ -362,7 +370,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     } else if (hostile(target.actor)) {
       attack(target.actor)
     } else {
-      walkTo(round(target.actor.cell))
+      goTo(round(target.actor.cell), { stay: event.shiftKey })
     }
   })
 

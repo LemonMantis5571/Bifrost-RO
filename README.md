@@ -112,6 +112,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | To do this | Control |
 |---|---|
 | Walk, fight, talk to NPCs, pick up loot | Left-click the ground, monster, NPC or item |
+| Turn on the spot | Hold `Shift` and click the ground, or click while sitting: the head first, then the body |
 | Rotate or zoom the camera | Right-drag or scroll |
 | Open Inventory, Skill Tree, Quest Log, Party (and Friends), Guild or Options | `Alt+E`, `Alt+S`, `Alt+U`, `Alt+Z`, `Alt+G`, `Alt+O` |
 | Find a good place to level (when the host has the guide on) | `Alt+L` or `/guide` |

@@ -135,6 +135,38 @@ test("performance and reveal effects follow server unit and option lifetimes", t
   assert.equal(scene.effects.quads(scene.camera, 3101).length, 0)
 })
 
+test("someone sitting stays seated under a Priest's buffs, and sits down at the end of a walk", t => {
+  const { scene } = skillScene(t)
+  const self = scene.actors.get(1)
+  scene.handle({ type: "posture", id: 1, sitting: true }, 100)
+  // rAthena names whoever receives these as their source too: Angelus, Kyrie Eleison, Magnificat, Gloria.
+  for (const skill of [33, 73, 74, 75]) {
+    scene.handle({ type: "skillEffect", skill, source: 1, target: 1, ok: true }, 200)
+    assert.equal(self.action, "sit", `skill ${skill}`)
+  }
+  scene.handle({ type: "posture", id: 1, sitting: false }, 300)
+  assert.equal(self.action, "idle")
+  scene.handle({ type: "skillEffect", skill: 73, source: 1, target: 1, ok: true }, 400)
+  assert.equal(self.action, "skill", "standing, the motion plays as before")
+
+  // The server stops a walk to sit (pc_setsit), a moment before the walk drawn here is over.
+  const other = scene.actors.get(2)
+  other.walk([{ x: 2, y: 1 }, { x: 3, y: 1 }], 1000)
+  scene.handle({ type: "posture", id: 2, sitting: true }, 1050)
+  other.position(1050)
+  assert.equal(other.action, "walk")
+  other.position(1000 + other.speed)
+  assert.equal(other.action, "sit")
+
+  // A fighting stance still held ends when its owner sits down.
+  other.sitting = false
+  other.attack({ x: 4, y: 1 }, 2000, 400)
+  other.position(2450)
+  assert.equal(other.action, "ready")
+  scene.handle({ type: "posture", id: 2, sitting: true }, 2500)
+  assert.equal(other.action, "sit")
+})
+
 test("Sanctuary uses one cast effect and keeps its field until the unit goes away", async t => {
   const { scene, sounds } = skillScene(t)
   scene.handle({ type: "groundSkill", skill: 70, source: 1, x: 1, y: 1 }, 100)
@@ -518,6 +550,58 @@ test("skill pursuit intercepts a moving MVP and keeps retrying until server conf
     globalThis.document = prevDoc
     globalThis.addEventListener = prevAdd
   }
+})
+
+test("someone who teleports or signs out fades in the teleport light, and one who walks off or hides does not", t => {
+  const { scene, sounds } = skillScene(t)
+  const leave = (reason, option = 0) => {
+    const actor = new Actor({ id: 2, kind: "player", cell: { x: 2, y: 1 }, sheets: { body: { act: { actions: [], events: [] } } } })
+    actor.option = option
+    scene.actors.set(2, actor)
+    scene.corpses = []
+    sounds.length = 0
+    scene.handle({ type: "vanish", id: 2, reason }, 1000)
+    assert.equal(scene.actors.has(2), false)
+    return [scene.corpses.length, sounds.length]
+  }
+  assert.deepEqual([2, 3].map(reason => leave(reason)), [[1, 1], [1, 1]])
+  assert.equal(scene.corpses[0].opacity(1250), 0.5)
+  assert.deepEqual(leave(0), [0, 0], "out of sight")
+  assert.deepEqual(leave(3, 0x0002), [0, 0], "hidden: nobody saw them there")
+})
+
+test("a click turns a seated character on the spot, and one with Shift held a standing one", t => {
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.addEventListener
+  })
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  const listeners = {}
+  const sent = []
+  const cell = { kind: "cell", x: 5, y: 9 }
+  const friend = { kind: "actor", actor: { id: 7, kind: "player", cell: { x: 3, y: 4 } } }
+  const monster = { kind: "actor", actor: { id: 8, kind: "monster", cell: { x: 2, y: 1 }, position: () => ({ x: 2, y: 1 }) } }
+  let target = cell
+  const scene = {
+    map: undefined, actors: new Map([[8, monster.actor]]), selfCell: { x: 1, y: 1 }, groundItems: new Map(),
+    pick: () => target, markCell: () => {}, destinationFor: goal => goal,
+    turnSelfTowards: ({ x, y }) => ({ direction: x, headDirection: y }),
+  }
+  const session = { move: (x, y) => sent.push(["move", x, y]), turn: (...way) => sent.push(["turn", ...way]), attack: id => sent.push(["attack", id]) }
+  const state = { accountId: 42, self: { dead: false, sitting: false }, attackRange: 1, items: new Map() }
+  createControls({ canvas: { dataset: {}, addEventListener: (type, run) => { listeners[type] = run } }, scene, session, state })
+  const click = (on, shiftKey = false) => {
+    target = on
+    listeners.click({ clientX: 0, clientY: 0, shiftKey })
+    return sent.pop()
+  }
+  assert.deepEqual(click(cell), ["move", 5, 9])
+  assert.deepEqual(click(cell, true), ["turn", 5, 9])
+  assert.deepEqual(click(monster, true), ["attack", 8], "Shift does not hold back an attack")
+  state.self.sitting = true
+  assert.deepEqual(click(cell), ["turn", 5, 9])
+  assert.deepEqual(click(friend), ["turn", 3, 4])
 })
 
 test("0x0147 itemSkill decodes Butterfly Wing / scrolls and controls auto-casts self item skills", () => {

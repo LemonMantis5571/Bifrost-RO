@@ -58,6 +58,12 @@ const hitDelay = motion => Math.min(Math.max(motion, 0), 600) * 0.5
 const floaterMs = 1100
 const corpseRestMs = 500
 const corpseFadeMs = 700
+// Why a unit vanished (rAthena's clr_type) when it did not walk out of sight or die: it signed out or went back to
+// its save point (CLR_RESPAWN), or teleported (CLR_TELEPORT). The original client shows EF_TELEPORTATION2 for both
+// while the figure fades; a step through a portal is CLR_OUTSIGHT and shows nothing.
+const leavingReasons = new Set([2, 3])
+const teleportEffect = 304
+const leavingFadeMs = 500
 // Skills whose "no damage" notice carries an amount of HP restored.
 const healingSkills = new Set([28, 70, 231, 687])
 // How far a sound carries, in cells, and how far to one side it can sit between the two ears.
@@ -709,6 +715,14 @@ export class Scene {
           actor.die(now)
           actor.fade = { start: now + actor.dieDuration() + corpseRestMs, duration: corpseFadeMs }
           this.corpses.push(actor)
+        } else if (leavingReasons.has(event.reason) && actor.sheets?.body && actor.opacity(now) > 0) {
+          // Their place stays where they left it: by the next frame nobody is there to follow.
+          const { x, y } = actor.position(now)
+          const look = specialEffects[teleportEffect]
+          this.effects.playBuiltin(look.builtin, this.#spot({ x, y }), { start: now })
+          this.#sound(`${look.sound}.wav`, actor, now)
+          actor.fade = { start: now, duration: leavingFadeMs }
+          this.corpses.push(actor)
         }
         break
       }
@@ -857,11 +871,9 @@ export class Scene {
         if (actor) this.#setHealth(actor, event.hp, event.maxHp)
         break
       }
-      case "posture": {
-        const actor = this.actors.get(event.id)
-        if (actor && !actor.path) actor.sitting = event.sitting
+      case "posture":
+        this.actors.get(event.id)?.sit(event.sitting, now)
         break
-      }
       case "pickUp":
         this.actors.get(event.id)?.pickUp(now)
         break
@@ -1714,6 +1726,13 @@ export class Scene {
     if (!actor) return undefined
     const cell = actor.position(performance.now())
     return actor.path ? undefined : { x: cell.x, y: cell.y }
+  }
+
+  // Turns the player's character towards `cell` where it stands or sits. Returns the directions to tell the server,
+  // which passes them on to everyone else only (clif_changed_dir, AREA_WOS), or undefined when it cannot turn.
+  turnSelfTowards(cell, now = performance.now()) {
+    const self = this.actors.get(this.selfId)
+    return self?.lookTowards(cell, now) ? { direction: spriteDirection(self.direction), headDirection: self.headDir } : undefined
   }
 
   get selfCell() {

@@ -228,9 +228,35 @@ export class Actor {
     if (this.state === "cast") this.setState("idle", now)
   }
 
-  // Plays the release motion when a skill fires (ACTION.SKILL frames 0..N, then settles into READYFIGHT).
+  // Sits down or stands up, as the server says. Sitting also ends a fighting stance still held. An actor that is a
+  // step behind the server finishes its walk first and is shown sitting where it ends.
+  sit(sitting, now) {
+    this.sitting = sitting
+    if (sitting && !this.path && !this.dead) this.setState("idle", now)
+  }
+
+  // Looks towards `cell` without leaving its own, and says whether it could. As in the original client (roBrowser's
+  // Entity.lookTo documents the same steps), a cell one eighth of a turn aside turns only the head, and asked for
+  // again the body; one farther round turns the body until only that last eighth is left to the head. Straight
+  // ahead or behind has no side for the head to take, so the body turns alone.
+  lookTowards(cell, now) {
+    const here = this.position(now)
+    const facing = directionOf(Math.round(cell.x - here.x), Math.round(cell.y - here.y))
+    if (this.dead || this.path || facing === undefined) return false
+    const turn = (facing - this.direction + 8) % 8 // eighths of a turn clockwise, as sprite files number directions
+    const [side, step] = turn < 4 ? [1, 1] : [2, -1]
+    const headFirst = turn % 4 !== 0 && !((turn === 1 || turn === 7) && this.headDir === side)
+    this.direction = headFirst ? (facing - step + 8) % 8 : facing
+    this.headDir = headFirst ? side : 0
+    return true
+  }
+
+  // Plays the release motion when a skill fires (ACTION.SKILL frames 0..N, then settles into READYFIGHT). Someone
+  // sitting has cast nothing: rAthena takes no skill from them (clif_parse_skill_toid, pc_issit), but names whoever
+  // receives Kyrie Eleison, Magnificat, Angelus or Gloria as its source too (clif_skill_nodamage(target, *target)
+  // in src/map/skills/acolyte). Playing the motion for them stood them up on screen while they still sat.
   skillMotion(now, { skill, towards, duration = 560 } = {}) {
-    if (this.dead || this.kind !== "player") return
+    if (this.dead || this.sitting || this.kind !== "player") return
     if (towards) {
       const here = this.position(now)
       const facing = directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
@@ -238,7 +264,6 @@ export class Actor {
     }
     if (skill && idleActionSkills.has(skill)) return
     if (this.path || this.state === "attack") return
-    this.sitting = false
     if (skill && pickupActionSkills.has(skill)) {
       this.#play("pick", now, duration)
       return

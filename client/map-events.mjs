@@ -710,6 +710,13 @@ export function decodeMapPacket(id, bytes) {
       return { type: "partyOption", expShare: data.getUint32(2, true), itemPickup: bytes[6] !== 0, itemShare: bytes[7] !== 0 }
     case 0x080e:
       return { type: "partyHealth", accountId: data.getUint32(2, true), hp: data.getInt32(6, true), maxHp: data.getInt32(10, true) }
+    // ZC_GROUP_ISALIVE (clif_party_dead): a party member fell or stands again. Its health is only sent to members
+    // on the same map, this to all of them.
+    case 0x0ab2:
+      return { type: "partyAlive", accountId: data.getUint32(2, true), dead: bytes[6] !== 0 }
+    // ZC_NOTIFY_MEMBERINFO_TO_GROUPM (clif_party_job_and_level): a party member's job or level changed.
+    case 0x0abd:
+      return { type: "partyJobLevel", accountId: data.getUint32(2, true), job: data.getUint16(6, true), level: data.getUint16(8, true) }
     case 0x0107:
       return { type: "partyPosition", accountId: data.getUint32(2, true), x: data.getInt16(6, true), y: data.getInt16(8, true) }
     case 0x0109:
