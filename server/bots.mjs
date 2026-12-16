@@ -1625,6 +1625,24 @@ export async function runBots({
           if (event.hp > 0) this.failedResTargets.delete(event.accountId)
           break
         }
+        // Sent for a member out of sight too, whom nothing else tells of falling or getting up.
+        case "partyAlive": {
+          const member = this.party?.members.get(event.accountId)
+          if (!member) break
+          member.dead = event.dead
+          if (event.dead) member.hp = 0
+          else {
+            // Its health follows in a packet of its own; a 0 kept until then would count it as fallen (partyAllies).
+            if (member.hp === 0) Object.assign(member, { hp: undefined, maxHp: undefined })
+            this.failedResTargets.delete(event.accountId)
+          }
+          break
+        }
+        case "partyJobLevel": {
+          const member = this.party?.members.get(event.accountId)
+          if (member) Object.assign(member, { job: event.job, level: event.level })
+          break
+        }
         case "homunInfo": {
           const prev = this.homun
           this.homun = {

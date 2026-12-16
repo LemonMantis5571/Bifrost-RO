@@ -772,10 +772,18 @@ export class GameState {
         this.#emit("party")
         return true
       case "partyHealth":
+      case "partyAlive":
+      case "partyJobLevel":
       case "partyPosition": {
         const member = this.party?.members.get(event.accountId)
         if (!member) return false
         if (event.type === "partyHealth") Object.assign(member, { hp: event.hp, maxHp: event.maxHp })
+        // Someone back on their feet has a new health, unknown until it is sent (only to members on the same map).
+        else if (event.type === "partyAlive") {
+          if (event.dead) member.hp = 0
+          else if (member.hp === 0) Object.assign(member, { hp: undefined, maxHp: undefined })
+        }
+        else if (event.type === "partyJobLevel") Object.assign(member, { job: event.job, level: event.level })
         else Object.assign(member, { x: event.x, y: event.y })
         this.#emit("party", member)
         return true

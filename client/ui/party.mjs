@@ -76,6 +76,11 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
     }, input, el("button", { class: "btn primary small", type: "submit", textContent: button }))
   }
 
+  // A member who fell has 0 HP. Out of sight the server tells that much and no more (ZC_GROUP_ISALIVE), so someone
+  // whose full health was never sent is marked too, without a bar; one's own 0 of 0 is a health still on its way.
+  const fallen = (hp, maxHp, self) => hp <= 0 && (maxHp > 0 || !self)
+  const fallenMark = () => [art("skull", "party-ico tiny"), " DEAD"]
+
   function updateVitalsInPlace(party) {
     for (const [accountId, bars] of memberBars) {
       const self = accountId === state.accountId
@@ -95,14 +100,18 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
         bars.health.root.dataset.level = level
         if (bars.hpPct) {
           bars.hpPct.replaceChildren(
-            ...(hp <= 0 ? [art("skull", "party-ico tiny"), " DEAD"] : [`${pct}%`]))
+            ...(hp <= 0 ? fallenMark() : [`${pct}%`]))
           bars.hpPct.dataset.level = hp <= 0 ? "dead" : level
         }
         bars.node?.classList.toggle("dead", hp <= 0)
       } else {
+        const dead = fallen(hp, maxHp, self)
         bars.health.root.hidden = true
-        if (bars.hpPct) bars.hpPct.textContent = ""
-        bars.node?.classList.remove("dead")
+        if (bars.hpPct) {
+          bars.hpPct.replaceChildren(...(dead ? fallenMark() : []))
+          if (dead) bars.hpPct.dataset.level = "dead"
+        }
+        bars.node?.classList.toggle("dead", dead)
       }
       if (maxSp > 0) {
         bars.mana.root.hidden = false
@@ -173,7 +182,7 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
         const sp = self ? state.self.sp : member.sp
         const maxSp = self ? state.self.maxSp : member.maxSp
         const hpPct = el("span", { class: "member-hp-pct" })
-        const dead = Boolean(member.online && maxHp > 0 && hp <= 0)
+        const dead = Boolean(member.online && fallen(hp, maxHp, self))
         health.root.hidden = !(member.online && maxHp > 0)
         mana.root.hidden = !(member.online && maxSp > 0)
         if (member.online && maxHp > 0) {
@@ -182,8 +191,11 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
           const share = hp / maxHp
           const level = share > 0.5 ? "high" : share > 0.25 ? "mid" : "low"
           health.root.dataset.level = level
-          hpPct.replaceChildren(...(hp <= 0 ? [art("skull", "party-ico tiny"), " DEAD"] : [`${Math.max(0, Math.min(100, Math.round(share * 100)))}%`]))
-          hpPct.dataset.level = hp <= 0 ? "dead" : level
+          hpPct.replaceChildren(...(dead ? fallenMark() : [`${Math.max(0, Math.min(100, Math.round(share * 100)))}%`]))
+          hpPct.dataset.level = dead ? "dead" : level
+        } else if (dead) {
+          hpPct.replaceChildren(...fallenMark())
+          hpPct.dataset.level = "dead"
         }
         if (member.online && maxSp > 0) {
           mana.set(sp, maxSp)

@@ -178,6 +178,8 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x01f5, 9], // ZC_ACK_EXCHANGE_ITEM
   [0x02c5, 30], // ZC_PARTY_JOIN_REQ_ACK
   [0x080e, 14], // ZC_NOTIFY_HP_TO_GROUPM_R2
+  [0x0ab2, 7], // ZC_GROUP_ISALIVE
+  [0x0abd, 10], // ZC_NOTIFY_MEMBERINFO_TO_GROUPM
   [0x0ae4, 89], // ZC_ADD_MEMBER_TO_GROUP
   [0x0ae5, -1], // ZC_GROUP_LIST
   [0x0b42, 62], // ZC_ADD_EXCHANGE_ITEM
