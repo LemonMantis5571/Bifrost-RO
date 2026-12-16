@@ -96,18 +96,13 @@ jobs:
           node scripts/bundle.mjs --target ${{ matrix.target }} --bridge "../bridge/${{ matrix.bridge }}"
           node scripts/package.mjs
 
-      # macOS updates itself only when signed (launcher/README.md), so its latest-mac.yml stays out of the release.
+      # launcher/scripts/release-files.mjs says which files this system built for the release (CI checks the same
+      # list on every push); its names have no spaces, so the list splits on lines safely.
       - name: Add the installer to the release
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: launcher/dist
-        # Each system builds only its own files, and nullglob drops only patterns, never a plain name such as
-        # latest.yml, so the update files are added when they exist.
         run: |
-          shopt -s nullglob
-          files=(Bifrost-*.exe Bifrost-*.exe.blockmap Bifrost-*.AppImage Bifrost-*.dmg)
-          if [ ${#files[@]} -eq 0 ]; then echo "No installer was built."; exit 1; fi
-          for update in latest.yml latest-linux.yml; do
-            if [ -f "$update" ]; then files+=("$update"); fi
-          done
-          gh release upload "$TAG" "${files[@]}" --clobber
+          files=$(node ../scripts/release-files.mjs)
+          echo "$files"
+          gh release upload "$TAG" $files --clobber

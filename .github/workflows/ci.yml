@@ -68,3 +68,42 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+
+  # Packages the desktop app on each system as a release would, without publishing, and lists the files the release
+  # would upload (launcher/scripts/release-files.mjs). v0.11.1's app jobs broke only once it was tagged.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The bundle takes the bridge from the release built from this host/, or builds it when there is none yet.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: host/go.mod
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix launcher
+
+      - name: Package the app
+        working-directory: launcher
+        run: |
+          npm run build
+          node scripts/bundle.mjs
+          node scripts/package.mjs
+
+      - name: List what a release would upload
+        working-directory: launcher
+        run: node scripts/release-files.mjs

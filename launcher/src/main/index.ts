@@ -12,7 +12,7 @@ import type { Action, CheckRow, LauncherState, PlayIn, ShareMode, StartOptions }
 import { changeOptions, defaultOptions, startParams, type SavedHostOptions } from "../shared/options"
 import { withPatience } from "./checks"
 import { applyEvent, freshSteps, startingState, type HostEvent } from "./events"
-import { issueUrl } from "../shared/report"
+import { issueUrl, reportIssueUrl } from "../shared/report"
 import { defaultDataRoot, syncRoot } from "./root"
 import { Worker } from "./worker"
 
@@ -403,9 +403,10 @@ async function act(action: Action) {
       else shell.showItemInFolder(state.report.file)
       return
     case "report-issue":
-      // The log goes on the clipboard first, so the player only pastes it into the new issue.
+      // The bug form opens with the log filled in when it fits in the address; it goes on the clipboard as well, for
+      // a log too long for that.
       if (state.report) copyText(state.report.text)
-      await openExternal(issueUrl)
+      await openExternal(state.report ? reportIssueUrl(state.report, app.getVersion()) : issueUrl)
       return
     case "install-update":
       return quit({ install: true })

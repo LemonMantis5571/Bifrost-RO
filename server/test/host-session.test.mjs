@@ -2,10 +2,12 @@
 // makes first, how the terminal prints every event as npm start always has, and the game ports a second
 // Bifrost on one computer publishes.
 import assert from "node:assert/strict"
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
 import path from "node:path"
 import { test } from "node:test"
 import { bridgeAllow, describeProblems, gamePorts, linksBlock, publishedGamePorts } from "../launcher.mjs"
-import { machineChecks, StartStopped, startHost, stepTitles, terminalLines, totalSteps } from "../host-session.mjs"
+import { gameFilesChecks, machineChecks, StartStopped, startHost, stepTitles, terminalLines, totalSteps } from "../host-session.mjs"
 import { qrLines } from "../qr.mjs"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
@@ -84,4 +86,30 @@ test("a stopped start throws StartStopped at its next step and reports none", as
   const events = []
   await assert.rejects(startHost({ root, updates: noUpdates, signal: controller.signal, chooseGameFolder: async () => ({}) }, event => events.push(event)), StartStopped)
   assert.ok(!events.some(event => event.type === "step"))
+})
+
+test("--check tries step 4: the game files must open, and the English text must build once the server data is here", async () => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), "bifrost-check-test-"))
+  try {
+    const missing = await gameFilesChecks({ root: scratch, folder: path.join(scratch, "missing") })
+    assert.deepEqual(missing.rows.map(row => [row.ok, row.label]), [[false, "The game files open"]])
+    assert.match(missing.rows[0].problem, /cannot read the game files/)
+
+    // A folder with loose game files opens; before a first start has copied the server's data, the text waits.
+    const game = path.join(scratch, "game")
+    await mkdir(path.join(game, "data"), { recursive: true })
+    await writeFile(path.join(game, "data", "readme.txt"), "loose file")
+    const early = await gameFilesChecks({ root: scratch, folder: game })
+    assert.deepEqual(early.rows.map(row => [row.ok, row.label]), [[true, "The game files open"]])
+    assert.match(early.notes[0], /once a first start has copied/)
+
+    // With the server's data, the trial build runs, and a build that cannot finish is a problem --check names.
+    await cp(path.join(import.meta.dirname, "fixtures", "rathena"), path.join(scratch, ".bifrost", "rathena"), { recursive: true })
+    await writeFile(path.join(scratch, ".bifrost", "rathena", ".image"), "sha256:test\n")
+    const built = await gameFilesChecks({ root: scratch, folder: game })
+    assert.deepEqual(built.rows.map(row => [row.ok, row.label]), [[true, "The game files open"], [false, "The English text tables build"]])
+    assert.match(built.rows[1].problem, /cannot build the English text tables/)
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
 })

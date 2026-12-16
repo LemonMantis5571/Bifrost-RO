@@ -385,15 +385,18 @@ test("an item line with no English translation gets the item a generated descrip
   itemTranslations.delete(502)
   try {
     const out = await temp("locale-untranslated")
-    const logged = []
-    await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, requiredMessageIds: [], log: line => logged.push(line) })
+    const warned = []
+    await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, requiredMessageIds: [], warn: (line, detail) => warned.push({ line, detail }) })
     assert.ok((await readdir(out)).includes("manifest.json"))
     const items = JSON.parse(await readFile(path.join(out, "items/0.json"), "utf8"))
     // Not the client's description with its Korean line left out, but the whole generated one.
     assert.ok(items[502].description.length > 0)
     assert.ok(items[502].description.every(line => !/tangy/.test(line)))
     assert.equal(items[502].name, "Orange Potion")
-    assert.ok(logged.some(line => /item-translations[.]mjs/.test(line) && /: 502$/.test(line)))
+    // The player is told there is nothing to do, never to change a file; the developer gets the id and the file.
+    assert.deepEqual(warned.map(w => w.line), ["1 item in your install's English item table is not fully translated, so it uses a description made from the game server's data. Nothing to do."])
+    assert.match(warned[0].detail, /Item ids: 502[.]/)
+    assert.match(warned[0].detail, /item-translations[.]mjs/)
   } finally {
     itemTranslations.set(502, translation)
   }
@@ -407,13 +410,15 @@ test("Korean text that leaks into the output is taken out, and the build says wh
   await writeFile(itemFile, (await readFile(itemFile, "utf8")).replace("Name: Jellopy", "Name: 젤로피"))
   const out = await temp("locale-leak")
   const warned = []
-  await buildLocale({ assets: fakeAssets(), rathenaDir: rathena, outDir: out, requiredMessageIds: [], warn: line => warned.push(line) })
+  await buildLocale({ assets: fakeAssets(), rathenaDir: rathena, outDir: out, requiredMessageIds: [], warn: (line, detail) => warned.push({ line, detail }) })
   assert.ok((await readdir(out)).includes("manifest.json"))
   const items = JSON.parse(await readFile(path.join(out, "items/0.json"), "utf8"))
   // rAthena's name reaches the table as the item's internal (aegis) name; the shown name comes from elsewhere.
   assert.equal(items[909].name, "Jellopy")
   assert.equal(items[909].aegis, noEnglishText)
-  assert.ok(warned.some(line => /not English, which was taken out/.test(line) && /909[.]aegis/.test(line)))
+  assert.deepEqual(warned.map(w => w.line), ["1 piece of text in your install was not English and was left out. Nothing to do."])
+  assert.match(warned[0].detail, /not English, which was taken out/)
+  assert.match(warned[0].detail, /909[.]aegis/)
   assert.deepEqual((await auditFiles([out], { ascii: true })).offenders, [])
 })
 
@@ -472,9 +477,14 @@ test("a message the game server can send without English text is reported, and t
   const out = await temp("locale-messages")
   const warned = []
   // The fixture's message table has two lines; the real list of sendable ids needs far more.
-  await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, warn: line => warned.push(line) })
+  await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, warn: (line, detail) => warned.push({ line, detail }) })
   assert.ok((await readdir(out)).includes("manifest.json"))
-  assert.ok(warned.some(line => /can send messages 52, 220, 372/.test(line) && /server-messages[.]mjs/.test(line)))
+  // The player reads a plain line that asks nothing of them; the ids and the file are for the developer.
+  const messages = warned.find(w => /messages? the game server can send/.test(w.line))
+  assert.match(messages.line, /Nothing to do[.]$/)
+  assert.doesNotMatch(messages.line, /[.]mjs/)
+  assert.match(messages.detail, /can send messages 52, 220, 372/)
+  assert.match(messages.detail, /server-messages[.]mjs/)
   // Ids that server-messages.mjs covers are never reported.
   assert.ok(sentMessageIds.every(id => serverMessages.has(id) || id < 1826), "ids from 1826 up must all have their own English")
 })

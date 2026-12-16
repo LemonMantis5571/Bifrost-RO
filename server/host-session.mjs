@@ -19,7 +19,8 @@
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, rmSync } from "node:fs"
-import { mkdir, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
+import os from "node:os"
 import path from "node:path"
 import { openAssets } from "./assets.mjs"
 import { createBattlegroundCrew } from "./battleground-crew.mjs"
@@ -113,6 +114,48 @@ function run(command, commandArgs, { cwd, quiet = false, signal } = {}) {
     child.on("error", reject)
     child.on("close", code => resolve(code ?? 1))
   })
+}
+
+/**
+ * What step 4 would meet, checked without starting anything (npm start -- --check): whether the game files open,
+ * and whether the English text tables build from them. The trial build goes to a scratch folder, so the host's own
+ * tables stay as they are. The game server's data is at hand only once a start has copied it (.bifrost/rathena), so
+ * before the first start the tables wait. A player's --check once passed while every start stopped at step 4.
+ * Resolves to { rows, notes }: rows as machineChecks gives them, notes the lines that are news, not problems.
+ */
+export async function gameFilesChecks({ root, folder }) {
+  const rows = []
+  const notes = []
+  let assets
+  try {
+    assets = await openAssets(folder)
+  } catch (error) {
+    rows.push({ ok: false, label: "The game files open", problem: `Bifrost cannot read the game files in ${folder}: ${error.message}` })
+    return { rows, notes }
+  }
+  try {
+    rows.push({ ok: true, label: "The game files open" })
+    const rathena = path.join(root, ".bifrost", "rathena")
+    if (!existsSync(path.join(rathena, ".image"))) {
+      notes.push("The English text tables are checked once a first start has copied the game server's data.")
+      return { rows, notes }
+    }
+    const outDir = await mkdtemp(path.join(os.tmpdir(), "bifrost-check-"))
+    const warned = []
+    try {
+      await buildLocale({ assets, rathenaDir: rathena, outDir, warn: text => warned.push(text) })
+      const worked = warned.length ? ` (${warned.length} warning${warned.length === 1 ? "" : "s"} that Bifrost works around)` : ""
+      rows.push({ ok: true, label: `The English text tables build${worked}` })
+      notes.push(...warned)
+    } catch (error) {
+      rows.push({ ok: false, label: "The English text tables build", problem: `Bifrost cannot build the English text tables from this install: ${error.message}` })
+    } finally {
+      await rm(outDir, { recursive: true, force: true })
+    }
+  } finally {
+    await assets.close?.()
+  }
+  return { rows, notes }
 }
 
 // What a start that its caller stopped throws, so the caller can tell it from a failure.
@@ -242,7 +285,7 @@ export async function startHost(options, emitEvent = () => {}) {
     if (!(await localeIsCurrent({ assets, rathenaDir: rathena, outDir: localeDir }))) {
       say("  Building the English text tables (a few seconds)…")
       // What the install lacks (untranslated items, quests or messages) is worked around and only warned about.
-      await buildLocale({ assets, rathenaDir: rathena, outDir: localeDir, warn: text => say(`  ${text}`, "warn") })
+      await buildLocale({ assets, rathenaDir: rathena, outDir: localeDir, warn: (text, detail) => emit({ type: "log", level: "warn", text: `  ${text}`, detail }) })
     }
 
     step(5)

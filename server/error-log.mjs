@@ -9,7 +9,7 @@ import path from "node:path"
 import { describeProblems } from "./launcher.mjs"
 
 export const errorLogPath = root => path.join(root, ".bifrost", "error.log")
-export const reportUrl = "https://github.com/LemonMantis5571/Bifrost-RO/issues/new"
+export const reportUrl = "https://github.com/LemonMantis5571/Bifrost-RO/issues/new?template=bug_report.yml"
 
 // How many lines of output before a problem the log keeps, so it says what was happening.
 const contextLines = 40
@@ -89,7 +89,10 @@ export function createErrorLog({ root, version, now = () => new Date(), write = 
         case "log":
           remember(event.text)
           if (event.level === "error") failed = true
-          if (event.level === "warn" || event.level === "error") add(event.level === "error" ? "ERROR" : "WARNING", event.text)
+          // `detail` is for the developer only: the terminal and the app show `text`, the log keeps both.
+          if (event.level === "warn" || event.level === "error") {
+            add(event.level === "error" ? "ERROR" : "WARNING", [event.text, event.detail].filter(Boolean).join("\n"))
+          }
           break
         case "problems":
           failed = true

@@ -52,6 +52,10 @@ test("warnings are reported without failing, and a failure keeps the output befo
   assert.equal(reports[0].file, errorLogPath(root))
   assert.match(reports[0].text, /WARNING at [\d:]+:\n {2}The English item table/)
 
+  // A warning's detail is for the developer: only the log keeps it.
+  log.record({ type: "log", level: "warn", text: "  2 quests ... Nothing to do.", detail: "Quest ids: 7001, 7002." })
+  assert.match(reports.at(-1).text, /2 quests [.]{3} Nothing to do[.]\n {2}Quest ids: 7001, 7002[.]/)
+
   log.record({ type: "log", level: "log", text: `  Opened http://127.0.0.1:8099/#invite=${token}` })
   log.fail(new Error("docker exited with status 1."))
   const last = reports.at(-1)

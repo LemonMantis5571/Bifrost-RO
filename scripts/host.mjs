@@ -13,10 +13,11 @@
 //   npm start -- --bg-bots standard    bot players wait in the KVM battleground queue (Bifrost's own)
 import path from "node:path"
 import { bridgeCheck } from "../server/bridge.mjs"
+import { reportUrl } from "../server/error-log.mjs"
 import { readVersion, updateStatus } from "../server/releases.mjs"
 import { battlegroundTiers } from "../server/admin.mjs"
 import {
-  bridgeBinary, hasGo, machineChecks, preferredPort, startHost, terminalLines,
+  bridgeBinary, gameFilesChecks, hasGo, machineChecks, preferredPort, startHost, terminalLines,
 } from "../server/host-session.mjs"
 import {
   askForGameFolder, checkGameFolder, describeProblems, dockerAccessDenied, dockerAccessProblem, dockerIsRunning,
@@ -126,9 +127,14 @@ async function check() {
       problem: dockerAccessDenied() ? dockerAccessProblem : "Docker is not running. Start it (on Linux: sudo systemctl start docker, on Windows and macOS: open Docker Desktop)." })
   }
   const game = await chooseGameFolder({ interactive: false })
+  // Step 4 reads the game files and builds the English text from them; --check tries both, so it does not pass
+  // while every start stops there.
+  const files = game.folder ? await gameFilesChecks({ root, folder: game.folder }) : { rows: [], notes: [] }
   rows.push({ ok: Boolean(game.folder), label: game.folder ? `Ragnarok Online folder: ${game.folder}` : "Ragnarok Online folder", problem: game.problem })
+  rows.push(...files.rows)
   console.log(`Bifrost v${version} check\n`)
   for (const row of rows) console.log(`  ${row.ok ? "✓" : "✗"} ${row.label}`)
+  for (const note of files.notes) console.log(`  • ${note}`)
   for (const port of [preferredPort, preferredPort + 1]) {
     const free = (await findFreePort(port, { tries: 1 }).catch(() => undefined)) === port
     console.log(`  ${free ? "✓" : "•"} Port ${port} ${free ? "is free" : "is in use; Bifrost will take the next free one"}`)
@@ -145,7 +151,9 @@ async function check() {
 // .bifrost/error.log (server/error-log.mjs) is named after what went wrong, so it is the last thing a player reads.
 let report
 const pointToReport = () => {
-  if (report?.failed) console.error(`\nTo report this, send the file ${report.file}\n(it has the details; invite links and tokens in it are hidden).`)
+  if (report?.failed) {
+    console.error(`\nTo report this, open ${reportUrl}\nand attach the file ${report.file} (it has the details; invite links and tokens in it are hidden).`)
+  }
 }
 function print(event) {
   if (event.type === "report") {

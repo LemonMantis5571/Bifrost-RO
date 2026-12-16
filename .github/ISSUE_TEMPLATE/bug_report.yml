@@ -13,12 +13,22 @@ body:
       description: What you did, what you expected, and what happened instead.
     validations:
       required: true
+  # The desktop app's Report on GitHub button fills this field in (launcher/src/shared/report.ts uses its id), so
+  # keep the id. It has no `render`, which would turn off attaching the file.
+  - type: textarea
+    id: errorlog
+    attributes:
+      label: error.log
+      description: >-
+        Drag `.bifrost/error.log` from the Bifrost folder here, or paste it. Bifrost writes it at every start, and the
+        desktop app's Report on GitHub button fills it in for you. Invite links and tokens in it are hidden.
   - type: dropdown
     id: where
     attributes:
       label: Where
       options:
-        - Starting the host (./start.sh or npm start)
+        - Starting the host (desktop app)
+        - Starting the host (start.cmd, ./start.sh or npm start)
         - In the game (browser client)
         - Admin panel
         - Bot players
@@ -29,19 +39,19 @@ body:
     id: check
     attributes:
       label: Output of ./start.sh --check
-      description: Run `./start.sh --check` (or `npm start -- --check`) on the host and paste what it prints.
+      description: If you start Bifrost from a terminal, run `./start.sh --check` (or `npm start -- --check`) on the host and paste what it prints.
       render: text
   - type: textarea
     id: log
     attributes:
-      label: Launch output or browser console
+      label: Other output
       description: The terminal output from starting Bifrost, or errors from the browser's console (F12).
       render: text
   - type: input
     id: system
     attributes:
       label: System and browser
-      placeholder: "CachyOS, Firefox 140"
+      placeholder: "Windows 11, Firefox 140"
   - type: input
     id: client
     attributes:

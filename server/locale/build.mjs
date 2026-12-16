@@ -161,6 +161,9 @@ export const defaultOutDir = path.join(repoRoot, ".bifrost", "locale", "en")
 
 const itemChunkSize = 1000
 
+// "1 item", "9 items": the count a player reads in a build warning.
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`
+
 export class LocaleBuildError extends Error {
   constructor(message, offenders = []) {
     super(message)
@@ -224,10 +227,11 @@ async function readTreeSlots(assets) {
  * @param {string} options.rathenaDir  folder with db/pre-re/*.yml and conf/ (see rathena-data.mjs)
  * @param {string} options.outDir  where to write the JSON files
  * @param {(message: string) => void} [options.log]
- * @param {(message: string) => void} [options.warn] text the install lacks, which the build worked around (an
- *   item, quest or message without English, text taken out); the host shows it and keeps it in .bifrost/error.log
+ * @param {(message: string, detail: string) => void} [options.warn] text the install lacks, which the build worked
+ *   around (an item, quest or message without English, text taken out): `message` is the one line a player reads,
+ *   `detail` the ids and the file to change, which the host keeps for the developer in .bifrost/error.log
  */
-export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, warn = log, requiredMessageIds = sentMessageIds }) {
+export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, warn = (message, detail) => log(`${message}\n${detail}`), requiredMessageIds = sentMessageIds }) {
   if (!assets || !rathenaDir || !outDir) throw new Error("buildLocale needs assets, rathenaDir and outDir.")
   await mkdir(outDir, { recursive: true })
   // A manifest from an earlier run must not vouch for a build that has not finished.
@@ -268,8 +272,11 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
     // Players' English tables differ, so one with a few untranslated lines must not stop a start: those items get
     // the description generated from the server's data (readItemInfo), never one with lines missing.
     // server/test/untranslated.test.mjs still fails on them when BIFROST_GAME_ASSETS points at the install.
+    // The player reads only the first line; the ids and the file to change are for the developer (error.log). A
+    // player once took "add them to item-translations.mjs" as a step of their own and edited Bifrost's code.
     warn(
-      `The English item table holds untranslated text in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items the game server has, so they get generated descriptions; add them to item-translations.mjs to use the install's text: ${itemInfo.dropped.ids.join(", ")}`,
+      `${plural(itemInfo.dropped.items, "item")} in your install's English item table ${itemInfo.dropped.items === 1 ? "is" : "are"} not fully translated, so ${itemInfo.dropped.items === 1 ? "it uses a description" : "they use descriptions"} made from the game server's data. Nothing to do.`,
+      `Untranslated lines: ${itemInfo.dropped.lines}. Item ids: ${itemInfo.dropped.ids.join(", ")}. To use the install's own text, add them to server/locale/item-translations.mjs.`,
     )
   }
   if (!itemInfoFile) log("No English iteminfo found; every item description will be generated.")
@@ -321,7 +328,10 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   if (lacking.length) {
     // The client says plainly that it has no English for such a message (Locale.message in client/i18n.mjs), so a
     // table without them must not stop a start.
-    warn(`The game server can send messages ${lacking.join(", ")} but the English tables have no text for them, so the game says it has no English text when they come; add them to server-messages.mjs.`)
+    warn(
+      `${plural(lacking.length, "message")} the game server can send ${lacking.length === 1 ? "has" : "have"} no English text in your install; the game says so if one comes. Nothing to do.`,
+      `The game server can send messages ${lacking.join(", ")}, but the English tables have no text for them. Add them to server/locale/server-messages.mjs.`,
+    )
   }
   const serverMessages = {}
   for (const [key, file] of [["map", "map_msg.conf"], ["char", "char_msg.conf"], ["login", "login_msg.conf"], ["web", "web_msg.conf"]]) {
@@ -373,7 +383,10 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
     // and the start goes on.
     const ids = [...new Set(untranslated.map(line => line.id))]
     for (const id of ids) clientQuests.delete(id)
-    warn(`The English quest table holds untranslated text in quests the game server has, so they use the server's quest data; add them to quest-translations.mjs to use the install's text: ${ids.join(", ")}`)
+    warn(
+      `${plural(ids.length, "quest")} in your install's English quest table ${ids.length === 1 ? "is" : "are"} not fully translated, so ${ids.length === 1 ? "it uses" : "they use"} the game server's quest data. Nothing to do.`,
+      `Quest ids: ${ids.join(", ")}. To use the install's own text, add them to server/locale/quest-translations.mjs.`,
+    )
   }
   const { quests, withClientText: questsWithText, withTargets } = buildQuests({ entries: questDb, clientQuests, mobNames: mobByAegis, itemNames, log })
 
@@ -448,7 +461,10 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
       const data = JSON.parse(await readFile(file, "utf8"))
       if (scrubNonEnglish(data, { ascii: true }).length) await writeFile(file, JSON.stringify(data))
     }
-    warn(`${offenders.length} strings in the English tables held text that is not English, which was taken out:\n${sample.join("\n")}`)
+    warn(
+      `${plural(offenders.length, "piece")} of text in your install ${offenders.length === 1 ? "was" : "were"} not English and ${offenders.length === 1 ? "was" : "were"} left out. Nothing to do.`,
+      `${offenders.length} strings in the English tables held text that is not English, which was taken out:\n${sample.join("\n")}`,
+    )
     ;({ offenders } = await auditFiles([outDir], { ascii: true }))
   }
   if (offenders.length) {
