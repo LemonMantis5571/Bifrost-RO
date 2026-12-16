@@ -458,7 +458,8 @@ test("localeIsCurrent only vouches for a finished build of the same inputs", asy
 })
 
 test("every message id that rAthena sends by number has clear, plain English", () => {
-  assert.equal(serverMessages.size, 30)
+  // Every one, so that no install's table is needed for them: a Renewal client's had none of the everyday ones.
+  assert.deepEqual(sentMessageIds.filter(id => !serverMessages.has(id)), [], "every id the server can send has text")
   assert.ok([...serverMessages.keys()].every(id => sentMessageIds.includes(id)), "every text belongs to an id the server can send")
   assert.equal(new Set(sentMessageIds).size, sentMessageIds.length, "no id is listed twice")
   for (const [id, text] of serverMessages) {
@@ -476,17 +477,21 @@ test("every message id that rAthena sends by number has clear, plain English", (
 test("a message the game server can send without English text is reported, and the build goes on", async () => {
   const out = await temp("locale-messages")
   const warned = []
-  // The fixture's message table has two lines; the real list of sendable ids needs far more.
-  await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, warn: (line, detail) => warned.push({ line, detail }) })
+  // The fixture's message table has two lines. Every id rAthena sends today has Bifrost's own English, so the test
+  // asks for ids a newer rAthena might send, beside one that server-messages.mjs covers.
+  const requiredMessageIds = [4000, 52, 4001]
+  await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, requiredMessageIds, warn: (line, detail) => warned.push({ line, detail }) })
   assert.ok((await readdir(out)).includes("manifest.json"))
   // The player reads a plain line that asks nothing of them; the ids and the file are for the developer.
   const messages = warned.find(w => /messages? the game server can send/.test(w.line))
-  assert.match(messages.line, /Nothing to do[.]$/)
+  assert.match(messages.line, /^2 messages .*Nothing to do[.]$/)
   assert.doesNotMatch(messages.line, /[.]mjs/)
-  assert.match(messages.detail, /can send messages 52, 220, 372/)
+  assert.match(messages.detail, /can send messages 4000, 4001,/)
   assert.match(messages.detail, /server-messages[.]mjs/)
-  // Ids that server-messages.mjs covers are never reported.
-  assert.ok(sentMessageIds.every(id => serverMessages.has(id) || id < 1826), "ids from 1826 up must all have their own English")
+  // With the real list, nothing is reported at all, whatever the install's table holds.
+  const quiet = []
+  await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: await temp("locale-messages-all"), warn: (line, detail) => quiet.push({ line, detail }) })
+  assert.equal(quiet.find(w => /messages? the game server can send/.test(w.line)), undefined)
 })
 
 test("the curated map names are plain English, lower case keys, and never repeat the generator's guesses", () => {

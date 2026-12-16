@@ -2,8 +2,8 @@
 // and clif_msg_skill). The numbers are the MSI_* ids of src/map/clif.hpp at the commit the game server is built
 // from (rathena/Dockerfile), in the numbering used by PACKETVER 20220406.
 //
-// The installed client's message table stops at id 1825 and a few of its lines read badly, so the ids below
-// take priority over it. The wording follows rAthena's own comments and the installed Japanese client table,
+// Every id the server can send has text here, which takes priority over the installed client's message table:
+// that table stops at id 1825, a few of its lines read badly, and some installs lack even everyday ones. The wording follows rAthena's own comments and the installed Japanese client table,
 // cleaned up; a few of rAthena's comments are machine translations of the Korean. Item and weapon names are
 // the ones Bifrost's own tables use.
 
@@ -14,6 +14,21 @@ export const sentMessageIds = [
 ]
 
 export const serverMessages = new Map([
+  // Everyday ones, in most installs' tables but not in every one: with a Renewal client's data (a player's report,
+  // v0.11.0), the English table had no text for any of them, and Bifrost warned at step 4.
+  [52, "You cannot carry any more items because you are overweight."],
+  // Sent when a pet is caught with no free inventory slot (pet.cpp, pc_inventoryblank).
+  [220, "You cannot carry any more kinds of items. Please make some free space in your inventory."],
+  [372, "You cannot put this item on."],
+  [663, "You cannot use this item while sitting."],
+  [1221, "Only the party leader can summon party members."],
+  [1222, "There is no party member on this map to summon."],
+  [1266, "The mercenary's contract has expired."],
+  [1267, "The mercenary has died."],
+  [1334, "This skill cannot be used in this area."],
+  [1335, "This item cannot be used in this area."],
+  [1357, "This character's equipment is not open to the public."],
+
   // In the client table, but unclear, ungrammatical or wrong there.
   [1435, "This can only be used while a Mado Gear is mounted."],
   [1519, "This is only available while a cart is mounted."],
