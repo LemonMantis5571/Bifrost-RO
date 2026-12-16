@@ -1,14 +1,21 @@
 import assert from "node:assert/strict"
+import { existsSync } from "node:fs"
+import path from "node:path"
 import { test } from "node:test"
+import { fileURLToPath } from "node:url"
 import {
   batchCharacterStatements, consumables, decideSurvival, huntZones, jobOf, jobs, planRoster, townZones, worldZoneFor,
 } from "../bots.mjs"
 import { homeLayout } from "../bots/builds.mjs"
 import {
-  baseTownFor, chooseErrand, healingPotions, kafras, partyGroundFor, partyName, pickCompanions, potionCount, sellable,
-  shoppingList, storable, supplyVendor, toolDealers,
+  baseTownFor, canRestock, chooseErrand, healingPotions, kafras, partyGroundFor, partyName, pickCompanions, potionCount,
+  sellable, shoppingList, storable, supplyLimits, supplyVendor, toolDealers,
 } from "../bots/errands.mjs"
-import { withoutDoors } from "../bots/navigation.mjs"
+import { areasOf, isWalkable, withoutDoors } from "../bots/navigation.mjs"
+import { openMapCache } from "../mapcache.mjs"
+
+const rathena = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".bifrost", "rathena")
+const hasMapCache = existsSync(path.join(rathena, "db", "map_cache.dat"))
 
 const jobsByMap = roster => {
   const byMap = new Map()
@@ -237,4 +244,56 @@ test("a class refill counts the bag, live prices and remaining weight and buys o
   assert.deepEqual(buy("Creator", 1e6), [{ id: 7136, amount: 40 }, { id: 7135, amount: 40 }])
   assert.deepEqual(buy("Knight", 1e6), [])
   assert.deepEqual(buy("High Priest", 1e6, 13500), [])
+})
+
+test("a bot short of potions goes to town only when a Tool Dealer can sell it some", () => {
+  const hunter = { role: "hunter", town: "prontera", saveMap: "prontera", weight: 100, maxWeight: 1000, potions: 3, wings: 0, loot: 0, cards: 0, huntedMs: 0, huntLengthMs: 60000 }
+  assert.deepEqual(chooseErrand({ ...hunter, restock: true }, () => 0.9)?.steps, ["shop"])
+  // A Professor whose stones weigh three quarters of its limit, or a bot with no zeny: no trip after every hunt.
+  assert.equal(chooseErrand({ ...hunter, restock: false }, () => 0.9), undefined)
+  assert.equal(canRestock({ zeny: 5000000, weight: 21840, maxWeight: 28500 }), false)
+  assert.equal(canRestock({ zeny: 0, weight: 1000, maxWeight: 28500 }), false)
+  assert.equal(canRestock({ zeny: 5000000, weight: 9840, maxWeight: 28500 }), true)
+})
+
+test("a bot stores supplies beyond twice what it restocks to, and keeps its build's own stock", () => {
+  const professor = jobOf("Professor")
+  const bag = new Map([
+    [1, { index: 1, id: consumables.yellowGem, count: 500, kind: 3 }],
+    [2, { index: 2, id: consumables.blueGem, count: 30, kind: 3 }],
+    [3, { index: 3, id: 4132, count: 1, kind: 6 }],
+  ])
+  const keep = new Set([consumables.yellowGem, consumables.blueGem])
+  const limits = supplyLimits(professor)
+  const stored = storable(bag, keep, limits)
+  assert.deepEqual(stored.find(row => row.id === consumables.yellowGem), { index: 1, amount: 500 - limits.get(consumables.yellowGem), id: consumables.yellowGem })
+  assert.equal(stored.some(row => row.id === consumables.blueGem), false, "30 Blue Gemstones is what it restocks to")
+  assert.ok(stored.some(row => row.id === 4132), "cards still go to storage")
+  // Without limits (a player's companion) nothing it carries counts as surplus.
+  assert.equal(storable(bag, keep).some(row => row.id === consumables.yellowGem), false)
+  // A build that sets out with eight Yggdrasil Leaves keeps them.
+  const leaves = jobs.find(job => job.yggLeaves >= 8)
+  if (leaves) assert.equal(storable(new Map([[1, { index: 1, id: consumables.yggLeaf, count: leaves.yggLeaves, kind: 0 }]]), new Set(), supplyLimits(leaves)).length, 0)
+})
+
+test("every Tool Dealer the bots use is reached on foot from the town's Kafra on the server's map cache", { skip: !hasMapCache }, async () => {
+  const mapCache = await openMapCache([path.join(rathena, "db", "pre-re", "map_cache.dat"), path.join(rathena, "db", "map_cache.dat")])
+  // The area of the nearest walkable cell: a door's own cell and an NPC's may be closed to walking.
+  const areaNear = (grid, { x, y }) => {
+    const areas = areasOf(grid)
+    for (let r = 0; r <= 2; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) if (isWalkable(grid, x + dx, y + dy)) return areas[(y + dy) * grid.width + x + dx]
+      }
+    }
+    return 0
+  }
+  for (const [town, shop] of Object.entries(toolDealers)) {
+    const kafra = kafras[town]?.spots?.[0]
+    const way = shop.door ?? (shop.map === town ? shop : undefined)
+    if (!kafra || !way) continue
+    const grid = await mapCache.cells(town)
+    assert.ok(grid, `map_cache.dat has ${town}`)
+    assert.equal(areaNear(grid, way), areaNear(grid, kafra), `${town}'s Tool Dealer is reached from its Kafra on foot`)
+  }
 })

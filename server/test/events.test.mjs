@@ -8,7 +8,7 @@ import {
   canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad,
   decideHocusMemberAction, eventFields, hasAbracadabra, hasBloodyBranch, hasDeadBranch, pickEventField,
 } from "../bots/events.mjs"
-import { batchLoadoutStatements, buildInventory, cards, consumables, skills } from "../bots/builds.mjs"
+import { batchLoadoutStatements, buildInventory, cards, consumables, hocusGems, skills } from "../bots/builds.mjs"
 import { isWalkable } from "../bots/navigation.mjs"
 import { openMapCache } from "../mapcache.mjs"
 
@@ -71,14 +71,15 @@ test("canCastAbracadabra pauses immediately when any monster/MVP is alive and st
   assert.equal(canCastAbracadabra({ ...baseCtx, inventory: inv() }, [], squad), false, "stops when out of Yellow Gems")
 })
 
-test("world Professor gets Mistress Card, ALL_INCCARRY Lv 10, and 500 Yellow Gemstones, and Tank lures bait mobs for Hocus Pocus", () => {
+test("world Professor gets Mistress Card and a Hocus Pocus stock it can carry, and Tank lures bait mobs for Hocus Pocus", () => {
   const worldProf = { name: "Salyn", job: "Professor", role: "wanderer", level: 99 }
   const rows = buildInventory(worldProf)
   assert.ok(rows.some(r => r[0] === 2202 && r[4] === cards.mistress), "world Professor wears Mistress Card in Mid headgear")
   const gemsRow = rows.find(r => r[0] === consumables.yellowGem)
-  assert.ok(gemsRow && gemsRow[1] >= 500, `world Professor carries ${gemsRow?.[1]} Yellow Gemstones`)
+  assert.equal(gemsRow?.[1], hocusGems, `world Professor carries ${gemsRow?.[1]} Yellow Gemstones`)
+  // Pre-Renewal's skill tree has no ALL_INCCARRY, so rAthena would take it away at sign-in: none is given.
   const sql = batchLoadoutStatements([{ bot: worldProf, charId: 150610 }])
-  assert.match(sql, /\(150610, 681, 10, 0\)/, "world Professor receives ALL_INCCARRY Lv 10")
+  assert.doesNotMatch(sql, /\(150610, 681, /, "no Enlarge Weight Limit row for a world Professor")
 
   const leaderPos = { x: 188, y: 173 }
   const openGrid = { width: 240, height: 240, cells: new Uint8Array(240 * 240).fill(1) }

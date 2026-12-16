@@ -58,3 +58,27 @@ export function rallyPoint(ctx, allies, mobs) {
   if (mobs.some(m => distance(rally.position, m.position) <= 2)) return
   return rally.position
 }
+
+/**
+ * Where a bot keeps dying (Bifrost's own). Two deaths on one map within ten minutes make that map too dangerous for
+ * the bot for half an hour after the last one. Without this, a bot that respawned in town walked or warped straight
+ * back to where it died and died again, over and over: on a host with a thousand bots, forty died in two and a half
+ * minutes, many back through the Prontera Warper seconds after they respawned.
+ * @param {{ map: string, at: number }[]} deaths  the bot's recent deaths (`noteDeath`)
+ * @returns {Set<string>} the maps to keep away from at `now`
+ */
+export function deadlyMaps(deaths, now, { window = 10 * 60000, count = 2, rest = 30 * 60000 } = {}) {
+  const byMap = new Map()
+  for (const death of deaths) byMap.set(death.map, [...(byMap.get(death.map) ?? []), death.at])
+  const deadly = new Set()
+  for (const [map, times] of byMap) {
+    const last = Math.max(...times)
+    if (now - last < rest && times.filter(at => last - at <= window).length >= count) deadly.add(map)
+  }
+  return deadly
+}
+
+/** The deaths worth remembering after one more on `map`: the last dozen within the last forty minutes. */
+export function noteDeath(deaths, map, now) {
+  return [...deaths.filter(death => now - death.at < 40 * 60000), { map, at: now }].slice(-12)
+}

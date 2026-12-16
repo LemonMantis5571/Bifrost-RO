@@ -1493,6 +1493,14 @@ export function buildInventory(bot, job = jobOf(bot.job)) {
 }
 
 /**
+ * The Yellow Gemstones a world Professor carries for Hocus Pocus (one a cast with Mistress Card). They once set out
+ * with 500 and the Gym Pass's Enlarge Weight Limit, but Pre-Renewal's skill tree (db/pre-re/skill_tree.yml) has no
+ * ALL_INCCARRY, so rAthena takes the skill away at sign-in: the stones alone weighed three quarters of their limit,
+ * past half of which rAthena stops natural recovery. A hundred weigh 300, about a tenth.
+ */
+export const hocusGems = 100
+
+/**
  * The consumables a bot carries, as inventory rows like buildInventory's: potions, wings, arrows (the Neutral
  * Arrows worn in the ammunition slot), gemstones, bottles and its homunculus's food.
  */
@@ -1520,9 +1528,8 @@ export function buildSupplies(bot, job = jobOf(bot.job)) {
   if (job.gems) addItem(consumables.blueGem, job.gems)
   if (job.yggLeaves) addItem(consumables.yggLeaf, job.yggLeaves)
   if (job.yellowGems) {
-    // World Professors carry 500 Yellow Gemstones (paired with Mistress Card + Gym Pass ALL_INCCARRY = 500 Hocus rolls!).
-    const extraHocusGems = (bot.role && bot.role !== "battleground" && !bot.gearTier && job.name === "Professor") ? 480 : 0
-    addItem(consumables.yellowGem, job.yellowGems + extraHocusGems)
+    const world = bot.role && bot.role !== "battleground" && !bot.gearTier
+    addItem(consumables.yellowGem, world && job.name === "Professor" ? hocusGems : job.yellowGems)
   }
   if (job.name === "Professor") addItem(consumables.cobweb, 12)
   if (bot.role && bot.role !== "battleground" && !bot.gearTier) {
@@ -1733,10 +1740,6 @@ export function batchLoadoutStatements(entries) {
       }
       for (const [id, lv] of buildSkills(job)) {
         skillRows.push(`(${charId}, ${id}, ${lv}, 0)`)
-      }
-      // World Professors receive Gym Pass Enlarge Weight Limit (ALL_INCCARRY 681 Lv 10, IsQuest=true) so 500 Yellow Gems stay <50% weight.
-      if (bot.role && bot.role !== "battleground" && !bot.gearTier && job.name === "Professor") {
-        skillRows.push(`(${charId}, ${skills.enlargeWeight}, 10, 0)`)
       }
     }
     statements.push(`DELETE FROM inventory WHERE char_id IN (${ids});`)

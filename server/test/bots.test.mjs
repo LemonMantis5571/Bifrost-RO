@@ -10,7 +10,7 @@ import {
 } from "../bots.mjs"
 import { buildSkills, startingZeny, statCost, statusPoints, zenyRefillStatement } from "../bots/builds.mjs"
 import { damageRates } from "../bots/elements.mjs"
-import { createAidPlan, rallyPoint } from "../bots/recovery.mjs"
+import { createAidPlan, deadlyMaps, noteDeath, rallyPoint } from "../bots/recovery.mjs"
 import { companionRecovery, companionRests, partyAllies, regroupAfterDefeat } from "../bots/combat.mjs"
 import { facingAfter } from "../bots/navigation.mjs"
 
@@ -1394,4 +1394,23 @@ test("a start gives signed-out bots below their starting zeny that back, and lea
   // A bot is set up with the same purse the refill gives back.
   const created = batchCharacterStatements([{ bot: roster[0], accountId: 2000000, spawn: { map: "prontera", x: 156, y: 185 } }], [])
   assert.ok(created.includes(` ${startingZeny}, 99999,`))
+})
+
+test("a bot keeps away for half an hour from a map where it died twice in ten minutes, then tries again", () => {
+  const minute = 60000
+  let deaths = []
+  deaths = noteDeath(deaths, "abbey01", 0)
+  assert.equal(deadlyMaps(deaths, minute).size, 0, "one death is bad luck")
+  deaths = noteDeath(deaths, "abbey01", 4 * minute)
+  assert.deepEqual([...deadlyMaps(deaths, 5 * minute)], ["abbey01"])
+  assert.equal(deadlyMaps(deaths, 33 * minute).size, 1, "29 minutes after the last death it still keeps away")
+  assert.equal(deadlyMaps(deaths, 35 * minute).size, 0, "half an hour after the last death it may go back")
+  // Two deaths far apart are not a pattern, and other maps are not touched.
+  const apart = noteDeath(noteDeath([], "nif_fild01", 0), "nif_fild01", 25 * minute)
+  assert.equal(deadlyMaps(apart, 26 * minute).size, 0)
+  // Only the last dozen deaths in the last forty minutes are kept.
+  let many = []
+  for (let i = 0; i < 20; i++) many = noteDeath(many, "gl_church", i * minute)
+  assert.equal(many.length, 12)
+  assert.equal(noteDeath(many, "prt_fild08", 80 * minute).length, 1)
 })

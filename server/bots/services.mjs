@@ -1,5 +1,5 @@
 // Bifrost bots buy supplies, sell drops and visit Kafras through ordinary rAthena dialogs.
-import { sellable, shoppingList, storable } from "./errands.mjs"
+import { sellable, shoppingList, storable, supplyLimits } from "./errands.mjs"
 import { questItems } from "./quests.mjs"
 
 const between = (low, high, random) => low + random() * (high - low)
@@ -52,7 +52,10 @@ export async function shop(bot, npc, vendor, questItem, hooks) {
   else bot.session.shopClose()
 }
 
-/** At a Kafra: saves the respawn point here, or opens storage and puts the cards in (npc/kafras/functions_kafras.txt). */
+/**
+ * At a Kafra: saves the respawn point here, or opens storage and puts in the cards and any supplies beyond twice
+ * what the bot restocks to (errands.mjs storable; npc/kafras/functions_kafras.txt).
+ */
 export async function kafra(bot, npc, step, hooks) {
   if (step === "save") {
     const result = await hooks.talk(npc.id, [/^Save$/])
@@ -65,7 +68,8 @@ export async function kafra(bot, npc, step, hooks) {
   const opened = bot.until(event => event.type === "storageCount", "the storage", 9000).catch(() => undefined)
   const result = await hooks.talk(npc.id, [/^Use Storage$/])
   if (!result.ok || !(await opened)) return
-  for (const item of storable(bot.inventory, hooks.keep())) {
+  const limits = bot.companion?.owner || bot.companion?.pending ? undefined : supplyLimits(bot.job)
+  for (const item of storable(bot.inventory, hooks.keep(), limits)) {
     bot.session.storagePut(item.index, item.amount)
     await hooks.pause(between(300, 700, bot.random))
   }

@@ -4,7 +4,7 @@
 // NPCs are rAthena's own (npc/kafras/kafras.txt, npc/merchants/shops.txt); this module only decides, so that the
 // choices can be tested without a server. server/bots.mjs walks the bots there and talks to the NPCs.
 
-import { consumables } from "./builds.mjs"
+import { consumables, hocusGems } from "./builds.mjs"
 
 // Town Kafras with the place each one stands (rAthena npc/kafras/kafras.txt at the pinned commit). `save` is
 // false where the Kafra's menu has no Save (F_Kafra menu 2 in Niflheim: storage only). Rachel, Veins, Hugel and
@@ -37,7 +37,9 @@ export const kafraNpcSprites = Object.freeze([112, 113, 114, 115, 116, 117, 721,
 // stands on and, for one inside a shop, the door on the town map that leads into its room (npc/warps/cities; each
 // door was checked to reach the dealer on the server's map cache). Morocc's stand in the ruins north of town in
 // Pre-Renewal; Payon's in the street sells Red Potions and wings only. Izlude, Geffen, Einbroch and Rachel are
-// left out: their dealer's room is reached through other rooms, not from a street door.
+// left out: their dealer's room is reached through other rooms, not from a street door. So is Lighthalzen: its
+// dealer's door (324,301) stands in the slums, which no street joins to the rest of the city on the map cache.
+// Bots that saved there walked at the door for good, never restocked, and died again and again.
 export const toolDealers = Object.freeze({
   prontera: { map: "prt_in", x: 126, y: 76, door: { x: 134, y: 221 } },
   payon: { map: "payon", x: 159, y: 96 },
@@ -51,7 +53,6 @@ export const toolDealers = Object.freeze({
   gonryun: { map: "gonryun", x: 147, y: 84 },
   louyang: { map: "lou_in02", x: 239, y: 176, door: { x: 136, y: 97 } },
   hugel: { map: "hu_in01", x: 241, y: 368, door: { x: 92, y: 167 } },
-  lighthalzen: { map: "lhz_in03", x: 239, y: 106, door: { x: 324, y: 301 } },
   xmas: { map: "xmas_in", x: 40, y: 38, door: { x: 120, y: 131 } },
   moscovia: { map: "mosk_in", x: 21, y: 254, door: { x: 223, y: 174 } },
   veins: { map: "ve_in", x: 243, y: 303, door: { x: 230, y: 166 } },
@@ -138,14 +139,44 @@ export function sellable(inventory, keep, questItems = new Set()) {
   return out
 }
 
-/** What a bot puts into Kafra storage: cards it found, which players keep rather than sell. */
-export function storable(inventory, keep) {
+/** How many of each class supply a bot with `job` means to carry (item id to amount), as it restocks them. */
+export function supplyLimits(job) {
+  const limits = new Map(supplyTargets(job).map(([id, target]) => [id, target]))
+  // A build sets out with more Yggdrasil Leaves, and a Professor with more Yellow Gemstones, than it restocks to:
+  // what it starts with is never surplus.
+  if (job?.yggLeaves) limits.set(consumables.yggLeaf, Math.max(limits.get(consumables.yggLeaf) ?? 0, job.yggLeaves))
+  if (job?.yellowGems && job.name === "Professor") limits.set(consumables.yellowGem, Math.max(job.yellowGems, hocusGems))
+  return limits
+}
+
+/**
+ * What a bot puts into Kafra storage: cards it found, which players keep rather than sell, and supplies beyond
+ * twice what it means to carry (`limits`, from `supplyLimits`), down to that amount. Professors once carried 500
+ * Yellow Gemstones, three quarters of their weight limit: past half of it rAthena stops natural recovery, and they
+ * went to town after every short hunt for a weight that no shop takes away.
+ */
+export function storable(inventory, keep, limits = new Map()) {
   const out = []
   for (const item of inventory.values()) {
-    if (item.kind !== cardKind || keep.has(item.id) || item.count <= 0) continue
+    if (item.count <= 0) continue
+    const limit = limits.get(item.id)
+    if (limit !== undefined && item.count > limit * 2 && !item.equipped) {
+      out.push({ index: item.index, amount: item.count - limit, id: item.id })
+      continue
+    }
+    if (item.kind !== cardKind || keep.has(item.id)) continue
     out.push({ index: item.index, amount: item.count, id: item.id })
   }
   return out
+}
+
+/**
+ * Whether a Tool Dealer can top this bot up: zeny to pay and room for a few potions under the 45% weight
+ * `shoppingList` buys up to (rAthena sends weights in tenths). A bot that cannot buy anything there must not go
+ * back for potions after every hunt.
+ */
+export function canRestock({ zeny = 0, weight = 0, maxWeight = 0 } = {}) {
+  return zeny >= 1000 && (maxWeight <= 0 || Math.floor(maxWeight * 0.45) - weight >= shopWeights[501] * 5)
 }
 
 /**
@@ -191,7 +222,8 @@ export function townServices(town) {
  * sell and to store), `huntedMs` since its last trip to town and `huntLengthMs`, whether it may lead a hunting
  * party now (`partyOk`), and whether a quest is there for it (`questOk`, bots/quests.mjs chooseQuest) and already
  * in its Quest Log (`questOpen`). Returns { kind: "town", town, steps } with steps "save", "storage" and "shop" in
- * the order a player does them, { kind: "party" } or { kind: "quest" }.
+ * the order a player does them, { kind: "party" } or { kind: "quest" }. `restock` false (`canRestock`) says no shop
+ * can top it up, so running short of potions or wings is no reason to go.
  */
 export function chooseErrand(state, random = Math.random) {
   const { role, town } = state
@@ -200,7 +232,8 @@ export function chooseErrand(state, random = Math.random) {
   const needsSave = Boolean(kafra?.save) && state.saveMap !== town
   if (role === "hunter") {
     const heavy = state.maxWeight > 0 && state.weight / state.maxWeight >= 0.42
-    const low = state.potions < 12 || state.wings < 2
+    // Short of potions or wings counts only when a Tool Dealer can sell them to this bot (`canRestock`).
+    const low = state.restock !== false && (state.potions < 12 || state.wings < 2)
     const done = state.huntedMs >= state.huntLengthMs
     // Well supplied, a hunter goes for a quest now and then instead of its usual ground: one it is on, most times.
     if (!heavy && !low && !done) return state.questOk && random() < (state.questOpen ? 0.7 : 0.35) ? { kind: "quest" } : undefined
@@ -217,7 +250,7 @@ export function chooseErrand(state, random = Math.random) {
   const options = []
   if (state.partyOk && role !== "buffer") options.push(["party", role === "wanderer" ? 3 : 1.5])
   if (state.questOk && role !== "buffer") options.push(["quest", state.questOpen ? 4 : 2])
-  if (shop) options.push(["shop", state.potions < 25 || state.wings < 5 || state.loot > 0 ? 4 : 0.5])
+  if (shop) options.push(["shop", (state.restock !== false && (state.potions < 25 || state.wings < 5)) || state.loot > 0 ? 4 : 0.5])
   if (kafra) options.push(["storage", state.cards > 0 ? 3 : 0.4])
   if (!options.length) return undefined
   options.push(["stay", 1.5])

@@ -37,7 +37,7 @@ import {
   ownBaseFor, queueForMap, queueWants, raiderReach, refugeFor, retreating, sideFor, teamFocus, teamShape,
   marchIndependently, unstackCell, withBattlefieldWalls,
 } from "./bots/battle.mjs"
-import { createAidPlan } from "./bots/recovery.mjs"
+import { createAidPlan, deadlyMaps, noteDeath } from "./bots/recovery.mjs"
 import { applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor } from "./bots/progression.mjs"
 import { loadCombatData } from "./bots/elements.mjs"
 import { afterCastDelays, buffsLeft, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, orderedBuff, partyAllies, regroupAfterDefeat, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
@@ -48,8 +48,8 @@ import {
   portalSprites, stepToward, towerGateFor, trackWalks, walkDurationMs, wanderTarget, withoutDoors,
 } from "./bots/navigation.mjs"
 import {
-  baseTownFor, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyName, pickCompanions,
-  potionCount, sellable, storable, supplyVendor, toolDealers,
+  baseTownFor, canRestock, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyName, pickCompanions,
+  potionCount, sellable, storable, supplyLimits, supplyVendor, toolDealers,
 } from "./bots/errands.mjs"
 import {
   applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, questItems, sparedMonsters,
@@ -410,6 +410,15 @@ export async function runBots({
     sitting = false
     dead = false
     deadSince = 0
+    // Where and when this bot died lately (bots/recovery.mjs noteDeath), so it keeps away from where it keeps dying.
+    deaths = []
+    // When the bot last asked to walk somewhere, and how long it has stood within two cells while asking: the
+    // stranded rescue in #soloTick (#strandedRescue).
+    walkWantedAt = 0
+    strandedFor = stillness({ slack: 2 })
+    strandedRescueAt = 0
+    // The free cell a resting bot walks to before it sits, and until when it tries.
+    restSpot
     target
     units = new Map()
     groundItems = new Map()
@@ -1543,6 +1552,7 @@ export async function runBots({
               this.performingUntil = 0
               if (activeHunt) this.huntDeaths = { hunt: activeHunt.id, count: (this.huntDeaths?.hunt === activeHunt.id ? this.huntDeaths.count : 0) + 1 }
               if(this.life)remember(this.life,{kind:"died",map:this.map},now)
+              this.deaths = noteDeath(this.deaths, this.map, now)
             }
           } else {
             const unit = this.units.get(event.id)
@@ -2052,7 +2062,8 @@ export async function runBots({
       if(this.#withParty())this.worldExplore=undefined
       if(now >= this.foundingUntil && goal!==previousGoal && goal==="explore" && !this.party && !this.errand && this.hp>this.maxHp*0.6 && this.weight<this.maxWeight*0.45){
         const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 4 })
-        const zone=huntZones.filter(zone=>zone.map!==this.map&&zone.level<=levelOf(this.plan)&&zone.level>=levelOf(this.plan)-25)
+        // Never without potions, and never where it keeps dying: Lighthalzen's bots set out with none and died over and over.
+        const zone=potionCount(this.inventory)<10?undefined:huntZones.filter(zone=>zone.map!==this.map&&zone.level<=levelOf(this.plan)&&zone.level>=levelOf(this.plan)-25&&!this.#avoids(zone.map,now))
           .sort((a,b)=>(this.life.visits[a.map]??0)-(this.life.visits[b.map]??0)).slice(0,6)
           .find(zone => cost(zone.map) !== undefined)
         if(zone)this.worldExplore={zone,until:this.life.goalUntil}
@@ -2774,6 +2785,7 @@ export async function runBots({
       let here = this.#livePosition(now)
       if (!this.grid || !here || !target) return false
       if (distance(here, target) <= (exact ? 0.5 : 1.2)) return false
+      if (distance(here, target) > 2) this.walkWantedAt = now
 
       // Detect silent server walk refusals (e.g. hitlock/freeze left the server behind `this.position`, pushing the
       // next leg past rAthena's 17-step `max_walk_path`): step shorter, then snap back to `lastConfirmedFrom` to resync.
@@ -3123,6 +3135,11 @@ export async function runBots({
     async #followRoute(goal, now) {
       goal = normalizeMapName(goal)
       if (!goal || goal === this.map || !this.position || this.dead) return false
+      // A map where this bot died twice lately is off its list for a while: every caller then does something else.
+      if (this.#avoids(goal, now)) {
+        this.routeNote = `keeps away from ${goal}, where it died twice lately`
+        return false
+      }
       if (!this.grid) {
         this.routeNote = "the map's cells are still loading"
         return true
@@ -3250,7 +3267,12 @@ export async function runBots({
 
     /** A hunting ground (or, for town roles, a town) this bot can walk, sail or teleport to from here, near ones first. */
     #reachableHome() {
-      const zones = this.plan.role === "hunter" ? huntZones.filter(zone => fitsLevel(zone.map, levelOf(this.plan))) : townZones
+      const now = Date.now()
+      // After a death in the last half hour a hunter steps down to grounds at or below its own level, and leaves
+      // out the maps where it keeps dying, until it is stronger: Zalyn2 (77) died seven times in a row in the
+      // Cursed Abbey (81), warping back from Prontera each time.
+      const level = levelOf(this.plan) - (this.deaths.some(death => now - death.at < 30 * 60000) ? 5 : 0)
+      const zones = this.plan.role === "hunter" ? huntZones.filter(zone => fitsLevel(zone.map, level) && !this.#avoids(zone.map, now)) : townZones
       const costTo = worldCostsFrom(travelGraph, this.map, { maxCost: 12, blockedEdges: this.blockedEdges })
       const options = []
       for (const zone of zones) {
@@ -3265,6 +3287,55 @@ export async function runBots({
       options.sort((a, b) => a.cost - b.cost)
       const { zone } = pick(options.slice(0, 6), this.random)
       return { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius }
+    }
+
+    /**
+     * Whether this bot keeps away from `map` for now, because it died there twice lately (bots/recovery.mjs
+     * deadlyMaps). Only its own choices count: a player's companion, an MVP squad, a party member following its
+     * leader, and battleground or siege maps go where they are sent. Towns are never avoided.
+     */
+    #avoids(map, now = Date.now()) {
+      map = normalizeMapName(map)
+      if (!map || !this.deaths.length || this.companion?.owner || this.companion?.pending || activeHunt) return false
+      if (this.errand?.kind === "member" || this.errand?.kind === "mvp") return false
+      if (townMapSet.has(map) || isBattlegroundMap(map) || isCastleMap(map)) return false
+      return deadlyMaps(this.deaths, now).has(map)
+    }
+
+    /**
+     * A bot that has asked to walk for 40 seconds and stayed within two cells cannot get where it is going from
+     * where it stands: Lighthalzen's slums, where the Tool Dealer's door lets out, join no street of the city on
+     * the server's map cache, and a dozen bots stood on that one cell for good. The first time it forgets the
+     * walk and plans again (a wanderer's cell behind a wall, say); stranded again within three minutes, it uses a
+     * Butterfly Wing, or else a Fly Wing, as a player would, or gives up what it was doing. Bifrost's own rescue.
+     */
+    #strandedRescue(now) {
+      if (now - this.walkWantedAt > 3000 || this.dead || this.sitting || this.busyDialog) {
+        this.strandedFor = stillness({ slack: 2 })
+        return false
+      }
+      const stillMs = this.strandedFor(this.position, now)
+      if (stillMs < 40000) return false
+      if (this.companion?.owner || this.companion?.pending || activeHunt || isBattlegroundMap(this.map) || isCastleMap(this.map)) return false
+      const again = now - this.strandedRescueAt < 180000
+      this.strandedRescueAt = now
+      this.strandedFor = stillness({ slack: 2 })
+      this.route = undefined
+      this.longWalk = undefined
+      this.townGoal = undefined
+      this.restSpot = undefined
+      if (!again) return true
+      const wing = findItem(this.inventory, consumables.butterflyWing) ?? findItem(this.inventory, consumables.flyWing)
+      if (wing) {
+        this.session.use(wing.index)
+        this.lastItemAt = now
+        return true
+      }
+      // No wing to leave by: drop the goal it could not reach and stay away from it for a while.
+      this.worldExplore = undefined
+      this.homeUnreachableUntil = now + 300000
+      if (this.errand && this.errand.kind !== "member" && this.errand.kind !== "mvp") this.#endErrand()
+      return true
     }
 
     /** Whether this bot needs to travel to another map (or enter ET from `e_tower`) to rejoin its party leader. */
@@ -4071,8 +4142,9 @@ export async function runBots({
         maxWeight: this.maxWeight,
         potions: potionCount(this.inventory),
         wings: findItem(this.inventory, consumables.butterflyWing)?.count ?? 0,
+        restock: canRestock({ zeny: this.zeny, weight: this.weight, maxWeight: this.maxWeight }),
         loot: sellable(this.inventory, keep, questItems(this.questLog)).length,
-        cards: storable(this.inventory, keep).length,
+        cards: storable(this.inventory, keep, this.companion?.owner || this.companion?.pending ? undefined : supplyLimits(this.job)).length,
         huntedMs: now - this.huntStartedAt,
         huntLengthMs: this.huntLengthMs,
         partyOk: this.#mayLeadParty(),
@@ -5493,6 +5565,27 @@ export async function runBots({
       return this.#pause(800)
     }
 
+    /**
+     * Walks a resting bot to a free cell within five of where it stands when another character is within a cell
+     * of it. True while it is on its way; false once it is there, or after eight seconds of trying.
+     */
+    #restSpot(now) {
+      if (this.restSpot && this.restSpot.map === this.map && now < this.restSpot.until) {
+        if (distance(this.#livePosition(now), this.restSpot) <= 1.2) {
+          this.restSpot.until = 0
+          return false
+        }
+        return this.#walkToward(this.restSpot)
+      }
+      if (this.restSpot?.map === this.map && now - this.restSpot.chosenAt < 60000) return false
+      const occupied = this.#occupiedPlayerPositions()
+      if (!occupied.some(pos => distance(pos, this.position) < 1.5)) return false
+      const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, this.position, 5, occupied, this.random)
+      if (!spot || distance(spot, this.position) < 1.5) return false
+      this.restSpot = { map: this.map, x: spot.x, y: spot.y, until: now + 8000, chosenAt: now }
+      return this.#walkToward(this.restSpot)
+    }
+
     /** Positions of other standing/sitting/vending characters on this map, used to avoid clumping in cities. */
     #occupiedPlayerPositions() {
       const positions = []
@@ -5516,6 +5609,7 @@ export async function runBots({
     async #soloTick() {
       const now = Date.now()
       train(this, now)
+      if (this.#strandedRescue(now)) return this.#pause(1500)
       if (this.#serveBuffOrder(now)) return this.#pause(450)
       if (workshopTick(this, now)) return this.#pause(1200)
       if (now >= this.foundingUntil && marketTick(this, now, {
@@ -5523,6 +5617,9 @@ export async function runBots({
         walk: spot => this.#walkToward(spot), stopped: () => stopping,
       })) return this.#pause(1200)
       if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(this.#combatContext(now,this.position),10).length) {
+        // Not on the cell it came in on: bots arrive on the same few cells (the save point, a Warper's landing),
+        // and every resting bot sat down where it stood, a dozen to a cell. It picks a free cell close by first.
+        if (!this.sitting && this.position && this.#restSpot(now)) return this.#pause(700)
         if(!this.sitting)this.session.sit(true)
         return this.#pause(3000)
       }
@@ -5533,6 +5630,7 @@ export async function runBots({
         && await this.#upgradeEquipment(now)) return this.#pause(700)
       if(this.worldExplore && now>=this.worldExplore.until)this.worldExplore=undefined
       if (!this.worldExplore && now >= this.nextErrandAt && !this.dead && this.position && this.grid && this.#startErrand(now)) return this.#pause(300)
+      if (this.worldExplore && this.#avoids(this.worldExplore.zone.map, now)) this.worldExplore = undefined
       const homeZone = this.worldExplore?.zone ?? this.plan.home ?? (this.plan.role === "hunter" ? { map: places.field.map, ...places.field.home, radius: 28 } : { map: places.town.map, ...places.town.home, radius: 14 })
       const homeAnchor = this.map === homeZone.map ? { x: homeZone.x, y: homeZone.y } : (this.position ?? places.town.home)
 
