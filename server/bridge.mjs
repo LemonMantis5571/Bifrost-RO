@@ -82,11 +82,29 @@ async function putInPlace(temp, binary, source) {
 
 const temporaryPath = binary => binary.replace(/(\.exe)?$/i, ".next$1")
 
+// The whole body of a response, telling `progress` how many bytes have come of how many (0 when unknown).
+async function readBody(response, progress) {
+  const total = Number(response.headers?.get?.("content-length")) || 0
+  if (!response.body?.getReader) return Buffer.from(await response.arrayBuffer())
+  const reader = response.body.getReader()
+  const chunks = []
+  let received = 0
+  progress(0, total)
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    chunks.push(value)
+    received += value.length
+    progress(received, total)
+  }
+  return Buffer.concat(chunks)
+}
+
 // Downloads a release binary and checks it against the manifest's SHA-256 before it may run.
-export async function downloadBridge({ prebuilt, binary, source, fetch = globalThis.fetch, timeout = 120_000 }) {
+export async function downloadBridge({ prebuilt, binary, source, fetch = globalThis.fetch, timeout = 120_000, progress = () => {} }) {
   const response = await fetch(prebuilt.url, { signal: AbortSignal.timeout(timeout) })
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
-  const bytes = Buffer.from(await response.arrayBuffer())
+  const bytes = await readBody(response, progress)
   if (createHash("sha256").update(bytes).digest("hex") !== prebuilt.sha256) throw new Error("the file does not match the release's checksum")
   await mkdir(path.dirname(binary), { recursive: true })
   const temp = temporaryPath(binary)
@@ -113,7 +131,7 @@ export const noBridgeProblem = "Bifrost could not download a prebuilt bridge for
 // Makes sure the bridge matches host/. Returns how: "current" (nothing to do), "downloaded", "built", or "kept"
 // (the binary already there stays, because no new one could be had or the old one is running). Throws when there
 // is no bridge at all.
-export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, run, log = () => {} }) {
+export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, run, log = () => {}, progress }) {
   const source = await bridgeFingerprint(hostDir)
   if (existsSync(binary) && (await builtFrom(binary)) === source) return "current"
   const inUse = "Another Bifrost on this computer is running the bridge, so the one in place stays until it stops."
@@ -121,7 +139,7 @@ export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, ru
   if (prebuilt) {
     log(`Downloading the prebuilt bridge (${prebuilt.tag})…`)
     try {
-      if (await downloadBridge({ prebuilt, binary, source, fetch })) return "downloaded"
+      if (await downloadBridge({ prebuilt, binary, source, fetch, progress })) return "downloaded"
       log(inUse)
       return "kept"
     } catch (error) {

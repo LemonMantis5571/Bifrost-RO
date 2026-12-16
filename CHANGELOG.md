@@ -2,6 +2,12 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## Unreleased
+
+- **Bifrost Desktop App for Windows.** A one-click installer (`Bifrost-Setup-<version>.exe`) sets Bifrost up without Git, Node.js or a terminal. It checks Docker Desktop, WSL and virtualization and explains each problem with a button that fixes it, then waits for Docker. It finds your Ragnarok Online folder and downloads the game server with a progress bar. It shows the **Play** and **Friends** links with copy buttons and a **Share with friends** switch (a Cloudflare link through a bundled `cloudflared`, or the same Wi-Fi with a QR code), and it turns bot players, helper NPCs and battleground bots on or off. It keeps running in the tray, stops the game server cleanly when you quit, and updates itself from GitHub Releases. macOS (dmg) and Linux (AppImage) builds come from the same release job. The installers are not code-signed yet, so Windows SmartScreen warns on the first run.
+- **Hosts Without Go Need This Release.** The bridge can now route a game port to another local port, which lets a second Bifrost run beside another one. Hosts without Go take the bridge from the release that matches their `host/` source, so they need this release's bridge to start.
+- **Same-Wi-Fi Links Skip Virtual Network Cards.** `--share lan` puts virtual machines' network cards (VirtualBox, Hyper-V, VMware) after the computer's real one, so the Friends link and QR code use the address phones can reach.
+
 ## v0.11.0 — 2026-12-14
 
 - **Custom costumes and Wardrobe.** Hosts can publish layered PNG outfits in **Admin → Costumes**. Players can preview eight directions and wear or remove a look in **Field Journal → Wardrobe**. A full outfit replaces job clothing while keeping the character’s hair, equipment, stats and combat actions. The editor previews movement, attacks and casting.

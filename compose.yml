@@ -49,10 +49,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # The login, char and map servers, on this computer only. A second Bifrost on the same computer (the desktop
+    # app beside a checkout, or a test) publishes them on other ports through BIFROST_LOGIN_PORT, BIFROST_CHAR_PORT
+    # and BIFROST_MAP_PORT; the bridge routes the usual ports there (bridgeAllow in server/launcher.mjs).
     ports:
-      - "127.0.0.1:6900:6900"
-      - "127.0.0.1:6121:6121"
-      - "127.0.0.1:5121:5121"
+      - "127.0.0.1:${BIFROST_LOGIN_PORT:-6900}:6900"
+      - "127.0.0.1:${BIFROST_CHAR_PORT:-6121}:6121"
+      - "127.0.0.1:${BIFROST_MAP_PORT:-5121}:5121"
     # Ready once all three servers listen and the map server has signed in to the character server. The map
     # server opens its port before that, and until then the character server leaves a player who picks a
     # character waiting with no answer. Both are read from /proc/net/tcp: a listening socket on 6900 (1AF4),

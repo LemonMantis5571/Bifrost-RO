@@ -14,13 +14,14 @@ Guidance for coding agents working on Bifrost. Read [README.md](README.md) first
 
 - Plain ES modules (`.mjs`) on Node 22 and modern browsers. The client has no build step, no framework and no bundler; the browser loads `client/` as it is. Go code lives in `host/` and uses the standard library plus `coder/websocket`.
 - Add a dependency only when the standard library cannot do the job; the Node side has one (`yaml`).
+- **The desktop app in `launcher/` is the one exception.** It is TypeScript with Electron, React, Vite (electron-vite), Tailwind and shadcn/ui, with its own `package.json`, lockfile and build step, and `electron-updater` as its only runtime dependency. It reuses Bifrost's modules (`server/host-session.mjs`, `server/docker-doctor.mjs`, `server/launcher.mjs`) and never copies them; logic both the terminal and the app need goes in `server/`. Keep the shadcn components' stock look: add one with `npx shadcn@latest add <name>` in `launcher/`, then fix its `from "cn"` import to `@/lib/utils`, give it a header comment and remove the `cn` package the CLI adds. [launcher/README.md](launcher/README.md) says how to run, test, package and release it.
 - Each file opens with a comment that says what the module is for. Comments are full sentences that give the reason, the source or the gotcha, not a restatement of the code.
 - Commit messages: `feat:`, `fix:`, `docs:`, `test:` or `chore:`, then what changed for the player or the host.
 
 ## Testing
 
 - `npm test` is the gate, and CI (`.github/workflows/ci.yml`) is the source of truth: it also starts the Compose stack and runs `npm run test:rathena` with two live players.
-- **A new client test file must be added to the `test:client` list in `package.json`**; that list is explicit. Server tests are picked up by the `server/test/*.test.mjs` glob, and Go tests by `go -C host test ./...`.
+- **A new client test file must be added to the `test:client` list in `package.json`**; that list is explicit. Server tests are picked up by the `server/test/*.test.mjs` glob, and Go tests by `go -C host test ./...`. The desktop app's tests run apart: `npm test --prefix launcher` (vitest), with `npm run typecheck --prefix launcher`; CI runs both.
 - Tests that read real game files run only when `BIFROST_GAME_ASSETS` points at an install; otherwise they skip.
 - Behaviour that needs the game (rendering, effects, windows) is verified in the running game, not only in tests: start a host, open the invite, and look. The `bifrost-director` MCP server in `.mcp.json` drives and films the game; in the page, `window.bifrost` exposes `state`, `scene`, `controls`, `display` and `snapshot()` for inspection.
 
@@ -30,6 +31,8 @@ Guidance for coding agents working on Bifrost. Read [README.md](README.md) first
 - **Saving rates, rules, the start point or the message of the day in the admin page restarts the game server**, which signs out everyone online; change those only when nobody is playing. NPC switches, the Warper mode and the battleground settings apply live (`settingsRequireRestart` in `server/admin.mjs`).
 - A changed NPC script under `rathena/npc/` reaches a running server without a restart: `docker compose cp` it into `/rathena/npc/custom/`, then `@loadnpc` (new file) or `@reloadnpcfile` (changed file) from an administrator account. `docker compose build game` makes the next start include it.
 - `node scripts/account.mjs` creates accounts; give a test account administrator rights (group 99) only while you need `@commands`, then set it back to 0.
+- **A second stack beside the user's**: set `COMPOSE_PROJECT_NAME` (for example `bifrost-e2e`) and move its game ports with `BIFROST_LOGIN_PORT`, `BIFROST_CHAR_PORT` and `BIFROST_MAP_PORT` (16900, 16121, 15121). The bridge then routes the client's standard ports to them (`-allow 127.0.0.1:6900=127.0.0.1:16900`), so its links work. Run it from a copy of the files with its own `.bifrost/` (the desktop app's data folder, `BIFROST_APP_ROOT`), not from the user's checkout, and pass `--port` and `--admin-port`: `npm start` does not read `BIFROST_PORT`. Remove it afterwards with `docker compose -p bifrost-e2e down -v`.
+- **Never take the focus while the user plays.** Run the desktop app with `BIFROST_HIDDEN_TEST=1`: its windows render offscreen and nothing opens (no tray, notification, browser or Docker Desktop); drive it with `--remote-debugging-port`. Install it silently (`Bifrost-Setup-<version>.exe /S /D=<scratch folder>`), stop what you started by process id, and hide every console a test starts.
 
 ## Releases and the prebuilt bridge
 
@@ -37,6 +40,7 @@ Guidance for coding agents working on Bifrost. Read [README.md](README.md) first
 - `host/bin/bifrost-host(.exe).source` records the fingerprint the binary was made from. `npm run build` writes it too, so a local build is used as it is.
 - On Windows a running bridge cannot be replaced. When another host from the same checkout is running (the user's often is), the launcher keeps the binary in place; never stop their host to swap it.
 - Bump the version and add its `CHANGELOG.md` section in the same commit (`server/test/releases.test.mjs` checks the section exists). The tag must be `v` plus that version, or the release workflow stops. Pushing a tag publishes a release, so ask first.
+- A tag also builds the desktop app on Windows, Linux and macOS with that release's bridge and adds its installers and update files to the release (`release.yml`'s `app` job). Installed apps update themselves from them, so a tag ships to every app player.
 
 ## Protocol gotchas
 

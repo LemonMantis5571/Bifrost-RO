@@ -104,9 +104,13 @@ test("a matching release binary is downloaded, checked and stamped; a current on
   const source = await bridgeFingerprint(hostDir)
   const { fetch } = fakeFetch(release({ source }))
   const go = fakeGo()
-  const how = await prepareBridge({ hostDir, binary, version: "0.2.0", fetch, hasGo: () => true, run: go.run })
+  const seen = []
+  const how = await prepareBridge({ hostDir, binary, version: "0.2.0", fetch, hasGo: () => true, run: go.run, progress: (received, total) => seen.push([received, total]) })
   assert.equal(how, "downloaded")
   assert.equal(await readFile(binary, "utf8"), "prebuilt")
+  // The download's progress, from nothing to every byte of the file.
+  assert.deepEqual(seen[0], [0, 0])
+  assert.equal(seen.at(-1)[0], "prebuilt".length)
   assert.equal(await builtFrom(binary), source)
   assert.equal(go.calls.length, 0)
 

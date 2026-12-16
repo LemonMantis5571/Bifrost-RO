@@ -1,0 +1,76 @@
+// The window: a header with the version, any update and the logs, then the screen for the stage the main process
+// says Bifrost is in. Every button sends an action to the main process; the screens only draw the state it sends.
+import { useEffect, useState } from "react"
+import { Download, ScrollText } from "lucide-react"
+import type { LauncherState } from "../../shared/api"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { LogsDialog } from "@/components/logs-dialog"
+import { StageLabel } from "@/components/stages"
+import { Checklist } from "@/screens/checklist"
+import { FolderScreen } from "@/screens/folder"
+import { LinksScreen } from "@/screens/links"
+import { Busy, Failed, Stopped } from "@/screens/status"
+import { StartScreen } from "@/screens/start"
+import { act } from "@/lib/act"
+
+export function App() {
+  const [state, setState] = useState<LauncherState>()
+  const [logsOpen, setLogsOpen] = useState(false)
+
+  useEffect(() => {
+    window.bifrost.state().then(setState)
+    return window.bifrost.onState(setState)
+  }, [])
+
+  if (!state) return null
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-6">
+        <span className="font-semibold">Bifrost</span>
+        <Badge variant="secondary">v{state.version}</Badge>
+        <div className="ml-auto flex items-center gap-2">
+          {state.update?.state === "downloading" && (
+            <Badge variant="outline">Downloading Bifrost {state.update.version}: {Math.round(state.update.percent ?? 0)}%</Badge>
+          )}
+          {state.update?.state === "ready" && (
+            <Button size="sm" variant="outline" onClick={() => act({ type: "install-update" })}>
+              <Download /> Restart to update to {state.update.version}
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => setLogsOpen(true)}>
+            <ScrollText /> Logs
+          </Button>
+        </div>
+      </header>
+      <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-6 py-8">
+          <StageLabel phase={state.phase} />
+          <Screen state={state} openLogs={() => setLogsOpen(true)} />
+        </div>
+      </main>
+      <LogsDialog open={logsOpen} onOpenChange={setLogsOpen} />
+    </div>
+  )
+}
+
+function Screen({ state, openLogs }: { state: LauncherState; openLogs: () => void }) {
+  switch (state.phase) {
+    case "preparing":
+      return <Busy title="Getting Bifrost ready" text="Setting up Bifrost's files after installing or updating." />
+    case "checking":
+      return <Checklist state={state} />
+    case "folder":
+      return <FolderScreen state={state} />
+    case "starting":
+      return <StartScreen state={state} openLogs={openLogs} />
+    case "running":
+      return <LinksScreen state={state} openLogs={openLogs} />
+    case "stopping":
+      return <Busy title="Stopping Bifrost" text="The game server saves every character before it stops." />
+    case "stopped":
+      return <Stopped state={state} />
+    case "failed":
+      return <Failed state={state} openLogs={openLogs} />
+  }
+}

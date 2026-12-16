@@ -1,0 +1,8 @@
+# Build output, the gathered Bifrost files and downloaded programs, and the installers.
+node_modules/
+out/
+bundle/
+dist/
+build/*.png
+build/*.ico
+bundle-cache/

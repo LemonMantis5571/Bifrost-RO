@@ -1,0 +1,70 @@
+# How electron-builder packages the app (npm run package, scripts/package.mjs): an NSIS installer for Windows, a
+# dmg for macOS and an AppImage for Linux, each built on its own system. Bifrost's files, the bridge and cloudflared
+# come from launcher/bundle (scripts/bundle.mjs) as resources outside the app's archive, where the app copies or runs
+# them. Updates come from the repository's GitHub Releases (latest.yml and its kin, beside the installers).
+appId: io.github.lemonmantis5571.bifrost
+productName: Bifrost
+copyright: Bifrost contributors, GPL-3.0
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: bundle/bifrost
+    to: bifrost
+  # electron-builder always leaves out a node_modules folder at the top of a source, so Bifrost's one dependency
+  # (yaml) is copied as a source of its own.
+  - from: bundle/bifrost/node_modules
+    to: bifrost/node_modules
+  - from: bundle/bin
+    to: bin
+  - from: worker
+    to: worker
+  - from: build
+    to: icons
+    filter: ["*.png"]
+asar: true
+electronLanguages: [en-US]
+artifactName: Bifrost-Setup-${version}-${os}-${arch}.${ext}
+publish:
+  provider: github
+  owner: LemonMantis5571
+  repo: Bifrost-RO
+  releaseType: release
+
+# The architecture comes from the bundle (scripts/package.mjs passes --x64 or --arm64): its bridge and
+# cloudflared run on one, so each architecture is bundled and packaged on its own.
+win:
+  target: nsis
+  icon: build/icon.png
+  # No code signing yet (docs in launcher/README.md): Windows SmartScreen warns on the first run.
+  signAndEditExecutable: true
+
+nsis:
+  # One click: no questions, installed for this user only (no administrator rights), started when done.
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Bifrost
+  deleteAppDataOnUninstall: false
+  artifactName: Bifrost-Setup-${version}.${ext}
+
+mac:
+  target: dmg
+  category: public.app-category.games
+  icon: build/icon.png
+  # Unsigned until a Developer ID is set up; macOS asks the player to allow it in System Settings.
+  identity: null
+
+dmg:
+  artifactName: Bifrost-${version}-${arch}.${ext}
+
+linux:
+  target: AppImage
+  category: Game
+  icon: build/icon.png
+  artifactName: Bifrost-${version}-${arch}.${ext}

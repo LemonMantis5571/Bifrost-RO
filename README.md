@@ -19,6 +19,9 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
 
 ## Quick start
 
+> [!TIP]
+> **On Windows, the desktop app does all of this for you.** When a release lists `Bifrost-Setup-<version>.exe`, download it and open it: it installs Bifrost for your user, checks Docker Desktop (and WSL and virtualization) in plain words with a button for each fix, finds your Ragnarok Online folder, downloads the game server with a progress bar, and shows the **Play** and **Friends** links with a switch to share with friends. It also turns bot players, helper NPCs and battleground bots on or off. You do not need Git, Node.js or a terminal; you still need Docker Desktop, which the app helps you install. See [launcher/README.md](launcher/README.md).
+
 1. Install [Node.js 22.12+](https://nodejs.org/) and [Docker with Compose v2](https://docs.docker.com/get-docker/) (Docker Desktop on Windows and macOS), and have a Ragnarok Online installation with a readable, unencrypted `data.grf`.
 2. Get Bifrost and start it:
 
@@ -304,7 +307,8 @@ flowchart LR
 | Game server | `rathena/`, `compose.yml` | rAthena at a pinned commit, built for Pre-Renewal with packet version 20220406, plus Bifrost's NPC scripts and items. Runs in Docker Compose with MariaDB; its ports listen on 127.0.0.1 only. |
 | Admin page | `server/admin.mjs`, `server/admin-ui/` | A page and API on the host only: rates and rules, helper NPCs, accounts, characters, parties, logs and database backups. |
 | Bot players | `server/bots.mjs`, `server/bots/` | Scripted players. Each one runs the client's own session code in Node, signs in through the bridge like a browser, and plays its class: travelling, hunting, joining parties and answering party chat. |
-| Launcher | `scripts/host.mjs` | `npm start`: checks the machine, downloads the bridge from the matching release (or builds it with Go), starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. |
+| Launcher | `scripts/host.mjs`, `server/host-session.mjs` | `npm start`: checks the machine, downloads the bridge from the matching release (or builds it with Go), starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. `host-session.mjs` does the five steps and reports them as events; `host.mjs` prints them. |
+| Desktop app | `launcher/` | An Electron app with the same five steps (through `host-session.mjs`) behind a window: the Docker checklist (`server/docker-doctor.mjs`), the folder picker, progress bars, the links, sharing, start options and the tray. It is the one part with a build step; see [launcher/README.md](launcher/README.md). |
 
 The install is read in the client's order (`server/assets.mjs`): loose files first (`data/`, `System/`, `SystemEN/`, `BGM/`, `AI/` and `skin/`, or those folders under `dll_exe/`), then the archives in the `[Data]` section of `DATA.INI`, lowest number first. Without a readable `DATA.INI`, every GRF in the folder is read, smallest first. `server/grf.mjs` reads GRF versions 0x101 to 0x103, 0x200 and 0x300 (signed "Master of Magic" or "Event Horizon", and `.gpf` patches in the same format), with zlib, LZMA, stored and DES-encrypted entries and CP949 or UTF-8 file names. Archives that a private server scrambles with its own scheme, and the entries of kRO's protected archives, are skipped with a message.
 

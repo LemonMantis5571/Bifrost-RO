@@ -6,7 +6,9 @@
 //
 // It is deliberately not an open proxy: only targets on the allowlist can be reached, and every session
 // needs the invite token. With rAthena advertising 127.0.0.1 for its char and map servers, the allowlist is
-// just the three local ports.
+// just the three local ports. An entry can also route a target to another address ("127.0.0.1:6900=
+// 127.0.0.1:16900"), for a game server whose ports Docker publishes elsewhere: clients and rAthena keep
+// naming the usual ports, and only the bridge knows where they really are.
 package bridge
 
 import (
@@ -17,6 +19,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -25,7 +28,8 @@ import (
 
 // Config describes a bridge.
 type Config struct {
-	// Allow lists the "host:port" targets a client may reach. Anything else is refused.
+	// Allow lists the "host:port" targets a client may reach. Anything else is refused. An entry written
+	// "host:port=host:port" lets clients ask for the first address and connects them to the second.
 	Allow []string
 	// Token is the invite token a client must present. An empty token disables the check, which is only
 	// acceptable when the bridge listens on loopback.
@@ -43,7 +47,7 @@ type Config struct {
 
 // Handler serves the bridge. Mount it at /ws.
 type Handler struct {
-	allow    map[string]struct{}
+	allow    map[string]string
 	token    string
 	max      int64
 	timeout  time.Duration
@@ -59,18 +63,24 @@ func New(cfg Config) (*Handler, error) {
 	}
 
 	h := &Handler{
-		allow:   make(map[string]struct{}, len(cfg.Allow)),
+		allow:   make(map[string]string, len(cfg.Allow)),
 		token:   cfg.Token,
 		max:     int64(cfg.MaxSessions),
 		timeout: cfg.DialTimeout,
 		origins: cfg.OriginPatterns,
 		log:     cfg.Logger,
 	}
-	for _, target := range cfg.Allow {
-		if _, _, err := net.SplitHostPort(target); err != nil {
-			return nil, errors.New("bridge: allowlist entry " + target + " is not host:port")
+	for _, entry := range cfg.Allow {
+		target, dial, routed := strings.Cut(entry, "=")
+		if !routed {
+			dial = target
 		}
-		h.allow[target] = struct{}{}
+		for _, address := range []string{target, dial} {
+			if _, _, err := net.SplitHostPort(address); err != nil {
+				return nil, errors.New("bridge: allowlist entry " + entry + " is not host:port or host:port=host:port")
+			}
+		}
+		h.allow[target] = dial
 	}
 	if h.max <= 0 {
 		h.max = 64
@@ -97,7 +107,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	target := query.Get("to")
-	if _, ok := h.allow[target]; !ok {
+	dial, ok := h.allow[target]
+	if !ok {
 		http.Error(w, "target not allowed", http.StatusForbidden)
 		return
 	}
@@ -110,9 +121,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer h.sessions.Add(-1)
 
 	// Dial before upgrading, so an unreachable game server is a clean HTTP error instead of a dropped socket.
-	tcp, err := (&net.Dialer{Timeout: h.timeout}).DialContext(r.Context(), "tcp", target)
+	tcp, err := (&net.Dialer{Timeout: h.timeout}).DialContext(r.Context(), "tcp", dial)
 	if err != nil {
-		h.log.Warn("target unreachable", "target", target, "error", err)
+		h.log.Warn("target unreachable", "target", target, "address", dial, "error", err)
 		http.Error(w, "target unreachable", http.StatusBadGateway)
 		return
 	}

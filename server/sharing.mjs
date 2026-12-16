@@ -41,9 +41,15 @@ export function shareFrom(args) {
 
 const privateV4 = address => /^10\./.test(address) || /^192\.168\./.test(address) || /^172\.(1[6-9]|2\d|3[01])\./.test(address)
 
+// Virtual machines' network cards by their makers' address prefixes (VirtualBox, Hyper-V, VMware, Parallels,
+// Docker). Windows names a VirtualBox host-only card "Ethernet 5", so its name does not tell.
+const virtualMac = /^(0a:00:27|08:00:27|00:15:5d|00:50:56|00:0c:29|00:05:69|00:1c:14|00:1c:42|02:42)/i
+
 /**
  * The addresses other machines on the local network can reach this one at: private IPv4 addresses of real
- * interfaces, leaving out Docker's bridges and the virtual ones of VPNs and virtual machines where their names say so.
+ * interfaces, leaving out Docker's bridges and the virtual ones of VPNs and virtual machines where their names
+ * say so. A card known as virtual only by its address prefix comes last rather than not at all, since a bridged
+ * virtual card can be the one the network sees.
  */
 export function lanAddresses(interfaces = os.networkInterfaces()) {
   const skip = /^(docker|br-|veth|virbr|vboxnet|vmnet|tailscale|zt|wg|tun|tap|utun|lo)/i
@@ -52,11 +58,14 @@ export function lanAddresses(interfaces = os.networkInterfaces()) {
     if (skip.test(name)) continue
     for (const entry of entries ?? []) {
       const v4 = entry.family === "IPv4" || entry.family === 4
-      if (v4 && !entry.internal && privateV4(entry.address)) found.push(entry.address)
+      if (v4 && !entry.internal && privateV4(entry.address)) {
+        found.push({ address: entry.address, virtual: virtualMac.test(entry.mac ?? "") })
+      }
     }
   }
-  // A home network's 192.168 address is the likeliest one friends share; 10.x and 172.16-31 come after it.
-  return [...new Set(found)].sort((a, b) => Number(!a.startsWith("192.168.")) - Number(!b.startsWith("192.168.")))
+  // A real card before a virtual one; then a home network's 192.168 address, the likeliest one friends share.
+  const rank = ({ address, virtual }) => Number(virtual) * 2 + Number(!address.startsWith("192.168."))
+  return [...new Set(found.sort((a, b) => rank(a) - rank(b)).map(entry => entry.address))]
 }
 
 /**

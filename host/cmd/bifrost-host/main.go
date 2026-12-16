@@ -29,7 +29,7 @@ const defaultAllow = "127.0.0.1:6900,127.0.0.1:6121,127.0.0.1:5121"
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8099", "address the bridge listens on (the tunnel points here)")
-	allow := flag.String("allow", defaultAllow, "comma separated host:port targets clients may reach")
+	allow := flag.String("allow", defaultAllow, "comma separated host:port targets clients may reach; host:port=host:port routes one to another address")
 	token := flag.String("token", "", "invite token clients must present (generated when empty)")
 	origins := flag.String("origin", "", "comma separated extra origins allowed to connect, e.g. play.example.com")
 	maxSessions := flag.Int("max-sessions", 1024, "maximum simultaneous sessions")

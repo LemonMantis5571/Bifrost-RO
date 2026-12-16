@@ -79,6 +79,39 @@ func TestRelaysBytesBothWays(t *testing.T) {
 	}
 }
 
+// A routed entry lets the client name the usual port while the bridge connects to where the game server
+// really listens, as when Docker publishes a second game server's ports elsewhere on one computer.
+func TestRoutesATargetToAnotherAddress(t *testing.T) {
+	real := startEcho(t)
+	server := startBridge(t, Config{Allow: []string{"127.0.0.1:6900=" + real}, Token: "secret"})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, wsURL(server, "to=127.0.0.1:6900&token=secret"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	if err := ws.Write(ctx, websocket.MessageBinary, []byte{1, 2, 3}); err != nil {
+		t.Fatal(err)
+	}
+	if _, reply, err := ws.Read(ctx); err != nil || string(reply) != string([]byte{1, 2, 3}) {
+		t.Fatalf("got %v %v through the route", reply, err)
+	}
+
+	// The address behind the route is not itself on the allowlist.
+	_, response, err := websocket.Dial(context.Background(), wsURL(server, "to="+real+"&token=secret"), nil)
+	if err == nil || response == nil || response.StatusCode != http.StatusForbidden {
+		t.Fatalf("want 403 for the routed-to address, got %+v %v", response, err)
+	}
+}
+
+func TestRejectsAMalformedRoute(t *testing.T) {
+	if _, err := New(Config{Allow: []string{"127.0.0.1:6900=nowhere"}}); err == nil {
+		t.Fatal("a route to something that is not host:port was accepted")
+	}
+}
+
 func TestRefusesAWrongToken(t *testing.T) {
 	target := startEcho(t)
 	server := startBridge(t, Config{Allow: []string{target}, Token: "secret"})

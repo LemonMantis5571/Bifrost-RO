@@ -4,6 +4,8 @@ name: release
 # Windows, Linux and macOS, the manifest that names the host/ source it was built from, and the tag's section of
 # CHANGELOG.md as the notes. The launcher downloads the binary for its computer from the release named after
 # package.json's version, so a host needs no Go (server/bridge.mjs). The tag must match package.json's version.
+# Then the desktop app (launcher/) is built on each system with that release's bridge, and its installers and
+# update files (latest.yml, latest-linux.yml) are added to the release.
 on:
   push:
     tags: ["v*"]
@@ -38,3 +40,52 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Bifrost $GITHUB_REF_NAME" --notes-file release-notes.md
+
+  app:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, target: windows-amd64, bridge: bifrost-host-windows-amd64.exe }
+          - { runner: ubuntu-latest, target: linux-amd64, bridge: bifrost-host-linux-amd64 }
+          - { runner: macos-latest, target: darwin-arm64, bridge: bifrost-host-darwin-arm64 }
+          - { runner: macos-latest, target: darwin-amd64, bridge: bifrost-host-darwin-amd64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix launcher
+
+      - name: Take the bridge from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --pattern "${{ matrix.bridge }}" --dir bridge
+
+      - name: Build the app
+        working-directory: launcher
+        run: |
+          npm run check-node
+          npm run build
+          node scripts/bundle.mjs --target ${{ matrix.target }} --bridge "../bridge/${{ matrix.bridge }}"
+          node scripts/package.mjs
+
+      # macOS updates itself only when signed (launcher/README.md), so its latest-mac.yml stays out of the release.
+      - name: Add the installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: launcher/dist
+        run: |
+          shopt -s nullglob
+          files=(Bifrost-*.exe Bifrost-*.exe.blockmap Bifrost-*.AppImage Bifrost-*.dmg latest.yml latest-linux.yml)
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber

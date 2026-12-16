@@ -32,6 +32,16 @@ test("a LAN share offers the computer's private addresses, home networks first, 
   assert.deepEqual(lanAddresses({}), [])
 })
 
+test("a LAN share puts a virtual machine's network card after the real one, as Windows names them", () => {
+  const interfaces = {
+    "Ethernet 5": [{ family: "IPv4", address: "192.168.56.1", internal: false, mac: "0a:00:27:00:00:16" }],
+    "vEthernet (Default Switch)": [{ family: "IPv4", address: "172.23.240.1", internal: false, mac: "00:15:5d:38:01:00" }],
+    "Wi-Fi 2": [{ family: "IPv4", address: "192.168.10.92", internal: false, mac: "4c:5f:70:70:1c:14" }],
+    Ethernet: [{ family: "IPv4", address: "10.1.2.3", internal: false, mac: "a8:5e:45:00:00:01" }],
+  }
+  assert.deepEqual(lanAddresses(interfaces), ["192.168.10.92", "10.1.2.3", "192.168.56.1"])
+})
+
 test("Tailscale's status gives the tailnet name, or says what to fix", () => {
   const answer = (json, status = 0) => () => ({ status, stdout: typeof json === "string" ? json : JSON.stringify(json) })
   assert.deepEqual(tailscaleName({ run: answer({ BackendState: "Running", Self: { DNSName: "my-pc.tail1234.ts.net." } }) }), { name: "my-pc.tail1234.ts.net" })

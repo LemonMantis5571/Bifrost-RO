@@ -261,14 +261,21 @@ const dockerDesktop = {
   win32: () => [process.env["ProgramFiles"] ?? "C:\\Program Files", "Docker", "Docker", "Docker Desktop.exe"].join("\\"),
 }
 
+// Opens Docker Desktop on Windows and macOS without waiting for it. Returns false on Linux, which has no
+// Docker Desktop to open.
+export function launchDockerDesktop({ platform = process.platform, launch = spawn } = {}) {
+  if (platform === "win32") launch(dockerDesktop.win32(), [], { detached: true, stdio: "ignore" }).on("error", () => {}).unref()
+  else if (platform === "darwin") launch("open", ["-a", "Docker"], { detached: true, stdio: "ignore" }).on("error", () => {}).unref()
+  else return false
+  return true
+}
+
 // Starts Docker Desktop when it is installed but stopped, then waits for the engine. Returns an error message
 // when that is not possible, or undefined once Docker answers.
 export async function ensureDocker({ log = console.log, timeoutMs = 240000, running = dockerIsRunning, denied = dockerAccessDenied, platform = process.platform, launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   if (running()) return undefined
   if (platform !== "win32" && platform !== "darwin" && denied()) return dockerAccessProblem
-  if (platform === "win32") launch(dockerDesktop.win32(), [], { detached: true, stdio: "ignore" }).on("error", () => {}).unref()
-  else if (platform === "darwin") launch("open", ["-a", "Docker"], { detached: true, stdio: "ignore" }).on("error", () => {}).unref()
-  else return "Docker is not running. Start it with: sudo systemctl start docker"
+  if (!launchDockerDesktop({ platform, launch })) return "Docker is not running. Start it with: sudo systemctl start docker"
   log("Docker is not running, starting Docker Desktop (this can take a minute)…")
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -347,6 +354,23 @@ export function parseComposePs(text) {
 
 // The game server's ports, which compose.yml publishes on 127.0.0.1.
 export const gamePorts = Object.freeze([6900, 6121, 5121])
+export const gamePortVariables = Object.freeze(["BIFROST_LOGIN_PORT", "BIFROST_CHAR_PORT", "BIFROST_MAP_PORT"])
+
+// Where compose.yml publishes the login, char and map servers: rAthena's own ports, unless BIFROST_LOGIN_PORT,
+// BIFROST_CHAR_PORT and BIFROST_MAP_PORT move them, as for a second Bifrost on one computer.
+export function publishedGamePorts(env = process.env) {
+  return gamePortVariables.map((name, index) => {
+    const value = Number(env[name])
+    return Number.isInteger(value) && value > 0 && value < 65536 ? value : gamePorts[index]
+  })
+}
+
+// The bridge's -allow list that routes rAthena's own ports to where they are published, or undefined when they
+// are published as they are and the bridge's default list fits (so an older bridge keeps working).
+export function bridgeAllow(published) {
+  if (published.every((port, index) => port === gamePorts[index])) return undefined
+  return gamePorts.map((port, index) => `127.0.0.1:${port}=127.0.0.1:${published[index]}`).join(",")
+}
 
 // Why `docker compose up --wait` failed, as one problem for describeProblems, from the containers it left
 // (`services`, parsed `docker compose ps --all`) and the game ports some other program holds (`busyPorts`,
