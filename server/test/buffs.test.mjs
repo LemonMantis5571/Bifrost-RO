@@ -13,6 +13,7 @@ test("a request for buffs is read in a player's own words, and talk about buffs 
   const cases = {
     "Hi Vaelane! Buffs please": [[], true, true],
     "buff me pls": [[], false, true],
+    "buff": [[], true, true], // also what the companion window's Buff button sends
     "buffs and bragi please": [["bragi"], true, true],
     "buff me agi": [["agility"], false],
     "AGI please": [["agility"], false],
