@@ -1,0 +1,45 @@
+# The form for the Q&A discussion category (its slug is q-a). Setting up a host is most of what is asked there, and
+# the answer nearly always starts from how Bifrost was installed, its version and error.log, so the form asks first.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask anything about hosting or playing Bifrost. Please do not attach game files (GRFs, sprites or maps); Bifrost never includes them. If something is broken, a [bug report](https://github.com/LemonMantis5571/Bifrost-RO/issues/new?template=bug_report.yml) reaches the fix sooner.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you are trying to do, what you did, and what you see.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run Bifrost
+      options:
+        - Desktop app (Windows)
+        - Desktop app (macOS)
+        - Desktop app (Linux)
+        - Source zip (start.cmd or ./start.sh)
+        - Git clone (npm start)
+        - Not set up yet
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Bifrost version
+      description: The desktop app shows it at the top of its window; from a terminal, `./start.sh --check` (or `npm start -- --check`) prints it.
+      placeholder: "0.11.4"
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "Windows 11, Docker Desktop 4.40"
+  - type: textarea
+    id: errorlog
+    attributes:
+      label: error.log
+      description: >-
+        If a start went wrong, drag `.bifrost/error.log` from the Bifrost folder here, or paste it. In the desktop app,
+        **Open error.log** shows the file. Invite links and tokens in it are hidden.

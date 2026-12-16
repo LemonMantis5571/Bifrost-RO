@@ -4,7 +4,7 @@ Thank you for helping. Bug reports, fixes and features that bring Bifrost closer
 
 ## Before you start
 
-- For a bug, open an issue with what you did, what you expected and what happened, plus the browser, the operating system and the Bifrost commit. A screenshot or a short clip helps with anything visual. Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
+- For a bug, open an issue with the **Bug report** form, which asks for what happened and `.bifrost/error.log`. A screenshot or a short clip helps with anything visual. Questions about hosting or playing go to [Discussions](https://github.com/LemonMantis5571/Bifrost-RO/discussions) (Q&A). Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
 - For a larger change (a new window, a server feature, a new dependency), open an issue first so the approach can be agreed before you write it.
 - The project rules, code style and known gotchas are in [AGENTS.md](AGENTS.md). They apply to people and coding agents alike; read them before your first change.
 
