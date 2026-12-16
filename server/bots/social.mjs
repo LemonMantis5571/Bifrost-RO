@@ -271,7 +271,7 @@ export function socialReply(text, botName, jobName, random = Math.random) {
   }
   // A bot that can help has cast by now (bots.mjs `#onBuffRequest`), so nothing is promised here.
   if (readBuffRequest(msg, [botName])) {
-    return /priest/i.test(jobName) ? "I can't right now, sorry." : "You'll want one of our Priests for that—I'm a " + jobName + "!"
+    return /priest/i.test(jobName) ? "I can't right now, sorry." : "You'll want one of our Priests for that, I'm a " + jobName + "!"
   }
   if (/\b(?:thanks|thx|ty)\b/.test(msg)) {
     const replies = ["No problem!", "Anytime!", "Glad to help!"]
