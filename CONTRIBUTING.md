@@ -46,6 +46,8 @@ Maintainers release from `main`. A release is a version tag; the launcher downlo
 
 The tag starts `.github/workflows/release.yml`. It tests the bridge, builds it for Windows, Linux and macOS (x64 and ARM64), and publishes a GitHub Release with the binaries, their manifest and the changelog section as notes. Tag a release after any change to the bridge's Go sources: until then, hosts without Go cannot start that version of `main`.
 
+Then the workflow builds the desktop app on Windows, Linux and macOS with that bridge and adds its installers and update files to the release. Installed apps update themselves from them, so a tag ships to every app player. If only the app jobs fail, fix the workflow on `main` and run `gh workflow run release.yml -f tag=v0.2.0`: it builds the app again from the tag's source, and the published release keeps its bridge.
+
 ## License
 
 Bifrost is licensed under [GPL-3.0-only](LICENSE). By contributing, you agree that your contribution is licensed the same way. Code adapted from another project must be compatible with GPL-3.0 and name where it came from.

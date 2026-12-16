@@ -4,7 +4,7 @@
 [![Status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/LemonMantis5571/Bifrost-RO/issues)
 [![Release](https://img.shields.io/github/v/release/LemonMantis5571/Bifrost-RO)](https://github.com/LemonMantis5571/Bifrost-RO/releases)
 
-Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost and sends the invite link. Everyone else just needs a browser.
+Play **Pre-Renewal Ragnarok Online in your browser**. One person runs Bifrost, with the desktop app or one command, and sends the invite link. Everyone else just needs a browser.
 
 <p align="center">
   <img src="docs/media/prontera-original.jpg" width="49%" alt="Prontera's fountain square in the Original look, crowded with bot players, one of them casting Increase AGI">
@@ -19,11 +19,34 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
 
 ## Quick start
 
-> [!TIP]
-> **On Windows, the desktop app does all of this for you.** When a release lists `Bifrost-Setup-<version>.exe`, download it and open it: it installs Bifrost for your user, checks Docker Desktop (and WSL and virtualization) in plain words with a button for each fix, finds your Ragnarok Online folder, downloads the game server with a progress bar, and shows the **Play** and **Friends** links with a switch to share with friends. It also turns bot players, helper NPCs and battleground bots on or off. You do not need Git, Node.js or a terminal; you still need Docker Desktop, which the app helps you install. See [launcher/README.md](launcher/README.md).
+There are two ways to host: the desktop app, or a terminal. Both run the same five steps. Both need [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows and macOS) and your own Ragnarok Online installation with a readable, unencrypted `data.grf`.
 
-1. Install [Node.js 22.12+](https://nodejs.org/) and [Docker with Compose v2](https://docs.docker.com/get-docker/) (Docker Desktop on Windows and macOS), and have a Ragnarok Online installation with a readable, unencrypted `data.grf`.
-2. Get Bifrost and start it:
+### With the desktop app (beta)
+
+1. Download the file for your computer from the [latest release](https://github.com/LemonMantis5571/Bifrost-RO/releases/latest):
+
+   | Computer | File |
+   |---|---|
+   | Windows | `Bifrost-Setup-<version>.exe` |
+   | macOS | `Bifrost-<version>-arm64.dmg` (Apple silicon) or `Bifrost-<version>-x64.dmg` (Intel) |
+   | Linux | `Bifrost-<version>-x86_64.AppImage` |
+
+2. Open it. The app is not code-signed yet, so your system warns you the first time:
+   - **Windows:** choose **More info**, then **Run anyway**.
+   - **macOS:** right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security**.
+   - **Linux:** make the AppImage executable first (`chmod +x`).
+3. Follow the window:
+   - **Docker:** a checklist in plain words, with a button for each fix (download Docker Desktop, start it, update WSL, turn on virtualization). The app goes on by itself when Docker is ready.
+   - **Game folder:** pick an install the app found, or choose the folder that holds `data.grf`.
+   - **Start:** the five steps with progress bars. The first start downloads the game server, which takes a few minutes.
+   - **Play:** play in an app window or in your browser. Copy the **Friends** link for your friends, and turn on **Share with friends** for a Cloudflare link or a link on the same Wi-Fi with a QR code. Turn bot players, helper NPCs and battleground bots on or off. **Restart** and **Stop** sit beside **Play**.
+
+The app brings everything else with it: Bifrost's files, the bridge and `cloudflared`. You do not need Git, Node.js, Go or a terminal. If you close the window, Bifrost keeps running in the tray. If you quit the app, it stops Bifrost and the game server, and every character is saved. On Windows and Linux, the app updates itself. On macOS, download the new dmg. See [launcher/README.md](launcher/README.md) for how the app is built.
+
+### From a terminal
+
+1. Install [Node.js 22.12+](https://nodejs.org/) and [Docker with Compose v2](https://docs.docker.com/get-docker/).
+2. Get Bifrost. Either clone it with Git, or download **Source code (zip)** from the [latest release](https://github.com/LemonMantis5571/Bifrost-RO/releases/latest) and extract it. Then start it in the Bifrost folder:
 
    ```sh
    git clone https://github.com/LemonMantis5571/Bifrost-RO.git
@@ -31,16 +54,18 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
    ./start.sh --share
    ```
 
-   On Windows, run `start.cmd --share` in the `Bifrost-RO` folder instead.
+   On Windows, double-click `start.cmd`, or run `start.cmd --share` to also make a Friends link.
 3. Choose the folder that holds `data.grf` when asked.
 4. Wait while the launcher counts from **[1/5]** to **[5/5]**. The first start takes a few minutes, because it downloads the prebuilt bridge and game server. When it is done, it prints a box that starts with **Bifrost is ready**. Open its **Play here** link to play on this computer, and send friends the whole **Friends** link. Keep that window open while you play.
 
 > [!IMPORTANT]
-> Start Bifrost with `start.cmd`, `./start.sh` or `npm start`, not with `docker compose up` or Docker Desktop's start button. Those start only the game server, and nothing prints a link. The launcher starts the game server itself.
+> Start Bifrost with the desktop app, `start.cmd`, `./start.sh` or `npm start`. Do not start it with `docker compose up` or Docker Desktop's start button. Those start only the game server, and nothing shows a link. Bifrost starts the game server itself.
 
-Lost the links? Run `npm run invite` in the Bifrost folder, or open the admin panel and choose **Invite links**. `./start.sh --check` lists anything that is missing and says when a newer release is out. If no link appears, see [Troubleshooting](#troubleshooting). The sections below explain each step.
+Lost the links? The desktop app always shows them on its Play screen. In a terminal, run `npm run invite` in the Bifrost folder, or open the admin panel and choose **Invite links**. `./start.sh --check` lists anything that is missing and says when a newer release is out. If no link appears, see [Troubleshooting](#troubleshooting). The sections below explain each step.
 
 ## Host a game for friends
+
+The desktop app does all of this from its window. Its **Share with friends** switch makes a Cloudflare link or a same Wi-Fi link. This section covers hosting from a terminal, which also offers the Tailscale and your-own-tunnel ways below.
 
 1. On the host computer, you need:
    - a Ragnarok Online installation with a readable, unencrypted `data.grf` (see above);
@@ -49,7 +74,7 @@ Lost the links? Run `npm run invite` in the Bifrost folder, or open the admin pa
    - [Go 1.24+](https://go.dev/dl/), only if no prebuilt bridge fits: when you have changed `host/`, or your computer is not Windows, Linux or macOS on x64 or ARM64.
 
    On Linux with systemd, start Docker with `sudo systemctl start docker` and make sure your user can access the Docker socket. On Arch Linux or CachyOS, the packages are `nodejs npm docker docker-compose docker-buildx` (buildx makes building the game server faster); after installing them, run `sudo systemctl enable --now docker` and sign out and back in if you add your user to the `docker` group.
-2. Clone and launch Bifrost:
+2. Clone Bifrost (or extract a release's source zip) and launch it:
 
    ```sh
    git clone https://github.com/LemonMantis5571/Bifrost-RO.git
@@ -108,20 +133,30 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 - Battlegrounds: players open the **Battlegrounds** window (`Alt+B`, or the Battle button) to queue for KVM, Tierra Gorge or Flavius from anywhere, and accept when the match is ready. In a party, its leader uses **Join party** to queue all online members on the same side; each member accepts their own entry call, and the match waits for everyone on the roster. **Leave queue** withdraws the original group application for all its members, even if a guest has since left the party. Idle bot fillers make room for a party before a match is called. Teams keep the official sizes: KVM 5 vs 5, Tierra Gorge and Flavius 10 vs 10.
 - Spectating: anyone with the invite can watch a battleground without a character. Press **Watch** beside a battleground in the Battlegrounds window, or add `&watch=bat_c01` to the invite link (`bat_c01` to `bat_c03` are KVM, `bat_a01`/`bat_a02` Tierra Gorge, `bat_b01`/`bat_b02` Flavius, `bat_room` the lobby; `&watch=@Name` follows one player). The viewer sees the match with its score, the players of both sides, and picks whom to follow, or lets the camera follow the action. Up to eight people can watch at once.
 - To add bot players, to the world or to the battlegrounds, see [Bot players](#bot-players).
-- Press **Ctrl+C** in the launch terminal to stop Bifrost and close the invite. Stop the database and game containers with `docker compose down`. This keeps the account and character data; `down -v` also deletes the data volumes.
-- To update, stop Bifrost, run `git pull` and start it again. The launcher says when a newer release is out, and [CHANGELOG.md](CHANGELOG.md) lists what each release changed. Accounts and characters stay.
+- To stop Bifrost and close the invite, press **Ctrl+C** in the launch terminal. In the desktop app, press **Stop**, or quit the app from its tray icon, which also stops the game server. After a terminal start, stop the database and game containers with `docker compose down`. This keeps the account and character data. `down -v` also deletes the data volumes.
+- To update:
+  - **Desktop app (Windows and Linux):** the app downloads the update by itself and offers **Restart to update**.
+  - **Desktop app (macOS):** install the new dmg.
+  - **Git clone:** stop Bifrost, run `git pull` and start it again.
+  - **Source zip:** extract the new release's zip. To keep Bifrost's settings and bot players, copy the old folder's `.bifrost` folder into the new one.
+
+  Accounts and characters are kept in Docker, so they stay when you update. They also stay when you move from a terminal copy to the app. The launcher says when a newer release is out, and [CHANGELOG.md](CHANGELOG.md) lists what each release changed.
 
 ### Troubleshooting
 
+Each start writes `.bifrost/error.log`. It lists Bifrost's version, your system, the steps the start reached, every warning and problem with the lines before it, and the error a start failed with. Invite links and tokens are hidden, so the file is safe to share. When something goes wrong, [open an issue](https://github.com/LemonMantis5571/Bifrost-RO/issues/new) and attach the file.
+
 | Problem | What to check |
 |---|---|
+| A start fails and you want to report it | In the desktop app, the **Send this to the developer** card under the error has **Copy error log**, **Open error.log** and **Report on GitHub**, which copies the log for you to paste into the new issue. A start that only had warnings shows a small **Started with N warnings** button instead. From a terminal, the launcher names the file when a start fails: `.bifrost/error.log` in the Bifrost folder. The app keeps its own copy in its data folder, `%LOCALAPPDATA%\Bifrost\host\.bifrost\error.log` on Windows. |
+| Step **[4/5]** warns about untranslated items, quests or server messages | The start goes on. Since v0.11.1, an item or quest whose English text in your install is not fully translated gets its text from the game server's data instead. Older versions stopped at **[4/5]** here; update to a newer release. |
 | No link appears at all | The links come from the launcher, in a box that starts with **Bifrost is ready**. `docker compose up` and Docker Desktop's start button start only the game server, which prints no link: run `start.cmd`, `./start.sh` or `npm start` in the Bifrost folder instead. The launcher uses the game server that is already running. If the launcher stopped before **[5/5]**, its last lines say why. `npm run invite` shows the links of a running Bifrost, or says why there are none. |
 | The game server's log repeats `[Info]: Closed connection from '127.0.0.1'.` | This is harmless. rAthena writes it whenever a connection closes before signing in. Bifrost 0.11.0 and older checked the game server that way every few seconds, so the line repeats and hides the rest of the log. It does not stop the link from appearing. Since then, the log ends with a `[Bifrost]` note that says how to start Bifrost. |
 | The launcher stops at **[3/5] Starting the game server** | The launcher says what went wrong. Ports 6900, 6121 and 5121 must be free. For details, run `docker compose logs --tail 80 game` and look for a line that starts with `[Error]`. |
 | Friends see a missing or invalid invite | Resend the current **Friends** link with its `#invite=...` fragment. The host's `127.0.0.1` link only works on the host. |
 | No **Friends** link appears | Start with `--share` and check that `cloudflared --version` works and the tunnel connects. With `--share tailscale`, check `tailscale status`; the first time, Tailscale may ask the tailnet owner to allow Serve. |
 | Friends on the same Wi-Fi cannot connect with `--share lan` | Allow port 8099 (or the printed one) through the host's firewall, and check that everyone is on the same network, not a guest Wi-Fi. |
-| Bifrost will not start | Run `./start.sh --check` (or `npm start -- --check`) and fix each ✗ it lists. |
+| Bifrost will not start | The desktop app's Docker checklist says what is missing, with a button for each fix. From a terminal, run `./start.sh --check` (or `npm start -- --check`) and fix each ✗ it lists. |
 | Bifrost cannot load game files | Pass the installation folder to `--assets`. GRFs scrambled by a private server's own protection, and kRO's protected archives, are unsupported. |
 | Sign-up is disabled | The host can enable it in Admin or create an account with `npm run account -- PlayerName`. |
 
@@ -303,12 +338,12 @@ flowchart LR
 | Browser client | `client/` | Speaks the game protocol, reads the game's file formats (GRF contents such as SPR, ACT, GND, RSW and RSM), draws the world with WebGL 2 and the windows with HTML and CSS. It is served as it is, with no build step. |
 | Bridge | `host/` | Relays each WebSocket to a TCP port on its allowlist (the three local rAthena ports) after checking the invite token. It never reads the packets. Every other request goes to the web server. |
 | Web server | `server/web.mjs` | Serves the client, the game files the browser asks for from the host's install (`/assets`), walkable cells from rAthena's map cache (`/cells`) and the English text tables (`/locale`). |
-| Text tables | `server/locale/` | Built at start into `.bifrost/locale/en` from rAthena's databases and the install's English client files, and rebuilt only when a source changes. |
+| Text tables | `server/locale/` | Built at start into `.bifrost/locale/en` from rAthena's databases and the install's English client files, and rebuilt only when a source changes. Text that the install has not translated is filled in from the game server's data, with a warning; it never stops a start. |
 | Game server | `rathena/`, `compose.yml` | rAthena at a pinned commit, built for Pre-Renewal with packet version 20220406, plus Bifrost's NPC scripts and items. Runs in Docker Compose with MariaDB; its ports listen on 127.0.0.1 only. |
 | Admin page | `server/admin.mjs`, `server/admin-ui/` | A page and API on the host only: rates and rules, helper NPCs, accounts, characters, parties, logs and database backups. |
 | Bot players | `server/bots.mjs`, `server/bots/` | Scripted players. Each one runs the client's own session code in Node, signs in through the bridge like a browser, and plays its class: travelling, hunting, joining parties and answering party chat. |
-| Launcher | `scripts/host.mjs`, `server/host-session.mjs` | `npm start`: checks the machine, downloads the bridge from the matching release (or builds it with Go), starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. `host-session.mjs` does the five steps and reports them as events; `host.mjs` prints them. |
-| Desktop app | `launcher/` | An Electron app with the same five steps (through `host-session.mjs`) behind a window: the Docker checklist (`server/docker-doctor.mjs`), the folder picker, progress bars, the links, sharing, start options and the tray. It is the one part with a build step; see [launcher/README.md](launcher/README.md). |
+| Launcher | `scripts/host.mjs`, `server/host-session.mjs` | `npm start`: checks the machine, downloads the bridge from the matching release (or builds it with Go), starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. `host-session.mjs` does the five steps and reports them as events, and `host.mjs` prints them. Every event also goes into `.bifrost/error.log` (`server/error-log.mjs`). |
+| Desktop app | `launcher/` | An Electron app that runs the same five steps (through `host-session.mjs`) in a window. It adds the Docker checklist (`server/docker-doctor.mjs`), the folder picker, progress bars, the links, sharing, start options, the error log card, the tray and self-updates. It is the one part with a build step; see [launcher/README.md](launcher/README.md). |
 
 The install is read in the client's order (`server/assets.mjs`): loose files first (`data/`, `System/`, `SystemEN/`, `BGM/`, `AI/` and `skin/`, or those folders under `dll_exe/`), then the archives in the `[Data]` section of `DATA.INI`, lowest number first. Without a readable `DATA.INI`, every GRF in the folder is read, smallest first. `server/grf.mjs` reads GRF versions 0x101 to 0x103, 0x200 and 0x300 (signed "Master of Magic" or "Event Horizon", and `.gpf` patches in the same format), with zlib, LZMA, stored and DES-encrypted entries and CP949 or UTF-8 file names. Archives that a private server scrambles with its own scheme, and the entries of kRO's protected archives, are skipped with a message.
 
@@ -335,12 +370,15 @@ Run `npm run benchmark:bots --silent` for JSON results at 100, 500 and 1,000 bot
 
 `npm test` checks the text, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. The opt-in `npm run test:siege` checks guild and party invitations, castle entry and room travel, rival combat, capture, and guild orders against a running host. Run it outside WoE with Kriemhild unowned and empty; it creates isolated accounts and cleans them up even when an assertion fails. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-Releases are version tags. Pushing a tag such as `v0.2.0` makes `.github/workflows/release.yml` build the bridge for Windows, Linux and macOS and publish it in a GitHub Release, with that version's section of [CHANGELOG.md](CHANGELOG.md) as the notes. CONTRIBUTING.md has the steps.
+The desktop app has its own tests and type check: `npm test --prefix launcher` and `npm run typecheck --prefix launcher`. CI runs both. [launcher/README.md](launcher/README.md) says how to run the app, test it without it taking the screen (`BIFROST_HIDDEN_TEST=1`) and package it.
+
+Releases are version tags. Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`. It builds the bridge for Windows, Linux and macOS and publishes it in a GitHub Release, with that version's section of [CHANGELOG.md](CHANGELOG.md) as the notes. Then it builds the desktop app on each system with that bridge and adds the installers and update files to the release. To build the app again for a release that already exists, run `gh workflow run release.yml -f tag=v0.2.0`. CONTRIBUTING.md has the steps.
 
 | Folder | Contents |
 |---|---|
 | `client/` | Browser client: protocol and session (`protocol.mjs`, `session.mjs`), state, file formats (`formats/`), renderer (`render/`), windows (`ui/`) and tests (`test/`). |
 | `host/` | Go bridge (`cmd/bifrost-host`, `internal/bridge`). |
+| `launcher/` | Desktop app: Electron main process (`src/main/`), the window (`src/renderer/`, React with shadcn/ui), the worker that runs Bifrost (`worker/`), packaging scripts and tests. |
 | `server/` | Web server, GRF and Lua readers, text table builder (`locale/`), admin page, bots and tests. |
 | `rathena/` | Game server image: Dockerfile, start script, Bifrost's NPC scripts (`npc/`) and items (`db/`). |
 | `scripts/` | Command-line entry points: launcher, setup, build, accounts, bots, admin, director, text audit. |
