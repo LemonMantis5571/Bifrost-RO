@@ -4759,7 +4759,8 @@ export async function runBots({
         return costTo(map)
       }
       const reach = (from, to) => Boolean(planWorldRoute(travelGraph, from, to, { maxCost: 8 }))
-      const offer = chooseQuest({ level: levelOf(this.plan), log: this.questLog, cost, reach, random: this.random })
+      const full = giver => bots.filter(bot => bot !== this && bot.errand?.kind === "quest" && bot.errand.giver === giver).length >= 12
+      const offer = chooseQuest({ level: levelOf(this.plan), log: this.questLog, cost, reach, random: this.random, full })
       if (!offer) this.nextQuestAt = now + between(8 * 60000, 15 * 60000, this.random)
       return offer
     }
