@@ -11,8 +11,10 @@ const row = id => supportBuffs.find(buff => buff.id === id)
 
 test("a request for buffs is read in a player's own words, and talk about buffs is not one", () => {
   const cases = {
-    "Hi Vaelane! Buffs please": [[], true],
-    "buff me pls": [[], false],
+    "Hi Vaelane! Buffs please": [[], true, true],
+    "buff me pls": [[], false, true],
+    "buffs and bragi please": [["bragi"], true, true],
+    "buff me agi": [["agility"], false],
     "AGI please": [["agility"], false],
     "agi?": [["agility"], false],
     "agility?": [["agility"], false],
@@ -22,7 +24,7 @@ test("a request for buffs is read in a player's own words, and talk about buffs 
     "fortune's kiss plz": [["fortuneKiss"], false],
     "do you have assumptio?": [["assumptio"], false],
   }
-  for (const [text, [buffs, everyone]] of Object.entries(cases)) assert.deepEqual(readBuffRequest(text, names), { buffs, everyone }, text)
+  for (const [text, [buffs, everyone, common = false]] of Object.entries(cases)) assert.deepEqual(readBuffRequest(text, names), { buffs, common, everyone }, text)
   for (const text of ["agi stat?", "what agi do you have", "ur such a blessing", "anyone need agi?", "i can buff you", "bless you", "thanks for the buffs", "no buffs", "hi", ""]) {
     assert.equal(readBuffRequest(text, names), undefined, text)
   }
@@ -47,6 +49,8 @@ test("party chat passes on buffs, Sit and Stand, and leaves the rest to conversa
   assert.equal(socialReply("buffs please", "Galen", "Priest"), "I can't right now, sorry.")
   assert.match(socialReply("agi?", "Galen", "Knight"), /one of our Priests/)
   assert.equal(socialReply("agi stat?", "Galen", "Knight"), undefined)
+  assert.equal(socialReply("bragi pls", "Orin", "Bard"), "I can't right now, sorry.")
+  assert.match(socialReply("bragi pls", "Galen", "Priest"), /a Bard or a Dancer/)
 })
 
 test("helpers share a request out: each buff once, and one shield per person", () => {
@@ -54,10 +58,11 @@ test("helpers share a request out: each buff once, and one shield per person", (
   const ids = (shares, who) => shares.get(who)?.map(buff => buff.id)
   const priest = helper("blessing", "agility", "kyrie", "magnificat")
   const highPriest = helper("blessing", "agility", "kyrie", "assumptio", "magnificat")
-  const all = shareBuffs({ buffs: [] }, [priest, highPriest])
+  const all = shareBuffs({ buffs: [], common: true }, [priest, highPriest])
   assert.deepEqual([ids(all, priest), ids(all, highPriest)], [["blessing", "agility", "magnificat"], ["assumptio"]])
-  assert.deepEqual(ids(shareBuffs({ buffs: [] }, [priest]), priest), ["blessing", "agility", "kyrie", "magnificat"])
+  assert.deepEqual(ids(shareBuffs({ buffs: [], common: true }, [priest]), priest), ["blessing", "agility", "kyrie", "magnificat"])
   assert.deepEqual(ids(shareBuffs({ buffs: ["kyrie"] }, [highPriest]), highPriest), ["kyrie"], "asked for by name")
+  assert.deepEqual(ids(shareBuffs({ buffs: ["kyrie"], common: true }, [highPriest]), highPriest), ["blessing", "agility", "kyrie", "magnificat"], "instead of Assumptio")
   assert.equal(shareBuffs({ buffs: ["angelus"] }, [priest]).size, 0)
   assert.equal(listBuffs([row("blessing"), row("agility"), row("kyrie")]), "Blessing, Increase AGI and Kyrie Eleison")
 })
@@ -124,6 +129,14 @@ test("other jobs give their own buffs: a Sniper's Wind Walk, a Creator's coating
   assert.deepEqual([ask("Creator", "fullProtection").skill, ask("Creator", "fullProtection").targetId], [skills.fullProtection, player])
   const song = ask("Bard", "bragi")
   assert.deepEqual([song.skill, song.tag], [skills.poemOfBragi, "song"])
+  // A song reaches three cells, so the Bard first walks up to whoever asked, in its party or not.
+  const far = context("Bard", { party: false, buffOrder: buffOrder([row("bragi")], { askerId: 900, until: Infinity }) })
+  assert.deepEqual(buffsLeft(far, []), [], "nobody to play for")
+  far.units.set(900, { id: 900, kind: 0, position: { x: 27, y: 20 } })
+  const step = orderedBuff(far, [])
+  assert.equal(step.type, "move")
+  far.self.position = { x: 25, y: 20 }
+  assert.equal(orderedBuff(far, []).skill, skills.poemOfBragi)
   // With no fight to play for, the song asked for goes on until its encore is over.
   const playing = { performingUntil: 200000, lastSongAt: 90000, learnedSkills: new Map([...jobOf("Bard").skills, [skills.adaptation, 1]]) }
   assert.equal(decideAction(context("Bard", { ...playing, encoreUntil: 150000 })), undefined)

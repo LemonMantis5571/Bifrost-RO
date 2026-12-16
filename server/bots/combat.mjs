@@ -356,7 +356,11 @@ export function buffsLeft(ctx, allies) {
       left.push({ buff, target })
     }
   }
-  for (const buff of order.buffs) if (buff.reach === "party" || buff.reach === "song") left.push({ buff, target: { id: self.accountId, position: self.position, isSelf: true } })
+  // Cast on the bot itself; a song also needs its listener close by (`near`).
+  for (const buff of order.buffs) {
+    if (buff.reach === "song" && !asker) continue
+    if (buff.reach === "party" || buff.reach === "song") left.push({ buff, target: { id: self.accountId, position: self.position, isSelf: true }, near: buff.reach === "song" ? asker : undefined })
+  }
   return left.filter(({ buff, target }) => !order.given.has(givenKey(buff.skill, target.id))
     && (order.refresh || buff.status === undefined || !hasStatus(statuses, target.id, buff.status, now)))
 }
@@ -364,9 +368,12 @@ export function buffsLeft(ctx, allies) {
 /** The next cast of a buff order, or a step towards whoever asked, or undefined while there is none to make. */
 export function orderedBuff(ctx, allies) {
   if (!ctx.self.position) return undefined
-  for (const { buff, target } of buffsLeft(ctx, allies)) {
+  for (const { buff, target, near } of buffsLeft(ctx, allies)) {
     if (!canCast(ctx, buff.skill, buff.sp) || (buff.item && !findItem(ctx.inventory, buff.item))) continue
     if (buff.reach === "song") {
+      // Bots trail their party by more than the three cells a song reaches, so the performer walks up first.
+      const step = near.isSelf ? undefined : moveIntoRange(ctx, near.position, 2)
+      if (step) return step
       // One song at a time: Adaptation to Circumstances ends the one that plays, five seconds in at the earliest.
       if (!(ctx.now < (ctx.performingUntil ?? 0))) return { type: "useSkill", skill: buff.skill, level: buff.level, targetId: target.id, tag: "song", tracksStatus: efst.performing, statusMs: 180000, ordered: true }
       if (ctx.now - (ctx.lastSongAt ?? 0) >= 5500 && canCast(ctx, skills.adaptation, 1)) return { type: "useSkill", skill: skills.adaptation, level: 1, targetId: target.id, tag: "cancelSong" }

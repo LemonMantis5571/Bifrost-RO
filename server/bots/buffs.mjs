@@ -9,7 +9,8 @@ import { consumables, efst, skills } from "./builds.mjs"
  *   "anyone"  any player in range, in the caster's party or not (the skill's target is a friend, not a party member)
  *   "member"  one member of the caster's party; the skill takes anyone, but a bot spends its own bottles on it
  *   "party"   cast on the caster, reaches its whole party (party_foreachsamemap in the skill's source)
- *   "song"    performed by the caster for everyone around it but itself
+ *   "song"    performed by the caster, reaches everyone else within three cells, party or not (Unit Layout 3 and no
+ *             Target in skill_db.yml); it takes an instrument or a whip in hand
  * `common` marks what "buffs please" means. Aspersio and B.S. Sacramenti are left out because no bot learns them, and
  * Adrenaline Rush reaches only members with an axe or a mace in hand.
  */
@@ -53,8 +54,9 @@ const offering = /\b(?:any ?one|any ?body|who|you|u|everyone|guys) (?:need|want)
 
 /**
  * The buffs a chat line asks for, or undefined when it asks for none. `names` are bots' names, which may stand
- * anywhere in it. `buffs` holds ids of `supportBuffs`, empty for plain "buffs please"; `everyone` is whether they are
- * for the whole party: "buffs please" is unless it says "me", and a named buff is when it says so ("agi for all").
+ * anywhere in it. `buffs` holds the ids of `supportBuffs` it names and `common` is whether it wants the common ones, as
+ * "buffs please" and "buffs and bragi" do ("buff me agi" names its buff); `everyone` is whether they are
+ * for the whole party: a request for the common ones is unless it says "me", and a named buff is when it says so ("agi for all").
  */
 export function readBuffRequest(text, names = []) {
   const called = new Set(Array.from(names, name => name.toLowerCase()))
@@ -62,6 +64,7 @@ export function readBuffRequest(text, names = []) {
   if (offering.test(words.join(" "))) return undefined
   const buffs = new Set()
   let plain = false
+  let plural = false
   let forGroup = false
   for (let at = 0; at < words.length;) {
     const phrase = phrases.find(entry => entry.words.every((word, offset) => words[at + offset] === word))
@@ -71,29 +74,32 @@ export function readBuffRequest(text, names = []) {
       continue
     }
     const word = words[at++]
-    if (everything.has(word)) plain = true
-    else if (group.has(word)) forGroup = true
+    if (everything.has(word)) {
+      plain = true
+      plural ||= word === "buffs"
+    } else if (group.has(word)) forGroup = true
     else if (!asking.has(word) && !please.test(word)) return undefined
   }
   if (!buffs.size && !plain) return undefined
-  // "buff me agi" names its buff: only a request without a name is for everything.
-  return { buffs: [...buffs], everyone: forGroup || (!buffs.size && !words.includes("me")) }
+  const common = plural || !buffs.size
+  return { buffs: [...buffs], common, everyone: forGroup || (common && !words.includes("me")) }
 }
 
 /**
  * Which of `helpers` gives each buff a request asks for, so that two Priests do not both cast the lot: the first that
- * knows it, in the order given. Plain "buffs" is every common one, with Kyrie Eleison only where nobody knows Assumptio,
- * since each ends the other (EndOnStart in db/pre-re/status.yml).
- * @param {{ buffs: string[] }} request
+ * knows it, in the order given. Of the common ones, Kyrie Eleison is cast only where nobody knows Assumptio or it is
+ * asked for by name, since each ends the other (EndOnStart in db/pre-re/status.yml).
+ * @param {{ buffs: string[], common?: boolean }} request
  * @param {{ knows(buff: object): boolean }[]} helpers
  * @returns {Map<object, object[]>}  the buffs each helper gives; one that gives none has no entry
  */
 export function shareBuffs(request, helpers) {
-  const wanted = request.buffs.length ? request.buffs.map(buffOf) : supportBuffs.filter(buff => buff.common)
+  const named = new Set(request.buffs)
+  const wanted = supportBuffs.filter(buff => named.has(buff.id) || (request.common && buff.common))
   const shares = new Map()
-  let shielded = false
+  let shielded = named.has("kyrie")
   for (const buff of wanted) {
-    if (!request.buffs.length && buff.id === "kyrie" && shielded) continue
+    if (["assumptio", "kyrie"].includes(buff.id) && shielded && !named.has(buff.id)) continue
     const helper = helpers.find(candidate => candidate.knows(buff))
     if (!helper) continue
     if (buff.id === "assumptio") shielded = true
@@ -112,6 +118,9 @@ export function buffOrder(buffs, { askerId, everyone = false, refresh = true, co
 }
 
 export const givenKey = (skill, targetId) => `${skill}:${targetId}`
+
+/** Whether every buff a request names is a song, which only Bards, Dancers, Clowns and Gypsies have. */
+export const asksForSongs = request => !request.common && request.buffs.every(id => buffOf(id).reach === "song")
 
 /** "Blessing", "Blessing and Increase AGI", "Blessing, Increase AGI and Assumptio". */
 export function listBuffs(buffs) {

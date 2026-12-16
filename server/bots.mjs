@@ -524,6 +524,8 @@ export async function runBots({
     // What players asked this bot to cast (bots/buffs.mjs), oldest first, and how long a song asked for plays on
     // without a fight to play it for.
     buffOrders = []
+    lastBuffOrder
+    lastBuffOrderAt = 0
     encoreUntil = 0
     forceHealUntil = 0
     forceResUntil = 0
@@ -2225,28 +2227,42 @@ export async function runBots({
       }, between(1000, 2600, this.random))
     }
 
-    /** Whether this bot can cast one of the buffs players ask for: it knows it, its owner allows it, it has the bottle. */
+    /** Whether this bot has one of the buffs players ask for: it knows it, its owner allows it and so does the map. */
     #knowsBuff(buff) {
       return this.learnedSkills.has(buff.skill) && !(isCastleMap(this.map) && forbiddenInCastle.has(buff.skill)) && !this.companion?.settings?.disabledSkills?.includes(buff.skill)
-        && (!buff.item || Boolean(findItem(this.inventory, buff.item)))
+    }
+
+    /** Whether it can cast that buff now: it has the SP and the bottle for it, and for a song an instrument or a whip in hand. */
+    #canGive(buff) {
+      return this.#knowsBuff(buff) && this.sp >= buff.sp && (!buff.item || Boolean(findItem(this.inventory, buff.item)))
+        && (buff.reach !== "song" || [...this.inventory.values()].some(item => item.equipped & wear.rightHand))
+    }
+
+    /** What to say to a request this bot gives nothing of: the buff is not its own, or it cannot cast it just now. */
+    #excuse(request) {
+      return shareBuffs(request, [{ knows: buff => this.#knowsBuff(buff) }]).size ? "I can't right now, sorry." : "I don't have that one, sorry."
     }
 
     /** What this bot casts of a request when `helpers` share it out (bots/buffs.mjs `shareBuffs`). */
     #shareOf(request, helpers) {
-      const shares = shareBuffs(request, helpers.map(bot => ({ bot, knows: buff => bot.#knowsBuff(buff) })))
+      const shares = shareBuffs(request, helpers.map(bot => ({ bot, knows: buff => bot.#canGive(buff) })))
       return [...shares].find(([helper]) => helper.bot === this)?.[1] ?? []
     }
 
-    /** Takes an order on, up to a few at a time, each with twenty seconds of its own to be cast in. */
+    /** Takes an order on, up to a few at a time, each with twenty seconds of its own to be cast in. The same again while it waits, or within three seconds, is one. */
     #orderBuffs(buffs, options) {
-      if (this.buffOrders.length >= 4) return
-      this.buffOrders.push(buffOrder(buffs, { until: Date.now() + 20000 * (this.buffOrders.length + 1), ...options }))
+      const now = Date.now()
+      const same = order => order.askerId === options.askerId && order.buffs.length === buffs.length && buffs.every(buff => order.buffs.includes(buff))
+      if (this.buffOrders.length >= 4 || this.buffOrders.some(same) || (this.lastBuffOrder && now - this.lastBuffOrderAt < 3000 && same(this.lastBuffOrder))) return
+      this.lastBuffOrder = buffOrder(buffs, { until: now + 20000 * (this.buffOrders.length + 1), ...options })
+      this.lastBuffOrderAt = now
+      this.buffOrders.push(this.lastBuffOrder)
       this.#wake()
     }
 
     /** Renews this bot's share of the common buffs on a whole squad of bots, before a fight. */
     refreshBuffs(squad, until) {
-      const buffs = this.#shareOf({ buffs: [] }, squad)
+      const buffs = this.#shareOf({ buffs: [], common: true }, squad)
       const coats = Boolean(this.job.coats)
       if (buffs.length || coats) this.#orderBuffs(buffs, { askerId: this.accountId, everyone: true, coats, until })
     }
@@ -2260,7 +2276,7 @@ export async function runBots({
 
     /** The buffs of a request this bot can put on someone outside its party. */
     #forStranger(request) {
-      return this.#shareOf(request, [this]).filter(buff => buff.reach === "anyone")
+      return this.#shareOf(request, [this]).filter(buff => buff.reach === "anyone" || buff.reach === "song")
     }
 
     /**
@@ -2302,7 +2318,7 @@ export async function runBots({
       const buffs = this.#forStranger(request)
       if (!buffs.length) {
         const own = this.#shareOf(request, [this])
-        return own.length ? `I can only cast ${listBuffs(own)} for my own party. Send me an invite!` : "I don't have that one, sorry."
+        return own.length ? `I can only cast ${listBuffs(own)} for my own party. Send me an invite!` : this.#excuse(request)
       }
       if (!this.#freeToHelp()) return "I can't right now, sorry."
       if (!asker?.position || distance(asker.position, this.position) > 9) return "Come and stand by me, then ask again."
@@ -2362,12 +2378,14 @@ export async function runBots({
           const asked = cmd.targetBot || viaWhisper
           const helpers = asked ? [this] : bots.filter(bot => bot.map === this.map && !bot.dead && !bot.session.idle && this.party.members.has(bot.accountId))
           const buffs = this.#shareOf(request, helpers)
-          const coats = Boolean(this.job.coats) && !request.buffs.length
+          const coats = Boolean(this.job.coats) && request.common
           if (buffs.length || coats) this.#orderBuffs(buffs, { askerId: asker.accountId, everyone: request.everyone, coats })
           if (!buffs.length) {
             if (coats) reply("Coating up!")
-            else if (asked) reply("I don't have that one, sorry.")
-          } else reply(request.buffs.length ? `${listBuffs(buffs)}, coming up!` : "Buffs coming right up!")
+            // With nobody to cast it, the first bot that would otherwise have it says so for the party.
+            else if (asked || (!shareBuffs(request, helpers.map(bot => ({ knows: buff => bot.#canGive(buff) }))).size
+              && [...shareBuffs(request, helpers.map(bot => ({ bot, knows: buff => bot.#knowsBuff(buff) }))).keys()][0]?.bot === this)) reply(this.#excuse(request))
+          } else reply(request.common ? "Buffs coming right up!" : `${listBuffs(buffs)}, coming up!`)
           break
         }
         case "heal":
@@ -3014,11 +3032,25 @@ export async function runBots({
       return undefined
     }
 
+    /**
+     * Keeps a bot that plays a song for someone outside its party where it stands until the encore is over, and ends
+     * the song then: left to its routine it would walk off playing. False when it plays none, or has a fight on.
+     */
+    #playOn(now) {
+      if (!this.encoreUntil || visibleMonsters(this.#combatContext(now, this.position), 7).length) return false
+      const performing = now < this.performingUntil
+      if (performing && now < this.encoreUntil) return true
+      this.encoreUntil = 0
+      if (performing && this.learnedSkills.has(skills.adaptation)) this.#executeAction({ type: "useSkill", skill: skills.adaptation, level: 1, targetId: this.accountId, tag: "cancelSong" }, now)
+      return performing
+    }
+
     /** Casts what someone outside the party asked for. False when there is nothing (left) to cast. */
     #serveBuffOrder(now) {
-      if (!this.buffOrders.length || !this.position || this.dead) return false
+      if (!this.position || this.dead) return false
+      if (!this.buffOrders.length) return this.#playOn(now)
       const ctx = this.#combatContext(now, this.position)
-      if (!ctx.buffOrder) return false
+      if (!ctx.buffOrder) return this.#playOn(now)
       const action = now >= this.castingUntil && orderedBuff(ctx, partyAllies(ctx))
       if (action) this.#executeAction(action, now)
       return true
@@ -5565,8 +5597,8 @@ export async function runBots({
         // As players expect of a Priest: every common buff that one person lacks, and a Heal for the hurt. Someone
         // who has them all is left alone.
         const hurt = target.maxHp > 0 && target.hp < target.maxHp
-        const heal = supportBuffs.filter(buff => hurt && buff.id === "heal" && this.#knowsBuff(buff))
-        this.#orderBuffs([...heal, ...this.#forStranger({ buffs: [] })], { askerId: target.id, refresh: false })
+        const heal = supportBuffs.filter(buff => hurt && buff.id === "heal" && this.#canGive(buff))
+        this.#orderBuffs([...heal, ...this.#forStranger({ buffs: [], common: true })], { askerId: target.id, refresh: false })
         this.#chat(0.12)
         return this.#pause(between(9000, 20000, this.random))
       }

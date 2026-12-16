@@ -1,6 +1,6 @@
 // @ts-check
 // Social pacing, human-like event dialogue, and natural party / whisper command parsing.
-import { readBuffRequest } from "./buffs.mjs"
+import { asksForSongs, readBuffRequest } from "./buffs.mjs"
 
 export const lines = {
   wanderer: [
@@ -270,8 +270,11 @@ export function socialReply(text, botName, jobName, random = Math.random) {
     return `Send me a party invite and I'm in! (${botName} the ${jobName})`
   }
   // A bot that can help has cast by now (bots.mjs `#onBuffRequest`), so nothing is promised here.
-  if (readBuffRequest(msg, [botName])) {
-    return /priest/i.test(jobName) ? "I can't right now, sorry." : "You'll want one of our Priests for that, I'm a " + jobName + "!"
+  const request = readBuffRequest(msg, [botName])
+  if (request) {
+    const songs = asksForSongs(request)
+    if ((songs ? /bard|clown|dancer|gypsy/i : /priest/i).test(jobName)) return "I can't right now, sorry."
+    return songs ? `You'll want a Bard or a Dancer for that, I'm a ${jobName}!` : "You'll want one of our Priests for that, I'm a " + jobName + "!"
   }
   if (/\b(?:thanks|thx|ty)\b/.test(msg)) {
     const replies = ["No problem!", "Anytime!", "Glad to help!"]
