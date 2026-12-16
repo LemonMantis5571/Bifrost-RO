@@ -1,10 +1,10 @@
 // Tests for how the host's events change the window (src/main/events.ts): steps, progress, links, failures
 // and stops, fed in the order server/host-session.mjs sends them.
 import { describe, expect, it } from "vitest"
-import { applyEvent, freshSteps, type HostEvent } from "../src/main/events"
+import { applyEvent, freshSteps, startingState, type HostEvent } from "../src/main/events"
 import type { LauncherState } from "../src/shared/api"
 
-const start = (): LauncherState => ({ phase: "starting", steps: freshSteps(), share: "off", playIn: "app", problems: [], checklist: [] } as unknown as LauncherState)
+const start = (): LauncherState => ({ phase: "starting", steps: freshSteps(), share: "off", playIn: "app", problems: [], checklist: [], warnings: 0 } as unknown as LauncherState)
 const feed = (events: HostEvent[], state = start()) => events.reduce((current, event) => applyEvent(current, event), state)
 const statuses = (state: LauncherState) => state.steps.map(step => step.status[0]).join("")
 
@@ -56,5 +56,39 @@ describe("applyEvent", () => {
     expect(state.phase).toBe("stopped")
     expect(state.links).toBeUndefined()
     expect(feed([{ type: "stopped" }], { ...start(), phase: "running" }).error).toBeUndefined()
+  })
+})
+
+describe("the start's error.log", () => {
+  const report: HostEvent = { type: "report", file: "C:\\Bifrost\\.bifrost\\error.log", text: "Bifrost v0.11.1\nwarn: item 501 has no English text", failed: false }
+
+  it("keeps the latest report, which comes again each time the log grows", () => {
+    let state = feed([{ type: "step", number: 4, total: 5, text: "" }, report])
+    expect(state.report).toEqual({ file: "C:\\Bifrost\\.bifrost\\error.log", text: "Bifrost v0.11.1\nwarn: item 501 has no English text", failed: false })
+    state = applyEvent(state, { ...report, text: "more", failed: true } as HostEvent)
+    expect(state.report?.text).toBe("more")
+    expect(state.report?.failed).toBe(true)
+  })
+
+  it("counts the warn and error lines, which error.log keeps, and no others", () => {
+    const state = feed([
+      { type: "log", level: "log", text: "  Ragnarok Online folder: D:\\RO" },
+      { type: "log", level: "warn", text: "Item 501 has no English text." },
+      { type: "log", level: "warn", text: "Quest 8129 has no English text." },
+      { type: "log", level: "error", text: "The tunnel stopped." },
+    ])
+    expect(state.warnings).toBe(3)
+    expect(state.error).toBe("The tunnel stopped.")
+    expect(state.phase).toBe("starting")
+  })
+
+  it("is forgotten when a new start begins, with the count", () => {
+    const before = feed([{ type: "log", level: "warn", text: "x" }, report, { type: "problems", problems: ["Docker is not running."] }])
+    const fresh = startingState(before)
+    expect(fresh.report).toBeUndefined()
+    expect(fresh.warnings).toBe(0)
+    expect(fresh.problems).toEqual([])
+    expect(fresh.phase).toBe("starting")
+    expect(statuses(fresh)).toBe("ppppp")
   })
 })

@@ -11,7 +11,8 @@ import electronUpdater from "electron-updater"
 import type { Action, CheckRow, LauncherState, PlayIn, ShareMode, StartOptions } from "../shared/api"
 import { changeOptions, defaultOptions, startParams, type SavedHostOptions } from "../shared/options"
 import { withPatience } from "./checks"
-import { applyEvent, freshSteps, type HostEvent } from "./events"
+import { applyEvent, freshSteps, startingState, type HostEvent } from "./events"
+import { issueUrl } from "../shared/report"
 import { defaultDataRoot, syncRoot } from "./root"
 import { Worker } from "./worker"
 
@@ -49,6 +50,7 @@ let state: LauncherState = {
   share: "off",
   playIn: "app",
   problems: [],
+  warnings: 0,
   project: "bifrost",
   options: defaultOptions,
 }
@@ -245,7 +247,7 @@ async function readHostOptions() {
 
 async function startHost() {
   if (state.phase === "starting" || state.phase === "running") return
-  setState({ phase: "starting", steps: freshSteps(), problems: [], error: undefined, links: undefined, progress: undefined, runningOptions: undefined })
+  setState(startingState)
   const options = state.options
   try {
     const result = await request<{ started: boolean }>("start", { share: state.share, ...startParams(options, savedHost) })
@@ -383,7 +385,7 @@ async function act(action: Action) {
       setState({ playIn: action.where })
       return saveSettings()
     case "copy":
-      clipboard.writeText(action.text)
+      copyText(action.text)
       return
     case "open-admin":
       if (state.links?.admin) await openExternal(state.links.admin)
@@ -393,6 +395,17 @@ async function act(action: Action) {
       return
     case "show-logs-folder":
       await shell.openPath(app.getPath("logs"))
+      return
+    case "show-error-log":
+      // Explorer (or Finder) opens on the file, selected, for the player to attach it; a hidden test only logs it.
+      if (!state.report) return
+      if (hidden) log(`(hidden test) would show ${state.report.file}`)
+      else shell.showItemInFolder(state.report.file)
+      return
+    case "report-issue":
+      // The log goes on the clipboard first, so the player only pastes it into the new issue.
+      if (state.report) copyText(state.report.text)
+      await openExternal(issueUrl)
       return
     case "install-update":
       return quit({ install: true })
@@ -407,6 +420,12 @@ async function act(action: Action) {
 async function openExternal(url: string) {
   if (hidden) log(`(hidden test) would open ${url}`)
   else await shell.openExternal(url)
+}
+
+// Puts text on the clipboard; a hidden test leaves the clipboard of the person at the computer alone and logs it.
+function copyText(text: string) {
+  if (hidden) log(`(hidden test) would copy ${text.length} characters: ${text.split("\n")[0].slice(0, 80)}`)
+  else clipboard.writeText(text)
 }
 
 // A desktop notification, which never takes the focus from a game.
@@ -480,7 +499,7 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Show Bifrost", click: showWindow },
     { label: "Play", enabled: running, click: () => play() },
-    { label: "Copy the Friends link", enabled: Boolean(state.links?.friends), click: () => state.links?.friends && clipboard.writeText(state.links.friends) },
+    { label: "Copy the Friends link", enabled: Boolean(state.links?.friends), click: () => state.links?.friends && copyText(state.links.friends) },
     { type: "separator" },
     ...(canStart
       ? [{ label: "Start Bifrost", click: () => void startHost() }]

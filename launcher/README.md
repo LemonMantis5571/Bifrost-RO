@@ -39,7 +39,7 @@ These variables change where and how the app runs:
 | Variable | Effect |
 |---|---|
 | `BIFROST_APP_ROOT` | The data folder, instead of the system's. A fresh folder is a fresh install. |
-| `BIFROST_HIDDEN_TEST=1` | Every window renders offscreen and nothing opens: no tray, notification, browser or Docker Desktop. Drive it with `--remote-debugging-port=<port>` and `window.bifrost` (`state()`, `act()`, `logs()`). Use it whenever someone is using the computer. |
+| `BIFROST_HIDDEN_TEST=1` | Every window renders offscreen and nothing opens: no tray, notification, browser, file manager or Docker Desktop, and the clipboard is left alone (the log says what would have happened). Drive it with `--remote-debugging-port=<port>` and `window.bifrost` (`state()`, `act()`, `logs()`). Use it whenever someone is using the computer. |
 | `BIFROST_NO_UPDATES=1` | No update check. |
 | `COMPOSE_PROJECT_NAME`, `BIFROST_LOGIN_PORT`, `BIFROST_CHAR_PORT`, `BIFROST_MAP_PORT` | A second game server beside another one, as AGENTS.md describes. |
 | `BIFROST_PORT`, `BIFROST_ADMIN_PORT` | The game and admin pages' ports (the app's choice of `--port` and `--admin-port`). |

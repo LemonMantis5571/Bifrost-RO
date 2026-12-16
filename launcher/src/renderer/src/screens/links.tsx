@@ -1,6 +1,6 @@
 // The last screen, while Bifrost runs: Play, Restart and Stop first, then the Play link with a copy button, the
 // switch that shares Bifrost with friends (a Cloudflare link, or the same Wi-Fi with a QR code for phones), the
-// start options, and the buttons for the admin page and the logs.
+// start options, the buttons for the admin page and the logs, and a quiet notice when the start logged warnings.
 import { LoaderCircle, Play, ScrollText, Settings2 } from "lucide-react"
 import type { LauncherState, PlayIn, ShareMode } from "../../../shared/api"
 import { Badge } from "@/components/ui/badge"
@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CopyField } from "@/components/copy-field"
+import { WarningsNotice } from "@/components/error-report"
 import { RestartButton, StopButton } from "@/components/host-controls"
 import { OptionsCard } from "@/components/options-card"
 import { act } from "@/lib/act"
@@ -123,6 +124,11 @@ export function LinksScreen({ state, openLogs }: { state: LauncherState; openLog
         <Button variant="outline" onClick={openLogs}>
           <ScrollText /> Logs
         </Button>
+        {state.report && state.warnings > 0 && (
+          <div className="ml-auto">
+            <WarningsNotice report={state.report} count={state.warnings} />
+          </div>
+        )}
       </div>
       <p className="text-sm text-muted-foreground">The admin page works on this computer only. Never share its address.</p>
     </>

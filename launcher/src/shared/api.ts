@@ -65,6 +65,14 @@ export interface UpdateState {
   message?: string
 }
 
+// A start's error.log (server/error-log.mjs), as its "report" event gives it: the file, its whole text, and whether
+// the start failed or only gathered warnings.
+export interface ErrorReport {
+  file: string
+  text: string
+  failed: boolean
+}
+
 export interface LauncherState {
   version: string
   platform: string
@@ -82,6 +90,9 @@ export interface LauncherState {
   playIn: PlayIn
   problems: string[]
   error?: string
+  // The latest error.log of this start, and how many warn and error lines the start has logged.
+  report?: ErrorReport
+  warnings: number
   update?: UpdateState
   project: string
   options: StartOptions
@@ -105,6 +116,8 @@ export type Action =
   | { type: "open-admin" }
   | { type: "open-url"; url: string }
   | { type: "show-logs-folder" }
+  | { type: "show-error-log" }
+  | { type: "report-issue" }
   | { type: "install-update" }
   | { type: "quit" }
 

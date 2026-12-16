@@ -2,6 +2,7 @@
 // running or failed, how far a download is, the links, and what stopped the start. Kept apart from Electron so
 // the tests can feed it events.
 import type { LauncherState, Links, Step } from "../shared/api"
+import { countsAsWarning } from "../shared/report"
 
 export const stepTitles = [
   "Checking this computer",
@@ -23,6 +24,7 @@ export type HostEvent =
   | { type: "update"; newer: boolean; label: string }
   | { type: "stopped"; code?: number }
   | { type: "failed"; message: string }
+  | { type: "report"; file: string; text: string; failed: boolean }
 
 const markSteps = (steps: Step[], active: number, failed = false): Step[] =>
   steps.map(step => ({
@@ -45,6 +47,20 @@ export function linksFrom(event: Extract<HostEvent, { type: "links" }>, qr?: str
   }
 }
 
+// The state a new start begins from: no steps done, and nothing left of the last start's links, failure or report.
+export const startingState = (state: LauncherState): LauncherState => ({
+  ...state,
+  phase: "starting",
+  steps: freshSteps(),
+  problems: [],
+  error: undefined,
+  links: undefined,
+  progress: undefined,
+  runningOptions: undefined,
+  report: undefined,
+  warnings: 0,
+})
+
 /**
  * The state after an event. Links that arrive while starting mean the host is running; a stop while running is
  * the end of it, and one with a failure code is a failure the window explains.
@@ -53,9 +69,14 @@ export function applyEvent(state: LauncherState, event: HostEvent, qr?: string):
   switch (event.type) {
     case "step":
       return { ...state, phase: "starting", steps: markSteps(state.steps, event.number), progress: undefined, problems: [], error: undefined }
-    case "log":
+    case "log": {
+      // Every warn and error line goes into error.log too; the count is what the window's notice says.
+      const counted = countsAsWarning(event.level) ? { ...state, warnings: state.warnings + 1 } : state
       // The last thing that went wrong, said in the host's own words, for the window to show if the host stops.
-      return event.level === "error" && event.text.trim() ? { ...state, error: event.text.trim() } : state
+      return event.level === "error" && event.text.trim() ? { ...counted, error: event.text.trim() } : counted
+    }
+    case "report":
+      return { ...state, report: { file: event.file, text: event.text, failed: event.failed } }
     case "progress":
       return { ...state, progress: { task: event.task, fraction: event.fraction, text: event.text } }
     case "problems":
