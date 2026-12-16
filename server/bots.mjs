@@ -2086,7 +2086,8 @@ export async function runBots({
         return "Returned to an independent routine"
       }
       if (command.action === "settings") return "Combat preferences saved"
-      if (command.action === "order") { this.#handleCommand({action:command.order,targetBot:this.plan.name},leader.name); return "Order received" }
+      // The order's own word stands for the line a player would have typed: "buff" is read for which buffs it asks.
+      if (command.action === "order") { this.#handleCommand({action:command.order,targetBot:this.plan.name,raw:command.order},leader.name); return "Order received" }
       if(command.action === "equip" || command.action === "unequip") {
         const item=this.inventory.get(command.index)
         if(!item)throw new Error("The item is no longer in this bag")
