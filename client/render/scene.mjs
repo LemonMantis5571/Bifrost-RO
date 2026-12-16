@@ -1223,9 +1223,9 @@ export class Scene {
       case "levelUp": {
         const actor = this.actors.get(event.id)
         if (!actor) break
-        this.#float(actor, event.job ? "Job level up" : "Level up", "level", now)
-        if (event.job) this.effects.play("joblvup", this.#follow(actor), { start: now })
-        else this.effects.rise(this.#follow(actor), undefined, { start: now })
+        // The install's own animations: joblvup.str, which has its own lettering, and the angel of angel.str for a
+        // base level, over which the original client writes nothing.
+        this.effects.play(event.job ? "joblvup" : "angel", this.#follow(actor), { start: now })
         this.#sound(event.job ? uiSounds.jobLevelUp : uiSounds.levelUp, actor, now)
         break
       }

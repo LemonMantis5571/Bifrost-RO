@@ -552,6 +552,19 @@ test("skill pursuit intercepts a moving MVP and keeps retrying until server conf
   }
 })
 
+test("a base level up plays the install's angel.str and a job level up its joblvup.str, each with its sound and no words of ours", t => {
+  const { scene, sounds } = skillScene(t)
+  const played = job => {
+    scene.effects.playing = []
+    sounds.length = 0
+    scene.handle({ type: "levelUp", id: 1, job }, 1000)
+    assert.equal(scene.floaters.length, 0)
+    return [...scene.effects.playing.map(effect => `${effect.kind} ${effect.name}`), ...sounds]
+  }
+  assert.deepEqual(played(false), ["str angel", "levelup.wav"])
+  assert.deepEqual(played(true), ["str joblvup", "effect/st_job_level_up.wav"])
+})
+
 test("someone who teleports or signs out fades in the teleport light, and one who walks off or hides does not", t => {
   const { scene, sounds } = skillScene(t)
   const leave = (reason, option = 0) => {

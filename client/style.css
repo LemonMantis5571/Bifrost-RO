@@ -2554,7 +2554,6 @@ button, input, select { font: inherit; color: inherit; }
 .floater.miss { color: #b8d8ff; font-size: 17px; font-style: italic; }
 .floater.heal { color: #7ef08a; font-size: 21px; }
 .floater.mana { color: #7ec3ff; font-size: 21px; }
-.floater.level { color: #ffe066; font-size: 24px; letter-spacing: 0.06em; text-transform: uppercase; }
 
 .quest-progress {
   position: absolute; left: 50%; bottom: 132px; transform: translateX(-50%);
