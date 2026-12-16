@@ -64,7 +64,7 @@ import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { LuaTable, SymbolTable, decoders, loadLua, toJS } from "../lua/index.mjs"
-import { auditFiles, findNonEnglish } from "./audit.mjs"
+import { auditFiles, findNonEnglish, scrubNonEnglish } from "./audit.mjs"
 import { buildEquipment } from "./equipment.mjs"
 import { loadLeveling } from "./leveling.mjs"
 import { buildAppearance, buildEntities, buildJobs, readEntityNames } from "./jobs.mjs"
@@ -224,8 +224,10 @@ async function readTreeSlots(assets) {
  * @param {string} options.rathenaDir  folder with db/pre-re/*.yml and conf/ (see rathena-data.mjs)
  * @param {string} options.outDir  where to write the JSON files
  * @param {(message: string) => void} [options.log]
+ * @param {(message: string) => void} [options.warn] text the install lacks, which the build worked around (an
+ *   item, quest or message without English, text taken out); the host shows it and keeps it in .bifrost/error.log
  */
-export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, requiredMessageIds = sentMessageIds }) {
+export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, warn = log, requiredMessageIds = sentMessageIds }) {
   if (!assets || !rathenaDir || !outDir) throw new Error("buildLocale needs assets, rathenaDir and outDir.")
   await mkdir(outDir, { recursive: true })
   // A manifest from an earlier run must not vouch for a build that has not finished.
@@ -266,7 +268,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
     // Players' English tables differ, so one with a few untranslated lines must not stop a start: those items get
     // the description generated from the server's data (readItemInfo), never one with lines missing.
     // server/test/untranslated.test.mjs still fails on them when BIFROST_GAME_ASSETS points at the install.
-    log(
+    warn(
       `The English item table holds untranslated text in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items the game server has, so they get generated descriptions; add them to item-translations.mjs to use the install's text: ${itemInfo.dropped.ids.join(", ")}`,
     )
   }
@@ -317,7 +319,9 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   // Every number the game server can send must read as English, whichever table it comes from.
   const lacking = requiredMessageIds.filter(id => !sentMessages.has(id) && !messageTable[id]?.trim())
   if (lacking.length) {
-    throw new LocaleBuildError(`The game server can send messages ${lacking.join(", ")} but the English tables have no text for them; add them to server-messages.mjs.`)
+    // The client says plainly that it has no English for such a message (Locale.message in client/i18n.mjs), so a
+    // table without them must not stop a start.
+    warn(`The game server can send messages ${lacking.join(", ")} but the English tables have no text for them, so the game says it has no English text when they come; add them to server-messages.mjs.`)
   }
   const serverMessages = {}
   for (const [key, file] of [["map", "map_msg.conf"], ["char", "char_msg.conf"], ["login", "login_msg.conf"], ["web", "web_msg.conf"]]) {
@@ -369,7 +373,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
     // and the start goes on.
     const ids = [...new Set(untranslated.map(line => line.id))]
     for (const id of ids) clientQuests.delete(id)
-    log(`The English quest table holds untranslated text in quests the game server has, so they use the server's quest data; add them to quest-translations.mjs to use the install's text: ${ids.join(", ")}`)
+    warn(`The English quest table holds untranslated text in quests the game server has, so they use the server's quest data; add them to quest-translations.mjs to use the install's text: ${ids.join(", ")}`)
   }
   const { quests, withClientText: questsWithText, withTargets } = buildQuests({ entries: questDb, clientQuests, mobNames: mobByAegis, itemNames, log })
 
@@ -434,7 +438,19 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   }
   await write("items/index.json", { version: localeVersion, chunkSize: itemChunkSize, count: items.size, chunks: chunkCounts })
 
-  const { offenders } = await auditFiles([outDir], { ascii: true })
+  let { offenders } = await auditFiles([outDir], { ascii: true })
+  if (offenders.length) {
+    // A player's install can hold text no earlier check caught. Showing it would print garbage, and stopping would
+    // leave them with no game, so the foreign part is taken out (scrubNonEnglish) and the start goes on; only what
+    // that cannot fix, such as a foreign key, still stops the build.
+    const sample = offenders.slice(0, 10).map(o => `${path.relative(outDir, o.file)}: ${o.path} ${JSON.stringify(o.sample)}`)
+    for (const file of new Set(offenders.map(o => o.file))) {
+      const data = JSON.parse(await readFile(file, "utf8"))
+      if (scrubNonEnglish(data, { ascii: true }).length) await writeFile(file, JSON.stringify(data))
+    }
+    warn(`${offenders.length} strings in the English tables held text that is not English, which was taken out:\n${sample.join("\n")}`)
+    ;({ offenders } = await auditFiles([outDir], { ascii: true }))
+  }
   if (offenders.length) {
     const shown = offenders.slice(0, 20).map(o => `${path.relative(outDir, o.file)}: ${o.path} [${o.reason}] ${JSON.stringify(o.sample)}`)
     throw new LocaleBuildError(`Locale audit failed with ${offenders.length} offenders:\n${shown.join("\n")}`, offenders)

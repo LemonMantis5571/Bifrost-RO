@@ -142,10 +142,22 @@ async function check() {
 }
 
 // The steps' events as the terminal has always shown them (server/host-session.mjs lists the events).
+// .bifrost/error.log (server/error-log.mjs) is named after what went wrong, so it is the last thing a player reads.
+let report
+const pointToReport = () => {
+  if (report?.failed) console.error(`\nTo report this, send the file ${report.file}\n(it has the details; invite links and tokens in it are hidden).`)
+}
 function print(event) {
+  if (event.type === "report") {
+    report = event
+    return
+  }
   for (const [method, text] of terminalLines(event)) console[method](text)
   if (event.type === "problems") process.exitCode = 1
-  if (event.type === "stopped" && event.code) process.exitCode = event.code
+  if (event.type === "stopped" && event.code) {
+    process.exitCode = event.code
+    pointToReport()
+  }
 }
 
 async function start() {
@@ -154,7 +166,10 @@ async function start() {
     root, chooseGameFolder, share, publicUrl: sharing.publicUrl, port: number("--port"), adminPort: number("--admin-port"),
     botCount, helpers, bgBots, open: !args.includes("--no-open"), cloudflared,
   }, print)
-  if (!host) return
+  if (!host) {
+    pointToReport()
+    return
+  }
   process.once("SIGINT", host.stop)
   process.once("SIGTERM", host.stop)
 }
@@ -163,5 +178,6 @@ try {
   await (args.includes("--check") ? check() : start())
 } catch (error) {
   console.error(`\n${error.message}`)
+  pointToReport()
   process.exitCode = 1
 }

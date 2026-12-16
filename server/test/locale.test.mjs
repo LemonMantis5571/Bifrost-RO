@@ -7,8 +7,8 @@ import path from "node:path"
 import { after, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { decodeCp949 } from "../lua/cp949.mjs"
-import { auditFiles, findNonEnglish } from "../locale/audit.mjs"
-import { LocaleBuildError, buildLocale, localeIsCurrent, localeVersion } from "../locale/build.mjs"
+import { auditFiles, findNonEnglish, noEnglishText, scrubNonEnglish } from "../locale/audit.mjs"
+import { buildLocale, localeIsCurrent, localeVersion } from "../locale/build.mjs"
 import { buildEntities } from "../locale/jobs.mjs"
 import { itemTranslations } from "../locale/item-translations.mjs"
 import { buildItems, readItemInfo, readItemNames, sameItemName } from "../locale/items.mjs"
@@ -399,17 +399,29 @@ test("an item line with no English translation gets the item a generated descrip
   }
 })
 
-test("buildLocale fails, and leaves no manifest, when Korean text leaks into the output", async () => {
+test("Korean text that leaks into the output is taken out, and the build says where", async () => {
+  // A player's install can hold text no earlier check caught; it must neither show as garbage nor stop the start.
   const rathena = await temp("rathena")
   await cp(fixtures, rathena, { recursive: true })
   const itemFile = path.join(rathena, "db", "pre-re", "item_db_etc.yml")
   await writeFile(itemFile, (await readFile(itemFile, "utf8")).replace("Name: Jellopy", "Name: 젤로피"))
-  const out = await temp("locale-fail")
-  await assert.rejects(
-    buildLocale({ assets: fakeAssets(), rathenaDir: rathena, outDir: out, requiredMessageIds: [] }),
-    error => error instanceof LocaleBuildError && /hangul/.test(error.message) && error.offenders.length > 0,
-  )
-  assert.equal((await readdir(out)).includes("manifest.json"), false)
+  const out = await temp("locale-leak")
+  const warned = []
+  await buildLocale({ assets: fakeAssets(), rathenaDir: rathena, outDir: out, requiredMessageIds: [], warn: line => warned.push(line) })
+  assert.ok((await readdir(out)).includes("manifest.json"))
+  const items = JSON.parse(await readFile(path.join(out, "items/0.json"), "utf8"))
+  // rAthena's name reaches the table as the item's internal (aegis) name; the shown name comes from elsewhere.
+  assert.equal(items[909].name, "Jellopy")
+  assert.equal(items[909].aegis, noEnglishText)
+  assert.ok(warned.some(line => /not English, which was taken out/.test(line) && /909[.]aegis/.test(line)))
+  assert.deepEqual((await auditFiles([out], { ascii: true })).offenders, [])
+})
+
+test("scrubNonEnglish keeps the English part of a string and leaves file names alone", () => {
+  const korean = "젤로피"
+  const value = { name: `Jellopy ${korean}`, lines: ["Plain", korean], icon: `item/${korean}.bmp` }
+  assert.deepEqual(scrubNonEnglish(value, { ascii: true }), ["name", "lines[1]"])
+  assert.deepEqual(value, { name: "Jellopy", lines: ["Plain", noEnglishText], icon: `item/${korean}.bmp` })
 })
 
 test("localeIsCurrent only vouches for a finished build of the same inputs", async () => {
@@ -456,14 +468,13 @@ test("every message id that rAthena sends by number has clear, plain English", (
   assert.match(serverMessages.get(1923), /^Finish what you are doing/)
 })
 
-test("buildLocale refuses to finish while a message the game server can send has no English text", async () => {
+test("a message the game server can send without English text is reported, and the build goes on", async () => {
   const out = await temp("locale-messages")
-  await assert.rejects(
-    // The fixture's message table has two lines; the real list of sendable ids needs far more.
-    buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out }),
-    error => error instanceof LocaleBuildError && /can send messages 52, 220, 372/.test(error.message) && /server-messages[.]mjs/.test(error.message),
-  )
-  assert.equal((await readdir(out)).includes("manifest.json"), false)
+  const warned = []
+  // The fixture's message table has two lines; the real list of sendable ids needs far more.
+  await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, warn: line => warned.push(line) })
+  assert.ok((await readdir(out)).includes("manifest.json"))
+  assert.ok(warned.some(line => /can send messages 52, 220, 372/.test(line) && /server-messages[.]mjs/.test(line)))
   // Ids that server-messages.mjs covers are never reported.
   assert.ok(sentMessageIds.every(id => serverMessages.has(id) || id < 1826), "ids from 1826 up must all have their own English")
 })

@@ -14,6 +14,8 @@
 //                                                under them, and { qr: text } among them stands for a QR code
 //   { type: "update", newer, label, latest }     whether a newer Bifrost is out
 //   { type: "stopped", code }                    the host stopped; a code other than 0 means it failed
+//   { type: "report", file, text, failed }       .bifrost/error.log changed (error-log.mjs): its path and whole text,
+//                                                and whether the start stopped or failed rather than only warned
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, rmSync } from "node:fs"
@@ -22,6 +24,7 @@ import path from "node:path"
 import { openAssets } from "./assets.mjs"
 import { createBattlegroundCrew } from "./battleground-crew.mjs"
 import { noBridgeProblem, platformKey, prepareBridge } from "./bridge.mjs"
+import { createErrorLog } from "./error-log.mjs"
 import { prepareImages, projectImages, sourceFingerprint } from "./images.mjs"
 import { readVersion, updateStatus } from "./releases.mjs"
 import {
@@ -132,8 +135,14 @@ export class StartStopped extends Error {
  * signal, an AbortSignal that stops the start: it throws StartStopped at the next step, and a download or Docker
  * command under way ends at once. A host that is already running is stopped with its own stop().
  */
-export async function startHost(options, emit = () => {}) {
+export async function startHost(options, emitEvent = () => {}) {
   const { root, chooseGameFolder, botCount = 0, helpers, bgBots, open = true, cloudflared = "cloudflared", publicUrl, updates = updateStatus, signal } = options
+  // Every event also goes into .bifrost/error.log, which says what to send when something goes wrong.
+  let errorLog
+  const emit = event => {
+    errorLog?.record(event)
+    emitEvent(event)
+  }
   const say = (text, level = "log") => emit({ type: "log", level, text })
   const stopIfAsked = () => {
     if (signal?.aborted) throw new StartStopped()
@@ -148,6 +157,7 @@ export async function startHost(options, emit = () => {}) {
   const binary = bridgeBinary(root)
   const hostFile = hostInfoPath(root)
   const version = await readVersion(root)
+  errorLog = createErrorLog({ root, version, onReport: report => emitEvent({ type: "report", ...report }) })
   let share = options.share
   // The game archives this start has opened but not yet handed to the running host's stop(), and the same for the
   // servers and helpers it has started: left open, they would keep a failed start running with no link.
@@ -231,7 +241,8 @@ export async function startHost(options, emit = () => {}) {
     const rathena = await fetchRathenaData({ cacheDir: path.join(root, ".bifrost", "rathena"), projectDir: root })
     if (!(await localeIsCurrent({ assets, rathenaDir: rathena, outDir: localeDir }))) {
       say("  Building the English text tables (a few seconds)…")
-      await buildLocale({ assets, rathenaDir: rathena, outDir: localeDir })
+      // What the install lacks (untranslated items, quests or messages) is worked around and only warned about.
+      await buildLocale({ assets, rathenaDir: rathena, outDir: localeDir, warn: text => say(`  ${text}`, "warn") })
     }
 
     step(5)
@@ -557,6 +568,8 @@ export async function startHost(options, emit = () => {}) {
 
     return { stop: () => stop(), share: changeShare, links: () => ({ ...links }), stopped }
   } catch (error) {
+    // A start the player stopped is not a failure to report.
+    if (!(error instanceof StartStopped)) errorLog?.fail(error)
     // Node 26 ends the process with ERR_INVALID_STATE when a FileHandle is left to garbage collection, which would
     // print over the error, so the game archives a failed start opened are closed here.
     await startupArchives?.close().catch(() => {})

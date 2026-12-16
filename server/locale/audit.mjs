@@ -86,6 +86,44 @@ export function findNonEnglish(value, { ascii = false, resourceKeys: resources =
   return found
 }
 
+// What a string becomes when nothing English is left of it once the foreign part is taken out.
+export const noEnglishText = "(no English text)"
+
+/**
+ * Takes out of a JSON value, in place, what findNonEnglish would report in its strings: each such string keeps only
+ * its printable ASCII, or becomes noEnglishText when that is not clear English either. Resource fields and object
+ * keys are left as they are (findNonEnglish still reports them). Returns the locations it changed.
+ * @param {unknown} value
+ * @param {{ ascii?: boolean, resourceKeys?: Set<string> }} [options] the same options as findNonEnglish
+ */
+export function scrubNonEnglish(value, { ascii = false, resourceKeys: resources = resourceKeys } = {}) {
+  const changed = []
+  const flagged = text => findNonEnglish(text, { ascii, resourceKeys: resources }).length > 0
+  const clean = (text, location) => {
+    if (!flagged(text)) return text
+    changed.push(location)
+    const kept = text.replace(/[^\x20-\x7e]+/g, " ").replace(/ {2,}/g, " ").trim()
+    return kept && !flagged(kept) ? kept : noEnglishText
+  }
+  const walk = (node, location, isResource) => {
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => {
+        if (typeof item === "string") node[index] = isResource ? item : clean(item, `${location}[${index}]`)
+        else walk(item, `${location}[${index}]`, isResource)
+      })
+    } else if (node && typeof node === "object") {
+      for (const [key, item] of Object.entries(node)) {
+        const childLocation = location ? `${location}.${key}` : key
+        const childResource = isResource || resources.has(key)
+        if (typeof item === "string") node[key] = childResource ? item : clean(item, childLocation)
+        else walk(item, childLocation, childResource)
+      }
+    }
+  }
+  walk(value, "", false)
+  return changed
+}
+
 async function jsonFiles(target) {
   const entries = await readdir(target, { withFileTypes: true }).catch(error => {
     if (error.code === "ENOTDIR") return null
