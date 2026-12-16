@@ -191,7 +191,7 @@ export const lines = {
     "Whoa, nice drop! Grabbing that right away!",
     "Loot! Let me scoop that up!",
   ],
-  helpReply: "Party commands: follow, stay, aggressive/push, passive/defensive, buff (or a buff's name), heal, res, go/portal, et/tower, reset, status, leave.",
+  helpReply: "Party commands: follow, stay, sit, stand, aggressive/push, passive/defensive, buff (or a buff's name), heal, res, go/portal, et/tower, reset, status, leave.",
 }
 
 /**
@@ -244,7 +244,9 @@ export function parseCommand(text, knownNames = []) {
   const match = pattern => pattern.test(msg)
 
   if (match(/^(?:follow|come|regroup|with me|on me|stack)\b/)) return { action: "follow", targetBot, raw: body }
-  if (match(/^(?:stay|hold|wait|stop|brb|sit)\b/)) return { action: "stay", targetBot, raw: body }
+  if (match(/^sit\b/)) return { action: "sit", targetBot, raw: body }
+  if (match(/^(?:stand|get up)\b/)) return { action: "stand", targetBot, raw: body }
+  if (match(/^(?:stay|hold|wait|stop|brb)\b/)) return { action: "stay", targetBot, raw: body }
   if (match(/^(?:go|portal|next|up|warp|enter|advance)\b/)) return { action: "portal", targetBot, raw: body }
   if (match(/^(?:et|endless|tower)\b/)) return { action: "tower", targetBot, raw: body }
   if (match(/^(?:heal|heals|hp|sanc|sanctuary)\b/)) return { action: "heal", targetBot, raw: body }

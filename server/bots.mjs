@@ -447,7 +447,7 @@ export async function runBots({
 
     // Party & Endless Tower state.
     party
-    partyOrder = "follow" // "follow" | "stay"
+    partyOrder = "follow" // "follow" | "stay" | "sit"
     stance = "balanced"   // "balanced" | "aggressive" | "passive"
     wantTower = false
     portalRequested = false
@@ -2325,6 +2325,17 @@ export async function runBots({
           this.session.emote(emotes.nod)
           reply("Holding position here.")
           break
+        case "sit":
+          this.partyOrder = "sit"
+          this.portalRequested = false
+          if (!this.sitting) this.session.sit(true)
+          reply("Taking a seat.")
+          break
+        case "stand":
+          this.partyOrder = "stay"
+          if (this.sitting) this.session.sit(false)
+          this.session.emote(emotes.ok)
+          break
         case "portal":
           this.partyOrder = "follow"
           this.portalRequested = true
@@ -2913,7 +2924,7 @@ export async function runBots({
         groundCells: groundCellsFor(this.map),
         damageRates: combatData.rates,
         aid: battleground ? undefined : aid,
-        holdPosition: this.partyOrder === "stay",
+        holdPosition: this.partyOrder !== "follow",
         nextAmmoAt: this.nextAmmoAt,
         job: this.job,
         anchor: anchor ?? livePos,
@@ -3423,7 +3434,7 @@ export async function runBots({
       const mvpRightHere = !this.dead && [...this.units.values()].some(
         u => u.kind === 5 && !u.dead && u.position && isMvpMob(u.job, u.maxHp) && distance(here, u.position) <= 13,
       )
-      if (!leaderPos || this.partyOrder === "stay" || awayToLeader <= 10 || (mvpRightHere && awayToLeader <= 26)) {
+      if (!leaderPos || this.partyOrder !== "follow" || awayToLeader <= 10 || (mvpRightHere && awayToLeader <= 26)) {
         this.catchingUp = false
       } else if (awayToLeader > 18 && (!mvpRightHere || awayToLeader > 26)) {
         this.catchingUp = true
@@ -3501,9 +3512,14 @@ export async function runBots({
 
       // Recruited companions have their own rest thresholds. Ordinary party members who sat
       // for SP can finish recovering even when their leader never takes another step.
-      if (!this.companion?.settings && this.sitting && this.maxSp > 0 && this.sp / this.maxSp >= 0.9) {
+      if (!this.companion?.settings && this.partyOrder !== "sit" && this.sitting && this.maxSp > 0 && this.sp / this.maxSp >= 0.9) {
         this.session.sit(false)
         return this.#pause(300)
+      }
+      // Told to sit, it sits back down whenever nothing else needs doing, until told to stand or follow.
+      if (this.partyOrder === "sit") {
+        if (!this.sitting) this.session.sit(true)
+        return this.#pause(1000)
       }
       if (this.partyOrder === "stay") {
         if (!this.companion?.settings && !this.sitting && this.maxSp > 0 && this.sp / this.maxSp < 0.85) this.session.sit(true)
@@ -5921,7 +5937,7 @@ export async function runBots({
               await this.#pause(450)
             } else {
               this.worldResting = false
-              if (this.sitting && !this.dead && settings) {
+              if (this.sitting && !this.dead && settings && this.partyOrder !== "sit") {
                 this.session.sit(false)
                 await this.#pause(250)
               } else if (settings?.movement === "roam" && !this.dead) await this.#roamTick()

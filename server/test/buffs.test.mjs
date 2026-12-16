@@ -35,10 +35,12 @@ test("every buff in the table is a skill some bot learns, under a name no other 
   assert.equal(new Set(words).size, words.length)
 })
 
-test("party chat passes on buffs, and leaves the rest to conversation", () => {
+test("party chat passes on buffs, Sit and Stand, and leaves the rest to conversation", () => {
   assert.deepEqual(parseCommand("Sohvi : Hi Vaelane! Buffs please", names), { action: "buff", targetBot: "Vaelane", raw: "Hi Vaelane! Buffs please" })
   assert.equal(parseCommand("Sohvi : agi stat?", names), undefined)
   assert.equal(parseCommand("Sohvi : heal", names).action, "heal")
+  assert.equal(parseCommand("Sohvi : Sit", names).action, "sit")
+  assert.equal(parseCommand("Sohvi : stand up", names).action, "stand")
   assert.equal(parseCommand("Sohvi : hold", names).action, "stay")
   assert.equal(nameIn("galen, agi?", names), "Galen")
   // A bot that can cast has cast before it would say anything, so nothing is promised, and stat talk is let be.
