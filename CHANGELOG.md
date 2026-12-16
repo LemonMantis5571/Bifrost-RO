@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.3 — 2026-12-16
+
+- **Bots Cast the Buffs You Ask For.** "Buffs please" in party chat used to have the Priest cast Blessing on herself over and over while nobody else got anything. Now each buff goes round the party once, starting with whoever asked, and counts only once the server takes it. Name the buff you want (`agi?`, `kyrie pls`, `bragi`, `agi for all`), and anyone in the party may ask, not only the leader. Two casters share the work. A free bot nearby also answers players outside its party, in public chat or a whisper. A Bard or Dancer walks up and plays the song you name for a minute, and a bot that cannot cast something just now says so instead of promising.
+- **`sit` and `stand` for Party Bots.** Bots told to sit take a seat and stay in it until told to stand or follow.
+- **Sitting and Turning as in the Original Client.** A sitting character no longer stands up on screen under Kyrie Eleison, Magnificat, Angelus or Gloria, which left it unable to walk with nothing to say why. Click the ground while sitting, or Shift-click while standing, to turn on the spot: the head first, then the body.
+- **Teleports Show.** Someone who teleports or signs out fades in the teleport light instead of vanishing.
+- **The Party Window Sees Other Maps.** A party member's death, return and level-up show wherever they are.
+- **Game Messages in English With Any Install.** Everyday messages such as "You cannot carry any more items because you are overweight" have Bifrost's own English, so a Renewal client's data no longer leaves 11 of them without text.
+- **Bot Fixes.** A merchant setting up its shop stays until the shop is open, at most a dozen bots hunt for Myu's quest at a time, battleground Rogues and Stalkers use Back Stab only from behind, and a High Priest in a castle shields with Kyrie Eleison, since castles allow no Assumptio. Curly quotes, dashes and ellipses typed in chat arrive as plain ones instead of "?".
+- **macOS Desktop App Says When to Update.** It cannot update itself until it is signed, and it never told you about a new release. Now a **Download** button at the top opens the release page when a newer Bifrost is out.
+
 ## v0.11.2 — 2026-12-16
 
 - **A Failed Share Link No Longer Stops Bifrost (Desktop App).** When Cloudflare could not make a link, for example after too many links in a short time, the whole of Bifrost stopped and everyone in the game was signed out. Now only sharing turns off: the **Share with friends** switch goes off and says why, and the Play link keeps working. `npm start --share` still stops and says to start again, since its link is what friends were sent.
