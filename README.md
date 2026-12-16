@@ -227,13 +227,17 @@ Invite a bot by character name (`Alt+Z`) and it joins your party, follows you fr
 | Say | The bots |
 |---|---|
 | `follow` / `stay` | follow you, or hold where they are |
+| `sit` / `stand` | sit down where they are, or get up again |
 | `buff`, `heal`, `res`, `sp` | buff the party, heal it, resurrect the fallen, give SP |
+| a buff's name (`agi?`, `kyrie pls`, `bragi`) | cast that one on you, or on everyone with `agi for all`; any member may ask |
 | `attack` / `defensive` | fight everything in reach, or only defend and support |
 | `go`, `et` | take the portal ahead, or head into the Endless Tower |
 | `status` | report their job, map, HP, SP, potions and orders |
 | `reset` | go back to their save point with a Butterfly Wing (or respawn when dead) |
 | `leave` | leave the party |
 | `help` | list every command |
+
+Outside a party, a bot nearby that is free answers the same requests in public chat or a whisper, in town and out in the fields. A Bard or Dancer walks up and plays the song you name for a minute. Magnificat, Angelus and other buffs that reach only the caster's party need an invitation.
 
 ### On MVP hunts
 

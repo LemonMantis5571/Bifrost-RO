@@ -215,7 +215,12 @@ export function walkTo(x, y) {
 
 // Client requests sent to the map server. Packet ids follow rAthena's table for PACKETVER 20220406
 // and were each confirmed against a live server (see client/test/rathena.test.mjs).
-const latin1 = text => Uint8Array.from(text, character => {
+// Chat travels as Latin-1. Curly quotes, dashes and the ellipsis, which phones and language models write by themselves,
+// are outside it and have a plain form; anything else outside it arrives as "?".
+const plainForms = {
+  "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u2013": "-", "\u2014": "-", "\u2026": "...",
+}
+const latin1 = text => Uint8Array.from(text.replace(/[\u2013-\u2026]/g, character => plainForms[character] ?? character), character => {
   const code = character.charCodeAt(0)
   return code < 256 ? code : 63
 })

@@ -6,12 +6,13 @@
 import { isMvpMob } from "../../client/mvp.mjs"
 import { approachCell } from "../../client/controls.mjs"
 import { decideBiolabAction } from "./biolab.mjs"
+import { givenKey } from "./buffs.mjs"
 import { consumables, efst, emotes, skills } from "./builds.mjs"
 import { arrowFor, bestSpell, hasArrows, ratesFor } from "./elements.mjs"
 import { bossDangers } from "./mvps.mjs"
 import { rallyPoint } from "./recovery.mjs"
 import { healingPotions } from "./errands.mjs"
-import { canReach, directionSteps, distance, facingDirection, findDenseCluster, hasLineOfSight, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
+import { canReach, directionSteps, distance, findDenseCluster, hasLineOfSight, isBehind, isInstanceMap, isWalkable, kiteCell, nearest, stepToward } from "./navigation.mjs"
 
 // opt1 values in rAthena (entity / stateChange): 1=Stone, 2=Freeze, 3=Stun, 4=Sleep, 6=Petrifying.
 const hardControlOpt1 = new Set([1, 2, 3, 4, 6])
@@ -247,7 +248,7 @@ export function companionRecovery(ctx, { settings, besideOwner, owner, resting, 
     const position = ctx.units.get(owner.accountId)?.position ?? (owner.x || owner.y ? owner : undefined)
     if (position && distance(ctx.self.position, position) > 18) return undefined
   }
-  if (visibleMonsters(ctx, 12).length || ctx.forceHeal || ctx.forceRes || ctx.forceSp || ctx.forceBuff) return undefined
+  if (visibleMonsters(ctx, 12).length || ctx.forceHeal || ctx.forceRes || ctx.forceSp || ctx.buffOrder) return undefined
   if (ctx.now < castingUntil || ctx.now < ctx.actDelayUntil || [1, 2, 3, 4].includes(ctx.self.opt1)) return { type: "wait" }
   if (ctx.learnedSkills?.size && (ctx.job.archetype === "support" || ctx.companionDuty === "support" || ctx.learnedSkills.has(skills.heal))) {
     const aid = decideSupport(ctx, partyAllies(ctx), [], true)
@@ -260,7 +261,7 @@ export function companionRecovery(ctx, { settings, besideOwner, owner, resting, 
 // for nearby aid briefly. Normal following takes over even if the healer is out of SP.
 export function regroupAfterDefeat(ctx, until) {
   const { now, self, party } = ctx
-  if (!party || !self.position || self.dead || !(now < until) || ctx.forceRes || ctx.forceHeal || ctx.forceBuff || ctx.forceSp) return
+  if (!party || !self.position || self.dead || !(now < until) || ctx.forceRes || ctx.forceHeal || ctx.buffOrder || ctx.forceSp) return
   if (visibleMonsters(ctx, 13).length) return
   if (now < ctx.actDelayUntil || [1, 2, 3, 4].includes(self.opt1)) return { type: "wait" }
   const nearby = partyAllies(ctx).filter(a => distance(a.position, self.position) <= 9)
@@ -332,9 +333,61 @@ export function decideSurvival(ctx) {
   return undefined
 }
 
+/**
+ * The casts a buff order (buffs.mjs `buffOrder`) still wants, the asker's first. Within a whole party only those hits
+ * go for, the caster and the asker get Assumptio or Kyrie Eleison, as in the upkeep below.
+ */
+export function buffsLeft(ctx, allies) {
+  const { buffOrder: order, self, statuses, now } = ctx
+  if (!order) return []
+  const unit = ctx.units.get(order.askerId)
+  const asker = allies.find(ally => ally.id === order.askerId)
+    ?? (order.askerId === self.accountId ? { id: self.accountId, position: self.position, isSelf: true } : unit?.position && unit)
+  const near = ally => !ally.dead && distance(self.position, ally.position) <= 9 && (ally.isSelf || hasLos(ctx, ally.position))
+  const others = order.everyone ? allies.filter(ally => ally.id !== order.askerId && near(ally)) : []
+  const targets = [...(asker && !asker.dead ? [asker] : []), ...others]
+  const shields = [skills.assumptio, skills.kyrie]
+  const left = []
+  for (const target of targets) {
+    for (const buff of order.buffs) {
+      if (buff.reach === "party" || buff.reach === "song") continue
+      if (buff.notSelf && target.id === self.accountId) continue
+      if (shields.includes(buff.skill) && target !== asker && !(target.leader || target.isSelf || isTankJob(target.job))) continue
+      left.push({ buff, target })
+    }
+  }
+  // Cast on the bot itself; a song also needs its listener close by (`near`).
+  for (const buff of order.buffs) {
+    if (buff.reach === "song" && !asker) continue
+    if (buff.reach === "party" || buff.reach === "song") left.push({ buff, target: { id: self.accountId, position: self.position, isSelf: true }, near: buff.reach === "song" ? asker : undefined })
+  }
+  return left.filter(({ buff, target }) => !order.given.has(givenKey(buff.skill, target.id))
+    && (order.refresh || buff.status === undefined || !hasStatus(statuses, target.id, buff.status, now)))
+}
+
+/** The next cast of a buff order, or a step towards whoever asked, or undefined while there is none to make. */
+export function orderedBuff(ctx, allies) {
+  if (!ctx.self.position) return undefined
+  for (const { buff, target, near } of buffsLeft(ctx, allies)) {
+    if (!canCast(ctx, buff.skill, buff.sp) || (buff.item && !findItem(ctx.inventory, buff.item))) continue
+    if (buff.reach === "song") {
+      // Bots trail their party by more than the three cells a song reaches, so the performer walks up first.
+      const step = near.isSelf ? undefined : moveIntoRange(ctx, near.position, 2)
+      if (step) return step
+      // One song at a time: Adaptation to Circumstances ends the one that plays, five seconds in at the earliest.
+      if (!(ctx.now < (ctx.performingUntil ?? 0))) return { type: "useSkill", skill: buff.skill, level: buff.level, targetId: target.id, tag: "song", tracksStatus: efst.performing, statusMs: 180000, ordered: true }
+      if (ctx.now - (ctx.lastSongAt ?? 0) >= 5500 && canCast(ctx, skills.adaptation, 1)) return { type: "useSkill", skill: skills.adaptation, level: 1, targetId: target.id, tag: "cancelSong" }
+      continue
+    }
+    return (target.isSelf ? undefined : moveIntoRange(ctx, target.position, buff.range ?? 8, { requireLos: true }))
+      ?? { type: "useSkill", skill: buff.skill, level: buff.level, targetId: target.id, tracksStatus: buff.status, statusMs: buff.ms, ordered: true, ...(buff.skill === skills.magnificat ? { tag: "magnificat" } : {}), ...(buff.skill === skills.gloria ? { tag: "gloria" } : {}) }
+  }
+  return undefined
+}
+
 /** Support (Priest / High Priest) tactical AI: Res > Emergency Heal > Status Recovery > Safety Wall > Buffs > Lex Aeterna. */
 function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
-  const { self, inventory, statuses, now, forceBuff, forceHeal, forceRes } = ctx
+  const { self, inventory, statuses, now, forceHeal, forceRes } = ctx
   const blueGem = findItem(inventory, consumables.blueGem)
   const gemCount = blueGem?.count ?? 0
   const hasGem = gemCount > 0
@@ -421,19 +474,21 @@ function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
   // Resting companions save their remaining SP for recovery instead of spending it on buff upkeep.
   if (recoveryOnly) return undefined
 
-  // 6. Party buff upkeep (track statuses so buffs are refreshed cleanly rather than spammed; require LOS so walls don't stall buffs).
+  // 6. What a player asked for, then party buff upkeep (track statuses so buffs are refreshed cleanly rather than spammed; require LOS so walls don't stall buffs).
+  const ordered = orderedBuff(ctx, allies)
+  if (ordered) return ordered
   const inRangeAllies = allies.filter(a => !a.dead && distance(self.position, a.position) <= 9 && (a.isSelf || hasLos(ctx, a.position)))
   // Magnificat (party-wide SP regen).
-  if ((!hasStatus(statuses, self.accountId, efst.magnificat, now) || forceBuff) && canCast(ctx, skills.magnificat, 40) && now - (ctx.lastMagniAt ?? 0) > 45000) {
+  if (!hasStatus(statuses, self.accountId, efst.magnificat, now) && canCast(ctx, skills.magnificat, 40) && now - (ctx.lastMagniAt ?? 0) > 45000) {
     return { type: "useSkill", skill: skills.magnificat, level: 5, targetId: self.accountId, tag: "magnificat" }
   }
 
   // Blessing & Increase AGI on self and party members.
   for (const ally of inRangeAllies) {
-    if ((forceBuff || !hasStatus(statuses, ally.id, efst.blessing, now)) && canCast(ctx, skills.blessing, 64)) {
+    if (!hasStatus(statuses, ally.id, efst.blessing, now) && canCast(ctx, skills.blessing, 64)) {
       return { type: "useSkill", skill: skills.blessing, level: 10, targetId: ally.id, tracksStatus: efst.blessing, statusMs: 220000 }
     }
-    if ((forceBuff || !hasStatus(statuses, ally.id, efst.incAgi, now)) && canCast(ctx, skills.agility, 45)) {
+    if (!hasStatus(statuses, ally.id, efst.incAgi, now) && canCast(ctx, skills.agility, 45)) {
       return { type: "useSkill", skill: skills.agility, level: 10, targetId: ally.id, tracksStatus: efst.incAgi, statusMs: 220000 }
     }
   }
@@ -446,7 +501,8 @@ function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
   const defLevel = hasAssumptio ? 5 : 10
   const defPriority = inRangeAllies.filter(a => a.leader || isTankJob(a.job) || a.isSelf || mvp)
   for (const ally of defPriority) {
-    if ((forceBuff || !hasStatus(statuses, ally.id, defStatus, now)) && canCast(ctx, defSkill, 60)) {
+    // A Kyrie Eleison somebody asked for stays: Assumptio would end it (EndOnStart in db/pre-re/status.yml).
+    if (!hasStatus(statuses, ally.id, efst.assumptio, now) && !hasStatus(statuses, ally.id, efst.kyrie, now) && canCast(ctx, defSkill, 60)) {
       return { type: "useSkill", skill: defSkill, level: defLevel, targetId: ally.id, tracksStatus: defStatus, statusMs: 90000 }
     }
   }
@@ -735,7 +791,7 @@ function decideUtility(ctx, allies, mobs) {
     const isBard = song === skills.poemOfBragi
     const performing = Boolean(ctx.performingUntil && now < ctx.performingUntil)
     const farFromParty = Boolean(ctx.party && ctx.anchor && distance(self.position, ctx.anchor) > 12)
-    if (performing && (farFromParty || !mobs.length) && now - (ctx.lastSongAt ?? 0) >= 5500 && canCast(ctx, skills.adaptation, 1)) {
+    if (performing && (farFromParty || (!mobs.length && now >= (ctx.encoreUntil ?? 0))) && now - (ctx.lastSongAt ?? 0) >= 5500 && canCast(ctx, skills.adaptation, 1)) {
       return { type: "useSkill", skill: skills.adaptation, level: 1, targetId: self.accountId, tag: "cancelSong" }
     }
     if (!performing && ctx.party && !farFromParty && mobs.length && now - (ctx.lastSongAt ?? 0) > 25000) {
@@ -1037,16 +1093,14 @@ function decideMelee(ctx, allies, mobs) {
   if (job.name === "Stalker" && dist <= 3 && !hasStatus(statuses, self.accountId, efst.rejectSword, now) && canCast(ctx, skills.rejectSword, 30)) {
     return { type: "useSkill", skill: skills.rejectSword, level: 5, targetId: self.accountId, tracksStatus: efst.rejectSword, statusMs: Infinity }
   }
-  // Back Stab lands only from behind. Pre-Renewal rAthena refuses it unless the caster's direction to the target is
-  // the target's facing or one step either side (skill.cpp RG_BACKSTAP, map.cpp map_check_dir), and sends no reply,
-  // which is why it is held a moment after each try (reuseDelays). So the bot steps to the cell behind the target
+  // Back Stab lands only from behind (navigation.mjs isBehind). rAthena refuses it from anywhere else and sends no
+  // reply, which is why it is held a moment after each try (reuseDelays). So the bot steps to the cell behind the target
   // first. A target turns to face whoever lands one (skills/thief/backstab.cpp), so the next comes from the other
   // side. With the target's facing unknown, or no way behind it, the bot hits it as before.
   if ((job.name === "Rogue" || job.name === "Stalker") && target.facing !== undefined && dist <= 3 && pct(self.sp, self.maxSp) > 0.35 && canCast(ctx, skills.backStab, 16)) {
     const [dx, dy] = directionSteps[target.facing]
     const behind = { x: Math.round(target.position.x) - dx, y: Math.round(target.position.y) - dy }
-    const turn = (facingDirection(self.position, target.position) - target.facing + 8) % 8
-    if (dist > 0 && dist <= 1.5 && (turn === 0 || turn === 1 || turn === 7)) {
+    if (dist <= 1.5 && isBehind(self.position, target)) {
       return { type: "useSkill", skill: skills.backStab, level: 10, targetId: target.id }
     }
     if (isWalkable(ctx.grid, behind.x, behind.y) && canReach(ctx.grid, self.position, behind, 200)) return { type: "move", x: behind.x, y: behind.y }
@@ -1152,6 +1206,8 @@ export function decideAction(ctx) {
   if (ctx.stance === "passive") {
     // Even in passive/defensive hold, supports still heal/res/buff, and Alchemists still keep their Homunculus up & throw potions!
     if (ctx.job.archetype === "support") return decideSupport(ctx, partyAllies(ctx), [])
+    const ordered = orderedBuff(ctx, partyAllies(ctx))
+    if (ordered) return ordered
     if (ctx.job.name === "Alchemist" || ctx.job.name === "Creator") return decideAlchemist(ctx, partyAllies(ctx), [])
     return undefined
   }
@@ -1173,6 +1229,11 @@ export function decideAction(ctx) {
   if(ctx.companionDuty === "attacker" && ctx.job.archetype === "support") {
     const target=pickTarget(ctx,mobs,allies)
     return target ? moveIntoRange(ctx,target.position,1) ?? {type:"attack",targetId:target.id} : undefined
+  }
+  // A Priest casts what it is asked for once nobody needs healing (decideSupport); other jobs, before they fight on.
+  if (ctx.job.archetype !== "support") {
+    const ordered = orderedBuff(ctx, allies)
+    if (ordered) return ordered
   }
   switch (ctx.job.archetype) {
     case "support": {

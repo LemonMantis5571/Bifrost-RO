@@ -2,6 +2,8 @@
 // guildless and its own guild are not; outside the castles nothing changes.
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { efst, jobOf, skills } from "../bots/builds.mjs"
+import { decideAction } from "../bots/combat.mjs"
 import { emperiumId, isCastleMap, isGuardian, siegeView } from "../bots/siege.mjs"
 
 test("the castles are the War of Emperium 1 maps of the four guild realms", () => {
@@ -9,6 +11,19 @@ test("the castles are the War of Emperium 1 maps of the four guild realms", () =
   for (const map of ["prt_gld", "prtg_cas06", "bat_c01", "prontera", "", undefined]) assert.ok(!isCastleMap(map), String(map))
   assert.equal(emperiumId, 1288)
   assert.ok(isGuardian(1286) && !isGuardian(1288))
+})
+
+test("a High Priest shields with Kyrie Eleison in a castle, where rAthena allows no Assumptio", () => {
+  const job = jobOf("High Priest")
+  const ctx = map => ({
+    now: 100000, map, job, stance: "balanced", units: new Map(), inventory: new Map(), cooldowns: new Map(), aggroTargets: new Map(), learnedSkills: new Map(job.skills),
+    self: { accountId: 1, jobId: job.id, position: { x: 1, y: 1 }, hp: 9000, maxHp: 9000, sp: 900, maxSp: 900 },
+    statuses: new Map([[1, new Map([[efst.magnificat, Infinity], [efst.blessing, Infinity], [efst.incAgi, Infinity]])]]),
+  })
+  for (const guildId of [0, 7]) {
+    assert.equal(decideAction(siegeView(ctx("prtg_cas01"), { guildId })).skill, skills.kyrie)
+    assert.equal(decideAction(siegeView(ctx("prt_gld"), { guildId })).skill, skills.assumptio)
+  }
 })
 
 test("in a castle, players of other guilds are fought and everyone else is left alone", () => {
@@ -47,6 +62,6 @@ test("in a castle, players of other guilds are fought and everyone else is left 
   assert.equal(near.has(14), true, "the original world view is unchanged")
 
   // A bot in no guild, or anywhere but a castle, sees the world as it is.
-  assert.equal(siegeView(ctx, { guildId: 0 }), ctx)
+  assert.equal(siegeView(ctx, { guildId: 0 }).units, units)
   assert.equal(siegeView({ ...ctx, map: "prontera" }, { guildId: 7 }).units, units)
 })

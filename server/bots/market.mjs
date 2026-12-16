@@ -10,7 +10,7 @@ import { questItems } from "./quests.mjs"
 import { workshop } from "./workshop.mjs"
 
 const towns = new Set(townZones.map(zone => zone.map))
-const merchants = new Set(["Blacksmith", "Whitesmith", "Alchemist", "Creator", "Merchant"])
+export const merchants = new Set(["Blacksmith", "Whitesmith", "Alchemist", "Creator", "Merchant"])
 const available = bot => bot.marketConfig?.enabled && independent(bot) && !bot.worldTrade && !bot.errand && !bot.busyDialog
 
 export function purchaseReceipt(bot, item, now) {
@@ -27,7 +27,10 @@ export function marketEvent(bot, event, now, quotes, goals) {
     case "vendingSign": bot.marketShops.set(event.owner, event.title); break
     case "vendingSignGone": bot.marketShops.delete(event.owner); break
     case "vendingBuyFailed": bot.pendingPurchase = undefined; break
-    case "cartInfo": bot.marketHasCart = true; break
+    case "cartInfo":
+      bot.marketHasCart = true
+      bot.marketCartAsked = 0
+      break
     case "cartAdded": {
       const known = bot.marketCart.get(event.item.index)
       bot.marketCart.set(event.item.index, { ...event.item, count: (known?.count ?? 0) + event.item.count })
@@ -91,7 +94,8 @@ export function marketTick(bot, now, hooks) {
     bot.marketOpen = false
     bot.marketNext = now + 300000
   }
-  if (!available(bot) || !towns.has(bot.map) || now < bot.marketNext) return false
+  if (!available(bot) || !towns.has(bot.map)) return false
+  if (now < bot.marketNext) return now < bot.marketSetupUntil
   const rate = bot.marketConfig.customersPerHour ?? 3
   bot.marketNext = now + Math.max(30000, 3600000 / Math.max(1, rate)) * (0.7 + bot.random() * 0.6)
   const day = Math.floor(now / 86400000)
@@ -105,8 +109,14 @@ export function marketTick(bot, now, hooks) {
     const loot = marketStock(items, bot.marketPrices)
     if (loot.length || [...bot.marketCart.values()].some(item => bot.marketStockIds.has(item.id))) {
       if (!bot.marketHasCart) {
+        // A cart that does not come after a few requests is not waited for: the bot gets on with its day.
+        if (++bot.marketCartAsked > 3) {
+          bot.marketCartAsked = 0
+          bot.marketNext = now + 300000
+          return false
+        }
         bot.session.whisper("npc:BifrostBotWorld", "cart")
-        bot.marketNext = now + 5000
+        bot.marketSetupUntil = bot.marketNext = now + 5000
         return true
       }
       // rAthena rejects vending next to NPCs. Keep the approach to the Hall clear.
@@ -116,7 +126,7 @@ export function marketTick(bot, now, hooks) {
         const spot = pickVendingSpot(bot.map, bot.walkGrid ?? bot.grid, occupied, bot.random)
         if (spot && distance(bot.position, spot) > 2) {
           hooks.walk(spot)
-          bot.marketNext = now + 4500
+          bot.marketSetupUntil = bot.marketNext = now + 4500
           return true
         }
       }
@@ -124,6 +134,8 @@ export function marketTick(bot, now, hooks) {
         bot.marketStockIds.add(item.id)
         bot.session.cartPut(item.index, Math.min(30000, item.amount))
       }
+      // The cast goes out in a second and a half, and the server asks for the shop's goods right after it.
+      bot.marketSetupUntil = now + 4000
       setTimeout(() => {
         if (!hooks.stopped() && available(bot) && bot.marketHasCart) bot.session.useSkill(skills.vending, 10, bot.accountId)
       }, 1500)

@@ -174,6 +174,11 @@ test("transcendent performers shoot between songs and Stalkers allow time betwee
   const stalker = fighter("Stalker", { foes })
   assert.equal(battleMove(stalker, playbooks.Stalker, tactics)?.skill, skills.fullStrip)
   tactics.lastMoves = new Map([[skills.fullStrip, NOW - 1000]])
+  // rAthena takes Back Stab only from behind: the Stalker stands west of its foe, who faces west (2), then east (6).
+  assert.equal(battleMove(stalker, playbooks.Stalker, tactics), undefined, "no facing known")
+  stalker.units.get(70).facing = 2
+  assert.equal(battleMove(stalker, playbooks.Stalker, tactics), undefined)
+  stalker.units.get(70).facing = 6
   assert.equal(battleMove(stalker, playbooks.Stalker, tactics)?.skill, skills.backStab)
   const smith = fighter("Whitesmith", { foes, mine: [efst.adrenaline, efst.weaponPerfect, efst.overthrust] })
   assert.equal(nextBuff(smith, playbooks.Whitesmith, { fighting: true })?.skill, skills.meltdown)

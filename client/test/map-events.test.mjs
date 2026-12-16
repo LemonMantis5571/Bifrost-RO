@@ -51,6 +51,9 @@ test("nearby NPCs are decoded with their view ids and positions", () => {
 
 test("server text is read as a single-byte code page, not UTF-8", () => {
   assert.equal(text(Uint8Array.of(0x43, 0x61, 0x66, 0xe9, 0)), "Café")
+  // Punctuation outside Latin-1 is sent in its plain form, and any other letter outside it as "?".
+  const typed = chatMessage("A", "\u201cIt\u2019s up\u201d \u2014 go\u2026 \u2020")
+  assert.equal(String.fromCharCode(...typed.subarray(4, -1)), "A : \"It's up\" - go... ?")
   const request = chatMessage("Tester", "Hi")
   assert.equal(request[0], 0xf3)
   assert.equal(new DataView(request.buffer).getUint16(2, true), request.length)

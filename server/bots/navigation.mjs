@@ -151,6 +151,16 @@ export function facingAfter(unit, event) {
 }
 
 /**
+ * Whether `position` is behind `unit`, as Back Stab needs: rAthena takes it only while the caster's direction to the
+ * target is the target's facing or one step either side (skill.cpp RG_BACKSTAP, map.cpp map_check_dir). False while
+ * nobody knows which way the unit faces.
+ */
+export function isBehind(position, unit) {
+  if (unit.facing === undefined || (position.x === unit.position.x && position.y === unit.position.y)) return false
+  return [0, 1, 7].includes((facingDirection(position, unit.position) - unit.facing + 8) % 8)
+}
+
+/**
  * A random cell within `radius` of `home` that can be stood on and that `avoid` does not turn down (bots keep
  * away from portals when idling), or undefined after a few tries.
  */
