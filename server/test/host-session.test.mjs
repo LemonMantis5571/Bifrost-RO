@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import { test } from "node:test"
 import { bridgeAllow, describeProblems, gamePorts, linksBlock, publishedGamePorts } from "../launcher.mjs"
-import { gameFilesChecks, machineChecks, StartStopped, startHost, stepTitles, terminalLines, totalSteps } from "../host-session.mjs"
+import { gameFilesChecks, machineChecks, StartStopped, startHost, stepTitles, terminalLines, totalSteps, whenTunnelCloses } from "../host-session.mjs"
 import { qrLines } from "../qr.mjs"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
@@ -112,4 +112,23 @@ test("--check tries step 4: the game files must open, and the English text must 
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
+})
+
+test("a share link that fails stops the host only when it was what friends were sent at start", () => {
+  // --share at start: the host stops and says to start again, as npm start always has.
+  const atStart = whenTunnelCloses({ optional: false, linked: true, reason: "\ncloudflared said:\n  ERR failed" })
+  assert.equal(atStart.stopHost, true)
+  assert.match(atStart.text, /Bifrost stops[.] Start it again/)
+  assert.match(atStart.text, /cloudflared said:\n {2}ERR failed$/)
+
+  // The desktop app: Cloudflare refusing a new link (status 429) turned the whole host off; now only sharing
+  // ends, with a reason for the app to show by its switch.
+  const refused = whenTunnelCloses({ optional: true, linked: false, reason: "\ncloudflared said:\n  ERR status 429" })
+  assert.equal(refused.stopHost, false)
+  assert.equal(refused.shareError, "Cloudflare did not make a link, so sharing is off. Try again in a few minutes, or use Same Wi-Fi.")
+  assert.match(refused.text, /The Play here link still works[.]\ncloudflared said:\n {2}ERR status 429$/)
+
+  const dropped = whenTunnelCloses({ optional: true, linked: true })
+  assert.equal(dropped.stopHost, false)
+  assert.match(dropped.shareError, /^The Cloudflare link closed, so sharing is off[.]/)
 })

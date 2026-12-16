@@ -56,6 +56,8 @@ async function startHost({ share, bots = 0, helpers, bgBots }) {
         return result.ok ? { folder: result.folder } : { problem: result.problem ?? "Choose your Ragnarok Online folder first." }
       },
       share: share === "off" ? undefined : share,
+      // A share link that fails turns the Share switch off and leaves Bifrost running (whenTunnelCloses).
+      shareCanFail: true,
       botCount: bots,
       helpers,
       bgBots,

@@ -32,6 +32,20 @@ describe("applyEvent", () => {
     expect(applyEvent(start(), links, "<svg/>").links?.qr).toBe("<svg/>")
   })
 
+  it("turns the Share switch off, and keeps running, when the link it asked for does not come", () => {
+    // The switch asked for a Cloudflare link; the host says it is making one, then that Cloudflare refused.
+    const asked = { ...feed([links]), share: "cloudflare" as const }
+    const making = applyEvent(asked, { ...links, share: "cloudflare" } as HostEvent)
+    expect(making.share).toBe("cloudflare")
+    const reason = "Cloudflare did not make a link, so sharing is off. Try again in a few minutes, or use Same Wi-Fi."
+    const refused = applyEvent(making, { ...links, shareError: reason } as HostEvent)
+    expect(refused.phase).toBe("running")
+    expect(refused.share).toBe("off")
+    expect(refused.links?.shareError).toBe(reason)
+    // The next links, as when the switch is turned on again, no longer carry the reason.
+    expect(applyEvent({ ...refused, share: "cloudflare" }, { ...links, share: "cloudflare" } as HostEvent).links?.shareError).toBeUndefined()
+  })
+
   it("fails the current step with the host's problems", () => {
     const state = feed([{ type: "step", number: 1, total: 5, text: "" }, { type: "problems", problems: ["Docker is not running."] }])
     expect(state.phase).toBe("failed")

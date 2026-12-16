@@ -42,6 +42,8 @@ export interface Links {
   friends?: string
   admin: string
   share?: string
+  // Why sharing has just turned itself off (server/host-session.mjs whenTunnelCloses), shown by the Share switch.
+  shareError?: string
   port: number
   notes: string[]
   qr?: string

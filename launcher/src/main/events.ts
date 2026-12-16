@@ -20,7 +20,7 @@ export type HostEvent =
   | { type: "log"; level: string; text: string }
   | { type: "progress"; task: string; fraction?: number; text?: string }
   | { type: "problems"; problems: string[] }
-  | { type: "links"; local: string; friends?: string; friendsNote?: string; admin: string; share?: string; port: number; notes: (string | { qr: string })[] }
+  | { type: "links"; local: string; friends?: string; friendsNote?: string; admin: string; share?: string; shareError?: string; port: number; notes: (string | { qr: string })[] }
   | { type: "update"; newer: boolean; label: string }
   | { type: "stopped"; code?: number }
   | { type: "failed"; message: string }
@@ -41,6 +41,7 @@ export function linksFrom(event: Extract<HostEvent, { type: "links" }>, qr?: str
     friends: event.friends,
     admin: event.admin,
     share: event.share,
+    shareError: event.shareError,
     port: event.port,
     notes: event.notes.filter((note): note is string => typeof note === "string"),
     qr,
@@ -83,8 +84,12 @@ export function applyEvent(state: LauncherState, event: HostEvent, qr?: string):
       return { ...state, phase: "failed", problems: event.problems, steps: markSteps(state.steps, activeStep(state.steps) || 1, true), progress: undefined }
     case "failed":
       return { ...state, phase: "failed", error: event.message, steps: markSteps(state.steps, activeStep(state.steps) || 1, true), progress: undefined }
-    case "links":
-      return { ...state, phase: "running", links: linksFrom(event, qr), steps: state.steps.map(step => ({ ...step, status: "done" })), progress: undefined }
+    case "links": {
+      const running: LauncherState = { ...state, phase: "running", links: linksFrom(event, qr), steps: state.steps.map(step => ({ ...step, status: "done" })), progress: undefined }
+      // Sharing turned itself off (a Cloudflare link the switch asked for did not come): the switch follows, or the
+      // window would wait for that link forever.
+      return event.shareError ? { ...running, share: "off" } : running
+    }
     case "stopped":
       if (event.code) {
         return { ...state, phase: "failed", error: state.error ?? "Bifrost stopped unexpectedly. The log says why.", links: undefined, progress: undefined }

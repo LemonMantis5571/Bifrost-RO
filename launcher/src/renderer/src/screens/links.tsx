@@ -74,6 +74,12 @@ export function LinksScreen({ state, openLogs }: { state: LauncherState; openLog
             />
           </CardAction>
         </CardHeader>
+        {!sharing && links.shareError && (
+          // Why sharing turned itself off; the switch is there to try again.
+          <CardContent>
+            <p className="text-sm text-muted-foreground">{links.shareError}</p>
+          </CardContent>
+        )}
         {sharing && (
           <CardContent className="grid gap-6">
             <RadioGroup value={state.share} onValueChange={mode => act({ type: "share", mode: mode as ShareMode })} className="gap-4">

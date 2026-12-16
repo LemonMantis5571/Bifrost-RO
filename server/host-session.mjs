@@ -158,6 +158,24 @@ export async function gameFilesChecks({ root, folder }) {
   return { rows, notes }
 }
 
+/**
+ * What a share tunnel that closes means (startHost's openTunnel). With npm start --share, the link is what friends
+ * were sent, so the host stops and says to start again, as it always has. In the desktop app (startHost's
+ * shareCanFail), and for a link its Share switch asked for while the host runs, sharing is `optional`: only
+ * sharing ends, and the switch turns off. Cloudflare refusing a new link (it limits how many quick tunnels one
+ * address makes) once stopped the whole host. `linked`: the tunnel had given a link already. Returns
+ * { stopHost, text } and, when only sharing ends, shareError, the short reason the app shows by its switch.
+ */
+export function whenTunnelCloses({ optional, linked, reason = "" }) {
+  if (!optional) {
+    return { stopHost: true, text: `\nThe share tunnel closed, so friends cannot join, and Bifrost stops. Start it again to make a new link.${reason}` }
+  }
+  const shareError = linked
+    ? "The Cloudflare link closed, so sharing is off. Turn it on again for a new link."
+    : "Cloudflare did not make a link, so sharing is off. Try again in a few minutes, or use Same Wi-Fi."
+  return { stopHost: false, shareError, text: `\n${shareError} The Play here link still works.${reason}` }
+}
+
 // What a start that its caller stopped throws, so the caller can tell it from a failure.
 export class StartStopped extends Error {
   constructor() {
@@ -174,12 +192,13 @@ export class StartStopped extends Error {
  * Options: root (the Bifrost folder); chooseGameFolder, an async function that resolves to { folder } or
  * { problem }; share ("cloudflare", "lan", "tailscale" or undefined) and publicUrl; port and adminPort when asked
  * for; botCount, helpers ("on"/"off") and bgBots (a tier or "off"); open, to open the browser on the invite; and
- * cloudflared, the program a Cloudflare link runs; updates, which looks for a newer release (releases.mjs);
+ * cloudflared, the program a Cloudflare link runs; shareCanFail, so that a share link that fails turns sharing off
+ * instead of stopping the host (the desktop app); updates, which looks for a newer release (releases.mjs);
  * signal, an AbortSignal that stops the start: it throws StartStopped at the next step, and a download or Docker
  * command under way ends at once. A host that is already running is stopped with its own stop().
  */
 export async function startHost(options, emitEvent = () => {}) {
-  const { root, chooseGameFolder, botCount = 0, helpers, bgBots, open = true, cloudflared = "cloudflared", publicUrl, updates = updateStatus, signal } = options
+  const { root, chooseGameFolder, botCount = 0, helpers, bgBots, open = true, cloudflared = "cloudflared", publicUrl, updates = updateStatus, signal, shareCanFail = false } = options
   // Every event also goes into .bifrost/error.log, which says what to send when something goes wrong.
   let errorLog
   const emit = event => {
@@ -394,10 +413,11 @@ export async function startHost(options, emitEvent = () => {}) {
         .then(() => writeFile(hostFile, `${JSON.stringify(info, null, 2)}\n`))
         .catch(error => warn(`Could not write ${hostFile}: ${error.message}`))
     }
-    const publish = (notes = []) => {
+    // `shareError` says why sharing has just turned itself off (whenTunnelCloses), for the app to show by its switch.
+    const publish = (notes = [], shareError) => {
       Object.assign(links, { friends: friendsLink(), share })
       writeHostInfo()
-      emit({ type: "links", ...links, notes })
+      emit({ type: "links", ...links, notes, ...(shareError ? { shareError } : {}) })
     }
     // What the Friends line says while there is no link for friends.
     const noFriends = "none; to let friends join, stop and start again with --share (a Cloudflare link), --share lan (same Wi-Fi) or --share tailscale"
@@ -419,7 +439,8 @@ export async function startHost(options, emitEvent = () => {}) {
     }
 
     // The share tunnel: tailscale serve, or a Cloudflare quick tunnel whose link arrives a few seconds later.
-    const openTunnel = mode => {
+    // `optional`: a link that fails only turns sharing off (whenTunnelCloses), as in the desktop app.
+    const openTunnel = (mode, { optional = shareCanFail } = {}) => {
       // What the tunnel said went wrong, for the message when it closes.
       let said = () => ""
       let child
@@ -460,16 +481,24 @@ export async function startHost(options, emitEvent = () => {}) {
         }, 45_000).unref()
       }
       if (!child) return undefined
-      child.on("error", error => {
-        if (child !== tunnel) return
-        say(error.message, "error")
-        stop(1)
-      })
-      child.on("exit", code => {
+      const closed = (code, reason = said()) => {
         if (stopping || child !== tunnel) return
-        say(`\nThe share tunnel closed, so friends cannot join, and Bifrost stops. Start it again to make a new link.${said()}`, "error")
-        stop(code || 1)
-      })
+        const after = whenTunnelCloses({ optional, linked: Boolean(publicURL), reason })
+        if (after.stopHost) {
+          say(after.text, "error")
+          stop(code || 1)
+          return
+        }
+        // Only sharing ends: this computer's Play here link and everyone already in the game stay.
+        tunnel = undefined
+        share = undefined
+        publicURL = undefined
+        links.friendsNote = noFriends
+        say(after.text, "warn")
+        publish([], after.shareError)
+      }
+      child.on("error", error => closed(1, `\n${error.message}`))
+      child.on("exit", code => closed(code))
       return child
     }
 
@@ -605,7 +634,7 @@ export async function startHost(options, emitEvent = () => {}) {
       if (mode === "lan") notes = lanNotes()
       if (mode === "cloudflare") links.friendsNote = "(waiting for Cloudflare's link; it is printed here in a few seconds)"
       publish(notes)
-      tunnel = openTunnel(mode)
+      tunnel = openTunnel(mode, { optional: true })
       return links
     }
 
