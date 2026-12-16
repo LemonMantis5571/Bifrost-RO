@@ -1714,6 +1714,13 @@ export class Scene {
     return actor.path ? undefined : { x: cell.x, y: cell.y }
   }
 
+  // Turns the player's character towards `cell` where it stands or sits. Returns the directions to tell the server,
+  // which passes them on to everyone else only (clif_changed_dir, AREA_WOS), or undefined when it cannot turn.
+  turnSelfTowards(cell, now = performance.now()) {
+    const self = this.actors.get(this.selfId)
+    return self?.lookTowards(cell, now) ? { direction: spriteDirection(self.direction), headDirection: self.headDir } : undefined
+  }
+
   get selfCell() {
     const actor = this.actors.get(this.selfId)
     return actor ? actor.position(performance.now()) : undefined

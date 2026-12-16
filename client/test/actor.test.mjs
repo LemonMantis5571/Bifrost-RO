@@ -396,6 +396,25 @@ test("a player's head turns right or left while standing or sitting, as the orig
   assert.equal(actor.headDir, 0)
 })
 
+test("looking aside turns the head first and then the body, the way the original client does", () => {
+  const actor = new Actor({ id: 1, kind: "player", cell: { x: 10, y: 10 } })
+  const look = (x, y) => (actor.lookTowards({ x, y }, 0) ? [actor.direction, actor.headDir] : false)
+  // Sprite directions run clockwise from 0, south; the head is 1 turned clockwise and 2 counter-clockwise.
+  assert.deepEqual(look(5, 5), [0, 1], "south-west: the head alone")
+  assert.deepEqual(look(5, 5), [1, 0], "again: the body, with the head straight")
+  assert.deepEqual(look(10, 5), [1, 2], "back south: the head to the other side")
+  assert.deepEqual(look(10, 5), [0, 0])
+  // Farther round, the body turns until one eighth is left to the head.
+  assert.deepEqual(look(5, 10), [1, 1], "west")
+  assert.deepEqual(look(5, 10), [2, 0])
+  assert.deepEqual(look(15, 5), [0, 2], "south-east, the short way round")
+  assert.deepEqual(look(15, 5), [7, 0])
+  assert.deepEqual(look(5, 15), [3, 0], "straight behind: the body alone")
+  assert.equal(look(10, 10), false, "its own cell is no direction")
+  actor.walk([{ x: 10, y: 10 }, { x: 11, y: 10 }], 0)
+  assert.equal(look(5, 5), false, "a walk decides where it faces")
+})
+
 test("a garment's side follows the client's tables frame by frame, and the facing without them", () => {
   // Male Knight (7): standing facing 0, frames 0-2 listed (under); walking facing 2, frames 0 and 5-7 listed.
   const layers = { sizes: { 9: "small" }, borrows: { 4014: 7 }, under: { big: { male: { 7: { 0: 0b111, 10: [0, 5, 6, 7] } }, female: {} }, small: { male: {}, female: {} } } }

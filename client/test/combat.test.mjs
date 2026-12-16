@@ -552,6 +552,40 @@ test("skill pursuit intercepts a moving MVP and keeps retrying until server conf
   }
 })
 
+test("a click turns a seated character on the spot, and one with Shift held a standing one", t => {
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.addEventListener
+  })
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  const listeners = {}
+  const sent = []
+  const cell = { kind: "cell", x: 5, y: 9 }
+  const friend = { kind: "actor", actor: { id: 7, kind: "player", cell: { x: 3, y: 4 } } }
+  const monster = { kind: "actor", actor: { id: 8, kind: "monster", cell: { x: 2, y: 1 }, position: () => ({ x: 2, y: 1 }) } }
+  let target = cell
+  const scene = {
+    map: undefined, actors: new Map([[8, monster.actor]]), selfCell: { x: 1, y: 1 }, groundItems: new Map(),
+    pick: () => target, markCell: () => {}, destinationFor: goal => goal,
+    turnSelfTowards: ({ x, y }) => ({ direction: x, headDirection: y }),
+  }
+  const session = { move: (x, y) => sent.push(["move", x, y]), turn: (...way) => sent.push(["turn", ...way]), attack: id => sent.push(["attack", id]) }
+  const state = { accountId: 42, self: { dead: false, sitting: false }, attackRange: 1, items: new Map() }
+  createControls({ canvas: { dataset: {}, addEventListener: (type, run) => { listeners[type] = run } }, scene, session, state })
+  const click = (on, shiftKey = false) => {
+    target = on
+    listeners.click({ clientX: 0, clientY: 0, shiftKey })
+    return sent.pop()
+  }
+  assert.deepEqual(click(cell), ["move", 5, 9])
+  assert.deepEqual(click(cell, true), ["turn", 5, 9])
+  assert.deepEqual(click(monster, true), ["attack", 8], "Shift does not hold back an attack")
+  state.self.sitting = true
+  assert.deepEqual(click(cell), ["turn", 5, 9])
+  assert.deepEqual(click(friend), ["turn", 3, 4])
+})
+
 test("0x0147 itemSkill decodes Butterfly Wing / scrolls and controls auto-casts self item skills", () => {
   const raw = new Uint8Array(39)
   const data = new DataView(raw.buffer)
