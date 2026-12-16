@@ -63,6 +63,8 @@ export interface StartOptions {
 export interface UpdateState {
   state: "available" | "downloading" | "ready" | "error"
   version?: string
+  // The release's page, for an update the player downloads themselves (macOS, "available").
+  url?: string
   percent?: number
   message?: string
 }

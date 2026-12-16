@@ -61,7 +61,7 @@ Try an installer without disturbing anyone: `Bifrost-Setup-<version>.exe /S /D=<
 
 ## Release it
 
-Pushing a version tag runs `.github/workflows/release.yml`. It builds the bridge and publishes the release, then builds the app on Windows, Linux and macOS (arm64 and x64) with that release's bridge, and adds the installers, `latest.yml` and `latest-linux.yml` to the release. `scripts/release-files.mjs` says which files those are on each system; CI packages the app on every push and runs it too, so a broken list shows before a tag. Installed apps on Windows and Linux find the update there, download it in the background, and offer **Restart to update**; an app that quits with an update ready installs it silently. macOS updates itself only once the app is signed, so macOS players download the new dmg.
+Pushing a version tag runs `.github/workflows/release.yml`. It builds the bridge and publishes the release, then builds the app on Windows, Linux and macOS (arm64 and x64) with that release's bridge, and adds the installers, `latest.yml` and `latest-linux.yml` to the release. `scripts/release-files.mjs` says which files those are on each system; CI packages the app on every push and runs it too, so a broken list shows before a tag. Installed apps on Windows and Linux find the update there, download it in the background, and offer **Restart to update**; an app that quits with an update ready installs it silently. macOS updates itself only once the app is signed, so macOS players download the new dmg: the app looks for a newer release at launch and every six hours (Bifrost's own `server/releases.mjs`) and shows a **Download** button that opens it.
 
 ## Code signing
 

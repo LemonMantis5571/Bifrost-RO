@@ -24,6 +24,7 @@ const launcher = await bifrost("server/launcher.mjs")
 const session = await bifrost("server/host-session.mjs")
 const { qrSvg } = await bifrost("server/qr.mjs")
 const admin = await bifrost("server/admin.mjs")
+const releases = await bifrost("server/releases.mjs")
 
 const send = message => process.send?.(message)
 const emit = event => {
@@ -122,6 +123,9 @@ const methods = {
     return result
   },
   options: () => savedOptions(),
+  // Whether a newer Bifrost is out, as npm start says it (server/releases.mjs): the macOS app, which cannot update
+  // itself until it is signed, shows it with a Download button.
+  updateStatus: ({ current }) => releases.updateStatus({ current }),
   // bots, helpers and bgBots are npm start's --bots, --helpers and --bg-bots; helpers and bgBots are left out to
   // keep what Bifrost has saved.
   async start(params = {}) {

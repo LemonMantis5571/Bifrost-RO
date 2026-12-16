@@ -12,6 +12,7 @@ import type { Action, CheckRow, LauncherState, PlayIn, ShareMode, StartOptions }
 import { changeOptions, defaultOptions, startParams, type SavedHostOptions } from "../shared/options"
 import { withPatience } from "./checks"
 import { applyEvent, freshSteps, startingState, type HostEvent } from "./events"
+import { releaseUpdate, type ReleaseStatus } from "../shared/release"
 import { issueUrl, reportIssueUrl } from "../shared/report"
 import { defaultDataRoot, syncRoot } from "./root"
 import { Worker } from "./worker"
@@ -552,11 +553,30 @@ async function quit({ install = false } = {}) {
 
 // ---- updates ----
 
+// How often an app that stays open in the tray looks again for a release it cannot install itself.
+const releaseCheckInterval = 6 * 60 * 60 * 1000
+
+// Asks Bifrost whether a newer release is out (the worker's updateStatus, which npm start uses too).
+async function lookForRelease() {
+  try {
+    const status = await request<ReleaseStatus>("updateStatus", { current: app.getVersion() })
+    const found = releaseUpdate(status)
+    if (found) setState({ update: found })
+  } catch (error) {
+    log(`Could not check for a newer Bifrost: ${(error as Error).message}`)
+  }
+}
+
 function watchUpdates() {
   if (!app.isPackaged || process.env.BIFROST_NO_UPDATES) return
   // macOS installs an update only into a signed app (Squirrel.Mac checks the signature), and this one is unsigned
-  // until a Developer ID is set up (launcher/README.md), so macOS players download the new dmg themselves.
-  if (process.platform === "darwin") return
+  // until a Developer ID is set up (launcher/README.md), so macOS players download the new dmg themselves. The
+  // window tells them when there is one, with a Download button: without it they never learned of a new release.
+  if (process.platform === "darwin") {
+    void lookForRelease()
+    setInterval(() => void lookForRelease(), releaseCheckInterval).unref()
+    return
+  }
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.logger = { info: log, warn: log, error: log, debug: () => {} } as never

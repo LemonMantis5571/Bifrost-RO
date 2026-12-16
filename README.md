@@ -46,7 +46,7 @@ There are two ways to host: the desktop app, or a terminal. Both run the same fi
    - **Start:** the five steps with progress bars. The first start downloads the game server, which takes a few minutes.
    - **Play:** play in an app window or in your browser. Copy the **Friends** link for your friends, and turn on **Share with friends** for a Cloudflare link or a link on the same Wi-Fi with a QR code. Turn bot players, helper NPCs and battleground bots on or off. **Restart** and **Stop** sit beside **Play**.
 
-The app brings everything else with it: Bifrost's files, the bridge and `cloudflared`. You do not need Git, Node.js, Go or a terminal. If you close the window, Bifrost keeps running in the tray. If you quit the app, it stops Bifrost and the game server, and every character is saved. On Windows and Linux, the app updates itself. On macOS, download the new dmg. See [launcher/README.md](launcher/README.md) for how the app is built.
+The app brings everything else with it: Bifrost's files, the bridge and `cloudflared`. You do not need Git, Node.js, Go or a terminal. If you close the window, Bifrost keeps running in the tray. If you quit the app, it stops Bifrost and the game server, and every character is saved. On Windows and Linux, the app updates itself. On macOS, it shows a **Download** button when a newer release is out; install the new dmg. See [launcher/README.md](launcher/README.md) for how the app is built.
 
 ### From a terminal
 
@@ -141,7 +141,7 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 - To stop Bifrost and close the invite, press **Ctrl+C** in the launch terminal. In the desktop app, press **Stop**, or quit the app from its tray icon, which also stops the game server. After a terminal start, stop the database and game containers with `docker compose down`. This keeps the account and character data. `down -v` also deletes the data volumes.
 - To update:
   - **Desktop app (Windows and Linux):** the app downloads the update by itself and offers **Restart to update**.
-  - **Desktop app (macOS):** install the new dmg.
+  - **Desktop app (macOS):** the app shows **Bifrost <version> is out: Download** at the top, which opens the release; install the new dmg.
   - **Git clone:** stop Bifrost, run `git pull` and start it again.
   - **Source zip:** extract the new release's zip. To keep Bifrost's settings and bot players, copy the old folder's `.bifrost` folder into the new one.
 

@@ -33,6 +33,12 @@ export function App() {
           {state.update?.state === "downloading" && (
             <Badge variant="outline">Downloading Bifrost {state.update.version}: {Math.round(state.update.percent ?? 0)}%</Badge>
           )}
+          {/* macOS: the app cannot install an update until it is signed, so it offers the release page. */}
+          {state.update?.state === "available" && state.update.url && (
+            <Button size="sm" variant="outline" onClick={() => act({ type: "open-url", url: state.update!.url! })}>
+              <Download /> Bifrost {state.update.version} is out: Download
+            </Button>
+          )}
           {state.update?.state === "ready" && (
             <Button size="sm" variant="outline" onClick={() => act({ type: "install-update" })}>
               <Download /> Restart to update to {state.update.version}
