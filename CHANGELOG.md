@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.2 — 2026-12-16
+
+- **A Failed Share Link No Longer Stops Bifrost (Desktop App).** When Cloudflare could not make a link, for example after too many links in a short time, the whole of Bifrost stopped and everyone in the game was signed out. Now only sharing turns off: the **Share with friends** switch goes off and says why, and the Play link keeps working. `npm start --share` still stops and says to start again, since its link is what friends were sent.
+- **Plain Warnings at Step 4.** Warnings about text your install has not translated are now one line that ends in "Nothing to do." The item ids and the files a developer would change go only into `.bifrost/error.log`, so nothing tells a player to edit Bifrost's files.
+- **`--check` Tries Step 4.** `./start.sh --check` (or `npm start -- --check`) now opens the game files and tries building the English text from them, so it no longer passes while every start stops at step 4.
+- **Bug Reports With error.log.** The GitHub bug report form asks for `.bifrost/error.log` first. In the desktop app, **Report on GitHub** opens that form with the log already filled in, and a log too long for that is copied for you to paste. When a start fails, `npm start` names the form and the file.
+- **Desktop App Installers in Every Release.** v0.11.1's installers were added a little after its release, because the step that uploads them failed. That step is fixed, and every change to Bifrost now builds the installers on Windows, Linux and macOS before a release, so a broken one shows early.
+- **README.** It covers the desktop app, with a short walkthrough of its setup, the source zip, `error.log`, and how each kind of install updates.
+
 ## v0.11.1 — 2026-12-15
 
 - **Bifrost Desktop App for Windows.** A one-click installer (`Bifrost-Setup-<version>.exe`) sets Bifrost up without Git, Node.js or a terminal. It checks Docker Desktop, WSL and virtualization and explains each problem with a button that fixes it, then waits for Docker. It finds your Ragnarok Online folder and downloads the game server with a progress bar. It shows the **Play** and **Friends** links with copy buttons and a **Share with friends** switch (a Cloudflare link through a bundled `cloudflared`, or the same Wi-Fi with a QR code), and it turns bot players, helper NPCs and battleground bots on or off. **Restart** and **Stop** sit beside Play, and Stop also ends a start halfway. It keeps running in the tray, stops the game server cleanly when you quit, and updates itself from GitHub Releases. macOS (dmg) and Linux (AppImage) builds come from the same release job. The installers are not code-signed yet, so Windows SmartScreen warns on the first run.
