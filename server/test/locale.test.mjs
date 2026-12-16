@@ -11,6 +11,7 @@ import { auditFiles, findNonEnglish } from "../locale/audit.mjs"
 import { LocaleBuildError, buildLocale, localeIsCurrent, localeVersion } from "../locale/build.mjs"
 import { buildEntities } from "../locale/jobs.mjs"
 import { itemTranslations } from "../locale/item-translations.mjs"
+import { buildItems, readItemInfo, readItemNames, sameItemName } from "../locale/items.mjs"
 import { curatedMapNames } from "../locale/map-names.mjs"
 import { buildMaps, readInstanceNames, readMapInfo, titleFromMapName } from "../locale/maps.mjs"
 import { readMessageTable, readServerMessages } from "../locale/messages.mjs"
@@ -174,6 +175,68 @@ test("client and server message tables are read as English", () => {
   // CP949 "ellipsis" bytes in an emote list become three dots.
   assert.deepEqual(readMessageTable(Buffer.from([0x2f, 0xa1, 0xa6, 0x2e, 0x23])), ["/...."])
   assert.deepEqual(readServerMessages("// c\n0: Warped.\n//27: free\n1: Map not found.\n"), { 0: "Warped.", 1: "Map not found." })
+})
+
+test("item names are compared without spacing, punctuation, plurals or common box words", () => {
+  assert.ok(sameItemName("Crossbow", "Cross Bow"))
+  assert.ok(sameItemName("Broad Sword", "Broadsword"))
+  assert.ok(sameItemName("Baphomet Horns", "Horn of Arch Evil Model"))
+  assert.ok(sameItemName("Brysinggamen Piece Box", "Brisingamen Keep Box"))
+  assert.ok(sameItemName("F Inc Agi 10 Scroll", "Level 10 Increase Agility Scroll"))
+  assert.ok(sameItemName("Puppet", "Puppet"))
+  assert.ok(!sameItemName("PC-Room Coin Box", "Costume: Blue Christmas Cheer Box"))
+  assert.ok(!sameItemName("PC_Bang_Coin_Box1", "Expanded Party Buff Scroll Box"))
+  assert.ok(!sameItemName("Bronze Coin", "UGC Token"))
+})
+
+test("an English client description of another item at the same id gives way to a generated one", () => {
+  // A synthetic iRO-like client: iteminfo with its display names, and an id table of internal names that is
+  // English for iRO's own items and Korean (ignored) where a translated kRO client keeps kRO's names.
+  const lua = Buffer.from([
+    "tbl = {",
+    '  [673] = { identifiedDisplayName = "UGC Token", identifiedDescriptionName = { "Received from a recent UGC Promotion." } },',
+    '  [740] = { identifiedDisplayName = "Plush Doll", identifiedDescriptionName = { "A cute cotton doll." } },',
+    '  [1710] = { identifiedDisplayName = "Cross Bow", identifiedDescriptionName = { "A specially made bow.", "Class: Bow" } },',
+    '  [2409] = { identifiedDisplayName = "Pointed Shoes", identifiedDescriptionName = { "Striped high heeled shoes.", "Class: Shoes" } },',
+    '  [585] = { identifiedDisplayName = "(null)", identifiedDescriptionName = { "A soft bread roll." } },',
+    '  [7635] = { identifiedDisplayName = "Incense Bag", identifiedDescriptionName = { "A small item that wishes for good luck." } },',
+    '  [12294] = { identifiedDisplayName = "Costume: Blue Christmas Cheer Box", identifiedDescriptionName = { "A costume box that contains 1 Blue Christmas Cheer." } },',
+    '  [32107] = { identifiedDisplayName = "Black Circle", identifiedDescriptionName = { "A black electric guitar.", "Class: Musical Instrument" } },',
+    "}",
+  ].join("\n"), "latin1")
+  const names = readItemNames(Buffer.concat([
+    Buffer.from("673#UGC_Token#\r\n740#Puppet#\r\n12294#Costume:_Blue_Christmas_Cheer_Box#\r\n7635#"),
+    encodeCp949("향주머니"),
+    Buffer.from("#\r\n"),
+  ]))
+  assert.equal(names.has(7635), false)
+  const entries = [
+    { Id: 585, AegisName: "Brusti", Name: "Brusti", Type: "Healing", Weight: 10 },
+    { Id: 673, AegisName: "Copper_Coin", Name: "Bronze Coin", Type: "Etc", Weight: 40 },
+    { Id: 740, AegisName: "Puppet", Name: "Puppet", Type: "Etc", Weight: 100 },
+    { Id: 1710, AegisName: "Crossbow", Name: "Crossbow", Type: "Weapon", SubType: "Bow", Weight: 900, Locations: { Both_Hand: true } },
+    { Id: 2409, AegisName: "Spiky_Heel", Name: "High Heels", Type: "Armor", Weight: 200, Locations: { Shoes: true } },
+    { Id: 7635, AegisName: "Sachet", Name: "Sachet", Type: "Etc", Weight: 0 },
+    { Id: 12294, AegisName: "PC_Bang_Coin_Box1", Name: "PC-Room Coin Box", Type: "Usable", Weight: 10 },
+    { Id: 32107, AegisName: "Bifrost_C_Hat", Name: "Costume Hat", Type: "Armor", Weight: 0, Locations: { Costume_Head_Top: true } },
+  ]
+  const messages = []
+  const { items, stats, replaced } = buildItems({
+    entries, itemInfo: readItemInfo(lua), names, resources: new Map(), cardArt: new Map(), catalog: { hasAsset: () => false }, log: message => messages.push(message),
+  })
+  assert.deepEqual([...replaced].sort((a, b) => a - b), [673, 12294, 32107])
+  assert.equal(stats.replaced, 3)
+  assert.deepEqual(items.get(673).description, ["Type: Miscellaneous", "Weight: 4"])
+  assert.equal(items.get(12294).description[0], "Type: Usable Item")
+  assert.equal(items.get(32107).description[0], "Type: Armor")
+  // Spelling, an internal name that still agrees, a translator's own name, "(null)" and equipment of the same
+  // kind keep the client's text.
+  assert.deepEqual(items.get(1710).description, ["A specially made bow.", "Class: Bow"])
+  assert.deepEqual(items.get(740).description, ["A cute cotton doll."])
+  assert.deepEqual(items.get(7635).description, ["A small item that wishes for good luck."])
+  assert.deepEqual(items.get(585).description, ["A soft bread roll."])
+  assert.deepEqual(items.get(2409).description, ["Striped high heeled shoes.", "Class: Shoes"])
+  assert.ok(messages.some(message => message.includes("3 English client descriptions describe another item") && message.includes("673, 12294, 32107")))
 })
 
 // --- the whole build -----------------------------------------------------------------------------------------

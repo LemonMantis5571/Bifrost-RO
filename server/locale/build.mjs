@@ -68,7 +68,7 @@ import { auditFiles, findNonEnglish } from "./audit.mjs"
 import { buildEquipment } from "./equipment.mjs"
 import { loadLeveling } from "./leveling.mjs"
 import { buildAppearance, buildEntities, buildJobs, readEntityNames } from "./jobs.mjs"
-import { buildItems, itemNameIndex, loadItemDatabase, readIdTable, readItemInfo } from "./items.mjs"
+import { buildItems, itemNameIndex, loadItemDatabase, readIdTable, readItemInfo, readItemNames } from "./items.mjs"
 import { buildMaps, readInstanceNames, readMapInfo } from "./maps.mjs"
 import { readMessageTable, readServerMessages } from "./messages.mjs"
 import { buildSound } from "./music.mjs"
@@ -265,9 +265,12 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   if (!itemInfoFile) log("No English iteminfo found; every item description will be generated.")
   const resourceBytes = await tryRead(assets, "data/idnum2itemresnametable.txt")
   const cardArtBytes = await tryRead(assets, "data/num2cardillustnametable.txt")
-  const { items } = buildItems({
+  // The client's own item names: where they are English (iRO's), they show the ids it gave to items of its own.
+  const itemNamesBytes = await tryRead(assets, "data/idnum2itemdisplaynametable.txt")
+  const { items, replaced: otherItems } = buildItems({
     entries: itemEntries,
     itemInfo,
+    names: itemNamesBytes ? readItemNames(itemNamesBytes) : new Map(),
     resources: resourceBytes ? readIdTable(resourceBytes) : new Map(),
     cardArt: cardArtBytes ? readIdTable(cardArtBytes) : new Map(),
     catalog,
@@ -450,7 +453,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
     coverage: {
       skillsWithClientText: [...byAegis.values()].filter(skill => descriptions.has(skill.aegis.toUpperCase())).length,
       skillsWithIcon: Object.values(skills).filter(skill => skill.icon).length,
-      itemsWithClientText: items.size && [...items.values()].filter(item => itemInfo.get(item.id)?.description?.some(Boolean)).length,
+      itemsWithClientText: items.size && [...items.values()].filter(item => !otherItems.has(item.id) && itemInfo.get(item.id)?.description?.some(Boolean)).length,
       itemsWithIcon: [...items.values()].filter(item => item.icon).length,
       entitiesWithSprite: Object.values(entities).filter(entity => entity.sprite).length,
       mapsFromClient: count(maps) - generatedMaps,
