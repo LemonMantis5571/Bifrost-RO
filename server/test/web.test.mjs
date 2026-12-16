@@ -10,6 +10,7 @@ import { askHost } from "../../client/host-watch.mjs"
 import { readSavedRates, saveRates } from "../admin.mjs"
 import { createBattlegroundCrew } from "../battleground-crew.mjs"
 import { startWeb } from "../web.mjs"
+import { decodePng } from "../png.mjs"
 
 const token = "0123456789abcdef0123456789abcdef"
 
@@ -44,6 +45,21 @@ test("serves the client shell and module files, but never the test folder", asyn
   assert.equal((await fetch(`${base}/backdrop.webp`)).headers.get("content-type"), "image/webp")
   assert.equal((await fetch(`${base}/test/secret.mjs`)).status, 404)
   assert.equal((await fetch(`${base}/../package.json`)).status, 404)
+})
+
+test("the Bifrost mark is drawn for the tab and the web app at the sizes the page asks for", async t => {
+  const base = await start(t)
+  for (const size of [32, 180, 192, 512]) {
+    const reply = await fetch(`${base}/icon-${size}.png`)
+    assert.equal(reply.headers.get("content-type"), "image/png")
+    const picture = decodePng(new Uint8Array(await reply.arrayBuffer()))
+    assert.equal(picture.width, size)
+    assert.equal(picture.height, size)
+    // A rounded tile: the corner is clear and the middle is not.
+    assert.equal(picture.rgba[3], 0)
+    assert.equal(picture.rgba[((size >> 1) * size + (size >> 1)) * 4 + 3], 255)
+  }
+  assert.equal((await fetch(`${base}/icon-33.png`)).status, 404)
 })
 
 test("there is no wasm route any more", async t => {

@@ -14,10 +14,12 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { costumeGuide } from "./world/costume-guide.mjs"
+import { drawBrandMark } from "./brand-mark.mjs"
 import { qrSvg } from "./qr.mjs"
 import { readVersion, updateStatus } from "./releases.mjs"
 
 const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin-ui")
+let adminIcon
 const ratesFile = root => path.join(root, ".bifrost", "admin-rates.json")
 
 export const npcCatalog = Object.freeze([
@@ -1487,6 +1489,12 @@ export async function startAdmin({
         return response.end()
       }
 
+      // The tab icon, the same Bifrost mark as the game page's (server/brand-mark.mjs).
+      if (pathname === "/icon-32.png") {
+        adminIcon ??= drawBrandMark(32)
+        response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" })
+        return response.end(request.method === "HEAD" ? undefined : adminIcon)
+      }
       const fileMap = { "/": "index.html", "/index.html": "index.html", "/admin.css": "admin.css", "/admin.js": "admin.js", "/world.html": "world.html", "/world.js": "world.js",
         "/costumes.html": "costumes.html", "/costumes.js": "costumes.js", "/costumes.css": "costumes.css",
         "/costume-base.mjs": "../../client/render/costume-base.mjs" }

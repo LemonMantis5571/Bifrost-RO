@@ -8,6 +8,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { gzip } from "node:zlib"
 import { battlegroundTiers } from "./admin.mjs"
+import { brandMarkSizes, drawBrandMark } from "./brand-mark.mjs"
 import { normalizeName } from "./grf.mjs"
 
 const compressBytes = promisify(gzip)
@@ -33,6 +34,8 @@ const assetRoots = /^(?:data|system|systemen|bgm|skin)\//
 
 // The client folders that are served as the web application. Tests and vendored build files stay private.
 const clientFiles = /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:html|css|mjs|js|json|webmanifest|svg|png|webp|ico|woff2)$/
+// The Bifrost mark at each size the page and its manifest ask for (/icon-32.png and so on), drawn once.
+const brandMarks = new Map()
 
 class Cache {
   #entries = new Map()
@@ -217,6 +220,12 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
         return sendJson(request, response, path.join(locale, pathname.slice(localePrefix.length)))
       }
       if (pathname === "/") return sendFile(request, response, path.join(client, "index.html"), staticTypes[".html"])
+      const mark = /^\/icon-(\d+)\.png$/.exec(pathname)
+      if (mark && brandMarkSizes.includes(Number(mark[1]))) {
+        const size = Number(mark[1])
+        if (!brandMarks.has(size)) brandMarks.set(size, drawBrandMark(size))
+        return sendBytes(request, response, brandMarks.get(size), "image/png", "public, max-age=86400")
+      }
       const type = staticTypes[path.extname(pathname)]
       if (!type || !clientFiles.test(pathname) || pathname.startsWith("/test/")) return notFound(response)
       return sendFile(request, response, path.join(client, pathname.slice(1)), type)
