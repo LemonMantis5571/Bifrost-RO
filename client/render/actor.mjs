@@ -235,10 +235,10 @@ export class Actor {
     if (sitting && !this.path && !this.dead) this.setState("idle", now)
   }
 
-  // Looks towards `cell` without leaving its own, and says whether it could. As in the original client (roBrowser's
-  // Entity.lookTo documents the same steps), a cell one eighth of a turn aside turns only the head, and asked for
-  // again the body; one farther round turns the body until only that last eighth is left to the head. Straight
-  // ahead or behind has no side for the head to take, so the body turns alone.
+  // Looks towards `cell` without leaving its own, and says whether it could. As in the original client, a cell one
+  // eighth of a turn aside turns only the head, and asked for again the body; one farther round turns the body
+  // until only that last eighth is left to the head. Straight ahead or behind has no side for the head to take, so
+  // the body turns alone.
   lookTowards(cell, now) {
     const here = this.position(now)
     const facing = directionOf(Math.round(cell.x - here.x), Math.round(cell.y - here.y))
