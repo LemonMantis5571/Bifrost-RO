@@ -12,7 +12,7 @@
 import { levelingParty, expeditionGround, battleLine, squadAction } from "./bots/squads.mjs"
 import { workshop, workshopTrip, workshopTick, workshopEvent } from "./bots/workshop.mjs"
 import { careerJob, train, trainingGround } from "./bots/careers.mjs"
-import { marketEvent, marketTick, purchaseReceipt } from "./bots/market.mjs"
+import { marketEvent, marketTick, merchants, purchaseReceipt } from "./bots/market.mjs"
 import { marketBook } from "./world/economy.mjs"
 import { worldStore } from "./world/store.mjs"
 import { createWorldWorker } from "./world/worker.mjs"
@@ -440,6 +440,9 @@ export async function runBots({
     marketOpen = false
     marketUntil = 0
     marketNext = 0
+    // While a shop is being set up (the cart on its way, a walk to its spot, the cast): the bot starts nothing else.
+    marketSetupUntil = 0
+    marketCartAsked = 0
     marketSpent = 0
     marketDay = 0
     marketBrowsing
@@ -2034,7 +2037,9 @@ export async function runBots({
           .find(zone => cost(zone.map) !== undefined)
         if(zone)this.worldExplore={zone,until:this.life.goalUntil}
       }
-      if (goal!==previousGoal && (goal === "story" || goal === "market")) this.nextErrandAt = Math.min(this.nextErrandAt, now)
+      // A merchant in the mood to trade opens its own shop; the errand would take the same loot to a Tool Dealer first.
+      if (goal !== previousGoal && goal === "market" && this.marketConfig?.enabled && merchants.has(this.job.name)) this.marketNext = Math.min(this.marketNext, now)
+      else if (goal!==previousGoal && (goal === "story" || goal === "market")) this.nextErrandAt = Math.min(this.nextErrandAt, now)
       if (this.map && !this.life.visits[this.map]) {
         this.life.visits[this.map] = now
         this.life.visits = Object.fromEntries(Object.entries(this.life.visits).slice(-48))

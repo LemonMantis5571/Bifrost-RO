@@ -8,7 +8,7 @@ import { spawnCell } from "../bots/provision.mjs"
 import { battleLine, expeditionGround, levelingParty, squadAction } from "../bots/squads.mjs"
 import { shop, kafra } from "../bots/services.mjs"
 import { batchCharacterStatements, huntZones, jobs, skills } from "../bots/builds.mjs"
-import { marketEvent, purchaseReceipt } from "../bots/market.mjs"
+import { marketEvent, marketTick, purchaseReceipt } from "../bots/market.mjs"
 import { workshopEvent, workshopTick, workshopTrip } from "../bots/workshop.mjs"
 import { marketBook, marketPurchase, marketStock } from "../world/economy.mjs"
 import { createLife, memoryGreeting, remember } from "../world/life.mjs"
@@ -69,6 +69,33 @@ test("equipment goals beat supplies only within budget, and receipts count exact
   const opts = { prices, zeny:20000, weight:10, maxWeight:1000, materials:[[909,10]], goals:[1201], inventory:new Map([[1,{id:909,count:3}]]) }
   assert.equal(marketPurchase(offers,opts).amount,7)
   assert.equal(marketPurchase(offers,{ ...opts, competing:new Map([[909,4]]) }), undefined)
+})
+
+test("a merchant setting up shop starts nothing else until its cart is there, and gives up on one that never comes", () => {
+  const sent = []
+  const bot = {
+    job: { name: "Blacksmith" }, plan: {}, map: "prontera", position: { x: 150, y: 150 }, accountId: 9, random: () => 0.5, life: undefined,
+    marketConfig: { enabled: true }, marketPrices: prices, marketShops: new Map(), marketCart: new Map(), marketStockIds: new Set(),
+    marketNext: 0, marketSetupUntil: 0, marketCartAsked: 0, marketHasCart: false, units: new Map(), questLog: new Map(),
+    inventory: new Map([[1, { index: 1, id: 909, kind: 3, count: 30 }]]),
+    session: { whisper: (...args) => sent.push(args), cartPut: () => sent.push(["cartPut"]), useSkill() {} },
+  }
+  const hooks = { keep: () => new Set(), occupied: () => [], walk() {}, stopped: () => true }
+  const tick = at => marketTick(bot, at, hooks)
+  assert.equal(tick(now), true)
+  assert.deepEqual(sent, [["npc:BifrostBotWorld", "cart"]])
+  // A false here let the bot's turn go on to an errand, which sold the goods or took it out of town.
+  assert.equal(tick(now + 1200), true, "the cart is on its way")
+  marketEvent(bot, { type: "cartInfo" }, now + 2000)
+  assert.equal(tick(now + 5000), true)
+  assert.deepEqual(sent.at(-1), ["cartPut"])
+  assert.equal(tick(now + 6000), true, "the shop opens in a moment")
+  assert.equal(tick(now + 9500), false)
+  // No cart after three requests.
+  Object.assign(bot, { marketHasCart: false, marketNext: 0, marketSetupUntil: 0 })
+  const asked = [0, 5000, 10000, 15000].map(after => tick(now + 100000 + after))
+  assert.deepEqual(asked, [true, true, true, false])
+  assert.equal(tick(now + 116000), false)
 })
 
 test("an NPC sale records actual proceeds and keeps reserved goods out of the offer", async () => {
