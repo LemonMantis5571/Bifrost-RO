@@ -6,7 +6,8 @@ import { questTranslations } from "./quest-translations.mjs"
 import { clientLine, plainText, titleCase } from "./util.mjs"
 
 // Lines that still hold Korean or Japanese cannot be shown. They are recorded in `untranslated` so that the
-// build can refuse them instead of quietly shipping a quest with missing text. Only the quests in `knownQuests`
+// build can give such a quest the server's own data instead of client text with lines missing (build.mjs), and
+// so that server/test/untranslated.test.mjs can name them for a translation. Only the quests in `knownQuests`
 // count when readQuestInfo is given that list: the text of any other quest never reaches a player.
 export const untranslated = []
 const used = new Set()

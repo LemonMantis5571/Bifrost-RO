@@ -177,6 +177,12 @@ async function tryRead(assets, name) {
   }
 }
 
+// Where an install keeps its English item and quest tables, the first one found wins: an English data folder
+// (systemen/) first, then the client's own system/ folder, which is English in iRO's client.
+// server/test/untranslated.test.mjs reads the same files.
+export const itemInfoFiles = ["systemen/luafiles514/iteminfo.lua", "systemen/iteminfo.lua", "system/iteminfo.lub", "system/iteminfo_pro.lub"]
+export const questInfoFiles = ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub", "system/ongoingquestinfolist_true_en.lub", "system/ongoingquestinfolist_true.lub", "system/ongoingquests.lub"]
+
 async function readFirst(assets, names) {
   for (const name of names) {
     const bytes = await tryRead(assets, name)
@@ -252,14 +258,16 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   }
 
   // --- items -----------------------------------------------------------------------------------
-  const itemInfoFile = await readFirst(assets, ["systemen/luafiles514/iteminfo.lua", "systemen/iteminfo.lua", "system/iteminfo.lub", "system/iteminfo_pro.lub"])
+  const itemInfoFile = await readFirst(assets, itemInfoFiles)
   // An English table also describes items that only Renewal or other servers have (iRO's holds hundreds);
   // those never reach a player here, so only the items in the server's database are checked.
   const itemInfo = itemInfoFile ? readItemInfo(itemInfoFile.bytes, { known: new Set(itemEntries.map(entry => entry.Id)) }) : new Map()
   if (itemInfo.dropped?.lines) {
-    // A player must never silently lose part of an item description, so an untranslated line stops the build.
-    throw new LocaleBuildError(
-      `The English item table holds untranslated text in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items the game server has; add them to item-translations.mjs: ${itemInfo.dropped.ids.join(", ")}`,
+    // Players' English tables differ, so one with a few untranslated lines must not stop a start: those items get
+    // the description generated from the server's data (readItemInfo), never one with lines missing.
+    // server/test/untranslated.test.mjs still fails on them when BIFROST_GAME_ASSETS points at the install.
+    log(
+      `The English item table holds untranslated text in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items the game server has, so they get generated descriptions; add them to item-translations.mjs to use the install's text: ${itemInfo.dropped.ids.join(", ")}`,
     )
   }
   if (!itemInfoFile) log("No English iteminfo found; every item description will be generated.")
@@ -353,11 +361,15 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const leveling = await loadLeveling({ rathenaDir, mobDb, names: mobById, warps })
 
   // --- quests ----------------------------------------------------------------------------------
-  const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub", "system/ongoingquestinfolist_true_en.lub", "system/ongoingquestinfolist_true.lub", "system/ongoingquests.lub"])
+  const questInfoFile = await readFirst(assets, questInfoFiles)
   // As with items, only the quests in the server's database can reach a player, so only they are checked.
   const clientQuests = questInfoFile ? readQuestInfo(questInfoFile.bytes, { known: new Set(questDb.map(entry => entry.Id)) }) : new Map()
   if (untranslated.length) {
-    throw new LocaleBuildError(`The English quest table holds untranslated text in quests the game server has: ${[...new Set(untranslated.map(line => line.id))].join(", ")}; add them to quest-translations.mjs.`)
+    // As with items: such a quest shows the server's own quest data instead of client text with lines missing,
+    // and the start goes on.
+    const ids = [...new Set(untranslated.map(line => line.id))]
+    for (const id of ids) clientQuests.delete(id)
+    log(`The English quest table holds untranslated text in quests the game server has, so they use the server's quest data; add them to quest-translations.mjs to use the install's text: ${ids.join(", ")}`)
   }
   const { quests, withClientText: questsWithText, withTargets } = buildQuests({ entries: questDb, clientQuests, mobNames: mobByAegis, itemNames, log })
 

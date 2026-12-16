@@ -134,7 +134,9 @@ export function readItemInfo(bytes, { known } = {}) {
   const table = globals.get("tbl")
   const result = new Map()
   // The English table still carries untranslated Korean and Japanese for a few items. item-translations.mjs
-  // supplies English for them; `dropped` lists any line that has no translation so the build can refuse it.
+  // supplies English for them; `dropped` lists the items with a line that has no translation. Such an item of
+  // the game server's keeps no client description, so it gets the generated one (buildItems) instead of a
+  // description with lines missing: players' English tables differ, and one of them must not stop a start.
   const dropped = { lines: 0, items: 0, ids: [] }
   result.dropped = dropped
   if (!table) return result
@@ -160,6 +162,7 @@ export function readItemInfo(bytes, { known } = {}) {
         dropped.lines += missing
         dropped.items++
         dropped.ids.push(id)
+        lines.length = 0
       }
     }
     const resource = entry.get("identifiedResourceName")

@@ -19,8 +19,9 @@ import { sentMessageIds, serverMessages } from "../locale/server-messages.mjs"
 import { parseSkillDescriptions, resolveSkillTree, skillDisplayName } from "../locale/skills.mjs"
 import { describeLevels, perLevel, plainText } from "../locale/util.mjs"
 
-// The fixture's item 502 carries a Korean line the English table never translated. The build refuses such
-// lines, so the fixture supplies a translation, like the real item-translations.mjs does for the real data.
+// The fixture's item 502 carries a Korean line the English table never translated. Without a translation the
+// build would describe it from the server's data, so the fixture supplies one, like the real
+// item-translations.mjs does for the real data.
 itemTranslations.set(502, new Map([[0, "A potion with a tangy orange taste."]]))
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "rathena")
@@ -378,16 +379,21 @@ test("buildLocale writes every file, passes its own audit and describes the samp
   assert.ok((await readdir(out)).includes("manifest.json"))
 })
 
-test("buildLocale refuses an item line that has no English translation", async () => {
+test("an item line with no English translation gets the item a generated description, and the build goes on", async () => {
+  // A player's English table can differ from the ones Bifrost translated; a start must not stop over it.
   const translation = itemTranslations.get(502)
   itemTranslations.delete(502)
   try {
     const out = await temp("locale-untranslated")
-    await assert.rejects(
-      buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, requiredMessageIds: [] }),
-      error => error instanceof LocaleBuildError && /item-translations.mjs: 502/.test(error.message),
-    )
-    assert.equal((await readdir(out)).includes("manifest.json"), false)
+    const logged = []
+    await buildLocale({ assets: fakeAssets(), rathenaDir: fixtures, outDir: out, requiredMessageIds: [], log: line => logged.push(line) })
+    assert.ok((await readdir(out)).includes("manifest.json"))
+    const items = JSON.parse(await readFile(path.join(out, "items/0.json"), "utf8"))
+    // Not the client's description with its Korean line left out, but the whole generated one.
+    assert.ok(items[502].description.length > 0)
+    assert.ok(items[502].description.every(line => !/tangy/.test(line)))
+    assert.equal(items[502].name, "Orange Potion")
+    assert.ok(logged.some(line => /item-translations[.]mjs/.test(line) && /: 502$/.test(line)))
   } finally {
     itemTranslations.set(502, translation)
   }

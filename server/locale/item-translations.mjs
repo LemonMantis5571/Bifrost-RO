@@ -2,8 +2,9 @@
 // iteminfo.lua and iRO's iteminfo.lub. They are Korean (CP949) or, for the 20th anniversary cakes, Japanese
 // (Shift-JIS). Keys are item ids, then the 0-based line number inside the item's description; a null value
 // removes a line that was folded into the one before it. An entry replaces only a line the install cannot
-// show, since the two tables hold different English at the same line numbers. The builder fails when a
-// Korean or Japanese line of an item the game server has gets no entry here.
+// show, since the two tables hold different English at the same line numbers. An item the game server has whose
+// Korean or Japanese line gets no entry here is described from the server's data instead, and
+// server/test/untranslated.test.mjs fails on it when BIFROST_GAME_ASSETS points at the install.
 //
 // Item 1864 and 13409 name skills and effects that exist only on this server; the wording follows the
 // Korean names literally.
