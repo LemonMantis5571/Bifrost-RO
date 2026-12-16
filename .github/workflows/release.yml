@@ -6,15 +6,27 @@ name: release
 # package.json's version, so a host needs no Go (server/bridge.mjs). The tag must match package.json's version.
 # Then the desktop app (launcher/) is built on each system with that release's bridge, and its installers and
 # update files (latest.yml, latest-linux.yml) are added to the release.
+# Run by hand with a tag (gh workflow run release.yml -f tag=v0.11.1), it only builds the desktop app again for that
+# published release, from the tag's source with this workflow's steps: a re-run of a failed app job would repeat
+# the tag's own copy of the workflow.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A published release's tag, such as v0.11.1, to build the desktop app for again"
+        required: true
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +55,8 @@ jobs:
 
   app:
     needs: release
+    # By hand the release job is skipped, and the release is already there.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch') }}
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +71,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - uses: actions/setup-node@v4
         with:
@@ -70,7 +86,7 @@ jobs:
       - name: Take the bridge from the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$GITHUB_REF_NAME" --pattern "${{ matrix.bridge }}" --dir bridge
+        run: gh release download "$TAG" --pattern "${{ matrix.bridge }}" --dir bridge
 
       - name: Build the app
         working-directory: launcher
@@ -85,7 +101,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: launcher/dist
+        # Each system builds only its own files, and nullglob drops only patterns, never a plain name such as
+        # latest.yml, so the update files are added when they exist.
         run: |
           shopt -s nullglob
-          files=(Bifrost-*.exe Bifrost-*.exe.blockmap Bifrost-*.AppImage Bifrost-*.dmg latest.yml latest-linux.yml)
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          files=(Bifrost-*.exe Bifrost-*.exe.blockmap Bifrost-*.AppImage Bifrost-*.dmg)
+          if [ ${#files[@]} -eq 0 ]; then echo "No installer was built."; exit 1; fi
+          for update in latest.yml latest-linux.yml; do
+            if [ -f "$update" ]; then files+=("$update"); fi
+          done
+          gh release upload "$TAG" "${files[@]}" --clobber
