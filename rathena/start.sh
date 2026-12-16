@@ -357,6 +357,13 @@ fi
 # at run time from MariaDB (`bifrost_npc_state`) without restarting the game server.
 # The pinned Warper ships Renewal Izlude coordinates; Bifrost always runs its Pre-Renewal map.
 sed -i 's/^izlude,134,150,4/izlude,132,120,4/' npc/custom/warper.txt
+# Bifrost's own: the Warper's travellers leave in the light the original client shows for a teleport
+# (EF_TELEPORTATION2), as the towns-only Warper's do. A plain warp takes them out of sight, and others saw them
+# blink out. Once only: a restarted container keeps the file it changed.
+if ! grep -q 'specialeffect2 EF_TELEPORTATION2' npc/custom/warper.txt; then
+    awk '/^[[:space:]]*warp getarg\(0\),getarg\(1,0\),getarg\(2,0\);/ { print "\tspecialeffect2 EF_TELEPORTATION2;" } { print }' \
+        npc/custom/warper.txt > npc/custom/warper.txt.new && mv npc/custom/warper.txt.new npc/custom/warper.txt
+fi
 cp /usr/local/share/bifrost/adventure.txt npc/custom/bifrost_adventure.txt
 cp /usr/local/share/bifrost/preferences.txt npc/custom/bifrost_preferences.txt
 cp /usr/local/share/bifrost/world.txt npc/custom/bifrost_world.txt

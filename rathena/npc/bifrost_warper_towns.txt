@@ -28,6 +28,9 @@ prontera,159,193,4	script	Town Warper	721,{
 		131, 51, 143, 153, 134,
 		84, 120, 100, 166, 184,
 		200, 35, 92, 145, 110, 123, 174;
+	// Bifrost's own: the traveller leaves in the light the original client shows for a teleport
+	// (EF_TELEPORTATION2). A plain warp takes them out of sight, and others saw them blink out.
+	specialeffect2 EF_TELEPORTATION2;
 	warp .@maps$[.@pick], .@x[.@pick], .@y[.@pick];
 	end;
 }
