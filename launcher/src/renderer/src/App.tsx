@@ -67,7 +67,7 @@ function Screen({ state, openLogs }: { state: LauncherState; openLogs: () => voi
     case "running":
       return <LinksScreen state={state} openLogs={openLogs} />
     case "stopping":
-      return <Busy title="Stopping Bifrost" text="The game server saves every character before it stops." />
+      return <Busy title="Stopping Bifrost" text="Signing everyone out. The game server keeps every character." />
     case "stopped":
       return <Stopped state={state} />
     case "failed":

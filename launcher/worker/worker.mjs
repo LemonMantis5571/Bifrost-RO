@@ -35,10 +35,56 @@ const emit = event => {
 }
 
 let host
+// The start under way (the whole of methods.start), and what stops it halfway (Stop or Quit while starting).
 let starting
+let stopStart
 
 // The options Bifrost has saved for helper NPCs and battleground bots (its settings, which the admin page edits too):
 // helpers are on or off when all of them are, and "custom" when the admin page picked them one by one.
+// Starts the host with the window's choices: share, and bots, helpers and bgBots (npm start's --bots, --helpers and
+// --bg-bots; helpers and bgBots are left out to keep what Bifrost has saved). A start that Stop ended is a stop,
+// not a failure.
+async function startHost({ share, bots = 0, helpers, bgBots }) {
+  const controller = new AbortController()
+  stopStart = controller
+  let started
+  try {
+    started = await session.startHost({
+      root,
+      chooseGameFolder: async () => {
+        const result = await gameFolder()
+        return result.ok ? { folder: result.folder } : { problem: result.problem ?? "Choose your Ragnarok Online folder first." }
+      },
+      share: share === "off" ? undefined : share,
+      botCount: bots,
+      helpers,
+      bgBots,
+      port: number(process.env.BIFROST_PORT),
+      adminPort: number(process.env.BIFROST_ADMIN_PORT),
+      open: false,
+      cloudflared: process.env.BIFROST_CLOUDFLARED || "cloudflared",
+      signal: controller.signal,
+    }, emit)
+  } catch (error) {
+    if (controller.signal.aborted) {
+      console.log("\nStopped before Bifrost was ready.")
+      send({ event: { type: "stopped", code: 0 } })
+    } else {
+      console.error(`\n${error.message}`)
+      send({ event: { type: "failed", message: error.message } })
+    }
+    return { started: false }
+  } finally {
+    stopStart = undefined
+  }
+  if (!started) return { started: false }
+  host = started
+  started.stopped.then(() => {
+    if (host === started) host = undefined
+  })
+  return { started: true, links: started.links() }
+}
+
 async function savedOptions() {
   const rates = await admin.readSavedRates(root)
   const npcs = Object.values({ ...admin.defaultNpcs, ...rates.npcs })
@@ -76,43 +122,25 @@ const methods = {
   options: () => savedOptions(),
   // bots, helpers and bgBots are npm start's --bots, --helpers and --bg-bots; helpers and bgBots are left out to
   // keep what Bifrost has saved.
-  async start({ share, bots = 0, helpers, bgBots } = {}) {
+  async start(params = {}) {
     if (host || starting) return { started: Boolean(host) }
-    starting = session.startHost({
-      root,
-      chooseGameFolder: async () => {
-        const result = await gameFolder()
-        return result.ok ? { folder: result.folder } : { problem: result.problem ?? "Choose your Ragnarok Online folder first." }
-      },
-      share: share === "off" ? undefined : share,
-      botCount: bots,
-      helpers,
-      bgBots,
-      port: number(process.env.BIFROST_PORT),
-      adminPort: number(process.env.BIFROST_ADMIN_PORT),
-      open: false,
-      cloudflared: process.env.BIFROST_CLOUDFLARED || "cloudflared",
-    }, emit)
+    starting = startHost(params)
     try {
-      host = await starting
-    } catch (error) {
-      console.error(`\n${error.message}`)
-      send({ event: { type: "failed", message: error.message } })
-      return { started: false }
+      return await starting
     } finally {
       starting = undefined
     }
-    if (!host) return { started: false }
-    host.stopped.then(() => {
-      host = undefined
-    })
-    return { started: true, links: host.links() }
   },
   async share({ mode }) {
     if (!host) return undefined
     return host.share(mode === "off" ? undefined : mode)
   },
   async stop() {
+    // A start under way ends at its next step, or at once in a download; one that got all the way is stopped below.
+    if (starting) {
+      stopStart?.abort()
+      await starting.catch(() => {})
+    }
     if (!host) return { stopped: true }
     const running = host
     running.stop()

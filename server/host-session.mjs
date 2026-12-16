@@ -103,12 +103,21 @@ function readLine(stream, pattern, onMatch) {
 
 // Runs a command with the host's terminal (or, in the app, the worker's log) as its output, or with none when
 // `quiet`, and resolves to its exit status.
-function run(command, commandArgs, { cwd, quiet = false } = {}) {
+// A stopped start (options.signal) ends the command at once: Node kills it and the promise rejects.
+function run(command, commandArgs, { cwd, quiet = false, signal } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, commandArgs, { cwd, stdio: quiet ? "ignore" : "inherit" })
+    const child = spawn(command, commandArgs, { cwd, stdio: quiet ? "ignore" : "inherit", signal })
     child.on("error", reject)
     child.on("close", code => resolve(code ?? 1))
   })
+}
+
+// What a start that its caller stopped throws, so the caller can tell it from a failure.
+export class StartStopped extends Error {
+  constructor() {
+    super("The start was stopped before Bifrost was ready.")
+    this.name = "StartStopped"
+  }
 }
 
 /**
@@ -119,12 +128,20 @@ function run(command, commandArgs, { cwd, quiet = false } = {}) {
  * Options: root (the Bifrost folder); chooseGameFolder, an async function that resolves to { folder } or
  * { problem }; share ("cloudflare", "lan", "tailscale" or undefined) and publicUrl; port and adminPort when asked
  * for; botCount, helpers ("on"/"off") and bgBots (a tier or "off"); open, to open the browser on the invite; and
- * cloudflared, the program a Cloudflare link runs; updates, which looks for a newer release (releases.mjs).
+ * cloudflared, the program a Cloudflare link runs; updates, which looks for a newer release (releases.mjs);
+ * signal, an AbortSignal that stops the start: it throws StartStopped at the next step, and a download or Docker
+ * command under way ends at once. A host that is already running is stopped with its own stop().
  */
 export async function startHost(options, emit = () => {}) {
-  const { root, chooseGameFolder, botCount = 0, helpers, bgBots, open = true, cloudflared = "cloudflared", publicUrl, updates = updateStatus } = options
+  const { root, chooseGameFolder, botCount = 0, helpers, bgBots, open = true, cloudflared = "cloudflared", publicUrl, updates = updateStatus, signal } = options
   const say = (text, level = "log") => emit({ type: "log", level, text })
-  const step = number => emit({ type: "step", number, total: totalSteps, text: stepTitles[number - 1] })
+  const stopIfAsked = () => {
+    if (signal?.aborted) throw new StartStopped()
+  }
+  const step = number => {
+    stopIfAsked()
+    emit({ type: "step", number, total: totalSteps, text: stepTitles[number - 1] })
+  }
   const progress = (task, fraction, text) => emit({ type: "progress", task, fraction, text })
   const problems = list => emit({ type: "problems", problems: list })
   const hostDir = path.join(root, "host")
@@ -175,20 +192,22 @@ export async function startHost(options, emit = () => {}) {
     const project = process.env.COMPOSE_PROJECT_NAME || "bifrost"
     const source = await sourceFingerprint(path.join(root, "rathena"))
     const images = await prepareImages({
-      source, project, log: message => say(`  ${message}`),
+      source, project, log: message => say(`  ${message}`), signal,
       progress: fraction => progress("images", fraction, "Downloading the game server"),
     })
+    // A download that was stopped looks like one that failed; it must not turn into a build.
+    stopIfAsked()
     if (images === "build") {
       const built = (await run("docker", ["image", "inspect", projectImages(project).game], { cwd: root, quiet: true }).catch(() => 1)) === 0
       if (!built) say("  First start: building the game server from source. This takes about 5 to 10 minutes and only happens once.")
       progress("build", undefined, "Building the game server")
       process.env.BIFROST_SOURCE = source
-      const status = await run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "build"], { cwd: root })
+      const status = await run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "build"], { cwd: root, signal })
       if (status !== 0) throw new Error(`docker exited with status ${status}.`)
     }
     say("  Waiting for the game server to be ready (under a minute on most computers, longer the first time)…")
     progress("wait", undefined, "Waiting for the game server")
-    await startGameServer(root, 5)
+    await startGameServer(root, 5, signal)
     if (bgBots) {
       const saved = await readSavedRates(root)
       await saveRates(root, { ...saved, battlegroundBots: bgBots !== "off", battlegroundTier: bgBots === "off" ? saved.battlegroundTier : bgBots })
@@ -201,7 +220,7 @@ export async function startHost(options, emit = () => {}) {
     const synced = await syncRatesToContainer({ root, projectDir: root })
     if (synced.changed) {
       say("  Applied saved server rates and restarted the game server.")
-      await startGameServer(root, 3)
+      await startGameServer(root, 3, signal)
     }
 
     step(4)
@@ -555,8 +574,8 @@ export async function startHost(options, emit = () => {}) {
 // Starts the game server's containers and waits until they report ready. When that fails, Compose says only that
 // a container is unhealthy or exited, so the containers it left are looked at to say what went wrong and what
 // to do next, instead of "docker exited with status 1".
-async function startGameServer(root, minutes) {
-  const status = await run("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", String(minutes * 60)], { cwd: root })
+async function startGameServer(root, minutes, signal) {
+  const status = await run("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", String(minutes * 60)], { cwd: root, signal })
   if (status === 0) return
   const listed = await new Promise(resolve => {
     const child = spawn("docker", ["compose", "ps", "--all", "--format", "json"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] })

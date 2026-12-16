@@ -1,10 +1,12 @@
 // The third screen: Bifrost's five steps as they run (server/host-session.mjs), with a bar for the long ones:
-// downloading the game server and the bridge the first time, building, and waiting for the game server.
-import { Circle, CircleAlert, CircleCheck, LoaderCircle, ScrollText } from "lucide-react"
+// downloading the game server and the bridge the first time, building, and waiting for the game server. Stop ends
+// the start where it is, a download included.
+import { Circle, CircleAlert, CircleCheck, LoaderCircle, ScrollText, Square } from "lucide-react"
 import type { LauncherState, Progress as ProgressState, Step } from "../../../shared/api"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import { act } from "@/lib/act"
 import { cn } from "@/lib/utils"
 
 function StepIcon({ step }: { step: Step }) {
@@ -39,6 +41,11 @@ export function StartScreen({ state, openLogs }: { state: LauncherState; openLog
           ))}
         </ol>
       </CardContent>
+      <CardFooter>
+        <Button variant="outline" onClick={() => act({ type: "stop" })}>
+          <Square /> Stop
+        </Button>
+      </CardFooter>
     </Card>
   )
 }

@@ -1,7 +1,7 @@
-// The last screen, while Bifrost runs: Play, the Play link with a copy button, the switch that shares Bifrost with
-// friends (a Cloudflare link, or the same Wi-Fi with a QR code for phones), the start options, and the buttons for
-// the admin page, the logs and stopping.
-import { LoaderCircle, Play, ScrollText, Settings2, Square } from "lucide-react"
+// The last screen, while Bifrost runs: Play, Restart and Stop first, then the Play link with a copy button, the
+// switch that shares Bifrost with friends (a Cloudflare link, or the same Wi-Fi with a QR code for phones), the
+// start options, and the buttons for the admin page and the logs.
+import { LoaderCircle, Play, ScrollText, Settings2 } from "lucide-react"
 import type { LauncherState, PlayIn, ShareMode } from "../../../shared/api"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CopyField } from "@/components/copy-field"
+import { RestartButton, StopButton } from "@/components/host-controls"
 import { OptionsCard } from "@/components/options-card"
 import { act } from "@/lib/act"
 
@@ -30,16 +31,24 @@ export function LinksScreen({ state, openLogs }: { state: LauncherState; openLog
           </CardAction>
         </CardHeader>
         <CardContent className="grid gap-6">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button size="lg" onClick={() => act({ type: "play" })}>
               <Play /> Play
             </Button>
+            <div className="ml-auto flex gap-2">
+              <RestartButton />
+              <StopButton />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Label>Play opens the game</Label>
             <ToggleGroup
               type="single"
               variant="outline"
+              size="sm"
               value={state.playIn}
               onValueChange={(where: string) => where && act({ type: "play-in", where: where as PlayIn })}
-              aria-label="Where to play"
+              aria-label="Where Play opens the game"
             >
               <ToggleGroupItem value="app">In a window</ToggleGroupItem>
               <ToggleGroupItem value="browser">In the browser</ToggleGroupItem>
@@ -113,9 +122,6 @@ export function LinksScreen({ state, openLogs }: { state: LauncherState; openLog
         </Button>
         <Button variant="outline" onClick={openLogs}>
           <ScrollText /> Logs
-        </Button>
-        <Button variant="destructive" className="ml-auto" onClick={() => act({ type: "stop" })}>
-          <Square /> Stop Bifrost
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">The admin page works on this computer only. Never share its address.</p>

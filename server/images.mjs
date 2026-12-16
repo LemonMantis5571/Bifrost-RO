@@ -63,12 +63,13 @@ export function pullTracker() {
   }
 }
 
-// Pulls one image, handing each line of Docker's output to `onLine`; resolves to the exit status.
-function dockerPull(image, onLine) {
+// Pulls one image, handing each line of Docker's output to `onLine`; resolves to the exit status. An aborted
+// `signal` ends the pull, which then resolves as a failed one.
+function dockerPull(image, onLine, signal) {
   return new Promise(resolve => {
     let child
     try {
-      child = spawn("docker", ["pull", image], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
+      child = spawn("docker", ["pull", image], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, signal })
     } catch {
       resolve(1)
       return
@@ -87,9 +88,9 @@ function dockerPull(image, onLine) {
 }
 
 // Makes sure the project's db and game images match the source. Returns "current" when they already do, "pulled"
-// when they were downloaded, or "build" when Compose has to build them from source. `progress` hears how far the
-// download is, from 0 to 1.
-export async function prepareImages({ source, project = "bifrost", docker = dockerRun, pull = dockerPull, log = () => {}, progress = () => {} }) {
+// when they were downloaded, "build" when Compose has to build them from source, or "stopped" when `signal` ended
+// the download. `progress` hears how far the download is, from 0 to 1.
+export async function prepareImages({ source, project = "bifrost", docker = dockerRun, pull = dockerPull, log = () => {}, progress = () => {}, signal }) {
   const labelOf = image => {
     const result = docker(["image", "inspect", "--format", `{{ index .Config.Labels "${sourceLabel}" }}`, image])
     return result.status === 0 ? result.stdout.trim() : ""
@@ -105,7 +106,8 @@ export async function prepareImages({ source, project = "bifrost", docker = dock
     const status = await pull(`${registry}/${localImages[service]}:${source}`, line => {
       tracker.line(line)
       report()
-    })
+    }, signal)
+    if (signal?.aborted) return "stopped"
     if (status !== 0) {
       log("No prebuilt game server for this version of rathena/; building it here instead.")
       return "build"

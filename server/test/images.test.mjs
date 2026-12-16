@@ -81,3 +81,16 @@ test("pull progress counts every listed layer and blob, and lines that are not a
   tracker.line("44cf07d57ee4: Downloading")
   assert.equal(tracker.fraction(), 0.8)
 })
+
+test("a stopped download says so instead of turning into a build", async () => {
+  const controller = new AbortController()
+  const result = await prepareImages({
+    source: "abc", project: "bifrost-x", signal: controller.signal,
+    docker: () => ({ status: 1, stdout: "" }),
+    pull: async () => {
+      controller.abort()
+      return 1
+    },
+  })
+  assert.equal(result, "stopped")
+})

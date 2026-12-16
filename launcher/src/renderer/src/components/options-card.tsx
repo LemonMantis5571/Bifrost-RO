@@ -113,7 +113,7 @@ export function OptionsCard({ state }: { state: LauncherState }) {
             <RotateCw />
             <AlertTitle>Restart Bifrost to use these</AlertTitle>
             <AlertDescription>
-              <p>Restarting signs out everyone who is playing.</p>
+              <p>Restarting signs out everyone who is playing and changes the Play and Friends links.</p>
               <Button size="sm" className="mt-2" onClick={() => act({ type: "restart" })}>
                 Restart Bifrost
               </Button>

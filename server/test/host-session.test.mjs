@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import path from "node:path"
 import { test } from "node:test"
 import { bridgeAllow, describeProblems, gamePorts, linksBlock, publishedGamePorts } from "../launcher.mjs"
-import { machineChecks, startHost, stepTitles, terminalLines, totalSteps } from "../host-session.mjs"
+import { machineChecks, StartStopped, startHost, stepTitles, terminalLines, totalSteps } from "../host-session.mjs"
 import { qrLines } from "../qr.mjs"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
@@ -76,4 +76,12 @@ test("a second Bifrost's game ports are routed by the bridge, and rAthena's own 
   assert.equal(bridgeAllow(moved), "127.0.0.1:6900=127.0.0.1:26900,127.0.0.1:6121=127.0.0.1:26121,127.0.0.1:5121=127.0.0.1:25121")
   // Something that is not a port leaves rAthena's own.
   assert.deepEqual(publishedGamePorts({ BIFROST_LOGIN_PORT: "lots", BIFROST_MAP_PORT: "70000" }), [...gamePorts])
+})
+
+test("a stopped start throws StartStopped at its next step and reports none", async () => {
+  const controller = new AbortController()
+  controller.abort()
+  const events = []
+  await assert.rejects(startHost({ root, updates: noUpdates, signal: controller.signal, chooseGameFolder: async () => ({}) }, event => events.push(event)), StartStopped)
+  assert.ok(!events.some(event => event.type === "step"))
 })

@@ -475,10 +475,19 @@ function updateTray() {
   if (!tray) return
   const running = state.phase === "running"
   tray.setToolTip(running ? "Bifrost is running" : "Bifrost")
+  // Start is there only once Bifrost has been set up (a stopped or failed start); before that the window leads.
+  const canStart = state.phase === "stopped" || state.phase === "failed"
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Show Bifrost", click: showWindow },
     { label: "Play", enabled: running, click: () => play() },
     { label: "Copy the Friends link", enabled: Boolean(state.links?.friends), click: () => state.links?.friends && clipboard.writeText(state.links.friends) },
+    { type: "separator" },
+    ...(canStart
+      ? [{ label: "Start Bifrost", click: () => void startHost() }]
+      : [
+          { label: "Restart Bifrost", enabled: running, click: () => void stopHost().then(startHost) },
+          { label: "Stop Bifrost", enabled: running || state.phase === "starting", click: () => void stopHost() },
+        ]),
     { type: "separator" },
     { label: running ? "Stop Bifrost and quit" : "Quit Bifrost", click: () => quit() },
   ]))
