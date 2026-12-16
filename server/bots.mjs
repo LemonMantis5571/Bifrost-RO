@@ -40,7 +40,7 @@ import {
 import { createAidPlan } from "./bots/recovery.mjs"
 import { applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor } from "./bots/progression.mjs"
 import { loadCombatData } from "./bots/elements.mjs"
-import { afterCastDelays, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, regroupAfterDefeat, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
+import { afterCastDelays, buffsLeft, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, orderedBuff, partyAllies, regroupAfterDefeat, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
   canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
@@ -57,7 +57,8 @@ import {
 import { routineRole } from "./bots/world.mjs"
 import { createGuilds, guildFounders } from "./bots/guilds.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./bots/adventures.mjs"
-import { ChatPacer, lines, parseCommand, socialReply } from "./bots/social.mjs"
+import { ChatPacer, lines, nameIn, parseCommand, socialReply } from "./bots/social.mjs"
+import { buffOrder, givenKey, listBuffs, readBuffRequest, shareBuffs, supportBuffs } from "./bots/buffs.mjs"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, worldHuntRules, searchWaypoints, spawnArea } from "./bots/mvps.mjs"
 import { stillness } from "./bots/telemetry.mjs"
@@ -88,6 +89,8 @@ export {
 }
 
 export { database }
+// How long the map server has to answer a request for a skill: both run on the host, and a party turn lasts 450 ms.
+const buffAnswerMs = 400
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const between = (low, high, random = Math.random) => low + random() * (high - low)
 const pick = (list, random) => list[Math.floor(random() * list.length)]
@@ -254,6 +257,21 @@ export async function runBots({
   }
   const partyPacer = new ChatPacer({ gap: 3500, own: 12000 })
   const greeted = new Set()
+  // The last lines said in public, read once for every bot that hears them (#onBuffRequest). `handled` is whether a bot
+  // answers the request, undefined until the first to hear it has decided.
+  const heardLines = new Map()
+  const hearBuffRequest = event => {
+    const now = Date.now()
+    const key = `${event.id}:${event.text}`
+    const known = heardLines.get(key)
+    if (known && now - known.at < 3000) return known
+    for (const [old, { at }] of heardLines) if (now - at >= 3000) heardLines.delete(old)
+    const line = event.text.includes(" : ") ? event.text.slice(event.text.indexOf(" : ") + 3) : event.text
+    const request = readBuffRequest(line, names)
+    const heard = { at: now, line, request, named: request && nameIn(line, [...names]), handled: undefined }
+    heardLines.set(key, heard)
+    return heard
+  }
   const announcedMvps = new Set()
   const aid = createAidPlan()
   const bots = []
@@ -500,7 +518,10 @@ export async function runBots({
     lastPitcherAt = 0
     lastCoatAt = 0
     aoeCycle = 0
-    forceBuffUntil = 0
+    // What players asked this bot to cast (bots/buffs.mjs), oldest first, and how long a song asked for plays on
+    // without a fight to play it for.
+    buffOrders = []
+    encoreUntil = 0
     forceHealUntil = 0
     forceResUntil = 0
     forceSpUntil = 0
@@ -663,8 +684,56 @@ export async function runBots({
       const mark = this.pendingMark
       if (!mark) return
       this.pendingMark = undefined
-      this.#setStatus(mark.targetId, mark.status, false)
+      if (mark.status !== undefined) this.#setStatus(mark.targetId, mark.status, false)
+      if (mark.status === efst.performing) this.performingUntil = 0
+      mark.order?.given.delete(givenKey(mark.skill, mark.targetId))
       if (mark.guards && isBattlegroundMap(this.map)) teamPlanFor(this.map, this.camp).guarded.delete(mark.targetId)
+    }
+
+    /**
+     * Counts a buff as given when the bot asks for it, and takes that back when the server does not take the request.
+     * rAthena answers every skill it takes with a cast packet, an instant one too (unit_skilluse_id2), but refuses one
+     * inside the caster's act delay without a word: clif_skill_fail is silent about USESKILL_FAIL_SKILLINTERVAL unless
+     * @showdelay is on. The act delay is the caster's attack motion (unit_set_attackdelay), about the length of a
+     * turn, so Increase AGI right after an instant Blessing was refused nearly every time and yet counted as given for
+     * four minutes. A request refused three times over is let be for ten seconds, so that the others get their turn.
+     */
+    #markBuff(action) {
+      const last = this.pendingMark
+      if (last && !last.taken) this.#takeBackMark()
+      const key = givenKey(action.skill, action.targetId)
+      this.unanswered = this.unanswered?.key === key ? { key, count: this.unanswered.count + 1 } : { key, count: 1 }
+      const mark = this.pendingMark = {
+        skill: action.skill, targetId: action.targetId, status: action.tracksStatus, guards: Boolean(action.guards),
+        order: action.ordered ? this.buffOrders[0] : undefined, taken: false,
+      }
+      mark.order?.given.add(key)
+      if (mark.status !== undefined) this.#setStatus(mark.targetId, mark.status, true, action.statusMs)
+      setTimeout(() => {
+        if (stopping || this.pendingMark !== mark || mark.taken) return
+        if (this.unanswered.count < 3) return this.#takeBackMark()
+        this.pendingMark = undefined
+        this.unanswered = undefined
+        // hasStatus counts a buff as gone four seconds before it ends.
+        if (mark.status !== undefined) this.#setStatus(mark.targetId, mark.status, true, 14000)
+      }, buffAnswerMs)
+    }
+
+    /** The server took the buff just asked for; once it has `landed`, nothing can cut it off any more. */
+    #confirmMark(landed = false) {
+      this.unanswered = undefined
+      if (landed) this.pendingMark = undefined
+      else this.pendingMark.taken = true
+    }
+
+    /**
+     * Whether a skill's effect is this bot's own although the packet names its target as the source, as rAthena does for
+     * Kyrie Eleison (clif_skill_nodamage(target, *target) in skills/acolyte/kyrieeleison.cpp). Missed, the bot never
+     * learned of the two seconds of delay after it, and the server refused its next casts.
+     */
+    #namedForTarget(event) {
+      const sent = this.lastSkillSent
+      return event.source === event.target && sent?.skill === event.skill && sent.targetId === event.target
     }
 
     #pause(ms, { fixed = false } = {}) {
@@ -764,6 +833,7 @@ export async function runBots({
       this.catchingUp = false
       this.lastHitAt = 0
       this.pendingMark = undefined
+      this.buffOrders = []
       this.floorCleared = false
       this.portalRequested = false
       this.townGoal = undefined
@@ -1339,6 +1409,7 @@ export async function runBots({
         case "cast": {
           const until = now + Math.max(400, event.duration || 800)
           if (event.source === this.accountId) {
+            if (event.skill === this.pendingMark?.skill) this.#confirmMark()
             this.castingUntil = until
             this.castingSkill = event.skill
             this.castTimes.set(event.skill, event.duration)
@@ -1413,13 +1484,13 @@ export async function runBots({
             const helper = this.party?.members.get(event.source)
             if (helper) remember(this.life, { kind: "rescued", who: helper.name, map: this.map }, now)
           }
-          if (event.source === this.accountId) {
+          if (event.source === this.accountId || this.#namedForTarget(event)) {
             const landing = this.#landing(event.skill, now)
             if (landing) this.castingUntil = 0
             this.#startActDelay(event.skill, now)
             // The field lasts 4 s plus 1 s a level (skill_db HW_GRAVITATION Duration1); the bot casts level 5.
             if (event.type === "groundSkill" && event.skill === skills.gravitationField) this.anchoredUntil = now + 4000 + 1000 * (event.level || 5)
-            if (event.skill === this.pendingMark?.skill) this.pendingMark = undefined
+            if (event.skill === this.pendingMark?.skill) this.#confirmMark(true)
             // Amplify Magic Power is consumed on the next offensive spell cast.
             if (landing && event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
           } else {
@@ -1435,7 +1506,7 @@ export async function runBots({
             const landing = this.#landing(event.skill, now)
             if (landing) this.castingUntil = 0
             this.#startActDelay(event.skill, now)
-            if (event.skill === this.pendingMark?.skill) this.pendingMark = undefined
+            if (event.skill === this.pendingMark?.skill) this.#confirmMark(true)
             if (landing && event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
             // Asura Strike spends Explosion Spirits (rAthena's MO_EXTREMITYFIST ends SC_EXPLOSIONSPIRITS). A bot that
             // still counted Fury as on asked for Raging Palm Strike, which needs it, and was refused again and again.
@@ -1745,7 +1816,7 @@ export async function runBots({
           this.#onWhisper(event)
           break
         case "chat":
-          if (!event.self && !this.#withParty()) this.#onPublicChat(event)
+          if (!event.self) this.#onPublicChat(event)
           break
         case "message": {
           if (event.channel === "system" && event.text === "Wait for your party leader to open this challenge.") this.hallUnavailable = true
@@ -2070,8 +2141,9 @@ export async function runBots({
       if (event.accountId === this.accountId) return
       const sender = this.party?.members.get(event.accountId)
       if (sender && names.has(sender.name)) return
-      const cmd = event.accountId === this.#partyLeader()?.accountId ? parseCommand(event.text, [...names]) : undefined
-      if (cmd) {
+      // Orders are the leader's; a buff anyone in the party may ask for.
+      const cmd = parseCommand(event.text, [...names])
+      if (cmd && (cmd.action === "buff" || event.accountId === this.#partyLeader()?.accountId)) {
         if (cmd.targetBot && cmd.targetBot.toLowerCase() !== this.plan.name.toLowerCase()) return
         this.#handleCommand(cmd, sender?.name)
         return
@@ -2090,8 +2162,14 @@ export async function runBots({
     #onWhisper(event) {
       if (names.has(event.from)) return
       const cmd = parseCommand(event.text, [...names])
-      if (cmd && this.party && event.from === this.#partyLeader()?.name) {
+      const member = cmd?.action === "buff" && [...this.party?.members.values() ?? []].some(m => m.name === event.from)
+      if (cmd && this.party && (member || event.from === this.#partyLeader()?.name)) {
         this.#handleCommand(cmd, event.from, true)
+        return
+      }
+      if (cmd?.action === "buff") {
+        const asker = [...this.units.values()].find(unit => unit.kind === 0 && unit.name === event.from)
+        this.session.whisper(event.from, this.#helpWhisperer(readBuffRequest(event.text, names), asker))
         return
       }
       if (cmd?.action === "help") {
@@ -2119,6 +2197,7 @@ export async function runBots({
       const speaker = this.units.get(event.id)
       if (!speaker || speaker.kind !== 0 || names.has(speaker.name)) return
       if (!this.position || !speaker.position || distance(this.position, speaker.position) > 7) return
+      if (this.#onBuffRequest(event, speaker) || this.#withParty()) return
       const mentionsMe = event.text.toLowerCase().includes(this.plan.name.toLowerCase())
       if (!mentionsMe && this.random() > 0.35) return
       if (llmConfig.enabled) {
@@ -2139,6 +2218,91 @@ export async function runBots({
         this.#face(speaker.position)
         this.say(reply)
       }, between(1000, 2600, this.random))
+    }
+
+    /** Whether this bot can cast one of the buffs players ask for: it knows it, its owner allows it, it has the bottle. */
+    #knowsBuff(buff) {
+      return this.learnedSkills.has(buff.skill) && !this.companion?.settings?.disabledSkills?.includes(buff.skill)
+        && (!buff.item || Boolean(findItem(this.inventory, buff.item)))
+    }
+
+    /** What this bot casts of a request when `helpers` share it out (bots/buffs.mjs `shareBuffs`). */
+    #shareOf(request, helpers) {
+      const shares = shareBuffs(request, helpers.map(bot => ({ bot, knows: buff => bot.#knowsBuff(buff) })))
+      return [...shares].find(([helper]) => helper.bot === this)?.[1] ?? []
+    }
+
+    /** Takes an order on, up to a few at a time, each with twenty seconds of its own to be cast in. */
+    #orderBuffs(buffs, options) {
+      if (this.buffOrders.length >= 4) return
+      this.buffOrders.push(buffOrder(buffs, { until: Date.now() + 20000 * (this.buffOrders.length + 1), ...options }))
+      this.#wake()
+    }
+
+    /** Renews this bot's share of the common buffs on a whole squad of bots, before a fight. */
+    refreshBuffs(squad, until) {
+      const buffs = this.#shareOf({ buffs: [] }, squad)
+      const coats = Boolean(this.job.coats)
+      if (buffs.length || coats) this.#orderBuffs(buffs, { askerId: this.accountId, everyone: true, coats, until })
+    }
+
+    /** Whether this bot can stop for a player outside its party. */
+    #freeToHelp() {
+      return !this.dead && !this.session.idle && Boolean(this.position) && !this.#withParty() && !this.errand && !this.guildOrder
+        && !this.busyDialog && !this.marketOpen && !this.worldTrade && this.plan.role !== "battleground"
+        && !isCastleMap(this.map) && Date.now() - this.lastHitAt > 5000
+    }
+
+    /** The buffs of a request this bot can put on someone outside its party. */
+    #forStranger(request) {
+      return this.#shareOf(request, [this]).filter(buff => buff.reach === "anyone")
+    }
+
+    /**
+     * Takes up a request for buffs in public chat. A party's own bots answer its members; anyone else gets the bot they
+     * name, or the free one nearby that knows the most of what they ask for. Every bot that hears a line comes here, so
+     * the first to hear it decides for all. Returns whether the line needs no other answer.
+     */
+    #onBuffRequest(event, speaker) {
+      const heard = hearBuffRequest(event)
+      if (!heard.request) return false
+      const { request, named } = heard
+      if (this.party?.members.has(speaker.id)) {
+        if (named && named !== this.plan.name) return true
+        this.#handleCommand({ action: "buff", targetBot: named, raw: heard.line }, speaker.name)
+        return true
+      }
+      heard.handled ??= this.#findHelper(request, speaker, named)
+      return heard.handled
+    }
+
+    /** Has the best bot near a player outside its party cast what they ask for. False when none here can. */
+    #findHelper(request, speaker, named) {
+      const near = population.onMap(this.map).filter(bot => bot.position && distance(bot.position, speaker.position) <= 9)
+      // Their own party's bots have heard them too.
+      if (!named && near.some(bot => bot.party?.members.has(speaker.id) && bot.#shareOf(request, [bot]).length)) return true
+      const helper = near.filter(bot => (!named || bot.plan.name === named) && bot.#freeToHelp())
+        .map(bot => ({ bot, count: bot.#forStranger(request).length }))
+        .filter(({ count }) => count)
+        .sort((a, b) => b.count - a.count || distance(a.bot.position, speaker.position) - distance(b.bot.position, speaker.position))[0]?.bot
+      if (!helper) return false
+      const buffs = helper.#forStranger(request)
+      helper.#orderBuffs(buffs, { askerId: speaker.id })
+      if (pacerFor(this.map).take(helper.plan.name)) setTimeout(() => !stopping && helper.say(`${listBuffs(buffs)}, coming up!`), between(400, 900, this.random))
+      return true
+    }
+
+    /** Takes up a whispered request from someone outside the party, and returns the answer. */
+    #helpWhisperer(request, asker) {
+      const buffs = this.#forStranger(request)
+      if (!buffs.length) {
+        const own = this.#shareOf(request, [this])
+        return own.length ? `I can only cast ${listBuffs(own)} for my own party. Send me an invite!` : "I don't have that one, sorry."
+      }
+      if (!this.#freeToHelp()) return "I can't right now, sorry."
+      if (!asker?.position || distance(asker.position, this.position) > 9) return "Come and stand by me, then ask again."
+      this.#orderBuffs(buffs, { askerId: asker.id })
+      return `${listBuffs(buffs)}, coming up!`
     }
 
     #handleCommand(cmd, fromName, viaWhisper = false) {
@@ -2175,11 +2339,21 @@ export async function runBots({
           this.session.emote(emotes.go)
           reply("On my way to Endless Tower!")
           break
-        case "buff":
-          this.forceBuffUntil = now + 8000
-          if (this.job.archetype === "support") reply("Buffs coming right up!")
-          else if (this.job.coats) reply("Coating up!")
+        case "buff": {
+          const request = readBuffRequest(cmd.raw, names)
+          const asker = [...this.party.members.values()].find(member => member.name === fromName)
+          if (!request || !asker) break
+          const asked = cmd.targetBot || viaWhisper
+          const helpers = asked ? [this] : bots.filter(bot => bot.map === this.map && !bot.dead && !bot.session.idle && this.party.members.has(bot.accountId))
+          const buffs = this.#shareOf(request, helpers)
+          const coats = Boolean(this.job.coats) && !request.buffs.length
+          if (buffs.length || coats) this.#orderBuffs(buffs, { askerId: asker.accountId, everyone: request.everyone, coats })
+          if (!buffs.length) {
+            if (coats) reply("Coating up!")
+            else if (asked) reply("I don't have that one, sorry.")
+          } else reply(request.buffs.length ? `${listBuffs(buffs)}, coming up!` : "Buffs coming right up!")
           break
+        }
         case "heal":
           this.forceHealUntil = now + 8000
           if (this.job.archetype === "support" || this.job.name === "Monk" || this.job.name === "Champion") reply("Healing now!")
@@ -2399,10 +2573,8 @@ export async function runBots({
           const reuse = reuseDelays.get(action.skill)
           if (reuse) this.cooldowns.set(action.skill, Math.max(this.cooldowns.get(action.skill) ?? 0, now + reuse))
           this.lastActionAt = now
-          if (action.tracksStatus !== undefined) {
-            this.#setStatus(action.targetId, action.tracksStatus, true, action.statusMs)
-            this.pendingMark = { skill: action.skill, targetId: action.targetId, status: action.tracksStatus, guards: Boolean(action.guards) }
-          }
+          if (action.tracksStatus !== undefined || action.ordered) this.#markBuff(action)
+          if (action.ordered && action.tag === "song") this.encoreUntil = now + 60000
           if (action.tag === "magnificat") this.lastMagniAt = now
           if (action.tag === "lex") this.lastLexAt = now
           if (action.tag === "exhale") this.lastExhaleAt = now
@@ -2784,6 +2956,7 @@ export async function runBots({
         lastLpAt: this.lastLpAt,
         lastSongAt: this.lastSongAt,
         performingUntil: this.performingUntil,
+        encoreUntil: this.encoreUntil,
         actDelayUntil: this.actDelayUntil,
         // A squad on the move leaves a High Wizard behind while its Gravitation Field holds it in place.
         mayAnchor: !activeHunt || activeHunt.stage === "engage",
@@ -2801,7 +2974,6 @@ export async function runBots({
         lastPitcherAt: this.lastPitcherAt,
         lastCoatAt: this.lastCoatAt,
         aoeCycle: this.aoeCycle,
-        forceBuff: now < this.forceBuffUntil,
         forceHeal: now < this.forceHealUntil,
         forceRes: now < this.forceResUntil,
         forceSp: now < this.forceSpUntil,
@@ -2809,9 +2981,31 @@ export async function runBots({
         spare: this.spared.size ? this.spared : undefined,
         quarry: ["quest", "adventure", "gear"].includes(this.errand?.kind) && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
       }
+      ctx.buffOrder = this.#openBuffOrder(ctx)
+      ctx.forceBuff = Boolean(ctx.buffOrder?.coats)
       // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
       const allies = this.guildOrder?.automatic ? guilds?.alliesFor(this.guildId) : undefined
       return siegeView(ctx, { guildId: this.guildId, allies: allies ?? this.guildAllies })
+    }
+
+    /** The order this bot is casting, once those that are done or out of time are put away. */
+    #openBuffOrder(ctx) {
+      for (; this.buffOrders.length; this.buffOrders.shift()) {
+        const order = this.buffOrders[0]
+        if (ctx.now >= order.until) continue
+        if (order.coats || this.pendingMark?.order === order || buffsLeft({ ...ctx, buffOrder: order }, partyAllies(ctx)).length) return order
+      }
+      return undefined
+    }
+
+    /** Casts what someone outside the party asked for. False when there is nothing (left) to cast. */
+    #serveBuffOrder(now) {
+      if (!this.buffOrders.length || !this.position || this.dead) return false
+      const ctx = this.#combatContext(now, this.position)
+      if (!ctx.buffOrder) return false
+      const action = now >= this.castingUntil && orderedBuff(ctx, partyAllies(ctx))
+      if (action) this.#executeAction(action, now)
+      return true
     }
 
     /** Runs the Alchemist/Creator's active Homunculus independently alongside the master's turn. */
@@ -4374,7 +4568,7 @@ export async function runBots({
             activeHunt.waiting = true
             return this.#pause(1000)
           }
-          for (const bot of squad) bot.forceBuffUntil = now + 15000
+          for (const bot of squad) bot.refreshBuffs(squad, now + 15000)
           // Whoever is still on another map after the wait sits this hunt out of the leader's waiting
           // (#partyLagging): it keeps travelling to the squad, but the sweep no longer stops every minute for it.
           // Thorgrim, stuck twelve maps back on gef_fild10, held the Stormy Knight sweep three minutes in four.
@@ -5244,6 +5438,7 @@ export async function runBots({
     async #soloTick() {
       const now = Date.now()
       train(this, now)
+      if (this.#serveBuffOrder(now)) return this.#pause(450)
       if (workshopTick(this, now)) return this.#pause(1200)
       if (now >= this.foundingUntil && marketTick(this, now, {
         keep: () => this.#keep(), occupied: () => this.#occupiedPlayerPositions(),
@@ -5345,9 +5540,11 @@ export async function runBots({
         const players = [...this.units.values()].filter(u => u.kind === 0 && !u.dead && u.position && distance(u.position, this.position) <= 9)
         const familiar=players.filter(player=>(this.life?.relationships[player.name]?.trust??0)>0)
         const target = players.length && this.random() < 0.85 ? pick(familiar.length&&this.random()<0.7?familiar:players, this.random) : { id: this.accountId, position: this.position }
-        const skill = this.random() < 0.15 ? buffs.heal : this.random() < 0.5 ? buffs.agility : buffs.blessing
-        if (target.id !== this.accountId) this.#face(target.position)
-        this.session.useSkill(skill, 10, target.id)
+        // As players expect of a Priest: every common buff that one person lacks, and a Heal for the hurt. Someone
+        // who has them all is left alone.
+        const hurt = target.maxHp > 0 && target.hp < target.maxHp
+        const heal = supportBuffs.filter(buff => hurt && buff.id === "heal" && this.#knowsBuff(buff))
+        this.#orderBuffs([...heal, ...this.#forStranger({ buffs: [] })], { askerId: target.id, refresh: false })
         this.#chat(0.12)
         return this.#pause(between(9000, 20000, this.random))
       }
@@ -5363,7 +5560,7 @@ export async function runBots({
         this.#face(district ?? homeAnchor)
         this.session.sit(true)
         const end = Date.now() + between(30000, 85000, this.random)
-        while (!stopping && !this.#withParty() && Date.now() < end && !this.session.idle) {
+        while (!stopping && !this.#withParty() && Date.now() < end && !this.session.idle && !this.buffOrders.length) {
           this.#chat(0.25)
           if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.think, emotes.music], this.random))
           await this.#pause(between(8000, 15000, this.random))

@@ -1,5 +1,6 @@
 // @ts-check
 // Social pacing, human-like event dialogue, and natural party / whisper command parsing.
+import { readBuffRequest } from "./buffs.mjs"
 
 export const lines = {
   wanderer: [
@@ -190,7 +191,7 @@ export const lines = {
     "Whoa, nice drop! Grabbing that right away!",
     "Loot! Let me scoop that up!",
   ],
-  helpReply: "Party commands: follow, stay, aggressive/push, passive/defensive, buff, heal, res, go/portal, et/tower, reset, status, leave.",
+  helpReply: "Party commands: follow, stay, aggressive/push, passive/defensive, buff (or a buff's name), heal, res, go/portal, et/tower, reset, status, leave.",
 }
 
 /**
@@ -211,6 +212,12 @@ export class ChatPacer {
     this.#byBot.set(bot, now)
     return true
   }
+}
+
+/** The first of `names` that stands in a line as a word of its own. */
+export function nameIn(text, names) {
+  const words = new Set(text.toLowerCase().split(/[^a-z0-9_]+/))
+  return names.find(name => words.has(name.toLowerCase()))
 }
 
 /**
@@ -240,7 +247,6 @@ export function parseCommand(text, knownNames = []) {
   if (match(/^(?:stay|hold|wait|stop|brb|sit)\b/)) return { action: "stay", targetBot, raw: body }
   if (match(/^(?:go|portal|next|up|warp|enter|advance)\b/)) return { action: "portal", targetBot, raw: body }
   if (match(/^(?:et|endless|tower)\b/)) return { action: "tower", targetBot, raw: body }
-  if (match(/^(?:buff|buffs|bless|agi|assumptio|kyrie|magni)\b/)) return { action: "buff", targetBot, raw: body }
   if (match(/^(?:heal|heals|hp|sanc|sanctuary)\b/)) return { action: "heal", targetBot, raw: body }
   if (match(/^(?:res|rez|revive|resurrect)\b/)) return { action: "res", targetBot, raw: body }
   if (match(/^(?:sp|soul|exhale|mana)\b/)) return { action: "sp", targetBot, raw: body }
@@ -250,6 +256,8 @@ export function parseCommand(text, knownNames = []) {
   if (match(/^(?:leave|dismiss|bye|disband)\b/)) return { action: "leave", targetBot, raw: body }
   if (match(/^(?:status|report|ready|check)\b/)) return { action: "status", targetBot, raw: body }
   if (match(/^(?:help|commands|\?)$/)) return { action: "help", targetBot, raw: body }
+  // Asked for in a player's own words ("Hi Galen! buffs please"), so the name can stand anywhere (buffs.mjs).
+  if (readBuffRequest(body, knownNames)) return { action: "buff", targetBot: targetBot ?? nameIn(body, knownNames), raw: body }
   return undefined
 }
 
@@ -259,8 +267,9 @@ export function socialReply(text, botName, jobName, random = Math.random) {
   if (/\b(?:party|et|tower|mvp|boss|hunt|join)\b/.test(msg)) {
     return `Send me a party invite and I'm in! (${botName} the ${jobName})`
   }
-  if (/\b(?:buff|bless|agi|heal)\b/.test(msg)) {
-    return /priest/i.test(jobName) ? "Coming right up!" : "You'll want one of our Priests for that—I'm a " + jobName + "!"
+  // A bot that can help has cast by now (bots.mjs `#onBuffRequest`), so nothing is promised here.
+  if (readBuffRequest(msg, [botName])) {
+    return /priest/i.test(jobName) ? "I can't right now, sorry." : "You'll want one of our Priests for that—I'm a " + jobName + "!"
   }
   if (/\b(?:thanks|thx|ty)\b/.test(msg)) {
     const replies = ["No problem!", "Anytime!", "Glad to help!"]
