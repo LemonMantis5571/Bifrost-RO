@@ -45,7 +45,7 @@ export function prepareImages({ source, docker = dockerRun, log = () => {} }) {
   }
   const names = Object.values(localImages)
   if (names.every(image => labelOf(image) === source)) return "current"
-  log("Downloading the prebuilt game server…")
+  log("Downloading the prebuilt game server (several hundred MB, once; a few minutes on a slow connection)…")
   for (const image of names) {
     if (docker(["pull", "--quiet", `${registry}/${image}:${source}`]).status !== 0) {
       log("No prebuilt game server for this version of rathena/; building it here instead.")

@@ -26,8 +26,8 @@ import {
 import { hdFolder, openHd } from "../server/hd.mjs"
 import {
   askForGameFolder, checkGameFolder, describeProblems, dockerAccessDenied, dockerAccessProblem, dockerIsRunning, ensureDocker,
-  findFreePort, findGameFolders, gameFolderFrom, hasCommand, minimumNode, nodeVersionOk, openBrowser, pickFolderInWindow,
-  readConfig, saveConfig,
+  findFreePort, findGameFolders, gameFolderFrom, gamePorts, gameServerProblem, hasCommand, linksBlock, minimumNode, nodeVersionOk,
+  openBrowser, parseComposePs, pickFolderInWindow, readConfig, saveConfig,
 } from "../server/launcher.mjs"
 import { buildLocale, localeIsCurrent } from "../server/locale/build.mjs"
 import { fetchRathenaData } from "../server/locale/rathena-data.mjs"
@@ -74,7 +74,9 @@ if (args.includes("--help") || args.includes("-h")) {
                          address; point it at http://127.0.0.1:<port>
   --no-open              do not open the browser
   --check                check this computer, the Ragnarok folder and whether a newer Bifrost is out, then stop
-                         without starting anything`)
+                         without starting anything
+
+While Bifrost runs, npm run invite prints its links again.`)
   process.exit(0)
 }
 
@@ -122,6 +124,24 @@ function readLine(stream, pattern, onMatch) {
 }
 
 const step = (number, text) => console.log(`\n[${number}/5] ${text}`)
+
+// Starts the game server's containers and waits until they report ready. When that fails, Compose says only that
+// a container is unhealthy or exited, so the containers it left are looked at to say what went wrong and what
+// to do next, instead of "docker exited with status 1".
+async function startGameServer(minutes) {
+  const result = spawnSync("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", String(minutes * 60)], { cwd: root, stdio: "inherit" })
+  if (result.error) throw result.error
+  if (result.status === 0) return
+  const listed = spawnSync("docker", ["compose", "ps", "--all", "--format", "json"], { cwd: root, encoding: "utf8" })
+  const services = parseComposePs(listed.stdout)
+  const busyPorts = []
+  if (services.find(row => row.Service === "game")?.State !== "running") {
+    for (const port of gamePorts) {
+      if ((await findFreePort(port, { tries: 1 }).catch(() => undefined)) !== port) busyPorts.push(port)
+    }
+  }
+  throw new Error(describeProblems([gameServerProblem({ services, busyPorts, minutes })]))
+}
 
 // Folder from --assets, the environment, the saved settings, auto-detection, or (when someone is there to answer)
 // a folder window or a question in the terminal. Returns { folder } or { problem }.
@@ -235,7 +255,8 @@ async function start() {
     process.env.BIFROST_SOURCE = source
     run("docker", ["compose", ...(built ? ["--progress", "quiet"] : []), "build"])
   }
-  run("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", "180"])
+  console.log("  Waiting for the game server to be ready (under a minute on most computers, longer the first time)…")
+  await startGameServer(5)
   if (bgBots) {
     const saved = await readSavedRates(root)
     await saveRates(root, { ...saved, battlegroundBots: bgBots !== "off", battlegroundTier: bgBots === "off" ? saved.battlegroundTier : bgBots })
@@ -248,7 +269,7 @@ async function start() {
   const synced = await syncRatesToContainer({ root, projectDir: root })
   if (synced.changed) {
     console.log("  Applied saved server rates and restarted the game server.")
-    run("docker", ["compose", "up", "-d", "--wait", "--wait-timeout", "120"])
+    await startGameServer(3)
   }
 
   step(4, "Reading the game files and preparing the English text")
@@ -295,24 +316,35 @@ async function start() {
       return crew
     },
   })
+  startupClosers.push(() => battlegroundCrew.close())
   // Spectator links: a hidden camera per viewer, signed in once the bridge is up.
   const spectate = createSpectateHub({ root, log: console.warn })
+  startupClosers.push(() => spectate.close())
   const web = await startWeb({
     assets, client: path.join(root, "client"), locale: path.dirname(localeDir), token, cells: async name => await customMapCells(root,name) ?? mapCache.cells(name), hd,
     preferences, world, battleground: battlegroundCrew, spectate, log: console.warn,
   })
+  startupClosers.push(() => web.close())
   const requestedAdmin = flag("--admin-port")
   const adminPort = requestedAdmin ? Number(requestedAdmin) : await findFreePort(8100, { exclude: [port] })
   if (adminPort === port) throw new Error(`Admin port ${adminPort} cannot be the same as game port ${port}.`)
   const admin = await startAdmin({ root, assets, projectDir: root, port: adminPort, log: console.warn, onSettings: battlegroundCrew.sync, woe: spectate.woe, world })
+  startupClosers.push(() => admin.close())
   const maxSessions = Math.max(1300, botCount + 256)
   // On a LAN share the bridge listens on every interface; otherwise only this computer and its tunnel reach it.
   // A page served from another address (a self-run tunnel) must be named to the bridge to open a game session.
   const bridgeArgs = ["-listen", `${share === "lan" ? "0.0.0.0" : "127.0.0.1"}:${port}`, "-token", token, "-max-sessions", String(maxSessions), "-web-upstream", `127.0.0.1:${web.address().port}`]
   if (sharing.publicUrl) bridgeArgs.push("-origin", new URL(sharing.publicUrl).host)
-  const bridge = spawn(binary, bridgeArgs, {
-    cwd: root, stdio: ["ignore", "pipe", "inherit"],
-  })
+  // On Windows a file that is not a program, or one an antivirus blocks, makes spawn throw here rather than emit
+  // "error" as a missing file does; both get the same message.
+  const bridgeFile = path.relative(root, binary)
+  const cannotRunBridge = error => `Could not run the bridge, ${bridgeFile}: ${error.message}. If an antivirus blocked or removed it, allow that file (or delete it, so Bifrost downloads it again) and start Bifrost again.`
+  let bridge
+  try {
+    bridge = spawn(binary, bridgeArgs, { cwd: root, stdio: ["ignore", "pipe", "inherit"] })
+  } catch (error) {
+    throw new Error(cannotRunBridge(error))
+  }
   let tunnel
   let bots
   let ratesWatch
@@ -333,53 +365,82 @@ async function start() {
   }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
-  // stop() closes the archives from here on.
+  // stop() closes the archives and the servers from here on.
   startupArchives = undefined
+  startupClosers.length = 0
+  // Until the bridge says where it listens there is no invite, so a bridge that cannot run or stops early says so
+  // plainly: otherwise the game server keeps running in Docker and nothing tells the host why no link came.
+  let bridgeReady = false
   bridge.on("error", error => {
-    console.error(error.message)
+    console.error(`\n${cannotRunBridge(error)}`)
     process.exitCode = 1
     stop()
   })
   bridge.on("exit", code => {
     if (!stopping && code !== 0) process.exitCode = code ?? 1
+    if (!stopping && !bridgeReady) {
+      console.error(`\nThe bridge stopped before it was ready${code ? ` (status ${code})` : ""}, so there is no invite link. Its message is above. Start Bifrost again; npm start -- --check checks this computer.`)
+    }
     stop()
   })
   readLine(bridge.stdout, /^listening (\S+) token (\S+)$/, ([, listening, bridgeToken]) => {
+    bridgeReady = true
     // Listening on every interface (reported as 0.0.0.0, or [::] where IPv6 is on), the bridge is still reached
     // from this computer at 127.0.0.1.
     const address = listening.replace(/^(0\.0\.0\.0|\[::\]):/, "127.0.0.1:")
     const invite = new URLSearchParams({ invite: bridgeToken })
     const local = `http://${address}/#${invite}`
-    let publicURL
-    const printLinks = () => {
-      const lines = [
-        "",
-        `  Play here:   ${local}`,
-        `  Admin panel: ${admin.url}  (local host only — never shared)`,
-      ]
-      if (publicURL) lines.push(`  Friends:     ${publicURL}/#${invite}`)
-      console.log(`${lines.join("\n")}\n`)
-    }
     const url = `http://${address}/`
+    let publicURL
+    // What the Friends line says while there is no link for friends.
+    let friendsNote = "none; to let friends join, stop and start again with --share (a Cloudflare link), --share lan (same Wi-Fi) or --share tailscale"
+    const friendsLink = () => (publicURL ? `${publicURL}/#${invite}` : undefined)
+    const printLinks = () => console.log(`\n${linksBlock({ local, friends: friendsLink(), friendsNote, admin: admin.url })}\n`)
     const writeHostInfo = () => {
       const info = {
         url, token: bridgeToken, invite: local, admin: admin.url,
-        ...(publicURL ? { friends: `${publicURL}/#${invite}` } : {}),
+        ...(publicURL ? { friends: friendsLink() } : {}),
         pid: process.pid,
       }
       return mkdir(path.dirname(hostFile), { recursive: true })
         .then(() => writeFile(hostFile, `${JSON.stringify(info, null, 2)}\n`))
         .catch(error => console.warn(`Could not write ${hostFile}: ${error.message}`))
     }
-    console.log(`
-Bifrost is ready.
 
-  Play here:   ${local}
-  Admin panel: ${admin.url}  (local host only — never shared)
+    // Where friends join, when that is known at once; a Cloudflare link comes from cloudflared a few seconds later.
+    // Notes about the link are printed under the links.
+    const notes = []
+    if (sharing.publicUrl) {
+      publicURL = sharing.publicUrl
+      notes.push(`Point your tunnel or proxy at http://${address} and send friends the Friends link. It stops working when you stop Bifrost.`)
+    } else if (share === "lan") {
+      const hosts = lanAddresses()
+      if (!hosts.length) {
+        friendsNote = "none; this computer has no local network address. Connect it to the Wi-Fi or network your friends use, then start Bifrost again."
+      } else {
+        const [first, ...others] = hosts.map(host => `http://${host}:${port}`)
+        publicURL = first
+        notes.push("Friends on the same Wi-Fi or network open the Friends link, or scan this with a phone:", "", ...qrLines(friendsLink()), "")
+        if (others.length) notes.push(`If that address does not work for someone, try: ${others.map(other => `${other}/#${invite}`).join("  ")}`)
+        notes.push(`If nobody can connect, allow Bifrost through this computer's firewall on port ${port}.`)
+      }
+    } else if (share === "tailscale") {
+      const tailnet = tailscaleName()
+      if (tailnet.problem) {
+        friendsNote = "none; Tailscale is not ready (see below)"
+        notes.push(tailnet.problem)
+      } else {
+        publicURL = `https://${tailnet.name}`
+        notes.push("Only people in your tailnet can open the Friends link, and it stays the same every time you start Bifrost.")
+      }
+    } else if (share) {
+      friendsNote = "(waiting for Cloudflare's link; it is printed here in a few seconds)"
+    }
 
-Everyone signs up on the sign-in screen by choosing "Create an account". Press Ctrl+C here to stop.`)
-    update.then(({ newer, label }) => newer && console.log(`\n${label}`))
     writeHostInfo()
+    printLinks()
+    if (notes.length) console.log(notes.join("\n"))
+    update.then(({ newer, label }) => newer && console.log(`\n${label}`))
     bridgeAddress = { url, token: bridgeToken }
     spectate.connect(bridgeAddress)
     readSavedRates(root).then(battlegroundCrew.sync).catch(error => console.warn(error.message))
@@ -401,6 +462,7 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
         env: { ...process.env, BIFROST_URL: url, BIFROST_TOKEN: bridgeToken, BIFROST_BOTS: String(botCount), BIFROST_PARENT: String(process.pid) },
       })
       bots.stdout.pipe(process.stdout)
+      // The bots' sign-in pushes the links off the screen, so they come again once the bots are playing.
       let linksReprinted = false
       readLine(bots.stdout, /bots are playing across/, () => {
         if (linksReprinted) return
@@ -412,58 +474,48 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
       })
     }
     if (!args.includes("--no-open") && openBrowser(local)) console.log("\nOpening your browser…")
-    const friendsAt = (url, note) => {
-      publicURL = url
-      writeHostInfo()
-      console.log(`\n  Friends:     ${url}/#${invite}\n\n${note}`)
-    }
-    if (sharing.publicUrl) {
-      friendsAt(sharing.publicUrl, `Point your tunnel or proxy at http://${address} and send friends that link. It stops working when you stop Bifrost.`)
-      return
-    }
-    if (share === "lan") {
-      const hosts = lanAddresses()
-      if (!hosts.length) {
-        console.log("\nThis computer has no local network address to share. Connect it to the Wi-Fi or network your friends use.")
-        return
-      }
-      const [first, ...others] = hosts.map(host => `http://${host}:${port}`)
-      friendsAt(first, "Friends on the same Wi-Fi or network open that link, or scan this with a phone:")
-      console.log(`\n${qrLines(`${first}/#${invite}`).join("\n")}\n`)
-      if (others.length) console.log(`If that address does not work for someone, try: ${others.map(url => `${url}/#${invite}`).join("  ")}`)
-      console.log("If nobody can connect, allow Bifrost through this computer's firewall on port " + port + ".")
-      return
-    }
-    if (share === "tailscale") {
-      const tailnet = tailscaleName()
-      if (tailnet.problem) {
-        console.error(`\n${tailnet.problem}`)
-        return
-      }
+
+    // What the tunnel said went wrong, for the message when it closes.
+    let said = () => ""
+    if (share === "tailscale" && publicURL) {
       // In the foreground, so the serve ends with Bifrost and nothing stays in the host's Tailscale settings.
       tunnel = spawn("tailscale", tailscaleServeArgs(port), { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
       // The first time, Tailscale asks the tailnet's owner to allow Serve and prints where; pass that on.
       const pass = text => { for (const line of String(text).split(/\r?\n/)) if (/https:\/\/login\.tailscale\.com|enable|error/i.test(line)) console.log(`  tailscale: ${line.trim()}`) }
       tunnel.stdout.on("data", pass)
       tunnel.stderr.on("data", pass)
-      friendsAt(`https://${tailnet.name}`, "Only people in your tailnet can open it, and it stays the same every time you start Bifrost.")
-    } else if (!share) {
-      console.log("\nTo let friends join, stop and run again with --share (a Cloudflare link), --share lan (same Wi-Fi) or --share tailscale.")
-      return
-    } else {
+    } else if (share === "cloudflare") {
       tunnel = spawn("cloudflared", ["tunnel", "--url", `http://${address}`], {
         cwd: root, stdio: ["ignore", "pipe", "pipe"],
       })
-      const report = ([url]) => {
+      // cloudflared's own errors, kept to say why no link came: its output is read only for the link otherwise.
+      const errors = []
+      const remember = text => {
+        for (const line of String(text).split(/\r?\n/)) {
+          if (!/\b(ERR|error|failed)\b/i.test(line)) continue
+          errors.push(line.trim())
+          if (errors.length > 3) errors.shift()
+        }
+      }
+      tunnel.stdout.on("data", remember)
+      tunnel.stderr.on("data", remember)
+      said = () => (errors.length ? `\ncloudflared said:\n  ${errors.join("\n  ")}` : "")
+      const report = ([found]) => {
         if (publicURL) return
-        publicURL = url
+        publicURL = found
         writeHostInfo()
-        console.log(`\n  Friends:     ${url}/#${invite}\n\nSend them that link. It stops working when you stop Bifrost.`)
+        printLinks()
+        console.log("Send friends the whole Friends link, with its #invite=... part. It stops working when you stop Bifrost.")
       }
       const quickURL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i
       readLine(tunnel.stdout, quickURL, report)
       readLine(tunnel.stderr, quickURL, report)
+      setTimeout(() => {
+        if (publicURL || stopping) return
+        console.log(`\nStill waiting for Cloudflare's link. The Play here link already works on this computer. Check the internet connection, or use --share lan for friends on the same network.${said()}`)
+      }, 45_000).unref()
     }
+    if (!tunnel) return
     tunnel.on("error", error => {
       console.error(error.message)
       process.exitCode = 1
@@ -471,7 +523,7 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
     })
     tunnel.on("exit", code => {
       if (stopping) return
-      console.error("The share tunnel closed.")
+      console.error(`\nThe share tunnel closed, so friends cannot join, and Bifrost stops. Start it again to make a new link.${said()}`)
       process.exitCode = code || 1
       stop()
     })
@@ -480,6 +532,9 @@ Everyone signs up on the sign-in screen by choosing "Create an account". Press C
 
 // The game archives start() has opened but not yet handed to its stop(), for the error path below.
 let startupArchives
+// The same for the servers and helpers start() has started: left open, they would keep a failed start running
+// with no link and no prompt back.
+const startupClosers = []
 
 try {
   await (args.includes("--check") ? check() : start())
@@ -489,4 +544,11 @@ try {
   // Node 26 ends the process with ERR_INVALID_STATE when a FileHandle is left to garbage collection, which would
   // print over the error above, so the game archives a failed start opened are closed here.
   await startupArchives?.close().catch(() => {})
+  for (const close of startupClosers.splice(0)) {
+    try {
+      close()
+    } catch {
+      // the error above is what matters
+    }
+  }
 }

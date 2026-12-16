@@ -299,3 +299,95 @@ export function describeProblems(problems) {
   return [`Bifrost cannot start yet. ${problems.length === 1 ? "One thing needs" : `${problems.length} things need`} attention:`, "",
     ...problems.map((problem, index) => `  ${index + 1}. ${problem}`), ""].join("\n")
 }
+
+// How to start Bifrost, for messages read by someone who started only the containers.
+export const howToStart = "In the Bifrost folder, run start.cmd on Windows or ./start.sh on Linux and macOS (or npm start)"
+
+// rAthena writes "[Info]: Closed connection from '127.0.0.1'." when a connection closes before it signs in
+// (logclif_parse in src/login/loginclif.cpp and clif_parse in src/map/clif.cpp). Older compose.yml health checks
+// made two of them every three seconds, so it is often the only line someone looking at the log can see.
+export const closedConnectionNote = "Lines such as [Info]: Closed connection from '127.0.0.1'. in the game server's log are harmless."
+
+// The links, framed, printed when Bifrost is ready and again when the friends' link arrives, so that they are
+// the last thing in the window and easy to find among Docker's and the bots' output. `friendsNote` stands in
+// for the friends' link while there is none.
+export function linksBlock({ local, friends, friendsNote, admin }) {
+  const rule = "=".repeat(78)
+  return [
+    rule,
+    "  Bifrost is ready. Keep this window open while you play.",
+    "",
+    `  Play here:   ${local}`,
+    `  Friends:     ${friends ?? friendsNote}`,
+    `  Admin panel: ${admin}  (this computer only, never share it)`,
+    "",
+    "  Everyone signs up on the sign-in screen by choosing \"Create an account\".",
+    "  Lost these links? Run npm run invite in this folder. Press Ctrl+C here to stop Bifrost.",
+    rule,
+  ].join("\n")
+}
+
+// `docker compose ps --all --format json` prints one object per line (Compose 2.21 and newer) or one array.
+export function parseComposePs(text) {
+  const trimmed = String(text ?? "").trim()
+  if (!trimmed) return []
+  try {
+    const parsed = JSON.parse(trimmed)
+    return Array.isArray(parsed) ? parsed : [parsed]
+  } catch {
+    return trimmed.split(/\r?\n/).flatMap(line => {
+      try {
+        return [JSON.parse(line)]
+      } catch {
+        return []
+      }
+    })
+  }
+}
+
+// The game server's ports, which compose.yml publishes on 127.0.0.1.
+export const gamePorts = Object.freeze([6900, 6121, 5121])
+
+// Why `docker compose up --wait` failed, as one problem for describeProblems, from the containers it left
+// (`services`, parsed `docker compose ps --all`) and the game ports some other program holds (`busyPorts`,
+// looked at only when the game container is not running, since a running one holds them itself).
+export function gameServerProblem({ services = [], busyPorts = [], minutes }) {
+  const find = name => services.find(row => row.Service === name)
+  const db = find("db")
+  const game = find("game")
+  const logs = name => `docker compose logs --tail 80 ${name}`
+  if (busyPorts.length && game?.State !== "running") {
+    const ports = busyPorts.join(", ")
+    return `Another program on this computer already uses port${busyPorts.length > 1 ? "s" : ""} ${ports}, which the game server needs: perhaps another Ragnarok Online server, or Bifrost started from another folder. Stop it, then start Bifrost again.`
+  }
+  const slow = `did not finish starting within ${minutes} minutes. A slow computer can need longer the first time: start Bifrost again and it carries on.`
+  if (db && (db.State !== "running" || db.Health === "unhealthy")) {
+    return `The game server's database did not start. ${logs("db")} shows why. Then start Bifrost again.`
+  }
+  if (db && db.Health !== "healthy") return `The game server's database ${slow}`
+  if (game && game.State !== "running" && game.State !== "created") {
+    return `The game server stopped while it was starting${game.ExitCode ? ` (exit code ${game.ExitCode})` : ""}. ${logs("game")} shows why, in a line that starts with [Error]. Then start Bifrost again.`
+  }
+  if (game?.State === "running" && game.Health !== "healthy") {
+    return `The game server ${slow} If this keeps happening, ${logs("game")} shows why, in a line that starts with [Error]. ${closedConnectionNote}`
+  }
+  return "Docker could not start the game server; its message is above. Check that Docker is running, then start Bifrost again. npm start -- --check checks this computer."
+}
+
+// What npm run invite prints, as { ok, text }: the links of the Bifrost running from this folder (`host`, its
+// .bifrost/host.json, when its bridge answers), or why there are none and what to do. `gameServerUp` says
+// whether this folder's game server containers run without it, which is what `docker compose up` alone leaves.
+export function inviteReport({ host, running, gameServerUp }) {
+  if (host && running) {
+    const lines = [`  Play here:   ${host.invite}`]
+    lines.push(host.friends ? `  Friends:     ${host.friends}` : "  Friends:     none; start Bifrost with --share, --share lan or --share tailscale to make one")
+    if (host.admin) lines.push(`  Admin panel: ${host.admin}  (this computer only, never share it)`)
+    const send = host.friends ? "\n\nSend friends the whole Friends link, with its #invite=... part." : ""
+    return { ok: true, text: `Bifrost is running.\n\n${lines.join("\n")}${send}` }
+  }
+  const start = `${howToStart}. It prints the links when it says "Bifrost is ready."`
+  if (gameServerUp) {
+    return { ok: false, text: `Bifrost is not running, only its game server in Docker. docker compose up starts the game server alone, which makes no link. ${start} It uses the game server that is already running. ${closedConnectionNote}` }
+  }
+  return { ok: false, text: `Bifrost is not running. ${start}` }
+}

@@ -29,7 +29,7 @@
         <span id="server-pill" class="pill">Checking the game server</span>
       </div>
       <div class="top-actions">
-        <button id="btn-invite-qr" class="btn" type="button">Phone QR</button>
+        <button id="btn-invite-qr" class="btn" type="button">Invite links</button>
         <a class="btn" href="/world.html">World studio</a>
         <a class="btn" href="/costumes.html">Costumes</a>
         <button id="btn-refresh" class="btn" type="button">Refresh</button>
@@ -551,18 +551,24 @@
     </div>
   </dialog>
 
-  <!-- INVITE QR MODAL -->
+  <!-- INVITE LINKS MODAL: the running host's links, from .bifrost/host.json, for a host whose launch window scrolled them away. -->
   <dialog id="invite-modal" class="modal">
-    <div class="card modal-card" style="max-width:400px">
+    <div class="card modal-card" style="max-width:440px">
       <div class="card-head">
-        <h2>Join on phone / invite</h2>
+        <h2>Invite links</h2>
         <button class="btn small" type="button" data-close="invite-modal">Close</button>
       </div>
       <p id="invite-qr-note" class="hint">Scan with a phone camera to open Bifrost directly in the browser.</p>
       <div id="invite-qr-box" style="display:grid;place-items:center;padding:12px;background:#fff;border-radius:8px;margin:8px 0"></div>
-      <div class="row-form" style="display:flex;gap:6px;margin-top:8px">
+      <label class="hint" for="invite-url-input">Friends: send them all of it, with its #invite=... part</label>
+      <div class="row-form" style="display:flex;gap:6px;margin-top:4px">
         <input id="invite-url-input" class="input" type="text" readonly style="flex:1">
         <button id="btn-copy-invite" class="btn primary small" type="button">Copy</button>
+      </div>
+      <label class="hint" for="invite-local-input">Play here: on this computer only</label>
+      <div class="row-form" style="display:flex;gap:6px;margin-top:4px">
+        <input id="invite-local-input" class="input" type="text" readonly style="flex:1">
+        <button id="btn-copy-local" class="btn small" type="button">Copy</button>
       </div>
     </div>
   </dialog>

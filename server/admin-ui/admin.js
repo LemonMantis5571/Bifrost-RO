@@ -564,17 +564,19 @@ $("#btn-invite-qr")?.addEventListener("click", async () => {
     const info = await api("/api/invite")
     const box = $("#invite-qr-box")
     const input = $("#invite-url-input")
+    const local = $("#invite-local-input")
     const note = $("#invite-qr-note")
+    input.value = info.friends || ""
+    input.placeholder = info.url ? "None: start Bifrost with --share, --share lan or --share tailscale" : ""
+    local.value = info.local || ""
     if (!info.url) {
-      box.textContent = "Start the host with npm start (or --share / --share lan) to generate a live invite QR."
-      input.value = ""
-      note.textContent = "No active invite URL found in .bifrost/host.json."
+      box.textContent = "Bifrost is not running from this folder. Start it with start.cmd, ./start.sh or npm start, and its links appear here."
+      note.textContent = "No running Bifrost found (.bifrost/host.json)."
     } else {
       box.innerHTML = info.qrSvg || ""
-      input.value = info.url
       note.textContent = info.friends
-        ? "Friends / mobile share link — scan on a phone camera to join immediately."
-        : "Local link only. Start with --share or --share lan so phones on your Wi-Fi or the internet can scan and join."
+        ? "Friends link: scan it with a phone camera to join at once."
+        : "Play here link, for this computer only. Start Bifrost with --share or --share lan so friends and phones can join."
     }
     $("#invite-modal")?.showModal()
   } catch (error) {
@@ -582,17 +584,19 @@ $("#btn-invite-qr")?.addEventListener("click", async () => {
   }
 })
 
-$("#btn-copy-invite")?.addEventListener("click", async () => {
-  const value = $("#invite-url-input")?.value
-  if (!value) return
-  try {
-    await navigator.clipboard.writeText(value)
-    showToast("Invite link copied.")
-  } catch {
-    $("#invite-url-input")?.select()
-    showToast("Select and copy the link above.")
-  }
-})
+for (const [button, field] of [["#btn-copy-invite", "#invite-url-input"], ["#btn-copy-local", "#invite-local-input"]]) {
+  $(button)?.addEventListener("click", async () => {
+    const value = $(field)?.value
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+      showToast("Link copied.")
+    } catch {
+      $(field)?.select()
+      showToast("Select and copy the link.")
+    }
+  })
+}
 
 // Periodic release update check (server caches GitHub checks for 30 minutes).
 let latestSeenTag = ""

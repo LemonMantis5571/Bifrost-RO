@@ -1,15 +1,16 @@
 import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import net from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { Readable } from "node:stream"
 import { test } from "node:test"
 import { deflateSync } from "node:zlib"
+import { parse as parseYaml } from "yaml"
 import {
   askForGameFolder, checkGameFolder, configPath, describeProblems, ensureDocker, findFreePort, findGameFolders, gameFolderFrom,
-  pickFolderInWindow,
+  gameServerProblem, inviteReport, linksBlock, parseComposePs, pickFolderInWindow,
   nodeVersionOk, openBrowser, readConfig, saveConfig,
 } from "../launcher.mjs"
 
@@ -175,4 +176,93 @@ test("every problem is listed at once, numbered", () => {
   assert.match(text, /1\. Docker is not installed\./)
   assert.match(text, /2\. The game bridge is not built\./)
   assert.match(describeProblems(["One."]), /One thing needs attention/)
+})
+
+test("the links are framed with the friends' link, or what stands in for it, and how to find them again", () => {
+  const links = { local: "http://127.0.0.1:8099/#invite=abc", admin: "http://127.0.0.1:8100/#admin=x" }
+  const waiting = linksBlock({ ...links, friendsNote: "(waiting for Cloudflare's link)" })
+  assert.match(waiting, /Bifrost is ready/)
+  assert.match(waiting, /Play here: {3}http:\/\/127\.0\.0\.1:8099\/#invite=abc/)
+  assert.match(waiting, /Friends: {5}\(waiting for Cloudflare's link\)/)
+  assert.match(waiting, /Admin panel: http:\/\/127\.0\.0\.1:8100\/#admin=x/)
+  assert.match(waiting, /npm run invite/)
+  const shared = linksBlock({ ...links, friends: "https://a-b.trycloudflare.com/#invite=abc", friendsNote: "(waiting)" })
+  assert.match(shared, /Friends: {5}https:\/\/a-b\.trycloudflare\.com\/#invite=abc/)
+  assert.doesNotMatch(shared, /waiting/)
+  const lines = shared.split("\n")
+  assert.equal(lines[0], lines.at(-1), "the block opens and closes with the same rule")
+})
+
+test("docker compose ps is read as JSON lines or as one array", () => {
+  const game = { Service: "game", State: "running", Health: "starting" }
+  const db = { Service: "db", State: "running", Health: "healthy" }
+  assert.deepEqual(parseComposePs(`${JSON.stringify(db)}\n${JSON.stringify(game)}\n`), [db, game])
+  assert.deepEqual(parseComposePs(JSON.stringify([db, game])), [db, game])
+  assert.deepEqual(parseComposePs(JSON.stringify(game)), [game])
+  assert.deepEqual(parseComposePs(""), [])
+  assert.deepEqual(parseComposePs("no such service\n"), [])
+})
+
+test("a game server that does not come up is explained with what to do next", () => {
+  const db = { Service: "db", State: "running", Health: "healthy" }
+  const ports = gameServerProblem({ services: [db, { Service: "game", State: "created" }], busyPorts: [6900, 5121], minutes: 5 })
+  assert.match(ports, /already uses ports 6900, 5121/)
+  assert.match(gameServerProblem({ busyPorts: [6900], minutes: 5 }), /already uses port 6900,/)
+  // A running game server holds its own ports, so they are not another program's.
+  const running = { Service: "game", State: "running", Health: "starting" }
+  assert.doesNotMatch(gameServerProblem({ services: [db, running], busyPorts: [6900], minutes: 5 }), /another program/i)
+
+  assert.match(gameServerProblem({ services: [{ Service: "db", State: "exited", ExitCode: 1 }], minutes: 5 }), /database did not start.*docker compose logs --tail 80 db/)
+  assert.match(gameServerProblem({ services: [{ Service: "db", State: "running", Health: "unhealthy" }], minutes: 5 }), /database did not start/)
+  assert.match(gameServerProblem({ services: [{ Service: "db", State: "running", Health: "starting" }], minutes: 5 }), /database did not finish starting within 5 minutes/)
+
+  const exited = gameServerProblem({ services: [db, { Service: "game", State: "exited", ExitCode: 139 }], minutes: 5 })
+  assert.match(exited, /stopped while it was starting \(exit code 139\).*docker compose logs --tail 80 game.*\[Error\]/)
+
+  const slow = gameServerProblem({ services: [db, running], minutes: 3 })
+  assert.match(slow, /did not finish starting within 3 minutes/)
+  assert.match(slow, /start Bifrost again/)
+  assert.match(slow, /Closed connection from '127\.0\.0\.1'.*harmless/)
+
+  assert.match(gameServerProblem({ services: [], minutes: 5 }), /Docker could not start the game server; its message is above/)
+})
+
+test("npm run invite prints the running host's links, or why there are none", () => {
+  const host = { invite: "http://127.0.0.1:8099/#invite=abc", admin: "http://127.0.0.1:8100/#admin=x" }
+  const local = inviteReport({ host, running: true })
+  assert.equal(local.ok, true)
+  assert.match(local.text, /Play here: {3}http:\/\/127\.0\.0\.1:8099\/#invite=abc/)
+  assert.match(local.text, /Friends: {5}none; start Bifrost with --share/)
+  assert.doesNotMatch(local.text, /Send friends/)
+  const shared = inviteReport({ host: { ...host, friends: "https://a-b.trycloudflare.com/#invite=abc" }, running: true })
+  assert.match(shared.text, /Friends: {5}https:\/\/a-b\.trycloudflare\.com\/#invite=abc/)
+  assert.match(shared.text, /Send friends the whole Friends link/)
+
+  // `docker compose up` alone: the game server runs, Bifrost does not, and a stale host.json says nothing.
+  const composeOnly = inviteReport({ host, running: false, gameServerUp: true })
+  assert.equal(composeOnly.ok, false)
+  assert.match(composeOnly.text, /only its game server in Docker/)
+  assert.match(composeOnly.text, /start\.cmd on Windows or \.\/start\.sh/)
+  assert.match(composeOnly.text, /Closed connection/)
+  assert.doesNotMatch(composeOnly.text, /#invite=abc/)
+
+  const stopped = inviteReport({ running: false, gameServerUp: false })
+  assert.equal(stopped.ok, false)
+  assert.match(stopped.text, /^Bifrost is not running\. In the Bifrost folder, run start\.cmd/)
+})
+
+test("the game server's health check opens no connection, so rAthena's log is not filled with Closed connection lines", async () => {
+  const root = path.resolve(import.meta.dirname, "..", "..")
+  const compose = parseYaml(await readFile(path.join(root, "compose.yml"), "utf8"))
+  const check = compose.services.game.healthcheck
+  const script = check.test.at(-1)
+  assert.doesNotMatch(script, /\/dev\/tcp/)
+  for (const port of [6900, 6121, 5121]) assert.match(script, new RegExp(port.toString(16).toUpperCase().padStart(4, "0")), `port ${port} is checked`)
+  assert.match(script, / 0100007F:17E9 01 /, "the map server's sign-in to the character server is still waited for")
+  assert.equal(check.start_period, "5m", "a slow first start is not marked unhealthy before the launcher stops waiting")
+
+  // The game server's own log says where the link comes from, and the note it prints does not end the container.
+  const start = await readFile(path.join(root, "rathena", "start.sh"), "utf8")
+  assert.match(start, /\[Bifrost\] The game server is ready/)
+  assert.match(start, /wait -n "\$\{children\[@\]\}"/)
 })

@@ -1,3 +1,8 @@
+# Bifrost's game server: rAthena and its database. Do not start Bifrost with `docker compose up`: that runs only
+# this game server, and nothing prints a link to play. Run start.cmd (Windows), ./start.sh (Linux, macOS) or
+# npm start instead; the launcher starts these containers itself, then the bridge and the web server, and prints
+# the Play here and Friends links. `npm run invite` shows them again while Bifrost runs.
+#
 # A fixed project name, so containers, volumes and the bifrost-game image keep their names whatever the folder is called.
 name: bifrost
 services:
@@ -50,13 +55,18 @@ services:
       - "127.0.0.1:5121:5121"
     # Ready once all three servers listen and the map server has signed in to the character server. The map
     # server opens its port before that, and until then the character server leaves a player who picks a
-    # character waiting with no answer. Its sign-in is the only open connection to 127.0.0.1:6121 (17E9) from
-    # inside the container (state 01 in /proc/net/tcp); the probes above are closed by then.
+    # character waiting with no answer. Both are read from /proc/net/tcp: a listening socket on 6900 (1AF4),
+    # 6121 (17E9) and 5121 (1401) is state 0A, and the map server's sign-in is the only open connection to
+    # 127.0.0.1:6121 from inside the container (state 01). Nothing connects to the servers to check them, since
+    # rAthena logs "Closed connection from '127.0.0.1'." for every connection that closes before signing in, and
+    # a probe every few seconds buried the rest of its log. A slow first start has five minutes before a failed
+    # check counts.
     healthcheck:
-      test: [CMD, bash, -ec, "for port in 6900 6121 5121; do (true </dev/tcp/127.0.0.1/$$port); done; grep -q ' 0100007F:17E9 01 ' /proc/net/tcp"]
+      test: [CMD, bash, -ec, "for port in 1AF4 17E9 1401; do grep -q \":$$port 00000000:0000 0A \" /proc/net/tcp; done; grep -q ' 0100007F:17E9 01 ' /proc/net/tcp"]
       interval: 3s
       timeout: 3s
       retries: 25
+      start_period: 5m
 
 volumes:
   database:

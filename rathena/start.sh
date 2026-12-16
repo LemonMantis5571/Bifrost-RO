@@ -422,4 +422,19 @@ for service in login char map; do
     "./$service-server" &
     children+=("$!")
 done
-wait -n
+
+# Bifrost's own note, for whoever reads this log after starting the containers with `docker compose up`: that
+# starts this game server alone, and the link to play comes from Bifrost's launcher. It is written once the map
+# server has signed in to the character server (the same sign-in compose.yml's health check waits for), so it
+# comes after rAthena's start-up lines rather than among them.
+(
+    until grep -q ' 0100007F:17E9 01 ' /proc/net/tcp 2>/dev/null; do sleep 2; done
+    cat <<'EOF'
+[Bifrost] The game server is ready. This container is only Bifrost's game server: it makes no link to play.
+[Bifrost] Start Bifrost from its folder with start.cmd (Windows), ./start.sh (Linux, macOS) or npm start. It
+[Bifrost] uses this server and prints the Play here and Friends links. While it runs, npm run invite shows them again.
+EOF
+) &
+
+# Only the three servers end the container; the note above is not waited for.
+wait -n "${children[@]}"

@@ -10,6 +10,7 @@
     "prestart": "node scripts/setup.mjs",
     "start": "node scripts/host.mjs",
     "host": "node scripts/host.mjs",
+    "invite": "node scripts/invite.mjs",
     "account": "node scripts/account.mjs",
     "bots": "node scripts/bots.mjs",
     "admin": "node scripts/admin.mjs",

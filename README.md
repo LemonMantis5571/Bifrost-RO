@@ -19,7 +19,7 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
 
 ## Quick start
 
-1. Install [Node.js 22.12+](https://nodejs.org/) and [Docker with Compose v2](https://docs.docker.com/get-docker/), and have a Ragnarok Online installation with a readable, unencrypted `data.grf`.
+1. Install [Node.js 22.12+](https://nodejs.org/) and [Docker with Compose v2](https://docs.docker.com/get-docker/) (Docker Desktop on Windows and macOS), and have a Ragnarok Online installation with a readable, unencrypted `data.grf`.
 2. Get Bifrost and start it:
 
    ```sh
@@ -29,9 +29,13 @@ Bifrost provides its own WebGL 2 client and runs rAthena locally. The host suppl
    ```
 
    On Windows, run `start.cmd --share` in the `Bifrost-RO` folder instead.
-3. Choose the folder that holds `data.grf` when asked. Then use the **Play here** link to play on this computer, and send friends the **Friends** link.
+3. Choose the folder that holds `data.grf` when asked.
+4. Wait while the launcher counts from **[1/5]** to **[5/5]**. The first start takes a few minutes, because it downloads the prebuilt bridge and game server. When it is done, it prints a box that starts with **Bifrost is ready**. Open its **Play here** link to play on this computer, and send friends the whole **Friends** link. Keep that window open while you play.
 
-The first start takes a few minutes while it downloads the prebuilt bridge and game server. `./start.sh --check` lists anything that is missing and says when a newer release is out. The sections below explain each step.
+> [!IMPORTANT]
+> Start Bifrost with `start.cmd`, `./start.sh` or `npm start`, not with `docker compose up` or Docker Desktop's start button. Those start only the game server, and nothing prints a link. The launcher starts the game server itself.
+
+Lost the links? Run `npm run invite` in the Bifrost folder, or open the admin panel and choose **Invite links**. `./start.sh --check` lists anything that is missing and says when a newer release is out. If no link appears, see [Troubleshooting](#troubleshooting). The sections below explain each step.
 
 ## Host a game for friends
 
@@ -52,7 +56,7 @@ The first start takes a few minutes while it downloads the prebuilt bridge and g
 
    On Linux, `./start.sh` starts a local game and `./start.sh --share` also creates a friends link. You can also use `npm start -- --share`. On Windows PowerShell, use `npm.cmd start -- --share` if PowerShell blocks `npm.ps1`; `start.cmd --share` is available from the project folder.
 3. If prompted, select the **folder containing `data.grf`**. To set it explicitly, add `--assets "/path/to/Ragnarok Online"` to the launch command. You can also paste the path of `data.grf` itself. Bifrost remembers the folder. The first launch installs dependencies and downloads the prebuilt bridge and game server, which takes a few minutes. If your copy of `host/` or `rathena/` has changes, or a download is not possible, Bifrost builds that part from source instead: the bridge with Go, and rAthena in Docker (5 to 10 minutes, once). Run `./start.sh --check` at any time to see what is ready, what is missing and whether a newer Bifrost is out, without starting anything.
-4. Use the terminal's **Play here** link to join from the host. Send friends the complete **Friends** link, including `#invite=...`. That link is for people you trust and changes each time you launch Bifrost. Keep the launch terminal open while everyone plays.
+4. When the terminal shows the box that starts with **Bifrost is ready**, use its **Play here** link to join from the host. Send friends the complete **Friends** link, including `#invite=...`. That link is for people you trust and changes each time you launch Bifrost. Keep the launch terminal open while everyone plays. To see the links again, run `npm run invite` in the Bifrost folder, or open the admin panel and choose **Invite links**.
 
 Friends can reach the host in four ways; the invite token in the link is what lets them play in every one:
 
@@ -104,8 +108,13 @@ Windows are dark by default. Choose **Options → Display → Original (game UI)
 - Press **Ctrl+C** in the launch terminal to stop Bifrost and close the invite. Stop the database and game containers with `docker compose down`. This keeps the account and character data; `down -v` also deletes the data volumes.
 - To update, stop Bifrost, run `git pull` and start it again. The launcher says when a newer release is out, and [CHANGELOG.md](CHANGELOG.md) lists what each release changed. Accounts and characters stay.
 
+### Troubleshooting
+
 | Problem | What to check |
 |---|---|
+| No link appears at all | The links come from the launcher, in a box that starts with **Bifrost is ready**. `docker compose up` and Docker Desktop's start button start only the game server, which prints no link: run `start.cmd`, `./start.sh` or `npm start` in the Bifrost folder instead. The launcher uses the game server that is already running. If the launcher stopped before **[5/5]**, its last lines say why. `npm run invite` shows the links of a running Bifrost, or says why there are none. |
+| The game server's log repeats `[Info]: Closed connection from '127.0.0.1'.` | This is harmless. rAthena writes it whenever a connection closes before signing in. Bifrost 0.11.0 and older checked the game server that way every few seconds, so the line repeats and hides the rest of the log. It does not stop the link from appearing. Since then, the log ends with a `[Bifrost]` note that says how to start Bifrost. |
+| The launcher stops at **[3/5] Starting the game server** | The launcher says what went wrong. Ports 6900, 6121 and 5121 must be free. For details, run `docker compose logs --tail 80 game` and look for a line that starts with `[Error]`. |
 | Friends see a missing or invalid invite | Resend the current **Friends** link with its `#invite=...` fragment. The host's `127.0.0.1` link only works on the host. |
 | No **Friends** link appears | Start with `--share` and check that `cloudflared --version` works and the tunnel connects. With `--share tailscale`, check `tailscale status`; the first time, Tailscale may ask the tailnet owner to allow Serve. |
 | Friends on the same Wi-Fi cannot connect with `--share lan` | Allow port 8099 (or the printed one) through the host's firewall, and check that everyone is on the same network, not a guest Wi-Fi. |
