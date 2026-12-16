@@ -62,7 +62,7 @@ import { buffOrder, givenKey, listBuffs, readBuffRequest, shareBuffs, supportBuf
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, worldHuntRules, searchWaypoints, spawnArea } from "./bots/mvps.mjs"
 import { stillness } from "./bots/telemetry.mjs"
-import { siegeView, isCastleMap, emperiumId } from "./bots/siege.mjs"
+import { siegeView, isCastleMap, emperiumId, forbiddenInCastle } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, loadRoomWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadPortalAreas, loadWorldWarps, nearestSpot,
@@ -2227,7 +2227,7 @@ export async function runBots({
 
     /** Whether this bot can cast one of the buffs players ask for: it knows it, its owner allows it, it has the bottle. */
     #knowsBuff(buff) {
-      return this.learnedSkills.has(buff.skill) && !this.companion?.settings?.disabledSkills?.includes(buff.skill)
+      return this.learnedSkills.has(buff.skill) && !(isCastleMap(this.map) && forbiddenInCastle.has(buff.skill)) && !this.companion?.settings?.disabledSkills?.includes(buff.skill)
         && (!buff.item || Boolean(findItem(this.inventory, buff.item)))
     }
 
