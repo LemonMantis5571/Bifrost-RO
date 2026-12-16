@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { openAssets } from "../assets.mjs"
 import { itemTranslations } from "../locale/item-translations.mjs"
-import { readItemInfo } from "../locale/items.mjs"
+import { cleanItemLine, readItemInfo } from "../locale/items.mjs"
 import { questTranslations } from "../locale/quest-translations.mjs"
 import { readQuestInfo, untranslated } from "../locale/quests.mjs"
 import { clientLine } from "../locale/util.mjs"
@@ -32,6 +32,53 @@ test("every translation is plain English", () => {
   lines.push(...questTranslations.values())
   assert.ok(lines.length > 100)
   for (const line of lines) assert.match(line, /^[\x20-\x7e]+$/, line)
+})
+
+// Synthetic client tables in the plain Lua form of iteminfo.lua and ongoingquests.lub; the strings are byte
+// strings, as the game's own files are.
+const luaBytes = source => Buffer.from(source, "latin1")
+const itemTable = entries => luaBytes(`tbl = {\n${Object.entries(entries)
+  .map(([id, lines]) => `  [${id}] = { identifiedDescriptionName = { ${lines.map(line => `"${line}"`).join(", ")} } },`)
+  .join("\n")}\n}\n`)
+const questTable = entries => luaBytes(`QuestInfoList = {\n${Object.entries(entries)
+  .map(([id, { title, lines, summary }]) => `  [${id}] = { Title = "${title}", Description = { ${lines.map(line => `"${line}"`).join(", ")} }, Summary = "${summary}" },`)
+  .join("\n")}\n}\n`)
+
+test("a translation fills only a line the install cannot show", () => {
+  // iRO's table has English of its own where ROenglishRE's had Korean (5566 line 0), and Korean where
+  // ROenglishRE's had English (13202 line 4).
+  const items = readItemInfo(itemTable({
+    5566: ["Mask of Tiger Arhet."],
+    13202: ["A bloody red bullet.", "Bleeds.", "No Ammo Case.", "Class : Bullet", `Weight : 0.2 Property : ${korean}`],
+  }))
+  assert.deepEqual(items.get(5566).description, ["Mask of Tiger Arhet."])
+  assert.equal(items.get(13202).description.at(-1), "Weight : 0.2 Property : Neutral")
+  assert.deepEqual(items.dropped.ids, [])
+})
+
+test("only items the game server has can be reported as untranslated", () => {
+  const table = itemTable({ 5566: ["Mask of Tiger Arhet."], 999999: [`${korean} ${korean}`] })
+  assert.deepEqual(readItemInfo(table).dropped.ids, [999999])
+  assert.deepEqual(readItemInfo(table, { known: new Set([5566]) }).dropped, { lines: 0, items: 0, ids: [] })
+})
+
+test("a navigation link with mixed-up tags needs a translation", () => {
+  assert.equal(cleanItemLine("<NAVI>[Mage]<INFO>geffen_in,164,124,0,100,0,0</INFO></NAVI>"), "[Mage]")
+  assert.equal(cleanItemLine("<NAVI>[Ninja<INFO]>alberta.gat,168,138,0,100,0,0</INFO></NAVI>"), null)
+})
+
+test("quest lines are checked only for the server's quests, and every read applies its translations again", () => {
+  const table = questTable({
+    8217: { title: `Dequ'ee${korean} Message`, lines: ["So Shurank is asking."], summary: "Deliver the message." },
+    999998: { title: korean, lines: ["Wait."], summary: "Reset at 04:00" },
+  })
+  for (let read = 0; read < 2; read++) {
+    const quests = readQuestInfo(table, { known: new Set([8217]) })
+    assert.equal(quests.get(8217).title, "Dequ'ee's Message")
+    assert.deepEqual(untranslated, [])
+  }
+  readQuestInfo(table)
+  assert.deepEqual(untranslated.map(line => line.id), [999998])
 })
 
 test("the installed client tables have no untranslated item or quest line left", { skip: !process.env.BIFROST_GAME_ASSETS }, async t => {

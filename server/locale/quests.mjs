@@ -6,10 +6,12 @@ import { questTranslations } from "./quest-translations.mjs"
 import { clientLine, plainText, titleCase } from "./util.mjs"
 
 // Lines that still hold Korean or Japanese cannot be shown. They are recorded in `untranslated` so that the
-// build can refuse them instead of quietly shipping a quest with missing text.
+// build can refuse them instead of quietly shipping a quest with missing text. Only the quests in `knownQuests`
+// count when readQuestInfo is given that list: the text of any other quest never reaches a player.
 export const untranslated = []
 const used = new Set()
 let currentQuest
+let knownQuests
 const cleanLine = raw => {
   const line = clientLine(raw)
   if (line === null) {
@@ -19,14 +21,22 @@ const cleanLine = raw => {
       used.add(currentQuest)
       return questTranslations.get(currentQuest)
     }
-    untranslated.push({ id: currentQuest, raw })
+    if (!knownQuests || knownQuests.has(currentQuest)) untranslated.push({ id: currentQuest, raw })
     return ""
   }
   return line.replace(/[ ]+/g, " ").trim()
 }
 
-/** Reads QuestInfoList (plain or compiled .lub) into Map(id -> { title, description: string[], brief }). */
-export function readQuestInfo(bytes) {
+/**
+ * Reads QuestInfoList (plain or compiled .lub) into Map(id -> { title, description: string[], brief }).
+ * `known`, when given, holds the ids of the quests the game server has; an English table also carries
+ * Renewal and kRO-only quests (iRO's does), whose untranslated lines are not reported.
+ */
+export function readQuestInfo(bytes, { known } = {}) {
+  // The host builds the tables in its own process, more than once when the install changes: each read starts over.
+  untranslated.length = 0
+  used.clear()
+  knownQuests = known
   const globals = loadLua(bytes, { decode: raw => Buffer.from(raw).toString("latin1") })
   const table = globals.get("QuestInfoList")
   const quests = new Map()

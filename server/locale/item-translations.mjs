@@ -1,7 +1,9 @@
-// English text for item description lines that the installed English table (ROenglishRE) never translated.
-// They are Korean (CP949) or, for the 20th anniversary cakes, Japanese (Shift-JIS). Keys are item ids, then
-// the 0-based line number inside the item's description; a null value removes a line that was folded into
-// the one before it. The builder fails when a Korean or Japanese line has no entry here.
+// English text for item description lines that the installed English tables never translated: ROenglishRE's
+// iteminfo.lua and iRO's iteminfo.lub. They are Korean (CP949) or, for the 20th anniversary cakes, Japanese
+// (Shift-JIS). Keys are item ids, then the 0-based line number inside the item's description; a null value
+// removes a line that was folded into the one before it. An entry replaces only a line the install cannot
+// show, since the two tables hold different English at the same line numbers. The builder fails when a
+// Korean or Japanese line of an item the game server has gets no entry here.
 //
 // Item 1864 and 13409 name skills and effects that exist only on this server; the wording follows the
 // Korean names literally.
@@ -114,4 +116,12 @@ export const itemTranslations = new Map(Object.entries({
   300643: { 0: "Reduces variable cast time by 5%." },
   // The link markup around the Ninja entry is broken in the client table and leaves "[Ninja<INFO]>alberta.gat,168,138,0,100,0,0".
   25098: { 10: "[Ninja]" },
+  // iRO's iteminfo.lub: the element of the Bloody Shell is left in Korean; rAthena's Shell_Of_Blood
+  // gives the bullet no element, so it is Neutral, and its Weight of 2 is 0.2.
+  13202: { 4: "Weight : 0.2 Property : Neutral" },
+  // iRO's iteminfo.lub ends this line with a Korean sentence ending. rAthena's SC_GIANTGROWTH gives STR +30
+  // and a 30% chance (status.cpp, val2 = 30) of 2.5 times damage on melee attacks (battle.cpp).
+  12731: { 1: "Increases STR by 30 and adds a 30% chance to deal 2.5 times damage with melee physical attacks." },
+  // iRO's iteminfo.lub labels the weight in Korean; rAthena's Fortune_Cookie1 weighs 10, shown as 1.
+  12541: { 1: "Weight : 1" },
 }).map(([id, lines]) => [Number(id), new Map(Object.entries(lines).map(([line, text]) => [Number(line), text]))]))

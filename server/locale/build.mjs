@@ -253,11 +253,13 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
 
   // --- items -----------------------------------------------------------------------------------
   const itemInfoFile = await readFirst(assets, ["systemen/luafiles514/iteminfo.lua", "systemen/iteminfo.lua", "system/iteminfo.lub", "system/iteminfo_pro.lub"])
-  const itemInfo = itemInfoFile ? readItemInfo(itemInfoFile.bytes) : new Map()
+  // An English table also describes items that only Renewal or other servers have (iRO's holds hundreds);
+  // those never reach a player here, so only the items in the server's database are checked.
+  const itemInfo = itemInfoFile ? readItemInfo(itemInfoFile.bytes, { known: new Set(itemEntries.map(entry => entry.Id)) }) : new Map()
   if (itemInfo.dropped?.lines) {
     // A player must never silently lose part of an item description, so an untranslated line stops the build.
     throw new LocaleBuildError(
-      `The English item table holds untranslated text in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items; add them to item-translations.mjs: ${itemInfo.dropped.ids.join(", ")}`,
+      `The English item table holds untranslated text in ${itemInfo.dropped.lines} description lines of ${itemInfo.dropped.items} items the game server has; add them to item-translations.mjs: ${itemInfo.dropped.ids.join(", ")}`,
     )
   }
   if (!itemInfoFile) log("No English iteminfo found; every item description will be generated.")
@@ -349,9 +351,10 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
 
   // --- quests ----------------------------------------------------------------------------------
   const questInfoFile = await readFirst(assets, ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub", "system/ongoingquestinfolist_true_en.lub", "system/ongoingquestinfolist_true.lub", "system/ongoingquests.lub"])
-  const clientQuests = questInfoFile ? readQuestInfo(questInfoFile.bytes) : new Map()
+  // As with items, only the quests in the server's database can reach a player, so only they are checked.
+  const clientQuests = questInfoFile ? readQuestInfo(questInfoFile.bytes, { known: new Set(questDb.map(entry => entry.Id)) }) : new Map()
   if (untranslated.length) {
-    throw new LocaleBuildError(`The English quest table holds untranslated text in quests ${[...new Set(untranslated.map(line => line.id))].join(", ")}; add them to quest-translations.mjs.`)
+    throw new LocaleBuildError(`The English quest table holds untranslated text in quests the game server has: ${[...new Set(untranslated.map(line => line.id))].join(", ")}; add them to quest-translations.mjs.`)
   }
   const { quests, withClientText: questsWithText, withTargets } = buildQuests({ entries: questDb, clientQuests, mobNames: mobByAegis, itemNames, log })
 

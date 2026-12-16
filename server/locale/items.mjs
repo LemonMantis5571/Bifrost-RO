@@ -81,12 +81,18 @@ export function itemNameIndex(entries) {
   return names
 }
 
-/** Cleans an iteminfo description line. Separators become empty lines; Korean leftovers are dropped (null). */
+/**
+ * Cleans an iteminfo description line. Separators become empty lines; Korean leftovers and lines that
+ * cannot be shown as they are come back as null.
+ */
 export function cleanItemLine(raw) {
   const line = clientLine(raw)
   if (line === null) return null
   // A line that the client table lost to a missing font ("?? ??? 5% ??.") holds no words at all.
   if (/^[?%0-9 .,:()+-]+$/.test(line) && (line.match(/[?]/g) ?? []).length >= 2) return null
+  // A navigation link whose tags are mixed up ("[Ninja<INFO]>alberta.gat,168,138,...") leaves its markup
+  // behind after clientLine; such a line needs a translation as much as a Korean one does.
+  if (/<\/?(?:NAVI|INFO|ITEM|URL)\b/i.test(line)) return null
   return /^_{5,}$/.test(line.trim()) ? "" : line
 }
 
@@ -118,8 +124,12 @@ function tidyLines(lines) {
   return out
 }
 
-/** Reads the English item table (plain .lua or compiled .lub) into Map(id -> { description, resource }). */
-export function readItemInfo(bytes) {
+/**
+ * Reads the English item table (plain .lua or compiled .lub) into Map(id -> { description, resource }).
+ * `known`, when given, holds the ids of the items the game server has: only their untranslated lines are
+ * reported in `dropped`, because the description of any other item never reaches a player.
+ */
+export function readItemInfo(bytes, { known } = {}) {
   const globals = loadLua(bytes, { decode: raw => Buffer.from(raw).toString("latin1") })
   const table = globals.get("tbl")
   const result = new Map()
@@ -135,16 +145,18 @@ export function readItemInfo(bytes) {
     if (description?.entries) {
       let missing = 0
       for (let n = 1; description.get(n) !== null; n++) {
-        const translation = itemTranslations.get(id)?.get(n - 1)
-        if (translation !== undefined) {
-          if (translation !== null) lines.push(plainText(translation))
+        const line = cleanItemLine(description.get(n))
+        if (line !== null) {
+          lines.push(line)
           continue
         }
-        const line = cleanItemLine(description.get(n))
-        if (line === null) missing++
-        else lines.push(line)
+        // A translation stands in only for a line this install cannot show. The translations are keyed by
+        // line number, and another English table (iRO's iteminfo.lub) has English text of its own there.
+        const translation = itemTranslations.get(id)?.get(n - 1)
+        if (translation === undefined) missing++
+        else if (translation !== null) lines.push(plainText(translation))
       }
-      if (missing) {
+      if (missing && (!known || known.has(id))) {
         dropped.lines += missing
         dropped.items++
         dropped.ids.push(id)
