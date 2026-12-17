@@ -558,8 +558,8 @@ export class Effects {
 
   // A built-in authentic RO 3D skill effect (Asura Strike horizontal kanji, EF_BEGINSPELL cast aura,
   // Fury 4-wave golden cylinders, Steel Body, Blessing, Increase/Decrease AGI, Heal, Magnum Break, Bolts, Projectiles).
-  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance } = {}) {
-    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, done: false }
+  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen } = {}) {
+    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, done: false }
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }
@@ -599,6 +599,25 @@ export class Effects {
       return
     }
     this.#emitEffectSprite(quads, "emotion", origin, camera, age, 1, [1, 1, 1, 1], { action, normal: true, glow: false })
+  }
+
+  // A picture that stays over someone's head for as long as an ailment lasts, as the original client draws it:
+  // "status:<sprite>" loops the first action of one of the game's effect sprites (status-stun, status-sleep,
+  // status-curse), and "status:emotion:<action>" plays an emotion once and holds its fullest frame, before it would
+  // fade (the "..." fills in three dots, then fades out over its last frames). Plain colours, like
+  // an emotion; the reaper of a curse is half see-through, as in the footage below. It ends when the scene stops it,
+  // and is not drawn while `seen` says its wearer can't be seen.
+  #statusLoop(effect, origin, camera, age, quads) {
+    if (effect.seen && !effect.seen()) return
+    const [name, action = 0] = effect.name.slice("status:".length).split(":")
+    const act = name === "emotion" && this.effectSprites.get(`data/sprite/\uC774\uD329\uD2B8/emotion`)?.act.actions[action]
+    act && (act.held ??= act.frames.reduce((best, frame, index, frames) => {
+      const ink = f => f.layers.reduce((sum, layer) => sum + (layer.sprIndex < 0 ? 0 : layer.color[3]), 0)
+      return ink(frame) >= ink(frames[best]) ? index : best
+    }, 0))
+    const shown = act ? Math.min(age, (act.held + 0.5) * (act.interval || 100)) : age
+    const alpha = name === "status-curse" ? 0.5 : 1
+    this.#emitEffectSprite(quads, name, origin, camera, shown, 1, [1, 1, 1, alpha], { action: Number(action), normal: true, glow: false })
   }
 
   // An item's picture (item/<picture>.bmp in the game's interface folder) flying from the thrower to the target, turning.
@@ -1050,6 +1069,7 @@ export class Effects {
     // on the item's picture: EF_THROWITEM and its kin in the client's effect table).
     if (effect.name.startsWith("sprite:")) return this.#spriteOnce(effect, origin, camera, age, quads)
     if (effect.name.startsWith("emotion:")) return this.#emotionOnce(effect, origin, camera, age, quads)
+    if (effect.name.startsWith("status:")) return this.#statusLoop(effect, origin, camera, age, quads)
     if (effect.name.startsWith("thrown:")) return this.#thrownItem(effect, origin, camera, age, quads)
     switch (effect.name) {
       case "arrow_shower": {
