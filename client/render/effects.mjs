@@ -1,6 +1,6 @@
 // Skill and event effects drawn over the world: the game's own STR animations (Fire Wall, Storm Gust, hit
 // sparks, ...) and a few effects drawn by Bifrost itself where the game's file is unreadable or the
-// original is built into the game program (the casting circle under a caster, the base level up glow).
+// original is built into the game program (the casting circle under a caster).
 //
 // STR effects are flat pictures facing the camera, laid out in the effect's own pixels with the anchor
 // (usually the target's feet) at (320, 320) and y growing downwards. A pixel is the same size as a sprite
@@ -770,11 +770,6 @@ export class Effects {
     return { stop: () => { effect.done = true } }
   }
 
-  // Columns of light rising around a character: the base level up.
-  rise(at, color = [1, 0.85, 0.35], { start = performance.now(), duration = 1600 } = {}) {
-    this.playing.push({ kind: "rise", at, start, duration, color, done: false })
-  }
-
   // A flash on a ground cell that was clicked: `corners` are its four corners in the world.
   ping(corners, { start = performance.now(), duration = 520 } = {}) {
     this.pings.push({ corners, start, duration })
@@ -951,7 +946,6 @@ export class Effects {
       else if (effect.kind === "aura") this.#auraQuads(effect, origin, now, quads)
       else if (effect.kind === "target") this.#targetQuads(effect, now, quads)
       else if (effect.kind === "lockon") this.#lockOnQuads(effect, origin, now, quads)
-      else if (effect.kind === "rise") this.#riseQuads(effect, origin, camera, now, quads)
     }
     if (clarity === "clean" && quads.length > 0) {
       // Cap additive over-exposure during dense 10v10 BG/WoE fights so spells stay readable.
@@ -2411,36 +2405,6 @@ export class Effects {
         })
       }
     }
-  }
-
-  #riseQuads(effect, origin, camera, now, quads) {
-    const age = (now - effect.start) / effect.duration
-    if (age >= 1) {
-      effect.done = true
-      return
-    }
-    const view = camera.view
-    const right = [view[0], view[4], view[8]]
-    const alpha = Math.sin(Math.PI * age)
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2 + age * 3
-      const center = [origin[0] + Math.cos(angle) * 0.7, origin[1], origin[2] + Math.sin(angle) * 0.7]
-      const height = 1.2 + 2.6 * age
-      const width = 0.18
-      const at = (dx, dy) => center.map((value, axis) => value + right[axis] * dx + (axis === 1 ? dy : 0))
-      quads.push({
-        texture: this.beam, anchor: origin, blend: [5, 2], color: [...effect.color, alpha * 0.9],
-        corners: [...at(-width, height), ...at(width, height), ...at(-width, 0), ...at(width, 0)],
-      })
-    }
-    const glow = 1.1 + age * 0.6
-    const top = [origin[0], origin[1] + 1, origin[2]]
-    const up = [view[1], view[5], view[9]]
-    const at = (dx, dy) => top.map((value, axis) => value + right[axis] * dx + up[axis] * dy)
-    quads.push({
-      texture: this.glow, anchor: origin, blend: [5, 2], color: [...effect.color, alpha * 0.8],
-      corners: [...at(-glow, glow), ...at(glow, glow), ...at(-glow, -glow), ...at(glow, -glow)],
-    })
   }
 
   // Orbiting Spirit Spheres (Monk/Champion), Coins (Gunslinger), and Charms (Ninja) around each actor.
