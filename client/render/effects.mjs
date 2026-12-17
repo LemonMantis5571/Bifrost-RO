@@ -2265,6 +2265,23 @@ export class Effects {
         }
         return
       }
+      case "arrival": {
+        // Someone lands here: a low ring of blue light round the feet that swells and sinks again, with nothing
+        // above it. Its size and its time are measured on footage of the official Philippine server
+        // (youtube.com/watch?v=Iz81EILtOUQ, from 0:24): brightest a third of a second after landing, gone after
+        // about three quarters, and about a cell and a half wide.
+        const dur = 750
+        if (age >= dur) { effect.done = true; return }
+        const t = age / dur
+        const swell = Math.sin(t * Math.PI)
+        const tex = this.#effectTex("ring_blue.tga") ?? this.swirl
+        for (const [foot, top, height, turn] of [[0.35, 0.8, 0.22, 2], [0.5, 0.85, 0.42, -2.5]]) {
+          this.#emitCylinder(quads, origin, tex, {
+            bottomRadius: foot, topRadius: top, height: height * swell, spin: t * turn, sides: 20, color: [0.3, 0.36, 1, 0.75 * swell],
+          })
+        }
+        return
+      }
       case "teleport": {
         // Classic RO bright white-cyan vertical teleportation light pillar.
         const dur = 520

@@ -565,7 +565,7 @@ test("a base level up plays the install's angel.str and a job level up its joblv
   assert.deepEqual(played(true), ["str joblvup", "effect/st_job_level_up.wav"])
 })
 
-test("someone who teleports or signs out fades in the teleport light, and one who walks off or hides does not", t => {
+test("someone who teleports or signs out fades in the teleport light, one who walks off without it, and one who hides not at all", t => {
   const { scene, sounds } = skillScene(t)
   const leave = (reason, option = 0) => {
     const actor = new Actor({ id: 2, kind: "player", cell: { x: 2, y: 1 }, sheets: { body: { act: { actions: [], events: [] } } } })
@@ -579,8 +579,49 @@ test("someone who teleports or signs out fades in the teleport light, and one wh
   }
   assert.deepEqual([2, 3].map(reason => leave(reason)), [[1, 1], [1, 1]])
   assert.equal(scene.corpses[0].opacity(1250), 0.5)
-  assert.deepEqual(leave(0), [0, 0], "out of sight")
-  assert.deepEqual(leave(3, 0x0002), [0, 0], "hidden: nobody saw them there")
+  assert.deepEqual(leave(0), [1, 0], "out of sight")
+  assert.equal(scene.corpses[0].opacity(1250), 0.5)
+  for (const reason of [0, 3]) assert.deepEqual(leave(reason, 0x0002), [0, 0], "hidden: nobody saw them there")
+  assert.deepEqual(leave(4), [0, 0], "rAthena takes a unit away and puts it back to redraw it (unit_refresh)")
+})
+
+test("only the spawn packet says that someone has just arrived", () => {
+  const appeared = id => decodeMapPacket(id, new Uint8Array(120)).appeared
+  assert.deepEqual([0x09fe, 0x09fd, 0x09ff].map(appeared), [true, false, false])
+})
+
+// Enough of a page and of the locale for a player to come into the scene. Their clothes never finish loading.
+function entranceScene(t) {
+  const made = skillScene(t)
+  const noOp = () => {}
+  const element = { classList: { toggle: noOp, add: noOp, remove: noOp }, style: {}, dataset: {} }
+  globalThis.document.createElement = () => new Proxy({ ...element }, { get: (target, key) => target[key] ?? noOp })
+  Object.assign(made.scene.locale, { job: noOp, entity: noOp, prepareItems: () => new Promise(noOp) })
+  return made
+}
+
+test("a player who arrives lands in the arrival light, and nobody else does", t => {
+  const { scene, sounds } = entranceScene(t)
+  const arrive = (more = {}) => {
+    scene.effects.playing = []
+    sounds.length = 0
+    scene.actors.delete(3)
+    scene.handle({ type: "entity", id: 3, kind: 0, name: "Guest", from: { x: 4, y: 4 }, to: { x: 4, y: 4 }, job: 0, sex: 1, speed: 150, effect: 0, appeared: true, ...more }, 1000)
+    return [...scene.effects.playing.map(effect => effect.name), ...sounds]
+  }
+  assert.deepEqual(arrive(), ["arrival", "effect/ef_portal.wav"])
+  assert.deepEqual(arrive({ appeared: false }), [], "walked into sight, or stood there already")
+  assert.deepEqual(arrive({ effect: 0x0002 }), [], "hidden")
+  assert.deepEqual(arrive({ kind: 5, job: 1002 }), [], "a monster")
+})
+
+test("someone who comes back before they have faded is seen once", t => {
+  const { scene } = entranceScene(t)
+  scene.actors.get(2).sheets = { body: { act: { actions: [], events: [] } } }
+  scene.handle({ type: "vanish", id: 2, reason: 0 }, 1000)
+  assert.equal(scene.corpses.length, 1)
+  scene.handle({ type: "entity", id: 2, kind: 0, name: "Guest", from: { x: 2, y: 1 }, to: { x: 2, y: 1 }, job: 0, sex: 1, speed: 150, effect: 0 }, 1100)
+  assert.deepEqual([scene.corpses.length, scene.actors.has(2)], [0, true])
 })
 
 test("a click turns a seated character on the spot, and one with Shift held a standing one", t => {
