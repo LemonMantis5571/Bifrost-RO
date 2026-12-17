@@ -654,6 +654,7 @@ export const specialEffects = {
   521: { effect: "concentration", sound: `${fx}ef_beginspell` }, // EF_DOUBLECASTBODY
   261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
+  344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2
   312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL
   313: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL2
   320: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL3

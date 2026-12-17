@@ -168,6 +168,9 @@ function entity(id, bytes) {
     hp: data.getInt32(at(77, 76, 83), true),
     name: text(bytes, nameOffset, nameOffset + 24),
     walking,
+    // Only the spawn packet says that the unit has just come to this spot (rAthena's clif_spawn): by a warp, a
+    // teleport or signing in. One that walks into sight, or stood there already, comes in the other two.
+    appeared: spawn,
     ...position,
   }
 }

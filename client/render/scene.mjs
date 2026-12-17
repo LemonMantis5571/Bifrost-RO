@@ -60,9 +60,13 @@ const corpseRestMs = 500
 const corpseFadeMs = 700
 // Why a unit vanished (rAthena's clr_type) when it did not walk out of sight or die: it signed out or went back to
 // its save point (CLR_RESPAWN), or teleported (CLR_TELEPORT). The original client shows EF_TELEPORTATION2 for both
-// while the figure fades; a step through a portal is CLR_OUTSIGHT and shows nothing.
+// while the figure fades. Walking out of sight and a step through a portal are both CLR_OUTSIGHT: the figure
+// fades with no light.
 const leavingReasons = new Set([2, 3])
+const outOfSightReason = 0
 const teleportEffect = 304
+// The light where a player appears by a warp, a teleport or signing in (EF_ENTRY2).
+const arrivalEffect = 344
 const leavingFadeMs = 500
 // Skills whose "no damage" notice carries an amount of HP restored.
 const healingSkills = new Set([28, 70, 231, 687])
@@ -614,6 +618,8 @@ export class Scene {
         const kind = kindOf[event.kind] ?? "npc"
         const fresh = !actor
         if (fresh) {
+          // Back before they had faded: they are seen once.
+          this.corpses = this.corpses.filter(left => left.id !== event.id || left.dead)
           actor = new Actor({ id: event.id, kind, name: event.name, cell: event.from, speed: event.speed, sex: event.sex })
           const keptSpirits = this.spirits.get(event.id)
           if (keptSpirits) actor.spirits = { ...keptSpirits }
@@ -683,6 +689,8 @@ export class Scene {
         actor.sitting = Boolean(event.sitting)
         if (event.walking) this.#walkActor(actor, event.from, event.to, now)
         else if (!fresh) actor.stopAt(event.to, now)
+        // The server never announces one's own arrival to oneself, and the original client shows no light for it.
+        if (event.appeared && fresh && kind === "player" && !actor.self && actor.opacity(now) > 0) this.#playAt(arrivalEffect, actor, now)
         break
       }
       case "vanish": {
@@ -715,12 +723,8 @@ export class Scene {
           actor.die(now)
           actor.fade = { start: now + actor.dieDuration() + corpseRestMs, duration: corpseFadeMs }
           this.corpses.push(actor)
-        } else if (leavingReasons.has(event.reason) && actor.sheets?.body && actor.opacity(now) > 0) {
-          // Their place stays where they left it: by the next frame nobody is there to follow.
-          const { x, y } = actor.position(now)
-          const look = specialEffects[teleportEffect]
-          this.effects.playBuiltin(look.builtin, this.#spot({ x, y }), { start: now })
-          this.#sound(`${look.sound}.wav`, actor, now)
+        } else if ((leavingReasons.has(event.reason) || event.reason === outOfSightReason) && actor.sheets?.body && actor.opacity(now) > 0) {
+          if (leavingReasons.has(event.reason)) this.#playAt(teleportEffect, actor, now)
           actor.fade = { start: now, duration: leavingFadeMs }
           this.corpses.push(actor)
         }
@@ -1489,6 +1493,14 @@ export class Scene {
   #spot({ x, y }) {
     const point = this.#worldOf({ x, y })
     return () => point
+  }
+
+  // A special effect and its sound where someone arrives or leaves. It stays at that spot: one who leaves is gone by
+  // the next frame, and one who arrives may walk off at once.
+  #playAt(id, actor, now) {
+    const { builtin, sound } = specialEffects[id]
+    this.effects.playBuiltin(builtin, this.#spot(actor.position(now)), { start: now })
+    this.#sound(`${sound}.wav`, actor, now)
   }
 
   #walkActor(actor, from, to, now) {
