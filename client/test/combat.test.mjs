@@ -168,6 +168,7 @@ test("poison, blindness and stone play the install's sounds when they begin, and
   ail(1, 0, 2000)
   ail(0, 0, 3000)
   assert.deepEqual(sounds, ["_stonecurse.wav", "_stone_explosion.wav"], "setting, hardened, broken")
+  assert.deepEqual(scene.effects.playing.filter(effect => effect.name === "stonecurse").map(effect => effect.start), [1000], "one flash, as it lands")
   sounds.length = 0
   ail(0, 0x0001, 4000)
   ail(0, 0x0011, 5000)

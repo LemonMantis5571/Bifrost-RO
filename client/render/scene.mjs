@@ -1025,7 +1025,9 @@ export class Scene {
         this.#showAilments(actor, now, true)
         const ailmentFx = []
         if (event.opt1 !== prev1) {
-          const opt1Effects = { 1: "stonecurse", 7: "firehit1" }
+          // Stone Curse flashes as it lands (opt1 6, the stone setting), as the original client shows it, and not
+          // again when the stone hardens.
+          const opt1Effects = { 6: "stonecurse", 7: "firehit1" }
           if (opt1Effects[event.opt1]) ailmentFx.push(opt1Effects[event.opt1])
         }
         const new2 = event.opt2 & ~prev2
