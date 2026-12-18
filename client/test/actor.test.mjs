@@ -162,7 +162,7 @@ test("cloaking reduces opacity and frozen/fury states tint and freeze the actor 
   actor.option = 0
   actor.opt1 = 2 // Frozen
   const frozenQuads = actor.quads(camera, () => 0, 350)
-  assert.equal(frozenQuads[0].rect.idx, 0)
+  assert.equal(actor.quads(camera, () => 0, 990)[0].rect.idx, frozenQuads[0].rect.idx, "held on the frame it had reached")
   assert.ok(frozenQuads[0].color[2] > frozenQuads[0].color[0], "frozen tint is icy blue")
   actor.opt1 = 0
   actor.buffs.add(86) // Fury / Critical Explosion
@@ -218,11 +218,33 @@ test("animated headgears and robes keep playing while idle or sitting, while sta
   assert.equal(idxOf(sit900, body), 0)
   assert.equal(idxOf(sit900, animatedHat), Math.floor(900 / 96) % 8)
   assert.equal(idxOf(sit900, animatedRobe), Math.floor(900 / 100) % 12)
-  // Frozen status freezes animated attachments on frame 0 too.
+  // Stone and Freeze hold animated attachments on the frame they had reached, in the same pose.
   actor.opt1 = 2
   const frozen = actor.quads(camera, () => 0, 900)
-  assert.equal(idxOf(frozen, animatedHat), 0)
-  assert.equal(idxOf(frozen, animatedRobe), 0)
+  const later = actor.quads(camera, () => 0, 1700)
+  assert.equal(idxOf(later, body), idxOf(frozen, body))
+  assert.equal(idxOf(later, animatedHat), idxOf(frozen, animatedHat))
+  assert.equal(idxOf(later, animatedRobe), idxOf(frozen, animatedRobe))
+  assert.equal(idxOf(frozen, animatedRobe), Math.floor(900 / 100) % 12)
+})
+
+test("Stone Curse and Freeze keep the pose a character is in, held still, rather than forcing one of their own", () => {
+  // Each action of this body draws its own picture, so the picture says which action is shown.
+  const body = {
+    act: { actions: Array.from({ length: 104 }, (_, index) => ({ frames: [0, 1, 2, 3].map(frame => ({ layers: [{ x: 0, y: 0, sprIndex: index * 4 + frame, sprType: 0 }], anchors: [{ x: 0, y: 0 }], eventId: -1 })), interval: 100 })), events: [] },
+    frameRect: layer => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1, idx: layer.sprIndex }),
+  }
+  const camera = new Camera()
+  camera.yaw = 0
+  camera.update()
+  const shownAction = (actor, now) => Math.floor(actor.quads(camera, () => 0, now)[0].rect.idx / 4 / 8)
+  for (const opt1 of [1, 2]) {
+    const actor = new Actor({ id: 1, kind: "player", cell: { x: 0, y: 0 }, direction: 0, sheets: { body } })
+    actor.sitting = true
+    const seated = shownAction(actor, 0)
+    actor.opt1 = opt1
+    assert.equal(shownAction(actor, 100), seated, `opt1 ${opt1}: still seated`)
+  }
 })
 
 test("dashTo rapidly relocates an actor for Body Relocation (Snap) and settles at the destination", () => {
