@@ -50,14 +50,17 @@ const emotionLift = 18 * spritePixelSize
 // db/pre-re/status.yml), with the sound it plays when one begins. The sprites are the install's own (status-stun,
 // status-sleep and status-curse in its effect folder); silence is the emotion "..." (/...). Sleep has no sound of
 // its own in the install.
-// Seen in footage of the official Thai Ragnarok Classic server (youtube.com/watch?v=lcWTrPN9_Lc: sleep at 5:22,
-// curse at 3:26, silence at 6:02). The stun stars on top of the head are at 0:46 and 0:57 of a Thai server's
-// Hammer Fall test (youtube.com/watch?v=0ckwKOrRqhY).
+const frozenIce = "\uC5BC\uC74C\uB561"
 const ailmentPictures = [
   { on: actor => actor.opt1 === 3, picture: "status-stun", sound: "_stun.wav" },
   { on: actor => actor.opt1 === 4, picture: "status-sleep" },
-  { on: actor => (actor.opt2 & 0x0002) !== 0, picture: "status-curse", sound: "_curse.wav" },
+  // The reaper of a curse is half see-through, as in the original client.
+  { on: actor => (actor.opt2 & 0x0002) !== 0, picture: "status-curse", sound: "_curse.wav", alpha: 0.5 },
   { on: actor => (actor.opt2 & 0x0004) !== 0, picture: "emotion:10", sound: "_silence.wav", lift: emotionLift },
+  // Freeze: the install's crystal of ice (action 0 of its sprite \uC5BC\uC74C\uB561), as opaque as the file makes it,
+  // stands round the whole body at the feet; when it ends, the ice breaks (action 1) with _frozen_explosion.wav. There
+  // is no flash when it begins.
+  { on: actor => actor.opt1 === 2, picture: frozenIce, feet: true, ends: { action: 1, sound: "_frozen_explosion.wav" } },
 ]
 // rAthena's clif_bl_type: 9 is a mercenary (NPC_MERSOL_TYPE).
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus", 9: "mercenary" }
@@ -1022,7 +1025,7 @@ export class Scene {
         this.#showAilments(actor, now, true)
         const ailmentFx = []
         if (event.opt1 !== prev1) {
-          const opt1Effects = { 1: "stonecurse", 2: "freeze", 7: "firehit1" }
+          const opt1Effects = { 1: "stonecurse", 7: "firehit1" }
           if (opt1Effects[event.opt1]) ailmentFx.push(opt1Effects[event.opt1])
         }
         const new2 = event.opt2 & ~prev2
@@ -1033,6 +1036,14 @@ export class Scene {
         for (const fxName of ailmentFx) {
           if (this.#onceFx(`fx:${event.id}:${fxName}`, now, 450)) this.effects.play(fxName, this.#follow(actor), { start: now })
         }
+        // The install's sounds for poison and blindness when they begin, and for stone as it starts to set (opt1 6,
+        // OPT1_STONEWAIT) and when it breaks, as the original client plays them.
+        const ailmentSounds = []
+        if (event.opt1 === 6 && prev1 !== 6) ailmentSounds.push("_stonecurse.wav")
+        if (prev1 === 1 && event.opt1 !== 1) ailmentSounds.push("_stone_explosion.wav")
+        if (new2 & 0x0001) ailmentSounds.push("_poison.wav")
+        if (new2 & 0x0010) ailmentSounds.push("_blind.wav")
+        for (const sound of ailmentSounds) this.#sound(sound, actor, now)
         this.#updateAilmentTag(actor)
         break
       }
@@ -1477,17 +1488,23 @@ export class Scene {
   // plays its sound when `audible`: not for someone who walks into sight already stunned.
   #showAilments(actor, now, audible) {
     let shown = this.ailmentVisuals.get(actor.id)
-    // They sit on top of the head, as in the footage; the "..." is an emotion and sits where emotions do.
-    for (const { on, picture, sound, lift = 0 } of ailmentPictures) {
+    // They sit on top of the head, as in the original client; the "..." is an emotion and sits where emotions do. The ice of
+    // Freeze stands at the feet.
+    for (const { on, picture, sound, lift = 0, feet, alpha, ends } of ailmentPictures) {
       if (on(actor) && !shown?.has(picture)) {
         if (!shown) this.ailmentVisuals.set(actor.id, shown = new Map())
-        shown.set(picture, this.effects.playBuiltin(`status:${picture}`, () => actor.headPoint(this.camera, this.heightAt, performance.now(), lift), {
-          start: now, seen: () => actor.opacity(performance.now()) > 0,
+        const at = feet ? this.#follow(actor) : () => actor.headPoint(this.camera, this.heightAt, performance.now(), lift)
+        shown.set(picture, this.effects.playBuiltin(`status:${picture}`, at, {
+          start: now, seen: () => actor.opacity(performance.now()) > 0, appearance: alpha === undefined ? undefined : { alpha },
         }))
         if (audible && sound) this.#sound(sound, actor, now)
       } else if (!on(actor) && shown?.has(picture)) {
         shown.get(picture).stop()
         shown.delete(picture)
+        if (ends && actor.opacity(now) > 0) {
+          this.effects.playBuiltin(`sprite:${picture}:${ends.action}`, this.#spot(actor.position(now)), { start: now })
+          this.#sound(ends.sound, actor, now)
+        }
       }
     }
     if (shown && !shown.size) this.ailmentVisuals.delete(actor.id)
