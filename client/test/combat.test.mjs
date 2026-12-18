@@ -129,7 +129,7 @@ test("performance and reveal effects follow server unit and option lifetimes", t
   scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0x2001 }, 2000)
   scene.handle({ type: "specialEffect", id: 1, effect: 22 }, 2001)
   scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 1, option: 0x2001 }, 3000)
-  assert.deepEqual(sounds.slice(1), ["effect/ef_sight.wav", "effect/ef_ruwach.wav"])
+  assert.deepEqual(sounds.slice(1), ["effect/ef_sight.wav", "effect/ef_ruwach.wav", "_poison.wav"], "the opt2 of 1 is poison, which has its sound")
   assert.ok(scene.effects.quads(scene.camera, 3001).length > 0)
   scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0 }, 3100)
   assert.equal(scene.effects.quads(scene.camera, 3101).length, 0)
@@ -149,6 +149,31 @@ test("an ailment shows the original client's picture over the head while it last
   scene.handle({ type: "vanish", id: 2, reason: 1 }, 4000)
   assert.deepEqual(pictures(), [], "they end with the one who has them")
   assert.equal(scene.floaters.length, 0)
+})
+
+test("someone frozen stands in the install's ice, which breaks with its sound when the freeze ends", t => {
+  const { scene, sounds } = skillScene(t)
+  scene.actors.get(2).sheets = { body: { act: { actions: [], events: [] } } }
+  const playing = () => scene.effects.playing.filter(effect => !effect.done).map(effect => effect.name)
+  scene.handle({ type: "stateChange", id: 2, opt1: 2, opt2: 0, option: 0 }, 1000)
+  assert.deepEqual([playing(), sounds], [["status:\uC5BC\uC74C\uB561"], []])
+  scene.handle({ type: "stateChange", id: 2, opt1: 0, opt2: 0, option: 0 }, 2000)
+  assert.deepEqual([playing(), sounds], [["sprite:\uC5BC\uC74C\uB561:1"], ["_frozen_explosion.wav"]])
+})
+
+test("poison, blindness and stone play the install's sounds when they begin, and stone again when it breaks", t => {
+  const { scene, sounds } = skillScene(t)
+  const ail = (opt1, opt2, at) => scene.handle({ type: "stateChange", id: 2, opt1, opt2, option: 0 }, at)
+  ail(6, 0, 1000)
+  ail(1, 0, 2000)
+  ail(0, 0, 3000)
+  assert.deepEqual(sounds, ["_stonecurse.wav", "_stone_explosion.wav"], "setting, hardened, broken")
+  assert.deepEqual(scene.effects.playing.filter(effect => effect.name === "stonecurse").map(effect => effect.start), [1000], "one flash, as it lands")
+  sounds.length = 0
+  ail(0, 0x0001, 4000)
+  ail(0, 0x0011, 5000)
+  ail(0, 0x0011, 6000)
+  assert.deepEqual(sounds, ["_poison.wav", "_blind.wav"], "each once, when it begins")
 })
 
 test("the picture of an ailment hides with the one who has it", t => {

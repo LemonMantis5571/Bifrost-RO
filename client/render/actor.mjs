@@ -532,11 +532,10 @@ export class Actor {
   // In RO, IDLE and SIT actions on head/headgear ACT files pack 3 head-direction (doridori: straight,
   // right, left) segments back-to-back (e.g. 24 frames = 8 straight + 8 right + 8 left, 3 frames = 1 each).
   // Slicing to `floor(count / 3)` keeps animated headgears flapping in place without turning sideways.
-  #partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyCount, now, frozen) {
+  #partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyCount, now) {
     const exact = sheet.act.actions[actionIndex]
     const act = exact ?? sheet.act.actions[shown] ?? sheet.act.actions[0]
     if (!act?.frames.length) return undefined
-    if (frozen) return act.frames[0]
     const count = act.frames.length
     const isHeadgear = part === "headTop" || part === "headMid" || part === "headBottom"
     const isRobe = part === "robe"
@@ -600,21 +599,26 @@ export class Actor {
     const turn = Math.round((camera.yaw * 4) / Math.PI)
     const shown = (this.direction + turn + 16) % 8
     const set = actionsFor(this.kind)
+    // Stone Curse and Freeze stop the character where they are: the same pose, held on the frame it had reached
+    // (the original client changes neither the action nor the frame for them).
     const frozen = this.opt1 === 1 || this.opt1 === 2
-    let action = frozen && this.kind === "player" ? 7 : set[this.action] ?? set.idle
-    if (!frozen && this.action === "attack" && this.sheets.weapon) {
+    if (frozen) this.stillAt ??= now
+    else this.stillAt = undefined
+    const clock = this.stillAt ?? now
+    let action = set[this.action] ?? set.idle
+    if (this.action === "attack" && this.sheets.weapon) {
       if (this.armedFor !== this.sheets.weapon) this.armedAttack = armedAttack(this.armedFor = this.sheets.weapon)
       action = this.armedAttack
     }
     const actionIndex = action * 8 + shown
     const bodyAct = body.act.actions[actionIndex] ?? body.act.actions[shown] ?? body.act.actions[0]
     if (!bodyAct?.frames.length) return []
-    const bodyFrameIndex = frozen ? 0 : this.#frameAt(bodyAct, now).index
+    const bodyFrameIndex = this.#frameAt(bodyAct, clock).index
     const bodyFrame = bodyAct.frames[bodyFrameIndex]
     if (!bodyFrame) return []
-    if (body.act.events.length && this.action !== "perform") this.#noteSounds(body, bodyAct, action, now)
+    if (body.act.events.length && this.action !== "perform" && !frozen) this.#noteSounds(body, bodyAct, action, now)
     const outfit = replaced && outfitPose(this.action, bodyFrameIndex, bodyAct.frames.length, shown)
-    const headFrame = this.sheets.head && this.#partFrame("head", this.sheets.head, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)
+    const headFrame = this.sheets.head && this.#partFrame("head", this.sheets.head, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, clock)
     const bodyAnchor = outfit ? outfitAnchor(outfit, headFrame) : bodyFrame.anchors?.[0]
     const quads = []
     // Keep name tags above hats without widening the selectable area or the ground ring.
@@ -631,7 +635,7 @@ export class Actor {
       if (typeof part !== "string") {
         if (outfit && outfit.column === 15 && part.slot === "crown") continue
         const anchor = part.slot === "crown" ? crownAnchor(bodyAnchor, headFrame) : bodyAnchor
-        const layer = costumeLayer(part, anchor, shown, frozen ? 0 : now, bodyFrameIndex, bodyAct.frames.length, outfit)
+        const layer = costumeLayer(part, anchor, shown, clock, bodyFrameIndex, bodyAct.frames.length, outfit)
         const quad = layerQuad(part.sheet, layer, origin, camera)
         if (quad) {
           quads.push(quad)
@@ -641,7 +645,7 @@ export class Actor {
       }
       const sheet = this.sheets[part]
       if (!sheet) continue
-      const frame = part === "body" ? bodyFrame : part === "head" ? headFrame : this.#partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, now, frozen)
+      const frame = part === "body" ? bodyFrame : part === "head" ? headFrame : this.#partFrame(part, sheet, actionIndex, shown, bodyFrameIndex, bodyAct.frames.length, clock)
       if (!frame) continue
       // Everything worn hangs off the body's attachment point, the head and headgear in particular.
       const anchor = frame.anchors?.[0]
@@ -725,11 +729,14 @@ export class Actor {
 
   // Visual colour tint for active status conditions (Frozen, Stone Curse, Poison, Curse, Blind, Bleeding, Fury, Berserk, Steel Body).
   #statusTint(now) {
-    if (this.opt1 === 2) return [0.58, 0.86, 1.3] // Frozen
-    if (this.opt1 === 1 || this.opt1 === 6) return [0.58, 0.58, 0.62] // Stone Curse / Petrifying
+    // Frozen, Stone Curse and Curse as the original client colours them: deep blue; a mid grey while the stone sets
+    // and nearly black once it has; bright red.
+    if (this.opt1 === 2) return [0.25, 0.42, 1.05] // Frozen
+    if (this.opt1 === 6) return [0.38, 0.38, 0.38] // Petrifying (OPT1_STONEWAIT)
+    if (this.opt1 === 1) return [0.16, 0.15, 0.14] // Stone Curse
     if (this.opt1 === 7) return [1.28, 0.72, 0.52] // Burning
     if (this.locked) return [0.45, 0.45, 0.5] // Root (Blade Stop)
-    if (this.opt2 & 0x0002) return [0.68, 0.36, 0.42] // Curse (OPT2_CURSE = 0x0002)
+    if (this.opt2 & 0x0002) return [0.85, 0.28, 0.25] // Curse (OPT2_CURSE = 0x0002)
     if (this.opt2 & 0x0081) return [0.76, 0.54, 1.04] // Poison / Deadly Poison (0x0001 | 0x0080)
     if (this.opt2 & 0x0040) return [1.14, 0.62, 0.62] // Bleeding (0x0040)
     if (this.buffs.has(107)) {
