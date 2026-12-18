@@ -725,9 +725,11 @@ export class Actor {
 
   // Visual colour tint for active status conditions (Frozen, Stone Curse, Poison, Curse, Blind, Bleeding, Fury, Berserk, Steel Body).
   #statusTint(now) {
-    // Frozen, Stone Curse and Curse as the original client colours them: deep blue, nearly black and bright red.
+    // Frozen, Stone Curse and Curse as the original client colours them: deep blue; a mid grey while the stone sets
+    // and nearly black once it has; bright red.
     if (this.opt1 === 2) return [0.25, 0.42, 1.05] // Frozen
-    if (this.opt1 === 1 || this.opt1 === 6) return [0.16, 0.15, 0.14] // Stone Curse / Petrifying
+    if (this.opt1 === 6) return [0.38, 0.38, 0.38] // Petrifying (OPT1_STONEWAIT)
+    if (this.opt1 === 1) return [0.16, 0.15, 0.14] // Stone Curse
     if (this.opt1 === 7) return [1.28, 0.72, 0.52] // Burning
     if (this.locked) return [0.45, 0.45, 0.5] // Root (Blade Stop)
     if (this.opt2 & 0x0002) return [0.85, 0.28, 0.25] // Curse (OPT2_CURSE = 0x0002)
