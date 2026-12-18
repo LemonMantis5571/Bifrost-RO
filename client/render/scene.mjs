@@ -46,6 +46,19 @@ const pushCartStatus = 673
 // How far above the top of a character an emotion's balloon is centred: about half the balloon's height, so it sits
 // on the head as the original client draws it.
 const emotionLift = 18 * spritePixelSize
+// The pictures the original client keeps over someone's head while an ailment lasts (rAthena's opt1 and opt2 in
+// db/pre-re/status.yml), with the sound it plays when one begins. The sprites are the install's own (status-stun,
+// status-sleep and status-curse in its effect folder); silence is the emotion "..." (/...). Sleep has no sound of
+// its own in the install.
+// Seen in footage of the official Thai Ragnarok Classic server (youtube.com/watch?v=lcWTrPN9_Lc: sleep at 5:22,
+// curse at 3:26, silence at 6:02). The stun stars on top of the head are at 0:46 and 0:57 of a Thai server's
+// Hammer Fall test (youtube.com/watch?v=0ckwKOrRqhY).
+const ailmentPictures = [
+  { on: actor => actor.opt1 === 3, picture: "status-stun", sound: "_stun.wav" },
+  { on: actor => actor.opt1 === 4, picture: "status-sleep" },
+  { on: actor => (actor.opt2 & 0x0002) !== 0, picture: "status-curse", sound: "_curse.wav" },
+  { on: actor => (actor.opt2 & 0x0004) !== 0, picture: "emotion:10", sound: "_silence.wav", lift: emotionLift },
+]
 // rAthena's clif_bl_type: 9 is a mercenary (NPC_MERSOL_TYPE).
 const kindOf = { 0: "player", 5: "monster", 6: "npc", 12: "monster", 13: "monster", 14: "monster", 7: "pet", 8: "homunculus", 9: "mercenary" }
 
@@ -130,6 +143,7 @@ export class Scene {
     this.unitModels = new Map()
     this.performanceCells = new Map()
     this.optionVisuals = new Map()
+    this.ailmentVisuals = new Map()
     this.devotions = new Map()
     this.casts = new Map()
     this.spirits = new Map()
@@ -467,6 +481,7 @@ export class Scene {
     this.unitAnchors?.clear()
     this.performanceCells.clear()
     this.optionVisuals.clear()
+    this.ailmentVisuals.clear()
     this.devotions.clear()
     this.recentFx.clear()
     this.setHover(undefined)
@@ -669,6 +684,7 @@ export class Scene {
         actor.speed = event.speed || actor.speed
         actor.opt1 = event.opt1 ?? actor.opt1
         actor.opt2 = event.opt2 ?? actor.opt2
+        this.#showAilments(actor, now, false)
         this.#setOptions(actor, event.effect ?? actor.option, now, false)
         if (event.direction !== undefined) actor.direction = spriteDirection(event.direction)
         if (event.headDirection !== undefined) actor.headDir = headPose(event.headDirection)
@@ -1001,30 +1017,19 @@ export class Scene {
         actor.opt1 = event.opt1
         actor.opt2 = event.opt2
         this.#setOptions(actor, event.option, now)
-        // Pop a clear overhead callout and play the authentic ailment STR whenever a new status hits an actor.
-        const gained = []
+        // The original client shows no words for an ailment. Stun, sleep, curse and silence keep their picture over
+        // the head while they last; the others still play an animation once when they begin.
+        this.#showAilments(actor, now, true)
         const ailmentFx = []
         if (event.opt1 !== prev1) {
-          const opt1Info = {
-            1: ["Stone Curse!", "stonecurse"],
-            2: ["Frozen!", "freeze"],
-            3: ["Stunned!", "stun"],
-            4: ["Sleep!", "sleep"],
-            7: ["Burning!", "firehit1"],
-          }
-          if (opt1Info[event.opt1]) {
-            gained.push(opt1Info[event.opt1][0])
-            ailmentFx.push(opt1Info[event.opt1][1])
-          }
+          const opt1Effects = { 1: "stonecurse", 2: "freeze", 7: "firehit1" }
+          if (opt1Effects[event.opt1]) ailmentFx.push(opt1Effects[event.opt1])
         }
         const new2 = event.opt2 & ~prev2
-        if (new2 & 0x0001) { gained.push("Poisoned!"); ailmentFx.push("poison") }
-        if (new2 & 0x0002) { gained.push("Cursed!"); ailmentFx.push("devil") }
-        if (new2 & 0x0004) { gained.push("Silenced!"); ailmentFx.push("silence") }
-        if (new2 & 0x0010) { gained.push("Blinded!"); ailmentFx.push("mentalbreak") }
-        if (new2 & 0x0040) { gained.push("Bleeding!"); ailmentFx.push("cwound") }
-        if (new2 & 0x0080) { gained.push("Deadly Poison!"); ailmentFx.push("poison") }
-        for (const text of gained) this.#float(actor, text, "taken", now)
+        if (new2 & 0x0001) ailmentFx.push("poison")
+        if (new2 & 0x0010) ailmentFx.push("mentalbreak")
+        if (new2 & 0x0040) ailmentFx.push("cwound")
+        if (new2 & 0x0080) ailmentFx.push("poison")
         for (const fxName of ailmentFx) {
           if (this.#onceFx(`fx:${event.id}:${fxName}`, now, 450)) this.effects.play(fxName, this.#follow(actor), { start: now })
         }
@@ -1464,6 +1469,28 @@ export class Scene {
   #clearOptionVisuals(id) {
     for (const handle of this.optionVisuals.get(id)?.values() ?? []) handle.stop()
     this.optionVisuals.delete(id)
+    for (const handle of this.ailmentVisuals.get(id)?.values() ?? []) handle.stop()
+    this.ailmentVisuals.delete(id)
+  }
+
+  // Puts the picture of each ailment someone has over their head, and takes away the ones that have ended. A new one
+  // plays its sound when `audible`: not for someone who walks into sight already stunned.
+  #showAilments(actor, now, audible) {
+    let shown = this.ailmentVisuals.get(actor.id)
+    // They sit on top of the head, as in the footage; the "..." is an emotion and sits where emotions do.
+    for (const { on, picture, sound, lift = 0 } of ailmentPictures) {
+      if (on(actor) && !shown?.has(picture)) {
+        if (!shown) this.ailmentVisuals.set(actor.id, shown = new Map())
+        shown.set(picture, this.effects.playBuiltin(`status:${picture}`, () => actor.headPoint(this.camera, this.heightAt, performance.now(), lift), {
+          start: now, seen: () => actor.opacity(performance.now()) > 0,
+        }))
+        if (audible && sound) this.#sound(sound, actor, now)
+      } else if (!on(actor) && shown?.has(picture)) {
+        shown.get(picture).stop()
+        shown.delete(picture)
+      }
+    }
+    if (shown && !shown.size) this.ailmentVisuals.delete(actor.id)
   }
 
   #setOptions(actor, option, now, audible = true) {
@@ -2019,7 +2046,8 @@ export class Scene {
     this.#tag(self)
   }
 
-  // Shows active debuff badges (CURSE, POISON, SILENCE, STUN, etc.) directly above an afflicted actor's name.
+  // Shows active debuff badges (CURSE, POISON, SILENCE, STUN, etc.) directly above an afflicted actor's name. These
+  // badges are Bifrost's own: the original client shows none.
   #updateAilmentTag(actor) {
     const tag = this.tags.get(actor.id)
     if (!tag) return

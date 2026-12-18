@@ -135,6 +135,31 @@ test("performance and reveal effects follow server unit and option lifetimes", t
   assert.equal(scene.effects.quads(scene.camera, 3101).length, 0)
 })
 
+test("an ailment shows the original client's picture over the head while it lasts, with its sound and no words", t => {
+  const { scene, sounds } = skillScene(t)
+  const pictures = () => scene.effects.playing.filter(effect => !effect.done).map(effect => effect.name)
+  const ail = (opt1, opt2, at) => scene.handle({ type: "stateChange", id: 2, opt1, opt2, option: 0 }, at)
+  ail(3, 0, 1000)
+  assert.deepEqual([pictures(), sounds, scene.floaters.length], [["status:status-stun"], ["_stun.wav"], 0])
+  ail(0, 0x0006, 2000)
+  assert.deepEqual(pictures(), ["status:status-curse", "status:emotion:10"], "curse and silence together; the stars have gone")
+  assert.deepEqual(sounds.slice(1), ["_curse.wav", "_silence.wav"])
+  ail(4, 0x0006, 3000)
+  assert.deepEqual([pictures().length, sounds.length], [3, 3], "sleep has no sound, and nothing already shown starts again")
+  scene.handle({ type: "vanish", id: 2, reason: 1 }, 4000)
+  assert.deepEqual(pictures(), [], "they end with the one who has them")
+  assert.equal(scene.floaters.length, 0)
+})
+
+test("the picture of an ailment hides with the one who has it", t => {
+  const { scene } = skillScene(t)
+  scene.handle({ type: "stateChange", id: 2, opt1: 3, opt2: 0, option: 0 }, 1000)
+  const [stars] = scene.effects.playing
+  assert.equal(stars.seen(), true)
+  scene.actors.get(2).option = 0x0002
+  assert.equal(stars.seen(), false)
+})
+
 test("someone sitting stays seated under a Priest's buffs, and sits down at the end of a walk", t => {
   const { scene } = skillScene(t)
   const self = scene.actors.get(1)
