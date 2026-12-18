@@ -2,6 +2,19 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.5 — 2026-12-18
+
+Thank you, @onlynyans, for the level-up, arrival and ailment changes in this release. Each one was checked against footage of the original client and sent as its own small pull request, which made them a pleasure to review.
+
+- **Level Ups as in the Original Client.** A base level-up plays the install's own angel animation instead of Bifrost's columns of light. No words float over a level-up any more: the job level-up animation has its own lettering, and the original writes nothing over the angel.
+- **Arrivals and Departures Show.** A player who arrives by a warp, a teleport or signing in lands in a ring of blue light with the portal sound. Someone who walks out of sight fades out instead of vanishing in one frame. Travellers who use the Warper now leave in the teleport light, so others see them go; that one is Bifrost's own, since the game server's warp shows nothing.
+- **Ailments Show the Original Client's Pictures.** Words such as "Stunned!" and "Cursed!" no longer appear over the head. While stun, sleep, curse or silence lasts, its picture stays over the head: a ring of stars, a "zZ", a pale reaper or a "..." bubble. Each plays its sound as it begins, and poison and blindness now have theirs too. The tags beside the name stay, as Bifrost's own.
+- **Freeze and Stone Curse as in the Original Client.** Someone frozen stands in the install's ice over a deep blue body, and the ice breaks with its sound when the freeze ends. Stone Curse flashes once as it lands, turns the body mid grey while it sets, when the character can still walk, and nearly black once it hardens, with a sound as it lands and as it breaks. A cursed body turns a deep red. Stoned and frozen characters keep the pose they were in, held still, instead of crouching.
+- **Bots Stop Dying and Warping Back in a Loop.** Bots that died on maps above their level came back to life beside the Prontera Warper and warped straight back to die again. Now a bot that dies twice on a map within ten minutes stays away from it for half an hour, hunts a few levels lower after a death, and goes exploring only with at least 10 potions. A bot that keeps trying to walk somewhere it cannot reach picks another goal, then flies out with a Butterfly Wing or a Fly Wing.
+- **Bots Stop Shop Trips That Buy Nothing.** A bot goes shopping only when it has the zeny and the room to carry potions. Professors carry 100 Yellow Gemstones instead of 500, which left them no room for anything else, and bots store spare gems and Yggdrasil Leaves with the Kafra. Lighthalzen's Tool Dealer is off the bots' list, since they cannot reach it on foot from the town's Kafra. Resting bots sit on a free cell instead of on top of each other.
+- **The Bifrost Mark Everywhere.** The mark from the login screen is now the desktop app's icon and tray icon, and the icon of the game's and the admin page's browser tabs and of a phone's home-screen shortcut.
+- **Contributing.** Pull requests open with a checklist, the Discussions have a Q&A form, and CONTRIBUTING points to the forms.
+
 ## v0.11.4 — 2026-12-16
 
 - **The Companion Window's Buff Button Works Again.** In v0.11.3, pressing **Buff** on a hired companion answered with an error and cast nothing; asking in chat worked. The button now asks for the common buffs on the whole party, as typing "buff" does. Every button in that window is now tested to mean the same as typing its word, so a change to how chat is read cannot break them again.
