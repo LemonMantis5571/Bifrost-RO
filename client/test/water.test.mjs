@@ -1,7 +1,7 @@
 // Water: which map file says there is some, where the sheet goes, and which picture shows when.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { buildWaterMesh, waterFrame, waterFrames, waterOf, waterTexture, waterZonesOf } from "../render/water.mjs"
+import { buildWaterMesh, buildWaterMeshes, waterFrame, waterFrames, waterOf, waterTexture, waterZonesOf } from "../render/water.mjs"
 
 // A 3 by 2 map: cube heights are given per cube (all four corners alike), south row first.
 const ground = (width, height, levels) => ({ width, height, surfaces: { heights: Float32Array.from(levels.flatMap(level => [level, level, level, level])) } })
@@ -51,4 +51,27 @@ test("waterZonesOf returns all valid zones on multi-zone GND maps", () => {
   assert.deepEqual(waterZonesOf(zoned, {}), [{ level: 1, type: 0 }, { level: -2, type: 4 }])
   assert.deepEqual(waterZonesOf({ water: null }, { water: { level: -4, type: 0 } }), [{ level: -4, type: 0 }])
   assert.deepEqual(waterZonesOf({}, {}), [])
+})
+
+test("buildWaterMeshes clips GND 1.9 zones to their grid cells and merges identical settings", () => {
+  // 4x2 ground split into 2x2 zones (each zone covers 2x1 cubes, row-major south-to-north).
+  const gnd = ground(4, 2, [
+    -2, -2, 0, 0, // south row: zone 0 (left) at -2, zone 1 (right) at 0
+    -2, 5, -5, 5, // north row: zone 2 (left) at -2/5, zone 3 (right) at -5/5
+  ])
+  const sameA = { level: -1, type: 0, waveHeight: 0, waveSpeed: 2, wavePitch: 50, animSpeed: 3 }
+  const sameB = { level: -1, type: 0, waveHeight: 0, waveSpeed: 2, wavePitch: 50, animSpeed: 3 }
+  const dryZone = { level: -10, type: 0, waveHeight: 0, waveSpeed: 2, wavePitch: 50, animSpeed: 3 }
+  const deepZone = { level: 1, type: 4, waveHeight: 0, waveSpeed: 1, wavePitch: 40, animSpeed: 5 }
+  gnd.water = { splitWidth: 2, splitHeight: 2, zones: [sameA, dryZone, sameB, deepZone] }
+
+  const batches = buildWaterMeshes(gnd, {})
+  // zone 0 (2 cubes) and zone 2 (1 cube) share settings -> merged into 1 batch of 3 cubes (no full-map overlap).
+  // zone 1 (dry at level -10) -> skipped.
+  // zone 3 (-5 < 1, 5 >= 1) -> 1 batch of 1 cube.
+  assert.equal(batches.length, 2)
+  assert.equal(batches[0].water.type, 0)
+  assert.equal(batches[0].cubes, 3)
+  assert.equal(batches[1].water.type, 4)
+  assert.equal(batches[1].cubes, 1)
 })

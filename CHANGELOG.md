@@ -2,6 +2,12 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.9 — 2026-12-20
+
+- **Fixed Multi-Zone Water Overdraw and Load Stalls (GND 1.9).** Across 28 newer maps with split water grids (up to 100 zones), `WaterSurface.load` previously scanned the entire map for every zone, stacking dozens of overlapping full-map water sheets (`bl_depth1` rendered 1,056,575 cubes in 96 draw calls; `jor_raise2` 800,850 in 100 draw calls). Each zone is now clipped to its `splitWidth × splitHeight` cell (row-major, south-to-north) and zones with identical water settings merge into one draw call (`bl_depth1`: 4 draw calls, 12,653 cubes, 255 → 7 ms load; `jor_raise2`: 11 draw calls, 4,472 cubes, 205 → 1.6 ms load).
+- **Faster Map Loading and Lower RSM Animation CPU.** Map loading now splits static and animated RSM parts lazily only for models selected to animate (instead of every animated-capable prop on the map), skips baking excluded nodes in `buildModelMesh`, and reuses a precomputed allocation-free node cache in `animatedNodeDelta` (`1@bamn`: 0.40 → 0.07 ms/frame; `izlude`: 0.31 → 0.05 ms/frame; `1@cor`: 0.25 → 0.03 ms/frame). Also fixed `scaleKeyframes.length === 1` handling for static nodes.
+- **Reduced Overhead Name-Tag Layer Usage.** Removed `will-change: transform` from `.name-tag` to avoid creating dozens of compositor layers on crowded fields and towns.
+
 ## v0.11.8 — 2026-12-20
 
 - **Fixed Severe Lag on Fields and Tree-Heavy Maps.** In `v0.11.7`, animated RSM props recomputed their node hierarchy and rest-pose inverse every frame and created a separate draw call for every animated node of every repeated tree (`cmd_fild01` jumped to 3,957 draw calls and 513 ms/frame CPU; `pay_fild08` to 592 draw calls and 52 ms/frame). Rest poses and current-frame deltas are now cached per model, redundant `uModelMatrix` uploads are skipped for static batches, and only low-instance hero props (up to 8 copies, capped at 48 animated draw calls per map) animate while repeated trees and plants stay merged in static batches.

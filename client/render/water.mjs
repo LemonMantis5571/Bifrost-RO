@@ -42,35 +42,103 @@ export function waterZonesOf(gnd, rsw) {
 }
 
 /**
- * A flat sheet at the water level over every ground cube that dips under it (or under the top of a wave).
+ * A flat sheet at the water level over every ground cube inside `bounds` (or the whole map) that dips under
+ * it (or under the top of a wave).
  * @param {{width:number,height:number,surfaces:{heights:Float32Array}}} gnd
  * @param {{level:number,waveHeight:number}} water
+ * @param {{x0:number,x1:number,y0:number,y1:number}} [bounds]
  * @returns {{positions:Float32Array,uvs:Float32Array,cubes:number}|undefined}  positions are x, y, z per vertex
  */
-export function buildWaterMesh(gnd, water) {
-  const { width, height, surfaces } = gnd
-  const top = water.level + Math.abs(water.waveHeight)
+export function buildWaterMesh(gnd, water, bounds) {
   const positions = []
   const uvs = []
+  const cubes = appendWaterCubes(gnd, water, bounds, positions, uvs)
+  return cubes ? { positions: Float32Array.from(positions), uvs: Float32Array.from(uvs), cubes } : undefined
+}
+
+function appendWaterCubes(gnd, water, bounds, positions, uvs) {
+  const { width, height, surfaces } = gnd
+  const heights = surfaces.heights
+  const x0 = bounds ? Math.max(0, bounds.x0) : 0
+  const x1 = bounds ? Math.min(width, bounds.x1) : width
+  const y0 = bounds ? Math.max(0, bounds.y0) : 0
+  const y1 = bounds ? Math.min(height, bounds.y1) : height
+  const level = water.level
+  const top = level + Math.abs(water.waveHeight)
   let cubes = 0
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const base = (y * width + x) * 4
-      const heights = surfaces.heights
+  for (let y = y0; y < y1; y++) {
+    const row = y * width
+    const south = -(y * CUBE_SIZE)
+    const north = south - CUBE_SIZE
+    const v0 = y / cubesPerPicture
+    const v1 = (y + 1) / cubesPerPicture
+    for (let x = x0; x < x1; x++) {
+      const base = (row + x) * 4
       // Any corner under the water's highest point means water shows here.
       if (!(heights[base] < top || heights[base + 1] < top || heights[base + 2] < top || heights[base + 3] < top)) continue
       cubes++
       const west = x * CUBE_SIZE
       const east = west + CUBE_SIZE
-      const south = -(y * CUBE_SIZE)
-      const north = south - CUBE_SIZE
-      const [u0, u1, v0, v1] = [x / cubesPerPicture, (x + 1) / cubesPerPicture, y / cubesPerPicture, (y + 1) / cubesPerPicture]
+      const u0 = x / cubesPerPicture
+      const u1 = (x + 1) / cubesPerPicture
       // Two triangles: south-west, south-east, north-west and north-west, south-east, north-east.
-      positions.push(west, water.level, south, east, water.level, south, west, water.level, north, west, water.level, north, east, water.level, south, east, water.level, north)
+      positions.push(west, level, south, east, level, south, west, level, north, west, level, north, east, level, south, east, level, north)
       uvs.push(u0, v0, u1, v0, u0, v1, u0, v1, u1, v0, u1, v1)
     }
   }
-  return cubes ? { positions: Float32Array.from(positions), uvs: Float32Array.from(uvs), cubes } : undefined
+  return cubes
+}
+
+/**
+ * Builds water draw batches for a map. On GND 1.9+ multi-zone maps, each zone is clipped to its own
+ * `splitWidth x splitHeight` cell (row-major, south-to-north like GND cubes) and zones with identical
+ * rendering parameters are merged into a single batch so maps with 64-100 zones stay a handful of draw calls.
+ * @param {{width:number,height:number,surfaces:{heights:Float32Array},water?:any}} gnd
+ * @param {{water?:any}|undefined} rsw
+ * @returns {Array<{water:any,positions:Float32Array,uvs:Float32Array,cubes:number}>}
+ */
+export function buildWaterMeshes(gnd, rsw) {
+  const gndWater = gnd?.water
+  if (gndWater?.zones?.length) {
+    const splitW = gndWater.splitWidth | 0
+    const splitH = gndWater.splitHeight | 0
+    const hasGrid = splitW > 0 && splitH > 0 && splitW * splitH === gndWater.zones.length
+    const groups = new Map()
+    for (let zi = 0; zi < gndWater.zones.length; zi++) {
+      const water = gndWater.zones[zi]
+      if (!water || !Number.isFinite(water.level)) continue
+      const bounds = hasGrid
+        ? {
+            x0: Math.floor(((zi % splitW) * gnd.width) / splitW),
+            x1: Math.floor((((zi % splitW) + 1) * gnd.width) / splitW),
+            y0: Math.floor((Math.floor(zi / splitW) * gnd.height) / splitH),
+            y1: Math.floor(((Math.floor(zi / splitW) + 1) * gnd.height) / splitH),
+          }
+        : undefined
+      const key = `${water.level}|${water.type}|${water.waveHeight}|${water.waveSpeed}|${water.wavePitch}|${water.animSpeed}`
+      let group = groups.get(key)
+      if (!group) {
+        group = { water, positions: [], uvs: [], cubes: 0 }
+        groups.set(key, group)
+      }
+      group.cubes += appendWaterCubes(gnd, water, bounds, group.positions, group.uvs)
+    }
+    const batches = []
+    for (const group of groups.values()) {
+      if (!group.cubes) continue
+      batches.push({
+        water: group.water,
+        positions: Float32Array.from(group.positions),
+        uvs: Float32Array.from(group.uvs),
+        cubes: group.cubes,
+      })
+    }
+    return batches
+  }
+  const single = waterOf(gnd, rsw)
+  if (!single) return []
+  const mesh = buildWaterMesh(gnd, single)
+  return mesh ? [{ water: single, ...mesh }] : []
 }
 
 const vertexSource = `#version 300 es
@@ -122,17 +190,16 @@ export class WaterSurface {
   /** How many ground cubes have water over them (0 when the map has none). */
   get cubes() { return this.#zones.reduce((total, zone) => total + zone.count / 6, 0) }
 
-  // Builds sheets for every water zone on the map and loads shared frame textures per water type.
+  // Builds sheets for every water batch on the map and loads shared frame textures per water type.
   load(gnd, rsw, assets) {
     this.dispose()
-    const zones = waterZonesOf(gnd, rsw)
-    if (!zones.length) return
+    const batches = buildWaterMeshes(gnd, rsw)
+    if (!batches.length) return
     const gl = this.#gl
     const { program } = this.#program
     const generation = this.#generation
-    for (const water of zones) {
-      const mesh = buildWaterMesh(gnd, water)
-      if (!mesh) continue
+    for (const mesh of batches) {
+      const { water } = mesh
       const vertexArray = gl.createVertexArray()
       const buffers = [buffer(gl, mesh.positions), buffer(gl, mesh.uvs)]
       gl.bindVertexArray(vertexArray)

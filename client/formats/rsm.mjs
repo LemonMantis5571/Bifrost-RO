@@ -323,12 +323,21 @@ const identity = () => {
 // a * b for column-major 4x4 matrices.
 function multiply(a, b) {
   const out = new Float64Array(16)
+  return multiplyInto(a, b, out)
+}
+
+function multiplyInto(a, b, out) {
+  const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3]
+  const a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7]
+  const a8 = a[8], a9 = a[9], a10 = a[10], a11 = a[11]
+  const a12 = a[12], a13 = a[13], a14 = a[14], a15 = a[15]
   for (let column = 0; column < 4; column++) {
-    for (let row = 0; row < 4; row++) {
-      let sum = 0
-      for (let k = 0; k < 4; k++) sum += a[k * 4 + row] * b[column * 4 + k]
-      out[column * 4 + row] = sum
-    }
+    const c = column * 4
+    const b0 = b[c], b1 = b[c + 1], b2 = b[c + 2], b3 = b[c + 3]
+    out[c] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
+    out[c + 1] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
+    out[c + 2] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
+    out[c + 3] = a3 * b0 + a7 * b1 + a11 * b2 + a15 * b3
   }
   return out
 }
@@ -468,6 +477,24 @@ export function animatedNodeIndices(rsm) {
   return [...animated]
 }
 
+/** Number of texture-grouped draw calls needed if `animNodes` are split into animated parts (no baking). */
+export function animatedNodeBatchCount(rsm, animNodes) {
+  let total = 0
+  const texCount = rsm.textures.length
+  for (const nodeIndex of animNodes) {
+    const node = rsm.nodes[nodeIndex]
+    if (!node) continue
+    const seen = new Set()
+    const { textureSlot, count } = node.faces
+    for (let f = 0; f < count; f++) {
+      const id = node.textureIds[textureSlot[f]]
+      if (id >= 0 && id < texCount) seen.add(id)
+    }
+    total += seen.size
+  }
+  return total
+}
+
 function nodeTransforms(rsm, frame) {
   const { nodes } = rsm
   // RSM 2.2+: every node says outright where it is in the model.
@@ -538,8 +565,9 @@ export function buildModelMesh(rsm, { includeNode } = {}) {
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
 
-  // Bake every node's vertices.
+  // Bake matching nodes' vertices (when `includeNode` is supplied, only matching nodes are baked and bounded).
   const baked = rsm.nodes.map((node, index) => {
+    if (includeNode && !includeNode(index)) return null
     const m = transforms[index]
     const count = node.vertices.length / 3
     const out = new Float32Array(count * 3)
@@ -750,15 +778,117 @@ function invertAffine(m) {
 // repeated instances and nodes never rebuild the node hierarchy or invert rest matrices every frame.
 const rsmAnimCache = new WeakMap()
 
+function buildAnimCache(rsm) {
+  const { nodes } = rsm
+  const n = nodes.length
+  const rest = nodeTransforms(rsm)
+  const invRest = rest.map(invertAffine)
+  const parentIndex = new Int32Array(n).fill(-1)
+  const byName = new Map()
+  for (let i = 0; i < n; i++) if (!byName.has(nodes[i].name)) byName.set(nodes[i].name, i)
+  if (rsm.layout !== 2) {
+    for (let i = 0; i < n; i++) {
+      const node = nodes[i]
+      if (node.parentName && node.parentName !== node.name && byName.has(node.parentName)) {
+        parentIndex[i] = byName.get(node.parentName)
+      }
+    }
+  }
+  const posMat = nodes.map(node => translation(node.position[0], node.position[1], node.position[2]))
+  const offsetMat = nodes.map(node => fromColumns3(node.offsetMatrix))
+  const nodeOffsetMat = n > 1 && rsm.layout !== 2 ? nodes.map(node => translation(node.offset[0], node.offset[1], node.offset[2])) : null
+  const staticLocal = nodes.map((node, i) => {
+    if (node.rotationKeyframes.length > 1 || node.scaleKeyframes.length > 1) return null
+    if (rsm.layout === 2) return posMat[i]
+    let m = translation(node.position[0], node.position[1], node.position[2])
+    const q = node.rotationKeyframes.length ? node.rotationKeyframes[0].q : undefined
+    m = multiply(m, q ? fromQuaternion(q) : axisAngle(node.rotationAxis, node.rotationAngle))
+    const sc = node.scaleKeyframes.length ? node.scaleKeyframes[0].scale : node.scale
+    return multiply(m, scaling(sc[0], sc[1], sc[2]))
+  })
+  // Reusable buffers keep per-frame animation allocation-free.
+  const local = nodes.map(() => new Float64Array(16))
+  const chain = nodes.map(() => new Float64Array(16))
+  const chainReady = new Uint8Array(n)
+  const live = nodes.map(() => new Float64Array(16))
+  const scratchA = new Float64Array(16)
+  const scratchB = new Float64Array(16)
+  const deltas = nodes.map(() => new Float32Array(16))
+  const deltaReady = new Uint8Array(n)
+  return {
+    rest, invRest, parentIndex, posMat, offsetMat, nodeOffsetMat, staticLocal,
+    local, chain, chainReady, live, scratchA, scratchB, deltas, deltaReady,
+    lastFrame: Number.NaN,
+  }
+}
+
 function getRestTransforms(rsm) {
   let entry = rsmAnimCache.get(rsm)
   if (!entry) {
-    const rest = nodeTransforms(rsm)
-    const invRest = rest.map(invertAffine)
-    entry = { rest, invRest, lastFrame: Number.NaN, deltas: [] }
+    entry = buildAnimCache(rsm)
     rsmAnimCache.set(rsm, entry)
   }
   return entry
+}
+
+function updateLiveTransforms(rsm, cache, frame) {
+  const { nodes } = rsm
+  const n = nodes.length
+  const { parentIndex, posMat, offsetMat, nodeOffsetMat, staticLocal, local, chain, chainReady, live, scratchA, scratchB } = cache
+  if (rsm.layout === 2) {
+    for (let i = 0; i < n; i++) {
+      const node = nodes[i]
+      if (staticLocal[i]) {
+        multiplyInto(posMat[i], offsetMat[i], live[i])
+        continue
+      }
+      let cur = posMat[i]
+      if (node.rotationKeyframes.length > 1) {
+        multiplyInto(cur, fromQuaternion(sampleRotation(node.rotationKeyframes, frame)), scratchA)
+        cur = scratchA
+      }
+      if (node.scaleKeyframes.length > 1) {
+        const sc = sampleScale(node.scaleKeyframes, frame)
+        multiplyInto(cur, scaling(sc[0], sc[1], sc[2]), cur === scratchA ? scratchB : scratchA)
+        cur = cur === scratchA ? scratchB : scratchA
+      }
+      multiplyInto(cur, offsetMat[i], live[i])
+    }
+    return
+  }
+  chainReady.fill(0)
+  for (let i = 0; i < n; i++) {
+    if (staticLocal[i]) {
+      local[i].set(staticLocal[i])
+      continue
+    }
+    const node = nodes[i]
+    const q = node.rotationKeyframes.length ? sampleRotation(node.rotationKeyframes, frame) : undefined
+    const rot = q ? fromQuaternion(q) : axisAngle(node.rotationAxis, node.rotationAngle)
+    multiplyInto(posMat[i], rot, scratchA)
+    const sc = node.scaleKeyframes.length ? sampleScale(node.scaleKeyframes, frame) : node.scale
+    multiplyInto(scratchA, scaling(sc[0], sc[1], sc[2]), local[i])
+  }
+  const chainOf = (index, depth = 0) => {
+    if (chainReady[index]) return chain[index]
+    const p = parentIndex[index]
+    if (p >= 0 && depth < n) {
+      multiplyInto(chainOf(p, depth + 1), local[index], chain[index])
+    } else {
+      chain[index].set(local[index])
+    }
+    chainReady[index] = 1
+    return chain[index]
+  }
+  for (let i = 0; i < n; i++) {
+    const c = chainOf(i)
+    if (nodeOffsetMat) {
+      multiplyInto(c, nodeOffsetMat[i], scratchA)
+      multiplyInto(scratchA, offsetMat[i], live[i])
+    } else {
+      multiplyInto(c, offsetMat[i], live[i])
+    }
+  }
 }
 
 /**
@@ -774,19 +904,18 @@ export function animatedNodeDelta(rsm, nodeIndex, timeMs, out = new Float32Array
   // Reuse the same frame across all nodes/instances rendered at the same timestamp.
   if (cache.lastFrame !== frame) {
     cache.lastFrame = frame
-    cache.live = nodeTransforms(rsm, frame)
-    cache.deltas.length = 0
+    updateLiveTransforms(rsm, cache, frame)
+    cache.deltaReady.fill(0)
   }
-  let cached = cache.deltas[nodeIndex]
-  if (!cached) {
-    const d = multiply(cache.live[nodeIndex], cache.invRest[nodeIndex])
+  const cached = cache.deltas[nodeIndex]
+  if (!cache.deltaReady[nodeIndex]) {
+    const d = multiplyInto(cache.live[nodeIndex], cache.invRest[nodeIndex], cache.scratchA)
     const k = 1 / RO_UNITS_PER_WORLD_UNIT
-    cached = new Float32Array(16)
     cached[0] = d[0]; cached[1] = -d[1]; cached[2] = -d[2]; cached[3] = 0
     cached[4] = -d[4]; cached[5] = d[5]; cached[6] = d[6]; cached[7] = 0
     cached[8] = -d[8]; cached[9] = d[9]; cached[10] = d[10]; cached[11] = 0
     cached[12] = d[12] * k; cached[13] = -d[13] * k; cached[14] = -d[14] * k; cached[15] = 1
-    cache.deltas[nodeIndex] = cached
+    cache.deltaReady[nodeIndex] = 1
   }
   out.set(cached)
   return out

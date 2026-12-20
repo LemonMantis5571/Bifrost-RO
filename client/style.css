@@ -2475,7 +2475,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---- name tags, floating numbers ---- */
 .name-tags { position: fixed; inset: 0; pointer-events: none !important; overflow: hidden; font-family: var(--font); }
 .name-tag {
-  position: absolute; left: 0; top: 0; will-change: transform; transform: translate(-50%, -100%); white-space: nowrap; text-align: center; font-size: 12px; font-weight: 600;
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap; text-align: center; font-size: 12px; font-weight: 600;
   color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000;
 }
 .name-tag .name-line { display: inline-flex; align-items: baseline; justify-content: center; gap: 4px; }

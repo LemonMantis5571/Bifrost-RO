@@ -378,7 +378,7 @@ export class Scene {
   // map is a handful of draw calls. The game is already being drawn, so this works a few milliseconds at
   // a time and gives way to the picture in between; the models appear together when all of them are ready.
   async #placeModels(world, rsw) {
-    const { animatedNodeDelta, animatedNodeIndices, buildModelMesh, instanceMatrix, multiplyMatrices, parseRsm } = await import("../formats/rsm.mjs")
+    const { animatedNodeBatchCount, animatedNodeDelta, animatedNodeIndices, buildModelMesh, instanceMatrix, multiplyMatrices, parseRsm } = await import("../formats/rsm.mjs")
     const current = () => this.world === world
     const pause = breather()
 
@@ -403,15 +403,9 @@ export class Scene {
             const animNodes = animatedNodeIndices(parsed)
             const full = buildModelMesh(parsed)
             if (animNodes.length) {
-              const animSet = new Set(animNodes)
-              full.staticOnly = buildModelMesh(parsed, { includeNode: idx => !animSet.has(idx) })
-              full.animated = {
-                rsm: parsed,
-                parts: animNodes.map(nodeIndex => ({
-                  nodeIndex,
-                  mesh: buildModelMesh(parsed, { includeNode: idx => idx === nodeIndex }),
-                })),
-              }
+              // Keep parsed RSM metadata and split per-node meshes lazily only if this model is chosen to animate.
+              full.rsm = parsed
+              full.animNodes = animNodes
             }
             mesh = full
           }
@@ -431,9 +425,22 @@ export class Scene {
     for (const [name, count] of instanceCounts) {
       if (count > maxAnimatedInstances) continue
       const mesh = this.models.get(name)
-      if (!mesh?.animated) continue
-      const needed = count * mesh.animated.parts.reduce((sum, part) => sum + part.mesh.groups.length, 0)
+      if (!mesh?.animNodes?.length) continue
+      const needed = count * (mesh.animated
+        ? mesh.animated.parts.reduce((sum, part) => sum + part.mesh.groups.length, 0)
+        : animatedNodeBatchCount(mesh.rsm, mesh.animNodes))
       if (needed > 0 && plannedAnimBatches + needed <= maxAnimatedBatches) {
+        if (!mesh.animated) {
+          const animSet = new Set(mesh.animNodes)
+          mesh.staticOnly = buildModelMesh(mesh.rsm, { includeNode: idx => !animSet.has(idx) })
+          mesh.animated = {
+            rsm: mesh.rsm,
+            parts: mesh.animNodes.map(nodeIndex => ({
+              nodeIndex,
+              mesh: buildModelMesh(mesh.rsm, { includeNode: idx => idx === nodeIndex }),
+            })),
+          }
+        }
         animatedModels.add(name)
         plannedAnimBatches += needed
       }
