@@ -6,11 +6,12 @@
 // - Binds strictly to 127.0.0.1 on its own dedicated port (never exposed to --share / cloudflared).
 // - Rejects any request carrying reverse-proxy headers (CF-Connecting-IP, X-Forwarded-For, Forwarded).
 // - Every /api/* endpoint requires `Authorization: Bearer <adminToken>` checked in constant time.
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
+import { Readable } from "node:stream"
 import { fileURLToPath } from "node:url"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { costumeGuide } from "./world/costume-guide.mjs"
@@ -573,27 +574,87 @@ function defaultReadLogs(projectDir) {
   }
 }
 
+// Stream mariadb-dump asynchronously so backups neither block the admin event loop nor hit a fixed buffer cap.
 function defaultDumpDatabase(projectDir) {
-  return () => {
-    const result = spawnSync("docker", [
+  return () => new Promise((resolve, reject) => {
+    const child = spawn("docker", [
       "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
       "mariadb-dump", "--user=ragnarok", "--single-transaction", "ragnarok",
-    ], { cwd: projectDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true })
-    if (result.error) throw new AdminError(503, `Backup failed: ${result.error.message}`)
-    if (result.status !== 0) throw new AdminError(503, (result.stderr || "Could not dump database.").trim())
-    return result.stdout
-  }
+    ], { cwd: projectDir, stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
+    let stderr = ""
+    let settled = false
+    child.stderr.setEncoding("utf8")
+    child.stderr.on("data", chunk => { if (stderr.length < 16384) stderr += chunk })
+    child.once("error", error => {
+      if (settled) return
+      settled = true
+      reject(new AdminError(503, `Backup failed: ${error.message}`))
+    })
+    child.once("exit", code => {
+      if (settled) return
+      settled = true
+      if (code !== 0) reject(new AdminError(503, (stderr || "Could not dump database.").trim()))
+    })
+    // Wait until the dump emits its first byte or finishes so spawn/auth failures still return HTTP 503 cleanly.
+    const onFirstChunk = chunk => {
+      if (settled) return
+      settled = true
+      child.stdout.pause()
+      const stream = Readable.from((async function* () {
+        yield chunk
+        for await (const next of child.stdout) yield next
+        await new Promise((res, rej) => {
+          if (child.exitCode !== null) {
+            if (child.exitCode === 0) res()
+            else rej(new AdminError(503, (stderr || "Could not dump database.").trim()))
+            return
+          }
+          child.once("exit", code => (code === 0 ? res() : rej(new AdminError(503, (stderr || "Could not dump database.").trim()))))
+        })
+      })())
+      resolve(stream)
+    }
+    child.stdout.once("data", onFirstChunk)
+    child.stdout.once("end", () => {
+      if (settled) return
+      settled = true
+      const finish = code => (code === 0
+        ? resolve(Readable.from([]))
+        : reject(new AdminError(503, (stderr || "Could not dump database.").trim())))
+      if (child.exitCode !== null) finish(child.exitCode)
+      else child.once("exit", finish)
+    })
+  })
 }
 
+// Stream the backup SQL into mariadb asynchronously so large restores never block the admin event loop.
 function defaultRestoreDatabase(projectDir) {
-  return sql => {
-    const result = spawnSync("docker", [
+  return sql => new Promise((resolve, reject) => {
+    const child = spawn("docker", [
       "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
       "mariadb", "--user=ragnarok", "ragnarok",
-    ], { cwd: projectDir, encoding: "utf8", input: sql, maxBuffer: 64 * 1024 * 1024, windowsHide: true })
-    if (result.error) throw new AdminError(503, `Restore failed: ${result.error.message}`)
-    if (result.status !== 0) throw new AdminError(503, (result.stderr || "Could not restore database.").trim())
-  }
+    ], { cwd: projectDir, stdio: ["pipe", "ignore", "pipe"], windowsHide: true })
+    let stderr = ""
+    let settled = false
+    const fail = error => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+    child.stderr.setEncoding("utf8")
+    child.stderr.on("data", chunk => { if (stderr.length < 16384) stderr += chunk })
+    child.stdin.on("error", error => {
+      if (error.code !== "EPIPE") fail(new AdminError(503, `Restore failed: ${error.message}`))
+    })
+    child.once("error", error => fail(new AdminError(503, `Restore failed: ${error.message}`)))
+    child.once("close", code => {
+      if (settled) return
+      settled = true
+      if (code !== 0) reject(new AdminError(503, (stderr || "Could not restore database.").trim()))
+      else resolve()
+    })
+    child.stdin.end(sql)
+  })
 }
 
 export async function syncRatesToContainer({
@@ -776,9 +837,14 @@ export function createAdminBackend({
       if (!/\b(?:CREATE|INSERT|DROP|SET|USE|ALTER|LOCK)\b/i.test(text)) {
         throw new AdminError(400, "File does not look like a valid SQL backup.")
       }
-      restoreDatabase(text)
-      restartGame()
-      return { ok: true, restarted: true }
+      const finish = () => {
+        restartGame()
+        return { ok: true, restarted: true }
+      }
+      // Support both synchronous test doubles and the async streaming default.
+      const result = restoreDatabase(text)
+      if (result && typeof result.then === "function") return result.then(finish)
+      return finish()
     },
 
     async testLlmChat(body = {}, fetchImpl = globalThis.fetch) {
@@ -1386,13 +1452,22 @@ export async function startAdmin({
           return sendJson(response, 200, await backend.getLogs(url.searchParams.get("lines") ?? 150))
         }
         if (request.method === "GET" && pathname === "/api/server/backup") {
-          const sql = Buffer.from(await backend.backupDatabase(), "utf8")
+          const dump = await backend.backupDatabase()
           const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-          response.writeHead(200, {
+          const headers = {
             "Content-Type": "application/sql; charset=utf-8",
             "Content-Disposition": `attachment; filename="bifrost-backup-${stamp}.sql"`,
-            "Content-Length": sql.length,
-          })
+          }
+          if (dump && typeof dump.pipe === "function") {
+            response.writeHead(200, headers)
+            dump.on("error", error => {
+              if (!response.headersSent) sendJson(response, error.status ?? 503, { error: error.message })
+              else response.destroy(error)
+            })
+            return dump.pipe(response)
+          }
+          const sql = Buffer.from(dump, "utf8")
+          response.writeHead(200, { ...headers, "Content-Length": sql.length })
           return response.end(sql)
         }
         if (request.method === "POST" && pathname === "/api/server/restore") {

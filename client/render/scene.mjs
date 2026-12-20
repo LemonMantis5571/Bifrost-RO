@@ -1867,9 +1867,16 @@ export class Scene {
     }
     this.camera.update(now)
     if (this.later.length) {
-      const due = this.later.filter(entry => entry.at <= now)
-      this.later = this.later.filter(entry => entry.at > now)
-      for (const entry of due) entry.run(now)
+      const due = []
+      const pending = []
+      for (const entry of this.later) {
+        if (entry.at <= now) due.push(entry)
+        else pending.push(entry)
+      }
+      if (due.length) {
+        this.later = pending
+        for (const entry of due) entry.run(now)
+      }
     }
     this.corpses = this.corpses.filter(actor => actor.opacity(now) > 0)
     const [r, g, b] = this.world.lighting.fogColor
@@ -1888,7 +1895,16 @@ export class Scene {
     if (this.gat) this.effects.renderer.draw(this.camera, this.#rings(now))
     this.effects.renderer.draw(this.camera, this.effects.portalQuads(this.camera, now))
     const effects = this.effects.quads(this.camera, now)
-    this.effects.renderer.draw(this.camera, effects.filter(quad => quad.underfoot))
+    // Partition effect quads in a single pass instead of filtering the array three times per frame.
+    const underfoot = []
+    const signs = []
+    const lights = []
+    for (const quad of effects) {
+      if (quad.underfoot) underfoot.push(quad)
+      else if (quad.glow === false) signs.push(quad)
+      else lights.push(quad)
+    }
+    if (underfoot.length) this.effects.renderer.draw(this.camera, underfoot)
     if (this.display.shadows && this.gat) this.effects.renderer.draw(this.camera, this.#shadows(now))
 
     const quads = []
@@ -1896,21 +1912,32 @@ export class Scene {
     const depthOf = ([x, y, z]) => x * view[2] + y * view[6] + z * view[10]
     // Whoever the pointer is on is drawn a little brighter.
     const lit = this.hovered?.actor
-    const drawn = [...this.corpses, ...this.actors.values()].map(actor => ({
+    const drawn = []
+    const pushActor = actor => drawn.push({
       depth: depthOf(actor.anchorPoint(this.heightAt, now)),
       quads: () => {
         const layers = actor.quads(this.camera, this.heightAt, now, actor.characterId && this.costumes?.current(actor.characterId))
         if (actor === lit && !actor.self) for (const quad of layers) for (let channel = 0; channel < 3; channel++) quad.color[channel] *= hoverLight
         return layers
       },
-    }))
+    })
+    for (const actor of this.corpses) pushActor(actor)
+    for (const actor of this.actors.values()) pushActor(actor)
     for (const item of this.groundItems.values()) {
       const frame = item.sheet?.act.actions[0]?.frames[0]
       if (!frame) continue
       const origin = this.#itemPoint(item)
       drawn.push({
         depth: depthOf(origin),
-        quads: () => frame.layers.filter(layer => layer.sprIndex >= 0).map(layer => layerQuad(item.sheet, layer, origin, this.camera)).filter(Boolean),
+        quads: () => {
+          const itemQuads = []
+          for (const layer of frame.layers) {
+            if (layer.sprIndex < 0) continue
+            const quad = layerQuad(item.sheet, layer, origin, this.camera)
+            if (quad) itemQuads.push(quad)
+          }
+          return itemQuads
+        },
       })
     }
     drawn.sort((a, b) => a.depth - b.depth)
@@ -1923,8 +1950,6 @@ export class Scene {
     this.effects.renderer.draw(this.camera, this.effects.devotionQuads(this.devotions, this.actors, this.heightAt, this.camera, now))
     if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)
     // Skill effects, and with the glow on the light they throw on what is around them.
-    const signs = effects.filter(quad => !quad.underfoot && quad.glow === false)
-    const lights = effects.filter(quad => !quad.underfoot && quad.glow !== false)
     if (signs.length) this.effects.renderer.draw(this.camera, signs)
     const glowing = this.display.glow && lights.length > 0
     if (glowing) this.glow.begin(this.canvas.width, this.canvas.height)

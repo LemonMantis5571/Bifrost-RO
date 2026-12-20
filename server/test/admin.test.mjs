@@ -413,3 +413,35 @@ test("the guild list marks guilds led by a bot founder, and works before there a
   assert.match(sql, /bifrost_guild_founders f ON f\.char_id = g\.char_id/)
   assert.doesNotMatch(run(false).sql, /bifrost_guild_founders/)
 })
+
+test("GET /api/server/backup streams Readable dumps and restore supports async functions", async t => {
+  const { Readable } = await import("node:stream")
+  const root = await tempDir(t)
+  let restoredSql = ""
+  let restarts = 0
+  const backend = createAdminBackend({
+    root,
+    queryDb: () => [],
+    restartGame: () => { restarts++ },
+    dumpDatabase: async () => Readable.from(["-- PART 1\n", "CREATE TABLE t (id INT);\n"]),
+    restoreDatabase: async sql => { restoredSql = sql },
+  })
+  const admin = await startAdmin({ root, token: "stream-token", backend })
+  t.after(() => admin.close())
+  const base = `http://127.0.0.1:${admin.port}`
+  const auth = { Authorization: "Bearer stream-token" }
+
+  const backupRes = await fetch(`${base}/api/server/backup`, { headers: auth })
+  assert.equal(backupRes.status, 200)
+  assert.equal(await backupRes.text(), "-- PART 1\nCREATE TABLE t (id INT);\n")
+
+  const restoreRes = await fetch(`${base}/api/server/restore`, {
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/sql" },
+    body: "CREATE TABLE t (id INT);\nINSERT INTO t VALUES (1);",
+  })
+  assert.equal(restoreRes.status, 200)
+  assert.deepEqual(await restoreRes.json(), { ok: true, restarted: true })
+  assert.match(restoredSql, /INSERT INTO t/)
+  assert.equal(restarts, 1)
+})

@@ -204,3 +204,41 @@ test("maps and sprites use gzip over the wire and preserve their decoded bytes",
     assert.equal((await head.arrayBuffer()).byteLength, 0)
   }
 })
+
+test("static client files support ETag revalidation and /cells/ reuses cached grids", async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), "bifrost-web-cache-"))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await mkdir(path.join(directory, "locale"), { recursive: true })
+  await writeFile(path.join(directory, "app.mjs"), "export const answer = 42\n".repeat(120))
+  let cellReads = 0
+  const server = await startWeb({
+    assets: { read: async () => undefined },
+    client: directory,
+    locale: path.join(directory, "locale"),
+    token,
+    cells: async name => {
+      cellReads++
+      return name === "prontera" ? { width: 4, height: 4, cells: new Uint8Array(16).fill(1) } : undefined
+    },
+  })
+  t.after(() => server.close())
+  const base = `http://127.0.0.1:${server.address().port}`
+
+  const first = await fetch(`${base}/app.mjs`, { headers: { "accept-encoding": "gzip" } })
+  assert.equal(first.status, 200)
+  const etag = first.headers.get("etag")
+  assert.ok(etag, "static response includes an ETag")
+  assert.equal(first.headers.get("content-encoding"), "gzip")
+  assert.match(await first.text(), /answer = 42/)
+
+  const revalidated = await fetch(`${base}/app.mjs`, { headers: { "if-none-match": etag } })
+  assert.equal(revalidated.status, 304)
+  assert.equal((await revalidated.arrayBuffer()).byteLength, 0)
+
+  const c1 = await fetch(`${base}/cells/${token}/prontera`)
+  const c2 = await fetch(`${base}/cells/${token}/prontera`)
+  assert.equal(c1.status, 200)
+  assert.equal(c2.status, 200)
+  assert.equal(cellReads, 1, "/cells/ reads and encodes prontera once, then serves from cache")
+  assert.deepEqual(new Uint8Array(await c1.arrayBuffer()), new Uint8Array(await c2.arrayBuffer()))
+})

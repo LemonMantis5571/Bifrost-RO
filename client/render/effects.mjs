@@ -58,6 +58,8 @@ const falconSprite = "data/sprite/\uC774\uD329\uD2B8/\uB9E4"
 // How many quads go to the graphics card in one call.
 const quadsPerCall = 64
 
+const quadCorners = [0, 1, 2, 2, 1, 3]
+
 export class EffectRenderer {
   #gl
   #program
@@ -100,9 +102,11 @@ export class EffectRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer)
     gl.enable(gl.BLEND)
     gl.depthMask(false)
-    const towards = camera.eye.map((value, axis) => value - camera.target[axis])
-    const length = Math.hypot(...towards) || 1
-    gl.uniform3f(uniforms.uTowardsEye, towards[0] / length, towards[1] / length, towards[2] / length)
+    const tx = camera.eye[0] - camera.target[0]
+    const ty = camera.eye[1] - camera.target[1]
+    const tz = camera.eye[2] - camera.target[2]
+    const length = Math.hypot(tx, ty, tz) || 1
+    gl.uniform3f(uniforms.uTowardsEye, tx / length, ty / length, tz / length)
     const scratch = this.#scratch
     const alike = (a, b) => a.flat && b.flat && Boolean(a.discardBlack) === Boolean(b.discardBlack)
       && a.texture === b.texture && a.blend[0] === b.blend[0] && a.blend[1] === b.blend[1]
@@ -116,7 +120,8 @@ export class EffectRenderer {
         const left = uv ? uv[0] : 0
         const right = uv ? uv[1] : 1
         let at = count * 30
-        for (const corner of [0, 1, 2, 2, 1, 3]) {
+        for (let i = 0; i < 6; i++) {
+          const corner = quadCorners[i]
           scratch[at++] = corners[corner * 3]
           scratch[at++] = corners[corner * 3 + 1]
           scratch[at++] = corners[corner * 3 + 2]
@@ -132,8 +137,14 @@ export class EffectRenderer {
       gl.uniform3fv(uniforms.uAnchor, quad.anchor)
       let extent = 0
       if (!quad.flat) {
+        const ax = quad.anchor[0]
+        const ay = quad.anchor[1]
+        const az = quad.anchor[2]
+        const c = quad.corners
         for (let corner = 0; corner < 4; corner++) {
-          extent = Math.max(extent, Math.hypot(...quad.anchor.map((value, axis) => quad.corners[corner * 3 + axis] - value)))
+          const o = corner * 3
+          const dist = Math.hypot(c[o] - ax, c[o + 1] - ay, c[o + 2] - az)
+          if (dist > extent) extent = dist
         }
       }
       gl.uniform1f(uniforms.uPull, quad.flat ? -1 : 1.5 + extent)

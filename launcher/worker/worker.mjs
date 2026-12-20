@@ -161,9 +161,14 @@ const methods = {
   }),
   gameServerLog: () => new Promise(resolve => {
     const child = childProcess.spawn("docker", ["compose", "logs", "--no-color", "--tail", "300", "game"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
+    const maxBytes = 512 * 1024
     let text = ""
-    child.stdout.setEncoding("utf8").on("data", chunk => (text += chunk))
-    child.stderr.setEncoding("utf8").on("data", chunk => (text += chunk))
+    const append = chunk => {
+      text += chunk
+      if (text.length > maxBytes) text = text.slice(text.length - maxBytes)
+    }
+    child.stdout.setEncoding("utf8").on("data", append)
+    child.stderr.setEncoding("utf8").on("data", append)
     child.on("error", error => resolve(error.message))
     child.on("close", () => resolve(text))
   }),
@@ -182,12 +187,28 @@ process.on("message", async message => {
   }
 })
 
-// The app closed the channel (it quit or crashed): stop the host so nothing is left running.
+process.on("uncaughtException", error => {
+  console.error(`Worker error: ${error?.stack ?? error?.message ?? error}`)
+  process.exit(1)
+})
+
+process.on("unhandledRejection", reason => {
+  console.error(`Unhandled worker error: ${reason instanceof Error ? (reason.stack ?? reason.message) : reason}`)
+})
+
+// The app closed the channel (it quit or crashed): abort any start in flight and stop the host cleanly.
 process.on("disconnect", async () => {
-  if (host) {
-    host.stop()
-    await host.stopped
+  const finish = async () => {
+    if (starting) {
+      stopStart?.abort()
+      await starting.catch(() => {})
+    }
+    if (host) {
+      host.stop()
+      await host.stopped
+    }
   }
+  await Promise.race([finish(), new Promise(resolve => setTimeout(resolve, 10_000))])
   process.exit(0)
 })
 

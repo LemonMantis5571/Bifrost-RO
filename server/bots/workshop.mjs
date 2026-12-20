@@ -1,3 +1,4 @@
+// @ts-check
 // Production recipes are from the pinned db/pre-re/produce_db.txt (10, 112 and 119).
 // A tool or Pharmacy opens the server's list. Only request an item actually offered there.
 const iron = { id: 998, skill: 94, tool: 612, needs: [[1002, 1]] }

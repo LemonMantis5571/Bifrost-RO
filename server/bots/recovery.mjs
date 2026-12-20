@@ -1,3 +1,4 @@
+// @ts-check
 // Bifrost bots share brief reservations only after sending a skill or item packet. A missing
 // reply must never leave a party waiting for a heal, resurrection or token indefinitely.
 import { consumables, skills } from "./builds.mjs"

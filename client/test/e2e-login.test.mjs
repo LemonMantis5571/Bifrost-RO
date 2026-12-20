@@ -8,16 +8,12 @@
 //
 // Needs the bridge to be built first: `npm run build`.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
 import net from "node:net"
-import path from "node:path"
 import { after, before, test } from "node:test"
 import { decodeLoginReply, encodeLogin } from "../login-codec.mjs"
 import { lengths, PacketStream } from "../protocol.mjs"
+import { startBridgeProcess } from "./support/bridge.mjs"
 import { decodeLoginRequest, encodeLoginSuccess } from "./support/login-packets.mjs"
-
-const root = path.resolve(import.meta.dirname, "..", "..")
-const hostBinary = path.join(root, "host", "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
 
 const TOKEN = "e2e-token"
 
@@ -47,17 +43,7 @@ function startMockLoginServer() {
 
 /** Starts the real bridge binary and resolves once it has printed where it listens. */
 function startBridge(target) {
-  const child = spawn(hostBinary, ["-listen", "127.0.0.1:0", "-allow", target, "-token", TOKEN], { stdio: ["ignore", "pipe", "inherit"] })
-  return new Promise((resolve, reject) => {
-    let output = ""
-    child.stdout.on("data", (chunk) => {
-      output += chunk
-      const match = output.match(/^listening (\S+) token (\S+)/m)
-      if (match) resolve({ child, address: match[1] })
-    })
-    child.once("error", reject)
-    child.once("exit", (code) => reject(new Error(`bridge exited early with code ${code}`)))
-  })
+  return startBridgeProcess({ allow: target, token: TOKEN })
 }
 
 function open(url) {

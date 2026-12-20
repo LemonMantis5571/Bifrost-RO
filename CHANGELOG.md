@@ -2,6 +2,14 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.6 — 2026-12-19
+
+- **Faster Pathfinding and Smoother Rendering.** Long walks and bot routes now run roughly twice as fast with lower memory churn by using a typed-array binary heap and reading the map's walkability grid directly (`npm run benchmark:bots` drops 1,000-bot CPU from 3,812 ms to 2,047 ms and p95 path time from 2.41 ms to 1.31 ms on the test machine). The WebGL renderer cuts per-frame allocations in sprite, effect, and scene drawing and skips redundant texture binds.
+- **Faster Web Serving and Bridge Relay.** The host caches static client files and map walkability grids (`/cells/`) in memory with gzip reuse and `ETag` (`304`) revalidation, and fixes a cache-size accounting drift when overwriting keys. The Go bridge reuses 32 KiB relay buffers across sessions and reserves a session slot only after dialing and the WebSocket handshake succeed. **Hosts without Go need this release's bridge.**
+- **More Resilient Desktop App.** The desktop launcher now guards against unexpected main-process, worker, and renderer errors with a recovery card and inline game-window reload page instead of blank screens. It saves settings atomically, deduplicates Docker checks and restarts, adds navigation guards, aborts in-flight starts cleanly when closed, checks for updates every 6 hours on Windows and Linux too, keeps log scroll position when reading earlier lines, and avoids redundant tray rebuilds and log joins.
+- **Admin Backups Don't Freeze the Admin Page.** Database backup and restore now stream asynchronously through Docker instead of blocking the admin server in memory with a 64 MB buffer cap.
+- **Fixes and Maintenance.** Fixed a missing-semicolon bug in `server/bots.mjs` that threw when applying World Studio warps to bot navigation. Split the battleground tick and companion handlers out of `server/bots.mjs` into `server/bots/battle-tick.mjs` and `server/bots/companion.mjs`, expanded `// @ts-check` coverage from 7 to 16 modules, shared the bridge startup helper across integration tests, and added a contract check ensuring every client test file stays wired into `package.json`. Updated `engines.node` to `>=22.12.0` to match the README.
+
 ## v0.11.5 — 2026-12-18
 
 Thank you, @onlynyans, for the level-up, arrival and ailment changes in this release. Each one was checked against footage of the original client and sent as its own small pull request, which made them a pleasure to review.

@@ -230,9 +230,11 @@ export class SpriteRenderer {
     gl.uniform1i(uniforms.uTexture, 0)
     gl.uniform3fv(uniforms.uFogColor, lighting?.fogColor ?? [0, 0, 0])
     gl.uniform2fv(uniforms.uFogRange, lighting?.fogRange ?? NO_FOG)
-    const towards = camera.eye.map((value, axis) => value - camera.target[axis])
-    const length = Math.hypot(...towards) || 1
-    gl.uniform3f(uniforms.uTowardsEye, towards[0] / length, towards[1] / length, towards[2] / length)
+    const tx = camera.eye[0] - camera.target[0]
+    const ty = camera.eye[1] - camera.target[1]
+    const tz = camera.eye[2] - camera.target[2]
+    const length = Math.hypot(tx, ty, tz) || 1
+    gl.uniform3f(uniforms.uTowardsEye, tx / length, ty / length, tz / length)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindVertexArray(this.#vertexArray)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffers)
@@ -241,6 +243,7 @@ export class SpriteRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)
     let batchStart = 0
+    let lastSheet
     while (batchStart < quads.length) {
       const sheet = quads[batchStart].sheet
       let end = batchStart
@@ -250,8 +253,11 @@ export class SpriteRenderer {
         end++
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#scratch.subarray(0, floats))
-      gl.bindTexture(gl.TEXTURE_2D, sheet.texture)
-      gl.uniform2f(uniforms.uSheetSize, sheet.size[0], sheet.size[1])
+      if (sheet !== lastSheet) {
+        gl.bindTexture(gl.TEXTURE_2D, sheet.texture)
+        gl.uniform2f(uniforms.uSheetSize, sheet.size[0], sheet.size[1])
+        lastSheet = sheet
+      }
       gl.drawArrays(gl.TRIANGLES, 0, floats / floatsPerVertex)
       batchStart = end
     }
@@ -262,22 +268,30 @@ export class SpriteRenderer {
   }
 }
 
+const quadCorners = [0, 1, 2, 2, 1, 3]
+
 function write(target, offset, { rect, corners, color, mirrored, anchor }) {
-  const [u0, u1] = mirrored ? [rect.u1, rect.u0] : [rect.u0, rect.u1]
-  const uvs = [u0, rect.v1, u1, rect.v1, u0, rect.v0, u1, rect.v0] // BL, BR, TL, TR
-  for (const corner of [0, 1, 2, 2, 1, 3]) {
-    target[offset++] = corners[corner * 3]
-    target[offset++] = corners[corner * 3 + 1]
-    target[offset++] = corners[corner * 3 + 2]
-    target[offset++] = uvs[corner * 2]
-    target[offset++] = uvs[corner * 2 + 1]
-    target[offset++] = color[0]
-    target[offset++] = color[1]
-    target[offset++] = color[2]
-    target[offset++] = color[3]
-    target[offset++] = anchor[0]
-    target[offset++] = anchor[1]
-    target[offset++] = anchor[2]
+  const u0 = mirrored ? rect.u1 : rect.u0
+  const u1 = mirrored ? rect.u0 : rect.u1
+  const v0 = rect.v0
+  const v1 = rect.v1
+  const cr = color[0], cg = color[1], cb = color[2], ca = color[3]
+  const ax = anchor[0], ay = anchor[1], az = anchor[2]
+  for (let i = 0; i < 6; i++) {
+    const corner = quadCorners[i]
+    const o = corner * 3
+    target[offset++] = corners[o]
+    target[offset++] = corners[o + 1]
+    target[offset++] = corners[o + 2]
+    target[offset++] = corner & 1 ? u1 : u0
+    target[offset++] = corner < 2 ? v1 : v0
+    target[offset++] = cr
+    target[offset++] = cg
+    target[offset++] = cb
+    target[offset++] = ca
+    target[offset++] = ax
+    target[offset++] = ay
+    target[offset++] = az
   }
   return offset
 }

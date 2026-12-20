@@ -10,6 +10,8 @@
 //     wings and potions at a Tool Dealer, hunting parties of bots that go out from town and come back, and
 //     hunting quests from the NPCs on the fields, counted in the Quest Log (bots/quests.mjs).
 import { levelingParty, expeditionGround, battleLine, squadAction } from "./bots/squads.mjs"
+import { runBattleTick } from "./bots/battle-tick.mjs"
+import { applyWorldCommand, buildWorldView, handleWorldTradeEvent } from "./bots/companion.mjs"
 import { workshop, workshopTrip, workshopTick, workshopEvent } from "./bots/workshop.mjs"
 import { careerJob, train, trainingGround } from "./bots/careers.mjs"
 import { marketEvent, marketTick, merchants, purchaseReceipt } from "./bots/market.mjs"
@@ -129,17 +131,20 @@ export async function runBots({
   const nativePortalAreas = await loadPortalAreas(root)
   const portalAreas = structuredClone(nativePortalAreas)
   const updateTopology = mods => {
-    for(const key of Object.keys(worldWarps))delete worldWarps[key]
-    Object.assign(worldWarps,structuredClone(nativeWorldWarps))
-    for(const key of Object.keys(portalAreas))delete portalAreas[key]
-    Object.assign(portalAreas,structuredClone(nativePortalAreas))
-    for(const mod of Object.values(mods))if(mod.enabled!==false)for(const warp of mod.warps??[]){
-      (worldWarps[warp.map]??=[]).push([warp.x,warp.y,warp.to])
-      (portalAreas[warp.map]??=[]).push([warp.x,warp.y,0,0])
+    for (const key of Object.keys(worldWarps)) delete worldWarps[key]
+    Object.assign(worldWarps, structuredClone(nativeWorldWarps))
+    for (const key of Object.keys(portalAreas)) delete portalAreas[key]
+    Object.assign(portalAreas, structuredClone(nativePortalAreas))
+    for (const mod of Object.values(mods)) {
+      if (mod.enabled === false) continue
+      for (const warp of mod.warps ?? []) {
+        (worldWarps[warp.map] ??= []).push([warp.x, warp.y, warp.to]);
+        (portalAreas[warp.map] ??= []).push([warp.x, warp.y, 0, 0])
+      }
     }
-    const graph=buildTravelGraph(worldWarps)
+    const graph = buildTravelGraph(worldWarps)
     travelGraph.clear()
-    for(const [key,value] of graph)travelGraph.set(key,value)
+    for (const [key, value] of graph) travelGraph.set(key, value)
     sharedMapGrids.clear()
   }
 
@@ -1160,33 +1165,14 @@ export async function runBots({
           }
           break
         }
-        case "tradeRequest": {
-          const owner=this.companion?.owner
-          const leader=this.#partyLeader()
-          const allowed=owner && leader?.accountId===owner.accountId && event.charId===owner.characterId
-          if(allowed)this.worldTrade={actor:owner,name:event.name,at:now}
-          this.session.tradeReply(Boolean(allowed))
-          break
-        }
+        case "tradeRequest":
         case "tradeReply":
-          if(this.worldTrade && event.result===3 && now-this.worldTrade.at<30000) {
-            if(this.worldTrade.index)this.session.tradeAdd(this.worldTrade.index,this.worldTrade.count)
-            this.session.tradeLock()
-          } else this.worldTrade=undefined
-          break
         case "tradeItem":
-          if(this.worldTrade)this.session.tradeLock()
-          break
         case "tradeItemAck":
-          if(this.worldTrade && event.result!==0){this.session.tradeCancel();this.worldTrade=undefined}
-          break
         case "tradeLocked":
-          if(this.worldTrade && !event.self && now-this.worldTrade.at<30000)this.session.tradeCommit()
-          break
-        case "tradeCancelled": this.worldTrade=undefined; break
+        case "tradeCancelled":
         case "tradeDone":
-          if(event.ok&&this.worldTrade&&this.life)remember(this.life,{kind:"trade",who:this.worldTrade.name,map:this.map},now)
-          this.worldTrade=undefined
+          handleWorldTradeEvent(this, event, now, this.#partyLeader())
           break
         case "makingResult":
         case "makableItems": workshopEvent(this, event, now); break
@@ -2027,104 +2013,78 @@ export async function runBots({
 
     // Bifrost's host-side controls operate through this bot's ordinary packets, never by editing live inventory rows.
     worldView() {
-      if(this.session.idle || !this.map)return undefined
-      const leader = this.#partyLeader()
-      const equipped = [...this.inventory.values()]
-        .filter(item => item.equipped && item.equipped !== wear.arrow)
-        .map(item => ({ id: item.id, refine: item.refine ?? 0, location: item.equipped }))
-      return { id: this.plan.username, name: this.plan.name, job: this.job.name, jobId: this.look?.job ?? this.job.id,
-        archetype: this.job.archetype, level: this.plan.level, look: this.look ? { ...this.look } : undefined,
-        equipped, map: this.map, position: this.position, accountId: this.accountId, leaderAccountId: leader?.accountId,
-        hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp, dead: this.dead,
-        guild: this.guildId ? this.guildName : undefined, guildId: this.guildId || undefined,
-        goal: this.life?.goal, temperament: this.life?.temperament,
-        skills: [...this.learnedSkills].map(([id,value]) => ({id,level:typeof value === "number" ? value : value.level})),
-        inventory: this.companion?.owner ? [...this.inventory.values()] : undefined }
+      return buildWorldView(this, this.#partyLeader())
     }
 
     worldPulse(companion, savedLife) {
       this.life ??= createLife(this.plan.name, savedLife)
-      const key=JSON.stringify([companion?.owner,companion?.benched,companion?.settings,this.party?.name])
+      const key = JSON.stringify([companion?.owner, companion?.benched, companion?.settings, this.party?.name])
       this.companion = companion
-      if(key!==this.worldSettingsKey){
-        this.worldSettingsKey=key
+      if (key !== this.worldSettingsKey) {
+        this.worldSettingsKey = key
         this.stance = companion && !companion.benched ? companion.settings?.stance ?? "balanced" : "balanced"
         this.partyOrder = companion && !companion.benched && companion.settings?.movement === "stay" ? "stay" : "follow"
       }
-      if(companion?.benched && this.party && Date.now()-(this.worldLeaveAt??0)>3000){this.worldLeaveAt=Date.now();this.session.partyLeave()}
-      const actualLeader=this.#partyLeader()
-      if(companion?.owner && actualLeader && !names.has(actualLeader.name) && actualLeader.accountId!==companion.owner.accountId && Date.now()-(this.worldLeaveAt??0)>3000){this.worldLeaveAt=Date.now();this.session.partyLeave()}
-      if(this.marketOpen && this.party){this.session.vendingClose();this.marketOpen=false}
+      if (companion?.benched && this.party && Date.now() - (this.worldLeaveAt ?? 0) > 3000) {
+        this.worldLeaveAt = Date.now()
+        this.session.partyLeave()
+      }
+      const actualLeader = this.#partyLeader()
+      if (companion?.owner && actualLeader && !names.has(actualLeader.name) && actualLeader.accountId !== companion.owner.accountId && Date.now() - (this.worldLeaveAt ?? 0) > 3000) {
+        this.worldLeaveAt = Date.now()
+        this.session.partyLeave()
+      }
+      if (this.marketOpen && this.party) {
+        this.session.vendingClose()
+        this.marketOpen = false
+      }
       const now = Date.now()
       const inTown = townMapSet.has(this.map)
-      const previousGoal=this.life.goal
-      const goal = chooseLifeGoal(this.life, {name:this.plan.name,inTown,resting:this.sitting,bagFull:this.maxWeight>0&&this.weight/this.maxWeight>0.45,canQuest:!this.#withParty()}, now)
-      if(this.#withParty())this.worldExplore=undefined
-      if(now >= this.foundingUntil && goal!==previousGoal && goal==="explore" && !this.party && !this.errand && this.hp>this.maxHp*0.6 && this.weight<this.maxWeight*0.45){
+      const previousGoal = this.life.goal
+      const goal = chooseLifeGoal(this.life, {
+        name: this.plan.name,
+        inTown,
+        resting: this.sitting,
+        bagFull: this.maxWeight > 0 && this.weight / this.maxWeight > 0.45,
+        canQuest: !this.#withParty(),
+      }, now)
+      if (this.#withParty()) this.worldExplore = undefined
+      if (now >= this.foundingUntil && goal !== previousGoal && goal === "explore" && !this.party && !this.errand && this.hp > this.maxHp * 0.6 && this.weight < this.maxWeight * 0.45) {
         const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 4 })
         // Never without potions, and never where it keeps dying: Lighthalzen's bots set out with none and died over and over.
-        const zone=potionCount(this.inventory)<10?undefined:huntZones.filter(zone=>zone.map!==this.map&&zone.level<=levelOf(this.plan)&&zone.level>=levelOf(this.plan)-25&&!this.#avoids(zone.map,now))
-          .sort((a,b)=>(this.life.visits[a.map]??0)-(this.life.visits[b.map]??0)).slice(0,6)
-          .find(zone => cost(zone.map) !== undefined)
-        if(zone)this.worldExplore={zone,until:this.life.goalUntil}
+        const zone = potionCount(this.inventory) < 10
+          ? undefined
+          : huntZones
+            .filter(zone => zone.map !== this.map && zone.level <= levelOf(this.plan) && zone.level >= levelOf(this.plan) - 25 && !this.#avoids(zone.map, now))
+            .sort((a, b) => (this.life.visits[a.map] ?? 0) - (this.life.visits[b.map] ?? 0))
+            .slice(0, 6)
+            .find(zone => cost(zone.map) !== undefined)
+        if (zone) this.worldExplore = { zone, until: this.life.goalUntil }
       }
       // A merchant in the mood to trade opens its own shop; the errand would take the same loot to a Tool Dealer first.
-      if (goal !== previousGoal && goal === "market" && this.marketConfig?.enabled && merchants.has(this.job.name)) this.marketNext = Math.min(this.marketNext, now)
-      else if (goal!==previousGoal && (goal === "story" || goal === "market")) this.nextErrandAt = Math.min(this.nextErrandAt, now)
+      if (goal !== previousGoal && goal === "market" && this.marketConfig?.enabled && merchants.has(this.job.name)) {
+        this.marketNext = Math.min(this.marketNext, now)
+      } else if (goal !== previousGoal && (goal === "story" || goal === "market")) {
+        this.nextErrandAt = Math.min(this.nextErrandAt, now)
+      }
       if (this.map && !this.life.visits[this.map]) {
         this.life.visits[this.map] = now
         this.life.visits = Object.fromEntries(Object.entries(this.life.visits).slice(-48))
-        remember(this.life,{kind:"discovery",map:this.map},now)
-        if(Object.keys(this.life.visits).length>1)this.worldNews.push({kind:"discovery",map:this.map,text:`reached ${mapName(this.map)} for the first time.`})
+        remember(this.life, { kind: "discovery", map: this.map }, now)
+        if (Object.keys(this.life.visits).length > 1) {
+          this.worldNews.push({ kind: "discovery", map: this.map, text: `reached ${mapName(this.map)} for the first time.` })
+        }
       }
       const leader = this.#partyLeader()
       if (!leader) this.lastRememberedLeader = undefined
       if (leader && leader.name !== this.plan.name && leader.name !== this.lastRememberedLeader) {
-        remember(this.life,{kind:"party",who:leader.name,map:this.map},now)
+        remember(this.life, { kind: "party", who: leader.name, map: this.map }, now)
         this.lastRememberedLeader = leader.name
       }
     }
 
     async worldCommand(command) {
-      if (this.plan.role === "battleground") throw new Error("Battleground bots are not recruitable")
-      const actor = this.units.get(command.actor.accountId)
-      const leader = this.#partyLeader()
-      if (["order","recruit","trade","returnItem","equip","unequip"].includes(command.action) && leader?.accountId !== command.actor.accountId)
-        throw new Error("The companion must be in your party, with you leading")
-      if (command.action === "bench" || command.action === "release") {
-        if (this.party && Date.now()-(this.worldLeaveAt??0)>3000){this.worldLeaveAt=Date.now();this.session.partyLeave()}
-        this.partyOrder = "follow"
-        return "Returned to an independent routine"
-      }
-      if (command.action === "settings") return "Combat preferences saved"
-      // The order's own word stands for the line a player would have typed: "buff" is read for which buffs it asks.
-      if (command.action === "order") {
-        const order = companionCommand(command.order, this.plan.name)
-        if (!order) throw new Error("Unknown order")
-        this.#handleCommand(order, leader.name)
-        return "Order received"
-      }
-      if(command.action === "equip" || command.action === "unequip") {
-        const item=this.inventory.get(command.index)
-        if(!item)throw new Error("The item is no longer in this bag")
-        if(command.action === "unequip")this.session.unequip(item.index)
-        else if(item.location)this.session.equip(item.index,item.location)
-        else throw new Error("This item is not equipment")
-        return "Equipment request sent; the server checks class and level requirements"
-      }
-      if (command.action === "trade" || command.action === "returnItem") {
-        if (!actor?.position || !this.position || distance(actor.position,this.position)>2) throw new Error("Stand within two cells of the companion")
-        let item
-        if (command.action === "returnItem") {
-          item=this.inventory.get(command.index)
-          if(!item || item.count<command.count)throw new Error("The companion no longer carries that amount")
-          if(item.equipped)throw new Error("Unequip that item through the companion's gear controls first")
-        }
-        this.worldTrade = {actor:command.actor,index:item?.index,count:command.count,at:Date.now(),name:leader.name}
-        this.session.tradeRequest(command.actor.accountId)
-        return "Accept the normal trade window to exchange supplies"
-      }
-      return "Companion updated"
+      return applyWorldCommand(this, command, this.#partyLeader(), (order, from) => this.#handleCommand(order, from))
     }
 
     #llmContext() {
@@ -4729,7 +4689,7 @@ export async function runBots({
         }
         case "search": {
           const witness = squad.find(bot => bot.#huntedMvp())
-          const seen = witness?.#huntedMvp()
+          const seen = witness ? witness.#huntedMvp() : undefined
           if (seen) {
             activeHunt.mvpGid = seen.id
             activeHunt.engagedAt = now
@@ -5791,259 +5751,18 @@ export async function runBots({
 
     /** A battleground bot: waits in the lobby queue, and in a match fights the other team with its class AI. */
     async #battleTick() {
-      const now = Date.now()
-      if (!isBattlegroundMap(this.map)) {
-        // The lobby: queue for the battleground the roster sent this bot to, and mill about while waiting.
-        if (this.leavingSince && now - this.leavingSince > 15000) {
-          // The queue never said it let the bot go; it is free again all the same.
-          this.leavingSince = 0
-          this.queue = "idle"
-          this.assignment = undefined
-        }
-        const stale = this.queue === "applying" && now - this.queueSince > 12000
-        if (this.assignment && !this.leavingSince && (this.queue === "idle" || stale) && now >= this.nextQueueAt) {
-          this.queue = "applying"
-          this.queueSince = now
-          this.session.battlegroundJoin(this.assignment)
-          return this.#pause(1500)
-        }
-        if (this.random() < 0.35) this.#walkRandom(this.plan.home ?? this.position, this.plan.home?.radius ?? 6)
-        return this.#pause(between(4000, 9000, this.random))
-      }
-
-      // In a match.
-      if (!this.position || !this.grid) return this.#pause(500)
-      if (now < this.castingUntil) return this.#pause(300)
-      const here = this.#livePosition(now) ?? this.position
-      // Tierra Gorge and Flavius are over when the winning camp's Vintenar appears by each team's respawn point
-      // (enablenpc in tierra01.txt and flavius01.txt): talking to it hands out the badges and leaves the field.
-      if (hasObjectives(this.map) && !this.busyDialog) {
-        const vintenar = [...this.units.values()].find(unit => unit.kind !== 0 && unit.kind !== 5 && /Vintenar/i.test(unit.name ?? "") && unit.position && distance(here, unit.position) <= 12)
-        if (vintenar) {
-          await this.#pause(between(1500, 5000, this.random))
-          if (!stopping && isBattlegroundMap(this.map)) await this.#talkNpc(vintenar.id)
-          return this.#pause(1500)
-        }
-      }
-      const playbook = playbookOf(this.job.name) ?? { line: lineOf(this.job.id), reach: 8, picks: "team", retreatAt: 0.3, buffs: [], moves: [] }
-      const team = teamPlanFor(this.map, this.camp)
-      this.duty = dutyFor(team, this.map, { name: this.plan.name, group: this.plan.group, line: playbook.line })
-      this.line = playbook.line
-      const objectives = hasObjectives(this.map)
-      const melee = this.job.archetype === "melee" || this.job.archetype === "tank"
-      const raider = this.duty === "raid"
-      // A defender fights what comes at its post and lets the rest of the field be.
-      const post = this.duty === "defend" ? dutyPoint(this.map, this.side, this.duty, this.field) : undefined
-      // Where the team is going: the other base in KVM, the duty's point in Tierra Gorge and Flavius.
-      const goal = !objectives ? this.enemyBase
-        : post ?? (this.duty === "hold" && !this.field.flag ? dutyPoint(this.map, this.side, this.duty, this.field)
-          : nearestSighting(sightingsFor(this.map, this.side), here, now) ?? dutyPoint(this.map, this.side, this.duty, this.field))
-      // A raider runs past the fight in the middle (Tierra Gorge's only open way between the camps leads by the
-      // flag) and turns on an enemy in its way only near the other camp, where its defenders stand.
-      const raidReach = raider && goal && distance(here, goal) <= 25 ? raiderReach : 0
-      const context = this.#combatContext(now, here)
-      const sides = {
-        camp: this.camp, camps: this.camps, teamHealth: this.teamHealth, teamPositions: this.teamPositions, side: this.side,
-        field: this.field, duty: this.duty, reach: raider ? raidReach : post ? defenderReach : Infinity, around: post,
-      }
-      const seen = battleView(context, sides)
-      if (this.side) noteSightings(sightingsFor(this.map, this.side), seen, now)
-      // The team's called target (or the bot's own pick, for a front line or an assassin); with no enemy player in
-      // reach, the other camp's object (Tierra Gorge, Flavius).
-      const focusId = teamFocus(team, seen, {
-        now, picks: this.independentFocus ? "own" : playbook.picks, prey: playbook.prey, melee, dangers: this.dangers, range: raider ? raidReach : 14, previous: this.focus,
-      }) ?? objectiveFocus(seen, { map: this.map, side: this.side, state: this.field })
-      if (focusId !== this.focus?.id) this.focus = focusId === undefined ? undefined : { id: focusId, until: now + between(3000, 6000, this.random) }
-      // The team's shape and this bot's spot in it. A raider has none: it slips past on its own; nor has a defender
-      // away from its post, which walks back to it rather than keep step with the main body. Kiting and backing off
-      // lean towards its own rows (`rear`), never into the other team.
-      // Raiders, defenders and the main body each form up among themselves; a player's duty is unknown, and a
-      // player is taken for one of the main body.
-      const party = duty => (duty === "raid" || duty === "defend" ? duty : "body")
-      const shape = teamShape(seen, playbook.line, { with: member => party(team.duties.get(member.name)) === party(this.duty) })
-      const advancing = !shape.enemy && marchIndependently(this.march, { front: shape.front, goal, now, patience: this.marchPatience })
-      const spot = raider || advancing || (post && distance(here, post) > defenderReach) ? undefined
-        : battleSpot({ line: playbook.line, reach: playbook.reach, front: shape.front, enemy: shape.enemy, goal, self: here, home: this.ownBase, slot: shape.slot, slots: shape.slots })
-      const rear = battleSpot({ line: "back", reach: 10, front: shape.front, enemy: shape.enemy, goal, self: here, home: this.ownBase }) ?? this.ownBase
-      this.spot = spot
-      const view = { ...battleView(context, { ...sides, focus: focusId, spares: playbook.spares }), anchor: spot ?? rear }
-      const enemies = [...view.units.values()].filter(unit => unit.player && !unit.dead && unit.position)
-      const within = cells => enemies.filter(unit => distance(here, unit.position) <= cells)
-      // A cast that lasts longer than this would likely be cut off, so the bot holds it (combat.mjs castWouldBreak).
-      view.castWindowMs = castWindowMs(view, { now, lastHitAt: this.lastHitAt })
-      view.castTimes = this.castTimes
-      const exposed = view.castWindowMs < Infinity
-      // Only the spells that hurt hard are stepped out of or kept clear of; Quagmire and the like are walked through.
-      const hard = { soft: false }
-
-      // A potion first.
-      const survival = decideSurvival(view)
-      if (survival) {
-        this.#executeAction(survival, now)
-        return this.#pause(300)
-      }
-      // Out of the other team's Storm Gust, Meteor Storm, LoV or Grand Cross BEFORE retreating or waiting on heals
-      // so hurt bots never stand inside an active AoE while waiting at their healer.
-      if (dangerAt(this.dangers, here, now, 0, hard)) {
-        const safe = escapeCell(this.grid, here, this.dangers, now, { towards: rear })
-        if (safe) {
-          this.#executeAction({ type: "move", x: safe.x, y: safe.y }, now)
-          return this.#pause(between(320, 520, this.random))
-        }
-      }
-      // Hurt: back off to the team's healer (a healer to the rear of its team) until healed, then go back in. A
-      // fall-back that gets nowhere, or takes longer than 14 seconds, is given up for a while. Once beside the
-      // healer, spread off the healer's tile and keep fighting or kiting enemies in reach instead of standing
-      // frozen as a punching bag.
-      const health = this.maxHp > 0 ? this.hp / this.maxHp : 1
-      this.backingOff = !raider && retreating(this.backingOff, health, playbook.retreatAt, this.map)
-      const refuge = this.backingOff && now >= this.fallBackAfter ? refugeFor(view, playbook.line, rear) : undefined
-      if (refuge) {
-        if (!this.fallingBack) this.fallingBack = { at: now, from: here, since: now }
-        else if ((now - this.fallingBack.at > 4000 && distance(this.fallingBack.from, here) < 2 && distance(here, refuge) > 2) || now - this.fallingBack.since > 14000) {
-          this.fallingBack = undefined
-          this.fallBackAfter = now + 15000
-        } else if (now - this.fallingBack.at > 4000) this.fallingBack = { ...this.fallingBack, at: now, from: here }
-        if (this.fallingBack) {
-          if (distance(here, refuge) > 2.5) {
-            this.#walkToward(refuge)
-            return this.#pause(between(400, 650, this.random))
-          }
-          // Already near the healer: unstack if sharing a cell, heal if healer, or kite/counterattack threats in reach.
-          const spread = unstackCell(this.grid, here, view, this.dangers, now, { towards: rear })
-          if (spread) {
-            this.#executeAction({ type: "move", x: spread.x, y: spread.y }, now)
-            return this.#pause(between(350, 550, this.random))
-          }
-          const nearThreat = within(playbook.line === "front" ? 2.5 : 4)
-          if (playbook.line !== "front" && nearThreat.length) {
-            const away = kiteCell(this.grid, here, nearThreat, { anchor: rear, desired: playbook.reach })
-            if (away) {
-              this.#executeAction({ type: "move", x: away.x, y: away.y }, now)
-              return this.#pause(between(350, 550, this.random))
-            }
-          }
-          const defensive = playbook.healsFirst
-            ? decideAction(view)
-            : (battleMove(view, playbook, { focus: focusId, team, lastMoves: this.lastMoves })
-              ?? (nearThreat.length ? decideAction(view) : undefined))
-          if (defensive && defensive.type !== "move") {
-            this.#executeAction(defensive, now)
-            if (defensive.type === "useSkill" || defensive.type === "useSkillAt") this.lastMoves.set(defensive.skill, now)
-          }
-          return this.#pause(between(450, 750, this.random))
-        }
-      } else {
-        this.fallingBack = undefined
-      }
-      // After a death or at the start: gather with the respawn wave and put the buffs up before going in, unless
-      // an enemy is already on it.
-      const tactics = { focus: focusId, team, lastMoves: this.lastMoves }
-      if (now < this.regroupUntil && !within(10).length) {
-        // Devotion too, on the casters and healers gathering with it: once the enemy is on a Crusader, its
-        // three-second cast is cut off.
-        const buff = nextBuff(view, playbook, { lastMoves: this.lastMoves })
-          ?? battleMove(view, { moves: playbook.moves.filter(move => move.on === "guard") }, tactics)
-        if (buff) {
-          this.#executeAction(buff, now)
-          this.lastMoves.set(buff.skill, now)
-          if (buff.guards) team.guarded.set(buff.targetId, now + buff.statusMs)
-          return this.#pause(between(600, 900, this.random))
-        }
-        const wave = [...(view.party?.members.values() ?? [])].filter(member => (member.x || member.y) && !member.dead && distance(here, member) <= 6).length
-        if (wave < 2) return this.#pause(between(700, 1100, this.random))
-        this.regroupUntil = 0
-      }
-      // A caster, archer or healer that an enemy reaches steps back towards its rows (a priest first puts down
-      // Safety Wall), instead of standing in melee range.
-      if (playbook.line !== "front" && within(2.5).length) {
-        const wall = battleMove(view, { moves: playbook.moves.filter(move => move.if === "pressed") }, tactics)
-        const away = wall ? undefined : kiteCell(this.grid, here, within(4), { anchor: rear, desired: playbook.reach })
-        if (wall || away) {
-          this.#executeAction(wall ?? { type: "move", x: away.x, y: away.y }, now)
-          if (wall) this.lastMoves.set(wall.skill, now)
-          return this.#pause(between(400, 650, this.random))
-        }
-      }
-
-      // A healer's heals and resurrections, then the job's buffs, openers and combos on players, then the class AI.
-      const fighting = within(14).length > 0
-      const action = (playbook.healsFirst ? decideAction(view) : undefined)
-        ?? nextBuff(view, playbook, { fighting, lastMoves: this.lastMoves })
-        ?? battleMove(view, playbook, tactics)
-        ?? (playbook.healsFirst ? undefined : decideAction(view))
-      // The class AI walks after its target; it does not follow it into an enemy's area spell, on its own feet or
-      // by the walk the server makes to reach a melee target, and a caster, archer or healer does not walk up to
-      // the enemy at all: its row keeps it back.
-      const target = action?.targetId !== undefined ? view.units.get(action.targetId) : undefined
-      const intoDanger = (action?.type === "move" && dangerAt(this.dangers, action, now, 0, hard))
-        || (melee && target?.player && target.position && distance(here, target.position) > 2 && dangerAt(this.dangers, target.position, now, 0, hard))
-      // Under attack or in an enemy archer's shot, it steps back towards its rows instead (below).
-      const strays = playbook.line !== "front" && (
-        (action?.type === "move" && (exposed || enemies.some(unit => distance(action, unit.position) < 4)))
-        || (action?.type === "attack" && target?.player && target.position && distance(here, target.position) > (this.job.archetype === "ranged" ? 9 : 2)))
-      if (action && !intoDanger && !strays) {
-        this.#executeAction(action, now)
-        if (action.type === "useSkill" || action.type === "useSkillAt") this.lastMoves.set(action.skill, now)
-        if (action.opens) noteOpened(team, action.targetId, now)
-        if (action.guards) team.guarded.set(action.targetId, now + action.statusMs)
-        if (action.area) noteArea(team, { skill: action.skill, x: action.x, y: action.y, now, castMs: 5000 })
-        return this.#pause(action.type === "useItem" ? 300 : between(420, 720, this.random))
-      }
-      // When fighting, never stay stacked on the exact same tile as a teammate (one Storm Gust or Bowling Bash hits
-      // everyone on the cell).
-      if (fighting) {
-        const spread = unstackCell(this.grid, here, view, this.dangers, now, { towards: playbook.line === "front" ? (target?.position ?? goal) : rear })
-        if (spread) {
-          this.#executeAction({ type: "move", x: spread.x, y: spread.y }, now)
-          return this.#pause(between(350, 580, this.random))
-        }
-      }
-      // When the chosen move or melee target sat inside a hostile AoE, switch to a safe enemy or flank around the
-      // hazard instead of pausing motionless in place.
-      if (intoDanger) {
-        const safeEnemy = nearestEnemy(view, raider ? raiderReach : 16, { dangers: this.dangers, now, avoidDanger: true })
-        const flank = safeEnemy?.position ?? flankCell(this.grid, here, target?.position ?? goal, this.dangers, now, { towards: rear })
-        if (flank && distance(here, flank) > 1.5) this.#walkToward(flank)
-        return this.#pause(between(380, 620, this.random))
-      }
-      // Nothing to cast or hit from here: take its place. The front row closes in on the nearest enemy, or walks on
-      // to the team's goal a few cells to the side so the team does not walk in one file; the other rows take their
-      // spot in the formation behind it. In Tierra Gorge and Flavius only an enemy close by turns a bot aside (a
-      // raider, only one in its way; a defender, only one at its post): the battle is won at the camp, not by
-      // chasing players across the field.
-      const enemy = nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30, { dangers: this.dangers, now, avoidDanger: melee })
-        ?? nearestEnemy(view, raider ? raiderReach : objectives ? 18 : 30)
-      if (playbook.line !== "front" && (spot || exposed || within(4).length)) {
-        // Under attack or in an archer's shot with nothing to cast that a hit would not cut off: actively kite
-        // towards its rows and away from the enemy first, even when `spot` is undefined or already nearby.
-        const threats = within(12)
-        const cell = (exposed || within(4).length) && threats.length
-          ? kiteCell(this.grid, here, threats, { anchor: rear, desired: playbook.reach }) ?? openCellNear(this.grid, rear, this.dangers, now)
-          : spot ? openCellNear(this.grid, spot, this.dangers, now) : undefined
-        if (cell && distance(here, cell) > 1.5) this.#walkToward(cell)
-        return this.#pause(between(450, 800, this.random))
-      }
-      // A front line on the march waits for its casters and healers when they fall more than 10 cells behind, so
-      // the team arrives together rather than one tank at a time (8 seconds at most, for a row that is stuck).
-      const marching = !enemy && playbook.line === "front" && (this.duty === "attack" || this.duty === "hold")
-      if (marching && shape.rows > 10) {
-        this.waitingSince ||= now
-        if (now - this.waitingSince < this.marchPatience) return this.#pause(between(700, 1100, this.random))
-      } else {
-        this.waitingSince = 0
-      }
-      const to = enemy?.position ?? goal
-      if (to) {
-        const spread = enemy ? to : { x: to.x + this.lane, y: to.y - this.lane }
-        const cell = isWalkable(this.grid, spread.x, spread.y) && !dangerAt(this.dangers, spread, now, 0, hard) ? spread : to
-        if (distance(here, cell) > 2) this.#walkToward(cell)
-        else if (enemy && distance(here, enemy.position) <= 2 && !dangerAt(this.dangers, enemy.position, now, 0, hard)) {
-          // Never stand idle within melee range of an enemy: keep pressure up with an attack.
-          this.#executeAction({ type: "attack", targetId: enemy.id }, now)
-        }
-      }
-      return this.#pause(between(700, 1200, this.random))
+      return runBattleTick(this, {
+        isStopping: () => stopping,
+        teamPlanFor,
+        sightingsFor,
+        pause: ms => this.#pause(ms),
+        livePosition: now => this.#livePosition(now),
+        talkNpc: id => this.#talkNpc(id),
+        combatContext: (now, here) => this.#combatContext(now, here),
+        executeAction: (action, now) => this.#executeAction(action, now),
+        walkRandom: (center, radius) => this.#walkRandom(center, radius),
+        walkToward: goal => this.#walkToward(goal),
+      })
     }
 
     stop() {
@@ -6060,9 +5779,14 @@ export async function runBots({
             if (!stopping) await this.signIn({ quiet: roster.length > 16 })
             continue
           }
-          if(this.worldTrade){
-            if(Date.now()-this.worldTrade.at>30000){this.session.tradeCancel();this.worldTrade=undefined}
-            else {await this.#pause(500);continue}
+          if (this.worldTrade) {
+            if (Date.now() - this.worldTrade.at > 30000) {
+              this.session.tradeCancel()
+              this.worldTrade = undefined
+            } else {
+              await this.#pause(500)
+              continue
+            }
           }
           if (telemetry && activeHunt && (this.errand?.kind === "mvp" || this.errand?.kind === "member")) this.#sample(Date.now())
           if (this.plan.role === "battleground") {
@@ -6180,7 +5904,9 @@ export async function runBots({
 
   // Concurrent staggered login waves: smoothly brings up to 1,000 bots online across Rune-Midgarts
   // without overwhelming MariaDB or rAthena's login/char handshake.
-  const worldWorker = !battleground ? await createWorldWorker({root,bots,log,onTopology:updateTopology}) : undefined
+  const worldWorker = !battleground
+    ? await createWorldWorker({ root, bots, log, onTopology: updateTopology })
+    : undefined
   const quiet = roster.length > 16
   const { concurrency, staggerMs, reportEvery } = loginWaveTuning(roster.length)
   let nextIndex = 0

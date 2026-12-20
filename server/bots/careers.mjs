@@ -1,3 +1,4 @@
+// @ts-check
 // Bifrost apprentices train on real monsters. Only the map server may advance a job or reset levels.
 const names = new Map([[0, "Novice"], [1, "Swordsman"], [6, "Thief"], [7, "Knight"], [12, "Assassin"],
   [4001, "High Novice"], [4002, "High Swordsman"], [4007, "High Thief"], [4008, "Lord Knight"], [4013, "Assassin Cross"]])

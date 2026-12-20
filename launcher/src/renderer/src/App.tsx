@@ -1,10 +1,13 @@
 // The window: a header with the version, any update and the logs, then the screen for the stage the main process
 // says Bifrost is in. Every button sends an action to the main process; the screens only draw the state it sends.
 import { useEffect, useState } from "react"
-import { Download, ScrollText } from "lucide-react"
+import { CircleAlert, Download, RefreshCw, ScrollText } from "lucide-react"
 import type { LauncherState } from "../../shared/api"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { ErrorBoundary } from "@/components/error-boundary"
 import { LogsDialog } from "@/components/logs-dialog"
 import { StageLabel } from "@/components/stages"
 import { Checklist } from "@/screens/checklist"
@@ -16,15 +19,51 @@ import { act } from "@/lib/act"
 
 export function App() {
   const [state, setState] = useState<LauncherState>()
+  const [loadError, setLoadError] = useState<string>()
   const [logsOpen, setLogsOpen] = useState(false)
 
   useEffect(() => {
-    window.bifrost.state().then(setState)
-    return window.bifrost.onState(setState)
+    let alive = true
+    window.bifrost.state()
+      .then(next => { if (alive) setState(next) })
+      .catch(error => { if (alive) setLoadError(error instanceof Error ? error.message : String(error)) })
+    const unsubscribe = window.bifrost.onState(next => {
+      if (!alive) return
+      setLoadError(undefined)
+      setState(next)
+    })
+    return () => {
+      alive = false
+      unsubscribe()
+    }
   }, [])
 
+  if (loadError) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <Card className="w-full max-w-lg">
+          <CardHeader>
+            <CardTitle>Could not connect to Bifrost</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>Startup error</AlertTitle>
+              <AlertDescription className="selectable whitespace-pre-line">{loadError}</AlertDescription>
+            </Alert>
+          </CardContent>
+          <CardFooter>
+            <Button onClick={() => location.reload()}>
+              <RefreshCw /> Retry
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+    )
+  }
   if (!state) return null
   return (
+    <ErrorBoundary>
     <div className="flex h-full flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b px-6">
         <span className="font-semibold">Bifrost</span>
@@ -57,6 +96,7 @@ export function App() {
       </main>
       <LogsDialog open={logsOpen} onOpenChange={setLogsOpen} />
     </div>
+    </ErrorBoundary>
   )
 }
 
@@ -75,7 +115,7 @@ function Screen({ state, openLogs }: { state: LauncherState; openLogs: () => voi
     case "stopping":
       return <Busy title="Stopping Bifrost" text="Signing everyone out. The game server keeps every character." />
     case "stopped":
-      return <Stopped state={state} />
+      return <Stopped state={state} openLogs={openLogs} />
     case "failed":
       return <Failed state={state} openLogs={openLogs} />
   }

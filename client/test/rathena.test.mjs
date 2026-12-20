@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import path from "node:path"
 import { test } from "node:test"
@@ -12,9 +11,9 @@ import * as loginCodec from "../login-codec.mjs"
 import { GameSession } from "../session.mjs"
 import { GameState } from "../state.mjs"
 import { storageNumber, tidyStorages } from "../storage-tidy.mjs"
+import { startBridgeProcess } from "./support/bridge.mjs"
 
 const root = path.resolve(import.meta.dirname, "../..")
-const executable = path.join(root, "host", "bin", process.platform === "win32" ? "bifrost-host.exe" : "bifrost-host")
 
 async function startBridge(t) {
   const token = randomBytes(16).toString("hex")
@@ -24,26 +23,12 @@ async function startBridge(t) {
     locale: path.join(root, ".bifrost", "locale"), token,
   })
   t.after(() => web.close())
-  const child = spawn(executable, [
-    "-listen", "127.0.0.1:0", "-token", token, "-web-upstream", `127.0.0.1:${web.address().port}`,
-  ], { cwd: root, stdio: ["ignore", "pipe", "inherit"] })
-  t.after(() => child.kill())
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("Bridge did not start.")), 5000)
-    const finish = (error, result) => {
-      clearTimeout(timeout)
-      if (error) reject(error)
-      else resolve(result)
-    }
-    let output = ""
-    child.stdout.on("data", chunk => {
-      output += chunk
-      const match = output.match(/^listening ([^ ]+) token ([^ \r\n]+)/m)
-      if (match) finish(null, { url: new URL(`http://${match[1]}/`), token: match[2] })
-    })
-    child.once("error", finish)
-    child.once("exit", code => finish(new Error(`Bridge exited with status ${code}.`)))
+  const bridge = await startBridgeProcess({
+    token,
+    webUpstream: `127.0.0.1:${web.address().port}`,
   })
+  t.after(() => bridge.child.kill())
+  return { url: bridge.url, token: bridge.token }
 }
 
 function player(t) {

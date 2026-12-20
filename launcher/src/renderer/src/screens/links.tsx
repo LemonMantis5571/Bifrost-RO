@@ -17,7 +17,19 @@ import { OptionsCard } from "@/components/options-card"
 import { act } from "@/lib/act"
 
 export function LinksScreen({ state, openLogs }: { state: LauncherState; openLogs: () => void }) {
-  const links = state.links!
+  const links = state.links
+  if (!links) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <LoaderCircle className="size-4 animate-spin" /> Waiting for links
+          </CardTitle>
+          <CardDescription>Bifrost is finishing startup. Links will appear here in a moment.</CardDescription>
+        </CardHeader>
+      </Card>
+    )
+  }
   const sharing = state.share !== "off"
   // The mode the host runs with right now; the switch may be a moment ahead of it.
   const live: ShareMode = links.share === "lan" ? "lan" : links.share === "cloudflare" ? "cloudflare" : "off"

@@ -4,7 +4,7 @@
 // work runs in a worker process (worker/worker.mjs) from the folder the app copies Bifrost's files to (root.ts).
 import { spawn } from "node:child_process"
 import { createWriteStream, existsSync, renameSync, type WriteStream } from "node:fs"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, shell, Tray } from "electron"
 import electronUpdater from "electron-updater"
@@ -61,6 +61,9 @@ let gameWindow: BrowserWindow | undefined
 let tray: Tray | undefined
 let worker: Worker | undefined
 let checkTimer: NodeJS.Timeout | undefined
+let checkInFlight = false
+let lifecycleBusy = false
+let launcherReloadedAfterCrash = false
 let dockerOpened = false
 // When the checklist first saw Docker Desktop starting, to say more if it takes too long.
 let waitingSince: number | undefined
@@ -68,6 +71,9 @@ let gameServerStarted = false
 let quitting = false
 let quitDone = false
 let toldAboutTray = false
+let lastTrayKey = ""
+let logsDirty = true
+let cachedLogs = ""
 // What Bifrost has saved for helper NPCs and battleground bots, read from its settings by the worker.
 let savedHost: SavedHostOptions | undefined
 
@@ -89,8 +95,11 @@ async function readSettings() {
 }
 
 async function saveSettings() {
-  await mkdir(path.dirname(settingsFile()), { recursive: true })
-  await writeFile(settingsFile(), `${JSON.stringify({ share: state.share, playIn: state.playIn, bots: state.options.bots }, null, 2)}\n`)
+  const file = settingsFile()
+  const temp = `${file}.tmp`
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(temp, `${JSON.stringify({ share: state.share, playIn: state.playIn, bots: state.options.bots }, null, 2)}\n`)
+  await rename(temp, file)
 }
 
 // ---- the log ----
@@ -108,6 +117,7 @@ function log(text: string) {
     logLines.push(line)
   }
   if (logLines.length > 5000) logLines.splice(0, logLines.length - 5000)
+  logsDirty = true
   logFile?.write(text.endsWith("\n") ? text : `${text}\n`)
 }
 
@@ -120,6 +130,9 @@ function openLogFile() {
     // an old log that cannot move is overwritten
   }
   logFile = createWriteStream(file, { flags: "w" })
+  logFile.on("error", () => {
+    logFile = undefined
+  })
 }
 
 // ---- the worker ----
@@ -144,9 +157,9 @@ function startWorker() {
   return worker.start()
 }
 
-async function request<T>(method: string, params?: unknown): Promise<T> {
+async function request<T>(method: string, params?: unknown, timeoutMs?: number): Promise<T> {
   if (!worker) await startWorker()
-  return worker!.request<T>(method, params)
+  return worker!.request<T>(method, params, timeoutMs)
 }
 
 function handleEvent(event: HostEvent) {
@@ -190,31 +203,36 @@ async function prepare() {
 // Checks Docker, and keeps checking every few seconds until every row passes; then the folder.
 async function runChecks() {
   clearTimeout(checkTimer)
-  if (!["preparing", "checking", "failed", "stopped"].includes(state.phase)) return
-  setState({ phase: "checking", checking: true, error: undefined })
-  let rows: CheckRow[]
+  if (checkInFlight || !["preparing", "checking", "failed", "stopped"].includes(state.phase)) return
+  checkInFlight = true
   try {
-    rows = await request<CheckRow[]>("checklist")
-  } catch (error) {
-    setState({ phase: "failed", checking: false, error: (error as Error).message })
-    return
+    setState({ phase: "checking", checking: true, error: undefined })
+    let rows: CheckRow[]
+    try {
+      rows = await request<CheckRow[]>("checklist", undefined, 30_000)
+    } catch (error) {
+      setState({ phase: "failed", checking: false, error: (error as Error).message })
+      return
+    }
+    if (!rows.some(row => row.waiting)) waitingSince = undefined
+    else waitingSince ??= Date.now()
+    setState({ checklist: withPatience(rows, waitingSince), checking: false })
+    if (rows.every(row => row.ok)) {
+      await afterDocker()
+      return
+    }
+    // Docker Desktop installed but closed: open it once by itself, as npm start does.
+    const closed = rows.find(row => row.id === "running" && row.fix === "open-docker" && !row.waiting)
+    if (closed && !dockerOpened && !hidden) {
+      dockerOpened = true
+      await request("openDocker").catch(() => {})
+    }
+    checkTimer = setTimeout(() => {
+      if (state.phase === "checking") void runChecks()
+    }, 4000)
+  } finally {
+    checkInFlight = false
   }
-  if (!rows.some(row => row.waiting)) waitingSince = undefined
-  else waitingSince ??= Date.now()
-  setState({ checklist: withPatience(rows, waitingSince), checking: false })
-  if (rows.every(row => row.ok)) {
-    await afterDocker()
-    return
-  }
-  // Docker Desktop installed but closed: open it once by itself, as npm start does.
-  const closed = rows.find(row => row.id === "running" && row.fix === "open-docker" && !row.waiting)
-  if (closed && !dockerOpened && !hidden) {
-    dockerOpened = true
-    await request("openDocker").catch(() => {})
-  }
-  checkTimer = setTimeout(() => {
-    if (state.phase === "checking") runChecks()
-  }, 4000)
 }
 
 async function afterDocker() {
@@ -268,6 +286,17 @@ async function stopHost() {
   setState({ phase: "stopped", links: undefined, runningOptions: undefined })
 }
 
+async function restartHost() {
+  if (lifecycleBusy) return
+  lifecycleBusy = true
+  try {
+    await stopHost()
+    await startHost()
+  } finally {
+    lifecycleBusy = false
+  }
+}
+
 async function changeStartOptions(change: Partial<StartOptions>) {
   setState({ options: changeOptions(state.options, change) })
   await saveSettings()
@@ -281,8 +310,23 @@ async function changeShare(mode: ShareMode) {
 
 // ---- playing ----
 
+// Inline fallback shown in the game window when the local game server page fails to load or crashes.
+function gameErrorPage(url: string, reason: string) {
+  const safeUrl = url.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+  const safeReason = reason.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Bifrost</title></head>
+<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0d111a;color:#e5e7eb;font-family:system-ui,sans-serif">
+<div style="max-width:420px;padding:24px;text-align:center">
+<h1 style="font-size:18px;margin:0 0 8px">Could not load the game</h1>
+<p style="font-size:14px;color:#9ca3af;margin:0 0 18px">${safeReason}</p>
+<button onclick="location.href='${safeUrl}'" style="padding:8px 16px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#f9fafb;cursor:pointer;font-size:14px">Reload</button>
+</div></body></html>`
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
+}
+
 // The player asked to play, so the game's window comes to the front.
 function openGameWindow(url: string) {
+  if (!/^https?:\/\//.test(url)) return
   if (gameWindow && !gameWindow.isDestroyed()) {
     gameWindow.loadURL(url)
     if (!hidden) {
@@ -302,10 +346,35 @@ function openGameWindow(url: string) {
     webPreferences: { sandbox: true, contextIsolation: true, offscreen: hidden },
   })
   gameWindow.setMenuBarVisibility(false)
+  const gameOrigin = new URL(url).origin
   // Links the game opens (a wiki, the admin page) go to the browser, not into the game's window.
   gameWindow.webContents.setWindowOpenHandler(({ url: target }) => {
-    openExternal(target)
+    if (/^https?:\/\//.test(target)) openExternal(target)
     return { action: "deny" }
+  })
+  gameWindow.webContents.on("will-navigate", (event, target) => {
+    if (target.startsWith("data:")) return
+    try {
+      if (new URL(target).origin === gameOrigin) return
+    } catch {
+      // fall through and block malformed navigations
+    }
+    event.preventDefault()
+    if (/^https?:\/\//.test(target)) openExternal(target)
+  })
+  gameWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3 || validatedURL.startsWith("data:")) return
+    log(`Game window failed to load ${validatedURL}: ${errorDescription} (${errorCode})`)
+    const target = state.links?.local ?? url
+    if (gameWindow && !gameWindow.isDestroyed()) {
+      void gameWindow.loadURL(gameErrorPage(target, errorDescription || "The game page stopped responding."))
+    }
+  })
+  gameWindow.webContents.on("render-process-gone", (_event, details) => {
+    log(`Game window renderer exited (${details.reason}).`)
+    if (quitting || !gameWindow || gameWindow.isDestroyed()) return
+    const target = state.links?.local ?? url
+    void gameWindow.loadURL(gameErrorPage(target, "The game window crashed. Click Reload to jump back in."))
   })
   gameWindow.on("closed", () => {
     gameWindow = undefined
@@ -325,8 +394,9 @@ function play(where: PlayIn = state.playIn) {
 // Runs a Windows program with administrator rights: Windows asks the player first.
 function elevated(file: string, args: string[]) {
   return new Promise<boolean>(resolve => {
-    const list = args.map(arg => `'${arg}'`).join(",")
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Start-Process -FilePath '${file}' -ArgumentList ${list} -Verb RunAs -Wait`], { windowsHide: true })
+    const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
+    const list = args.map(quote).join(",")
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Start-Process -FilePath ${quote(file)} -ArgumentList ${list} -Verb RunAs -Wait`], { windowsHide: true })
     child.on("error", () => resolve(false))
     child.on("close", code => resolve(code === 0))
   })
@@ -374,8 +444,7 @@ async function act(action: Action) {
     case "stop":
       return stopHost()
     case "restart":
-      await stopHost()
-      return startHost()
+      return restartHost()
     case "options":
       return changeStartOptions(action.options)
     case "share":
@@ -427,7 +496,13 @@ async function openExternal(url: string) {
 // Puts text on the clipboard; a hidden test leaves the clipboard of the person at the computer alone and logs it.
 function copyText(text: string) {
   if (hidden) log(`(hidden test) would copy ${text.length} characters: ${text.split("\n")[0].slice(0, 80)}`)
-  else clipboard.writeText(text)
+  else {
+    try {
+      clipboard.writeText(text)
+    } catch (error) {
+      log(`Could not copy to clipboard: ${(error as Error).message}`)
+    }
+  }
 }
 
 // A desktop notification, which never takes the focus from a game.
@@ -471,6 +546,22 @@ function createWindow() {
     if (/^https?:\/\//.test(url)) openExternal(url)
     return { action: "deny" }
   })
+  // Never let a stray drop or link navigate the privileged launcher window away from its UI.
+  window.webContents.on("will-navigate", (event, url) => {
+    const devUrl = process.env.ELECTRON_RENDERER_URL
+    if (devUrl && url.startsWith(devUrl)) return
+    if (url.startsWith("file://")) return
+    event.preventDefault()
+    if (/^https?:\/\//.test(url)) openExternal(url)
+  })
+  window.webContents.on("render-process-gone", (_event, details) => {
+    log(`Launcher window renderer exited (${details.reason}).`)
+    if (quitting || launcherReloadedAfterCrash || !window || window.isDestroyed()) return
+    launcherReloadedAfterCrash = true
+    window.reload()
+  })
+  window.on("unresponsive", () => log("Launcher window stopped responding briefly."))
+  window.on("responsive", () => log("Launcher window is responding again."))
   // While Bifrost runs, closing the window only hides it: the game keeps going for everyone, and the tray icon
   // brings the window back or quits.
   window.on("close", event => {
@@ -495,18 +586,29 @@ function createWindow() {
 function updateTray() {
   if (!tray) return
   const running = state.phase === "running"
-  tray.setToolTip(running ? "Bifrost is running" : "Bifrost")
+  const hasFriends = Boolean(state.links?.friends)
+  const key = `${state.phase}|${hasFriends}`
+  if (key === lastTrayKey) return
+  lastTrayKey = key
+  const tooltip = running
+    ? "Bifrost is running"
+    : state.phase === "starting"
+      ? "Bifrost is starting…"
+      : state.phase === "stopping"
+        ? "Bifrost is stopping…"
+        : "Bifrost"
+  tray.setToolTip(tooltip)
   // Start is there only once Bifrost has been set up (a stopped or failed start); before that the window leads.
   const canStart = state.phase === "stopped" || state.phase === "failed"
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Show Bifrost", click: showWindow },
     { label: "Play", enabled: running, click: () => play() },
-    { label: "Copy the Friends link", enabled: Boolean(state.links?.friends), click: () => state.links?.friends && copyText(state.links.friends) },
+    { label: "Copy the Friends link", enabled: hasFriends, click: () => state.links?.friends && copyText(state.links.friends) },
     { type: "separator" },
     ...(canStart
       ? [{ label: "Start Bifrost", click: () => void startHost() }]
       : [
-          { label: "Restart Bifrost", enabled: running, click: () => void stopHost().then(startHost) },
+          { label: "Restart Bifrost", enabled: running, click: () => void restartHost() },
           { label: "Stop Bifrost", enabled: running || state.phase === "starting", click: () => void stopHost() },
         ]),
     { type: "separator" },
@@ -584,8 +686,18 @@ function watchUpdates() {
   autoUpdater.on("download-progress", progress => setState(current => ({ ...current, update: { state: "downloading", version: current.update?.version, percent: progress.percent } })))
   autoUpdater.on("update-downloaded", info => setState({ update: { state: "ready", version: info.version } }))
   autoUpdater.on("error", error => log(`Could not check for a newer Bifrost: ${error.message}`))
-  autoUpdater.checkForUpdates().catch(error => log(`Could not check for a newer Bifrost: ${error.message}`))
+  const check = () => autoUpdater.checkForUpdates().catch(error => log(`Could not check for a newer Bifrost: ${error.message}`))
+  void check()
+  setInterval(() => void check(), releaseCheckInterval).unref()
 }
+
+process.on("uncaughtException", error => {
+  log(`Unexpected app error: ${error.stack ?? error.message}`)
+})
+
+process.on("unhandledRejection", reason => {
+  log(`Unhandled app promise rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}`)
+})
 
 // ---- start ----
 
@@ -609,7 +721,13 @@ if (!app.requestSingleInstanceLock()) {
     await readSettings()
     ipcMain.handle("state", () => state)
     ipcMain.handle("act", (_event, action: Action) => act(action))
-    ipcMain.handle("logs", () => logLines.join("\n"))
+    ipcMain.handle("logs", () => {
+      if (logsDirty) {
+        cachedLogs = logLines.join("\n")
+        logsDirty = false
+      }
+      return cachedLogs
+    })
     ipcMain.handle("game-server-log", () => request<string>("gameServerLog").catch(error => (error as Error).message))
     createWindow()
     if (!hidden) createTray()

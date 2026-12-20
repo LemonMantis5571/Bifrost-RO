@@ -226,101 +226,267 @@ function workspace(size) {
   const buffer = spare
   spare = undefined
   if (buffer && buffer.state.length >= size && buffer.generation < 0x7fffffff) return buffer
-  return { cost: new Float64Array(size), parent: new Int32Array(size), state: new Int32Array(size), generation: 0 }
+  return {
+    cost: new Float64Array(size),
+    parent: new Int32Array(size),
+    state: new Int32Array(size),
+    heapF: new Float64Array(1024),
+    heapCell: new Int32Array(1024),
+    generation: 0,
+  }
 }
 
 /**
  * A way from `from` to `to` however far apart they are: a shortest one, round whatever is in between.
  * This is the player's long walk across a map, not what the server walks in one go; nextLeg() cuts it
  * into stretches the server will take. Undefined when there is no way, or none within `limit` cells looked at.
+ * `walkable` accepts either `(x, y) => boolean` or a raw `Uint8Array` cell grid (non-zero = walkable).
  */
-export function planRoute(isWalkable, width, height, from, to, limit = 60000) {
+export function planRoute(walkable, width, height, from, to, limit = 60000) {
   if (!Number.isInteger(from.x) || !Number.isInteger(from.y) || from.x < 0 || from.y < 0 || from.x >= width || from.y >= height) return undefined
   if (!Number.isInteger(to.x) || !Number.isInteger(to.y)) return undefined
-  if (to.x < 0 || to.y < 0 || to.x >= width || to.y >= height || !isWalkable(to.x, to.y)) return undefined
+  if (to.x < 0 || to.y < 0 || to.x >= width || to.y >= height) return undefined
   const goal = to.y * width + to.x
+  const cells = typeof walkable === "function" ? undefined : walkable
+  if (cells ? !cells[goal] : !walkable(to.x, to.y)) return undefined
   const origin = from.y * width + from.x
   if (goal === origin) return [{ x: from.x, y: from.y }]
   const buffer = workspace(width * height)
   try {
-    return searchRoute(isWalkable, width, height, origin, goal, to, limit, buffer)
+    return cells
+      ? searchRouteCells(cells, width, height, from, origin, goal, to, limit, buffer)
+      : searchRoute(walkable, width, height, from, origin, goal, to, limit, buffer)
   } finally {
     if (!spare || spare.state.length < buffer.state.length) spare = buffer
   }
 }
 
-function searchRoute(isWalkable, width, height, origin, goal, to, limit, buffer) {
-  // Positive marks mean open, negative marks mean closed. Older generations are unseen, so no
-  // array needs clearing between routes. Float64 keeps the same costs and heap ties as JS numbers.
+function searchRouteCells(cells, width, height, from, origin, goal, to, limit, buffer) {
   const { cost, parent, state } = buffer
+  let { heapF, heapCell } = buffer
   const mark = ++buffer.generation
+  const tx = to.x
+  const ty = to.y
+  const octile = Math.SQRT2 - 1
   state[origin] = mark
   cost[origin] = 0
   parent[origin] = -1
-  const estimate = cell => {
-    const dx = Math.abs((cell % width) - to.x)
-    const dy = Math.abs(Math.floor(cell / width) - to.y)
-    return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy)
+  let heapLen = 1
+  {
+    const dx = Math.abs(from.x - tx)
+    const dy = Math.abs(from.y - ty)
+    heapF[0] = dx > dy ? dx + octile * dy : dy + octile * dx
   }
-  // A binary heap of [priority, cell].
-  const heap = [[estimate(origin), origin]]
-  const add = entry => {
-    let index = heap.push(entry) - 1
-    while (index > 0) {
-      const parent = (index - 1) >> 1
-      if (heap[parent][0] <= heap[index][0]) break
-      ;[heap[parent], heap[index]] = [heap[index], heap[parent]]
-      index = parent
+  heapCell[0] = origin
+  const add = (priority, cell) => {
+    if (heapLen === heapF.length) {
+      const nextF = new Float64Array(heapF.length * 2)
+      const nextCell = new Int32Array(heapCell.length * 2)
+      nextF.set(heapF)
+      nextCell.set(heapCell)
+      buffer.heapF = heapF = nextF
+      buffer.heapCell = heapCell = nextCell
     }
+    let index = heapLen++
+    while (index > 0) {
+      const up = (index - 1) >> 1
+      if (heapF[up] <= priority) break
+      heapF[index] = heapF[up]
+      heapCell[index] = heapCell[up]
+      index = up
+    }
+    heapF[index] = priority
+    heapCell[index] = cell
   }
   const take = () => {
-    const top = heap[0]
-    const last = heap.pop()
-    if (heap.length) {
-      heap[0] = last
+    const top = heapCell[0]
+    const lastIdx = --heapLen
+    if (lastIdx > 0) {
+      const lastF = heapF[lastIdx]
+      const lastC = heapCell[lastIdx]
       let index = 0
       for (;;) {
         const left = index * 2 + 1
+        if (left >= lastIdx) break
         const right = left + 1
-        let least = index
-        if (left < heap.length && heap[left][0] < heap[least][0]) least = left
-        if (right < heap.length && heap[right][0] < heap[least][0]) least = right
-        if (least === index) break
-        ;[heap[least], heap[index]] = [heap[index], heap[least]]
+        let least = left
+        let leastF = heapF[left]
+        if (right < lastIdx && heapF[right] < leastF) {
+          least = right
+          leastF = heapF[right]
+        }
+        if (leastF >= lastF) break
+        heapF[index] = leastF
+        heapCell[index] = heapCell[least]
         index = least
       }
+      heapF[index] = lastF
+      heapCell[index] = lastC
     }
     return top
   }
+  const offer = (nx, ny, next, cell, g) => {
+    if (state[next] === -mark) return
+    if (state[next] !== mark || g < cost[next]) {
+      state[next] = mark
+      cost[next] = g
+      parent[next] = cell
+      const dx = nx > tx ? nx - tx : tx - nx
+      const dy = ny > ty ? ny - ty : ty - ny
+      add(g + (dx > dy ? dx + octile * dy : dy + octile * dx), next)
+    }
+  }
   let looked = 0
-  while (heap.length && looked++ < limit) {
-    const [, cell] = take()
+  const maxX = width - 1
+  const maxY = height - 1
+  while (heapLen && looked++ < limit) {
+    const cell = take()
     if (state[cell] === -mark) continue
     state[cell] = -mark
     if (cell === goal) {
       const path = []
-      for (let at = goal; at !== -1; at = parent[at]) path.push({ x: at % width, y: Math.floor(at / width) })
+      for (let at = goal; at !== -1; at = parent[at]) path.push({ x: at % width, y: (at / width) | 0 })
       return path.reverse()
     }
     const x = cell % width
-    const y = Math.floor(cell / width)
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue
-        const nx = x + dx
-        const ny = y + dy
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height || !isWalkable(nx, ny)) continue
-        if (dx && dy && (!isWalkable(nx, y) || !isWalkable(x, ny))) continue
-        const next = ny * width + nx
-        if (state[next] === -mark) continue
-        const reached = cost[cell] + (dx && dy ? Math.SQRT2 : 1)
-        if (state[next] !== mark || reached < cost[next]) {
-          state[next] = mark
-          cost[next] = reached
-          parent[next] = cell
-          add([reached + estimate(next), next])
+    const y = (cell / width) | 0
+    const baseG = cost[cell]
+    const diagG = baseG + Math.SQRT2
+    const orthG = baseG + 1
+    const west = x > 0 && cells[cell - 1] !== 0
+    const east = x < maxX && cells[cell + 1] !== 0
+    const south = y > 0 && cells[cell - width] !== 0
+    const north = y < maxY && cells[cell + width] !== 0
+    if (south) {
+      const row = cell - width
+      if (west && cells[row - 1] !== 0) offer(x - 1, y - 1, row - 1, cell, diagG)
+      offer(x, y - 1, row, cell, orthG)
+      if (east && cells[row + 1] !== 0) offer(x + 1, y - 1, row + 1, cell, diagG)
+    }
+    if (west) offer(x - 1, y, cell - 1, cell, orthG)
+    if (east) offer(x + 1, y, cell + 1, cell, orthG)
+    if (north) {
+      const row = cell + width
+      if (west && cells[row - 1] !== 0) offer(x - 1, y + 1, row - 1, cell, diagG)
+      offer(x, y + 1, row, cell, orthG)
+      if (east && cells[row + 1] !== 0) offer(x + 1, y + 1, row + 1, cell, diagG)
+    }
+  }
+  return undefined
+}
+
+function searchRoute(isWalkable, width, height, from, origin, goal, to, limit, buffer) {
+  // Positive marks mean open, negative marks mean closed. Older generations are unseen, so no
+  // array needs clearing between routes. Float64 keeps the same costs and heap ties as JS numbers.
+  const { cost, parent, state } = buffer
+  let { heapF, heapCell } = buffer
+  const mark = ++buffer.generation
+  const tx = to.x
+  const ty = to.y
+  const octile = Math.SQRT2 - 1
+  const estimateXY = (x, y) => {
+    const dx = Math.abs(x - tx)
+    const dy = Math.abs(y - ty)
+    return dx > dy ? dx + octile * dy : dy + octile * dx
+  }
+  state[origin] = mark
+  cost[origin] = 0
+  parent[origin] = -1
+  // Parallel typed-array binary heap avoids allocating a [priority, cell] tuple per pushed neighbor.
+  let heapLen = 1
+  heapF[0] = estimateXY(from.x, from.y)
+  heapCell[0] = origin
+  const add = (priority, cell) => {
+    if (heapLen === heapF.length) {
+      const nextF = new Float64Array(heapF.length * 2)
+      const nextCell = new Int32Array(heapCell.length * 2)
+      nextF.set(heapF)
+      nextCell.set(heapCell)
+      buffer.heapF = heapF = nextF
+      buffer.heapCell = heapCell = nextCell
+    }
+    let index = heapLen++
+    while (index > 0) {
+      const up = (index - 1) >> 1
+      if (heapF[up] <= priority) break
+      heapF[index] = heapF[up]
+      heapCell[index] = heapCell[up]
+      index = up
+    }
+    heapF[index] = priority
+    heapCell[index] = cell
+  }
+  const take = () => {
+    const top = heapCell[0]
+    const lastIdx = --heapLen
+    if (lastIdx > 0) {
+      const lastF = heapF[lastIdx]
+      const lastC = heapCell[lastIdx]
+      let index = 0
+      for (;;) {
+        const left = index * 2 + 1
+        if (left >= lastIdx) break
+        const right = left + 1
+        let least = left
+        let leastF = heapF[left]
+        if (right < lastIdx && heapF[right] < leastF) {
+          least = right
+          leastF = heapF[right]
         }
+        if (leastF >= lastF) break
+        heapF[index] = leastF
+        heapCell[index] = heapCell[least]
+        index = least
       }
+      heapF[index] = lastF
+      heapCell[index] = lastC
+    }
+    return top
+  }
+  const offer = (nx, ny, next, cell, g) => {
+    if (state[next] === -mark) return
+    if (state[next] !== mark || g < cost[next]) {
+      state[next] = mark
+      cost[next] = g
+      parent[next] = cell
+      add(g + estimateXY(nx, ny), next)
+    }
+  }
+  let looked = 0
+  const maxX = width - 1
+  const maxY = height - 1
+  while (heapLen && looked++ < limit) {
+    const cell = take()
+    if (state[cell] === -mark) continue
+    state[cell] = -mark
+    if (cell === goal) {
+      const path = []
+      for (let at = goal; at !== -1; at = parent[at]) path.push({ x: at % width, y: (at / width) | 0 })
+      return path.reverse()
+    }
+    const x = cell % width
+    const y = (cell / width) | 0
+    const baseG = cost[cell]
+    const diagG = baseG + Math.SQRT2
+    const orthG = baseG + 1
+    // Cache cardinal walkability so diagonal checks do not re-query isWalkable for the same cell.
+    const west = x > 0 && isWalkable(x - 1, y)
+    const east = x < maxX && isWalkable(x + 1, y)
+    const south = y > 0 && isWalkable(x, y - 1)
+    const north = y < maxY && isWalkable(x, y + 1)
+    if (south) {
+      const row = cell - width
+      if (west && isWalkable(x - 1, y - 1)) offer(x - 1, y - 1, row - 1, cell, diagG)
+      offer(x, y - 1, row, cell, orthG)
+      if (east && isWalkable(x + 1, y - 1)) offer(x + 1, y - 1, row + 1, cell, diagG)
+    }
+    if (west) offer(x - 1, y, cell - 1, cell, orthG)
+    if (east) offer(x + 1, y, cell + 1, cell, orthG)
+    if (north) {
+      const row = cell + width
+      if (west && isWalkable(x - 1, y + 1)) offer(x - 1, y + 1, row - 1, cell, diagG)
+      offer(x, y + 1, row, cell, orthG)
+      if (east && isWalkable(x + 1, y + 1)) offer(x + 1, y + 1, row + 1, cell, diagG)
     }
   }
   return undefined

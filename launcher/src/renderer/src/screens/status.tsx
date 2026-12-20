@@ -22,7 +22,7 @@ export function Busy({ title, text }: { title: string; text: string }) {
   )
 }
 
-export function Stopped({ state }: { state: LauncherState }) {
+export function Stopped({ state, openLogs }: { state: LauncherState; openLogs: () => void }) {
   return (
     <>
       <Card>
@@ -30,9 +30,15 @@ export function Stopped({ state }: { state: LauncherState }) {
           <CardTitle>Bifrost has stopped</CardTitle>
           <CardDescription>Nobody can play until you start it again. The game server keeps every character.</CardDescription>
         </CardHeader>
-        <CardFooter className="gap-2">
+        <CardFooter className="flex-wrap gap-2">
           <Button onClick={() => act({ type: "start" })}>
             <Play /> Start again
+          </Button>
+          <Button variant="outline" onClick={() => act({ type: "choose-folder" })}>
+            <FolderOpen /> Game folder
+          </Button>
+          <Button variant="outline" onClick={openLogs}>
+            <ScrollText /> Logs
           </Button>
           <Button variant="outline" onClick={() => act({ type: "quit" })}>
             <Power /> Quit
@@ -56,8 +62,8 @@ export function Failed({ state, openLogs }: { state: LauncherState; openLogs: ()
           <CardDescription>Here is what stopped it.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
-          {messages.map(message => (
-            <Alert key={message} variant="destructive">
+          {messages.map((message, index) => (
+            <Alert key={`${index}:${message}`} variant="destructive">
               <CircleAlert />
               <AlertTitle>What happened</AlertTitle>
               <AlertDescription className="selectable whitespace-pre-line">{message.trim()}</AlertDescription>

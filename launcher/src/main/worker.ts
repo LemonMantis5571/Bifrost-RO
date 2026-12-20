@@ -41,9 +41,20 @@ export class Worker {
     child.stdout?.setEncoding("utf8").on("data", onOutput)
     child.stderr?.setEncoding("utf8").on("data", onOutput)
     this.#ready = new Promise((resolve, reject) => {
-      child.once("error", reject)
+      let becameReady = false
+      const rejectPending = (message: string) => {
+        for (const pending of this.#pending.values()) pending.reject(new Error(message))
+        this.#pending.clear()
+      }
+      child.on("error", error => {
+        rejectPending(`Bifrost's worker hit an error: ${error.message}`)
+        if (!becameReady) reject(error)
+      })
       child.on("message", (message: { id?: number; result?: unknown; error?: string; event?: HostEvent; ready?: boolean }) => {
-        if (message.ready) resolve()
+        if (message.ready) {
+          becameReady = true
+          resolve()
+        }
         if (message.event) onEvent(message.event)
         if (typeof message.id === "number") {
           const pending = this.#pending.get(message.id)
@@ -53,23 +64,47 @@ export class Worker {
         }
       })
       child.once("exit", code => {
-        for (const pending of this.#pending.values()) pending.reject(new Error("Bifrost's worker stopped."))
-        this.#pending.clear()
+        rejectPending("Bifrost's worker stopped.")
         this.#child = undefined
         this.#ready = undefined
-        reject(new Error(`Bifrost's worker stopped before it was ready (status ${code}).`))
+        if (!becameReady) reject(new Error(`Bifrost's worker stopped before it was ready (status ${code}).`))
         onExit(code)
       })
     })
     return this.#ready
   }
 
-  async request<T>(method: string, params?: unknown): Promise<T> {
+  async request<T>(method: string, params?: unknown, timeoutMs?: number): Promise<T> {
     await this.start()
+    const child = this.#child
+    if (!child || !child.connected) throw new Error("Bifrost's worker is not connected.")
     const id = this.#next++
     return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject })
-      this.#child?.send({ id, method, params })
+      const timer = timeoutMs
+        ? setTimeout(() => {
+            if (!this.#pending.delete(id)) return
+            reject(new Error(`Request "${method}" timed out.`))
+          }, timeoutMs)
+        : undefined
+      const clear = () => { if (timer) clearTimeout(timer) }
+      this.#pending.set(id, {
+        resolve: value => { clear(); resolve(value as T) },
+        reject: error => { clear(); reject(error) },
+      })
+      try {
+        child.send({ id, method, params }, error => {
+          if (!error) return
+          const pending = this.#pending.get(id)
+          if (!pending) return
+          this.#pending.delete(id)
+          pending.reject(error)
+        })
+      } catch (error) {
+        const pending = this.#pending.get(id)
+        if (!pending) return
+        this.#pending.delete(id)
+        pending.reject(error instanceof Error ? error : new Error(String(error)))
+      }
     })
   }
 

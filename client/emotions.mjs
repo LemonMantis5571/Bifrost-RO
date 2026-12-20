@@ -1,3 +1,4 @@
+// @ts-check
 // Overhead emotions: which picture of the game's emotion sprite each emotion is, and the chat commands that
 // show one (/!, /?, /ho, /lv, ...), as the original client has them. The picture is an action of
 // data/sprite/<effect folder>/emotion.act; the emotion's number (rAthena's emotion_type in clif.hpp) is what

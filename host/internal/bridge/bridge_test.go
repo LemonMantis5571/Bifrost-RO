@@ -232,3 +232,55 @@ func TestServerReplyBeforeHangupReachesTheClient(t *testing.T) {
 		t.Fatal("the WebSocket should close after the server hangs up")
 	}
 }
+
+func TestFailedDialDoesNotConsumeSessionSlot(t *testing.T) {
+	// Listen briefly to obtain an unused local port, then close it so dials fail immediately.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := listener.Addr().String()
+	_ = listener.Close()
+
+	live := startEcho(t)
+	handler, err := New(Config{Allow: []string{dead, live}, Token: "secret", MaxSessions: 1, DialTimeout: 500 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/ws", handler)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	// Dialing the dead target must fail with 502 and leave ActiveSessions at 0.
+	resp, err := http.Get(server.URL + "/ws?to=" + dead + "&token=secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("want 502, got %d", resp.StatusCode)
+	}
+	if got := handler.ActiveSessions(); got != 0 {
+		t.Fatalf("ActiveSessions = %d after failed dial, want 0", got)
+	}
+
+	// The single slot must still be free for a healthy target.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, wsURL(server, "to="+live+"&token=secret"), nil)
+	if err != nil {
+		t.Fatalf("live session rejected after failed dial: %v", err)
+	}
+	defer ws.CloseNow()
+	// Wait for one echo round-trip so the server handler has completed Accept and incremented ActiveSessions.
+	if err := ws.Write(ctx, websocket.MessageBinary, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ws.Read(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := handler.ActiveSessions(); got != 1 {
+		t.Fatalf("ActiveSessions = %d with live session, want 1", got)
+	}
+}

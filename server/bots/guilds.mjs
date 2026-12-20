@@ -1,3 +1,4 @@
+// @ts-check
 // Bifrost's independent guilds use the player's guild packets. The server owns membership,
 // diplomacy, skill points and castle possession. Only the founder nominations belong to Bifrost.
 import { objective, observeConquest, partners } from "./strategy.mjs"

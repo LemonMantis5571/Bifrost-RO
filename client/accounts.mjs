@@ -1,3 +1,4 @@
+// @ts-check
 // Rules for creating an account through rAthena's own registration (the "_M" / "_F" suffix on the name).
 // They are the limits the login server enforces; it answers every violation with the same refusal code, so the
 // sign-in screen checks them first and can say exactly what is wrong.

@@ -20,11 +20,20 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
 )
+
+// relayBufPool reuses 32 KiB copy buffers across sessions instead of allocating two per connection.
+var relayBufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, 32*1024)
+		return &buf
+	},
+}
 
 // Config describes a bridge.
 type Config struct {
@@ -113,12 +122,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.sessions.Add(1) > h.max {
-		h.sessions.Add(-1)
+	// Reject immediately when full without dialing the game server, but wait to reserve the slot until after
+	// dialing and the WebSocket handshake succeed so slow dials or refused origins do not occupy capacity.
+	if h.sessions.Load() >= h.max {
 		http.Error(w, "too many sessions", http.StatusServiceUnavailable)
 		return
 	}
-	defer h.sessions.Add(-1)
 
 	// Dial before upgrading, so an unreachable game server is a clean HTTP error instead of a dropped socket.
 	tcp, err := (&net.Dialer{Timeout: h.timeout}).DialContext(r.Context(), "tcp", dial)
@@ -136,6 +145,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ws.CloseNow()
 
+	if h.sessions.Add(1) > h.max {
+		h.sessions.Add(-1)
+		_ = ws.Close(websocket.StatusTryAgainLater, "too many sessions")
+		return
+	}
+	defer h.sessions.Add(-1)
+
 	// The pump ends when either side closes; cancelling the context then tears the other side down.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -146,8 +162,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	clientDone := make(chan struct{})
 	serverDone := make(chan struct{})
-	go func() { _, _ = io.Copy(tcp, conn); close(clientDone) }()
-	go func() { _, _ = io.Copy(conn, tcp); close(serverDone) }()
+	go func() {
+		buf := relayBufPool.Get().(*[]byte)
+		defer relayBufPool.Put(buf)
+		_, _ = io.CopyBuffer(tcp, conn, *buf)
+		close(clientDone)
+	}()
+	go func() {
+		buf := relayBufPool.Get().(*[]byte)
+		defer relayBufPool.Put(buf)
+		_, _ = io.CopyBuffer(conn, tcp, *buf)
+		close(serverDone)
+	}()
 	select {
 	case <-serverDone:
 		// The game server hung up, which is how rAthena refuses a bad login. Close the WebSocket properly

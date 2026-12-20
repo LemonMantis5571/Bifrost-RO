@@ -13,13 +13,22 @@
     "resolveJsonModule": true
   },
   "include": [
+    "client/accounts.mjs",
+    "client/emotions.mjs",
+    "client/mvp.mjs",
+    "client/protocol.mjs",
     "server/bots/types.d.ts",
     "server/bots/biolab.mjs",
+    "server/bots/careers.mjs",
     "server/bots/cities.mjs",
     "server/bots/events.mjs",
+    "server/bots/guilds.mjs",
+    "server/bots/recovery.mjs",
     "server/bots/scale.mjs",
     "server/bots/adventures.mjs",
+    "server/bots/siege.mjs",
     "server/bots/social.mjs",
+    "server/bots/workshop.mjs",
     "server/bots/world.mjs"
   ]
 }

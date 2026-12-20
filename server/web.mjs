@@ -51,6 +51,11 @@ class Cache {
   }
   set(key, value) {
     if (value.length > this.limit / 8) return
+    const previous = this.#entries.get(key)
+    if (previous) {
+      this.#entries.delete(key)
+      this.#size -= previous.length
+    }
     this.#entries.set(key, value)
     this.#size += value.length
     for (const [oldest, old] of this.#entries) {
@@ -66,6 +71,9 @@ class Cache {
 // `battleground` is the host's battleground bots ({ state, choose }), see battleground-crew.mjs.
 export async function startWeb({ assets, client, locale, token, cells, hd, battleground, spectate, preferences, world, log = () => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
+  const staticCache = new Map()
+  const staticCacheLimit = 64 * 1024 * 1024
+  let staticCacheSize = 0
   const pending = new Map()
   const unreadable = new Set()
   const assetsPrefix = `/assets/${token}/`
@@ -98,7 +106,31 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
   async function sendFile(request, response, file, type) {
     const info = await stat(file).catch(() => null)
     if (!info?.isFile()) return notFound(response)
-    response.writeHead(200, { "Content-Type": type, "Content-Length": info.size, "Cache-Control": "no-cache" })
+    const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`
+    if (request.headers["if-none-match"] === etag) {
+      response.writeHead(304, { "Content-Type": type, "Cache-Control": "no-cache", ETag: etag })
+      return response.end()
+    }
+    // Cache small text client files in memory keyed by mtime/size so sendBytes reuses gzipped copies across guests.
+    if (/^(?:text|application\/json|image\/svg)/.test(type) && info.size <= 4 * 1024 * 1024) {
+      let entry = staticCache.get(file)
+      if (!entry || entry.etag !== etag) {
+        const bytes = await readFile(file).catch(() => null)
+        if (!bytes) return notFound(response)
+        if (entry) {
+          staticCache.delete(file)
+          staticCacheSize -= entry.bytes.length
+        }
+        entry = { etag, bytes }
+        if (staticCacheSize + bytes.length <= staticCacheLimit) {
+          staticCache.set(file, entry)
+          staticCacheSize += bytes.length
+        }
+      }
+      response.setHeader("ETag", etag)
+      return sendBytes(request, response, entry.bytes, type, "no-cache", { compress: true })
+    }
+    response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-cache", ETag: etag, "Content-Length": info.size })
     if (request.method === "HEAD") return response.end()
     const stream = createReadStream(file)
     stream.on("error", () => response.destroy())
@@ -199,13 +231,19 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
           response.writeHead(403, { "Content-Type": "text/plain" })
           return response.end("Invalid invite")
         }
-        const map = await cells?.(name)
-        if (!map) return notFound(response, "The game server has no such map")
-        const body = Buffer.alloc(4 + map.cells.length)
-        body.writeUInt16LE(map.width, 0)
-        body.writeUInt16LE(map.height, 2)
-        body.set(map.cells, 4)
-        return await sendBytes(request, response, body, "application/octet-stream", name.startsWith("bw_") ? "private, no-cache" : "private, max-age=3600", { compress: true })
+        const dynamic = name.startsWith("bw_")
+        const cellKey = `cells:${name}`
+        let body = dynamic ? undefined : cache.get(cellKey)
+        if (!body) {
+          const map = await cells?.(name)
+          if (!map) return notFound(response, "The game server has no such map")
+          body = Buffer.alloc(4 + map.cells.length)
+          body.writeUInt16LE(map.width, 0)
+          body.writeUInt16LE(map.height, 2)
+          body.set(map.cells, 4)
+          if (!dynamic) cache.set(cellKey, body)
+        }
+        return await sendBytes(request, response, body, "application/octet-stream", dynamic ? "private, no-cache" : "private, max-age=3600", { compress: true })
       }
       if (pathname.startsWith("/locale/")) {
         if (!pathname.startsWith(localePrefix) || !/^[a-z0-9_/-]+\.json$/i.test(pathname.slice(localePrefix.length))) {

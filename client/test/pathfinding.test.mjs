@@ -140,3 +140,17 @@ test("a long walk is planned round what is in the way and taken in legs the serv
   assert.deepEqual(nextLeg(wall, 400, 400, at(210, 200), at(220, 200)), at(219, 200))
   assert.equal(nearestWalkable(() => false, 400, 400, at(220, 200)), undefined)
 })
+
+test("planRoute with a raw Uint8Array matches the callback route exactly", () => {
+  const width = 40
+  const height = 30
+  const cells = new Uint8Array(width * height).fill(1)
+  for (let y = 5; y < 25; y++) cells[y * width + 20] = 0
+  cells[26 * width + 20] = 1
+  const callback = (x, y) => cells[y * width + x] !== 0
+  const from = at(4, 15)
+  const to = at(35, 15)
+  assert.deepEqual(planRoute(cells, width, height, from, to), planRoute(callback, width, height, from, to))
+  assert.equal(planRoute(cells, width, height, from, at(20, 15)), undefined)
+  assert.deepEqual(planRoute(cells, width, height, from, from), [from])
+})

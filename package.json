@@ -1,6 +1,6 @@
 {
   "name": "bifrost",
-  "version": "0.11.5",
+  "version": "0.11.6",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
@@ -30,7 +30,7 @@
     "audit:locale": "node server/locale/audit.mjs .bifrost/locale/en"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "dependencies": {
     "yaml": "^2.9.1"

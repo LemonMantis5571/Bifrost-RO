@@ -11,24 +11,43 @@ type Source = "bifrost" | "game"
 export function LogsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [source, setSource] = useState<Source>("bifrost")
   const [text, setText] = useState("")
+  const [error, setError] = useState<string>()
+  const scroller = useRef<HTMLDivElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
+  const stickToBottom = useRef(true)
 
   useEffect(() => {
     if (!open) return
     let alive = true
     const read = async () => {
-      const next = source === "bifrost" ? await window.bifrost.logs() : await window.bifrost.gameServerLog()
-      if (alive) setText(next)
+      try {
+        const next = source === "bifrost" ? await window.bifrost.logs() : await window.bifrost.gameServerLog()
+        if (alive) {
+          setError(undefined)
+          setText(next)
+        }
+      } catch (err) {
+        if (alive) setError(err instanceof Error ? err.message : String(err))
+      }
     }
-    read()
-    const timer = setInterval(read, source === "bifrost" ? 1500 : 5000)
+    stickToBottom.current = true
+    void read()
+    const timer = setInterval(() => void read(), source === "bifrost" ? 1500 : 5000)
     return () => {
       alive = false
       clearInterval(timer)
     }
   }, [open, source])
 
-  useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [text])
+  useEffect(() => {
+    if (stickToBottom.current) bottom.current?.scrollIntoView({ block: "end" })
+  }, [text])
+
+  const handleScroll = () => {
+    const el = scroller.current
+    if (!el) return
+    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -53,8 +72,12 @@ export function LogsDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             </Button>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted p-3">
-          <pre className="selectable font-mono text-xs leading-relaxed whitespace-pre-wrap">{text || "Nothing yet."}</pre>
+        <div ref={scroller} onScroll={handleScroll} className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted p-3">
+          {error ? (
+            <p className="text-sm text-destructive">Could not read logs: {error}</p>
+          ) : (
+            <pre className="selectable font-mono text-xs leading-relaxed whitespace-pre-wrap">{text || "Nothing yet."}</pre>
+          )}
           <div ref={bottom} />
         </div>
       </DialogContent>

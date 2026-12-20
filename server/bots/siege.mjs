@@ -1,3 +1,4 @@
+// @ts-check
 // How a bot player sees a castle during the War of Emperium (Bifrost's own bot logic). As in a battleground
 // (battle.mjs), the class AI fights monsters, so players of other guilds are shown to it as monsters; the
 // Emperium and the guardians already are monsters, and rAthena decides which of them a guild may hit. A bot in

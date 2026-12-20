@@ -244,7 +244,7 @@ export function stepToward(grid, from, to, maxSteps = 10) {
   const walk = (x, y) => isWalkable(grid, x, y)
   let route
   if (maxSteps < 14) {
-    route = planRoute(walk, grid.width, grid.height, from, goal)
+    route = planRoute(grid.cells, grid.width, grid.height, from, goal)
     if (route && route.length > 1) {
       for (let index = Math.min(route.length - 1, maxSteps); index >= 1; index--) {
         if (legOk(grid, from, route[index])) return route[index]
@@ -254,7 +254,7 @@ export function stepToward(grid, from, to, maxSteps = 10) {
   const leg = nextLeg(walk, grid.width, grid.height, from, goal)
   if (!leg || legOk(grid, from, leg)) return leg
   // The route planned above, when there is one: the same search again would only find it again.
-  route ??= planRoute(walk, grid.width, grid.height, from, goal)
+  route ??= planRoute(grid.cells, grid.width, grid.height, from, goal)
   for (let index = Math.min(route?.length - 1 || 0, 17); index >= 1; index--) if (legOk(grid, from, route[index])) return route[index]
   return undefined
 }
@@ -287,13 +287,12 @@ export function walkDurationMs(grid, from, to, speed = 150) {
  */
 export function planWalk(grid, from, to) {
   if (!grid || !from || !to) return undefined
-  const walk = (x, y) => isWalkable(grid, x, y)
   // Unreachable from here: no route, at once (areasOf), not a search of every cell of a 400 by 400 field.
   const goal = reachableGoal(grid, from, to)
   // As many cells as the map has: planRoute's default of 60,000 stopped short of a portal across a 400 by 400
   // field (gef_fild10 to gef_fild03, 382 steps; pay_fild01 to moc_fild03, 741), the walk found no leg, and the
   // leader gave the portal up after seven tries.
-  return goal ? planRoute(walk, grid.width, grid.height, from, goal, Math.max(60000, grid.width * grid.height)) : undefined
+  return goal ? planRoute(grid.cells, grid.width, grid.height, from, goal, Math.max(60000, grid.width * grid.height)) : undefined
 }
 
 // Bots often arrive on the same warp cell and cross the field to the same exit. Share only those
@@ -363,7 +362,7 @@ export function canReach(grid, from, to, limit = 4000) {
   if (findPath(walk, grid.width, grid.height, from, to)) return true
   const goal = walk(to.x, to.y) ? to : nearestWalkable(walk, grid.width, grid.height, to, 3)
   if (!goal) return false
-  return Boolean(planRoute(walk, grid.width, grid.height, from, goal, limit))
+  return Boolean(planRoute(grid.cells, grid.width, grid.height, from, goal, limit))
 }
 
 /** Finds the closest visible warp portal reachable in the current room/area (used for ET floor gates). */

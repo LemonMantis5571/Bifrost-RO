@@ -1,3 +1,4 @@
+// @ts-check
 // Authoritative Pre-Renewal MVP monster IDs (from rAthena db/pre-re/mob_db.yml where MvpExp > 0).
 export const mvpMobIds = new Set([
   1038, 1039, 1046, 1059, 1086, 1087, 1112, 1115, 1147, 1150, 1157, 1159, 1190,

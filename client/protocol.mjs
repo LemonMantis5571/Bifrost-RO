@@ -1,3 +1,4 @@
+// @ts-check
 import { mapPacketLengths } from "./map-packets.mjs"
 
 const variable = -1
