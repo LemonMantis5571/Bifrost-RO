@@ -21,6 +21,7 @@ import { NO_FOG, SKY_COLOR, WorldMesh } from "./terrain.mjs"
 import { fogFor, parseFogTable } from "../formats/fog.mjs"
 import { WaterSurface } from "./water.mjs"
 import { Effects, elementNames } from "./effects.mjs"
+import { DamageNumbers, MOST_HITS, hitPace } from "./damage.mjs"
 import { Glow } from "./glow.mjs"
 import { WeatherSystem } from "./weather.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
@@ -128,6 +129,9 @@ export class Scene {
     this.assets = assets
     this.locale = locale
     this.labels = labelRoot
+    // Damage numbers drawn with the install's own pictures, as the original client draws them (damage.mjs); plain text until
+    // they load, and for good when the install lacks them.
+    this.damage = new DamageNumbers(assets, labelRoot)
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: false })
     if (!gl) throw new Error("WebGL 2 is not available.")
     this.gl = gl
@@ -250,6 +254,7 @@ export class Scene {
     const before = this.display
     this.display = { ...display }
     this.sprites.sharp = display.sharp
+    this.damage.sharp = display.sharp
     if (this.effects) this.effects.clarity = display.effects ?? "full"
     if (this.weather) this.weather.enabled = display.weather !== false && display.effects !== "minimal"
     if (display.smooth !== before.smooth) this.#resmooth()
@@ -316,6 +321,8 @@ export class Scene {
     this.selfDead = false
     this.map = map
     this.weather.setMap(map)
+    // The damage numbers' pictures, read once from the install when a map is first entered.
+    this.damage.load()
     // rAthena tells the character's cart again on every map (clif_spawn and clif_parse_LoadEndAck).
     this.selfCart = 0
     this.selfId = accountId
@@ -565,6 +572,7 @@ export class Scene {
     this.groundItems.clear()
     for (const floater of this.floaters) floater.element.remove()
     this.floaters = []
+    this.damage.clear()
     this.later = []
     this.effects.clear()
     for (const unit of this.units.values()) unit.effect.stop()
@@ -956,22 +964,35 @@ export class Scene {
               && (event.critical || (event.skill && event.damage > 0))) this.effects.play("hit", this.#follow(target), { start: time })
             const tone = event.target === this.selfId ? "taken" : event.critical ? "critical" : event.source === this.selfId ? "dealt" : "other"
             if (event.damage > 0 && hits > 1) {
-              // Classic RO cascading multi-hit numbers followed by a bold yellow total.
-              const shownHits = Math.min(hits, 10)
+              // The hits of one blow appear 0.2 seconds apart, each putting up the running total over the target, the last
+              // the whole amount (the original client: Double Attack, Sonic Blow, Cold Bolt; damage.mjs).
+              const shownHits = Math.min(hits, MOST_HITS)
               const perHit = Math.max(1, Math.floor(event.damage / hits))
-              const spacing = effect?.hitTurn ? 200 : Math.min(130, Math.max(70, Math.floor(420 / shownHits)))
+              const spacing = this.damage.ready ? hitPace(shownHits) : effect?.hitTurn ? 200 : Math.min(130, Math.max(70, Math.floor(420 / shownHits)))
               for (let i = 0; i < shownHits; i++) {
                 const when = time + i * spacing
-                if (i === 0) this.#float(target, String(perHit), tone, time)
+                const sofar = i + 1 === shownHits ? event.damage : perHit * (i + 1)
+                const show = t => {
+                  this.#hitNumber(target, perHit, tone, event.critical, t)
+                  if (this.damage.ready) this.damage.total(target, sofar, t, this.#feet)
+                }
+                if (i === 0) show(time)
                 else this.later.push({ at: when, run: t => {
-                  this.#float(target, String(perHit), tone, t)
+                  show(t)
                   if (weaponHit) this.#sound(hitSound(weapon), target, t)
                   if (effect?.hitTurn || (effect?.hitBuiltin && i < 5)) playHit(t)
                 } })
               }
-              this.later.push({ at: time + shownHits * spacing + 40, run: t => this.#float(target, String(event.damage), "total", t) })
+              if (!this.damage.ready) this.later.push({ at: time + shownHits * spacing + 40, run: t => this.#float(target, String(event.damage), "total", t) })
+            } else if (event.damage > 0) {
+              this.#hitNumber(target, event.damage, tone, event.critical, time)
+            } else if (this.damage.ready) {
+              // LUCKY!! over the one who dodged; a Miss over the one who swung, red when it is the player's own.
+              const swinger = this.actors.get(event.source)
+              if (event.lucky) this.damage.lucky(target, time, this.#head)
+              else if (swinger) this.damage.miss(swinger, event.source === this.selfId, time, this.#feet)
             } else {
-              this.#float(target, event.damage > 0 ? String(event.damage) : event.lucky ? "Lucky" : "Miss", event.damage > 0 ? tone : "miss", time)
+              this.#float(target, event.lucky ? "Lucky" : "Miss", "miss", time)
             }
           },
         })
@@ -998,7 +1019,7 @@ export class Scene {
       }
       case "recovery": {
         const self = this.actors.get(this.selfId)
-        if (self && event.amount > 0) this.#float(self, `+${event.amount}`, event.stat === "sp" ? "mana" : "heal", now)
+        if (self && event.amount > 0) this.#heal(self, event.amount, event.stat === "sp", now)
         break
       }
       case "skillEffect": {
@@ -1014,7 +1035,7 @@ export class Scene {
         }
         if (effect?.notifyOnly && event.ok === false) break
         if (!effect?.noUseMotion && !effect?.impactOnly) source?.skillMotion(now, { skill: event.skill, towards: target && target !== source ? target.position(now) : undefined })
-        if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#float(target, `+${event.amount}`, "heal", now)
+        if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#heal(target, event.amount, false, now)
         const isChamp = source?.look?.job === 4016
         const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, { start: now, ...extra })
         if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now })
@@ -2349,7 +2370,26 @@ export class Scene {
     this.#setMana(self, sp, maxSp)
   }
 
-  // A number or word that rises from an actor's head and fades: damage, a miss, healing, a level up.
+  // Where a damage number stands: the actor's feet, or the top of its sprite, when the blow lands.
+  #feet = (actor, now) => actor.anchorPoint(this.heightAt, now)
+  #head = (actor, now) => actor.headPoint(this.camera, this.heightAt, now)
+
+  // One hit's number: the install's pictures when they are loaded, plain text otherwise.
+  #hitNumber(actor, value, tone, critical, now) {
+    if (actor.opacity(now) <= 0) return
+    if (!this.damage.ready) return this.#float(actor, String(value), tone, now)
+    // A critical is yellow on its star whoever it lands on, the player too: red digits on the red star cannot be read.
+    // The number drifts and climbs by the facing of the one hit (damage.mjs, driftOf and liftOf).
+    this.damage.hit(actor, value, critical ? "critical" : tone === "taken" ? "taken" : "dealt", critical, now, this.#feet, actor.direction)
+  }
+
+  #heal(actor, amount, mana, now) {
+    if (actor.opacity(now) <= 0) return
+    if (!this.damage.ready) return this.#float(actor, `+${amount}`, mana ? "mana" : "heal", now)
+    this.damage.heal(actor, amount, mana, now, this.#feet)
+  }
+
+  // A number or word that rises from an actor's head and fades: the plain text used when the install has no damage pictures.
   #float(actor, text, tone, now) {
     if (actor.opacity(now) <= 0) return
     const element = document.createElement("div")
@@ -2427,6 +2467,9 @@ export class Scene {
       floater.element.style.opacity = age < 0.66 ? "1" : String(Math.max(0, 1 - (age - 0.66) / 0.34))
       return true
     })
+    // The camera's right and up axes, as headPoint lifts a billboard along them.
+    const view = this.camera.view
+    this.damage.update(now, point => this.camera.project(point, width, height), [view[1], view[5], view[9]], [view[0], view[4], view[8]])
   }
 }
 
