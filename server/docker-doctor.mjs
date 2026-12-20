@@ -4,7 +4,7 @@
 // launcher.mjs). On Windows they also catch what most often stops Docker Desktop there: WSL missing or out of
 // date, virtualization turned off in the firmware, and the engine set to Windows containers.
 import { spawnSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { dockerAccessDenied, dockerAccessProblem, dockerIsRunning, hasCommand } from "./launcher.mjs"
@@ -81,8 +81,8 @@ export function windowsVirtualization({ run = runCommand } = {}) {
 // The project's Compose name, which compose.yml fixes to bifrost unless COMPOSE_PROJECT_NAME says otherwise.
 export const composeProject = (env = process.env) => env.COMPOSE_PROJECT_NAME || "bifrost"
 
-// A Bifrost game server of the same Compose project that runs from another folder, as { folder }, or undefined.
-// Starting this one would take its containers over and sign its players out.
+// A Bifrost game server of the same Compose project that runs from another folder, as { folder, configFile }, or
+// undefined. Starting this one would take its containers over and sign its players out.
 export function otherBifrost({ root, project = composeProject(), run = runCommand }) {
   const result = run("docker", ["compose", "ls", "--format", "json"])
   if (result.status !== 0) return undefined
@@ -96,9 +96,46 @@ export function otherBifrost({ root, project = composeProject(), run = runComman
   for (const entry of Array.isArray(listed) ? listed : []) {
     if (entry?.Name !== project || !/running/i.test(entry.Status ?? "")) continue
     const files = String(entry.ConfigFiles ?? "").split(",").filter(Boolean)
-    if (files.length && !files.some(file => same(path.dirname(file), root))) return { folder: path.dirname(files[0]) }
+    if (files.length && !files.some(file => same(path.dirname(file), root))) {
+      return { folder: path.dirname(files[0]), configFile: files[0] }
+    }
   }
   return undefined
+}
+
+// Arguments passed to `docker` to gracefully stop another Bifrost's game server containers so characters are saved.
+export function otherBifrostStopArgs(other) {
+  return ["compose", "-f", other.configFile, "stop", "--timeout", "30"]
+}
+
+// Reads the local invite and admin links from another running Bifrost's `.bifrost/host.json`, if it answers locally.
+export async function readOtherHostLinks(folder, { read = file => readFileSync(file, "utf8"), fetchImpl = fetch } = {}) {
+  try {
+    const info = JSON.parse(read(path.join(folder, ".bifrost", "host.json")))
+    const isLocalHttp = value => {
+      if (typeof value !== "string") return false
+      try {
+        const parsed = new URL(value)
+        return parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+      } catch {
+        return false
+      }
+    }
+    const probeOk = async value => {
+      if (!isLocalHttp(value)) return false
+      const probe = new URL("/", value)
+      const response = await fetchImpl(probe, { method: "HEAD", signal: AbortSignal.timeout(1000) }).catch(() => undefined)
+      return Boolean(response?.ok)
+    }
+    const [gameOk, adminOk] = await Promise.all([probeOk(info?.invite), probeOk(info?.admin)])
+    if (!gameOk && !adminOk) return undefined
+    return {
+      ...(gameOk ? { gameUrl: info.invite } : {}),
+      ...(adminOk ? { adminUrl: info.admin } : {}),
+    }
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -169,7 +206,13 @@ export function dockerChecklist({
   if (compose && root) {
     const other = otherBifrost({ root, project: composeProject(env), run })
     add(other
-      ? { id: "other-bifrost", label: "No other Bifrost is running", problem: `Bifrost is already running from ${other.folder}. Stop it there first (close its window, or press Ctrl+C in it), then press Check again.` }
+      ? {
+          id: "other-bifrost",
+          label: "No other Bifrost is running",
+          fix: "stop-other-bifrost",
+          folder: other.folder,
+          problem: `Bifrost is already running from ${other.folder}. Open that running game directly, or stop it here so this app can take over (characters are saved before stopping).`,
+        }
       : { id: "other-bifrost", ok: true, label: "No other Bifrost is running" })
   }
   return rows

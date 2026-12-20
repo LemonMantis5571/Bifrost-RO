@@ -762,6 +762,44 @@ $("#create-account-form").addEventListener("submit", async event => {
   }
 })
 
+// In-page prompt replacement: Electron disables window.prompt().
+function askInput({ title, message, value = "", placeholder = "", type = "text", confirmLabel = "OK" }) {
+  return new Promise(resolve => {
+    const dialog = $("#prompt-modal")
+    const form = $("#prompt-form")
+    const input = $("#prompt-modal-input")
+    const cancel = $("#prompt-cancel")
+    $("#prompt-modal-title").textContent = title
+    $("#prompt-modal-message").textContent = message
+    $("#prompt-confirm").textContent = confirmLabel
+    input.type = type
+    input.placeholder = placeholder
+    input.value = value
+    let settled = false
+    const finish = result => {
+      if (settled) return
+      settled = true
+      form.removeEventListener("submit", onSubmit)
+      cancel.removeEventListener("click", onCancel)
+      dialog.removeEventListener("close", onClose)
+      if (dialog.open) dialog.close()
+      resolve(result)
+    }
+    const onSubmit = event => {
+      event.preventDefault()
+      finish(input.value)
+    }
+    const onCancel = () => finish(null)
+    const onClose = () => finish(null)
+    form.addEventListener("submit", onSubmit)
+    cancel.addEventListener("click", onCancel)
+    dialog.addEventListener("close", onClose)
+    dialog.showModal()
+    input.focus()
+    input.select()
+  })
+}
+
 // Account actions
 $("#account-search").addEventListener("input", renderAccounts)
 $("#accounts-body").addEventListener("click", async event => {
@@ -769,7 +807,12 @@ $("#accounts-body").addEventListener("click", async event => {
   if (!button) return
   try {
     if (button.dataset.accKp) {
-      const next = prompt(`Set Kafra Points (#KAFRAPOINTS) for ${button.dataset.name} (prefix with + or - to add/subtract):`, button.dataset.cur)
+      const next = await askInput({
+        title: `Kafra Points · ${button.dataset.name}`,
+        message: "Set #KAFRAPOINTS (prefix with + or - to add or subtract).",
+        value: button.dataset.cur ?? "0",
+        confirmLabel: "Update",
+      })
       if (next === null || !next.trim()) return
       const trimmed = next.trim()
       const mode = /^[+-]/.test(trimmed) ? "add" : "set"
@@ -777,7 +820,12 @@ $("#accounts-body").addEventListener("click", async event => {
       showToast("Kafra Points updated. Player may need to relog if online.")
       await refreshAll()
     } else if (button.dataset.accGroup) {
-      const next = prompt(`Set GM group ID for ${button.dataset.name} (0 = Player, 99 = Admin):`, button.dataset.cur)
+      const next = await askInput({
+        title: `GM Level · ${button.dataset.name}`,
+        message: "Set GM group ID (0 = Player, 99 = Admin).",
+        value: button.dataset.cur ?? "0",
+        confirmLabel: "Update",
+      })
       if (next === null) return
       await api(`/api/accounts/${button.dataset.accGroup}`, { method: "PATCH", body: { groupId: Number(next) } })
       showToast("Account GM group updated.")
@@ -792,7 +840,13 @@ $("#accounts-body").addEventListener("click", async event => {
       showToast(button.dataset.next === "1" ? "Account banned." : "Account unbanned.")
       await refreshAll()
     } else if (button.dataset.accPass) {
-      const password = prompt(`New password for ${button.dataset.name} (4-23 characters, no spaces):`)
+      const password = await askInput({
+        title: `Change password · ${button.dataset.name}`,
+        message: "Enter a new password (4-23 characters, no spaces).",
+        type: "password",
+        placeholder: "New password",
+        confirmLabel: "Save password",
+      })
       if (!password) return
       await api(`/api/accounts/${button.dataset.accPass}`, { method: "PATCH", body: { password } })
       showToast("Password updated.")
@@ -821,7 +875,12 @@ $("#storage-body").addEventListener("click", async event => {
 })
 
 $("#btn-wipe-accounts").addEventListener("click", async () => {
-  const answer = prompt('This deletes EVERY player account, character, inventory, storage, party, and guild.\nType WIPE to confirm:')
+  const answer = await askInput({
+    title: "Wipe all player accounts",
+    message: "This deletes EVERY player account, character, inventory, storage, party, and guild. Type WIPE to confirm.",
+    placeholder: "WIPE",
+    confirmLabel: "Wipe everything",
+  })
   if (answer !== "WIPE") return
   try {
     await api("/api/accounts/wipe", { method: "POST", body: { confirm: "WIPE" } })

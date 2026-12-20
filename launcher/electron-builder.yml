@@ -24,7 +24,7 @@ extraResources:
     to: worker
   - from: build
     to: icons
-    filter: ["*.png"]
+    filter: ["*.png", "*.ico"]
 asar: true
 electronLanguages: [en-US]
 artifactName: Bifrost-Setup-${version}-${os}-${arch}.${ext}
@@ -38,7 +38,7 @@ publish:
 # cloudflared run on one, so each architecture is bundled and packaged on its own.
 win:
   target: nsis
-  icon: build/icon.png
+  icon: build/icon.ico
   # No code signing yet (docs in launcher/README.md): Windows SmartScreen warns on the first run.
   signAndEditExecutable: true
 

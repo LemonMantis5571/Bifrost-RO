@@ -9,11 +9,14 @@ export interface CheckRow {
   problem?: string
   fix?: Fix
   url?: string
+  folder?: string
+  gameUrl?: string
+  adminUrl?: string
   waiting?: boolean
 }
 
 // What a checklist button does.
-export type Fix = "download" | "open-docker" | "install-wsl" | "update-wsl" | "linux-containers" | "virtualization-help"
+export type Fix = "download" | "open-docker" | "install-wsl" | "update-wsl" | "linux-containers" | "virtualization-help" | "stop-other-bifrost"
 
 // How friends join: not at all, through a Cloudflare link, or on the same Wi-Fi.
 export type ShareMode = "off" | "cloudflare" | "lan"
@@ -60,6 +63,71 @@ export interface StartOptions {
   battlegroundBots: BattlegroundBots
 }
 
+export interface NpcInfo {
+  key: string
+  group: "progression" | "qol" | "sandbox" | "battleground"
+  name: string
+  detail: string
+}
+
+export interface ServerRates {
+  baseExp: number
+  jobExp: number
+  questExp: number
+  mvpExp: number
+  dropCommon: number
+  dropEquip: number
+  dropCard: number
+  dropMvp: number
+  dropHeal: number
+  dropUse: number
+  mvpHpRate: number
+  maxAspd: number
+  maxStat: number
+  instantCastDex: number
+  deathPenaltyBase: number
+  deathPenaltyJob: number
+  partyShareGap: number
+  partyEvenBonus: number
+  multiLevelUp: boolean
+  unlimitedArrows: boolean
+  noSkillItems: boolean
+  pkMode: boolean
+  playerCommands: boolean
+  allowRegister: boolean
+  helpers: boolean
+  startPoint: "prontera" | "novice_grounds"
+  warperMode: "all" | "towns_only"
+  npcs: Record<string, boolean>
+  battlegroundBots: boolean
+  battlegroundTier: "budget" | "standard" | "bis"
+  battlegroundAnnounce: boolean
+  botMvpHunts: boolean
+  botZenyRefill: boolean
+  motd: string
+  customBattleConf: string
+}
+
+export interface ServerPresetInfo {
+  id: string
+  name: string
+  summary: string
+  patch: Partial<ServerRates>
+}
+
+export interface RatePresetInfo {
+  id: string
+  name: string
+  rates: Partial<ServerRates>
+}
+
+export interface AdminConfig {
+  rates: ServerRates
+  serverPresets: ServerPresetInfo[]
+  ratePresets: RatePresetInfo[]
+  npcCatalog: NpcInfo[]
+}
+
 export interface UpdateState {
   state: "available" | "downloading" | "ready" | "error"
   version?: string
@@ -83,6 +151,7 @@ export interface LauncherState {
   phase: Phase
   checklist: CheckRow[]
   checking: boolean
+  busyFix?: Fix
   folder?: string
   folderOk: boolean
   folderProblem?: string
@@ -102,6 +171,10 @@ export interface LauncherState {
   options: StartOptions
   // The options the running host started with, to tell when a change needs a restart.
   runningOptions?: StartOptions
+  adminConfig?: AdminConfig
+  savingConfig: boolean
+  configError?: string
+  configNotice?: string
 }
 
 export type Action =
@@ -113,11 +186,16 @@ export type Action =
   | { type: "stop" }
   | { type: "restart" }
   | { type: "options"; options: Partial<StartOptions> }
+  | { type: "save-rates"; patch: Partial<ServerRates>; restart?: boolean }
+  | { type: "apply-preset"; presetId: string }
   | { type: "share"; mode: ShareMode }
   | { type: "play"; where?: PlayIn }
   | { type: "play-in"; where: PlayIn }
   | { type: "copy"; text: string }
   | { type: "open-admin" }
+  | { type: "open-admin-window" }
+  | { type: "open-other-game"; url: string }
+  | { type: "open-other-admin"; url: string }
   | { type: "open-url"; url: string }
   | { type: "show-logs-folder" }
   | { type: "show-error-log" }
@@ -125,10 +203,14 @@ export type Action =
   | { type: "install-update" }
   | { type: "quit" }
 
+export type AdminMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
+
 export interface LauncherApi {
   state(): Promise<LauncherState>
   onState(listener: (state: LauncherState) => void): () => void
   act(action: Action): Promise<void>
   logs(): Promise<string>
   gameServerLog(): Promise<string>
+  adminApi<T = unknown>(method: AdminMethod, path: string, body?: unknown): Promise<T>
+  backupDatabase(): Promise<{ saved?: string; canceled?: boolean }>
 }

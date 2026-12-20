@@ -16,7 +16,7 @@ const bifrost = file => import(pathToFileURL(path.join(root, file)).href)
 // Console programs started from here would each open a window of their own on Windows (hide-consoles.mjs).
 if (process.platform === "win32") hideConsoles(childProcess)
 
-const { withDockerOnPath, dockerChecklist, composeProject } = await bifrost("server/docker-doctor.mjs")
+const { withDockerOnPath, dockerChecklist, composeProject, otherBifrost, otherBifrostStopArgs, readOtherHostLinks } = await bifrost("server/docker-doctor.mjs")
 // Docker installed a minute ago is not yet on this process's PATH, and on macOS an app never sees /usr/local/bin.
 Object.assign(process.env, withDockerOnPath(process.env))
 
@@ -95,6 +95,63 @@ async function savedOptions() {
   return { helpers, battlegroundBots: rates.battlegroundBots ? rates.battlegroundTier : "off" }
 }
 
+async function adminConfig() {
+  return {
+    rates: await admin.readSavedRates(root),
+    serverPresets: admin.serverPresets,
+    ratePresets: admin.ratePresets,
+    npcCatalog: admin.npcCatalog,
+  }
+}
+
+// Saves rates/rules/NPCs to `.bifrost/admin-rates.json`, and pushes them to the running admin API when
+// either no restart is needed (NPC switches, Warper mode, BG settings) or the player confirmed a restart.
+async function saveRates({ patch = {}, restart = false } = {}) {
+  const previous = await admin.readSavedRates(root)
+  const merged = admin.validateRates({
+    ...previous,
+    ...patch,
+    npcs: patch.npcs ? { ...previous.npcs, ...patch.npcs } : previous.npcs,
+  })
+  const requiresRestart = admin.settingsRequireRestart(previous, merged)
+  let saved
+  let pushedLive = false
+  if (host) {
+    const adminUrl = host.links?.().admin
+    if (adminUrl && (!requiresRestart || restart)) {
+      try {
+        const parsed = new URL(adminUrl)
+        const token = new URLSearchParams(parsed.hash.slice(1)).get("admin") ?? ""
+        const response = await fetch(`${parsed.origin}/api/rates`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(merged),
+          signal: AbortSignal.timeout(45_000),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(data.error ?? `Admin API returned ${response.status}`)
+        saved = data.rates ?? await admin.readSavedRates(root)
+        pushedLive = true
+      } catch (error) {
+        if (restart) throw error
+        console.warn(`Could not push live settings (${error.message}); saved for next start.`)
+      }
+    }
+  }
+  if (!saved) saved = await admin.saveRates(root, merged)
+  return {
+    config: {
+      rates: saved,
+      serverPresets: admin.serverPresets,
+      ratePresets: admin.ratePresets,
+      npcCatalog: admin.npcCatalog,
+    },
+    options: await savedOptions(),
+    requiresRestart,
+    pushedLive,
+  }
+}
+
 // The saved Ragnarok folder when it is still usable, else the folders found on this computer to choose from.
 async function gameFolder({ folder } = {}) {
   if (folder) {
@@ -113,9 +170,72 @@ async function gameFolder({ folder } = {}) {
 
 const number = value => (value === undefined || value === "" ? undefined : Number(value))
 
+const allowedAdminMethods = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"])
+
+function liveAdminTarget() {
+  const adminUrl = host?.links?.().admin
+  if (!adminUrl) throw new Error("Start Bifrost first to access live admin tools.")
+  const parsed = new URL(adminUrl)
+  if (parsed.protocol !== "http:" || (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost")) {
+    throw new Error("Admin URL is not local.")
+  }
+  const token = new URLSearchParams(parsed.hash.slice(1)).get("admin") ?? ""
+  return { origin: parsed.origin, token }
+}
+
+async function adminApi({ method = "GET", apiPath = "", body }) {
+  if (!allowedAdminMethods.has(method)) throw new Error(`Invalid admin method: ${method}`)
+  if (typeof apiPath !== "string" || !apiPath.startsWith("/api/") || apiPath.includes("..")) {
+    throw new Error("Invalid admin API path.")
+  }
+  const { origin, token } = liveAdminTarget()
+  const response = await fetch(`${origin}${apiPath}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30_000),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error ?? `Admin API returned ${response.status}`)
+  return data
+}
+
+async function backupDatabase() {
+  const { origin, token } = liveAdminTarget()
+  const response = await fetch(`${origin}/api/server/backup`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(120_000),
+  })
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.error ?? `Backup failed (${response.status})`)
+  }
+  return { sql: await response.text() }
+}
+
 const methods = {
-  checklist: () => dockerChecklist({ root }),
+  async checklist() {
+    const rows = dockerChecklist({ root })
+    const other = rows.find(row => row.id === "other-bifrost" && !row.ok && row.folder)
+    if (other) {
+      const links = await readOtherHostLinks(other.folder)
+      if (links) Object.assign(other, links)
+    }
+    return rows
+  },
   openDocker: () => launcher.launchDockerDesktop(),
+  // Gracefully stops another Bifrost's game server containers (found live, never from an untrusted path).
+  stopOtherBifrost: () => new Promise(resolve => {
+    const other = otherBifrost({ root })
+    if (!other) return resolve({ stopped: true })
+    const child = childProcess.spawn("docker", otherBifrostStopArgs(other), { cwd: other.folder, stdio: ["ignore", "inherit", "inherit"] })
+    child.on("error", () => resolve({ stopped: false, folder: other.folder }))
+    child.on("close", code => resolve({ stopped: code === 0, folder: other.folder }))
+  }),
   gameFolder,
   async saveGameFolder({ folder }) {
     const result = await gameFolder({ folder })
@@ -123,6 +243,10 @@ const methods = {
     return result
   },
   options: () => savedOptions(),
+  adminConfig,
+  saveRates,
+  adminApi,
+  backupDatabase,
   // Whether a newer Bifrost is out, as npm start says it (server/releases.mjs): the macOS app, which cannot update
   // itself until it is signed, shows it with a Download button.
   updateStatus: ({ current }) => releases.updateStatus({ current }),

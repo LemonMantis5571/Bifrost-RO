@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import path from "node:path"
 import { test } from "node:test"
 import {
-  decodeOutput, dockerChecklist, dockerDesktopRunning, otherBifrost, parseWslVersion, withDockerOnPath, wslVersionOk,
+  decodeOutput, dockerChecklist, dockerDesktopRunning, otherBifrost, otherBifrostStopArgs, parseWslVersion, readOtherHostLinks, withDockerOnPath, wslVersionOk,
 } from "../docker-doctor.mjs"
 
 const utf16 = text => Buffer.from(text, "utf16le")
@@ -69,12 +69,32 @@ test("another Bifrost's game server running from another folder stops this one f
   const elsewhere = JSON.stringify([{ Name: "bifrost", Status: "running(2)", ConfigFiles: path.resolve("/code/Bifrost/compose.yml") }])
   const rows = dockerChecklist({ platform: "linux", env: {}, root, run: computer({ composeList: elsewhere }), has: () => true, running: () => true })
   assert.equal(rows.at(-1).id, "other-bifrost")
+  assert.equal(rows.at(-1).fix, "stop-other-bifrost")
+  assert.equal(rows.at(-1).folder, path.dirname(path.resolve("/code/Bifrost/compose.yml")))
   assert.match(rows.at(-1).problem, /already running from .*Bifrost/)
+  assert.deepEqual(otherBifrostStopArgs({ configFile: path.resolve("/code/Bifrost/compose.yml") }), ["compose", "-f", path.resolve("/code/Bifrost/compose.yml"), "stop", "--timeout", "30"])
   // The same folder, a stopped project, or another project name are all fine.
   const here = JSON.stringify([{ Name: "bifrost", Status: "running(2)", ConfigFiles: path.join(root, "compose.yml") }])
   assert.equal(otherBifrost({ root, run: computer({ composeList: here }) }), undefined)
   assert.equal(otherBifrost({ root, run: computer({ composeList: elsewhere.replace("running(2)", "exited(2)") }) }), undefined)
   assert.equal(otherBifrost({ root, project: "bifrost-test", run: computer({ composeList: elsewhere }) }), undefined)
+})
+
+test("readOtherHostLinks returns only reachable local invite and admin links", async () => {
+  const sample = JSON.stringify({
+    invite: "http://127.0.0.1:8099/#invite=abc",
+    admin: "http://127.0.0.1:8100/#admin=xyz",
+  })
+  const live = await readOtherHostLinks("/code/Bifrost", {
+    read: () => sample,
+    fetchImpl: async url => ({ ok: String(url).startsWith("http://127.0.0.1:8099/") }),
+  })
+  assert.deepEqual(live, { gameUrl: "http://127.0.0.1:8099/#invite=abc" })
+  const remote = await readOtherHostLinks("/code/Bifrost", {
+    read: () => JSON.stringify({ invite: "https://example.com/#invite=abc" }),
+    fetchImpl: async () => ({ ok: true }),
+  })
+  assert.equal(remote, undefined)
 })
 
 test("WSL's version is read in any language, and Docker Desktop's minimum is enforced", () => {

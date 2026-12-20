@@ -8,7 +8,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, shell, Tray } from "electron"
 import electronUpdater from "electron-updater"
-import type { Action, CheckRow, LauncherState, PlayIn, ShareMode, StartOptions } from "../shared/api"
+import type { Action, AdminConfig, CheckRow, LauncherState, PlayIn, ServerRates, ShareMode, StartOptions } from "../shared/api"
 import { changeOptions, defaultOptions, startParams, type SavedHostOptions } from "../shared/options"
 import { withPatience } from "./checks"
 import { applyEvent, freshSteps, startingState, type HostEvent } from "./events"
@@ -28,6 +28,12 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(appDir, "bu
 const bundleDir = path.join(resources, "bifrost")
 const workerScript = app.isPackaged ? path.join(process.resourcesPath, "worker", "worker.mjs") : path.join(appDir, "worker", "worker.mjs")
 const iconDir = app.isPackaged ? path.join(process.resourcesPath, "icons") : path.join(appDir, "build")
+const windowIconPath = () => {
+  const ico = path.join(iconDir, "icon.ico")
+  return process.platform === "win32" && existsSync(ico) ? ico : path.join(iconDir, "icon.png")
+}
+const loadWindowIcon = () => nativeImage.createFromPath(windowIconPath())
+const darkBg = "#0f141e"
 const bundledCloudflared = path.join(resources, "bin", process.platform === "win32" ? "cloudflared.exe" : "cloudflared")
 const root = defaultDataRoot()
 // For trying the app on a computer someone is using (tests, screenshots): every window renders offscreen and is
@@ -54,10 +60,12 @@ let state: LauncherState = {
   warnings: 0,
   project: "bifrost",
   options: defaultOptions,
+  savingConfig: false,
 }
 
 let window: BrowserWindow | undefined
 let gameWindow: BrowserWindow | undefined
+let adminWindow: BrowserWindow | undefined
 let tray: Tray | undefined
 let worker: Worker | undefined
 let checkTimer: NodeJS.Timeout | undefined
@@ -193,6 +201,7 @@ async function prepare() {
     await startWorker()
     setState({ project: await request<string>("project") })
     await readHostOptions()
+    await readAdminConfig()
   } catch (error) {
     setState({ phase: "failed", error: (error as Error).message })
     return
@@ -203,7 +212,7 @@ async function prepare() {
 // Checks Docker, and keeps checking every few seconds until every row passes; then the folder.
 async function runChecks() {
   clearTimeout(checkTimer)
-  if (checkInFlight || !["preparing", "checking", "failed", "stopped"].includes(state.phase)) return
+  if (checkInFlight || state.busyFix || !["preparing", "checking", "failed", "stopped"].includes(state.phase)) return
   checkInFlight = true
   try {
     setState({ phase: "checking", checking: true, error: undefined })
@@ -264,6 +273,86 @@ async function readHostOptions() {
   setState(current => ({ ...current, options: { ...current.options, ...savedHost } }))
 }
 
+async function readAdminConfig() {
+  try {
+    const adminConfig = await request<AdminConfig>("adminConfig")
+    setState({ adminConfig, configError: undefined })
+  } catch (error) {
+    log(`Could not load server settings: ${(error as Error).message}`)
+  }
+}
+
+async function saveRates(patch: Partial<ServerRates>, restart = false) {
+  setState({ savingConfig: true, configError: undefined, configNotice: undefined })
+  try {
+    const result = await request<{ config: AdminConfig; options: SavedHostOptions; requiresRestart: boolean; pushedLive: boolean }>(
+      "saveRates",
+      { patch, restart },
+      restart ? 60_000 : 20_000,
+    )
+    savedHost = result.options
+    const notice = state.phase === "running"
+      ? (result.pushedLive
+          ? (result.requiresRestart ? "Saved and restarted the game server." : "Applied live.")
+          : (result.requiresRestart ? "Saved. Restart Bifrost to apply these changes." : "Saved."))
+      : "Saved. These apply when Bifrost starts."
+    setState(current => ({
+      ...current,
+      savingConfig: false,
+      adminConfig: result.config,
+      options: { ...current.options, ...result.options },
+      configNotice: notice,
+    }))
+  } catch (error) {
+    setState({ savingConfig: false, configError: (error as Error).message })
+  }
+}
+
+function openAdminWindow(url: string) {
+  if (!isLocalHttpUrl(url)) return
+  if (adminWindow && !adminWindow.isDestroyed()) {
+    adminWindow.loadURL(url)
+    if (!hidden) {
+      adminWindow.show()
+      adminWindow.focus()
+    }
+    return
+  }
+  adminWindow = new BrowserWindow({
+    width: 1220,
+    height: 820,
+    minWidth: 920,
+    minHeight: 620,
+    title: "Bifrost Admin",
+    icon: windowIconPath(),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? darkBg : "#ffffff",
+    autoHideMenuBar: true,
+    show: !hidden,
+    webPreferences: { sandbox: true, contextIsolation: true, offscreen: hidden },
+  })
+  const adminIcon = loadWindowIcon()
+  if (!adminIcon.isEmpty()) adminWindow.setIcon(adminIcon)
+  adminWindow.setMenuBarVisibility(false)
+  const adminOrigin = new URL(url).origin
+  adminWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:\/\//.test(target)) openExternal(target)
+    return { action: "deny" }
+  })
+  adminWindow.webContents.on("will-navigate", (event, target) => {
+    try {
+      if (new URL(target).origin === adminOrigin) return
+    } catch {
+      // block invalid URL
+    }
+    event.preventDefault()
+    if (/^https?:\/\//.test(target)) openExternal(target)
+  })
+  adminWindow.on("closed", () => {
+    adminWindow = undefined
+  })
+  adminWindow.loadURL(url)
+}
+
 async function startHost() {
   if (state.phase === "starting" || state.phase === "running") return
   setState(startingState)
@@ -273,6 +362,7 @@ async function startHost() {
     if (result.started) {
       setState({ runningOptions: options })
       await readHostOptions()
+      await readAdminConfig()
     }
   } catch (error) {
     setState({ phase: "failed", error: (error as Error).message })
@@ -339,12 +429,14 @@ function openGameWindow(url: string) {
     width: 1280,
     height: 800,
     title: "Bifrost",
-    icon: path.join(iconDir, "icon.png"),
+    icon: windowIconPath(),
     backgroundColor: "#0d111a",
     autoHideMenuBar: true,
     show: !hidden,
     webPreferences: { sandbox: true, contextIsolation: true, offscreen: hidden },
   })
+  const gameIcon = loadWindowIcon()
+  if (!gameIcon.isEmpty()) gameWindow.setIcon(gameIcon)
   gameWindow.setMenuBarVisibility(false)
   const gameOrigin = new URL(url).origin
   // Links the game opens (a wiki, the admin page) go to the browser, not into the game's window.
@@ -382,11 +474,19 @@ function openGameWindow(url: string) {
   gameWindow.loadURL(url)
 }
 
-function play(where: PlayIn = state.playIn) {
-  const url = state.links?.local
-  if (!url) return
-  if (where === "browser") openExternal(url)
-  else openGameWindow(url)
+function isLocalHttpUrl(value: string) {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+  } catch {
+    return false
+  }
+}
+
+function play(where: PlayIn = state.playIn, target = state.links?.local) {
+  if (!target) return
+  if (where === "browser") openExternal(target)
+  else openGameWindow(target)
 }
 
 // ---- checklist buttons ----
@@ -403,7 +503,24 @@ function elevated(file: string, args: string[]) {
 }
 
 async function fix(kind: CheckRow["fix"]) {
+  if (state.busyFix) return
   const row = state.checklist.find(candidate => candidate.fix === kind && !candidate.ok)
+  if (kind === "stop-other-bifrost") {
+    clearTimeout(checkTimer)
+    setState({ busyFix: kind })
+    try {
+      const result = await request<{ stopped: boolean; folder?: string }>("stopOtherBifrost", undefined, 45_000)
+      log(result.stopped
+        ? `Stopped the running Bifrost${result.folder ? ` from ${result.folder}` : ""}.`
+        : `Could not stop the running Bifrost${result.folder ? ` from ${result.folder}` : ""}.`)
+    } catch (error) {
+      log(`Could not stop the running Bifrost: ${(error as Error).message}`)
+    } finally {
+      setState({ busyFix: undefined })
+    }
+    await runChecks()
+    return
+  }
   if ((kind === "download" || kind === "virtualization-help") && row?.url) await openExternal(row.url)
   else if (kind === "open-docker") await request("openDocker").catch(() => {})
   else if (kind === "install-wsl") await elevated("wsl.exe", ["--install", "--no-distribution"])
@@ -447,6 +564,13 @@ async function act(action: Action) {
       return restartHost()
     case "options":
       return changeStartOptions(action.options)
+    case "save-rates":
+      return saveRates(action.patch, Boolean(action.restart))
+    case "apply-preset": {
+      const preset = state.adminConfig?.serverPresets.find(candidate => candidate.id === action.presetId)
+      if (preset) return saveRates(preset.patch, false)
+      return
+    }
     case "share":
       return changeShare(action.mode)
     case "play":
@@ -459,6 +583,15 @@ async function act(action: Action) {
       return
     case "open-admin":
       if (state.links?.admin) await openExternal(state.links.admin)
+      return
+    case "open-admin-window":
+      if (state.links?.admin) openAdminWindow(state.links.admin)
+      return
+    case "open-other-game":
+      if (isLocalHttpUrl(action.url)) play(state.playIn, action.url)
+      return
+    case "open-other-admin":
+      if (isLocalHttpUrl(action.url)) await openExternal(action.url)
       return
     case "open-url":
       if (/^https:\/\//.test(action.url)) await openExternal(action.url)
@@ -523,14 +656,14 @@ function showWindow() {
 
 function createWindow() {
   window = new BrowserWindow({
-    width: 980,
-    height: 720,
-    minWidth: 820,
-    minHeight: 620,
+    width: 1160,
+    height: 760,
+    minWidth: 920,
+    minHeight: 640,
     title: "Bifrost",
-    icon: path.join(iconDir, "icon.png"),
+    icon: windowIconPath(),
     // The page follows the system's light or dark mode (src/renderer/src/main.tsx); so does the first paint.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? darkBg : "#ffffff",
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -540,6 +673,8 @@ function createWindow() {
       offscreen: hidden,
     },
   })
+  const mainIcon = loadWindowIcon()
+  if (!mainIcon.isEmpty()) window.setIcon(mainIcon)
   window.setMenuBarVisibility(false)
   window.once("ready-to-show", () => !hidden && window?.show())
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -635,6 +770,7 @@ async function quit({ install = false } = {}) {
   quitting = true
   clearTimeout(checkTimer)
   setState({ phase: "stopping" })
+  adminWindow?.destroy()
   gameWindow?.destroy()
   if (worker) {
     await withTimeout(request("stop").catch(() => {}), 20_000)
@@ -714,7 +850,9 @@ if (!app.requestSingleInstanceLock()) {
     // The tray keeps the app alive; quitting is explicit.
   })
   app.whenReady().then(async () => {
-    app.setAppUserModelId("io.github.lemonmantis5571.bifrost")
+    // Only bind the production AppUserModelID when packaged; in dev mode Windows has no Start Menu entry for it
+    // and falls back to electron.exe's embedded atom icon on the taskbar.
+    if (app.isPackaged) app.setAppUserModelId("io.github.lemonmantis5571.bifrost")
     Menu.setApplicationMenu(null)
     openLogFile()
     log(`Bifrost ${app.getVersion()} (Electron ${process.versions.electron}, Node ${process.versions.node})`)
@@ -729,6 +867,21 @@ if (!app.requestSingleInstanceLock()) {
       return cachedLogs
     })
     ipcMain.handle("game-server-log", () => request<string>("gameServerLog").catch(error => (error as Error).message))
+    ipcMain.handle("admin-api", (_event, method: string, apiPath: string, body?: unknown) =>
+      request("adminApi", { method, apiPath, body }, 35_000))
+    ipcMain.handle("backup-database", async () => {
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
+      const saveOpts = {
+        title: "Save SQL database backup",
+        defaultPath: `bifrost-backup-${stamp}.sql`,
+        filters: [{ name: "SQL Backup", extensions: ["sql"] }],
+      }
+      const chosen = window ? await dialog.showSaveDialog(window, saveOpts) : await dialog.showSaveDialog(saveOpts)
+      if (chosen.canceled || !chosen.filePath) return { canceled: true }
+      const { sql } = await request<{ sql: string }>("backupDatabase", undefined, 125_000)
+      await writeFile(chosen.filePath, sql, "utf8")
+      return { saved: chosen.filePath }
+    })
     createWindow()
     if (!hidden) createTray()
     watchUpdates()

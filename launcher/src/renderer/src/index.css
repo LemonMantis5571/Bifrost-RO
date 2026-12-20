@@ -30,24 +30,24 @@
 .dark {
   /* Native parts (scrollbars, the number field's arrows) in the dark style too. */
   color-scheme: dark;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --background: oklch(0.155 0.018 260);
+  --foreground: oklch(0.955 0.01 255);
+  --card: oklch(0.195 0.022 258);
+  --card-foreground: oklch(0.955 0.01 255);
+  --popover: oklch(0.205 0.022 258);
+  --popover-foreground: oklch(0.955 0.01 255);
+  --primary: oklch(0.83 0.13 85);
+  --primary-foreground: oklch(0.17 0.025 260);
+  --secondary: oklch(0.255 0.022 258);
+  --secondary-foreground: oklch(0.94 0.01 255);
+  --muted: oklch(0.24 0.02 258);
+  --muted-foreground: oklch(0.71 0.02 255);
+  --accent: oklch(0.265 0.028 258);
+  --accent-foreground: oklch(0.96 0.01 255);
+  --destructive: oklch(0.68 0.2 24);
+  --border: oklch(0.85 0.02 255 / 12%);
+  --input: oklch(0.85 0.02 255 / 16%);
+  --ring: oklch(0.83 0.13 85 / 55%);
 }
 
 @theme inline {

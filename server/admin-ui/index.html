@@ -574,6 +574,23 @@
     </div>
   </dialog>
 
+  <!-- GENERIC INPUT MODAL (replaces window.prompt(), which Electron blocks) -->
+  <dialog id="prompt-modal" class="modal">
+    <form id="prompt-form" class="card modal-card" style="max-width:420px">
+      <div class="card-head">
+        <h2 id="prompt-modal-title">Input</h2>
+        <button class="btn small" type="button" id="prompt-cancel">Cancel</button>
+      </div>
+      <p id="prompt-modal-message" class="hint"></p>
+      <label class="field" style="margin-top:10px">
+        <input id="prompt-modal-input" class="input" type="text" autocomplete="off">
+      </label>
+      <div class="form-actions" style="margin-top:14px">
+        <button class="btn primary" type="submit" id="prompt-confirm">OK</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="/admin.js"></script>
 </body>
