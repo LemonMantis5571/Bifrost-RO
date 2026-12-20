@@ -15,7 +15,9 @@ const storageKey = "bifrost.sound"
 const repeatMs = 50
 // A sound that was not ready in time is dropped; played late it would belong to nothing on screen.
 const lateMs = 400
-const maxVoices = 24
+const maxVoices = 28
+const voiceCaps = { high: maxVoices, normal: 22, low: 12 }
+const maxBuffers = 128
 
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value))
 const backslash = String.fromCharCode(92)
@@ -76,17 +78,26 @@ export function createAudio({
   function load(file) {
     const path = soundPath(file)
     let pending = buffers.get(path)
-    if (!pending) {
-      pending = assets.load(path)
-        .then(bytes => (bytes ? context.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) : undefined))
-        .catch(() => undefined) // a format the browser cannot decode, or a file that failed to arrive
+    if (pending) {
+      // Refresh recency for LRU eviction.
+      buffers.delete(path)
       buffers.set(path, pending)
+      return pending
+    }
+    pending = assets.load(path)
+      .then(bytes => (bytes ? context.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) : undefined))
+      .catch(() => undefined) // a format the browser cannot decode, or a file that failed to arrive
+    buffers.set(path, pending)
+    while (buffers.size > maxBuffers) {
+      const oldest = buffers.keys().next().value
+      buffers.delete(oldest)
     }
     return pending
   }
 
-  function startVoice(buffer, volume, pan) {
-    if (voices.size >= maxVoices) return false
+  function startVoice(buffer, volume, pan, priority = "normal") {
+    const cap = voiceCaps[priority] ?? voiceCaps.normal
+    if (voices.size >= cap) return false
     const source = context.createBufferSource()
     source.buffer = buffer
     const gain = context.createGain()
@@ -199,14 +210,14 @@ export function createAudio({
      * Plays a sound of data/wav/ once. `volume` is 0 to 1, `pan` -1 (left) to 1 (right). Returns false when
      * it is not played at all: no sound yet, silence, or the same sound has just started.
      */
-    play(file, { volume = 1, pan = 0 } = {}) {
+    play(file, { volume = 1, pan = 0, priority = "normal" } = {}) {
       if (!context || !file || volume < 0.02 || effectsLevel() <= 0) return false
       const now = clock()
       const path = soundPath(file)
       if (now - (started.get(path) ?? -Infinity) < repeatMs) return false
       started.set(path, now)
       load(file).then(buffer => {
-        if (buffer && clock() - now <= lateMs && effectsLevel() > 0) startVoice(buffer, volume, pan)
+        if (buffer && clock() - now <= lateMs && effectsLevel() > 0) startVoice(buffer, volume, pan, priority)
       })
       return true
     },

@@ -225,3 +225,16 @@ test("a browser without Web Audio stays silent instead of failing", () => {
   audio.set("master", 0.3)
   assert.equal(audio.volumes.master, 0.3)
 })
+
+test("low-priority ambient sounds yield voice slots so high-priority combat sounds still play", async () => {
+  const files = {}
+  for (let i = 0; i < 20; i++) files[`data/wav/s${i}.wav`] = wav
+  const { audio, context } = setup({ files })
+  audio.unlock()
+  for (let i = 0; i < 15; i++) audio.play(`s${i}.wav`, { priority: "low" })
+  await settle()
+  assert.equal(context.started.length, 12, "low priority stops at its reserved cap")
+  audio.play("s16.wav", { priority: "high" })
+  await settle()
+  assert.equal(context.started.length, 13, "high priority still plays past the low cap")
+})

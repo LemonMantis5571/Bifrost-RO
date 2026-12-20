@@ -446,6 +446,10 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   // Touch quick-action buttons (shown only on coarse-pointer screens via CSS): one-tap target/attack,
   // nearest-item loot with live count badge, sit/stand toggle and camera angle reset.
   const lootBadge = el("span", { class: "touch-badge", hidden: true })
+  const touchTarget = el("button", {
+    type: "button", class: "touch-btn", "aria-label": "Cycle target", title: "Cycle target",
+    onClick: () => onTouchAction.target?.(),
+  }, el("span", { class: "touch-glyph", textContent: "\u2316", "aria-hidden": "true" }), el("span", { class: "touch-label", textContent: "Next" }))
   const touchAttack = el("button", {
     type: "button", class: "touch-btn primary", "aria-label": ui.hud.touch.attack, title: ui.hud.touch.attack,
     onClick: () => onTouchAction.attack?.(),
@@ -469,7 +473,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
       else document.documentElement.requestFullscreen?.().catch(() => {})
     },
   }, el("span", { class: "touch-glyph", textContent: "\u26f6", "aria-hidden": "true" }), el("span", { class: "touch-label", textContent: "Full" })) : null
-  const touchPad = el("div", { class: "touch-pad", role: "toolbar", "aria-label": "Touch controls" }, touchAttack, touchLoot, touchSit, touchCam, touchFull)
+  const touchPad = el("div", { class: "touch-pad", role: "toolbar", "aria-label": "Touch controls" }, touchTarget, touchAttack, touchLoot, touchSit, touchCam, touchFull)
 
   // While a skill is aimed: what to do with it. A tap on it drops the skill, as Esc does (a phone has no Esc).
   const hint = el("p", { class: "hint", role: "status", hidden: true, onClick: () => onCancelAim() })

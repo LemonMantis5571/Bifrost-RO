@@ -1,7 +1,7 @@
 // Water: which map file says there is some, where the sheet goes, and which picture shows when.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { buildWaterMesh, waterFrame, waterFrames, waterOf, waterTexture } from "../render/water.mjs"
+import { buildWaterMesh, waterFrame, waterFrames, waterOf, waterTexture, waterZonesOf } from "../render/water.mjs"
 
 // A 3 by 2 map: cube heights are given per cube (all four corners alike), south row first.
 const ground = (width, height, levels) => ({ width, height, surfaces: { heights: Float32Array.from(levels.flatMap(level => [level, level, level, level])) } })
@@ -44,4 +44,11 @@ test("the water's pictures run through 32 frames at the speed the map gives", ()
   assert.equal(waterFrame(100, 0), 6, "a speed of zero is taken as one")
   assert.match(waterTexture(2, 7), /^data[/]texture[/][^/]+[/]water207[.]jpg$/)
   assert.equal(waterTexture(2, 7).codePointAt(13), 0xc6cc)
+})
+
+test("waterZonesOf returns all valid zones on multi-zone GND maps", () => {
+  const zoned = { water: { zones: [{ level: 1, type: 0 }, { level: Number.NaN, type: 1 }, { level: -2, type: 4 }] } }
+  assert.deepEqual(waterZonesOf(zoned, {}), [{ level: 1, type: 0 }, { level: -2, type: 4 }])
+  assert.deepEqual(waterZonesOf({ water: null }, { water: { level: -4, type: 0 } }), [{ level: -4, type: 0 }])
+  assert.deepEqual(waterZonesOf({}, {}), [])
 })

@@ -1765,6 +1765,7 @@ async function start() {
     onTargetClick: id => controls?.selectActor(id),
     onItemLink: id => cardWindow.open(id),
     onTouchAction: {
+      target: () => controls?.cycleTarget(),
       attack: () => controls?.attackNearest(),
       loot: () => controls?.lootNearest(),
       sit: () => controls?.toggleSit(),

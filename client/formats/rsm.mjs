@@ -383,11 +383,106 @@ function fromColumns3(values) {
   return m
 }
 
-function nodeTransforms(rsm) {
+// Spherical linear interpolation between two quaternions [x, y, z, w].
+function slerp(a, b, t) {
+  let ax = a[0], ay = a[1], az = a[2], aw = a[3]
+  let bx = b[0], by = b[1], bz = b[2], bw = b[3]
+  let dot = ax * bx + ay * by + az * bz + aw * bw
+  if (dot < 0) {
+    dot = -dot
+    bx = -bx; by = -by; bz = -bz; bw = -bw
+  }
+  if (dot > 0.9995) {
+    const x = ax + (bx - ax) * t
+    const y = ay + (by - ay) * t
+    const z = az + (bz - az) * t
+    const w = aw + (bw - aw) * t
+    const len = Math.hypot(x, y, z, w) || 1
+    return [x / len, y / len, z / len, w / len]
+  }
+  const theta0 = Math.acos(Math.min(1, dot))
+  const theta = theta0 * t
+  const sin0 = Math.sin(theta0)
+  const w0 = Math.sin(theta0 - theta) / sin0
+  const w1 = Math.sin(theta) / sin0
+  return [ax * w0 + bx * w1, ay * w0 + by * w1, az * w0 + bz * w1, aw * w0 + bw * w1]
+}
+
+function sampleRotation(keyframes, frame) {
+  if (keyframes.length === 1 || frame <= keyframes[0].frame) return keyframes[0].q
+  const last = keyframes[keyframes.length - 1]
+  if (frame >= last.frame) return last.q
+  for (let i = 0; i < keyframes.length - 1; i++) {
+    const a = keyframes[i]
+    const b = keyframes[i + 1]
+    if (frame >= a.frame && frame <= b.frame) {
+      const span = b.frame - a.frame
+      return span > 0 ? slerp(a.q, b.q, (frame - a.frame) / span) : a.q
+    }
+  }
+  return keyframes[0].q
+}
+
+function sampleScale(keyframes, frame) {
+  if (keyframes.length === 1 || frame <= keyframes[0].frame) return keyframes[0].scale
+  const last = keyframes[keyframes.length - 1]
+  if (frame >= last.frame) return last.scale
+  for (let i = 0; i < keyframes.length - 1; i++) {
+    const a = keyframes[i]
+    const b = keyframes[i + 1]
+    if (frame >= a.frame && frame <= b.frame) {
+      const span = b.frame - a.frame
+      const t = span > 0 ? (frame - a.frame) / span : 0
+      return [
+        a.scale[0] + (b.scale[0] - a.scale[0]) * t,
+        a.scale[1] + (b.scale[1] - a.scale[1]) * t,
+        a.scale[2] + (b.scale[2] - a.scale[2]) * t,
+      ]
+    }
+  }
+  return keyframes[0].scale
+}
+
+/** True when a parsed RSM model carries rotation or scale keyframe animation. */
+export function isAnimatedRsm(rsm) {
+  return Boolean(rsm?.animationLength > 0 && rsm.nodes?.some(node => node.rotationKeyframes.length > 1 || node.scaleKeyframes.length > 1))
+}
+
+/** Node indices affected by rotation/scale keyframes (including descendants of animated parents). */
+export function animatedNodeIndices(rsm) {
+  if (!isAnimatedRsm(rsm)) return []
+  const byName = new Map()
+  for (const node of rsm.nodes) if (node.name && !byName.has(node.name)) byName.set(node.name, node)
+  const animated = new Set()
+  const isNodeAnimated = (node, depth = 0) => {
+    if (!node || depth > rsm.nodes.length) return false
+    if (node.rotationKeyframes.length > 1 || node.scaleKeyframes.length > 1) return true
+    if (rsm.layout !== 2 && node.parentName && node.parentName !== node.name) {
+      return isNodeAnimated(byName.get(node.parentName), depth + 1)
+    }
+    return false
+  }
+  rsm.nodes.forEach((node, index) => {
+    if (isNodeAnimated(node)) animated.add(index)
+  })
+  return [...animated]
+}
+
+function nodeTransforms(rsm, frame) {
   const { nodes } = rsm
   // RSM 2.2+: every node says outright where it is in the model.
   if (rsm.layout === 2) {
-    return nodes.map(node => multiply(translation(node.position[0], node.position[1], node.position[2]), fromColumns3(node.offsetMatrix)))
+    return nodes.map(node => {
+      let m = translation(node.position[0], node.position[1], node.position[2])
+      if (frame !== undefined && node.rotationKeyframes.length > 1) {
+        m = multiply(m, fromQuaternion(sampleRotation(node.rotationKeyframes, frame)))
+      }
+      if (frame !== undefined && node.scaleKeyframes.length > 1) {
+        const sc = sampleScale(node.scaleKeyframes, frame)
+        m = multiply(m, scaling(sc[0], sc[1], sc[2]))
+      }
+      return multiply(m, fromColumns3(node.offsetMatrix))
+    })
   }
   const byName = new Map()
   for (const node of nodes) if (!byName.has(node.name)) byName.set(node.name, node)
@@ -397,10 +492,14 @@ function nodeTransforms(rsm) {
     let m = local.get(node)
     if (!m) {
       m = translation(node.position[0], node.position[1], node.position[2])
-      m = multiply(m, node.rotationKeyframes.length
-        ? fromQuaternion(node.rotationKeyframes[0].q)
-        : axisAngle(node.rotationAxis, node.rotationAngle))
-      m = multiply(m, scaling(node.scale[0], node.scale[1], node.scale[2]))
+      const q = node.rotationKeyframes.length
+        ? (frame === undefined ? node.rotationKeyframes[0].q : sampleRotation(node.rotationKeyframes, frame))
+        : undefined
+      m = multiply(m, q ? fromQuaternion(q) : axisAngle(node.rotationAxis, node.rotationAngle))
+      const sc = node.scaleKeyframes.length && frame !== undefined
+        ? sampleScale(node.scaleKeyframes, frame)
+        : node.scale
+      m = multiply(m, scaling(sc[0], sc[1], sc[2]))
       local.set(node, m)
     }
     return m
@@ -433,7 +532,7 @@ function nodeTransforms(rsm) {
  *
  * Works for RSM 2.2 / 2.3 too (in their rest pose).
  */
-export function buildModelMesh(rsm) {
+export function buildModelMesh(rsm, { includeNode } = {}) {
   const transforms = nodeTransforms(rsm)
   const k = 1 / RO_UNITS_PER_WORLD_UNIT
   const min = [Infinity, Infinity, Infinity]
@@ -477,6 +576,7 @@ export function buildModelMesh(rsm) {
   // Pass 1: size every texture group.
   const counts = new Int32Array(Math.max(rsm.textures.length, 1))
   rsm.nodes.forEach((node, n) => {
+    if (includeNode && !includeNode(n)) return
     const vertexCount = baked[n].length / 3
     for (let f = 0; f < node.faces.count; f++) {
       if (validFace(node, f, vertexCount)) counts[textureOf(node, node.faces.textureSlot[f])] += node.faces.twoSided[f] ? 6 : 3
@@ -493,6 +593,7 @@ export function buildModelMesh(rsm) {
 
   // Pass 2: triangles and normals.
   rsm.nodes.forEach((node, n) => {
+    if (includeNode && !includeNode(n)) return
     const vertices = baked[n]
     const vertexCount = vertices.length / 3
     const faces = node.faces
@@ -615,4 +716,63 @@ export function isMirrored(matrix) {
     matrix[4] * (matrix[1] * matrix[10] - matrix[9] * matrix[2]) +
     matrix[8] * (matrix[1] * matrix[6] - matrix[5] * matrix[2])
   return determinant < 0
+}
+
+// Inverts an affine 4x4 column-major matrix (rigid/scaled transform with last row [0, 0, 0, 1]).
+function invertAffine(m) {
+  const a00 = m[0], a01 = m[4], a02 = m[8]
+  const a10 = m[1], a11 = m[5], a12 = m[9]
+  const a20 = m[2], a21 = m[6], a22 = m[10]
+  const b01 = a22 * a11 - a12 * a21
+  const b11 = -a22 * a10 + a12 * a20
+  const b21 = a21 * a10 - a11 * a20
+  const det = a00 * b01 + a01 * b11 + a02 * b21
+  if (Math.abs(det) < 1e-12) return identity()
+  const inv = 1 / det
+  const out = identity()
+  out[0] = b01 * inv
+  out[1] = b11 * inv
+  out[2] = b21 * inv
+  out[4] = (-a22 * a01 + a02 * a21) * inv
+  out[5] = (a22 * a00 - a02 * a20) * inv
+  out[6] = (-a21 * a00 + a01 * a20) * inv
+  out[8] = (a12 * a01 - a02 * a11) * inv
+  out[9] = (-a12 * a00 + a02 * a10) * inv
+  out[10] = (a11 * a00 - a01 * a10) * inv
+  const tx = m[12], ty = m[13], tz = m[14]
+  out[12] = -(out[0] * tx + out[4] * ty + out[8] * tz)
+  out[13] = -(out[1] * tx + out[5] * ty + out[9] * tz)
+  out[14] = -(out[2] * tx + out[6] * ty + out[10] * tz)
+  return out
+}
+
+/**
+ * Computes the Bifrost-axis delta transform (Float32Array(16)) moving a baked RSM node
+ * from its rest pose (frame 0) to the pose at `timeMs`. Equals identity at `timeMs === 0`.
+ */
+export function animatedNodeDelta(rsm, nodeIndex, timeMs, out = new Float32Array(16)) {
+  const length = rsm.animationLength || 1
+  const fps = rsm.frameRate > 0 ? rsm.frameRate : 1000
+  const rawFrame = rsm.layout === 2 ? (timeMs * 0.001 * fps) % length : timeMs % length
+  const frame = rawFrame < 0 ? rawFrame + length : rawFrame
+  const rest = nodeTransforms(rsm)[nodeIndex]
+  const live = nodeTransforms(rsm, frame)[nodeIndex]
+  const d = multiply(live, invertAffine(rest))
+  // Conjugate by F = diag(1, -1, -1) and scale RO translation units to world units (/ 5).
+  const k = 1 / RO_UNITS_PER_WORLD_UNIT
+  out[0] = d[0]; out[1] = -d[1]; out[2] = -d[2]; out[3] = 0
+  out[4] = -d[4]; out[5] = d[5]; out[6] = d[6]; out[7] = 0
+  out[8] = -d[8]; out[9] = d[9]; out[10] = d[10]; out[11] = 0
+  out[12] = d[12] * k; out[13] = -d[13] * k; out[14] = -d[14] * k; out[15] = 1
+  return out
+}
+
+/** Multiplies two column-major 4x4 matrices into `out` (`a * b`). */
+export function multiplyMatrices(a, b, out = new Float32Array(16)) {
+  for (let col = 0; col < 4; col++) {
+    for (let row = 0; row < 4; row++) {
+      out[col * 4 + row] = a[row] * b[col * 4] + a[4 + row] * b[col * 4 + 1] + a[8 + row] * b[col * 4 + 2] + a[12 + row] * b[col * 4 + 3]
+    }
+  }
+  return out
 }

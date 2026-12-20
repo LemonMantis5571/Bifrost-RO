@@ -30,6 +30,18 @@ export function waterOf(gnd, rsw) {
 }
 
 /**
+ * All valid water zones on the map (GND 1.9+ supports multiple levels and water types).
+ * Falls back to the single primary zone from `waterOf(gnd, rsw)`.
+ */
+export function waterZonesOf(gnd, rsw) {
+  if (gnd?.water?.zones?.length) {
+    return gnd.water.zones.filter(zone => zone && Number.isFinite(zone.level))
+  }
+  const single = waterOf(gnd, rsw)
+  return single ? [single] : []
+}
+
+/**
  * A flat sheet at the water level over every ground cube that dips under it (or under the top of a wave).
  * @param {{width:number,height:number,surfaces:{heights:Float32Array}}} gnd
  * @param {{level:number,waveHeight:number}} water
@@ -98,11 +110,9 @@ void main() {
 export class WaterSurface {
   #gl
   #program
-  #vertexArray
-  #buffers = []
-  #count = 0
-  #textures = new Array(waterFrames)
-  #water
+  #zones = []
+  #texturesByType = new Map()
+  #generation = 0
 
   constructor(gl) {
     this.#gl = gl
@@ -110,61 +120,69 @@ export class WaterSurface {
   }
 
   /** How many ground cubes have water over them (0 when the map has none). */
-  get cubes() { return this.#count / 6 }
+  get cubes() { return this.#zones.reduce((total, zone) => total + zone.count / 6, 0) }
 
-  // Builds the sheet for a map and starts fetching its pictures; the water shows once the first has come.
+  // Builds sheets for every water zone on the map and loads shared frame textures per water type.
   load(gnd, rsw, assets) {
     this.dispose()
-    const water = waterOf(gnd, rsw)
-    const mesh = water && buildWaterMesh(gnd, water)
-    if (!mesh) return
+    const zones = waterZonesOf(gnd, rsw)
+    if (!zones.length) return
     const gl = this.#gl
     const { program } = this.#program
-    this.#water = water
-    this.#vertexArray = gl.createVertexArray()
-    this.#buffers = [buffer(gl, mesh.positions), buffer(gl, mesh.uvs)]
-    gl.bindVertexArray(this.#vertexArray)
-    attribute(gl, gl.getAttribLocation(program, "aPosition"), this.#buffers[0], 3)
-    attribute(gl, gl.getAttribLocation(program, "aUv"), this.#buffers[1], 2)
-    gl.bindVertexArray(null)
-    this.#count = mesh.positions.length / 3
-    const textures = this.#textures
-    for (let frame = 0; frame < waterFrames; frame++) {
-      assets.image(waterTexture(water.type, frame)).then(image => {
-        // A newer map may have been loaded in the meantime.
-        if (image && this.#textures === textures) textures[frame] = textureFromRgba(gl, image.rgba, image.width, image.height)
-      }).catch(() => {})
+    const generation = this.#generation
+    for (const water of zones) {
+      const mesh = buildWaterMesh(gnd, water)
+      if (!mesh) continue
+      const vertexArray = gl.createVertexArray()
+      const buffers = [buffer(gl, mesh.positions), buffer(gl, mesh.uvs)]
+      gl.bindVertexArray(vertexArray)
+      attribute(gl, gl.getAttribLocation(program, "aPosition"), buffers[0], 3)
+      attribute(gl, gl.getAttribLocation(program, "aUv"), buffers[1], 2)
+      gl.bindVertexArray(null)
+      const count = mesh.positions.length / 3
+      let textures = this.#texturesByType.get(water.type)
+      if (!textures) {
+        textures = new Array(waterFrames)
+        this.#texturesByType.set(water.type, textures)
+        for (let frame = 0; frame < waterFrames; frame++) {
+          assets.image(waterTexture(water.type, frame)).then(image => {
+            if (image && this.#generation === generation) textures[frame] = textureFromRgba(gl, image.rgba, image.width, image.height)
+          }).catch(() => {})
+        }
+      }
+      this.#zones.push({ water, vertexArray, buffers, count, textures })
     }
   }
 
   // Drawn after the solid world and before the characters: see-through, and it leaves the depth alone.
   draw(camera, lighting, now) {
-    if (!this.#count) return
-    const water = this.#water
-    // While the pictures are still arriving, the nearest one that has come is shown.
-    const wanted = waterFrame(now, water.animSpeed)
-    let texture
-    for (let step = 0; step < waterFrames && !texture; step++) texture = this.#textures[(wanted + waterFrames - step) % waterFrames]
-    if (!texture) return
+    if (!this.#zones.length) return
     const gl = this.#gl
     const { program, uniforms } = this.#program
     gl.useProgram(program)
     gl.uniformMatrix4fv(uniforms.uViewProjection, false, camera.viewProjection)
-    gl.uniform1f(uniforms.uWaveOffset, ((now / tickMs) * water.waveSpeed) % 360)
-    gl.uniform1f(uniforms.uWavePitch, water.wavePitch)
-    gl.uniform1f(uniforms.uWaveHeight, water.waveHeight)
-    gl.uniform1f(uniforms.uOpacity, opacityOf(water.type))
     gl.uniform3fv(uniforms.uLight, lighting.ambient.map((value, axis) => Math.min(1, value + lighting.diffuse[axis] * 0.5)))
     gl.uniform3fv(uniforms.uFogColor, lighting.fogColor)
     gl.uniform2fv(uniforms.uFogRange, lighting.fogRange)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, texture)
     gl.uniform1i(uniforms.uTexture, 0)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)
-    gl.bindVertexArray(this.#vertexArray)
-    gl.drawArrays(gl.TRIANGLES, 0, this.#count)
+    for (const zone of this.#zones) {
+      const { water, textures, vertexArray, count } = zone
+      const wanted = waterFrame(now, water.animSpeed)
+      let texture
+      for (let step = 0; step < waterFrames && !texture; step++) texture = textures[(wanted + waterFrames - step) % waterFrames]
+      if (!texture) continue
+      gl.uniform1f(uniforms.uWaveOffset, ((now / tickMs) * water.waveSpeed) % 360)
+      gl.uniform1f(uniforms.uWavePitch, water.wavePitch)
+      gl.uniform1f(uniforms.uWaveHeight, water.waveHeight)
+      gl.uniform1f(uniforms.uOpacity, opacityOf(water.type))
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.bindVertexArray(vertexArray)
+      gl.drawArrays(gl.TRIANGLES, 0, count)
+    }
     gl.bindVertexArray(null)
     gl.depthMask(true)
     gl.disable(gl.BLEND)
@@ -172,13 +190,15 @@ export class WaterSurface {
 
   dispose() {
     const gl = this.#gl
-    if (this.#vertexArray) gl.deleteVertexArray(this.#vertexArray)
-    for (const vbo of this.#buffers ?? []) gl.deleteBuffer(vbo)
-    for (const texture of this.#textures) if (texture) gl.deleteTexture(texture)
-    this.#vertexArray = undefined
-    this.#buffers = []
-    this.#textures = new Array(waterFrames)
-    this.#count = 0
-    this.#water = undefined
+    this.#generation++
+    for (const zone of this.#zones) {
+      gl.deleteVertexArray(zone.vertexArray)
+      for (const vbo of zone.buffers) gl.deleteBuffer(vbo)
+    }
+    for (const textures of this.#texturesByType.values()) {
+      for (const texture of textures) if (texture) gl.deleteTexture(texture)
+    }
+    this.#zones = []
+    this.#texturesByType.clear()
   }
 }

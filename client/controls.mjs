@@ -287,7 +287,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (aiming && aiming.id === skill.id && quickCastAimed()) return
     aiming = { ...skill, how }
     // A skill for a spot on the ground shows the cells it would reach about the pointer.
-    scene.setAim(how === "ground" ? { id: skill.id, level: skill.level } : undefined)
+    const castRange = skill.range > 0 ? skill.range : state.attackRange
+    scene.setAim(how === "ground" ? { id: skill.id, level: skill.level, range: castRange } : undefined)
     document.documentElement.dataset.aiming = "true"
     // A phone has no Esc key: its hint says to tap the hint instead.
     const touch = Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches)
@@ -525,6 +526,16 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     return true
   }
 
+  // Cycles the selected hostile target ring without swinging an attack.
+  function cycleTarget() {
+    if (state.self.dead || state.npc) return false
+    const current = scene.targetId ?? pursuit?.target
+    const next = nearestHostile({ excludeId: current }) ?? nearestHostile()
+    if (!next) return false
+    scene.setTarget(next.id)
+    return true
+  }
+
   function resetCamera() {
     scene.camera?.reset?.()
   }
@@ -533,6 +544,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     aim,
     cancelAim: stopAiming,
     selectActor,
+    cycleTarget,
     attackNearest,
     lootNearest,
     toggleSit,

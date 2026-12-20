@@ -905,11 +905,14 @@ export class Effects {
         color: this.cursor.walkable ? [0.55, 1, 0.7, pulse] : [1, 0.45, 0.4, pulse * 0.8],
       })
     }
-    // Where an aimed skill would land, about the pointer's cell.
+    // Where an aimed skill would land, about the pointer's cell (red when out of range or line of sight is blocked).
     if (this.area) {
+      const cells = Array.isArray(this.area) ? this.area : this.area.corners
+      const blocked = !Array.isArray(this.area) && Boolean(this.area.blocked)
       const glow = 0.52 + 0.1 * Math.sin(now / 260)
-      for (const corners of this.area) {
-        quads.push({ texture: this.cell, anchor: centre(corners), flat: true, blend: [5, 6], corners, color: [1, 0.86, 0.32, glow] })
+      const color = blocked ? [1, 0.36, 0.32, glow * 0.9] : [1, 0.86, 0.32, glow]
+      for (const corners of cells) {
+        quads.push({ texture: this.cell, anchor: centre(corners), flat: true, blend: [5, 6], corners, color })
       }
     }
     this.pings = this.pings.filter(ping => now - ping.start < ping.duration)

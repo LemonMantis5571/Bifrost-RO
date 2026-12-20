@@ -11,7 +11,7 @@ import { spreadEdgeColour } from "../formats/edges.mjs"
 import { buildGroundMesh, parseGnd } from "../formats/gnd.mjs"
 import { isWalkable, parseGat, sampleAltitude } from "../formats/gat.mjs"
 import { parseRsw } from "../formats/rsw.mjs"
-import { findPath, nextLeg } from "../pathfinding.mjs"
+import { clearLine, findPath, nextLeg } from "../pathfinding.mjs"
 import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
 import { textureFromRgba } from "./gl.mjs"
@@ -378,7 +378,7 @@ export class Scene {
   // map is a handful of draw calls. The game is already being drawn, so this works a few milliseconds at
   // a time and gives way to the picture in between; the models appear together when all of them are ready.
   async #placeModels(world, rsw) {
-    const { buildModelMesh, instanceMatrix, parseRsm } = await import("../formats/rsm.mjs")
+    const { animatedNodeDelta, animatedNodeIndices, buildModelMesh, instanceMatrix, multiplyMatrices, parseRsm } = await import("../formats/rsm.mjs")
     const current = () => this.world === world
     const pause = breather()
 
@@ -393,7 +393,23 @@ export class Scene {
         try {
           const bytes = await this.assets.bytes(`data/model/${name.replaceAll("\\", "/")}`)
           await pause()
-          if (bytes) mesh = buildModelMesh(parseRsm(bytes))
+          if (bytes) {
+            const parsed = parseRsm(bytes)
+            const animNodes = animatedNodeIndices(parsed)
+            if (animNodes.length) {
+              const animSet = new Set(animNodes)
+              mesh = buildModelMesh(parsed, { includeNode: idx => !animSet.has(idx) })
+              mesh.animated = {
+                rsm: parsed,
+                parts: animNodes.map(nodeIndex => ({
+                  nodeIndex,
+                  mesh: buildModelMesh(parsed, { includeNode: idx => idx === nodeIndex }),
+                })),
+              }
+            } else {
+              mesh = buildModelMesh(parsed)
+            }
+          }
         } catch (error) {
           console.warn(`Skipped model ${name}: ${error.message}`)
         }
@@ -460,6 +476,48 @@ export class Scene {
       if (path) this.worldTextures.push({ path: `data/texture/${path}`, batch: added })
       this.stats.modelTriangles += batch.positions.length / 9
     })
+
+    // 5. Animated RSM nodes get their own GPU batches driven by keyframe delta matrices.
+    const animatedPlacements = []
+    for (const model of rsw.models) {
+      const mesh = this.models.get(model.filename)
+      if (!mesh?.animated) continue
+      const baseMatrix = instanceMatrix(model, mesh.bounds, mesh.recentre)
+      for (const part of mesh.animated.parts) {
+        for (const group of part.mesh.groups) {
+          const texPath = mesh.textures[group.textureIndex]
+          animatedPlacements.push({
+            rsm: mesh.animated.rsm,
+            nodeIndex: part.nodeIndex,
+            baseMatrix,
+            group,
+            texPath,
+          })
+        }
+      }
+    }
+    if (animatedPlacements.length) {
+      const animTextures = await Promise.all(animatedPlacements.map(item => (item.texPath ? this.texture(`data/texture/${item.texPath}`) : undefined)))
+      if (!current()) return
+      animatedPlacements.forEach((item, index) => {
+        const scratch = new Float32Array(16)
+        const modelMatrix = new Float32Array(item.baseMatrix)
+        const added = world.addBatch(
+          { positions: item.group.positions, normals: item.group.normals, uvs: item.group.uvs },
+          animTextures[index],
+          {
+            lightmapped: false,
+            modelMatrix,
+            update: (now, out) => {
+              animatedNodeDelta(item.rsm, item.nodeIndex, now, scratch)
+              multiplyMatrices(item.baseMatrix, scratch, out)
+            },
+          },
+        )
+        if (item.texPath) this.worldTextures.push({ path: `data/texture/${item.texPath}`, batch: added })
+        this.stats.modelTriangles += item.group.positions.length / 9
+      })
+    }
     this.stats.models = placed
   }
 
@@ -1373,7 +1431,7 @@ export class Scene {
     if (!file || !where || !this.audio?.unlocked) return
     const point = Array.isArray(where) ? where : where.anchorPoint(this.heightAt, now)
     const { volume, pan } = this.#hear(point, now)
-    this.audio.play(file, { volume: volume * share, pan })
+    this.audio.play(file, { volume: volume * share, pan, priority: where?.self ? "high" : "normal" })
   }
 
   // A player's cry: when they fall, or when they are hurt (then not more often than every so often).
@@ -1399,7 +1457,7 @@ export class Scene {
         continue
       }
       const { pan } = this.#hear(source.point, now)
-      this.audio.play(source.file, { volume: source.volume * (1 - (distance / source.range) ** 2) * ambientShare, pan })
+      this.audio.play(source.file, { volume: source.volume * (1 - (distance / source.range) ** 2) * ambientShare, pan, priority: "low" })
       source.next = now + source.cycle
     }
   }
@@ -1683,8 +1741,25 @@ export class Scene {
 
   // The ground cell under the pointer is outlined, so it is plain where a click will land.
   setCursorCell(cell) {
-    this.effects.cursor = cell && this.gat ? { corners: this.#cellCorners(cell), walkable: this.isWalkable(cell.x, cell.y) } : undefined
-    this.effects.area = cell && this.gat && this.aim?.radius > 0 ? this.#areaCorners(cell, this.aim.radius) : undefined
+    if (!cell || !this.gat) {
+      this.effects.cursor = undefined
+      this.effects.area = undefined
+      return
+    }
+    const walkable = this.isWalkable(cell.x, cell.y)
+    let castOk = walkable
+    if (this.aim && this.selfCell) {
+      const dx = cell.x - Math.round(this.selfCell.x)
+      const dy = cell.y - Math.round(this.selfCell.y)
+      const dist = Math.max(0, Math.floor(Math.hypot(dx, dy) - 0.0625))
+      const inRange = !(this.aim.range > 0) || dist <= this.aim.range
+      const los = clearLine((x, y) => this.isWalkable(x, y), { x: Math.round(this.selfCell.x), y: Math.round(this.selfCell.y) }, cell)
+      castOk = walkable && inRange && los
+    }
+    this.effects.cursor = { corners: this.#cellCorners(cell), walkable: castOk }
+    this.effects.area = this.aim?.radius > 0
+      ? { corners: this.#areaCorners(cell, this.aim.radius), blocked: !castOk }
+      : undefined
   }
 
   // The corners of every cell within `radius` of a cell, for marking them on the ground.
@@ -1692,10 +1767,10 @@ export class Scene {
     return areaCells(cell, radius, this.gat.width, this.gat.height).map(place => this.#cellCorners(place))
   }
 
-  // The skill being aimed at the ground ({ id, level }), or none. While there is one, the cells it would
-  // reach are marked about the pointer's cell.
+  // The skill being aimed at the ground ({ id, level, range }), or none. While there is one, the cells it would
+  // reach are marked about the pointer's cell and tinted red when out of range or blocked by line of sight.
   setAim(skill) {
-    this.aim = skill ? { radius: areaRadius(this.locale.skill(skill.id).area, skill.level) } : undefined
+    this.aim = skill ? { radius: areaRadius(this.locale.skill(skill.id).area, skill.level), range: skill.range ?? 0 } : undefined
     if (!this.aim) this.effects.area = undefined
   }
 
@@ -1887,7 +1962,7 @@ export class Scene {
     gl.cullFace(gl.BACK)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.disable(gl.CULL_FACE) // RSM faces are often two-sided
-    this.world.draw(this.camera)
+    this.world.draw(this.camera, now)
     this.water.draw(this.camera, this.world.lighting, now)
     // On the ground, under whoever stands there: the marked cells, then the shadows. The warp portals
     // are drawn before the characters as well, so that someone walking into one is not hidden by it.
@@ -2276,26 +2351,25 @@ export class Scene {
       if (!hidden) {
         const px = Math.round(point.x * 2) * 0.5
         const py = Math.round(point.y * 2) * 0.5
-        if (tag._lx !== px) {
+        if (tag._lx !== px || tag._ly !== py) {
           tag._lx = px
-          tag.style.left = `${px}px`
-        }
-        if (tag._ly !== py) {
           tag._ly = py
-          tag.style.top = `${py}px`
+          tag.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%)`
         }
       }
       if (actor.speech && actor.speech.until > now) {
-        let bubble = tag.querySelector(".bubble")
+        let bubble = tag._bubble
         if (!bubble) {
           bubble = document.createElement("span")
           bubble.className = "bubble"
           tag.prepend(bubble)
+          tag._bubble = bubble
         }
         if (bubble.textContent !== actor.speech.text) bubble.textContent = actor.speech.text
         bubble.classList.toggle("shout", Boolean(actor.speech.shout))
       } else if (actor.speech) {
-        tag.querySelector(".bubble")?.remove()
+        tag._bubble?.remove()
+        tag._bubble = undefined
         actor.speech = undefined
       }
     }
@@ -2304,8 +2378,7 @@ export class Scene {
       const point = this.camera.project(this.#itemPoint(item), width, height)
       this.itemTag.hidden = !point || !item.name
       if (point) {
-        this.itemTag.style.left = `${point.x}px`
-        this.itemTag.style.top = `${point.y - 18}px`
+        this.itemTag.style.transform = `translate3d(${point.x}px, ${point.y - 18}px, 0) translate(-50%, -100%)`
         const label = item.count > 1 ? `${item.name} ×${item.count}` : item.name
         if (this.itemTag.textContent !== label) this.itemTag.textContent = label
       }

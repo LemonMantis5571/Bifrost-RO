@@ -285,6 +285,8 @@ test("map weather table and original GRF cursor action map cover classic maps an
   assert.equal(weatherForMap("pay_fild08"), "leaves")
   assert.equal(weatherForMap("niflheim"), "rain")
   assert.equal(weatherForMap("yuno"), "clouds")
+  assert.equal(weatherForMap("morocc"), "sand")
+  assert.equal(weatherForMap("ve_fild03"), "sand")
   assert.equal(weatherForMap("prontera"), undefined)
 
   assert.equal(gameCursorActions.default.action, 0)

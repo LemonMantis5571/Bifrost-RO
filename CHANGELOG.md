@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.7 — 2026-12-19
+
+- **Animated 3D Map Props.** Models with rotation or scale keyframes (RSM 1.x and 2.2/2.3) now animate smoothly on the GPU while keeping static parts merged in the main map batch.
+- **Multi-Zone Water.** Newer maps with multiple water zones in their GND file now render every valid water level and type, sharing frame textures per water type.
+- **Weather Atmosphere.** Added drifting desert sand and dust wisps for Morocc, Veins, and nearby fields (`moc_fild*`, `ve_fild*`, `ra_fild*`), plus ground-splash ripples on rain maps.
+- **Priority Audio Voices & Bounded Cache.** Ambient sounds yield voice slots under load so player and combat sounds are never dropped, and decoded sound buffers now use an LRU cap of 128 entries to keep memory flat across long sessions.
+- **Smoother Name Tags & Speech Bubbles.** Overhead name tags and hovered item labels now move with GPU-composited `translate3d`, and speech bubble elements are cached instead of queried every frame.
+- **Smarter Ground-Skill Preview.** Aiming a ground skill now checks walkability, cast range, and line of sight, tinting the cursor cell and AoE preview red when blocked or out of range and gold when ready to cast.
+- **Party Window Buff Pills.** Visible party members now show live compact pills for key Pre-Renewal support buffs (`BLS`, `AGI`, `ASM`, `KYR`, `GLO`, `MAG`, `IMP`, `ANG`) alongside ailments and Devotion.
+- **Target Cycling & Touch Bar.** Added `cycleTarget()` to cycle the target ring across visible hostiles without attacking immediately, and added a **Next** button to the mobile touch bar.
+
 ## v0.11.6 — 2026-12-19
 
 - **Faster Pathfinding and Smoother Rendering.** Long walks and bot routes now run roughly twice as fast with lower memory churn by using a typed-array binary heap and reading the map's walkability grid directly (`npm run benchmark:bots` drops 1,000-bot CPU from 3,812 ms to 2,047 ms and p95 path time from 2.41 ms to 1.31 ms on the test machine). The WebGL renderer cuts per-frame allocations in sprite, effect, and scene drawing and skips redundant texture binds.

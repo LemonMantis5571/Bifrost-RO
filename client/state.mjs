@@ -20,6 +20,18 @@ export const hotkeyCount = 38
 export const nonStackableKinds = new Set([4, 5, 7, 8, 12])
 
 /** Compact status pills for a visible party or battleground teammate (Frozen, Stunned, Silenced, Devoted, etc.). */
+// Key Pre-Renewal support buffs tracked per visible player for compact Party window pills.
+const partyBuffLabels = Object.freeze({
+  10: { code: "BLS", label: "Blessing" },
+  12: { code: "AGI", label: "Increase AGI" },
+  110: { code: "ASM", label: "Assumptio" },
+  19: { code: "KYR", label: "Kyrie Eleison" },
+  21: { code: "GLO", label: "Gloria" },
+  20: { code: "MAG", label: "Magnificat" },
+  15: { code: "IMP", label: "Impositio Manus" },
+  9: { code: "ANG", label: "Angelus" },
+})
+
 export function statusBadgesFor(entry) {
   if (!entry) return []
   const badges = []
@@ -35,6 +47,12 @@ export function statusBadgesFor(entry) {
   if (opt2 & 0x0001 || opt2 & 0x0080) badges.push({ code: "PSN", label: "Poisoned", tone: "debuff" })
   if (opt2 & 0x0040) badges.push({ code: "BLE", label: "Bleeding", tone: "debuff" })
   if (entry.devoted) badges.push({ code: "DEV", label: "Devoted", tone: "buff" })
+  if (entry.buffs?.size) {
+    for (const id of entry.buffs) {
+      const info = partyBuffLabels[id]
+      if (info) badges.push({ code: info.code, label: info.label, tone: "buff" })
+    }
+  }
   return badges
 }
 
@@ -503,6 +521,21 @@ export class GameState {
         this.#emit("storage")
         return true
       case "statusEffect": {
+        // Track key party support buffs on visible actors (including party members) for Party window pills.
+        let partyChanged = false
+        if (event.status in partyBuffLabels && event.id) {
+          const prev = this.entityStates.get(event.id) ?? { opt1: 0, opt2: 0, devoted: false }
+          const buffs = prev.buffs ?? new Set()
+          if (event.on && !buffs.has(event.status)) {
+            buffs.add(event.status)
+            this.entityStates.set(event.id, { ...prev, buffs })
+            partyChanged = true
+          } else if (!event.on && buffs.delete(event.status)) {
+            this.entityStates.set(event.id, { ...prev, buffs })
+            partyChanged = true
+          }
+          if (partyChanged) this.#emit("entityStates", event.id)
+        }
         // Other players' statuses are announced too; the icons are the character's own. The pause after
         // a skill is sent as a status as well (46); it lasts a moment and is not one to show.
         if (event.id !== this.accountId || event.status === 46) return false
@@ -529,7 +562,7 @@ export class GameState {
         const opt1 = event.opt1 ?? 0
         const opt2 = event.opt2 ?? 0
         if (!prev || prev.opt1 !== opt1 || prev.opt2 !== opt2) {
-          this.entityStates.set(event.id, { opt1, opt2, devoted: Boolean(prev?.devoted) })
+          this.entityStates.set(event.id, { opt1, opt2, devoted: Boolean(prev?.devoted), ...(prev?.buffs ? { buffs: prev.buffs } : {}) })
           this.#emit("entityStates", event.id)
         }
         if (event.id !== this.accountId) return false

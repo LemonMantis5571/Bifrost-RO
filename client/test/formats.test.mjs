@@ -9,6 +9,7 @@ import {
   parseGnd, parsePal, parseRsm, parseRsw, parseSpr, sampleAltitude, worldToCell,
 } from "../formats/index.mjs"
 import { openAssets } from "../../server/assets.mjs"
+import { animatedNodeDelta, animatedNodeIndices, isAnimatedRsm } from "../formats/rsm.mjs"
 
 // ---------------------------------------------------------------------------------------------------------
 // A tiny little-endian byte writer for building synthetic files.
@@ -1229,4 +1230,71 @@ describe("real Prontera assets", { skip }, () => {
     assert.ok(built > 10, `${built} models built`)
     assert.ok([...versions].every(version => version === "2.2" || version === "2.3"))
   })
+})
+
+test("animated RSM helpers identify animated hierarchies and match identity at frame 0", () => {
+  const s = Math.SQRT1_2
+  const rsm = {
+    layout: 1,
+    animationLength: 1000,
+    frameRate: 0,
+    textures: ["tex.bmp"],
+    nodes: [
+      {
+        name: "rotor",
+        parentName: "",
+        textureIds: [0],
+        offsetMatrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+        offset: [0, 0, 0],
+        position: [0, 0, 0],
+        rotationAngle: 0,
+        rotationAxis: [0, 1, 0],
+        scale: [1, 1, 1],
+        rotationKeyframes: [
+          { frame: 0, q: [0, 0, 0, 1] },
+          { frame: 500, q: [0, s, 0, s] },
+          { frame: 1000, q: [0, 1, 0, 0] },
+        ],
+        scaleKeyframes: [],
+      },
+      {
+        name: "blade",
+        parentName: "rotor",
+        textureIds: [0],
+        offsetMatrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+        offset: [0, 0, 0],
+        position: [0, 10, 0],
+        rotationAngle: 0,
+        rotationAxis: [0, 1, 0],
+        scale: [1, 1, 1],
+        rotationKeyframes: [],
+        scaleKeyframes: [],
+      },
+      {
+        name: "base",
+        parentName: "",
+        textureIds: [0],
+        offsetMatrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+        offset: [0, 0, 0],
+        position: [0, 0, 0],
+        rotationAngle: 0,
+        rotationAxis: [0, 1, 0],
+        scale: [1, 1, 1],
+        rotationKeyframes: [],
+        scaleKeyframes: [],
+      },
+    ],
+  }
+  assert.equal(isAnimatedRsm(rsm), true)
+  assert.deepEqual(animatedNodeIndices(rsm), [0, 1])
+
+  const atZero = animatedNodeDelta(rsm, 0, 0)
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+  for (let i = 0; i < 16; i++) {
+    assert.ok(Math.abs(atZero[i] - identity[i]) < 1e-5, `delta[0][${i}] = ${atZero[i]}, want ${identity[i]}`)
+  }
+
+  const atHalf = animatedNodeDelta(rsm, 0, 500)
+  assert.ok(Math.abs(atHalf[0]) < 1e-4, "rotated 90° around Y sets m[0] near 0")
+  assert.ok(Math.abs(Math.abs(atHalf[2]) - 1) < 1e-4, "rotated 90° around Y sets |m[2]| near 1")
 })

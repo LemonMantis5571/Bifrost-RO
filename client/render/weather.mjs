@@ -8,6 +8,7 @@ const sakuraMaps = new Set(["amatsu", "ama_fild01", "gonryun", "gon_fild01"])
 const leafMaps = new Set(["payon", "pay_arche", "louyang", "lou_fild01"])
 const rainMaps = new Set(["niflheim", "nif_fild01", "nif_fild02", "umbala", "comodo"])
 const cloudMaps = new Set(["yuno", "einbroch", "einbech", "lighthalzen", "hugel"])
+const sandMaps = new Set(["morocc", "moc_ruins", "veins"])
 
 /** Returns the classic Pre-Renewal ambient weather kind for `map`, or undefined when clear. */
 export function weatherForMap(map) {
@@ -18,6 +19,7 @@ export function weatherForMap(map) {
   if (leafMaps.has(name) || /^pay_fild\d+$/.test(name)) return "leaves"
   if (rainMaps.has(name) || /^um_fild\d+$/.test(name)) return "rain"
   if (cloudMaps.has(name) || /^(yuno|ein|lhz|hu)_fild\d+$/.test(name)) return "clouds"
+  if (sandMaps.has(name) || /^(moc|ve|ra)_fild\d+$/.test(name)) return "sand"
   return undefined
 }
 
@@ -42,6 +44,10 @@ const presets = {
     count: 24, span: 56, height: 20, fall: 0.08, driftX: 1.8, driftZ: 0.3, sway: 0.15,
     size: 3.2, aspect: 0.45, color: [0.96, 0.98, 1, 0.14], shape: "dot",
   },
+  sand: {
+    count: 56, span: 48, height: 10, fall: 0.35, driftX: 4.8, driftZ: 1.1, sway: 0.65,
+    size: 0.72, aspect: 0.36, color: [0.93, 0.80, 0.56, 0.24], shape: "dot",
+  },
 }
 
 // Deterministic hash so particles start well-distributed across the camera volume without Math.random().
@@ -64,6 +70,9 @@ function makeTexture(gl, shape) {
         const dx = Math.abs(u)
         const dy = Math.abs(v)
         a = Math.max(0, 1 - dx * 2.2) * Math.max(0, 1 - dy)
+      } else if (shape === "ring") {
+        const d = Math.hypot(u, v)
+        a = Math.max(0, 1 - Math.abs(d - 0.72) * 5.2)
       } else if (shape === "petal") {
         // Slightly angled soft oval for petals and leaves.
         const rx = u * 0.85 - v * 0.5
@@ -157,6 +166,31 @@ export class WeatherSystem {
           x + dxX - dyX, y + dxY - dyY, z + dxZ - dyZ,
         ],
       })
+    }
+    if (this.kind === "rain") {
+      const ring = this.#texture("ring")
+      const splashY = ty + 0.08
+      const count = Math.min(24, this.#particles.length)
+      for (let i = 0; i < count; i++) {
+        const p = this.#particles[i]
+        const cycle = (t * 2.2 * p.speed + p.phase) % 1
+        const r = 0.14 + cycle * 0.42
+        const sx = tx + wrap(p.ox - tx, preset.span * 0.65)
+        const sz = tz + wrap(p.oz - tz, preset.span * 0.65)
+        quads.push({
+          texture: ring,
+          flat: true,
+          color: [0.80, 0.88, 1, (1 - cycle) * 0.34],
+          blend: [5, 6],
+          anchor: [sx, splashY, sz],
+          corners: [
+            sx - r, splashY, sz - r,
+            sx + r, splashY, sz - r,
+            sx - r, splashY, sz + r,
+            sx + r, splashY, sz + r,
+          ],
+        })
+      }
     }
     return quads
   }
