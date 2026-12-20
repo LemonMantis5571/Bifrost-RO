@@ -385,6 +385,11 @@ export class Scene {
     // 1. The model files. A model stays read for the maps that follow: towns share their trees and lamps.
     if (this.models.size > modelsKept) this.models.clear()
     const queue = [...new Set(rsw.models.map(model => model.filename))]
+    const maxAnimatedInstances = 8
+    const maxAnimatedBatches = 48
+    const instanceCounts = new Map()
+    for (const model of rsw.models) instanceCounts.set(model.filename, (instanceCounts.get(model.filename) ?? 0) + 1)
+
     const worker = async () => {
       while (queue.length && current()) {
         const name = queue.pop()
@@ -396,19 +401,19 @@ export class Scene {
           if (bytes) {
             const parsed = parseRsm(bytes)
             const animNodes = animatedNodeIndices(parsed)
+            const full = buildModelMesh(parsed)
             if (animNodes.length) {
               const animSet = new Set(animNodes)
-              mesh = buildModelMesh(parsed, { includeNode: idx => !animSet.has(idx) })
-              mesh.animated = {
+              full.staticOnly = buildModelMesh(parsed, { includeNode: idx => !animSet.has(idx) })
+              full.animated = {
                 rsm: parsed,
                 parts: animNodes.map(nodeIndex => ({
                   nodeIndex,
                   mesh: buildModelMesh(parsed, { includeNode: idx => idx === nodeIndex }),
                 })),
               }
-            } else {
-              mesh = buildModelMesh(parsed)
             }
+            mesh = full
           }
         } catch (error) {
           console.warn(`Skipped model ${name}: ${error.message}`)
@@ -419,13 +424,29 @@ export class Scene {
     await Promise.all(Array.from({ length: 6 }, worker))
     if (!current()) return
 
+    // Only animate rare hero props (buildings, clock towers, signs, flags) and cap total animated draw calls.
+    // Mass-repeated trees/grass stay merged in static batches so fields like cmd_fild01/pay_fild08 never explode draw calls.
+    const animatedModels = new Set()
+    let plannedAnimBatches = 0
+    for (const [name, count] of instanceCounts) {
+      if (count > maxAnimatedInstances) continue
+      const mesh = this.models.get(name)
+      if (!mesh?.animated) continue
+      const needed = count * mesh.animated.parts.reduce((sum, part) => sum + part.mesh.groups.length, 0)
+      if (needed > 0 && plannedAnimBatches + needed <= maxAnimatedBatches) {
+        animatedModels.add(name)
+        plannedAnimBatches += needed
+      }
+    }
+
     // 2. How much room every texture's models need, so that each batch is one block of memory.
     const sizes = new Map()
     for (const model of rsw.models) {
       const mesh = this.models.get(model.filename)
       if (!mesh) continue
-      for (const group of mesh.groups) {
-        const key = mesh.textures[group.textureIndex] ?? ""
+      const source = animatedModels.has(model.filename) ? mesh.staticOnly : mesh
+      for (const group of source.groups) {
+        const key = source.textures[group.textureIndex] ?? ""
         sizes.set(key, (sizes.get(key) ?? 0) + group.positions.length / 3)
       }
     }
@@ -438,9 +459,10 @@ export class Scene {
     for (const model of rsw.models) {
       const mesh = this.models.get(model.filename)
       if (!mesh) continue
+      const source = animatedModels.has(model.filename) ? mesh.staticOnly : mesh
       const matrix = instanceMatrix(model, mesh.bounds, mesh.recentre)
-      for (const group of mesh.groups) {
-        const batch = batches.get(mesh.textures[group.textureIndex] ?? "")
+      for (const group of source.groups) {
+        const batch = batches.get(source.textures[group.textureIndex] ?? "")
         const { positions, normals, uvs } = batch
         const count = group.positions.length / 3
         let at = batch.filled * 3
@@ -477,9 +499,10 @@ export class Scene {
       this.stats.modelTriangles += batch.positions.length / 9
     })
 
-    // 5. Animated RSM nodes get their own GPU batches driven by keyframe delta matrices.
+    // 5. Animated hero RSM nodes get their own GPU batches driven by cached keyframe delta matrices.
     const animatedPlacements = []
     for (const model of rsw.models) {
+      if (!animatedModels.has(model.filename)) continue
       const mesh = this.models.get(model.filename)
       if (!mesh?.animated) continue
       const baseMatrix = instanceMatrix(model, mesh.bounds, mesh.recentre)

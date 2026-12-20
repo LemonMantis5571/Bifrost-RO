@@ -2,6 +2,10 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.8 — 2026-12-20
+
+- **Fixed Severe Lag on Fields and Tree-Heavy Maps.** In `v0.11.7`, animated RSM props recomputed their node hierarchy and rest-pose inverse every frame and created a separate draw call for every animated node of every repeated tree (`cmd_fild01` jumped to 3,957 draw calls and 513 ms/frame CPU; `pay_fild08` to 592 draw calls and 52 ms/frame). Rest poses and current-frame deltas are now cached per model, redundant `uModelMatrix` uploads are skipped for static batches, and only low-instance hero props (up to 8 copies, capped at 48 animated draw calls per map) animate while repeated trees and plants stay merged in static batches.
+
 ## v0.11.7 — 2026-12-19
 
 - **Animated 3D Map Props.** Models with rotation or scale keyframes (RSM 1.x and 2.2/2.3) now animate smoothly on the GPU while keeping static parts merged in the main map batch.

@@ -746,6 +746,21 @@ function invertAffine(m) {
   return out
 }
 
+// Cache rest-pose transforms, inverse rest matrices, and the most recent animated frame per parsed RSM so
+// repeated instances and nodes never rebuild the node hierarchy or invert rest matrices every frame.
+const rsmAnimCache = new WeakMap()
+
+function getRestTransforms(rsm) {
+  let entry = rsmAnimCache.get(rsm)
+  if (!entry) {
+    const rest = nodeTransforms(rsm)
+    const invRest = rest.map(invertAffine)
+    entry = { rest, invRest, lastFrame: Number.NaN, deltas: [] }
+    rsmAnimCache.set(rsm, entry)
+  }
+  return entry
+}
+
 /**
  * Computes the Bifrost-axis delta transform (Float32Array(16)) moving a baked RSM node
  * from its rest pose (frame 0) to the pose at `timeMs`. Equals identity at `timeMs === 0`.
@@ -755,15 +770,25 @@ export function animatedNodeDelta(rsm, nodeIndex, timeMs, out = new Float32Array
   const fps = rsm.frameRate > 0 ? rsm.frameRate : 1000
   const rawFrame = rsm.layout === 2 ? (timeMs * 0.001 * fps) % length : timeMs % length
   const frame = rawFrame < 0 ? rawFrame + length : rawFrame
-  const rest = nodeTransforms(rsm)[nodeIndex]
-  const live = nodeTransforms(rsm, frame)[nodeIndex]
-  const d = multiply(live, invertAffine(rest))
-  // Conjugate by F = diag(1, -1, -1) and scale RO translation units to world units (/ 5).
-  const k = 1 / RO_UNITS_PER_WORLD_UNIT
-  out[0] = d[0]; out[1] = -d[1]; out[2] = -d[2]; out[3] = 0
-  out[4] = -d[4]; out[5] = d[5]; out[6] = d[6]; out[7] = 0
-  out[8] = -d[8]; out[9] = d[9]; out[10] = d[10]; out[11] = 0
-  out[12] = d[12] * k; out[13] = -d[13] * k; out[14] = -d[14] * k; out[15] = 1
+  const cache = getRestTransforms(rsm)
+  // Reuse the same frame across all nodes/instances rendered at the same timestamp.
+  if (cache.lastFrame !== frame) {
+    cache.lastFrame = frame
+    cache.live = nodeTransforms(rsm, frame)
+    cache.deltas.length = 0
+  }
+  let cached = cache.deltas[nodeIndex]
+  if (!cached) {
+    const d = multiply(cache.live[nodeIndex], cache.invRest[nodeIndex])
+    const k = 1 / RO_UNITS_PER_WORLD_UNIT
+    cached = new Float32Array(16)
+    cached[0] = d[0]; cached[1] = -d[1]; cached[2] = -d[2]; cached[3] = 0
+    cached[4] = -d[4]; cached[5] = d[5]; cached[6] = d[6]; cached[7] = 0
+    cached[8] = -d[8]; cached[9] = d[9]; cached[10] = d[10]; cached[11] = 0
+    cached[12] = d[12] * k; cached[13] = -d[13] * k; cached[14] = -d[14] * k; cached[15] = 1
+    cache.deltas[nodeIndex] = cached
+  }
+  out.set(cached)
   return out
 }
 

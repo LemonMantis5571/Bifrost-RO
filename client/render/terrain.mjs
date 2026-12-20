@@ -152,9 +152,19 @@ export class WorldMesh {
     gl.uniform1i(uniforms.uTexture, 0)
     gl.uniform1f(uniforms.uCutoff, this.#samples ? 0.02 : 0.5)
     if (this.#samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+    let usingIdentity = false
     for (const batch of this.#batches) {
-      if (batch.update) batch.update(now, batch.modelMatrix)
-      gl.uniformMatrix4fv(uniforms.uModelMatrix, false, batch.modelMatrix ?? identityMatrix)
+      if (batch.update) {
+        batch.update(now, batch.modelMatrix)
+        gl.uniformMatrix4fv(uniforms.uModelMatrix, false, batch.modelMatrix)
+        usingIdentity = false
+      } else if (batch.modelMatrix) {
+        gl.uniformMatrix4fv(uniforms.uModelMatrix, false, batch.modelMatrix)
+        usingIdentity = false
+      } else if (!usingIdentity) {
+        gl.uniformMatrix4fv(uniforms.uModelMatrix, false, identityMatrix)
+        usingIdentity = true
+      }
       gl.uniform1f(uniforms.uUseLightmap, batch.lightmapped && this.hasLightmap ? 1 : 0)
       gl.bindTexture(gl.TEXTURE_2D, batch.texture)
       gl.bindVertexArray(batch.vertexArray)
