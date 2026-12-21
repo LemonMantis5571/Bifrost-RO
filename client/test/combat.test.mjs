@@ -176,6 +176,91 @@ test("poison, blindness and stone play the install's sounds when they begin, and
   assert.deepEqual(sounds, ["_poison.wav", "_blind.wav"], "each once, when it begins")
 })
 
+// A stand-in for the damage numbers' pictures (render/damage.mjs) that records what the scene asks of them.
+function recordedDamage(scene) {
+  const calls = []
+  scene.damage = {
+    ready: true, load() {}, update() {}, clear() {},
+    hit: (actor, value, colour, critical, now, place, facing) => calls.push(["hit", actor.id, value, colour, critical, now, facing]),
+    total: (actor, value, now) => calls.push(["total", actor.id, value, now]),
+    miss: (swinger, byPlayer, now) => calls.push(["miss", swinger.id, byPlayer, now]),
+    lucky: (actor, now) => calls.push(["lucky", actor.id, now]),
+    heal: (actor, value, mana, now) => calls.push(["heal", actor.id, value, mana, now]),
+  }
+  return calls
+}
+
+// Runs everything the scene put off until `until`, in order, as its draw loop does.
+function runLater(scene, until) {
+  for (;;) {
+    const due = scene.later.filter(entry => entry.at <= until).sort((a, b) => a.at - b.at)
+    if (!due.length) return
+    scene.later = scene.later.filter(entry => !due.includes(entry))
+    for (const entry of due) entry.run(entry.at)
+  }
+}
+
+test("a blow of two hits shows each 192 ms apart in the install's pictures, the total counting up to the whole damage", t => {
+  const { scene } = skillScene(t)
+  const calls = recordedDamage(scene)
+  scene.handle({ type: "attack", source: 1, target: 2, damage: 81, attackMotion: 300, hits: 2 }, 1000)
+  runLater(scene, 3000)
+  const hits = calls.filter(call => call[0] === "hit"), totals = calls.filter(call => call[0] === "total")
+  assert.deepEqual(hits.map(call => [call[2], call[3]]), [[40, "dealt"], [40, "dealt"]])
+  assert.equal(hits[1][5] - hits[0][5], 192)
+  assert.deepEqual(totals.map(call => call[2]), [40, 81], "the last count is the whole damage")
+  assert.equal(scene.floaters.length, 0, "no plain text")
+})
+
+test("one hit is a single number, red when the player is hit, and a critical is yellow on its star whoever it lands on", t => {
+  const { scene } = skillScene(t)
+  const calls = recordedDamage(scene)
+  scene.handle({ type: "attack", source: 1, target: 2, damage: 30, attackMotion: 300, hits: 1, critical: true }, 1000)
+  scene.handle({ type: "attack", source: 2, target: 1, damage: 12, attackMotion: 300, hits: 1 }, 1000)
+  scene.handle({ type: "attack", source: 2, target: 1, damage: 40, attackMotion: 300, hits: 1, critical: true }, 1000)
+  runLater(scene, 3000)
+  assert.deepEqual(calls.map(call => call.slice(0, 5)), [["hit", 2, 30, "critical", true], ["hit", 1, 12, "taken", undefined], ["hit", 1, 40, "critical", true]])
+})
+
+test("a hit is given the facing of the one hit, whatever the camera, since it travels in the world", t => {
+  const { scene } = skillScene(t)
+  const calls = recordedDamage(scene)
+  scene.actors.get(2).direction = 0
+  scene.handle({ type: "attack", source: 1, target: 2, damage: 5, attackMotion: 300, hits: 1 }, 1000)
+  runLater(scene, 1500)
+  scene.camera.yaw = Math.PI / 2
+  scene.handle({ type: "attack", source: 1, target: 2, damage: 5, attackMotion: 300, hits: 1 }, 2000)
+  runLater(scene, 3000)
+  assert.deepEqual(calls.map(call => call[6]), [0, 0])
+})
+
+test("damage numbers keep crisp pixels with the Options window's Sharp switch, as the sprites do, and smooth without it", t => {
+  const { scene } = skillScene(t)
+  assert.equal(scene.damage.crisp, true)
+  scene.setDisplay({ ...scene.display, sharp: false })
+  assert.equal(scene.damage.crisp, false)
+  scene.setDisplay({ ...scene.display, sharp: true })
+  assert.equal(scene.damage.crisp, true)
+})
+
+test("a Miss goes over the one who swung, and a lucky dodge over the one who dodged", t => {
+  const { scene } = skillScene(t)
+  const calls = recordedDamage(scene)
+  scene.handle({ type: "attack", source: 1, target: 2, damage: 0, attackMotion: 300, hits: 1 }, 1000)
+  scene.handle({ type: "attack", source: 2, target: 1, damage: 0, attackMotion: 300, hits: 1 }, 1000)
+  scene.handle({ type: "attack", source: 2, target: 1, damage: 0, attackMotion: 300, hits: 1, lucky: true }, 1000)
+  runLater(scene, 3000)
+  assert.deepEqual(calls.map(call => call.slice(0, call[0] === "lucky" ? 2 : 3)), [["miss", 1, true], ["miss", 2, false], ["lucky", 1]])
+})
+
+test("without the install's pictures the numbers stay plain text", t => {
+  const { scene } = skillScene(t)
+  assert.equal(scene.damage.ready, false, "the stand-in install has no damage pictures")
+  scene.handle({ type: "attack", source: 1, target: 2, damage: 30, attackMotion: 300, hits: 1 }, 1000)
+  runLater(scene, 3000)
+  assert.deepEqual(scene.floaters.map(floater => floater.element.textContent), ["30"])
+})
+
 test("the picture of an ailment hides with the one who has it", t => {
   const { scene } = skillScene(t)
   scene.handle({ type: "stateChange", id: 2, opt1: 3, opt2: 0, option: 0 }, 1000)

@@ -2542,6 +2542,11 @@ button, input, select { font: inherit; color: inherit; }
 .name-tag .cast i { display: block; height: 100%; width: 0; background: linear-gradient(#ffe9a8, #e8b84a); animation: cast-fill var(--cast, 1s) linear forwards; }
 @keyframes cast-fill { to { width: 100%; } }
 
+/* Damage numbers from the install's pictures (render/damage.mjs), placed by transform; the plain .floater text below is the fallback. */
+.damage { position: absolute; left: 0; top: 0; pointer-events: none; }
+.damage canvas { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.damage canvas[hidden] { display: none; }
+
 .floater {
   position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; will-change: transform, opacity;
   font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; color: #fff;
