@@ -4,10 +4,12 @@ The setup app for hosts who should not need a terminal. One installer, one windo
 
 What the player sees, in order:
 
-1. **Docker.** A checklist from `server/docker-doctor.mjs`: Docker Desktop installed and running, WSL 2 recent enough and virtualization turned on (Windows), Linux containers, Compose, and no other Bifrost using the game server. Each problem is said in plain words with the button that fixes it (download Docker Desktop, open it, install or update WSL as administrator, switch to Linux containers, how to turn virtualization on). The app checks again every few seconds and moves on by itself.
-2. **Game folder.** The installs Bifrost finds by itself, a folder picker, and why a folder does not work (no readable `data.grf`).
+1. **Docker.** A checklist from `server/docker-doctor.mjs`: Docker Desktop installed and running, WSL 2 recent enough and virtualization turned on (Windows), Linux containers, Compose, and no other Bifrost using the game server (when one is, the row offers to play it, stop it or open its admin page). Each problem is said in plain words with the button that fixes it (download Docker Desktop, open it, install or update WSL as administrator, switch to Linux containers, how to turn virtualization on). The app checks again every few seconds and moves on by itself.
+2. **Game folder.** The installs Bifrost finds by itself, a folder picker, and why a folder does not work (no readable `data.grf`). Beside it, a server style (`serverPresets` in `server/admin.mjs`), the number of bot players, battleground bots, player `@` commands and open registration.
 3. **Start.** The five steps, with bars for the downloads (the game server image, the bridge) and the wait for the game server.
-4. **Play.** Play in an app window or the browser, the links with copy buttons, **Share with friends** (a Cloudflare link through the bundled `cloudflared`, or the same Wi-Fi with a QR code), the start options (bot players, helper NPCs, battleground bots), the admin page, the logs and Stop. Closing the window keeps Bifrost in the tray; quitting stops the host and then the game server, which saves every character.
+4. **Play.** Play in an app window or the browser, the links with copy buttons, **Share with friends** (a Cloudflare link through the bundled `cloudflared`, or the same Wi-Fi with a QR code), the admin page, Restart and Stop. Closing the window keeps Bifrost in the tray; quitting stops the host and then the game server, which saves every character.
+
+These four stages are the sidebar's **Overview**. The other pages are **Server & Rates**, **NPCs & Bots**, **Accounts**, **Characters**, **Guilds & Parties**, **Admin & Backup** and **Logs**. Rates and NPCs can be set before a start; the player pages and the backup use the running host's admin API.
 
 ## How it is built
 
@@ -15,7 +17,7 @@ What the player sees, in order:
 |---|---|---|
 | Main process | `src/main/` | The window, tray, settings (`%APPDATA%\Bifrost\settings.json`), log file, updates and the state the window draws. `root.ts` copies Bifrost's files to the data folder; `events.ts` turns the host's events into that state. |
 | Worker | `worker/worker.mjs` | A Node process (Electron's own, run as Node) that imports Bifrost's modules from the data folder and runs the checks and the host, so a slow Docker command never freezes the window. Its output is the app's log. On Windows it hides the console of every program it starts (`hide-consoles.mjs`). |
-| Window | `src/renderer/` | React with shadcn/ui's stock components and theme, light or dark as the system is. It only draws the state and sends actions. |
+| Window | `src/renderer/` | React with shadcn/ui's stock components, light or dark as the system is, with Bifrost's navy and gold in dark mode (`index.css`). It only draws the state and sends actions. |
 | Shared | `src/shared/` | The state and action types, and the start options' rules. |
 | Bundle | `scripts/bundle.mjs` | Gathers what the app ships into `bundle/`: Bifrost's `client/`, `server/`, `scripts/`, `rathena/`, `compose.yml`, the `yaml` package, the bridge for the target and `cloudflared`. |
 
@@ -61,7 +63,7 @@ Try an installer without disturbing anyone: `Bifrost-Setup-<version>.exe /S /D=<
 
 ## Release it
 
-Pushing a version tag runs `.github/workflows/release.yml`. It builds the bridge and publishes the release, then builds the app on Windows, Linux and macOS (arm64 and x64) with that release's bridge, and adds the installers, `latest.yml` and `latest-linux.yml` to the release. `scripts/release-files.mjs` says which files those are on each system; CI packages the app on every push and runs it too, so a broken list shows before a tag. Installed apps on Windows and Linux find the update there, download it in the background, and offer **Restart to update**; an app that quits with an update ready installs it silently. macOS updates itself only once the app is signed, so macOS players download the new dmg: the app looks for a newer release at launch and every six hours (Bifrost's own `server/releases.mjs`) and shows a **Download** button that opens it.
+Pushing a version tag runs `.github/workflows/release.yml`. It builds the bridge and publishes the release, then builds the app on Windows, Linux and macOS (arm64 and x64) with that release's bridge, and adds the installers, `latest.yml` and `latest-linux.yml` to the release. `scripts/release-files.mjs` says which files those are on each system; CI packages the app on every push and runs it too, so a broken list shows before a tag. Installed apps on Windows and Linux find the update there, download it in the background, and offer **Update to** and the new version in the sidebar; an app that quits with an update ready installs it silently. macOS updates itself only once the app is signed, so macOS players download the new dmg: the app looks for a newer release at launch and every six hours (Bifrost's own `server/releases.mjs`) and shows a button with the new version in the sidebar that opens it.
 
 ## Code signing
 

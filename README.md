@@ -26,7 +26,7 @@ There are two ways to host: the desktop app, or a terminal. Both run the same fi
 <p align="center">
   <img src="docs/media/desktop-app-setup.webp" width="680" alt="The Bifrost desktop app setting up: the Docker checklist ticking off, choosing the Ragnarok Online folder, the five start steps with progress bars, then the Play screen with Share with friends turned on and a QR code">
 </p>
-<p align="center"><sub>Setting up with the desktop app, from the Docker checklist to the Play screen</sub></p>
+<p align="center"><sub>Setting up with the desktop app, from the Docker checklist to playing. Recorded in an earlier version: the steps are the same, and the window now has a sidebar.</sub></p>
 
 1. Download the file for your computer from the [latest release](https://github.com/LemonMantis5571/Bifrost-RO/releases/latest):
 
@@ -41,12 +41,23 @@ There are two ways to host: the desktop app, or a terminal. Both run the same fi
    - **macOS:** right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security**.
    - **Linux:** make the AppImage executable first (`chmod +x`).
 3. Follow the window:
-   - **Docker:** a checklist in plain words, with a button for each fix (download Docker Desktop, start it, update WSL, turn on virtualization). The app goes on by itself when Docker is ready.
-   - **Game folder:** pick an install the app found, or choose the folder that holds `data.grf`.
+   - **Docker:** a checklist in plain words, with a button for each fix (download Docker Desktop, start it, update WSL, turn on virtualization). The app goes on by itself when Docker is ready. If another Bifrost is already running, you can play it, stop it or open its admin page from here.
+   - **Game folder:** pick an install the app found, or choose the folder that holds `data.grf`. On the same screen, choose a server style (**Official 1x**, **5x with friends**, **10x** or **Sandbox**) and how many bot players to start with. You can change all of it later.
    - **Start:** the five steps with progress bars. The first start downloads the game server, which takes a few minutes.
-   - **Play:** play in an app window or in your browser. Copy the **Friends** link for your friends, and turn on **Share with friends** for a Cloudflare link or a link on the same Wi-Fi with a QR code. Turn bot players, helper NPCs and battleground bots on or off. **Restart** and **Stop** sit beside **Play**.
+   - **Play:** play in an app window or in your browser. Turn on **Share with friends** for a Cloudflare link, or a link on the same Wi-Fi with a QR code, then copy the **Friends** link and send it. **Restart** and **Stop** are at the top.
 
-The app brings everything else with it: Bifrost's files, the bridge and `cloudflared`. You do not need Git, Node.js, Go or a terminal. If you close the window, Bifrost keeps running in the tray. If you quit the app, it stops Bifrost and the game server, and every character is saved. On Windows and Linux, the app updates itself. On macOS, it shows a **Download** button when a newer release is out; install the new dmg. See [launcher/README.md](launcher/README.md) for how the app is built.
+The sidebar has the rest of the host's tools:
+
+| Page | What you do there |
+|---|---|
+| **Overview** | Play, copy the links, share, restart and stop |
+| **Server & Rates** | Server styles, EXP and drop rates, rules, the start point, where the Warper goes and the message of the day |
+| **NPCs & Bots** | Bifrost's helper NPCs one by one, the number of bot players, battleground bots |
+| **Accounts**, **Characters**, **Guilds & Parties** | Create, ban or delete accounts, reset passwords, free a stuck character, disband a guild or party |
+| **Admin & Backup** | Save a database backup, or open the full admin page |
+| **Logs** | What Bifrost and the game server print |
+
+The app brings everything else with it: Bifrost's files, the bridge and `cloudflared`. You do not need Git, Node.js, Go or a terminal. If you close the window, Bifrost keeps running in the tray. If you quit the app, it stops Bifrost and the game server, and every character is saved. On Windows and Linux, the app updates itself. On macOS, a button with the new version appears in the sidebar when a newer release is out; it opens the release, where you download the new dmg. See [launcher/README.md](launcher/README.md) for how the app is built.
 
 ### From a terminal
 
@@ -66,7 +77,7 @@ The app brings everything else with it: Bifrost's files, the bridge and `cloudfl
 > [!IMPORTANT]
 > Start Bifrost with the desktop app, `start.cmd`, `./start.sh` or `npm start`. Do not start it with `docker compose up` or Docker Desktop's start button. Those start only the game server, and nothing shows a link. Bifrost starts the game server itself.
 
-Lost the links? The desktop app always shows them on its Play screen. In a terminal, run `npm run invite` in the Bifrost folder, or open the admin panel and choose **Invite links**. `./start.sh --check` lists anything that is missing, opens the game files and tries building the English text from them, and says when a newer release is out. If no link appears, see [Troubleshooting](#troubleshooting). The sections below explain each step.
+Lost the links? The desktop app shows them on its **Overview** page while Bifrost runs. In a terminal, run `npm run invite` in the Bifrost folder, or open the admin panel and choose **Invite links**. `./start.sh --check` lists anything that is missing, opens the game files and tries building the English text from them, and says when a newer release is out. If no link appears, see [Troubleshooting](#troubleshooting). The sections below explain each step.
 
 ## Host a game for friends
 
@@ -126,23 +137,25 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Send and read mail, with Zeny and items | `/mail` |
 | Find a party, or members for yours | `/booking` or **Party Booking** in the Party window (`Alt+Z`) |
 
-On a phone, held either way, the windows and the hotbar fit the screen. A tap is a click. Hold a finger still for a right click: a menu for what is under it, or **Sit down** on your own character. Drag one finger to turn the camera and pinch to zoom. Tap the hint of an aimed skill to drop it.
+On a phone, held either way, the windows and the hotbar fit the screen. A tap is a click. Hold a finger still for a right click: a menu for what is under it, or **Sit down** on your own character. Drag one finger to turn the camera and pinch to zoom. Tap the hint of an aimed skill to drop it. The touch buttons attack, pick up loot, sit, reset the camera and, with **Next**, move the target ring to another monster without attacking.
 
-Windows are dark by default. Choose **Options → Display → Original (game UI)** to draw the windows, the Basic Information box and the hotkey bar from the game's own interface pictures in the host's GRF, laid out like the game client. With a recent client's files, the login, character select and Make Character screens follow too, over the install's own title art, and a new character gets its gender, hair style and hair colour there. Interface skins in the install's `skin` folder (`skin/<name>/`, laid out like the game's interface folder) can be picked under **Options → Display → Skin**; a skin's pictures replace the game's own where it has them. Sound, graphics, key bindings, macros and window layouts are saved locally and backed up on the host for the signed-in game account. New Cloudflare links restore that account’s settings after entering the game. An old hostname’s local settings need one visit with this client while that hostname is still reachable to create the first backup. Use the same game account on the new link.
+Damage, healing, Miss and LUCKY!! are drawn with the game's own pictures from the host's install and move as in the original client. **Options → Display → Crisp sprites** keeps them and the characters sharp when they are enlarged; turn it off for the original's smoother look. When you aim a ground skill, the cells turn gold where you can cast it and red where you cannot. The Party window marks the main support buffs and ailments of the members you can see.
+
+Windows are dark by default (**Night**). Under **Options → Display → Windows**, **Original (Renewal UI)** draws the windows, the Basic Information box and the hotkey bar from the game's own interface pictures in the host's GRF, laid out like the game client, and **Classic (Pre-Renewal)** lays them out as the older client did. With a recent client's files, the login, character select and Make Character screens follow too, over the install's own title art, and a new character gets its gender, hair style and hair colour there. Interface skins in the install's `skin` folder (`skin/<name>/`, laid out like the game's interface folder) can be picked under **Options → Display → Skin**; a skin's pictures replace the game's own where it has them. Sound, graphics, key bindings, macros and window layouts are saved locally and backed up on the host for the signed-in game account. New Cloudflare links restore that account’s settings after entering the game. An old hostname’s local settings need one visit with this client while that hostname is still reachable to create the first backup. Use the same game account on the new link.
 
 ## Manage or stop the host
 
-- Open the local **Admin panel** link to change rates, helper NPCs and sign-up settings or manage accounts and characters. Some settings restart the game server. The admin page is accessible only from the host.
-- Bifrost's helper NPCs in Prontera (Trainer, Warper, Healer, shops and progression boards) are off by default, so the game plays like the original. Turn them all on with `./start.sh --helpers on` (or `npm start -- --helpers on`), and off again with `--helpers off`; the choice is remembered. To pick them one by one, use the admin panel's **NPCs** tab.
-- Leveling help for new players, also Bifrost's own and off by default (admin panel, **NPCs** tab, Progression): **Rested EXP**, which builds while a character is logged out (faster in a town, up to one and a half levels) and makes monsters give double EXP until it is used up, shown as a lighter stretch of the EXP bar and a Rested badge; and the **Where to Level** guide (`Alt+L`), which shows the fields and dungeons that suit the character's level, with the monsters to hunt, what hurts them, which attack on sight and the way there from Prontera. The guide is built from the game server's own Pre-Renewal monster spawns, so it fits whatever the server runs.
+- Open the local **Admin panel** link to change rates, helper NPCs and sign-up settings, manage accounts, characters, guilds and parties, or back up and restore the database. Saving rates, rules, the start point or the message of the day restarts the game server, which signs everyone out. The admin page is accessible only from the host. The desktop app has most of these settings on its own pages, and can keep changed rates for the next start instead of restarting at once.
+- Bifrost's helper NPCs in Prontera (Trainer, Warper, Healer, shops and progression boards) are off by default, so the game plays like the original. Turn them all on with `./start.sh --helpers on` (or `npm start -- --helpers on`), and off again with `--helpers off`; the choice is remembered. To pick them one by one, use the admin panel's **NPCs & travel** tab or the desktop app's **NPCs & Bots** page.
+- Leveling help for new players, also Bifrost's own and off by default (admin panel, **NPCs & travel** tab): **Rested EXP**, which builds while a character is logged out (faster in a town, up to one and a half levels) and makes monsters give double EXP until it is used up, shown as a lighter stretch of the EXP bar and a Rested badge; and the **Where to Level** guide (`Alt+L`), which shows the fields and dungeons that suit the character's level, with the monsters to hunt, what hurts them, which attack on sight and the way there from Prontera. The guide is built from the game server's own Pre-Renewal monster spawns, so it fits whatever the server runs.
 - With the Warper enabled in towns-only mode, all 23 towns in its menu have a return Town Warper. Switching modes or disabling the Warper applies to every copy.
 - Battlegrounds: players open the **Battlegrounds** window (`Alt+B`, or the Battle button) to queue for KVM, Tierra Gorge or Flavius from anywhere, and accept when the match is ready. In a party, its leader uses **Join party** to queue all online members on the same side; each member accepts their own entry call, and the match waits for everyone on the roster. **Leave queue** withdraws the original group application for all its members, even if a guest has since left the party. Idle bot fillers make room for a party before a match is called. Teams keep the official sizes: KVM 5 vs 5, Tierra Gorge and Flavius 10 vs 10.
 - Spectating: anyone with the invite can watch a battleground without a character. Press **Watch** beside a battleground in the Battlegrounds window, or add `&watch=bat_c01` to the invite link (`bat_c01` to `bat_c03` are KVM, `bat_a01`/`bat_a02` Tierra Gorge, `bat_b01`/`bat_b02` Flavius, `bat_room` the lobby; `&watch=@Name` follows one player). The viewer sees the match with its score, the players of both sides, and picks whom to follow, or lets the camera follow the action. Up to eight people can watch at once.
 - To add bot players, to the world or to the battlegrounds, see [Bot players](#bot-players).
 - To stop Bifrost and close the invite, press **Ctrl+C** in the launch terminal. In the desktop app, press **Stop**, or quit the app from its tray icon, which also stops the game server. After a terminal start, stop the database and game containers with `docker compose down`. This keeps the account and character data. `down -v` also deletes the data volumes.
 - To update:
-  - **Desktop app (Windows and Linux):** the app downloads the update by itself and offers **Restart to update**.
-  - **Desktop app (macOS):** the app shows **Bifrost <version> is out: Download** at the top, which opens the release; install the new dmg.
+  - **Desktop app (Windows and Linux):** the app downloads the update by itself, then shows **Update to** and the new version in the sidebar.
+  - **Desktop app (macOS):** the sidebar shows a button with the new version, which opens the release; install the new dmg.
   - **Git clone:** stop Bifrost, run `git pull` and start it again.
   - **Source zip:** extract the new release's zip. To keep Bifrost's settings and bot players, copy the old folder's `.bifrost` folder into the new one.
 
@@ -196,6 +209,7 @@ Bifrost can fill the world with bot players: scripted characters that sign in th
 |---|---|
 | Start bots with the host | `./start.sh --bots 8` (or `npm start -- --bots 8`) |
 | Add bots to a host that is already running | `npm run bots -- --count 8` |
+| Start them from the desktop app | Set **World population** on the **NPCs & Bots** page. A running Bifrost needs a restart to use the new number. |
 | Stop them | They stop with the host (**Ctrl+C**). |
 
 Up to 1,000 world bots can play across 26 jobs. Whitesmiths use Meltdown, Stalkers use Reject Sword and try Full Strip in battlegrounds, and Clowns and Gypsies use Arrow Vulcan between performances. In a fresh world, start at least 26 bots to see every job.
@@ -206,7 +220,7 @@ Bots have class skills, equipment chosen for their job and a weight-safe bag of 
 
 Their levels spread as on a live server, from second jobs at level 50 and transcendent ones at 70 up to 99; a lower level has the build's stats in proportion and wears shop gear in place of what it is too low for, and a bot grows with the EXP it earns. The first dozen keep Prontera lively; larger numbers spread over the towns, fields and dungeons and travel between them on foot, by Kafra and by ship, as players do. Homes are dealt out by job, so every town and hunting ground has a mix of classes. Each bot has a part to play:
 
-- **Hunters** fight monsters in the fields and dungeons their level can hold with their class's skills, loot, and rest when their SP runs low. When the bag gets heavy, the potions run low or the hunt has gone on a while, they go back to the nearest town: they save there with the Kafra on the first trip, put spare cards in Kafra storage, sell the loot and buy wings and potions at the Tool Dealer, then head out again (a Butterfly Wing takes them to the town they saved in).
+- **Hunters** fight monsters in the fields and dungeons their level can hold with their class's skills, loot, and rest when their SP runs low. When the bag gets heavy, the potions run low or the hunt has gone on a while, they go back to the nearest town: they save there with the Kafra on the first trip, put spare cards in Kafra storage, sell the loot and buy wings and potions at the Tool Dealer, then head out again (a Butterfly Wing takes them to the town they saved in). A bot that dies twice on a map within ten minutes stays away from it for half an hour.
 - **Buffers** (Priests) heal and bless the players around them in town.
 - **Wanderers** and **sitters** walk the town squares, sit and chat, and greet the players who pass by.
 
@@ -215,6 +229,8 @@ Between those, town bots run errands with the game's own NPCs: they make their t
 Bots also take hunting quests, hunters and town bots alike. Each walks to a quest NPC on the fields, takes a quest so it shows in its Quest Log, hunts that monster while the server counts the kills, and comes back for the EXP, often for another round. The NPCs are the game's own: the 18 iRO repeatable hunting quests for levels 2 to 98 (Langry and the Fabres near Geffen, Gregor and the Peco Pecos near Morocc, and more; rAthena ships them switched off, Bifrost's game server loads them, so players can take them too), and Myu's Favor on a Geffen field, a thousand Kobold Archers and not one Wild Rose, for level 99. A hunt broken off for town stays in the Quest Log and is taken up again.
 
 Independent bots check their class supplies before heading out. With **Class Supply Sellers** enabled, they visit Prontera for arrows, gemstones, bottles and other ingredients. Without those helpers they can still buy ordinary arrows in Prontera and Blue Gemstones in Yuno. They pay the shop's prices and keep their load under 45% of capacity when buying. Recruited companions leave class supplies to their owner.
+
+Bots chat from scripted lines. A host can connect them to a language model instead: **Bot AI chat (LLM)** in the admin panel takes a local Ollama or any OpenAI-compatible API. It is off by default. With an online API, what players say to the bots is sent to that service.
 
 ### In your party
 
@@ -259,7 +275,7 @@ In a match bots use up their arrows, gemstones and potions as players do, under 
 
 | To do this | How |
 |---|---|
-| Turn them on or off | The admin panel's **NPCs** tab, **Battleground bots** (applies at once, without a restart), or `./start.sh --bg-bots standard` / `--bg-bots off` (remembered) |
+| Turn them on or off | The admin panel's **Battlegrounds** tab, **Battleground bots** (applies at once, without a restart), or `./start.sh --bg-bots standard` / `--bg-bots off` (remembered) |
 | Choose their gear | The same setting: `budget`, `standard` or `bis`. Players pick it too, as **Noob**, **Normal** or **BIS**, at the bottom of the **Battlegrounds** window (`Alt+B`). A new tier never takes bots out of a match: it comes in once none of them is in one |
 | Run them by hand on a running host | `npm run bots -- --battleground standard` |
 
@@ -350,10 +366,10 @@ flowchart LR
 | Web server | `server/web.mjs` | Serves the client, the game files the browser asks for from the host's install (`/assets`), walkable cells from rAthena's map cache (`/cells`) and the English text tables (`/locale`). |
 | Text tables | `server/locale/` | Built at start into `.bifrost/locale/en` from rAthena's databases and the install's English client files, and rebuilt only when a source changes. Text that the install has not translated is filled in from the game server's data, with a warning; it never stops a start. |
 | Game server | `rathena/`, `compose.yml` | rAthena at a pinned commit, built for Pre-Renewal with packet version 20220406, plus Bifrost's NPC scripts and items. Runs in Docker Compose with MariaDB; its ports listen on 127.0.0.1 only. |
-| Admin page | `server/admin.mjs`, `server/admin-ui/` | A page and API on the host only: rates and rules, helper NPCs, accounts, characters, parties, logs and database backups. |
+| Admin page | `server/admin.mjs`, `server/admin-ui/` | A page and API on the host only: rates and rules, helper NPCs, battlegrounds, accounts, characters, guilds and parties, costumes, World Studio, the server log and database backups. |
 | Bot players | `server/bots.mjs`, `server/bots/` | Scripted players. Each one runs the client's own session code in Node, signs in through the bridge like a browser, and plays its class: travelling, hunting, joining parties and answering party chat. |
 | Launcher | `scripts/host.mjs`, `server/host-session.mjs` | `npm start`: checks the machine, downloads the bridge from the matching release (or builds it with Go), starts the containers, builds the text tables, then starts the web server, bridge, admin page, optional tunnel and bots, and prints the links. `host-session.mjs` does the five steps and reports them as events, and `host.mjs` prints them. Every event also goes into `.bifrost/error.log` (`server/error-log.mjs`). |
-| Desktop app | `launcher/` | An Electron app that runs the same five steps (through `host-session.mjs`) in a window. It adds the Docker checklist (`server/docker-doctor.mjs`), the folder picker, progress bars, the links, sharing, start options, the error log card, the tray and self-updates. It is the one part with a build step; see [launcher/README.md](launcher/README.md). |
+| Desktop app | `launcher/` | An Electron app that runs the same five steps (through `host-session.mjs`) in a window. It adds the Docker checklist (`server/docker-doctor.mjs`), the folder picker, progress bars, the links, sharing, pages for rates, NPCs, bots, accounts and characters (through the admin page's API), the error log card, the tray and self-updates. It is the one part with a build step; see [launcher/README.md](launcher/README.md). |
 
 The install is read in the client's order (`server/assets.mjs`): loose files first (`data/`, `System/`, `SystemEN/`, `BGM/`, `AI/` and `skin/`, or those folders under `dll_exe/`), then the archives in the `[Data]` section of `DATA.INI`, lowest number first. Without a readable `DATA.INI`, every GRF in the folder is read, smallest first. `server/grf.mjs` reads GRF versions 0x101 to 0x103, 0x200 and 0x300 (signed "Master of Magic" or "Event Horizon", and `.gpf` patches in the same format), with zlib, LZMA, stored and DES-encrypted entries and CP949 or UTF-8 file names. Archives that a private server scrambles with its own scheme, and the entries of kRO's protected archives, are skipped with a message.
 
@@ -378,7 +394,7 @@ Run `npm run test:world` with Docker, Go and ports 6900, 6121 and 5121 free. The
 
 Run `npm run benchmark:bots --silent` for JSON results at 100, 500 and 1,000 bots. Each process warms up for three rounds, then runs 20 rounds of combat decisions with one in ten actors planning a walk on seeded terrain. It reports total CPU and wall time, heap and resident memory, and median, p95 and p99 latency in milliseconds. Compare runs on the same machine and Node version. The benchmark excludes networking, SQL and the game server.
 
-`npm test` checks the text, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. The opt-in `npm run test:siege` checks guild and party invitations, castle entry and room travel, rival combat, capture, and guild orders against a running host. Run it outside WoE with Kriemhild unowned and empty; it creates isolated accounts and cleans them up even when an assertion fails. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+`npm test` checks the text and the types, then runs the client, server, Go and end-to-end login tests. For the live multiplayer test, start the Docker stack with `docker compose up -d --build --wait`, then run `npm run test:rathena`. The opt-in `npm run test:siege` checks guild and party invitations, castle entry and room travel, rival combat, capture, and guild orders against a running host. Run it outside WoE with Kriemhild unowned and empty; it creates isolated accounts and cleans them up even when an assertion fails. Set `BIFROST_GAME_ASSETS` to an install folder to also run the tests that read real game files. Run `npm start -- --help` for launcher flags, and see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 The desktop app has its own tests and type check: `npm test --prefix launcher` and `npm run typecheck --prefix launcher`. CI runs both, and on every push it also packages the app on Windows, Linux and macOS and lists the files a release would upload, so a broken installer shows before a tag. [launcher/README.md](launcher/README.md) says how to run the app, test it without it taking the screen (`BIFROST_HIDDEN_TEST=1`) and package it.
 
@@ -391,8 +407,8 @@ Releases are version tags. Pushing a tag such as `v0.2.0` runs `.github/workflow
 | `launcher/` | Desktop app: Electron main process (`src/main/`), the window (`src/renderer/`, React with shadcn/ui), the worker that runs Bifrost (`worker/`), packaging scripts and tests. |
 | `server/` | Web server, GRF and Lua readers, text table builder (`locale/`), admin page, bots and tests. |
 | `rathena/` | Game server image: Dockerfile, start script, Bifrost's NPC scripts (`npc/`) and items (`db/`). |
-| `scripts/` | Command-line entry points: launcher, setup, build, accounts, bots, admin, director, text audit. |
-| `docs/` | Design notes, such as the study of a Bifrost game server (`server-plan.md`), and the pictures at the top of this page (`media/`). |
+| `scripts/` | Command-line entry points: launcher, setup, build, invite links, accounts, bots, admin, MVP hunts, director, text audit, live tests and benchmarks. |
+| `docs/` | Guides and design notes: costumes (`COSTUMES.md`), the living world (`LIVING_WORLD.md`), sprite layers (`SPRITE_LAYERS.md`), the study of a Bifrost game server (`server-plan.md`), and the pictures at the top of this page (`media/`). |
 
 ## License
 
