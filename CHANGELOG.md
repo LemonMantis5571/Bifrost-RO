@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.11 — 2026-12-21
+
+Thank you, @onlynyans, for the damage numbers in this release, measured frame by frame in the original client.
+
+- **Damage Numbers as in the Original Client.** Hits, healing and misses are drawn with the digits and words from the host's own install instead of plain text. A hit pops in large, shrinks, is thrown up and falls as it fades, drifting to one side by the way the target faces. Dealt damage is white, damage taken is red, a critical is yellow on its red star, healing is green and SP is blue. Miss appears over the one who swung, and a lucky dodge plays LUCKY!!. If the install lacks these pictures, the plain text stays.
+- **Running Totals for Several Hits.** Double Attack, Cold Bolt, Sonic Blow and other blows of several hits count up a yellow total over the target with each hit, at the original client's pace, instead of showing one total at the end.
+- **Crisp or Smooth Numbers.** The numbers follow **Options → Display → Crisp sprites**: sharp by default, or smoothed like the original when it is off.
+- **README Brought up to Date.** It now covers the desktop app's sidebar pages and server styles, the window themes, the phone's Next button, the ground-skill preview, the bots' optional AI chat, and where each setting is in the admin panel.
+
 ## v0.11.10 — 2026-12-20
 
 - **Desktop Control Center & Better Onboarding.** Expanded the desktop launcher into a full sidebar control center (`1160 × 760`) using Bifrost's navy-slate and warm gold dark palette with color-coded icons. Replaced the single-column start card with a visual 4-step stepper, a 2-column setup screen with real server style presets (`Official 1x`, `5x with friends`, `10x`, `Sandbox`), quick bot population controls, and live summary before launch.
