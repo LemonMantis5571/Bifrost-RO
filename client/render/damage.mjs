@@ -21,7 +21,7 @@ export const LASTS = {
   hit: 78,
   // The last running total stays whole 2.3 seconds, then fades out in a quarter of a second.
   total: 106,
-  // Healing stays whole about a second, then fades out, gone about 2.8 seconds in (Heal on oneself and on a monster).
+  // Healing stays whole about a second, then fades out, gone about 2.8 seconds in.
   heal: 117,
   // A Miss fades evenly and is gone about 1.75 seconds in.
   miss: 72,
@@ -113,8 +113,8 @@ export function poseOf(way, ticks, { critical = false, lift = 0 } = {}) {
     return { x: 0, y: 67 + 0.83 * ticks, size: Math.max(4.5 - 0.21 * ticks, 1), seen: Math.max(0, Math.min(1, (LASTS.heal - ticks) / (LASTS.heal - 42))) }
   }
   // Miss: small, 0.6 times its picture (msg.spr's 49 by 16), as msg.act's action 0 draws it, about 62 pixels over the feet of the
-  // one who swung, rising straight up at a steady 2.4 pixels a tick and fading evenly (a Baphomet and its minions
-  // missing a player, filmed in the original client, measured against a Poring beside).
+  // one who swung, rising straight up at a steady 2.4 pixels a tick and fading evenly (a Baphomet and its minions missing a
+  // player, filmed in the original client, measured against a Poring beside).
   return { x: 0, y: 62 + 2.4 * ticks, size: 0.6, seen: Math.max(0, 1 - ticks / LASTS.miss) }
 }
 
@@ -279,12 +279,10 @@ export class DamageNumbers {
   }
 
   #add(entry) {
-    const node = document.createElement("div")
-    node.className = "damage"
     // Three layers, as the original stacks them: every critical's star at the bottom, the hits over the stars, and the running
     // totals over the hits.
     const layer = () => Object.assign(document.createElement("div"), { className: "damage" })
-    const star = entry.critical ? layer() : undefined
+    const node = layer(), star = entry.critical ? layer() : undefined
     if (star) star.append(entry.faces[0])
     node.append(...entry.faces.slice(star ? 1 : 0))
     this.stars ??= layer()

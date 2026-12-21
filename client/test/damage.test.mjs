@@ -48,7 +48,7 @@ test("a hit drifts sideways by facing, and climbs nearly twice as high when the 
   near(poseOf("hit", 10).x, 14, 0.01, "a steady 1.4 a tick")
 })
 
-test("a critical's star starts at 2.76 times, swings as msg.act steps it every 48 ms, and fades a little faster", () => {
+test("a critical's star starts at 2.76 times, swings as msg.act steps it every 48 ms, and fades with its digits", () => {
   const start = poseOf("hit", 0, { critical: true })
   assert.equal(start.size, 4.5)
   assert.deepEqual([start.star.size, start.star.x, start.star.y, start.star.seen], [2.76, 0, -3, 1])
@@ -67,7 +67,7 @@ test("a running total grows from half size to full in 4 ticks, stays 2.3 seconds
   assert.equal(poseOf("total", 106).seen, 0)
 })
 
-test("healing rises straight up, stays whole about a second, and is gone about 2.8 seconds in", () => {
+test("healing rises straight up, never sideways, stays whole about a second, and is gone about 2.8 seconds in", () => {
   for (const tick of [0, 20, 60]) assert.equal(poseOf("heal", tick).x, 0)
   assert.deepEqual([poseOf("heal", 0).size, poseOf("heal", 20).size], [4.5, 1])
   assert.equal(poseOf("heal", 40).seen, 1)
