@@ -203,6 +203,10 @@ export function partyAllies(ctx) {
   return list
 }
 
+// The Emperium, the War of Emperium 2 barricades and the Guardian Stones: they stand still and strike nobody (no Ai in
+// rAthena's db/pre-re/mob_db.yml), so there is nothing to back away from. A Priest waiting at a gate ran from it.
+const castleObjects = new Set([1288, 1905, 1906, 1907, 1908])
+
 const isSupportJob = jobId => jobId === 8 || jobId === 4009
 const isTankJob = jobId => jobId === 7 || jobId === 4008 || jobId === 14 || jobId === 4015
 const isCasterJob = jobId => jobId === 9 || jobId === 4010 || jobId === 16 || jobId === 4017
@@ -529,7 +533,7 @@ function decideSupport(ctx, allies, mobs, recoveryOnly = false) {
   }
 
   // 8. Kite away if monsters crowd the Priest directly.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5 && hasLos(ctx, m.position))
+  const closeThreats = mobs.filter(m => !castleObjects.has(m.job) && distance(self.position, m.position) <= 2.5 && hasLos(ctx, m.position))
   if (closeThreats.length && ctx.grid) {
     const safe = kiteCell(ctx.grid, self.position, closeThreats, { anchor: ctx.anchor, desired: 6 })
     if (safe) return { type: "move", x: safe.x, y: safe.y }
@@ -656,7 +660,7 @@ function decideCaster(ctx, allies, mobs) {
   if (!mobs.length) return undefined
 
   // Self-defense when monsters close in within 3 cells.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 3 && hasLos(ctx, m.position))
+  const closeThreats = mobs.filter(m => !castleObjects.has(m.job) && distance(self.position, m.position) <= 3 && hasLos(ctx, m.position))
   if (closeThreats.length) {
     if (findItem(inventory, consumables.blueGem) && canCast(ctx, skills.safetyWall, 40) && now - (ctx.lastSafetyWallAt ?? 0) > 10000) {
       return { type: "useSkillAt", skill: skills.safetyWall, level: 10, x: self.position.x, y: self.position.y, tag: "safetyWall" }
@@ -742,7 +746,7 @@ function decideRanged(ctx, allies, mobs) {
   if (!mobs.length) return undefined
 
   // Kite away if melee threats get within 3 cells.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 3 && hasLos(ctx, m.position))
+  const closeThreats = mobs.filter(m => !castleObjects.has(m.job) && distance(self.position, m.position) <= 3 && hasLos(ctx, m.position))
   if (closeThreats.length && grid) {
     const safe = kiteCell(grid, self.position, closeThreats, { anchor: ctx.anchor, desired: 8 })
     if (safe) return { type: "move", x: safe.x, y: safe.y }
@@ -864,7 +868,7 @@ function decideUtility(ctx, allies, mobs) {
   }
 
   // 4. Kite if crowded, keep Energy Coat / Double Casting / Memorize active, then Heaven's Drive / Earth Spike / Double-Cast Bolts.
-  const closeThreats = mobs.filter(m => distance(self.position, m.position) <= 2.5 && hasLos(ctx, m.position))
+  const closeThreats = mobs.filter(m => !castleObjects.has(m.job) && distance(self.position, m.position) <= 2.5 && hasLos(ctx, m.position))
   if (closeThreats.length && grid) {
     const safe = kiteCell(grid, self.position, closeThreats, { anchor: ctx.anchor, desired: 6 })
     if (safe) return { type: "move", x: safe.x, y: safe.y }

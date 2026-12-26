@@ -309,7 +309,7 @@ When the host creates additional Knights and Assassins beyond the first roster o
 
 **Bot zeny** in Admin is off by default. Existing saved settings are respected. With refills off, bot players keep their balance across restarts. With the market enabled they can compare local prices, buy upgrades and materials, sell loot and use the workshop. The initial purse is unchanged.
 
-Invite a bot by name to your guild (Guild window, `Alt+G`) and it joins, if it is in no guild yet. Invite it to your party too, and it follows you to the castles. In a castle during the War of Emperium, a guild's bots fight players of every other guild (allied guilds and guildless players excepted), and hit the Emperium and guardians as rAthena allows. They fight nearby enemy players before attacking the Emperium. Your guild needs **Official Guild Approval** to damage the Emperium.
+Invite a bot by name to your guild (Guild window, `Alt+G`) and it joins, if it is in no guild yet. Invite it to your party too, and it follows you to the castles. In a castle during the War of Emperium, a guild's bots fight everyone rAthena lets them fight: players of every other guild and players of no guild, but not allied guilds or their own party. They hit the Emperium and guardians of castles their guild and its allies do not hold. They fight nearby enemy players before attacking the Emperium. Your guild needs **Official Guild Approval** to damage the Emperium.
 
 Bifrost's bots also accept orders in **guild chat** (`$` before the message). A guild order takes priority over party following and stays active through a respawn. Bots use the castle's room warps to reach their destination; they use ordinary travel routes and items rather than GM commands.
 
@@ -323,7 +323,7 @@ Bifrost's bots also accept orders in **guild chat** (`$` before the message). A 
 
 Prefix an order with a bot name, for example `Aldric siege prtg_cas01`, to address just that bot. `defend` alone uses its current castle order; `rally` alone uses the sender's position when the sender is visible in the same castle. Leaving the guild clears its orders. These orders are Bifrost's own addition; they do not change rAthena's siege rules.
 
-rAthena's War of Emperium runs at its usual weekly times (Tuesday and Thursday 21:00 to 23:00, Saturday 16:00 to 18:00, by the game server's clock). To practise now, open the admin panel's **Battlegrounds** tab, **War of Emperium**, and start a practice one for 5 to 180 minutes. Castles change hands as in a scheduled War of Emperium. **End it now** ends whichever War of Emperium is running, a scheduled one too.
+rAthena's War of Emperium runs at its usual weekly times (Tuesday and Thursday 21:00 to 23:00, Saturday 16:00 to 18:00, by the game server's clock, which runs on UTC). To practise now, open the admin panel's **Battlegrounds** tab, **War of Emperium**, and start a practice one for 5 to 180 minutes. Castles change hands as in a scheduled War of Emperium, and its start and end are announced with every castle's owner. If a scheduled one begins meanwhile, that one goes on to its usual end. **End it now** ends whichever War of Emperium is running, a scheduled one too.
 
 ### Good to know
 

@@ -67,6 +67,11 @@ export function createBotIndex(townMaps) {
 /**
  * Shared per-map walkability grid cache. All bots on the same map reuse the exact same raw & door-masked
  * grid objects instead of duplicating `Uint8Array` buffers per bot (~150 MB RAM saved at 1,000 bots).
+ *
+ * The cells the server changes while a map runs (`cellChange`, ZC_UPDATE_MAPINFO) are left out on purpose. rAthena
+ * tells them to each player by what that player sees: a cell of an Ice Wall "opens" for a bot that walks out of its
+ * sight (clif_clearchar_skillunit in clif.cpp) while it still stands for the others, so one bot's word must not be
+ * written here. Each bot lays the walls it was told of over these grids (withRaisedWalls in navigation.mjs).
  */
 export function createSharedGridCache(loadCells, getPortals) {
   const cache = new Map()

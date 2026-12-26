@@ -3,14 +3,15 @@
 // Also answers "what is under the pointer?" for walking, fighting, picking up and talking to NPCs.
 import { GameState } from "../state.mjs"
 import { emotionAction } from "../emotions.mjs"
+import { guildFlagJob } from "../i18n.mjs"
 import { itemLinkText, showItemLinks } from "../item-links.mjs"
-import { isMvpMob, monsterHealth } from "../mvp.mjs"
+import { healthUntold, isMvpMob, monsterHealth } from "../mvp.mjs"
 import { areaCells, areaRadius, castTargetSize } from "../skill-area.mjs"
 import { ui } from "../strings.mjs"
 import { defaultDisplay } from "../display.mjs"
 import { spreadEdgeColour } from "../formats/edges.mjs"
 import { buildGroundMesh, parseGnd } from "../formats/gnd.mjs"
-import { isWalkable, parseGat, sampleAltitude } from "../formats/gat.mjs"
+import { isShootableType, isWalkable, isWalkableType, parseGat, sampleAltitude } from "../formats/gat.mjs"
 import { parseRsw } from "../formats/rsw.mjs"
 import { clearLine, findPath, nextLeg } from "../pathfinding.mjs"
 import { Actor, directionOf, spriteDirection } from "./actor.mjs"
@@ -103,6 +104,9 @@ const ringShare = 1.5
 const ringRadius = { least: 0.85, most: 2.8 }
 const hoverLight = 1.3
 
+// One number for a cell, to look it up by. The packets give each coordinate in 16 bits.
+const cellKey = (x, y) => y * 65536 + x
+
 // How many model files stay read from one map to the next before the lot is let go.
 const modelsKept = 1500
 // Work done while the game is drawn stops this often, in milliseconds, to let a frame through.
@@ -164,6 +168,9 @@ export class Scene {
     this.modelsReady = Promise.resolve()
     this.pending = []
     this.map = undefined
+    // The cells the server has changed since the map was entered (an Ice Wall, a War of Emperium barricade), as
+    // cellKey -> .gat type. They lie over the map's own cells, which stay as the host gave them.
+    this.cellChanges = new Map()
     this.selfId = undefined
     this.frame = undefined
     this.tags = new Map()
@@ -320,6 +327,9 @@ export class Scene {
     this.questMarkers.clear()
     this.#clearUnits()
     this.selfDead = false
+    // rAthena tells the walls that stand on a map only to someone who comes from another one (map_iwall_get, under
+    // state.changemap in clif_parse_LoadEndAck), so what is known of this same map is kept when it is loaded again.
+    if (this.map !== map) this.cellChanges.clear()
     this.map = map
     this.weather.setMap(map)
     // The damage numbers' pictures, read once from the install when a map is first entered.
@@ -720,6 +730,15 @@ export class Scene {
   handle(event, now = performance.now()) {
     if (!this.map) return
     switch (event.type) {
+      // rAthena sends this when a wall rises or falls (map_iwall_set and map_iwall_remove in map.cpp) and for each
+      // cell of an Ice Wall as it appears, comes into sight, goes out of sight or ends (skill_initunit and
+      // skill_delunit in skill.cpp, clif_getareachar_skillunit and clif_clearchar_skillunit in clif.cpp). An open
+      // cell comes with the type it had before. A packet about the map just left says nothing about this one.
+      case "cellChange":
+        if (event.map.replace(/[.]gat$/i, "").toLowerCase() === this.map.toLowerCase()) {
+          this.cellChanges.set(cellKey(event.x, event.y), event.cellType)
+        }
+        break
       case "parameter": {
         if (event.values.speed > 0) {
           this.selfSpeed = event.values.speed
@@ -772,7 +791,7 @@ export class Scene {
             this.#dress(actor)
           }
         }
-        if (kind === "player" && !actor.self && event.guildId !== undefined && (actor.guildId !== event.guildId || actor.emblem !== event.emblem)) {
+        if ((kind === "player" || event.job === guildFlagJob) && !actor.self && event.guildId !== undefined && (actor.guildId !== event.guildId || actor.emblem !== event.emblem)) {
           actor.guildId = event.guildId
           actor.emblem = event.emblem
           if (!event.guildId) Object.assign(actor, { guildName: "", guildPosition: "" })
@@ -870,6 +889,10 @@ export class Scene {
         const target = this.actors.get(event.target)
         const effect = skillLook(event.skill)
         const primary = !event.splash || !effect?.bowRelease
+        if (source?.self && target?.kind === "monster" && event.damage > 0) {
+          target.struck = (target.struck ?? 0) + 1
+          if (healthUntold(target)) this.#showHealth(target)
+        }
         if (!effect?.notifyOnly && !effect?.impactOnly && primary) {
           if (this.casts.has(event.source)) this.#clearCast(event.source, now)
           source?.attack(target?.position(now), now, event.attackMotion, event.skill)
@@ -1437,7 +1460,8 @@ export class Scene {
       case "guildChange":
       case "guildTitle": {
         const actor = this.actors.get(event.id)
-        if (!actor || actor.self || actor.kind !== "player") break
+        // A castle's flag changes with its owners (clif_guild_emblem_area for script flagemblem).
+        if (!actor || actor.self || (actor.kind !== "player" && actor.job !== guildFlagJob)) break
         if (event.type === "guildTitle") actor.guildPosition = event.position
         else {
           Object.assign(actor, { guildId: event.guildId, emblem: event.emblem })
@@ -1744,10 +1768,12 @@ export class Scene {
     return undefined
   }
 
-  // Marks what the pointer rests on, so its name tag stands out (and a dropped item shows its name).
-  setHover(target) {
+  // Marks what the pointer rests on, so its name tag stands out (and a dropped item shows its name). `fights` says
+  // whether a click attacks it, which the controls decide.
+  setHover(target, fights = false) {
     const previous = this.hovered
-    if (previous?.actor === target?.actor && previous?.item === target?.item) return
+    if (previous?.actor === target?.actor && previous?.item === target?.item && this.hoverFights === fights) return
+    this.hoverFights = fights
     if (previous?.actor) this.tags.get(previous.actor.id)?.classList.remove("hover")
     this.hovered = target?.actor || target?.item ? target : undefined
     const tag = this.hovered?.actor && this.tags.get(this.hovered.actor.id)
@@ -1755,7 +1781,7 @@ export class Scene {
       tag.classList.add("hover")
       // What a click will do, said under the name.
       const actor = this.hovered.actor
-      const action = actor.kind === "npc" ? ui.hover.talk : actor.kind === "monster" && !actor.dead ? ui.hover.attack : ""
+      const action = actor.kind === "npc" ? ui.hover.talk : fights ? ui.hover.attack : ""
       if (action) tag.dataset.action = action
       else delete tag.dataset.action
     }
@@ -1766,9 +1792,19 @@ export class Scene {
   }
 
   isWalkable(x, y) {
+    const changed = this.cellChanges.get(cellKey(x, y))
+    if (changed !== undefined) return isWalkableType(changed)
     const server = this.serverCells
     if (server) return x >= 0 && y >= 0 && x < server.width && y < server.height && server.cells[y * server.width + x] === 1
     return Boolean(this.gat) && isWalkable(this.gat, x, y)
+  }
+
+  // Whether a spell can be aimed at or across a cell. rAthena stops one only at a wall (CELL_CHKWALL: neither
+  // walkable nor shootable, map_getcellp in map.cpp), so it passes an Ice Wall (type 5) but not a barricade that was
+  // raised as not shootable (type 1).
+  #isOpenToSpells(x, y) {
+    const changed = this.cellChanges.get(cellKey(x, y))
+    return changed === undefined ? this.isWalkable(x, y) : isShootableType(changed)
   }
 
   // The size of the grid that walks are planned on.
@@ -1807,8 +1843,8 @@ export class Scene {
       const dy = cell.y - Math.round(this.selfCell.y)
       const dist = Math.max(0, Math.floor(Math.hypot(dx, dy) - 0.0625))
       const inRange = !(this.aim.range > 0) || dist <= this.aim.range
-      const los = clearLine((x, y) => this.isWalkable(x, y), { x: Math.round(this.selfCell.x), y: Math.round(this.selfCell.y) }, cell)
-      castOk = walkable && inRange && los
+      const los = clearLine((x, y) => this.#isOpenToSpells(x, y), { x: Math.round(this.selfCell.x), y: Math.round(this.selfCell.y) }, cell)
+      castOk = this.#isOpenToSpells(cell.x, cell.y) && inRange && los
     }
     this.effects.cursor = { corners: this.#cellCorners(cell), walkable: castOk }
     this.effects.area = this.aim?.radius > 0
@@ -1840,7 +1876,8 @@ export class Scene {
 
   // The monster whose health the HUD shows: the one being fought, or else the one under the pointer.
   // The server tells a monster's health only once it is hurt, so until then it is taken to be whole, with
-  // the full health the server's database gives its kind (`known` says which of the two it is).
+  // the full health the server's database gives its kind (`known` says which of the two it is). Where the server keeps
+  // it to itself, the full health is 0 once the monster was fought, and the HUD shows no bar.
   get focus() {
     const fought = this.targetId === undefined ? undefined : this.actors.get(this.targetId)
     const pointed = this.hovered?.actor
@@ -1865,7 +1902,7 @@ export class Scene {
     const maxHp = known ? actor.maxHp : actor.fullHp ?? 0
     return {
       id: actor.id, job: actor.job, name: GameState.displayName(actor.name), level: actor.level, fought: actor === fought,
-      hp: known ? Math.max(0, actor.hp) : maxHp, maxHp, known, mvp: isMvpMob(actor.job, maxHp),
+      hp: known ? Math.max(0, actor.hp) : maxHp, maxHp: healthUntold(actor) ? 0 : maxHp, known, mvp: isMvpMob(actor.job, maxHp),
     }
   }
 
@@ -2184,10 +2221,12 @@ export class Scene {
   }
 
   // The guild under a player's name, "Guild [Position]", with the guild's emblem before it, as the original
-  // client draws it. The emblem is asked for once per guild (client/guild-emblems.mjs).
+  // client draws it. The emblem is asked for once per guild (client/guild-emblems.mjs). The original client also draws
+  // it on the cloth of the flags of the castle the guild holds; Bifrost's stand-in flag has it over the pole.
   #guildLine(tag, line, actor) {
     let row = tag.querySelector(".guild-line")
-    if (actor.kind !== "player" || !actor.guildName) {
+    const flag = actor.job === guildFlagJob && actor.guildId
+    if (!flag && (actor.kind !== "player" || !actor.guildName)) {
       row?.remove()
       return
     }
@@ -2198,7 +2237,7 @@ export class Scene {
       line.after(row)
     }
     const [emblem, words] = row.children
-    const text = actor.guildPosition ? `${actor.guildName} [${actor.guildPosition}]` : actor.guildName
+    const text = flag ? "" : actor.guildPosition ? `${actor.guildName} [${actor.guildPosition}]` : actor.guildName
     if (words.textContent !== text) words.textContent = text
     const url = this.emblems?.get(actor.guildId, actor.emblem)
     emblem.hidden = !url

@@ -250,7 +250,7 @@ export function createGuilds(bots, founders) {
         bot.declinedWar = false
       }
       const canMuster = !bot.errand || ["gear", "quest"].includes(bot.errand.kind)
-      if (command && !bot.declinedWar && independent(bot) && canMuster && !bot.marketOpen && !bot.busyDialog && !bot.touchedNpc) {
+      if (command && !bot.declinedWar && !(bot.stranded && bot.stranded === bot.map) && independent(bot) && canMuster && !bot.marketOpen && !bot.busyDialog && !bot.touchedNpc) {
         if (bot.guildOrder?.map !== command.map || bot.guildOrder.action !== command.action) bot.campaignOrder(command)
       } else if (bot.guildOrder?.automatic && (!command || !independent(bot))) {
         const retreat = !war?.active && independent(bot) && (isCastleMap(bot.map) || bot.map === "prt_gld")

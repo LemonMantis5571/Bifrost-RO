@@ -145,6 +145,8 @@ test("MVP overhead bars stay identifiable from first sight to low HP and disappe
   assert.deepEqual(monsterHealth(mob, true), { boss:false, shown:true, share:1 })
   assert.deepEqual(monsterHealth({ ...mob, hp:10 }, false), { boss:false, shown:true, share:0.2 })
   assert.equal(monsterHealth({ job:9999, fullHp:120000 }, false).boss, true)
+  // A barricade, a Guardian Stone and an Emperium of a well defended castle are no bosses, whatever their hit points.
+  for (const job of [1905, 1907, 1288]) assert.equal(monsterHealth({ job, fullHp:120000 }, false).boss, false)
 })
 
 test("death recap tracks killer, incoming hits, and damage dealt to MVPs and resets on revive", () => {

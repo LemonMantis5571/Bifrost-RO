@@ -1,7 +1,7 @@
 // Everything the player can see about their character and the world, kept up to date from map events.
 // The renderer and the windows subscribe to topics and read plain data; neither parses packets.
 
-import { isMvpMob } from "./mvp.mjs"
+import { castleDefenders, isMvpMob } from "./mvp.mjs"
 import { parseLeveling } from "./leveling.mjs"
 import { parsePartyVitals } from "./party-vitals.mjs"
 import { parseGates } from "./skill-gates.mjs"
@@ -69,6 +69,10 @@ const combatIdleResetMs = 20000
 // or after the character itself appears, so they are kept apart from `entities`.
 const blankBattleground = () => ({ queue: undefined, camp: 0, camps: new Map(), team: new Map(), score: undefined })
 
+// What rAthena says of a map in ZC_MAPPROPERTY_R2 (enum map_property in clif.hpp): players fight players on a PvP
+// map, in a guild dungeon or in a duel (1), and guilds fight guilds in a castle while a War of Emperium is on (3).
+export const mapProperty = { nothing: 0, pvp: 1, siege: 3 }
+
 const blankSelf = () => ({
   name: "", job: 0, hair: 0, hairColor: 0, clothesColor: 0, sex: "Male", level: 1, jobLevel: 1,
   hp: 0, maxHp: 0, sp: 0, maxSp: 0, baseExp: 0, nextBaseExp: 0, jobExp: 0, nextJobExp: 0,
@@ -134,6 +138,11 @@ export class GameState {
   // Who the last whisper came from or went to, so it can be answered without typing the name again.
   whisperPartner = ""
   battleground = blankBattleground()
+  // Who may fight whom on this map (`mapProperty`), as the server last said.
+  mapProperty = mapProperty.nothing
+  // Whether only the party is safe here: the map's flag for attacking everyone outside it, which rAthena sets for the
+  // PvP rooms (clif_map_property). Each of those has the mapflag pvp_noguild, so guild members fight there as well.
+  partyOnly = false
   // Bifrost's leveling help, as its server script last said (client/leveling.mjs): { guide, rested } where
   // rested is { pool, cap } or undefined; undefined until the server has answered.
   leveling = undefined
@@ -329,11 +338,18 @@ export class GameState {
         this.#emit("pvpRank")
         return true
       }
+      case "mapProperty":
+        this.mapProperty = event.property
+        this.partyOnly = Boolean(event.flags & 1)
+        this.#emit("mapProperty")
+        return true
       case "changeMap":
       case "map": {
         const map = event.map.replace(/\.gat$/i, "")
         const sameMap = map === this.map
         this.map = map
+        // Told again on every arrival, a respawn on the same map too (clif_parse_LoadEndAck).
+        this.mapProperty = mapProperty.nothing
         this.entities.clear()
         this.questMarkers.clear()
         // SC_BOSSMAPINFO (Convex Mirror) stays active on same-map Fly Wing / Teleport and ends on cross-map warps.
@@ -1965,16 +1981,44 @@ export class GameState {
     return this.guild?.positions.get(member?.position)?.name ?? ""
   }
 
-  // In a battleground: whether `id` fights for the other team, or for this character's own.
+  // Whether `id` is a player this character may fight here: one of the other team in a battleground, or where the
+  // server lets players fight (a castle in a War of Emperium, a PvP map, a guild dungeon) anyone who is not a friend
+  // there (`#friendly`), players of no guild included (battle_check_target, battle.cpp).
   isEnemy(id) {
+    if (id === this.accountId) return false
     const { camp, camps } = this.battleground
-    const theirs = camps.get(id)
-    return Boolean(camp && theirs && theirs !== camp && id !== this.accountId)
+    if (camp) return Boolean(camps.get(id)) && camps.get(id) !== camp
+    return this.#versus && this.entities.get(id)?.kind === 0 && !this.#friendly(id)
   }
 
   isTeammate(id) {
     const { camp, camps } = this.battleground
-    return Boolean(camp && camps.get(id) === camp)
+    if (camp) return camps.get(id) === camp
+    return this.#versus && id !== this.accountId && this.entities.get(id)?.kind === 0 && this.#friendly(id)
+  }
+
+  // Whether `id` is the Emperium, a guardian or a barricade of a castle this guild or an ally holds, which rAthena
+  // does not let them hurt: not a target, though it is a monster.
+  isOwnDefender(id) {
+    const entity = this.entities.get(id)
+    return castleDefenders.has(entity?.job) && this.#ownGuild(entity.guildId)
+  }
+
+  get #versus() {
+    return this.mapProperty === mapProperty.siege || this.mapProperty === mapProperty.pvp
+  }
+
+  // Whom rAthena does not let this character hurt where players fight (battle_check_target): the party, and its guild
+  // and allies too in the castles and guild dungeons, but not in the PvP rooms (`partyOnly`).
+  #friendly(id) {
+    if (this.party?.members.has(id)) return true
+    return !this.partyOnly && this.#ownGuild(this.entities.get(id)?.guildId)
+  }
+
+  // This character's guild, or one allied with it (relation 0).
+  #ownGuild(guildId) {
+    if (!guildId || !this.guild) return false
+    return guildId === this.guild.id || this.guild.relations.some(entry => entry.relation === 0 && entry.guildId === guildId)
   }
 
   offerToTrade(index, amount) {

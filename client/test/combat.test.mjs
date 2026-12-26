@@ -111,6 +111,110 @@ function skillScene(t) {
   return { scene, sounds }
 }
 
+test("a monster whose health the server keeps to itself is not shown whole while it is fought", t => {
+  const { scene } = skillScene(t)
+  scene.actors.set(9, new Actor({ id: 9, kind: "monster", cell: { x: 3, y: 1 }, look: {} }))
+  Object.assign(scene.actors.get(9), { job: 1288, fullHp: 68430 })
+  scene.targetId = 9
+  assert.equal(scene.focus.maxHp, 68430)
+  const hit = { type: "attack", source: 1, target: 9, skill: 0, damage: 5171, hits: 1, attackMotion: 300, damageMotion: 300 }
+  // Another player's hits say nothing: rAthena tells a monster's health only to those who hit it.
+  for (let i = 0; i < 4; i++) scene.handle({ ...hit, source: 2 }, 100 + i)
+  assert.equal(scene.focus.maxHp, 68430)
+  for (let i = 0; i < 3; i++) scene.handle(hit, 200 + i)
+  assert.equal(scene.focus.maxHp, 0)
+  // Once the server does tell it, it is shown.
+  scene.handle({ type: "health", id: 9, hp: 100, maxHp: 68430 }, 300)
+  assert.deepEqual([scene.focus.hp, scene.focus.maxHp], [100, 68430])
+})
+
+test("a barricade's gate is closed on arriving, before the map is read, and opens when it falls", t => {
+  const { scene } = skillScene(t)
+  // ZC_UPDATE_MAPINFO as the pinned rAthena sent it for a gate of a War of Emperium 2 castle: cell 119, 48 closed.
+  const packet = Uint8Array.from(Buffer.from("9201770030000100736368675f63617330312e6761740000", "hex"))
+  scene.map = "schg_cas01"
+  // The standing walls are told while the map is still being read, before there is a grid.
+  scene.handle(decodeMapPacket(0x0192, packet))
+  scene.serverCells = { width: 200, height: 100, cells: new Uint8Array(20000).fill(1) }
+  assert.equal(scene.isWalkable(119, 48), false)
+  assert.equal(scene.isWalkable(118, 48), true)
+  packet[6] = 0
+  scene.handle(decodeMapPacket(0x0192, packet))
+  assert.equal(scene.isWalkable(119, 48), true)
+})
+
+// A field of 40 by 20 open cells around the player's character at (10, 5), as the host's /cells/ gives it.
+function openField(t) {
+  const { scene } = skillScene(t)
+  const width = 40, height = 20
+  scene.map = "prt_fild08"
+  scene.gat = { width, height, types: new Uint8Array(width * height), heights: new Float32Array(width * height * 4) }
+  scene.serverCells = { width, height, cells: new Uint8Array(width * height).fill(1) }
+  scene.actors.set(1, new Actor({ id: 1, kind: "player", self: true, cell: { x: 10, y: 5 } }))
+  const change = (x, y, cellType, map = "prt_fild08.gat") => scene.handle({ type: "cellChange", x, y, cellType, map })
+  // Ice Walls side by side from the map's west edge to x = 24, at y = 8.
+  const wall = type => { for (let x = 0; x <= 24; x++) change(x, 8, type) }
+  return { scene, change, wall }
+}
+
+test("walks go round an Ice Wall while it stands and straight on when it has ended", t => {
+  const { scene, wall } = openField(t)
+  const goal = { x: 10, y: 11 }
+  const cells = scene.serverCells.cells.slice()
+  assert.deepEqual(scene.destinationFor(goal), goal)
+
+  wall(5)
+  assert.equal(scene.isWalkable(10, 8), false)
+  assert.equal(scene.isWalkable(25, 8), true)
+  const leg = scene.destinationFor(goal)
+  assert.ok(leg.x >= 20 && leg.y <= 8, `the first leg makes for the end of the wall, not ${leg.x},${leg.y}`)
+  assert.notDeepEqual(scene.destinationFor({ x: 10, y: 8 }), { x: 10, y: 8 }, "a click on the ice leads beside it")
+
+  wall(0)
+  assert.equal(scene.isWalkable(10, 8), true)
+  assert.deepEqual(scene.destinationFor(goal), goal)
+  assert.deepEqual(scene.serverCells.cells, cells, "the map's own cells are never written to")
+})
+
+test("a changed cell opens only for the cell types rAthena lets one walk on", t => {
+  const { scene, change } = openField(t)
+  for (const [type, open] of [[0, true], [1, false], [2, true], [3, true], [4, true], [5, false], [6, true], [7, false], [-1, false]]) {
+    change(3, 3, type)
+    assert.equal(scene.isWalkable(3, 3), open, `type ${type}`)
+  }
+})
+
+test("a spell can be aimed across an Ice Wall but not across a wall that stops shots", t => {
+  const { scene, wall } = openField(t)
+  scene.locale.skill = () => ({ area: undefined })
+  scene.setAim({ id: 83, level: 1, range: 9 })
+  const aimed = (x, y) => {
+    scene.setCursorCell({ x, y })
+    return scene.effects.cursor.walkable
+  }
+  for (const [type, open] of [[0, true], [5, true], [1, false]]) {
+    wall(type)
+    assert.equal(aimed(10, 11), open, `across type ${type}`)
+    assert.equal(aimed(10, 8), open, `at type ${type}`)
+  }
+  scene.setAim(undefined)
+  wall(5)
+  assert.equal(aimed(10, 8), false, "a walk cannot end on the ice")
+})
+
+test("changed cells belong to their map and are forgotten on the next one", async t => {
+  const { scene, change } = openField(t)
+  change(10, 8, 5, "prontera.gat")
+  assert.equal(scene.isWalkable(10, 8), true, "a late packet about the map before changes nothing here")
+  change(10, 8, 5)
+  // The map files are missing here, so entering stops once the old map is cleared away.
+  const enter = map => assert.rejects(scene.enter({ map, position: { x: 1, y: 1 }, character: {}, accountId: 1 }), /missing from the game files/)
+  await enter("prt_fild08")
+  assert.equal(scene.isWalkable(10, 8), false, "rAthena does not tell the walls again when the same map is loaded again")
+  await enter("prontera")
+  assert.equal(scene.cellChanges.size, 0)
+})
+
 test("performance and reveal effects follow server unit and option lifetimes", t => {
   const { scene, sounds } = skillScene(t)
   const performer = scene.actors.get(1)
@@ -393,6 +497,36 @@ test("Remove Trap and Spring Trap send the selected trap ID, even when the skill
     handlers.get("click")({ clientX: 20, clientY: 10 })
   }
   assert.deepEqual(casts, [[124, 1, 30000], [131, 1, 30000]])
+})
+
+test("a click fights an enemy player, but not the Emperium of the character's own castle, and the pointer says so", t => {
+  const oldDoc = globalThis.document, oldAdd = globalThis.addEventListener, oldFrame = globalThis.requestAnimationFrame
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  globalThis.requestAnimationFrame = draw => { draw(0); return 0 }
+  t.after(() => { globalThis.document = oldDoc; globalThis.addEventListener = oldAdd; globalThis.requestAnimationFrame = oldFrame })
+  const canvas = Object.assign(new EventTarget(), { dataset: {} }), attacks = [], hovers = []
+  const actor = (id, kind, x) => ({ id, kind, cell: { x, y: 10 }, position: () => ({ x, y: 10 }) })
+  const own = actor(1, "monster", 11), theirs = actor(2, "monster", 11), enemy = actor(3, "player", 11), friend = actor(4, "player", 11)
+  let under
+  const scene = {
+    map: "prtg_cas01", selfCell: { x: 10, y: 10 }, selfStanding: { x: 10, y: 10 }, groundItems: new Map(),
+    actors: new Map([own, theirs, enemy, friend].map(entry => [entry.id, entry])),
+    isWalkable: () => true, destinationFor: cell => cell, pick: () => ({ kind: "actor", actor: under }),
+    setAim() {}, setCursorCell() {}, setTarget() {}, markCell() {},
+    setHover: (_target, fights) => hovers.push(fights),
+  }
+  const controls = createControls({
+    canvas, scene,
+    session: { move() {}, attack: id => attacks.push(id) },
+    state: { accountId: 42, self: { dead: false }, attackRange: 1, items: new Map(), isEnemy: id => id === 3, isOwnDefender: id => id === 1 },
+  })
+  for (under of [own, theirs, enemy, friend]) {
+    for (const type of ["pointermove", "click"]) canvas.dispatchEvent(Object.assign(new Event(type), { clientX: 5, clientY: 5 }))
+    controls.stop?.()
+  }
+  assert.deepEqual([...new Set(attacks)], [2, 3])
+  assert.deepEqual(hovers, [false, true, true, false])
 })
 
 test("Arrow Crafting uses four byte material IDs, and Devotion replaces its active links", t => {

@@ -64,13 +64,23 @@ export function parseGat(bytes) {
   return { version: `${major}.${minor}`, width, height, heights, types }
 }
 
-/** True when a character can stand on the cell. Cells outside the map are not walkable. */
-export function isWalkable(gat, x, y) {
-  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= gat.width || y >= gat.height) return false
-  switch (gat.types[x + y * gat.width]) {
+/** True for a cell type that a character can stand on. */
+export function isWalkableType(type) {
+  switch (type) {
     case 0: case 2: case 3: case 4: case 6: return true
     default: return false
   }
+}
+
+/** True for a cell type that projectiles and spells pass over (everything except type 1 and unknown types). */
+export function isShootableType(type) {
+  return type >= 0 && type <= 6 && type !== 1
+}
+
+/** True when a character can stand on the cell. Cells outside the map are not walkable. */
+export function isWalkable(gat, x, y) {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= gat.width || y >= gat.height) return false
+  return isWalkableType(gat.types[x + y * gat.width])
 }
 
 /** True when the cell is water (type 3). */
@@ -78,11 +88,10 @@ export function isWater(gat, x, y) {
   return x >= 0 && y >= 0 && x < gat.width && y < gat.height && gat.types[x + y * gat.width] === GAT_WATER
 }
 
-/** True when projectiles pass over the cell (everything except type 1 and unknown types). */
+/** True when projectiles pass over the cell. */
 export function isShootable(gat, x, y) {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= gat.width || y >= gat.height) return false
-  const type = gat.types[x + y * gat.width]
-  return type <= 6 && type !== 1
+  return isShootableType(gat.types[x + y * gat.width])
 }
 
 /** Average world altitude (Y up) of a cell's four corners; outside the map it clamps to the nearest cell. */

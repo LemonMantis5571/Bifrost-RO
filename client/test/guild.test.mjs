@@ -253,3 +253,60 @@ test("the guild's expel history comes as ZC_BAN_LIST: a character, a reason and 
   state.apply(event)
   assert.equal(state.guild.bans.length, 2)
 })
+
+// ZC_MAPPROPERTY_R2 as the pinned rAthena sent it in prtg_cas01, during a War of Emperium and in peace.
+const castleAtWar = Uint8Array.of(0x9b, 0x09, 0x03, 0x00, 0x1e, 0x07, 0x00, 0x00)
+const castleInPeace = Uint8Array.of(0x9b, 0x09, 0x00, 0x00, 0x0e, 0x07, 0x00, 0x00)
+
+test("in a War of Emperium everyone but the guild, its allies and the party is an enemy, as in rAthena", () => {
+  const state = guildState()
+  state.guild.relations = [{ relation: 0, guildId: 8, name: "Allies" }, { relation: 1, guildId: 9, name: "Rivals" }]
+  state.party = { name: "Mixed", members: new Map([[15, {}]]) }
+  const arrive = () => {
+    state.apply({ type: "map", map: "prtg_cas01.gat", position: { x: 1, y: 1 }, accountId: 2000001 })
+    for (const [id, guildId] of [[2000001, 7], [10, 7], [11, 8], [12, 9], [13, 0], [15, 9]]) state.apply({ type: "entity", id, kind: 0, guildId, name: String(id) })
+    state.apply({ type: "entity", id: 20, kind: 5, job: 1288, guildId: 7, name: "Emperium" })
+    state.apply({ type: "entity", id: 21, kind: 5, job: 1286, guildId: 9, name: "Knight Guardian" })
+    state.apply({ type: "entity", id: 22, kind: 6, job: 722, guildId: 9, name: "Kriemhild#2" })
+    state.apply({ type: "entity", id: 23, kind: 5, job: 1905, guildId: 7, name: " " })
+    state.apply({ type: "entity", id: 24, kind: 5, job: 1907, guildId: 9, name: "1st Guardian Stone" })
+  }
+  const enemies = () => [2000001, 10, 11, 12, 13, 15, 20, 21, 22].filter(id => state.isEnemy(id))
+  arrive()
+  assert.deepEqual(decodeMapPacket(0x099b, castleInPeace), { type: "mapProperty", property: 0, flags: 0x070e })
+  state.apply(decodeMapPacket(0x099b, castleInPeace))
+  assert.deepEqual(enemies(), [])
+
+  // The war starts while the character stands in the castle.
+  state.apply(decodeMapPacket(0x099b, castleAtWar))
+  assert.deepEqual(enemies(), [12, 13])
+  assert.deepEqual([10, 11, 12, 13, 15].filter(id => state.isTeammate(id)), [10, 11, 15])
+  // The own castle's Emperium cannot be hurt; the rivals' guardian can.
+  assert.equal(state.isOwnDefender(20), true)
+  assert.equal(state.isOwnDefender(21), false)
+  assert.equal(state.isOwnDefender(23), true)
+  assert.equal(state.isOwnDefender(24), false)
+
+  // Every arrival is told again; until then nobody is an enemy.
+  arrive()
+  assert.deepEqual(enemies(), [])
+  // Without a guild, everyone outside the party is.
+  state.apply(decodeMapPacket(0x099b, castleAtWar))
+  state.guild = undefined
+  assert.deepEqual(enemies(), [10, 11, 12, 13])
+})
+
+test("in a PvP room only the party is safe, and the own guild is not, as in rAthena", () => {
+  const state = guildState()
+  state.guild.relations = [{ relation: 0, guildId: 8, name: "Allies" }]
+  state.party = { name: "Mixed", members: new Map([[15, {}]]) }
+  state.apply({ type: "map", map: "pvp_y_1-1.gat", position: { x: 1, y: 1 }, accountId: 2000001 })
+  for (const [id, guildId] of [[2000001, 7], [10, 7], [11, 8], [12, 9], [15, 9]]) state.apply({ type: "entity", id, kind: 0, guildId, name: String(id) })
+  // ZC_MAPPROPERTY_R2 as the pinned rAthena sent it in pvp_y_1-1.
+  state.apply(decodeMapPacket(0x099b, Uint8Array.of(0x9b, 0x09, 0x01, 0x00, 0x31, 0x07, 0x00, 0x00)))
+  assert.deepEqual([2000001, 10, 11, 12, 15].filter(id => state.isEnemy(id)), [10, 11, 12])
+  assert.deepEqual([10, 11, 12, 15].filter(id => state.isTeammate(id)), [15])
+  // A guild dungeon has the same property without that flag (gvg_dungeon, not pvp), and there the guild is safe.
+  state.apply({ type: "mapProperty", property: 1, flags: 0x0700 })
+  assert.deepEqual([10, 11, 12, 15].filter(id => state.isEnemy(id)), [12])
+})

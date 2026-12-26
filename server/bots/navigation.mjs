@@ -1,5 +1,6 @@
 // Navigation, server-exact multi-leg movement, room-aware portal detection, AoE clustering, and kiting.
 import { clearLine, findPath, nearestWalkable, nextLeg, planRoute } from "../../client/pathfinding.mjs"
+import { isShootableType, isWalkableType } from "../../client/formats/gat.mjs"
 import { isMvpMob } from "../../client/mvp.mjs"
 
 // Sprites of the portals that move whoever steps on them to another map (rAthena's WARPNPC, HIDDEN_WARP_NPC).
@@ -196,6 +197,57 @@ export function withoutDoors(grid, portals = []) {
   return { ...grid, cells, server: grid.server ?? grid }
 }
 
+// The grids with raised walls made from each grid, by the walls: a siege's bots mostly see the same ones, and each
+// new grid costs a copy of the map and a count of its areas (areasOf). The oldest goes when there are more than 16.
+const walledGrids = new WeakMap()
+const walledLimit = 16
+
+/**
+ * `grid` with the walls the server has raised since the map was read: Ice Walls and the gates of a War of Emperium 2
+ * castle. `walls` are the changed cells a bot was told of, "x,y" -> cell type (ZC_UPDATE_MAPINFO, `cellChange`). A new
+ * grid, since none is edited after it is made; `grid` itself when no wall stands on a cell one could walk on.
+ * `sight` has the cells spells and arrows pass over: they cross an Ice Wall, which nobody walks through.
+ */
+export function withRaisedWalls(grid, walls) {
+  if (!grid || !walls?.size) return grid
+  const raised = []
+  for (const [key, type] of walls) {
+    const [x, y] = key.split(",").map(Number)
+    if (!isWalkableType(type) && isWalkable(grid, x, y)) raised.push([y * grid.width + x, isShootableType(type)])
+  }
+  const server = grid.server && grid.server !== grid ? withRaisedWalls(grid.server, walls) : undefined
+  if (!raised.length && server === grid.server) return grid
+  let made = walledGrids.get(grid)
+  if (!made) walledGrids.set(grid, (made = new Map()))
+  // The type too: a wall on a door's cell, which this grid leaves out, still changes the map as the server sees it.
+  const key = [...walls].filter(([, type]) => !isWalkableType(type)).map(([cell, type]) => `${cell}:${type}`).sort().join(" ")
+  let walled = made.get(key)
+  if (walled) made.delete(key)
+  else {
+    const cells = Uint8Array.from(grid.cells)
+    let sight = grid.sight ?? grid.cells
+    if (raised.some(([, shootable]) => !shootable)) sight = Uint8Array.from(sight)
+    for (const [index, shootable] of raised) {
+      cells[index] = 0
+      if (!shootable) sight[index] = 0
+    }
+    walled = { ...grid, cells, sight }
+    if (server) walled.server = server
+    if (made.size >= walledLimit) made.delete(made.keys().next().value)
+  }
+  made.set(key, walled)
+  return walled
+}
+
+/** Whether the raised walls of `walled` (withRaisedWalls), and nothing else, keep `from` from `to`. */
+export function cutOff(walled, open, from, to) {
+  if (!walled || !open || walled === open) return false
+  const area = (grid, { x, y }) => isWalkable(grid, Math.round(x), Math.round(y)) ? areasOf(grid)[Math.round(y) * grid.width + Math.round(x)] : 0
+  const here = area(walled, from)
+  const there = area(walled, to)
+  return Boolean(here && there && here !== there && area(open, from) === area(open, to))
+}
+
 /**
  * Whether the server walks from `from` to `to` without leaving `grid`. The server finds its own path on the whole
  * map, so on a grid with its doors closed (withoutDoors) a leg the bot thinks goes round a warp can be walked
@@ -228,7 +280,9 @@ export function nearest(units, from, filter, range = Infinity) {
 /** Whether `from` has line of sight to `to` (rAthena's path_search_long for spells/arrows). */
 export function hasLineOfSight(grid, from, to) {
   if (!grid || !from || !to) return true
-  return clearLine((x, y) => isWalkable(grid, x, y), from, to)
+  // Spells and arrows cross an Ice Wall that nobody walks through (withRaisedWalls).
+  const cells = grid.sight ?? grid.cells
+  return clearLine((x, y) => x >= 0 && y >= 0 && x < grid.width && y < grid.height && Boolean(cells[y * grid.width + x]), from, to)
 }
 
 /**

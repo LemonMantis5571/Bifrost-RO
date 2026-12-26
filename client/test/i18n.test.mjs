@@ -203,6 +203,8 @@ test("entities whose original models are .gr2 (Flavius Guardians, Emperium, Trea
   assert.equal(locale.entity(1950).sprite, `${mon}/raydric_archer`)
   assert.equal(locale.entity(1288).sprite, `${mon}/s_empel_1`)
   assert.equal(locale.entity(1324).sprite, "npc/4_treasure_box")
+  // The castles' flags (JT_GUILD_FLAG), which owners click to go back to their castle.
+  assert.deepEqual(locale.entity(722), { kind: "npc", sprite: "npc/1_flag_lion" })
   // An explicit sprite from entities.json is always respected over the fallback.
   assert.equal(locale.entity(1002).sprite, "m/poring")
 })

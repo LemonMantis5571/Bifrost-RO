@@ -182,6 +182,13 @@ export function decodeMapPacket(id, bytes) {
       return { type: "accepted", position: readPosition(bytes, 6), xSize: bytes[9], ySize: bytes[10] }
     case 0x0091:
       return { type: "changeMap", map: text(bytes, 2, 18), x: data.getUint16(18, true), y: data.getUint16(20, true) }
+    // ZC_UPDATE_MAPINFO (clif_changemapcell in rAthena's clif.cpp): the server changed what a cell is while the map
+    // runs. <x>.W <y>.W <type>.W <map name>.16B, the type being a .gat cell type (map_cell2gat in map.cpp).
+    case 0x0192:
+      return {
+        type: "cellChange", x: data.getInt16(2, true), y: data.getInt16(4, true), cellType: data.getInt16(6, true),
+        map: text(bytes, 8, 24),
+      }
     case 0x0087:
       return { type: "selfWalk", position: readDestination(bytes, 6), from: readPosition(bytes, 6) }
     case 0x0086:
@@ -1030,6 +1037,10 @@ export function decodeMapPacket(id, bytes) {
     // a rank of 0xffffffff is a hidden character, shown as "--".
     case 0x019a:
       return { type: "pvpRank", id: data.getUint32(2, true), rank: data.getUint32(6, true), total: data.getUint32(10, true) }
+    // ZC_MAPPROPERTY_R2 (0x099b, clif_map_property): <property>.W <flags>.L, on arriving and whenever the map's
+    // rules change under the player's feet (GvgOn and GvgOff at the start and end of a War of Emperium).
+    case 0x099b:
+      return { type: "mapProperty", property: data.getUint16(2, true), flags: data.getUint32(4, true) }
     // Battlegrounds (rAthena clif.cpp). ZC_BATTLEFIELD_NOTIFY_CAMPINFO (0x02dd): which battleground team (its
     // bg_id) a character nearby fights for; 0 when it left the battleground.
     case 0x02dd:

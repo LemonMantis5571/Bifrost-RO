@@ -99,7 +99,7 @@ export async function readEntityNames({ read }) {
   return names
 }
 
-// The original client renders Guardians, the Emperium and Treasure Chests as Granny 3D (.gr2) models
+// The original client renders Guardians, the Emperium, Treasure Chests and the castles' Guild Flags as Granny 3D (.gr2) models
 // rather than 2D sprites. Until a .gr2 renderer exists, check first whether the install ships a 2D .spr
 // under the same stem, and otherwise fall back to classic RO monster/NPC sprites so they are never invisible.
 const gr2Fallbacks = {
@@ -108,11 +108,12 @@ const gr2Fallbacks = {
   "sguardian90_9.gr2": ["몬스터/sguardian90_9", "몬스터/raydric", "몬스터/soldier"],
   "empelium90_0.gr2": ["몬스터/empelium90_0", "몬스터/s_empel_1", "몬스터/crystal_1"],
   "treasurebox_2.gr2": ["몬스터/treasurebox_2", "npc/4_treasure_box", "몬스터/treasure_mimic", "몬스터/mimic"],
+  "guildflag90_1.gr2": ["npc/guildflag90_1", "npc/1_flag_lion", "npc/1_flag_eagle"],
 }
 
 function candidates(id, stem) {
   const lower = stem.toLowerCase().replaceAll("\\", "/")
-  if (lower in gr2Fallbacks) return gr2Fallbacks[lower].map(path => ({ kind: "monster", path }))
+  if (lower in gr2Fallbacks) return gr2Fallbacks[lower].map(path => ({ kind: path.startsWith("npc/") && id < 1000 ? "npc" : "monster", path }))
   if (lower.includes("/")) return [{ kind: "mercenary", path: `인간족/몸통/${lower}` }]
   if (id >= 6001 && id <= 6100) return [{ kind: "homunculus", path: `homun/${lower}` }, { kind: "monster", path: `몬스터/${lower}` }, { kind: "npc", path: `npc/${lower}` }]
   if (id >= 1000 && id < 6000) return [{ kind: "monster", path: `몬스터/${lower}` }, { kind: "npc", path: `npc/${lower}` }]

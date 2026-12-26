@@ -14,6 +14,8 @@
 //=   woe stop          end the War of Emperium now
 //= The practice War of Emperium is Bifrost's: rAthena's own weekly schedule (npc/guild/agit_controller.txt)
 //= stays as it is, and a practice one ends like a scheduled one (agitend), so castles change hands the same way.
+//= It is announced as a scheduled one is: rAthena's Agit_Event names every castle's owner at the start and the end.
+//= A practice one that runs into a scheduled one leaves the war on, for the schedule to end.
 //= Other characters' whispers are ignored, so players cannot move themselves with it.
 //============================================================
 
@@ -89,17 +91,47 @@ OnWhisperGlobal:
 
 OnBegin:
 	.end = gettimetick(2) + $@BIFROST_WOE_MINUTES * 60;
-	if (!agitcheck()) agitstart;
+	if (!agitcheck()) {
+		agitstart;
+		announce "A practice War of Emperium has begun. It lasts " + $@BIFROST_WOE_MINUTES + " minutes.", bc_all|bc_woe;
+		callsub S_Owners;
+	}
 	initnpctimer;
 	end;
 
 OnTimer30000:
-	if (gettimetick(2) >= .end) donpcevent "BifrostWoE::OnFinish";
-	else initnpctimer;
+	if (gettimetick(2) < .end) {
+		initnpctimer;
+		end;
+	}
+	stopnpctimer;
+	// The hours of Agit_Event (npc/guild/agit_controller.txt): the war now on is the scheduled one.
+	.@day = gettime(DT_DAYOFWEEK);
+	.@hour = gettime(DT_HOUR);
+	if ((.@day == TUESDAY || .@day == THURSDAY) && .@hour >= 21 && .@hour < 23) end;
+	if (.@day == SATURDAY && .@hour >= 16 && .@hour < 18) end;
+	donpcevent "BifrostWoE::OnFinish";
 	end;
 
 OnFinish:
 	stopnpctimer;
-	if (agitcheck()) agitend;
+	if (agitcheck()) {
+		agitend;
+		announce "The War of Emperium has ended.", bc_all|bc_woe;
+		callsub S_Owners;
+	}
 	end;
+
+// As S_DisplayOwners in npc/guild/agit_controller.txt, which only the scheduled war reaches.
+S_Owners:
+	setarray .@realm$[0], "aldeg", "gefg", "payg", "prtg";
+	for (.@i = 0; .@i < 20; .@i++) {
+		.@map$ = .@realm$[.@i / 5] + "_cas0" + (.@i % 5 + 1);
+		.@owner = getcastledata(.@map$, CD_GUILD_ID);
+		if (.@owner)
+			announce "The [" + getcastlename(.@map$) + "] castle has been conquered by the [" + getguildname(.@owner) + "] guild.", bc_all|bc_woe;
+		else
+			announce "The [" + getcastlename(.@map$) + "] castle is currently unoccupied.", bc_all|bc_woe;
+	}
+	return;
 }

@@ -126,6 +126,20 @@ test("confirmed active wars muster free members, respect player orders and expir
   assert.equal(player.guildOrder.action, "rally")
 })
 
+test("a bot with no way to the war is left to its own life until it is on another map", () => {
+  const leader = chief(0), far = member(2, { guildId: 10, map: "niflheim", stranded: "niflheim" })
+  const guilds = controller([leader, far])
+  const now = Date.now()
+  guilds.tick(now)
+  guilds.onEvent(leader, { type: "message", channel: "system", text: "bifrost:war 1 0 0 0 0 0" }, now)
+  guilds.tick(now + 1000)
+  assert.equal(leader.guildOrder.action, "siege")
+  assert.equal(far.guildOrder, undefined)
+  far.map = "prontera"
+  guilds.tick(now + 2000)
+  assert.equal(far.guildOrder.action, "siege")
+})
+
 test("a bot guild without an emblem gets its own once, and an emblem already set is left alone", () => {
   const leader = chief(0)
   Object.assign(leader, { guildEmblem: 0, guildRefresh: 0, guildRivals: undefined })

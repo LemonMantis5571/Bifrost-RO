@@ -512,6 +512,7 @@ test("buildEntities resolves .gr2 Guardians, Emperium and Treasure Chests to ava
     `data/sprite/${mon}/raydric_archer.spr`,
     `data/sprite/${mon}/s_empel_1.spr`,
     "data/sprite/npc/4_treasure_box.spr",
+    "data/sprite/npc/1_flag_lion.spr",
   ])
   const { entities } = buildEntities({
     jobs: {},
@@ -520,6 +521,7 @@ test("buildEntities resolves .gr2 Guardians, Emperium and Treasure Chests to ava
       [1950, ["Aguardian90_8.gr2"]],
       [1288, ["Empelium90_0.gr2"]],
       [1324, ["TREASUREBOX_2.gr2"]],
+      [722, ["guildflag90_1.gr2"]],
     ]),
     mobs: new Map([[1949, "Camp Guardian"], [1950, "Camp Guardian"], [1288, "Emperium"], [1324, "Treasure Chest"]]),
     catalog: { hasAsset: name => have.has(name) },
@@ -528,6 +530,8 @@ test("buildEntities resolves .gr2 Guardians, Emperium and Treasure Chests to ava
   assert.equal(entities[1950].sprite, `${mon}/raydric_archer`)
   assert.equal(entities[1288].sprite, `${mon}/s_empel_1`)
   assert.equal(entities[1324].sprite, "npc/4_treasure_box")
+  assert.equal(entities[1324].kind, "monster")
+  assert.deepEqual(entities[722], { kind: "npc", sprite: "npc/1_flag_lion" })
 })
 
 test("a skill's name is rAthena's description, with the mercenary skills' underscores read as spaces", () => {

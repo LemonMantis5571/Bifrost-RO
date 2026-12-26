@@ -24,8 +24,9 @@ import { shop, kafra } from "./bots/services.mjs"
 import { talkNpc } from "./bots/dialogue.mjs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { isWalkableType } from "../client/formats/gat.mjs"
 import { isMvpMob } from "../client/mvp.mjs"
-import { nonStackableKinds } from "../client/state.mjs"
+import { mapProperty, nonStackableKinds } from "../client/state.mjs"
 import {
   accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames, buffs,
   buildInventory, buildSkills, buildVersion, cards, consumables, efst, emotes, fitsLevel, gearScore, homunculusSpecFor,
@@ -45,9 +46,9 @@ import { loadCombatData } from "./bots/elements.mjs"
 import { afterCastDelays, buffsLeft, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses, orderedBuff, partyAllies, regroupAfterDefeat, reuseDelays, visibleMonsters } from "./bots/combat.mjs"
 import { battleMove, lineOf, nextBuff, playbookOf } from "./bots/playbooks.mjs"
 import {
-  canReach, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
+  canReach, cutOff, distance, facingDirection, findDenseCluster, findNamedNpc, findReachablePortal, formationSpot,
   facingAfter, followRoute, hasLineOfSight, isInstanceMap, isTowerMap, isWalkable, kiteCell, nearest, normalizeMapName, planPortalWalk, planWalk,
-  portalSprites, stepToward, towerGateFor, trackWalks, walkDurationMs, wanderTarget, withoutDoors,
+  portalSprites, stepToward, towerGateFor, trackWalks, walkDurationMs, wanderTarget, withoutDoors, withRaisedWalls,
 } from "./bots/navigation.mjs"
 import {
   baseTownFor, canRestock, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyName, pickCompanions,
@@ -64,7 +65,7 @@ import { buffOrder, givenKey, listBuffs, readBuffRequest, shareBuffs, supportBuf
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, worldHuntRules, searchWaypoints, spawnArea } from "./bots/mvps.mjs"
 import { stillness } from "./bots/telemetry.mjs"
-import { siegeView, isCastleMap, emperiumId, forbiddenInCastle } from "./bots/siege.mjs"
+import { siegeEnemy, siegeView, isCastleMap, emperiumId, forbiddenInCastle } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, loadRoomWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadPortalAreas, loadWorldWarps, nearestSpot,
@@ -415,6 +416,13 @@ export async function runBots({
     sitting = false
     dead = false
     deadSince = 0
+    // The map's shared grids as they were read, and the cells of raised walls this bot was told of ("x,y" -> cell
+    // type): `grid` and `walkGrid` are the first with the second laid over them (#raiseWalls).
+    openGrids
+    walls = new Map()
+    wallsDue = false
+    // The way to the wall that cuts the bot off from where it wants to be ({ grid, target, route }).
+    wallWalk
     // Where and when this bot died lately (bots/recovery.mjs noteDeath), so it keeps away from where it keeps dying.
     deaths = []
     // When the bot last asked to walk somewhere, and how long it has stood within two cells while asking: the
@@ -585,8 +593,12 @@ export async function runBots({
     camp = 0
     // The War of Emperium: this bot's guild (0 for none) and the guilds allied with it.
     guildOrder
+    // The map this bot found no way to its guild's war from.
+    stranded = undefined
     guildId = 0
     guildAllies = new Set()
+    // Whether guilds fight on this map now, as the server says (ZC_MAPPROPERTY_R2, MAPPROPERTY_AGITZONE).
+    siege = false
     camps = new Map()
     teamHealth = new Map()
     teamPositions = new Map()
@@ -811,14 +823,30 @@ export async function runBots({
 
     /** The map's cells to walk on: shared raw + door-masked grids across all bots on the same map. */
     #setGrid(map, entry) {
-      if (entry?.raw && entry?.walk) {
-        this.grid = entry.raw
-        this.walkGrid = entry.walk
-        return
+      if (entry?.raw && entry?.walk) this.openGrids = entry
+      else {
+        const raw = withBattlefieldWalls(map, entry)
+        const clean = normalizeMapName(map)
+        this.openGrids = { raw, walk: withoutDoors(raw, portalAreas[clean] ?? worldWarps[clean]) }
       }
-      this.grid = withBattlefieldWalls(map, entry)
-      const clean = normalizeMapName(map)
-      this.walkGrid = withoutDoors(this.grid, portalAreas[clean] ?? worldWarps[clean])
+      this.#raiseWalls()
+    }
+
+    /**
+     * Lays the walls this bot was told of (Ice Walls, a castle's gates) over the map's shared grids. A long walk they
+     * do not touch goes on; any other is planned again.
+     */
+    #raiseWalls() {
+      if (!this.openGrids) return
+      const grid = withRaisedWalls(this.openGrids.raw, this.walls)
+      const walkGrid = withRaisedWalls(this.openGrids.walk, this.walls)
+      if (this.longWalk) {
+        const next = this.longWalk.grid === this.walkGrid ? walkGrid : grid
+        if (this.longWalk.route?.every(cell => isWalkable(next, cell.x, cell.y))) this.longWalk.grid = next
+        else if (this.longWalk.grid !== next) this.longWalk = undefined
+      }
+      this.grid = grid
+      this.walkGrid = walkGrid
     }
 
     #onMapEntered(rawMap, position) {
@@ -826,6 +854,7 @@ export async function runBots({
       const prevMap = this.map
       this.hallUnavailable = false
       this.map = map
+      this.siege = false
       population.move(this, prevMap)
       this.enteredMapAt = Date.now()
       this.worldResting = false
@@ -908,6 +937,8 @@ export async function runBots({
         }
         this.grid = undefined
         this.walkGrid = undefined
+        this.openGrids = undefined
+        this.walls.clear()
         sharedMapGrids.get(map).then(entry => {
           if (this.map === map && entry) {
             this.#setGrid(map, entry)
@@ -1047,6 +1078,26 @@ export async function runBots({
           break
         case "changeMap":
           this.#onMapEntered(event.map, { x: event.x, y: event.y })
+          break
+        case "cellChange": {
+          // A cell of an Ice Wall or of a castle's gate, as the wall rises and as it goes. A late one may still be
+          // about the map before.
+          if (normalizeMapName(event.map) !== this.map) break
+          const cell = `${event.x},${event.y}`
+          if (isWalkableType(event.cellType)) this.walls.delete(cell)
+          else this.walls.set(cell, event.cellType)
+          // The cells of one wall come together, so the grids are made once for all of them.
+          if (!this.wallsDue) {
+            this.wallsDue = true
+            queueMicrotask(() => {
+              this.wallsDue = false
+              this.#raiseWalls()
+            })
+          }
+          break
+        }
+        case "mapProperty":
+          this.siege = event.property === mapProperty.siege
           break
         case "camp":
           if (event.id === this.accountId) this.camp = event.camp
@@ -2734,8 +2785,11 @@ export async function runBots({
         return true
       }
       const gates = castleWarps.get(this.map) ?? roomWarps.get(this.map)
+      const walled = Boolean(this.grid && this.openGrids && this.grid !== this.openGrids.raw)
       if (gates && this.grid && this.position) {
+        // Cut off by a wall, it still heads for the wall, as a player does.
         const next = castleWaypoint(this.grid, this.#livePosition(Date.now()), target, gates)
+          ?? (walled ? castleWaypoint(this.openGrids.raw, this.#livePosition(Date.now()), target, gates) : undefined)
         if (next?.portal && this.#stepOutOfGate(next)) return true
         if (next) {
           target = next
@@ -2787,6 +2841,16 @@ export async function runBots({
         leg = this.#recoveryNudge(this.grid, this.lastConfirmedFrom ?? here, this.moveMisses)
       } else if (this.moveMisses >= 1) {
         leg = stepToward(grid, here, target, 4) ?? stepToward(this.grid, here, target, 4)
+      } else if (walled && cutOff(this.grid, this.openGrids.raw, here, target)) {
+        // No way round a wall: up to it, along the way there would be without it, and there it waits until a wall
+        // changes. The spot beside a leader changes at every turn, and following each paced up and down the gate.
+        if (this.wallWalk?.grid !== this.grid || distance(this.wallWalk.target, target) > 10) {
+          const route = planWalk(this.openGrids.walk, here, target) ?? planWalk(this.openGrids.raw, here, target)
+          this.wallWalk = { target: { x: target.x, y: target.y }, grid: this.grid, route }
+        }
+        leg = followRoute(this.grid, here, this.wallWalk.route)
+        // Pushed off the way there (a fight, a knock-back): find it again next time.
+        if (!leg && this.wallWalk.route?.every(cell => distance(here, cell) > 3)) this.wallWalk = undefined
       } else {
         if (longDist || reusableLongWalk) {
           if (!reusableLongWalk && (!this.longWalk || this.longWalk.grid !== grid || distance(this.longWalk.target, target) > 6)) {
@@ -2926,7 +2990,14 @@ export async function runBots({
       return !(danger.split && here && dangerAt(this.dangers, here, now, 0, hard) === danger)
     }
 
+    #siegeAllies() {
+      return (this.guildOrder?.automatic ? guilds?.alliesFor(this.guildId) : undefined) ?? this.guildAllies
+    }
+
     #isEnemy(id) {
+      if (this.siege && id !== this.accountId) {
+        return siegeEnemy(this.units.get(id), { guildId: this.guildId, allies: this.#siegeAllies(), party: this.party?.members })
+      }
       if (!this.camp || !isBattlegroundMap(this.map)) return false
       const side = this.camps.get(id)
       return Boolean(side) && side !== this.camp
@@ -3015,8 +3086,7 @@ export async function runBots({
       ctx.buffOrder = this.#openBuffOrder(ctx)
       ctx.forceBuff = Boolean(ctx.buffOrder?.coats)
       // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
-      const allies = this.guildOrder?.automatic ? guilds?.alliesFor(this.guildId) : undefined
-      return siegeView(ctx, { guildId: this.guildId, allies: allies ?? this.guildAllies })
+      return siegeView(ctx, { guildId: this.guildId, allies: this.#siegeAllies(), siege: this.siege })
     }
 
     /** The order this bot is casting, once those that are done or out of time are put away. */
@@ -3431,7 +3501,13 @@ export async function runBots({
       }
       if (this.dead || now < this.castingUntil) return this.#pause(500)
       if (this.map !== order.map) {
-        await this.#followRoute(order.map, now)
+        const going = await this.#followRoute(order.map, now)
+        // Niflheim without a Butterfly Wing, for one: no way leads out, and the bot stood still for the whole war.
+        // It goes on with its own life there instead, until it is on another map (guilds.mjs).
+        if (!going && order.automatic && this.route && !this.route.step) {
+          this.stranded = this.map
+          this.campaignOrder(undefined)
+        }
         return this.#pause(650)
       }
       // Fight in the current room before moving onward. Retreat skips attacks, while rally and defend

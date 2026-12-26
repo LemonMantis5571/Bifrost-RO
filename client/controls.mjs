@@ -66,8 +66,10 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     return actor && (allowDead || !actor.dead) ? round(actor.position(performance.now())) : undefined
   }
   const livingCell = id => actorCell(id)
-  // What a click fights: a living monster, or in a battleground a living player of the other team.
-  const hostile = actor => !actor.dead && (actor.kind === "monster" || (actor.kind === "player" && !actor.self && Boolean(state.isEnemy?.(actor.id))))
+  // What a click fights: a living monster, except what guards the character's own castle, or a living player the
+  // map lets this one fight (GameState.isEnemy: battlegrounds, the War of Emperium, PvP). The original client asks
+  // for Shift or /ns before it attacks a player; Bifrost's battlegrounds never did, and sieges follow them.
+  const hostile = actor => !actor.dead && ((actor.kind === "monster" && !state.isOwnDefender?.(actor.id)) || (actor.kind === "player" && !actor.self && Boolean(state.isEnemy?.(actor.id))))
   // Where to walk to intercept a moving target: ahead along its active walk path instead of where it used to be.
   const actorChaseCell = (id, { allowDead = false } = {}) => {
     const actor = scene.actors.get(id)
@@ -385,7 +387,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   function refreshCursor() {
     const target = pointer ? scene.pick(pointer.x, pointer.y, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap" }) : undefined
-    scene.setHover(target)
+    scene.setHover(target, target?.kind === "actor" && hostile(target.actor))
     const groundCell = aiming?.how === "ground" ? cellOf(target) : (target?.kind === "cell" ? target : undefined)
     scene.setCursorCell(groundCell && !state.self.dead ? groundCell : undefined)
     canvas.dataset.cursor = cursorFor(target)

@@ -35,6 +35,17 @@ test("inventory and equipment lists keep ids, kinds and equip locations", () => 
   assert.deepEqual(equip.items.map(item => [item.id, item.location]), [[1201, 2], [2301, 16]])
 })
 
+test("a changed map cell is decoded with its place, its new type and its map", () => {
+  // Captured from rAthena on prt_fild08: a cell of an Ice Wall as the wall rises and as it ends (ZC_UPDATE_MAPINFO).
+  const decode = hex => {
+    const [frame] = new PacketStream(lengths.map).push(new Uint8Array(Buffer.from(hex, "hex")))
+    return decodeMapPacket(frame.id, frame.bytes)
+  }
+  const place = { type: "cellChange", x: 170, y: 184, map: "prt_fild08.gat" }
+  assert.deepEqual(decode("9201aa00b80005007072745f66696c6430382e6761740000"), { ...place, cellType: 5 })
+  assert.deepEqual(decode("9201aa00b80000007072745f66696c6430382e6761740000"), { ...place, cellType: 0 })
+})
+
 test("the skill list names skills by their AEGIS name and flags the ones that can be raised", () => {
   const [{ skills }] = of("skills")
   assert.deepEqual(skills.map(skill => [skill.id, skill.name, skill.level]), [[1, "NV_BASIC", 0]])

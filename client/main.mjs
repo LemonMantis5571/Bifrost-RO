@@ -714,7 +714,12 @@ async function start() {
       case "guildBelong":
         if (!guildListed) {
           guildListed = true
-          try { session.guildPage(1) } catch { /* asked again when the window opens */ }
+          try {
+            session.guildPage(1)
+            // The allies: rAthena names them only when asked for this page (clif_guild_allianceinfo), and a siege
+            // needs them to tell friend from foe.
+            session.guildPage(0)
+          } catch { /* asked again when the window opens */ }
         }
         break
       case "guildInvite": {
@@ -1339,7 +1344,7 @@ async function start() {
     const { actor } = target
     const name = actor.name.split("#")[0]
     if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => controls.talk(actor.id) }], name)
-    if (!actor.dead && (actor.kind === "monster" || (actor.kind === "player" && !actor.self && state.isEnemy(actor.id)))) {
+    if (!actor.dead && ((actor.kind === "monster" && !state.isOwnDefender(actor.id)) || (actor.kind === "player" && !actor.self && state.isEnemy(actor.id)))) {
       const homun = state.homunculus
       return openMenu(x, y, [
         { label: ui.world.attack(name), action: () => controls.attack(actor) },
@@ -1869,7 +1874,7 @@ async function start() {
     scene.setSelfGear({ weapon: weapon?.id ?? 0, shield: shield?.id ?? 0 })
   }
   state.on("inventory", showOwnGear)
-  // Battleground sides on the name tags; the team of a character can arrive before or after it appears.
+  // Battleground and War of Emperium sides on the name tags (Bifrost's own colours); the team of a character can arrive before or after it appears.
   const showTeams = () => scene.setTeams(id => {
     // A spectator sees the two sides in their own colours; a player sees friend and foe.
     if (watching) {
@@ -1879,9 +1884,12 @@ async function start() {
     return state.isEnemy(id) ? "enemy" : state.isTeammate(id) ? "ally" : undefined
   })
   state.on("battleground", showTeams)
-  state.on("entities", entity => { if (entity && (state.battleground.camp || watching)) showTeams() })
+  state.on("mapProperty", showTeams)
+  state.on("guild", () => { if (state.mapProperty) showTeams() })
+  state.on("entities", entity => { if (entity && (state.battleground.camp || state.mapProperty || watching)) showTeams() })
   state.on("party", () => {
     scene.setParty(state.party)
+    if (state.mapProperty) showTeams()
     const count = state.party?.members.size ?? 0
     if (count > 0 && count !== lastPartyMemberCount) askPartyVitals()
     lastPartyMemberCount = count
