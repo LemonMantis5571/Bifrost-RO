@@ -2,6 +2,18 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.13 — 2026-12-26
+
+Thank you, @onlynyans, for the item links you can now put in chat yourself.
+
+- **Shift+Click an Item to Link It.** Shift+click an item in the Inventory, Equipment, Storage or Cart to put its link in the chat box. Whoever clicks the link sees that item, with its refine and cards. About three links fit in one message; any more go as plain names. An unidentified item cannot be linked, and phones have no way to do it yet.
+- **Fight Players in a War of Emperium.** During a War of Emperium, in PvP rooms and in guild dungeons, clicking a player you may fight attacks them, and name tags show who is friend and who is foe. Your guild, its allies and your party are safe in the castles; in a PvP room only your party is, as in rAthena. The Emperium, guardians and barricades of your own or an allied castle are no longer targets.
+- **Castles Look the Part.** Castle flags are drawn and carry the emblem of the guild that holds the castle. Guardians, barricades and the Emperium no longer show up as MVPs, and a monster whose health the server keeps secret no longer shows a full bar while you hit it.
+- **Practice Wars Are Announced.** Everyone is told when a practice War of Emperium starts and ends, and who holds each castle. One that runs into a scheduled war no longer ends it early. The README and the admin page now say that the weekly times are in UTC.
+- **Walls Block the Way.** You now walk around an Ice Wall and stop at the closed gate of a War of Emperium 2 castle, instead of asking for a walk the server refuses. Spells can still be aimed across an Ice Wall.
+- **Bots Know About Walls.** Bots walk around Ice Walls too. At a closed castle gate they walk up, wait, and go on when it opens. They no longer back away from barricades, Guardian Stones or the Emperium, which strike nobody.
+- **Better Bots in a Siege.** Bots fight only while guilds are at war, leave their own and allied castles' defences alone, and fight players of no guild as rAthena allows. A bot with no way to its guild's war goes on with its own life instead of standing still.
+
 ## v0.11.12 — 2026-12-26
 
 Thank you, @onlynyans, for the guild name fix in this release and for reporting the item links.
