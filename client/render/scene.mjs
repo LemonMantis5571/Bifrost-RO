@@ -1395,12 +1395,17 @@ export class Scene {
         if (look) {
           // Using the same kind of potion again restarts its effect. Different effects can overlap.
           const playing = actor.itemEffects ??= {}
-          const name = look.builtin ?? look.effect
-          playing[name]?.stop()
+          const at = this.#follow(actor)
+          const drawn = [look.builtin ?? []].flat()
+          const effect = Array.isArray(look.effect) ? look.effect[Math.floor(Math.random() * look.effect.length)] : look.effect
+          for (const name of [effect, ...drawn]) playing[name]?.stop()
           // Measured on Red Potion in the original client: the effect is at the height its file gives.
-          playing[name] = look.builtin ? this.effects.playBuiltin(name, this.#follow(actor), { start: now })
-            : this.effects.play(name, this.#follow(actor), { start: now, drop: 0 })
-          this.#sound(`${look.sound}.wav`, actor, now)
+          if (effect) playing[effect] = this.effects.play(effect, at, { start: now, drop: 0 })
+          for (const name of drawn) playing[name] = this.effects.playBuiltin(name, at, { start: now, frameMs: look.frameMs })
+          if (look.redFor) actor.redUntil = now + look.redFor
+          if (look.shakes) this.camera.shake(0.2, 200, now + look.soundAt)
+          if (look.soundAt) this.later.push({ at: now + look.soundAt, run: time => this.#sound(`${look.sound}.wav`, actor, time) })
+          else if (look.sound) this.#sound(`${look.sound}.wav`, actor, now)
           break
         }
         // Other food has a drinking sound, and other items have none.

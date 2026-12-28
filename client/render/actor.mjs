@@ -689,6 +689,10 @@ export class Actor {
         opacity *= flashAlpha
       }
     }
+    // Berserk Potion turns the body red, and the colour fades over the last quarter of a second.
+    const red = this.redUntil === undefined ? 0 : Math.min(1, (this.redUntil + 250 - now) / 250)
+    if (red > 0) tint = (tint ?? [1, 1, 1]).map((value, channel) => value * (1 - (channel ? 0.53 : 0.02) * red))
+    else this.redUntil = undefined
     if (opacity < 1 || tint) {
       for (const quad of quads) {
         if (tint) {

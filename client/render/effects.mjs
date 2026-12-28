@@ -196,6 +196,10 @@ function strCorners(state, origin, camera, scale, flat = false, drop = 0.5) {
   return [...corner(0), ...corner(1), ...corner(3), ...corner(2)]
 }
 
+// A point beside another as the camera sees it: `x` to the right and `y` up, in world units.
+const beside = (point, { view }, x, y) => [0, 1, 2].map(axis => point[axis] + view[axis * 4] * x + view[axis * 4 + 1] * y)
+const lifted = (point, camera, y) => beside(point, camera, 0, y)
+
 // The outline of a ground cell: a soft square frame with stronger corners.
 function paintCell(context, size) {
   context.clearRect(0, 0, size, size)
@@ -582,8 +586,8 @@ export class Effects {
 
   // A built-in authentic RO 3D skill effect (Asura Strike horizontal kanji, EF_BEGINSPELL cast aura,
   // Fury 4-wave golden cylinders, Steel Body, Blessing, Increase/Decrease AGI, Heal, Magnum Break, Bolts, Projectiles).
-  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen } = {}) {
-    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, done: false }
+  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen, frameMs } = {}) {
+    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, frameMs, done: false }
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }
@@ -606,11 +610,15 @@ export class Effects {
   #spriteOnce(effect, origin, camera, age, quads) {
     const [name, action = 0] = effect.name.slice("sprite:".length).split(":")
     const act = this.effectSprites.get(`data/sprite/\uC774\uD329\uD2B8/${name}`)?.act.actions[action]
-    if (act ? age >= act.frames.length * (act.interval || 100) : age > 3000) {
+    const interval = act?.interval || 100
+    const frameMs = effect.frameMs ?? interval
+    if (act ? age >= act.frames.length * frameMs : age > 3000) {
       effect.done = true
       return
     }
-    this.#emitEffectSprite(quads, name, origin, camera, age, 1, [1, 1, 1, 1], { action: Number(action) })
+    // One with its own speed is drawn in plain colours, as the original client shows the hearts and wings of items.
+    const plain = effect.frameMs ? { normal: true, glow: false } : {}
+    this.#emitEffectSprite(quads, name, origin, camera, age / frameMs * interval, 1, [1, 1, 1, 1], { action: Number(action), ...plain })
   }
 
   // An emotion over a head (client/emotions.mjs): one run through action N of the game's emotion sprite, drawn
@@ -1050,6 +1058,55 @@ export class Effects {
       if (underfoot) out.underfoot = true
       quads.push(out)
     }
+  }
+
+  // The pale pillar of light that shoots up behind someone who drinks a strong potion. It stays `lasts` milliseconds and
+  // grows by `rise` cells a second.
+  #emitPillar(quads, origin, age, { lasts, rise }) {
+    if (age <= 0 || age >= lasts) return
+    const seconds = age / 1000
+    this.#emitCylinder(quads, origin, this.#effectTex("alpha_down.tga"), {
+      bottomRadius: 0.94, topRadius: 0.94, height: 2 + rise * seconds + 3.6 * seconds * seconds,
+      color: [1, 1, 1, 0.35 * Math.min(1, age / 330, (lasts - age) / 167)], blend: [5, 6], discardBlack: false, glow: false, underfoot: true,
+    })
+  }
+
+  // Streaks of light around a character: one starts `every` milliseconds between `from` and `until`, and `lasts` is how
+  // long each stays. `height` gives a streak's middle after so many seconds, for its own number from 0 to 1. As in the
+  // original client they are exactly upright on the screen, equally wide all the way, fainter towards both ends, and
+  // behind the character.
+  #emitStreaks(quads, origin, camera, age, { from, until, every, lasts, strength, color, height }) {
+    const texture = this.#effectTex("ac_center2.tga")
+    if (!texture) return
+    // How much of an upright length this camera shows, so that a streak along the screen is as long as an upright one.
+    const seen = camera.view[5]
+    for (let i = 0; from + i * every < Math.min(age, until); i++) {
+      const lived = age - from - i * every
+      if (lived >= lasts) continue
+      const angle = scatter(i, 1) * Math.PI * 2
+      const radius = 0.4 + scatter(i, 2) * 1.4
+      const half = 0.6 + scatter(i, 3) * 1.2
+      const foot = [origin[0] + Math.cos(angle) * radius, origin[1], origin[2] + Math.sin(angle) * radius]
+      const y = height(lived / 1000, scatter(i, 4))
+      const corner = (x, end) => beside(foot, camera, x * 0.04, (y + end * half) * seen)
+      quads.push({
+        texture, anchor: lifted(foot, camera, y * seen), flat: false, underfoot: true, blend: [5, 6], discardBlack: false, glow: false,
+        color: [...color, strength * Math.min(1, lived / 330, (lasts - lived) / 330)],
+        // The picture is brightest across its middle, so its width runs along the streak.
+        corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], uvs: [0, 0, 0, 1, 1, 0, 1, 1],
+      })
+    }
+  }
+
+  // A thin shape that is widest at `waist` (0 to 1 of the way) and runs to a point at both ends. `angle` is its direction
+  // as the camera sees it, and `half` is half its greatest width.
+  #emitSpindle(quads, from, to, camera, texture, { half, waist, angle, color, blend }) {
+    const middle = from.map((value, axis) => value + (to[axis] - value) * waist)
+    const side = (point, width) => beside(point, camera, -Math.sin(angle) * width, Math.cos(angle) * width)
+    for (const [near, far, nearHalf, farHalf] of [[from, middle, 0.005, half], [middle, to, half, 0.005]]) quads.push({
+      texture, anchor: middle, flat: false, blend, discardBlack: false, glow: false, color,
+      corners: [...side(far, farHalf), ...side(far, -farHalf), ...side(near, nearHalf), ...side(near, -nearHalf)],
+    })
   }
 
   // Helper: emits a camera-facing billboard quad at `center` with half-size `(hw, hh)` and optional roll `angle`.
@@ -2326,6 +2383,104 @@ export class Effects {
           this.#emitCylinder(quads, origin, tex, {
             bottomRadius: foot, topRadius: top, height: height * swell, spin: t * turn, sides: 20, color: [0.3, 0.36, 1, 0.75 * swell],
           })
+        }
+        return
+      }
+      // The next ones are measured on recordings of the original client, and use the install's own pictures.
+      case "berserk_streaks": {
+        // Berserk Potion: a pale pillar of light behind the character at first, and red streaks that rise around the character.
+        if (age >= 2480) { effect.done = true; return }
+        this.#emitPillar(quads, origin, age, { lasts: 800, rise: 12 })
+        this.#emitStreaks(quads, origin, camera, age, {
+          from: 220, until: 1820, every: 67, lasts: 660, strength: 0.7, color: [1, 0.1, 0.1],
+          height: (seconds, chance) => 0.6 + (3.6 + chance * 9) * seconds,
+        })
+        return
+      }
+      // Concentration Potion's pillar ends together with its file, and Awakening Potion's starts half a second late.
+      case "concentration_pillar": {
+        if (age >= 380) { effect.done = true; return }
+        this.#emitPillar(quads, origin, age, { lasts: 833, rise: 24 })
+        return
+      }
+      case "awakening_pillar": {
+        if (age >= 1000) { effect.done = true; return }
+        this.#emitPillar(quads, origin, age - 500, { lasts: 500, rise: 23 })
+        return
+      }
+      case "slow": {
+        // Slow Potion: the word SLOW sinks down the body, among white streaks.
+        const dur = 1670
+        if (age >= dur) { effect.done = true; return }
+        this.#emitStreaks(quads, origin, camera, age, {
+          from: 0, until: 800, every: 25, lasts: 830, strength: 0.78 * Math.min(1, (dur - age) / 250), color: [1, 1, 1],
+          height: (seconds, chance) => 3.6 + chance * 1.4 - 5.4 * seconds * seconds,
+        })
+        const t = age / dur
+        const word = this.#effectTex("slow.bmp")
+        if (word) this.#emitBillboard(quads, lifted(origin, camera, 2.25 - 1.35 * (1 - (1 - t) ** 2)), camera, word, {
+          hw: 1.09, hh: 0.272, color: [1, 1, 1, 0.78 * Math.min(1, age / 230, (dur - age) / 250)], blend: [5, 6], glow: false,
+        })
+        return
+      }
+      case "cold_burst": {
+        // Coldproof Potion: ice splinters fly out from the character's middle, and white mist spreads at the feet.
+        const dur = 570
+        if (age >= dur) { effect.done = true; return }
+        const ice = this.#effectTex("ice.tga")
+        const mist = this.#effectTex("smoke.tga")
+        const middle = lifted(origin, camera, 0.65)
+        // Nine splinters: every third one is long and fast.
+        if (ice && age < 280) for (let i = 0; i < 9; i++) {
+          const long = i % 3 === 0
+          const angle = (i * 40 - 15 + scatter(i, effect.start) * 45) * Math.PI / 180
+          const seconds = age / 1000
+          const tip = long ? 0.9 + 27 * seconds - 43 * seconds * seconds : 0.5 + 11 * seconds - 17 * seconds * seconds
+          const tail = Math.max(0, tip - (long ? 2.85 : 1.3))
+          const at = reach => beside(middle, camera, Math.cos(angle) * reach, Math.sin(angle) * reach)
+          this.#emitSpindle(quads, at(tail), at(tip), camera, ice, {
+            half: long ? 0.15 : 0.07, waist: 0.35, angle, color: [1, 1, 1, Math.min(1, (280 - age) / 130)], blend: [5, 6],
+          })
+        }
+        // Two clouds of mist, one after the other.
+        if (mist) for (const [i, delay] of [0, 115].entries()) {
+          const lived = age - delay
+          if (lived <= 0 || lived >= 450) continue
+          const size = 0.1 + Math.min(1, lived / 170) * 1.4 + lived / 450 * 0.2
+          this.#emitBillboard(quads, middle, camera, mist, {
+            hw: size, angle: (scatter(i, effect.start) - 0.5) * 0.7, color: [1, 1, 1, Math.min(1, (450 - lived) / 140)], blend: [5, 6], glow: false,
+          })
+        }
+        return
+      }
+      case "golden_burst": {
+        // Durian: four rings of golden light around the feet, checked ray by ray against a recording. Each ring is tall on one
+        // side and runs out to nothing, and together they look like rays. The rings turn half a circle in a second, tip outward
+        // and widen. The character stands in front of them, but the near sides pass over the feet after 0.17 seconds.
+        const seconds = age / 1000
+        const alpha = Math.min(seconds * 4.7, 0.784 - (seconds - 0.167) * 0.47)
+        if (seconds > 0.167 && alpha <= 0) { effect.done = true; return }
+        const light = this.#effectTex("ring_yellow.tga")
+        if (!light || alpha <= 0) return
+        const degrees = Math.PI / 180
+        const tilt = Math.max(30, 80 - seconds * 60) * degrees
+        const pieces = 20
+        for (let ring = 0; ring < 4; ring++) {
+          const foot = 0.2 + ring * 0.2 + seconds * 1.2
+          const tallest = 5 + 0.75 * Math.sin((ring * 90 + seconds * 60) * degrees)
+          const edge = piece => {
+            const angle = (12 + ring * 90 + seconds * 180 + piece * 360 / pieces) * degrees
+            const long = tallest * Math.sin(piece / pieces * Math.PI)
+            const at = (reach, y) => [origin[0] + Math.cos(angle) * reach, origin[1] + y, origin[2] - Math.sin(angle) * reach]
+            return { near: Math.sin(angle) < 0, top: at(foot + Math.cos(tilt) * long, 0.05 + Math.sin(tilt) * long), bottom: at(foot, 0.05) }
+          }
+          for (let piece = 0; piece < pieces; piece++) {
+            const [left, right] = [edge(piece), edge(piece + 1)]
+            quads.push({
+              texture: light, anchor: origin, flat: true, underfoot: seconds < 0.17 || !left.near || !right.near, glow: false, blend: [5, 6], discardBlack: true, color: [1, 1, 1, alpha],
+              uv: [piece / pieces, (piece + 1) / pieces], corners: [...left.top, ...right.top, ...left.bottom, ...right.bottom],
+            })
+          }
         }
         return
       }
