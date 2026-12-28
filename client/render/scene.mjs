@@ -28,6 +28,7 @@ import { Glow } from "./glow.mjs"
 import { WeatherSystem } from "./weather.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { optionEffects, skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
+import { itemLook } from "../item-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
 // The server's head_dir is 0 (straight), 1 (right) or 2 (left); anything else looks straight.
@@ -1387,7 +1388,17 @@ export class Scene {
       case "itemUsed": {
         const actor = this.actors.get(event.user)
         if (!actor || !event.ok) break
-        // Potions and food are drunk and eaten out loud; other items are used quietly.
+        const look = itemLook(event.id)
+        if (look) {
+          // Using the same kind of potion again restarts its effect. Different effects can overlap.
+          const playing = actor.itemEffects ??= {}
+          playing[look.effect]?.stop()
+          // Measured on Red Potion in the original client: the effect is at the height its file gives.
+          playing[look.effect] = this.effects.play(look.effect, this.#follow(actor), { start: now, drop: 0 })
+          this.#sound(`${look.sound}.wav`, actor, now)
+          break
+        }
+        // Other food has a drinking sound, and other items have none.
         this.locale.prepareItems([event.id]).then(() => {
           if (this.locale.item(event.id).category === "healing") this.#sound(uiSounds.potion, actor, performance.now(), 0.8)
         }).catch(() => {})

@@ -161,7 +161,7 @@ export class EffectRenderer {
 
 // Corners for an STR layer, in world space: facing the camera, or (`flat`) lying on the ground with the
 // picture's top to the north.
-function strCorners(state, origin, camera, scale, flat = false) {
+function strCorners(state, origin, camera, scale, flat = false, drop = 0.5) {
   const view = camera.view
   const right = flat ? [1, 0, 0] : [view[0], view[4], view[8]]
   const up = flat ? [0, 0, -1] : [view[1], view[5], view[9]]
@@ -170,8 +170,8 @@ function strCorners(state, origin, camera, scale, flat = false) {
   const sin = Math.sin(angle)
   const px = state.position[0] - 320
   const py = state.position[1] - 320
-  // Classic RO STR files sit 0.5 cells lower along camera-up so (320, 320) anchors cleanly at the actor's feet.
-  const verticalBase = flat ? 0 : 0.5
+  // STR files are drawn 0.5 cells lower along camera-up, unless `drop` says otherwise.
+  const verticalBase = flat ? 0 : drop
   const corner = index => {
     const x = state.xy[index]
     const y = state.xy[index + 4]
@@ -556,9 +556,10 @@ export class Effects {
 
   // Plays the game effect `name` at `at()` (a function giving the world anchor each frame, so it follows a
   // moving target). `loop` keeps it going until `stop()` is called on the returned handle.
-  // `flat` lays it on the ground instead of standing it up to face the camera.
-  play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0, flat = false } = {}) {
-    const effect = { kind: "str", name, at, start: start + delay, loop, scale, flat, loaded: undefined, done: false }
+  // `flat` lays it on the ground instead of standing it up to face the camera. `drop` is how many cells lower than its
+  // file says it is drawn.
+  play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0, flat = false, drop } = {}) {
+    const effect = { kind: "str", name, at, start: start + delay, loop, scale, flat, drop, loaded: undefined, done: false }
     this.#load(name).then(loaded => {
       if (loaded) effect.loaded = loaded
       else effect.done = true
@@ -1012,7 +1013,7 @@ export class Effects {
       const texture = state && textures[index][state.aniframe]
       if (!texture || state.color[3] <= 0) return
       quads.push({
-        texture, corners: strCorners(state, origin, camera, scale, effect.flat), anchor: origin, flat: effect.flat,
+        texture, corners: strCorners(state, origin, camera, scale, effect.flat, effect.drop), anchor: origin, flat: effect.flat,
         discardBlack: true,
         color: state.color.map(value => Math.max(0, Math.min(255, value)) / 255), blend: [state.srcBlend, state.dstBlend],
       })
