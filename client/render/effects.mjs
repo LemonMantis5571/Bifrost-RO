@@ -2317,6 +2317,26 @@ export class Effects {
         }
         return
       }
+      case "food": {
+        // The light on someone who eats (EF_EXIT). Sizes and times are measured on a recording of the original client.
+        const dur = 1580
+        if (age >= dur) { effect.done = true; return }
+        const fade = Math.min(1, age / 500, (dur - age) / 300)
+        const light = this.#effectTex("alpha_down.tga")
+        if (light) this.#emitCylinder(quads, origin, light, {
+          bottomRadius: 0.88, topRadius: 0.88, height: 7, color: [1, 1, 1, 0.36 * fade], blend: [5, 6], discardBlack: false, glow: false,
+        })
+        // A star every 0.13 seconds, somewhere around the light. It slows down as it rises, and fades at the end.
+        for (let i = 0; i * 133 < age; i++) {
+          const seconds = (age - i * 133) / 1000
+          if (seconds >= 0.78) continue
+          const angle = i * 2.4 + effect.start
+          const at = [origin[0] + Math.cos(angle) * 1.2, origin[1] + 13.2 * seconds - 4.6 * seconds * seconds, origin[2] + Math.sin(angle) * 1.2]
+          const alpha = Math.min(1, (0.78 - seconds) / 0.2, (dur - age) / 300)
+          this.#emitEffectSprite(quads, "particle1", at, camera, age, 0.5, [1, 1, 1, alpha], { glow: false })
+        }
+        return
+      }
       case "teleport": {
         // Classic RO bright white-cyan vertical teleportation light pillar.
         const dur = 520

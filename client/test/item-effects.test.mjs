@@ -11,7 +11,7 @@ test("every item has one effect and one sound", () => {
   assert.equal(new Set(ids).size, ids.length, "an item is listed twice")
   for (const id of ids) {
     const look = itemLook(id)
-    assert.ok(look.effect && look.sound, `item ${id} lacks a file`)
+    assert.ok((look.effect || look.builtin) && look.sound, `item ${id} lacks a file`)
   }
 })
 
@@ -32,8 +32,15 @@ test("blue and green potions and grapes have a different sound from the rest", (
   for (const id of [501, 504, 512]) assert.equal(itemLook(id).sound, "_heal_effect")
 })
 
+test("each stat's dishes have their own effect", () => {
+  for (const [dishes, effect] of [["strDish", "food_str"], ["intDish", "food_int"], ["vitDish", "food_vit"], ["agiDish", "food_agi"], ["dexDish", "food_dex"], ["lukDish", "food_luk"]]) {
+    assert.equal(shownBy[dishes].length, 12)
+    for (const id of shownBy[dishes]) assert.equal(itemLook(id).effect, effect)
+  }
+})
+
 test("other items have no effect", () => {
-  assert.equal(itemLook(517), undefined) // Meat
+  assert.equal(itemLook(601), undefined) // Fly Wing
   assert.equal(itemLook(1201), undefined) // a Knife
 })
 
@@ -43,7 +50,7 @@ test("every effect and sound is in the installation", { skip: gameRoot ? false :
   const assets = await openAssets(gameRoot)
   try {
     const known = new Set(assets.names())
-    const files = ids.map(itemLook).flatMap(({ effect, sound }) => [`data/texture/effect/${effect}.str`, soundPath(`${sound}.wav`)])
+    const files = ids.map(itemLook).flatMap(({ effect, sound }) => [effect && `data/texture/effect/${effect}.str`, soundPath(`${sound}.wav`)]).filter(Boolean)
     assert.deepEqual([...new Set(files)].filter(file => !known.has(file)), [])
   } finally {
     await assets.close()
