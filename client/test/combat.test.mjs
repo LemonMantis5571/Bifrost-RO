@@ -347,6 +347,23 @@ test("damage numbers keep crisp pixels with the Options window's Sharp switch, a
   assert.equal(scene.damage.crisp, true)
 })
 
+test("effect sprites such as emotes keep crisp pixels with the same switch, and effects of plain pictures do not", t => {
+  const { scene } = skillScene(t)
+  const { effects } = scene
+  assert.equal(effects.renderer.sharp, true)
+  scene.setDisplay({ ...scene.display, sharp: false })
+  assert.equal(effects.renderer.sharp, false)
+  const layer = { x: 0, y: 0, sprIndex: 0, sprType: 0, mirrored: false, scaleX: 1, scaleY: 1, rotation: 0, color: [255, 255, 255, 255] }
+  const rect = { u0: 0, v0: 0, u1: 1, v1: 1, width: 8, height: 8 }
+  const sheet = { texture: {}, frameRect: () => rect, act: { actions: [{ interval: 100, frames: [{ layers: [layer] }] }] } }
+  effects.effectSprites.set("data/sprite/\uC774\uD329\uD2B8/emotion", sheet)
+  effects.playBuiltin("emotion:0", () => [1, 0, 1], { start: 1000 })
+  const quads = effects.quads(scene.camera, 1010)
+  assert.deepEqual(quads.map(quad => [quad.texture === sheet.texture, quad.sharp]), [[true, true]])
+  effects.playBuiltin("teleport", () => [1, 0, 1], { start: 5000 })
+  assert.ok(effects.quads(scene.camera, 5100).every(quad => !quad.sharp))
+})
+
 test("a Miss goes over the one who swung, and a lucky dodge over the one who dodged", t => {
   const { scene } = skillScene(t)
   const calls = recordedDamage(scene)

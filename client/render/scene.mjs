@@ -264,7 +264,10 @@ export class Scene {
     this.display = { ...display }
     this.sprites.sharp = display.sharp
     this.damage.sharp = display.sharp
-    if (this.effects) this.effects.clarity = display.effects ?? "full"
+    if (this.effects) {
+      this.effects.clarity = display.effects ?? "full"
+      this.effects.renderer.sharp = display.sharp
+    }
     if (this.weather) this.weather.enabled = display.weather !== false && display.effects !== "minimal"
     if (display.smooth !== before.smooth) this.#resmooth()
     if (display.hd !== before.hd) this.#retexture()
