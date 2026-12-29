@@ -143,6 +143,13 @@ function armedAttack(weapon) {
   return [playerActions.attack2, playerActions.attack3].find(drawn) ?? playerActions.attack
 }
 
+// A copy of a sprite's quad that is `pixels` larger on every side and nearly adds up with what is behind it.
+function widened(quad, { view }, pixels) {
+  const out = pixels * spritePixelSize
+  const corners = quad.corners.map((value, i) => value + out * ((i < 3 || (i > 5 && i < 9) ? -1 : 1) * view[(i % 3) * 4] + (i < 6 ? -1 : 1) * view[(i % 3) * 4 + 1]))
+  return { ...quad, corners, color: [5, 5, 5, 0.2] }
+}
+
 export class Actor {
   constructor({ id, kind, name = "", self = false, sheets = {}, cell, direction = 0, speed = defaultStepMs, sex }) {
     this.id = id
@@ -183,6 +190,11 @@ export class Actor {
     this.option = 0
     this.buffs = new Set()
     this.bodyFlash = undefined
+    // What an effect does to the figure, and until when: turned red (`redShare` of it), a bright edge, not shown.
+    this.redUntil = undefined
+    this.redShare = 1
+    this.edgeUntil = undefined
+    this.hiddenUntil = undefined
     this.sounds = []
     this.heard = undefined
   }
@@ -366,6 +378,7 @@ export class Actor {
     this.path = undefined
     this.stopPerformance()
     this.dead = true
+    this.hiddenUntil = undefined
     this.sitting = false
     this.state = "die"
     this.stateSince = now
@@ -616,6 +629,9 @@ export class Actor {
     const body = this.sheets.body
     const bodyOpacity = this.opacity(now)
     if (!body || bodyOpacity <= 0) return []
+    // An effect of the server's can hide the figure for a few seconds (Shadow Armor Scroll). Its shadow, name and health bar
+    // stay, as in the original client.
+    if (this.hiddenUntil > now) return []
     const position = this.position(now)
     const ground = heightAt(position.x, position.y)
     // Lift sprites +0.2 cells above the tile floor (matches RO SPRITE_LIFT) so feet sit cleanly on their shadow.
@@ -713,8 +729,9 @@ export class Actor {
         opacity *= flashAlpha
       }
     }
-    // Berserk Potion turns the body red, and the colour fades over the last quarter of a second.
-    const red = this.redUntil === undefined ? 0 : Math.min(1, (this.redUntil + 250 - now) / 250)
+    // Berserk Potion turns the body red, and the colour fades over the last quarter of a second. Some effects turn it only
+    // light red (`redShare`).
+    const red = this.redUntil === undefined ? 0 : Math.min(1, (this.redUntil + 250 - now) / 250) * this.redShare
     if (red > 0) tint = (tint ?? [1, 1, 1]).map((value, channel) => value * (1 - (channel ? 0.53 : 0.02) * red))
     else this.redUntil = undefined
     if (opacity < 1 || tint) {
@@ -727,6 +744,9 @@ export class Actor {
         if (opacity < 1) quad.color[3] *= opacity
       }
     }
+    // A bright edge (Glorious Tablet): as in the original client, each part of the figure is drawn twice behind it, a little
+    // larger and as light.
+    if (this.edgeUntil > now) return [...quads.flatMap(quad => [4, 2].map(pixels => widened(quad, camera, pixels))), ...quads]
     return quads
   }
 

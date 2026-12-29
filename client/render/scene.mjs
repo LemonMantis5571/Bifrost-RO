@@ -1348,8 +1348,12 @@ export class Scene {
         if (fxKey && !this.#onceFx(`fx:${event.id}:${fxKey}`, now, 240)) break
         const anchor = actor ? this.#follow(actor) : this.#spot(unit)
         const soundAt = actor ?? this.#worldOf(unit)
-        if (look.builtin) this.effects.playBuiltin(look.builtin, anchor, { start: now })
-        else if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now })
+        const onLand = look.landSounds && (time => this.#sound(`${look.landSounds[Math.floor(Math.random() * look.landSounds.length)]}.wav`, soundAt, time))
+        if (look.builtin) this.effects.playBuiltin(look.builtin, anchor, { start: now, onLand })
+        if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now, drop: look.drop })
+        if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
+        if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
+        if (look.soundLater) this.later.push({ at: now + look.soundLater[0], run: time => this.#sound(`${look.soundLater[1]}.wav`, soundAt, time) })
         if (look.quake) this.camera.shake(look.quake, 380, now)
         if (look.sound) this.#sound(`${look.sound}.wav`, soundAt, now)
         break
@@ -1614,8 +1618,8 @@ export class Scene {
           for (const name of [effect, ...drawn]) playing[name]?.stop()
           // Measured on Red Potion in the original client: the effect is at the height its file gives.
           if (effect) playing[effect] = this.effects.play(effect, at, { start: now, drop: 0 })
-          for (const name of drawn) playing[name] = this.effects.playBuiltin(name, at, { start: now, frameMs: look.frameMs })
-          if (look.redFor) actor.redUntil = now + look.redFor
+          for (const name of drawn) playing[name] = this.effects.playBuiltin(name, at, { start: now, frameMs: look.frameMs, duration: look.lasts })
+          if (look.redFor) { actor.redUntil = now + look.redFor; actor.redShare = 1 }
           if (look.shakes) this.camera.shake(0.2, 200, now + look.soundAt)
           if (look.soundAt) this.later.push({ at: now + look.soundAt, run: time => this.#sound(`${look.sound}.wav`, actor, time) })
           else if (look.sound) this.#sound(`${look.sound}.wav`, actor, now)

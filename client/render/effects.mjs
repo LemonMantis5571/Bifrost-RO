@@ -637,10 +637,10 @@ export class Effects {
    * @param {string} name
    * @param {any} at
    * @param {{ start?: number, delay?: number, to?: any, count?: number, duration?: number, element?: string, ground?: any,
-   *   appearance?: any, seen?: any, frameMs?: number }} [options]
+   *   appearance?: any, seen?: any, frameMs?: number, onLand?: (now: number) => void }} [options]
    */
-  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen, frameMs } = {}) {
-    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, frameMs, done: false }
+  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen, frameMs, onLand } = {}) {
+    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, frameMs, onLand, landed: [], done: false }
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }
@@ -658,13 +658,16 @@ export class Effects {
     const act = this.effectSprites.get(`data/sprite/\uC774\uD329\uD2B8/${name}`)?.act.actions[action]
     const interval = act?.interval || 100
     const frameMs = effect.frameMs ?? interval
-    if (act ? age >= act.frames.length * frameMs : age > 3000) {
+    // The original client goes on to the next picture before it draws the first time, so an item's sprite starts with its
+    // second one.
+    const shown = effect.frameMs ? age + frameMs : age
+    if (shown >= (act ? act.frames.length * frameMs : 3000) || effect.frameMs && effect.duration && age >= effect.duration) {
       effect.done = true
       return
     }
     // One with its own speed is drawn in plain colours, as the original client shows the hearts and wings of items.
     const plain = effect.frameMs ? { normal: true, glow: false } : {}
-    this.#emitEffectSprite(quads, name, origin, camera, age / frameMs * interval, 1, [1, 1, 1, 1], { action: Number(action), ...plain })
+    this.#emitEffectSprite(quads, name, origin, camera, shown / frameMs * interval, 1, [1, 1, 1, 1], { action: Number(action), ...plain })
   }
 
   // An emotion over a head (client/emotions.mjs): one run through action N of the game's emotion sprite, drawn
@@ -724,9 +727,9 @@ export class Effects {
    * @param {number} age
    * @param {number} scale
    * @param {number[]} color
-   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean }} [options]
+   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean, evenly?: boolean }} [options]
    */
-  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot } = {}) {
+  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot, evenly } = {}) {
     const path = name.startsWith("data/") ? name : `data/sprite/\uC774\uD329\uD2B8/${name}`
     if (!this.effectSprites.has(path)) {
       this.effectSprites.set(path, undefined)
@@ -740,7 +743,7 @@ export class Effects {
       if (layer.sprIndex < 0) continue
       const quad = layerQuad(sheet, {
         ...layer, x: layer.x * scale, y: layer.y * scale, rotation: (layer.rotation ?? 0) + rotation,
-        scaleX: (layer.scaleX ?? 1) * scale, scaleY: (layer.scaleY ?? 1) * scale,
+        scaleX: (layer.scaleX ?? 1) * scale, scaleY: (layer.scaleY ?? 1) * scale, ...(evenly ? { color: undefined } : {}),
       }, at, camera)
       if (!quad) continue
       const { u0, v0, u1, v1 } = quad.rect
@@ -2542,6 +2545,291 @@ export class Effects {
           this.#emitBillboard(quads, middle, camera, mist, {
             hw: size, angle: (scatter(i, effect.start) - 0.5) * 0.7, color: [1, 1, 1, Math.min(1, (450 - lived) / 140)], blend: [5, 6], glow: false,
           })
+        }
+        return
+      }
+      case "sunlight": {
+        // Box of Sunlight: three beams of light, one inside the other, that fall on the character from high up on the left.
+        const dur = 3000
+        if (age >= dur) { effect.done = true; return }
+        const light = this.#effectTex("cloud11.tga")
+        if (!light) return
+        const alpha = 0.157 * Math.min(1, age / 667, (dur - age) / 667)
+        for (let beam = 0; beam < 3; beam++) {
+          const radius = 0.8 + beam * 0.4 + (beam === 1 ? 0.1 * Math.sin(age / 1000 * Math.PI / 6) : 0)
+          const edge = (side, high) => {
+            const angle = (beam * 25 + side * 72) * Math.PI / 180
+            return [origin[0] + Math.cos(angle) * radius - 14 * high, origin[1] + 60 * high, origin[2] - Math.sin(angle) * radius + 14 * high]
+          }
+          for (let side = 0; side < 5; side++) quads.push({
+            texture: light, anchor: origin, flat: true, blend: [5, 2], color: [0.9, 1, 0.9, alpha], discardBlack: false, glow: false,
+            corners: [...edge(side, 1), ...edge(side + 1, 1), ...edge(side, 0), ...edge(side + 1, 0)],
+          })
+        }
+        return
+      }
+      case "goddess": {
+        // Goddess Of Blessing: she appears high above the character, opens her wings, loses feathers and fades. All of it
+        // rises slowly. Six faint copies of the wings follow 50 milliseconds apart. The original client leaves out the
+        // opacity that the sprite files give their parts (`evenly`), or the feathers would hardly show.
+        const dur = 2690
+        if (age >= dur) { effect.done = true; return }
+        const part = (name, late, opacity) => {
+          const lived = age - late
+          const alpha = lived > 0 ? opacity(lived) : 0
+          if (alpha <= 0) return
+          const act = this.effectSprites.get(`data/sprite/\uC774\uD329\uD2B8/${name}`)?.act.actions[0]
+          const picture = Math.min((act?.frames.length ?? 1) - 1, Math.max(0, Math.floor(lived / 50) - 10))
+          this.#emitEffectSprite(quads, name, [origin[0], origin[1] + 8 + 1.2 * lived / 1000, origin[2]], camera,
+            picture * (act?.interval || 100), 1, [1, 1, 1, alpha], { glow: false, evenly: true })
+        }
+        const wings = "\uCC9C\uC0AC\uB0A0\uAC1C"
+        part("\uCC9C\uC0AC", 0, lived => Math.min(0.96, lived / 850, (dur - lived) / 1060))
+        part(wings, 0, lived => Math.min(0.784, lived / 850, (1800 - lived) / 708))
+        for (let copy = 1; copy <= 6; copy++) {
+          const most = (40 - copy * 3) / 255
+          part(wings, copy * 50, lived => Math.min(most, lived / 4250, most - (lived - 1250) / 1417))
+        }
+        part("\uAE43\uD1381", 0, lived => Math.min(lived / 850, (1307 - lived) / 1417))
+        part("\uAE43\uD1382", 0, lived => Math.min(0.588, lived / 850, (1833 - lived) / 1417))
+        // Eight thin rays that shoot outwards over the ground.
+        const ray = this.#effectTex("ring_blue.tga")
+        const steps = (age - 1083) * 0.06
+        const alpha = Math.min(0.137, steps * 0.0196, 0.137 - (steps - 9) * 0.0078)
+        if (!ray || alpha <= 0) return
+        const near = (1 + steps) / 5
+        const far = near + (2 + steps * 2) / 5
+        const tall = Math.min(4, 2 + steps * 0.4) / 5
+        for (let i = 0; i < 8; i++) for (const [turn, low, high, share] of [[-1, 0.1, 0.4, 1 / 3], [0, 0.2, 1, 1], [1, 0.1, 0.4, 1 / 3]]) {
+          const angle = (i * 45 + turn) * Math.PI / 180
+          const spot = (reach, y) => [origin[0] + Math.cos(angle) * reach, origin[1] + 0.04 + y, origin[2] - Math.sin(angle) * reach]
+          quads.push({
+            texture: ray, anchor: origin, flat: true, blend: [5, 2], color: [1, 1, 1, alpha * share], discardBlack: false, glow: false,
+            // The picture fades from the ground upwards.
+            corners: [...spot(near, tall * low), ...spot(far, tall * high), ...spot(near, 0), ...spot(far, 0)],
+          })
+        }
+        return
+      }
+      case "bright_pillar": {
+        // Kronos and the Vanberk Card: a pale pillar of light rises behind the character, and thin streaks shoot up in it.
+        const dur = 1333
+        if (age >= dur) { effect.done = true; return }
+        const light = this.#effectTex("alpha_down.tga")
+        if (!light) return
+        const ticks = age * 0.06 + 2
+        const fade = Math.min(1, (dur - age) / 433)
+        // The foot of its near side is in front of the character and covers the boots. The rest is behind.
+        const height = Math.min(10, ticks * 0.4 - ticks * ticks * 0.00167)
+        const boots = Math.min(1.9, height)
+        const facing = [camera.eye[0] - origin[0], camera.eye[2] - origin[2]]
+        for (let side = 0; side < 16; side++) {
+          const [from, to] = [side, side + 1].map(at => [Math.sin(at * Math.PI / 8) * 1.2, Math.cos(at * Math.PI / 8) * 1.2])
+          const near = (from[0] + to[0]) * facing[0] + (from[1] + to[1]) * facing[1] > 0
+          const at = (foot, y) => [origin[0] + foot[0], origin[1] + 0.04 + y, origin[2] + foot[1]]
+          for (const [low, high] of near && height > boots ? [[0, boots], [boots, height]] : [[0, height]]) quads.push({
+            texture: light, anchor: origin, flat: true, underfoot: !near || low > 0, blend: [5, 6], discardBlack: false, glow: false, color: [1, 1, 1, 0.5 * fade],
+            corners: [...at(from, high), ...at(to, high), ...at(from, low), ...at(to, low)],
+            uvs: [side / 16, 1 - high / height, (side + 1) / 16, 1 - high / height, side / 16, 1 - low / height, (side + 1) / 16, 1 - low / height],
+          })
+        }
+        for (let i = 0; i * 83.3 < age; i++) {
+          const lived = age - i * 83.3
+          if (lived >= 833) continue
+          const angle = scatter(i, 1) * Math.PI * 2
+          const reach = 0.4 + scatter(i, 2) * 0.8
+          const y = lived * 0.024
+          const edge = (x, high) => [origin[0] + Math.cos(angle) * reach + camera.view[0] * x, origin[1] + y + high, origin[2] + Math.sin(angle) * reach + camera.view[8] * x]
+          quads.push({
+            texture: light, anchor: origin, flat: true, underfoot: true, blend: [5, 6], discardBlack: false, glow: false, color: [1, 1, 1, Math.min(1, (833 - lived) / 278) * fade],
+            // The streaks are evenly bright, so they show only the bright part of the picture.
+            corners: [...edge(-0.035, 2.2), ...edge(0.035, 2.2), ...edge(-0.035, -1.2), ...edge(0.035, -1.2)], uvs: [0, 0.6, 1, 0.6, 0, 0.95, 1, 0.95],
+          })
+        }
+        return
+      }
+      case "green_sparks": {
+        // Akaraje and Glass of Illusion: ten sparks fly off the body, rise, fall back and shrink away.
+        const dur = 833
+        if (age >= dur) { effect.done = true; return }
+        const ticks = age * 0.06
+        for (let i = 0; i < 10; i++) {
+          const angle = scatter(i, 1 + effect.start) * Math.PI * 2
+          const slope = (scatter(i, 2) * 100 - 50) * Math.PI / 180
+          const start = 0.8 + scatter(i, 3) * 0.6
+          const speed = 0.1 + scatter(i, 4) * 0.1
+          const lift = 0.12 + scatter(i, 5) * 0.18
+          const reach = start * Math.cos(slope) + speed * (ticks - ticks * ticks * 0.005)
+          this.#emitEffectSprite(quads, "particle7", [
+            origin[0] + Math.cos(angle) * reach, origin[1] + 2 + start * Math.sin(slope) + lift * (ticks - ticks * ticks / 50), origin[2] + Math.sin(angle) * reach,
+          ], camera, age, (1 + scatter(i, 6)) * (1 - age / dur), [1, 1, 1, Math.min(1, (dur - age) / 278)], { normal: true, glow: false })
+        }
+        return
+      }
+      case "fire_ring": {
+        // Bloody Eater: a ring of fire spreads from the feet and turns.
+        const dur = 500
+        if (age >= dur) { effect.done = true; return }
+        const ticks = age * 0.06
+        this.#emitBillboard(quads, lifted(origin, camera, 0.57), camera, this.#effectTex("firering.tga"), {
+          hw: (10 + 5.7 * ticks) * spritePixelSize, angle: (scatter(effect.start, 1) * 360 + 18 * ticks - 0.12 * ticks * ticks) * Math.PI / 180,
+          color: [1, 1, 1, Math.min(1, (dur - age) / 250)], blend: [5, 6], discardBlack: false, glow: false,
+        })
+        return
+      }
+      case "haste_rays": {
+        // Ixion Wings: twenty rays grow out of the body and turn, and four sparks circle up around it.
+        const dur = 1667
+        if (age >= dur) { effect.done = true; return }
+        const ticks = age * 0.06
+        const middle = lifted(origin, camera, 1.14)
+        const ray = this.#effectTex("alpha_center.tga")
+        if (ray && ticks < 80) for (let i = 0; i < 20; i++) {
+          const speed = 1 + scatter(i, 2) * 6
+          const first = Math.min(ticks, 40)
+          const angle = scatter(i, 1 + effect.start) * 360 + speed * (first - first * first / 240) + Math.max(0, ticks - 40) * (1.5 + scatter(i, 3))
+          const long = first * (3.85 + scatter(i, 4) * 1.5) * spritePixelSize
+          const half = 0.5 + scatter(i, 5) * 2.5
+          const tip = side => beside(middle, camera, Math.cos((angle + side * half) * Math.PI / 180) * long, Math.sin((angle + side * half) * Math.PI / 180) * long)
+          quads.push({
+            texture: ray, anchor: middle, flat: false, blend: [5, 2], color: [1, 1, 1, 1], discardBlack: false, glow: false,
+            corners: [...middle, ...middle, ...tip(1), ...tip(-1)], uvs: [0.5, 0, 0.5, 0, 0, 1, 1, 1],
+          })
+        }
+        for (let i = 0; i < 4; i++) {
+          const angle = (i * 90 + 0.3 * ticks + 0.1 * ticks * ticks) * Math.PI / 180
+          this.#emitEffectSprite(quads, "particle1", [origin[0] + Math.cos(angle) * 1.4, origin[1] + 0.02 * ticks + 0.0002 * ticks * ticks, origin[2] - Math.sin(angle) * 1.4],
+            camera, age, 1.2, [1, 1, 1, Math.min(1, (dur - age) / 167)], { glow: false })
+        }
+        return
+      }
+      case "wind_arcs": {
+        // Hodremlin Card: four crescents of wind circle the body for five seconds.
+        const dur = 5000
+        if (age >= dur) { effect.done = true; return }
+        const wind = this.#effectTex("cloud11.tga")
+        if (!wind) return
+        const ticks = age * 0.06
+        const alpha = Math.min(110, ticks * 10) / 255
+        for (let arc = 0; arc < 4; arc++) {
+          const span = Math.min(120, 90 - arc * 20 + ticks * 3)
+          const reach = 0.6 + arc * 0.04
+          const edge = piece => {
+            const angle = (arc * 10 + ticks * 5 + piece * span / 20) * Math.PI / 180
+            const at = y => [origin[0] + Math.cos(angle) * reach, origin[1] + y, origin[2] - Math.sin(angle) * reach]
+            return { low: at(1.6), high: at(2.2 - arc * 0.1) }
+          }
+          for (let piece = 0; piece < 20; piece++) {
+            const [left, right] = [edge(piece), edge(piece + 1)]
+            quads.push({
+              texture: wind, anchor: origin, flat: true, underfoot: true, blend: [5, 2], discardBlack: false, glow: false, color: [0.39, 0.39, 1, alpha],
+              uv: [piece / 20, (piece + 1) / 20], corners: [...left.high, ...right.high, ...left.low, ...right.low],
+            })
+          }
+        }
+        return
+      }
+      case "blue_pillar": {
+        // A Gift Box: four wide tubes of blue light, one after the other, rise around the character and sink again.
+        const dur = 16650
+        if (age >= dur) { effect.done = true; return }
+        const light = this.#effectTex("ring_blue.tga")
+        if (!light) return
+        const ticks = age * 0.06
+        for (let tube = 0; tube < 4; tube++) {
+          const clock = ticks + 3 + tube * 30
+          const height = Math.sin(Math.min(90, clock - 200) * Math.PI / 180) * Math.max(0, 24 - Math.max(0, clock - 800) * 0.2)
+          if (clock > 200 && height > 0) this.#emitCylinder(quads, origin, light, {
+            bottomRadius: 2.2 + tube * 0.1, topRadius: 2.2 + tube * 0.1, height, yOffset: 0, spin: (tube * 90 + ticks) * Math.PI / 180,
+            color: [0.39, 0.39, 1, 0.275 * Math.min(1, (dur - age) / 300)], blend: [5, 2], discardBlack: false, glow: false,
+          })
+        }
+        return
+      }
+      case "light_sphere": {
+        // Regeneration Potion: blue rays grow out of the character's middle in all directions, and each one swells and shrinks.
+        const dur = 9000
+        if (age >= dur) { effect.done = true; return }
+        const ticks = age * 0.06
+        const alpha = Math.max(0, 40 - Math.max(0, ticks - 500)) / 255
+        const middle = [origin[0], origin[1] + 2, origin[2]]
+        const ray = this.#effectTex("white02.bmp")
+        const grown = Math.min(2, 0.2 * 1.02 ** ticks)
+        if (ray && alpha > 0) for (const { group, color } of [{ group: 0, color: [0.41, 0.41, 1, alpha] }, { group: 1, color: [0.22, 0.22, 0.88, alpha] }]) {
+          for (let i = 0; i < 160; i++) {
+            const n = i + group * 160
+            const slope = scatter(n, 1) * Math.PI * 2
+            const angle = scatter(n, 2) * Math.PI * 2
+            const long = grown * (1 + Math.sin((scatter(n, 3) * 360 + ticks * (1 + n % 2)) * Math.PI / 180))
+            const tip = [middle[0] + Math.cos(slope) * Math.cos(angle) * long, middle[1] - Math.sin(slope) * long, middle[2] - Math.cos(slope) * Math.sin(angle) * long]
+            for (const [x, z] of [[0.1, 0], [0, 0.1]]) quads.push({
+              texture: ray, anchor: origin, flat: true, underfoot: true, blend: [5, 2], color, discardBlack: false, glow: false,
+              corners: [...tip, ...tip, middle[0] + x, middle[1], middle[2] + z, middle[0] - x, middle[1], middle[2] - z], uvs: [1, 0, 1, 1, 0, 0, 0, 1],
+            })
+          }
+        }
+        this.#emitBillboard(quads, middle, camera, this.#effectTex("thunder_center.bmp"), {
+          hw: 0.75, color: [0.7, 0.85, 1, Math.min(1, ticks / 60) * alpha * 6.375], blend: [5, 2], discardBlack: false, glow: false, underfoot: true,
+        })
+        return
+      }
+      case "red_beams": {
+        // Glorious Tablet: twenty red beams with a white core burst from the body after 0.4 seconds.
+        const dur = 850
+        if (age >= dur) { effect.done = true; return }
+        const beam = this.#effectTex("alpha_center.tga")
+        const ticks = age * 0.06 - 23
+        if (!beam || ticks <= 0) return
+        const alpha = Math.min(ticks * 20, 200, 200 - (ticks - 12) * 15) / 255
+        if (alpha <= 0) return
+        const long = 0.4 * 1.15 ** ticks
+        const middle = [origin[0], origin[1] + 2.4, origin[2]]
+        for (const { half, color } of [{ half: 5, color: [1, 0, 0, alpha] }, { half: 2, color: [0, 1, 1, alpha] }]) {
+          for (let i = 0; i < 20; i++) {
+            const tilt = scatter(i, 1 + effect.start) * Math.PI * 2
+            const tip = side => {
+              const angle = ((i % 4) * 90 + Math.floor(i / 4) * 22 + side * half) * Math.PI / 180
+              const across = Math.cos(angle) * long
+              return [middle[0] + Math.cos(tilt) * across, middle[1] - Math.sin(tilt) * across, middle[2] - Math.sin(angle) * long]
+            }
+            quads.push({
+              texture: beam, anchor: origin, flat: true, underfoot: true, blend: [5, 2], color, discardBlack: false, glow: false,
+              corners: [...middle, ...middle, ...tip(-1), ...tip(1)], uvs: [0.5, 0, 0.5, 0, 0, 1, 1, 1],
+            })
+          }
+        }
+        return
+      }
+      case "coins": {
+        // A Gift Box: five coins fly out a third of a second after its picture starts, and bounce off the ground. `onLand` is
+        // called each time a coin touches it.
+        const dur = 1500
+        if (age >= dur) { effect.done = true; return }
+        const ticks = age * 0.06 - 20
+        // Its sprite is asked for at once, so that it is there when the coins are due.
+        if (ticks <= 0) { this.#emitEffectSprite(quads, "\uB3D9\uC804", origin, camera, 0, 1, [1, 1, 1, 0]); return }
+        for (let i = 0; i < 5; i++) {
+          const lasts = 40 + scatter(i, 1 + effect.start) * 30
+          if (ticks >= lasts) continue
+          const angle = Math.floor(scatter(i, 2 + effect.start) * 12) * Math.PI / 6
+          const speed = 0.1 + scatter(i, 3) * 0.1
+          let rise = 0.4 + scatter(i, 4) * 0.8
+          const pull = rise * 4 / lasts
+          let y = 2
+          let landed = 0
+          for (let tick = 1; tick <= ticks; tick++) {
+            rise -= pull
+            y += rise
+            if (y < 0 && rise < 0) {
+              rise /= -1.5
+              landed++
+            }
+          }
+          if (landed > (effect.landed[i] ?? 0)) effect.onLand?.(now)
+          effect.landed[i] = landed
+          const reach = 0.4 + scatter(i, 5) * 0.2 + speed * (ticks - ticks * ticks / lasts / 7)
+          this.#emitEffectSprite(quads, "\uB3D9\uC804", [origin[0] + Math.cos(angle) * reach, origin[1] + Math.max(0, y), origin[2] + Math.sin(angle) * reach],
+            camera, age * 6, 2, [1, 1, 1, Math.min(1, (lasts - ticks) / lasts * 3)], { normal: true, glow: false })
         }
         return
       }

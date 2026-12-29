@@ -1,17 +1,18 @@
-// The effects and sounds of potions, herbs and fruit (item-effects.mjs), and (with BIFROST_GAME_ASSETS set to a
+// The effects and sounds of items (item-effects.mjs), and (with BIFROST_GAME_ASSETS set to a
 // Ragnarok installation) that the files are really there.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { soundPath } from "../audio.mjs"
 import { itemLook, shownBy } from "../item-effects.mjs"
+import { specialEffects } from "../skill-effects.mjs"
 
 const ids = Object.values(shownBy).flat()
 
-test("every item has one effect and one sound", () => {
+test("every item is listed once and has an effect or a sound", () => {
   assert.equal(new Set(ids).size, ids.length, "an item is listed twice")
   for (const id of ids) {
     const look = itemLook(id)
-    assert.ok((look.effect || look.builtin) && (look.sound || look === itemLook(12131)), `item ${id} lacks a file`)
+    assert.ok(look.effect || look.builtin || look.sound, `item ${id} has neither`)
   }
 })
 
@@ -39,9 +40,25 @@ test("each stat's dishes have their own effect", () => {
   }
 })
 
+test("each event firecracker has its own picture, and all share one sound", () => {
+  const looks = [14546, 14547, 14548, 14549, 14550].map(itemLook)
+  assert.equal(new Set(looks.map(look => look.builtin)).size, 5)
+  assert.deepEqual([...new Set(looks.map(look => look.sound))], [itemLook(12018).sound])
+})
+
 test("other items have no effect", () => {
   assert.equal(itemLook(601), undefined) // Fly Wing
   assert.equal(itemLook(1201), undefined) // a Knife
+})
+
+// Effects that item scripts of rAthena's pre-re item_db send with specialeffect or specialeffect2.
+const sentForItems = [9, 10, 18, 50, 88, 91, 98, 120, 224, 234, 247, 328, 338, 348, 366, 709]
+
+test("every effect that an item script sends shows or hides something", () => {
+  for (const id of sentForItems) {
+    const look = specialEffects[id]
+    assert.ok(look?.effect || look?.builtin || look?.hidesFor, `effect ${id} has no row`)
+  }
 })
 
 const gameRoot = process.env.BIFROST_GAME_ASSETS
@@ -56,6 +73,10 @@ test("every effect and sound is in the installation", { skip: gameRoot ? false :
       ...[builtin].flat().filter(name => name.startsWith("sprite:")).map(name => `${sprites}/${name.split(":")[1]}.spr`),
       ...(sound ? [soundPath(`${sound}.wav`)] : []),
     ])
+    for (const { effect, sound, soundLater, landSounds = [] } of sentForItems.map(id => specialEffects[id])) {
+      if (effect) files.push(`data/texture/effect/${effect}.str`)
+      for (const name of [sound, soundLater?.[1], ...landSounds]) if (name) files.push(soundPath(`${name}.wav`))
+    }
     assert.deepEqual([...new Set(files)].filter(file => !known.has(file)), [])
   } finally {
     await assets.close()
