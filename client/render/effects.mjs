@@ -35,11 +35,20 @@ in vec2 vUv;
 uniform sampler2D uTexture;
 uniform vec4 uColor;
 uniform float uDiscardBlack;
+uniform float uSharp;
 out vec4 outColor;
 void main() {
   // A picture turned inside its square (the ground cast circle) reaches past its edges at the corners.
   if (vUv.x < 0.0 || vUv.x > 1.0 || vUv.y < 0.0 || vUv.y > 1.0) discard;
-  vec4 tex = texture(uTexture, vUv);
+  vec4 tex;
+  if (uSharp > 0.5) {
+    // A sprite keeps crisp pixels when drawn larger, as characters do (sprites.mjs).
+    vec2 size = vec2(textureSize(uTexture, 0));
+    vec2 texel = vUv * size;
+    vec2 seam = floor(texel + 0.5);
+    vec2 uv = (seam + clamp((texel - seam) / max(fwidth(texel), vec2(0.0001)), -0.5, 0.5)) / size;
+    tex = textureGrad(uTexture, uv, dFdx(vUv), dFdy(vUv));
+  } else tex = texture(uTexture, vUv);
   outColor = tex * uColor;
   if (outColor.a < 0.004) discard;
   if (uDiscardBlack > 0.5 && tex.r < 0.008 && tex.g < 0.008 && tex.b < 0.008) discard;
@@ -66,6 +75,8 @@ export class EffectRenderer {
   #vertexArray
   #buffer
   #scratch = new Float32Array(quadsPerCall * 6 * 5)
+  // The Options window's "Crisp sprites" (display.mjs). Only quads marked `sharp` follow it.
+  sharp = true
 
   constructor(gl) {
     this.#gl = gl
@@ -87,7 +98,7 @@ export class EffectRenderer {
   // `quads`: { texture, corners: [x,y,z]*4 (top left, top right, bottom left, bottom right), color: rgba 0..1,
   // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies in the world as it is (no pull
   // towards the camera), uv: [left, right] the part of the texture's width it shows (all of it unless given),
-  // uvs: [u, v] for each corner in the same order as `corners`, in place of `uv` }.
+  // uvs: [u, v] for each corner in the same order as `corners`, in place of `uv`, sharp: a sprite's pixels, kept crisp }.
   // Flat quads that follow each other with the same texture, colour and blending go to the graphics card
   // together: a ring of forty pieces is one call, not forty.
   draw(camera, quads) {
@@ -134,6 +145,7 @@ export class EffectRenderer {
       gl.blendFunc(blendFactor(gl, quad.blend[0]), blendFactor(gl, quad.blend[1]))
       gl.uniform4fv(uniforms.uColor, quad.color)
       gl.uniform1f(uniforms.uDiscardBlack, quad.discardBlack ? 1 : 0)
+      gl.uniform1f(uniforms.uSharp, this.sharp && quad.sharp ? 1 : 0)
       gl.uniform3fv(uniforms.uAnchor, quad.anchor)
       let extent = 0
       if (!quad.flat) {
@@ -679,7 +691,7 @@ export class Effects {
       // Sprite atlas pixels are premultiplied; attenuate RGB as well for additive effects.
       const fade = color[3] * quad.color[3]
       const out = {
-        texture: sheet.texture, corners: quad.corners, anchor: at, flat: false, blend: [2, normal ? 6 : 2],
+        texture: sheet.texture, sharp: true, corners: quad.corners, anchor: at, flat: false, blend: [2, normal ? 6 : 2],
         color: [quad.color[0] * color[0] * fade, quad.color[1] * color[1] * fade, quad.color[2] * color[2] * fade, fade],
         uvs: [left, v1, right, v1, left, v0, right, v0],
       }
