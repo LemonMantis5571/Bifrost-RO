@@ -1,6 +1,7 @@
-// The effect and sound the original client plays on a character who uses a potion, herb or fruit. The server sends
+// The effect and sound the original client plays on a character who uses a potion, herb or food. The server sends
 // only the item id and who used it (ZC_USE_ITEM_ACK2, "itemUsed" in map-events.mjs), and the client picks the effect.
 // Effects are data/texture/effect/<effect>.str and sounds are data/wav/<sound>.wav, both from the player's install.
+// `builtin` names an effect that the client draws itself (render/effects.mjs).
 //
 // Some files have Korean names. They are written as code points to keep Korean text out of the source.
 const word = (...points) => String.fromCodePoint(...points)
@@ -17,6 +18,14 @@ const looks = {
   green: { effect: potion(0xcd08, 0xb85d), sound: absorb },
   fruit: { effect: "fruit", sound: heal },
   grape: { effect: "fruit_", sound: absorb },
+  riceCake: { effect: word(0xcc39, 0xc300, 0xb5a1), sound: heal }, // "glutinous rice cake"
+  strDish: { effect: "food_str", sound: heal },
+  intDish: { effect: "food_int", sound: heal },
+  vitDish: { effect: "food_vit", sound: heal },
+  agiDish: { effect: "food_agi", sound: heal },
+  dexDish: { effect: "food_dex", sound: heal },
+  lukDish: { effect: "food_luk", sound: heal },
+  food: { builtin: "food", sound: heal },
 }
 
 /** The item ids that use each effect. */
@@ -92,9 +101,145 @@ export const shownBy = {
     12345, // Luciola's Honey Jam
     12353, // Small Bottle
   ],
+  riceCake: [
+    554, // Mochi
+    12122, // Sesame Pastry
+    12123, // Honey Pastry
+    12124, // Rainbow Cake
+    12195, // Plain Rice Cake
+    12196, // Hearty Rice Cake
+    12197, // Salty Rice Cake
+    12198, // Lucky Rice Cake
+    12238, // New Year Rice Cake
+    12239, // New Year Rice Cake
+  ],
+  strDish: [
+    12041, // Fried Grasshopper Legs
+    12042, // Seasoned Sticky Webfoot
+    12043, // Bomber Steak
+    12044, // Herb Marinade Beef
+    12045, // Lutie Lady's Pancake
+    12071, // Shiny Marinade Beef
+    12072, // Whole Roast
+    12073, // Bearfoot Special
+    12074, // Tendon Satay
+    12075, // Steamed Tongue
+    12202, // Steamed Tongue
+    12250, // Steamed Tongue
+  ],
+  intDish: [
+    12046, // Grape Juice Herbal Tea
+    12047, // Autumn Red Tea
+    12048, // Honey Herbal Tea
+    12049, // Morocc Fruit Wine
+    12050, // Mastela Fruit Wine
+    12076, // Red Mushroom Wine
+    12077, // Special Royal Jelly Herbal Tea
+    12078, // Royal Family Tea
+    12079, // Tristan XII
+    12080, // Dragon Breath Cocktail
+    12204, // Dragon Breath Cocktail
+    12252, // Dragon Breath Cocktail
+  ],
+  vitDish: [
+    12051, // Steamed Crab Nippers
+    12052, // Assorted Seafood
+    12053, // Clam Soup
+    12054, // Seasoned Jellyfish
+    12055, // Spicy Fried Bao
+    12081, // Awfully Bitter Bracer
+    12082, // Sumptuous Feast
+    12083, // Giant Burito
+    12084, // Ascending Dragon Soup
+    12085, // Immortal Stew
+    12207, // Stew Of Immortality
+    12255, // Immortal Stew
+  ],
+  agiDish: [
+    12056, // Frog Egg Squid Ink Soup
+    12057, // Smooth Noodle
+    12058, // Tentacle Cheese Gratin
+    12059, // Lutie Cold Noodle
+    12060, // Steamed Bat Wing in Pumpkin
+    12086, // Chile Shrimp Gratin
+    12087, // Steamed Alligator with Vegetable
+    12088, // Incredibly Spicy Curry
+    12089, // Special Meat Stew
+    12090, // Steamed Desert Scorpions
+    12203, // Steamed Scorpion
+    12251, // Steamed Desert Scorpions
+  ],
+  dexDish: [
+    12061, // Honey Grape Juice
+    12062, // Chocolate Mousse Cake
+    12063, // Fruit Mix
+    12064, // Cream Sandwich
+    12065, // Green Salad
+    12091, // Peach Cake
+    12092, // Soul Haunted Bread
+    12093, // Special Toast
+    12094, // Heavenly Fruit Juice
+    12095, // Hwergelmir's Tonic
+    12205, // Hwergelmir's Tonic
+    12253, // Hwergelmir's Tonic
+  ],
+  lukDish: [
+    12066, // Fried Monkey Tails
+    12067, // Mixed Juice
+    12068, // Fried Sweet Potato
+    12069, // Steamed Ancient Lips
+    12070, // Fried Scorpion Tails
+    12096, // Lucky Soup
+    12097, // Assorted Shish Kebob
+    12098, // Strawberry Flavored Rice Ball
+    12099, // Blood Flavored Soda
+    12100, // Cooked Nine Tail's Tails
+    12206, // Cooked Nine Tail's Tails
+    12254, // Cooked Nine Tail
+  ],
+  food: [
+    517, // Meat
+    518, // Honey
+    519, // Milk
+    520, // Hinalle Leaflet
+    521, // Aloe Leaflet
+    526, // Royal Jelly
+    528, // Monster's Feed
+    529, // Candy
+    530, // Candy Cane
+    536, // Ice Cream
+    537, // Pet Food
+    538, // Well-baked Cookie
+    539, // Piece of Cake
+    540, // Falcon Food
+    541, // PecoPeco Food
+    544, // Raw Fish
+    551, // Sushi
+    552, // Ketupat
+    553, // Bao
+    562, // Doublecrust Swiss Fondue
+    563, // Doublecrust Swiss Fondue
+    564, // Rice Ball
+    565, // Vita500
+    566, // Tom Yum Goong
+    567, // Shrimp
+    570, // Lucky Candy
+    571, // Lucky Candy Cane
+    572, // Lucky Cookie
+    575, // 2nd Anniversary Cake
+    576, // Prickly Fruit
+    577, // Bag of Grain
+    580, // Bread
+    581, // Edible Mushroom
+    583, // Ketupat Sayur
+    584, // Fish Cake Soup
+    585, // Brusti
+    586, // Mother's Cake
+    663, // Korean Rice Cake
+  ],
 }
 
 const itemEffects = Object.fromEntries(Object.entries(shownBy).flatMap(([look, items]) => items.map(id => [id, looks[look]])))
 
-/** The { effect, sound } to play when an item is used, or undefined if it has none here. */
+/** The { effect or builtin, sound } to play when an item is used, or undefined if it has none here. */
 export const itemLook = id => itemEffects[id]

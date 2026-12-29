@@ -1392,9 +1392,11 @@ export class Scene {
         if (look) {
           // Using the same kind of potion again restarts its effect. Different effects can overlap.
           const playing = actor.itemEffects ??= {}
-          playing[look.effect]?.stop()
+          const name = look.builtin ?? look.effect
+          playing[name]?.stop()
           // Measured on Red Potion in the original client: the effect is at the height its file gives.
-          playing[look.effect] = this.effects.play(look.effect, this.#follow(actor), { start: now, drop: 0 })
+          playing[name] = look.builtin ? this.effects.playBuiltin(name, this.#follow(actor), { start: now })
+            : this.effects.play(name, this.#follow(actor), { start: now, drop: 0 })
           this.#sound(`${look.sound}.wav`, actor, now)
           break
         }
