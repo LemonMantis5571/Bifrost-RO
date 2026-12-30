@@ -2,6 +2,21 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.16 — 2026-12-30
+
+- **The Foe You Choose Stays Chosen.** The target button goes round the foes near you by distance, and the attack button and quick casts keep to the one you chose, also after a skill. Quick casts wait out a slow connection before they try again.
+- **Typing Is Not Interrupted.** The chat room, mail and booking windows keep your text and cursor when something in them changes.
+- **Better by Touch.** Hold an item in Storage, in the cart or in a mail to take it out. "To the bar" looks for a free slot, and says so when the bar is full instead of replacing the first one.
+- **Your Choices Follow You.** The collapsed chat, your gear sets and the homunculus' and mercenary's settings are saved on the host, so they are there on another device too.
+- **Traps and Spells Lie on the Ground.** Those already there when you enter a map no longer float above it or sink into it. Switching HD textures while a map loads no longer leaves it with missing textures.
+- **Missing Pictures and Sounds Come Back.** A picture, model, sound or effect that failed to download is asked for again instead of staying away until you reload the page.
+- **Lighter in a Crowd.** Many characters, their shadows and many damage numbers at once take less work to draw.
+- **Sound After a Call.** After a phone call or another app has stopped the game's sound, the next tap brings it and the music back.
+- **It Says Why.** When the server ends your game, the sign-in screen gives the reason.
+- **Safer Backups for Hosts.** Restoring refuses a file that is empty, cut short or not a Bifrost backup, and first keeps a copy of the current database in `.bifrost/backups/`. Backups are smaller, because rAthena's log tables stay out of them. A damaged settings file is set aside with a warning instead of being written over.
+- **Back After a Crash.** The game server starts again by itself, and so do the bots, 30 seconds later and once.
+- **Calmer Bots.** Bots sign in a few at a time and wait longer after each failure, try a blocked route again after half an hour, and write to the disk only while someone looks at the companions list. Professors, Bards and Dancers now count in a Bio Lab squad. Bots that talk through a language model ask it at most 2,000 times a day.
+
 ## v0.11.15 — 2026-12-30
 
 Please update soon: this release also makes the game server safer.
