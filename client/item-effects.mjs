@@ -1,14 +1,21 @@
 // The effect and sound the original client plays on a character who uses a potion, herb or food. The server sends
 // only the item id and who used it (ZC_USE_ITEM_ACK2, "itemUsed" in map-events.mjs), and the client picks the effect.
 // Effects are data/texture/effect/<effect>.str and sounds are data/wav/<sound>.wav, both from the player's install.
-// `builtin` names an effect that the client draws itself (render/effects.mjs).
+// A list of effects means that one is picked at random. `builtin` names an effect that the client draws itself, or a list
+// of them that play together (render/effects.mjs). `frameMs` is how long it shows each picture of a sprite. An item can
+// have both. `redFor` turns the character red for that many milliseconds. `soundAt` is when its sound plays, if not
+// at once, and `shakes` shakes the screen at that moment.
 //
 // Some files have Korean names. They are written as code points to keep Korean text out of the source.
 const word = (...points) => String.fromCodePoint(...points)
 const potion = (...colour) => word(...colour, 0xd3ec, 0xc158) // "<colour> potion"
 
 const heal = "_heal_effect"
-const absorb = `effect/${word(0xd761, 0xae30)}`
+const fx = "effect/"
+const absorb = `${fx}${word(0xd761, 0xae30)}`
+const focus = `${fx}ac_concentration`
+const valentine = `${fx}vallentine`
+const resist = "evil_cloud_hermit_attack"
 const looks = {
   red: { effect: potion(0xbe68, 0xac04), sound: heal },
   orange: { effect: potion(0xc8fc, 0xd64d), sound: heal },
@@ -26,6 +33,20 @@ const looks = {
   dexDish: { effect: "food_dex", sound: heal },
   lukDish: { effect: "food_luk", sound: heal },
   food: { builtin: "food", sound: heal },
+  concentration: { effect: word(0xc9d1, 0xc911), builtin: "concentration_pillar", sound: focus },
+  awakening: { effect: word(0xac01, 0xc131), builtin: "awakening_pillar", sound: focus, soundAt: 500 },
+  speed: { builtin: "sprite:fast", frameMs: 67, sound: `${fx}fast` },
+  fireproof: { effect: ["firehit1", "firehit2", "firehit3"], sound: resist },
+  earthproof: { effect: "earthhit", sound: resist },
+  thunderproof: { effect: ["windhit1", "windhit2", "windhit3"], sound: resist },
+  chocolate: { builtin: "sprite:vallentine:1", frameMs: 33, sound: valentine },
+  handmadeChocolate: { builtin: "sprite:vallentine", frameMs: 33, sound: valentine },
+  chocolateDrink: { builtin: "sprite:05vallentine", frameMs: 33, sound: valentine },
+  berserk: { effect: word(0xbc84, 0xc11c, 0xd06c), builtin: "berserk_streaks", redFor: 2450, sound: focus, soundAt: 300, shakes: true },
+  durian: { effect: word(0xbc84, 0xc11c, 0xd06c), builtin: ["berserk_streaks", "golden_burst"], redFor: 2450, sound: focus, soundAt: 300, shakes: true },
+  slow: { builtin: "slow", sound: `${fx}ef_decagility` },
+  coldproof: { builtin: "cold_burst", sound: resist },
+  lucky: { effect: "itempokjuk", builtin: `sprite:${word(0xd569, 0xaca9)}_`, frameMs: 33 },
 }
 
 /** The item ids that use each effect. */
@@ -237,9 +258,61 @@ export const shownBy = {
     586, // Mother's Cake
     663, // Korean Rice Cake
   ],
+  concentration: [
+    645, // Concentration Potion
+    14509, // Light Concentration Potion
+  ],
+  awakening: [
+    656, // Awakening Potion
+    14510, // Light Awakening Potion
+  ],
+  speed: [
+    12016, // Speed Potion
+  ],
+  fireproof: [
+    12118, // Fireproof Potion
+  ],
+  earthproof: [
+    12120, // Earthproof Potion
+  ],
+  thunderproof: [
+    12121, // Thunderproof Potion
+  ],
+  chocolate: [
+    558, // Chocolate
+    561, // White Chocolate
+    12237, // Junky Chocolate
+  ],
+  handmadeChocolate: [
+    559, // Hand-made Chocolate
+    560, // Handmade White Chocolate
+    11701, // Girl's Bouquet
+  ],
+  chocolateDrink: [
+    573, // Chocolate Drink
+    596, // Cute Strawberry-Choco
+    597, // Lovely Choco-Tart
+    12234, // Fierce Cacao 99%
+  ],
+  berserk: [
+    657, // Berserk Potion
+    14511, // Light Berserk Potion
+  ],
+  durian: [
+    684, // Durian
+  ],
+  slow: [
+    12017, // Slow Potion
+  ],
+  coldproof: [
+    12119, // Coldproof Potion
+  ],
+  lucky: [
+    12131, // Lucky Potion
+  ],
 }
 
 const itemEffects = Object.fromEntries(Object.entries(shownBy).flatMap(([look, items]) => items.map(id => [id, looks[look]])))
 
-/** The { effect or builtin, sound } to play when an item is used, or undefined if it has none here. */
+/** The { effect, builtin, sound } to play when an item is used, or undefined if it has none here. */
 export const itemLook = id => itemEffects[id]

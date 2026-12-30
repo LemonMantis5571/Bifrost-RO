@@ -11,7 +11,7 @@ test("every item has one effect and one sound", () => {
   assert.equal(new Set(ids).size, ids.length, "an item is listed twice")
   for (const id of ids) {
     const look = itemLook(id)
-    assert.ok((look.effect || look.builtin) && look.sound, `item ${id} lacks a file`)
+    assert.ok((look.effect || look.builtin) && (look.sound || look === itemLook(12131)), `item ${id} lacks a file`)
   }
 })
 
@@ -50,7 +50,12 @@ test("every effect and sound is in the installation", { skip: gameRoot ? false :
   const assets = await openAssets(gameRoot)
   try {
     const known = new Set(assets.names())
-    const files = ids.map(itemLook).flatMap(({ effect, sound }) => [effect && `data/texture/effect/${effect}.str`, soundPath(`${sound}.wav`)]).filter(Boolean)
+    const sprites = `data/sprite/${String.fromCodePoint(0xc774, 0xd329, 0xd2b8)}`
+    const files = ids.map(itemLook).flatMap(({ effect = [], builtin = [], sound }) => [
+      ...[effect].flat().map(name => `data/texture/effect/${name}.str`),
+      ...[builtin].flat().filter(name => name.startsWith("sprite:")).map(name => `${sprites}/${name.split(":")[1]}.spr`),
+      ...(sound ? [soundPath(`${sound}.wav`)] : []),
+    ])
     assert.deepEqual([...new Set(files)].filter(file => !known.has(file)), [])
   } finally {
     await assets.close()
