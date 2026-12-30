@@ -352,6 +352,7 @@ export class GameState {
         this.mapProperty = mapProperty.nothing
         this.entities.clear()
         this.questMarkers.clear()
+        this.#endDialogs()
         // SC_BOSSMAPINFO (Convex Mirror) stays active on same-map Fly Wing / Teleport and ends on cross-map warps.
         if (!sameMap) {
           this.bossMark = undefined
@@ -1076,6 +1077,7 @@ export class GameState {
           if (event.reason === 1) {
             this.deathRecap = this.#buildDeathRecap(Date.now())
             this.#setSelf({ dead: true, sitting: false })
+            this.#endDialogs()
           }
           return true
         }
@@ -2043,6 +2045,18 @@ export class GameState {
   closeShop() {
     this.shop = undefined
     this.#emit("shop")
+  }
+
+  // Dying and changing maps end a conversation, a shop visit and an open Magnifier list on the server, which says
+  // nothing about it (rAthena's pc_dead, unit_remove_map and clif_parse_LoadEndAck). A conversation kept here would
+  // wait for its next page for ever, and it blocks clicks on the world.
+  #endDialogs() {
+    if (this.npc) {
+      this.npc = undefined
+      this.#emit("npc")
+    }
+    if (this.shop) this.closeShop()
+    this.closeIdentify()
   }
 
   startCardCompound(cardIndex) {

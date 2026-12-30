@@ -1,5 +1,7 @@
 // Bifrost's progression rules run on synthetic inventory snapshots and server replies.
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import path from "node:path"
 import { test } from "node:test"
 import { batchCharacterStatements, batchLoadoutStatements, buildInventory, cards, gearScore, wear } from "../bots/builds.mjs"
 import { shoppingList } from "../bots/errands.mjs"
@@ -138,4 +140,17 @@ test("the smith receives one paid request only for guaranteed, affordable upgrad
     assert.equal(requests, expected)
     assert.ok(closed)
   }
+})
+
+test("a milestone pack is given only when the bag can take all of it, and holds what its message says", async () => {
+  const script = await readFile(path.join(import.meta.dirname, "..", "..", "rathena", "npc", "bifrost_progression.txt"), "utf8")
+  const claim = script.slice(script.indexOf("	switch (.@pick) {"), script.indexOf("	bifrost_milestones |= .@bit;") + 2000)
+  const refused = claim.indexOf("if (!checkweight2(.@item, .@count))")
+  assert.ok(refused > 0 && refused < claim.indexOf("bifrost_milestones |= .@bit;"), "the weight is looked at before the claim is noted")
+  assert.ok(claim.indexOf("bifrost_milestones |= .@bit;") < claim.indexOf("getitem .@item[.@i], .@count[.@i];"))
+  const packs = [...claim.matchAll(/case (\d):.*\n\t\t\tsetarray \.@item, ([\d, ]+);\n\t\t\tsetarray \.@count, ([\d, ]+);/g)]
+    .map(([, pick, items, counts]) => [Number(pick), items.split(", ").map(Number), counts.split(", ").map(Number)])
+  assert.deepEqual(packs.map(([pick]) => pick), [1, 2, 3, 4, 5, 6, 7])
+  for (const [pick, items, counts] of packs) assert.equal(items.length, counts.length, `pack ${pick}`)
+  assert.deepEqual(packs[0], [1, [501, 601, 602], [50, 30, 10]])
 })

@@ -12,7 +12,7 @@ import { Locale } from "./i18n.mjs"
 import { itemLinkText } from "./item-links.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
-import { rankings } from "./protocol.mjs"
+import { nothingChosen, rankings } from "./protocol.mjs"
 import { comboGraceMs, createComboGate, nextInCombo } from "./combos.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
@@ -419,8 +419,7 @@ async function start() {
         locale.prepareItems(event.items.map(item => item.id)).catch(() => {}).then(() =>
           chooseOption(event.type === "refineList" ? ui.choose.refine : ui.choose.repair, event.items.map((item, n) => ({ label: label(item), value: n }))))
           .then(n => {
-            const item = event.items[n]
-            if (!item) return
+            const item = event.items[n] ?? { index: nothingChosen.index, id: nothingChosen.item }
             if (event.type === "refineList") session.refineWeapon(item.index)
             else session.repairItem(item)
           })
@@ -591,6 +590,7 @@ async function start() {
         if (event.action === "buy") tell(ui.shop.buyResults[event.result] ?? ui.shop.buyFailed)
         else tell(event.result === 0 ? ui.shop.sold : ui.shop.sellFailed)
         if (event.action === "sell" && event.result === 0) windows.shop.close()
+        else windows.shop.renew()
         break
       case "tradeRequest": {
         if (toggles.get("notrade")) {

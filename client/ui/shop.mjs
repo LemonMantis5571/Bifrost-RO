@@ -22,6 +22,9 @@ export function createShop({ state, locale, assets, session, onInspect }) {
   let query = ""
   let cashTab = 0
   let useKafra = false
+  // The goods have been asked for again (renew), and the window was closed before they came.
+  let renewing = false
+  let unwanted = false
   const search = el("input", {
     class: "inv-search shop-search", type: "search", placeholder: "Filter by name or ID…",
     "aria-label": "Filter shop items by name or ID", autocomplete: "off",
@@ -39,6 +42,8 @@ export function createShop({ state, locale, assets, session, onInspect }) {
   const win = createWindow({
     name: "shop", title: ui.windows.shop, x: Math.max(20, Math.round(innerWidth / 2 - 280)), y: 110, width: 560, content, footer,
     onClose: () => {
+      unwanted = renewing
+      renewing = false
       if (state.shop?.mode === "market") session.marketShopClose()
       else if (state.shop?.mode === "mainCash") session.mainCashShopClose()
       else if (state.shop) session.shopClose()
@@ -296,9 +301,28 @@ export function createShop({ state, locale, assets, session, onInspect }) {
     win.open()
   }
 
-  state.on("shop", () => render())
+  state.on("shop", () => {
+    if (state.shop) {
+      const drop = unwanted && (state.shop.mode === "buy" || state.shop.mode === "sell")
+      renewing = false
+      unwanted = false
+      if (drop) return state.closeShop()
+    }
+    render()
+  })
   state.on("inventory", () => { if (state.shop?.mode === "sell") render() })
+  // rAthena ends the visit to an ordinary shop with every purchase or sale, also with one it refuses, and answers
+  // the next with "not enough Zeny" (npc_shopid in clif_parse_NpcBuyListSend). To go on, the same goods are asked
+  // for again; a shop that a script opened directly cannot be asked, so its window closes.
+  function renew() {
+    const shop = state.shop
+    if (shop?.mode !== "buy" && shop?.mode !== "sell") return
+    if (shop.npcId === undefined) return win.close()
+    renewing = true
+    session.shopDeal(shop.npcId, shop.mode === "sell")
+  }
+
   // Only redraw buy totals when Zeny actually changes, so HP/SP regen never wipes quantity inputs.
   state.on("self", () => { if ((state.shop?.mode === "buy" || state.shop?.mode === "market") && state.self.zeny !== lastZeny) render() })
-  return win
+  return Object.assign(win, { renew })
 }

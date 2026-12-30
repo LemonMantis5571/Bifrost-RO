@@ -1,0 +1,33 @@
+Bifrost: the map server waits until the char server has read everyone's last save before it closes their link.
+
+--- a/src/map/chrif.cpp
++++ b/src/map/chrif.cpp
+@@ -5,6 +5,10 @@
+ 
+ #include <cstdlib>
+ #include <cstring>
++#include <ctime>
++
++#include <poll.h>
++#include <sys/socket.h>
+ 
+ #include <common/cbasetypes.hpp>
+ #include <common/ers.hpp>
+@@ -1925,6 +1929,17 @@
+ void do_final_chrif(void) {
+ 
+ 	if( char_fd != -1 ) {
++		// Everyone online has just been saved by sending them to the char-server. Closing the link while its
++		// answers are still unread resets it, and the char-server then drops the saves it has not read yet
++		// (EPOLLHUP in do_sockets). So only the sending side ends here, and the answers are read until the
++		// char-server has taken everything and closes its own side, for ten seconds at most.
++		char answers[4096];
++		struct pollfd link = { char_fd, POLLIN, 0 };
++		shutdown( char_fd, SHUT_WR );
++		for( const time_t end = time( nullptr ) + 10; time( nullptr ) < end; ) {
++			if( poll( &link, 1, 500 ) > 0 && recv( char_fd, answers, sizeof( answers ), 0 ) <= 0 )
++				break;
++		}
+ 		do_close(char_fd);
+ 		char_fd = -1;
+ 	}

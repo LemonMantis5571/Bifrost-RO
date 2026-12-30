@@ -156,6 +156,9 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
   assert.equal((await fetch(`${base}/api/overview`, { headers: { ...auth, "CF-Connecting-IP": "1.2.3.4" } })).status, 403)
   assert.equal((await fetch(`${base}/`, { headers: { "X-Forwarded-For": "1.2.3.4" } })).status, 403)
 
+  // An address that is not a URL is refused, and the server goes on.
+  assert.equal((await fetch(`${base}//`)).status, 400)
+
   // Dashboard HTML is served locally.
   const page = await fetch(`${base}/`)
   assert.equal(page.status, 200)

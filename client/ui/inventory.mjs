@@ -2,6 +2,7 @@
 // main.mjs (it depends on whether a trade or a shop is open); these windows show and pass on.
 import { createGearSets, planGearSwap, setCount } from "../gear-sets.mjs"
 import { itemDisplayName } from "../item-links.mjs"
+import { nothingChosen } from "../protocol.mjs"
 import { equipSlots } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -828,7 +829,11 @@ export function createIdentifyWindow({ state, locale, assets, session }) {
   const win = createWindow({
     name: "identify", title: ui.windows.identify, x: Math.max(24, Math.round(innerWidth / 2 - 190)), y: 150, width: 380,
     content: body, footer,
-    onClose: () => state.closeIdentify(),
+    // The list is still there when it was closed without an answer; the server has to be told.
+    onClose: () => {
+      if (state.identifyList) session.identifyItem(nothingChosen.index)
+      state.closeIdentify()
+    },
   })
   let renderSeq = 0
 

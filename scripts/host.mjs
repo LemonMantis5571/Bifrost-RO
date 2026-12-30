@@ -180,6 +180,17 @@ async function start() {
   }
   process.once("SIGINT", host.stop)
   process.once("SIGTERM", host.stop)
+  // Node ends the process on an error nobody caught, which would leave the bridge running without its host and
+  // holding the port. As in the desktop app's worker, a failed promise (one request, usually) is only reported;
+  // after any other error the host stops as Ctrl+C stops it.
+  process.on("unhandledRejection", reason => {
+    console.error(`Unhandled error: ${reason instanceof Error ? (reason.stack ?? reason.message) : reason}`)
+  })
+  process.once("uncaughtException", error => {
+    console.error(`Bifrost stops because of an error: ${error?.stack ?? error}`)
+    process.exitCode = 1
+    host.stop()
+  })
 }
 
 try {

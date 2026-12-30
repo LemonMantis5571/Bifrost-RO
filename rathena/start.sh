@@ -2,6 +2,16 @@
 set -euo pipefail
 
 mkdir -p conf/import log
+# The three servers sign in to each other with a name and a password, on the ports the players use too, and
+# rAthena ships everyone the same pair (s1 and p1, conf/char_athena.conf and conf/map_athena.conf). The bridge
+# passes a player's bytes on unread, so with that pair anyone holding the invite could sign in as a second map
+# server and rewrite any character (chclif_parse_maplogin in src/char/char_clif.cpp). The password is therefore a
+# new random one at every start, which nothing outside this container ever sees. rAthena reads 23 characters.
+server_password="$(head -c 32 /dev/urandom | sha256sum | cut -c1-23)"
+if ! [[ "$server_password" =~ ^[0-9a-f]{23}$ ]]; then
+    echo "Could not make a password for the game servers." >&2
+    exit 1
+fi
 cat > conf/import/inter_conf.txt <<'EOF'
 login_server_ip: db
 ipban_db_ip: db
@@ -20,10 +30,19 @@ EOF
 if [ -f conf/import/bifrost_char.txt ]; then
     cat conf/import/bifrost_char.txt >> conf/import/char_conf.txt
 fi
+printf 'userid: s1\npasswd: %s\n' "$server_password" >> conf/import/char_conf.txt
 cat > conf/import/map_conf.txt <<'EOF'
 char_ip: 127.0.0.1
 map_ip: 127.0.0.1
 channel_conf: conf/import/channels.conf
+EOF
+printf 'userid: s1\npasswd: %s\n' "$server_password" >> conf/import/map_conf.txt
+# The login server keeps the pair as account 1 (sql-files/main.sql). A restored backup brings an old one back,
+# or none, so the row is written whole.
+MYSQL_PWD=ragnarok mariadb --host=db --user=ragnarok --skip-ssl ragnarok <<EOF
+INSERT INTO \`login\` (\`account_id\`, \`userid\`, \`user_pass\`, \`sex\`, \`email\`)
+VALUES (1, 's1', '$server_password', 'S', 'athena@athena.com')
+ON DUPLICATE KEY UPDATE \`userid\` = VALUES(\`userid\`), \`user_pass\` = VALUES(\`user_pass\`), \`sex\` = VALUES(\`sex\`);
 EOF
 # Global server chat channels (rAthena's built-in channel system). Every player auto-joins them quietly on login
 # and talks via whisper to #general, #trade, #lfg or #bg (which the Bifrost client exposes as chat tabs and channels).
@@ -151,10 +170,13 @@ fi
 # holders of the host's invite can reach the login server, because the login port is bound to loopback and
 # every browser connection needs the invite token. All players share the bridge's address, so the
 # registration flood limit is raised from one account per ten seconds.
+# For the same reason rAthena must not answer failed sign-ins with a ban: it bans the address for five minutes
+# after seven of them (src/login/ipban.cpp), so a few mistyped passwords kept every player and bot out.
 cat > conf/import/login_conf.txt <<'EOF'
 new_account: yes
 allowed_regs: 10
 time_allowed: 10
+ipban_dynamic_pass_failure_ban: no
 EOF
 if [ -f conf/import/bifrost_login.txt ]; then
     cat conf/import/bifrost_login.txt >> conf/import/login_conf.txt
@@ -416,11 +438,22 @@ SQL
 } | MYSQL_PWD=ragnarok mariadb --host=db --user=ragnarok --skip-ssl ragnarok
 
 children=()
-cleanup() {
-    if ((${#children[@]})); then
-        kill "${children[@]}" 2>/dev/null || true
-        wait "${children[@]}" 2>/dev/null || true
+login_server="" char_server="" map_server=""
+stop_server() {
+    if [ -n "$1" ]; then
+        kill "$1" 2>/dev/null || true
+        wait "$1" 2>/dev/null || true
     fi
+}
+# The servers stop one after another. The map server saves everyone online on its way out, by sending them to the
+# character server (MapServer::finalize in src/map/map.cpp), and that server reads nothing more once it has been
+# told to stop itself. Told all at once, everyone online lost what they had done since their last save. The map
+# server ends only when the character server has read it all (patches/save-on-stop.patch).
+cleanup() {
+    trap '' INT TERM
+    stop_server "$map_server"
+    stop_server "$char_server"
+    stop_server "$login_server"
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM
@@ -428,6 +461,7 @@ trap 'exit 0' INT TERM
 for service in login char map; do
     "./$service-server" &
     children+=("$!")
+    printf -v "${service}_server" '%s' "$!"
 done
 
 # Bifrost's own note, for whoever reads this log after starting the containers with `docker compose up`: that

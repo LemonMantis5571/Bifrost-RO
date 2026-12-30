@@ -304,6 +304,11 @@ export function cardCompound(cardIndex, equipIndex) {
   return bytes
 }
 
+// While a list to choose from is open (Magnifier, Arrow Crafting, forging, Weapon Refine, Weapon Repair), rAthena
+// refuses every skill until it has an answer (menuskill_id in src/map/clif.cpp), so closing one without choosing
+// is an answer too. These are the indexes and the item id that mean "nothing".
+export const nothingChosen = { index: 0xffff, item: 0 }
+
 // Item appraisal (Magnifier / MC_IDENTIFY): identify one unidentified inventory item.
 export function identifyItem(index) {
   const bytes = packet(0x0178, 4)

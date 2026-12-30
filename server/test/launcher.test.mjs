@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
 import { EventEmitter } from "node:events"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import net from "node:net"
@@ -265,4 +266,45 @@ test("the game server's health check opens no connection, so rAthena's log is no
   const start = await readFile(path.join(root, "rathena", "start.sh"), "utf8")
   assert.match(start, /\[Bifrost\] The game server is ready/)
   assert.match(start, /wait -n "\$\{children\[@\]\}"/)
+})
+
+test("the game servers sign in to each other with a password made at every start, and players are not banned by address", async () => {
+  const start = await readFile(path.join(import.meta.dirname, "..", "..", "rathena", "start.sh"), "utf8")
+  assert.match(start, /server_password="\$\(head -c 32 \/dev\/urandom/)
+  // After Bifrost's own settings are appended, so that nothing in them can put the usual pair back.
+  for (const server of ["char", "map"]) {
+    assert.match(start, new RegExp(`passwd: %s.*"\\$server_password" >> conf/import/${server}_conf\\.txt`), `${server} server`)
+  }
+  assert.match(start, /VALUES \(1, 's1', '\$server_password', 'S'/)
+  assert.ok(start.indexOf("VALUES (1, 's1'") < start.indexOf("for service in login char map"), "the login server reads the new password")
+  assert.match(start, /^ipban_dynamic_pass_failure_ban: no$/m)
+})
+
+test("the game servers stop one after another, the map server first, so everyone online is saved", { skip: process.platform === "win32" }, async t => {
+  const root = path.join(import.meta.dirname, "..", "..")
+  const start = await readFile(path.join(root, "rathena", "start.sh"), "utf8")
+  assert.equal(parseYaml(await readFile(path.join(root, "compose.yml"), "utf8")).services.game.stop_grace_period, "1m")
+  // Without this patch the character server drops the saves it has not read when the map server closes their link.
+  assert.match(await readFile(path.join(root, "rathena", "Dockerfile"), "utf8"), /git apply \/tmp\/save-on-stop\.patch/)
+
+  // The end of the script itself, with three stand-ins that note when they are told to stop and when they have.
+  const from = start.indexOf("children=()"), to = start.indexOf("# Bifrost's own note, for whoever reads this log")
+  assert.ok(from > 0 && to > from)
+  const folder = await mkdtemp(path.join(tmpdir(), "bifrost-stop-"))
+  t.after(() => rm(folder, { recursive: true, force: true }))
+  for (const name of ["login", "char", "map"]) {
+    await writeFile(path.join(folder, `${name}-server`), `#!/usr/bin/env bash
+trap 'echo "${name} told" >> log; sleep 0.2; echo "${name} stopped" >> log; exit 0' TERM
+echo "${name} up" >> log
+while :; do sleep 0.05; done
+`, { mode: 0o755 })
+  }
+  await writeFile(path.join(folder, "run.sh"), `set -euo pipefail\n${start.slice(from, to)}\nwait -n "\${children[@]}"\n`)
+  const child = spawn("bash", ["run.sh"], { cwd: folder, stdio: "inherit" })
+  const ended = new Promise(resolve => child.once("exit", resolve))
+  const log = async () => (await readFile(path.join(folder, "log"), "utf8").catch(() => "")).trim().split("\n")
+  for (let turn = 0; turn < 200 && (await log()).length < 3; turn++) await new Promise(resolve => setTimeout(resolve, 25))
+  child.kill("SIGTERM")
+  assert.equal(await ended, 0)
+  assert.deepEqual((await log()).slice(3), ["map told", "map stopped", "char told", "char stopped", "login told", "login stopped"])
 })

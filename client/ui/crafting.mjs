@@ -2,6 +2,7 @@
 // displays item icons, live bag stock counts, and optional batch crafting (Craft x1 / x5 / x10 / All)
 // instead of clicking the skill repeatedly as in the original client.
 import { bagCount } from "../homunculus-ai.mjs"
+import { nothingChosen } from "../protocol.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { icon } from "./icons.mjs"
@@ -14,9 +15,17 @@ export function createCrafting({ state, locale, assets, session, onNotice }) {
   const win = createWindow({
     name: "crafting", title: ui.crafting.choose,
     x: Math.max(20, Math.round(innerWidth / 2 - 200)), y: 120, width: 400, content: body,
+    onClose: () => {
+      stopBatch()
+      const unanswered = current && !current.answered && state.map === current.map
+      if (unanswered && current.mode === "arrow") session.craftArrows(nothingChosen.item)
+      else if (unanswered) session.makeItem(nothingChosen.item)
+      current = undefined
+    },
   })
 
-  let current // { mode: "arrow" | "make", entries: [...], map: string }
+  // { mode: "arrow" | "make", entries: [...], map: string, answered: whether the server got a choice from this list }
+  let current
   let batchTimer
   let batchRemaining = 0
   let activeEntry
@@ -35,11 +44,13 @@ export function createCrafting({ state, locale, assets, session, onNotice }) {
       return stopBatch()
     }
     if (current.mode === "arrow") {
+      // Nothing is sent here, so the list stays unanswered.
       if (bagCount(state.items, activeEntry.itemId) <= 0) return stopBatch("Out of crafting materials.")
       session.craftArrows(activeEntry.itemId)
     } else {
       session.makeItem(activeEntry.itemId, activeEntry.materials)
     }
+    current.answered = true
     batchRemaining--
     render()
     if (batchRemaining > 0) {
