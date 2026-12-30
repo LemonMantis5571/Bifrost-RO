@@ -6,7 +6,7 @@
 // (usually the target's feet) at (320, 320) and y growing downwards. A pixel is the same size as a sprite
 // pixel. Ground effects lie flat on the floor.
 import { layerState, parseStr } from "../formats/str.mjs"
-import { createProgram, textureFromRgba } from "./gl.mjs"
+import { createProgram, retryLater, textureFromRgba } from "./gl.mjs"
 import { layerQuad, loadSheet, spritePixelSize } from "./sprites.mjs"
 
 const vertexSource = `#version 300 es
@@ -64,8 +64,8 @@ const blendFactor = (gl, value) => ({
 const turn = Math.PI * 2 / 1024
 const arrowSprite = "data/sprite/npc/skel_archer_arrow"
 const falconSprite = "data/sprite/\uC774\uD329\uD2B8/\uB9E4"
-// How many quads go to the graphics card in one call.
-const quadsPerCall = 64
+// How many quads go to the graphics card in one piece.
+const quadsPerUpload = 1024
 
 const quadCorners = [0, 1, 2, 2, 1, 3]
 
@@ -74,7 +74,7 @@ export class EffectRenderer {
   #program
   #vertexArray
   #buffer
-  #scratch = new Float32Array(quadsPerCall * 6 * 5)
+  #scratch = new Float32Array(quadsPerUpload * 6 * 5)
   // The Options window's "Crisp sprites" (display.mjs). Only quads marked `sharp` follow it.
   sharp = true
 
@@ -99,8 +99,8 @@ export class EffectRenderer {
   // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies in the world as it is (no pull
   // towards the camera), uv: [left, right] the part of the texture's width it shows (all of it unless given),
   // uvs: [u, v] for each corner in the same order as `corners`, in place of `uv`, sharp: a sprite's pixels, kept crisp }.
-  // Flat quads that follow each other with the same texture, colour and blending go to the graphics card
-  // together: a ring of forty pieces is one call, not forty.
+  // Flat quads that follow each other with the same texture, colour and blending are drawn together: a ring of forty
+  // pieces is one call, not forty. All of them go to the graphics card in one piece, as sprites do (sprites.mjs).
   draw(camera, quads) {
     if (!quads.length) return
     const gl = this.#gl
@@ -122,26 +122,30 @@ export class EffectRenderer {
     const alike = (a, b) => a.flat && b.flat && Boolean(a.discardBlack) === Boolean(b.discardBlack)
       && a.texture === b.texture && a.blend[0] === b.blend[0] && a.blend[1] === b.blend[1]
       && a.color[0] === b.color[0] && a.color[1] === b.color[1] && a.color[2] === b.color[2] && a.color[3] === b.color[3]
-    for (let first = 0; first < quads.length;) {
-      const quad = quads[first]
-      let count = 0
-      // Two triangles a quad: top left, top right, bottom left; bottom left, top right, bottom right.
-      while (first + count < quads.length && count < quadsPerCall && (count === 0 || alike(quad, quads[first + count]))) {
-        const { corners, uv, uvs } = quads[first + count]
-        const left = uv ? uv[0] : 0
-        const right = uv ? uv[1] : 1
-        let at = count * 30
-        for (let i = 0; i < 6; i++) {
-          const corner = quadCorners[i]
-          scratch[at++] = corners[corner * 3]
-          scratch[at++] = corners[corner * 3 + 1]
-          scratch[at++] = corners[corner * 3 + 2]
-          scratch[at++] = uvs ? uvs[corner * 2] : corner % 2 ? right : left
-          scratch[at++] = uvs ? uvs[corner * 2 + 1] : corner < 2 ? 0 : 1
+    for (let first = 0, sent = 0, sentTo = 0; first < quads.length;) {
+      if (first === sentTo) {
+        sent = first
+        sentTo = Math.min(quads.length, first + quadsPerUpload)
+        let at = 0
+        for (let index = first; index < sentTo; index++) {
+          const { corners, uv, uvs } = quads[index]
+          const left = uv ? uv[0] : 0
+          const right = uv ? uv[1] : 1
+          // Two triangles a quad: top left, top right, bottom left; bottom left, top right, bottom right.
+          for (let i = 0; i < 6; i++) {
+            const corner = quadCorners[i]
+            scratch[at++] = corners[corner * 3]
+            scratch[at++] = corners[corner * 3 + 1]
+            scratch[at++] = corners[corner * 3 + 2]
+            scratch[at++] = uvs ? uvs[corner * 2] : corner % 2 ? right : left
+            scratch[at++] = uvs ? uvs[corner * 2 + 1] : corner < 2 ? 0 : 1
+          }
         }
-        count++
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, scratch, 0, at)
       }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, scratch.subarray(0, count * 30))
+      const quad = quads[first]
+      let count = 1
+      while (first + count < sentTo && alike(quad, quads[first + count])) count++
       gl.blendFunc(blendFactor(gl, quad.blend[0]), blendFactor(gl, quad.blend[1]))
       gl.uniform4fv(uniforms.uColor, quad.color)
       gl.uniform1f(uniforms.uDiscardBlack, quad.discardBlack ? 1 : 0)
@@ -161,7 +165,7 @@ export class EffectRenderer {
       }
       gl.uniform1f(uniforms.uPull, quad.flat ? -1 : 1.5 + extent)
       gl.bindTexture(gl.TEXTURE_2D, quad.texture)
-      gl.drawArrays(gl.TRIANGLES, 0, count * 6)
+      gl.drawArrays(gl.TRIANGLES, (first - sent) * 6, count * 6)
       first += count
     }
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -557,9 +561,7 @@ export class Effects {
     this.renderer.sharp = sharp
     this.files.clear()
     this.textures.clear()
-    this.readyTex?.clear()
     this.effectSprites.clear()
-    this.portalRing = this.portalSpark = this.ringTexture = this.sparkTexture = undefined
     for (const effect of this.playing) if (effect.kind === "str") this.#ready(effect)
   }
 
@@ -571,30 +573,44 @@ export class Effects {
     })
   }
 
-  // An STR file and its textures, loaded once. Resolves to undefined when the game files lack it.
+  // An STR file and its textures, loaded once. Resolves to undefined when the game files lack it or it cannot be read.
+  // Whatever failed to arrive, the file or one of its textures, is asked for again when the effect plays later.
   #load(name) {
     if (!this.files.has(name)) {
       const path = `data/texture/effect/${name}.str`
       const folder = path.slice(0, path.lastIndexOf("/") + 1)
+      const again = () => { retryLater(this.files, name) }
       this.files.set(name, this.assets.bytes(path).then(async bytes => {
         if (!bytes) return undefined
-        const str = parseStr(bytes)
-        const textures = await Promise.all(str.layers.map(layer => Promise.all(layer.textures.map(file => this.#texture(folder + file)))))
+        let str
+        try {
+          str = parseStr(bytes)
+        } catch (error) {
+          console.warn(`Skipped effect ${name}: ${error.message}`)
+          return undefined
+        }
+        const textures = await Promise.all(str.layers.map(layer => Promise.all(layer.textures.map(file => this.#texture(folder + file).pending.catch(again)))))
         return { str, textures }
       }).catch(error => {
-        console.warn(`Skipped effect ${name}: ${error.message}`)
+        console.warn(`Could not load effect ${name}: ${error.message}`)
+        again()
         return undefined
       }))
     }
     return this.files.get(name)
   }
 
+  // A texture of the game, loaded once: { pending, texture: undefined until it is there, and for good when the game files
+  // lack it }. `pending` fails when it could not be loaded.
   #texture(path) {
     const key = path.toLowerCase()
-    if (!this.textures.has(key)) {
-      this.textures.set(key, this.assets.image(key).then(image => (image ? textureFromRgba(this.gl, image.rgba, image.width, image.height, { repeat: false }) : undefined)).catch(() => undefined))
+    let kept = this.textures.get(key)
+    if (!kept) {
+      this.textures.set(key, kept = { pending: undefined, texture: undefined })
+      kept.pending = this.assets.image(key).then(image => (kept.texture = image && textureFromRgba(this.gl, image.rgba, image.width, image.height, { repeat: false })))
+      kept.pending.catch(() => retryLater(this.textures, key))
     }
-    return this.textures.get(key)
+    return kept
   }
 
   // Plays the game effect `name` at `at()` (a function giving the world anchor each frame, so it follows a
@@ -618,14 +634,7 @@ export class Effects {
 
   // Loads an effect texture from data/texture/effect/<file> and returns it once ready (undefined while loading).
   #effectTex(file) {
-    const path = `data/texture/effect/${file}`
-    const key = path.toLowerCase()
-    if (!this.readyTex) this.readyTex = new Map()
-    if (!this.readyTex.has(key)) {
-      this.readyTex.set(key, undefined)
-      this.#texture(path).then(tex => { this.readyTex.set(key, tex) })
-    }
-    return this.readyTex.get(key)
+    return this.#texture(`data/texture/effect/${file}`).texture
   }
 
   // One run through an action of an effect sprite ("sprite:<name>", or "sprite:<name>:<action>" for another action
@@ -685,14 +694,7 @@ export class Effects {
       effect.done = true
       return
     }
-    const path = `data/texture/\uC720\uC800\uC778\uD130\uD398\uC774\uC2A4/item/${effect.name.slice("thrown:".length)}.bmp`
-    const key = path.toLowerCase()
-    this.readyTex ??= new Map()
-    if (!this.readyTex.has(key)) {
-      this.readyTex.set(key, undefined)
-      this.#texture(path).then(texture => { this.readyTex.set(key, texture) })
-    }
-    const texture = this.readyTex.get(key)
+    const { texture } = this.#texture(`data/texture/\uC720\uC800\uC778\uD130\uD398\uC774\uC2A4/item/${effect.name.slice("thrown:".length)}.bmp`)
     if (!texture) return
     const t = age / duration
     const from = [origin[0], origin[1] + 1.05, origin[2]]
@@ -705,7 +707,7 @@ export class Effects {
     const path = name.startsWith("data/") ? name : `data/sprite/\uC774\uD329\uD2B8/${name}`
     if (!this.effectSprites.has(path)) {
       this.effectSprites.set(path, undefined)
-      loadSheet(this.gl, this.assets, path).then(sheet => this.effectSprites.set(path, sheet)).catch(() => {})
+      loadSheet(this.gl, this.assets, path).then(sheet => this.effectSprites.set(path, sheet)).catch(() => retryLater(this.effectSprites, path))
     }
     const sheet = this.effectSprites.get(path)
     const act = sheet?.act.actions[action] ?? sheet?.act.actions[0]
@@ -830,9 +832,13 @@ export class Effects {
   castTarget(ground, cell, size, duration, { start = performance.now(), side } = {}) {
     if (!(size > 0)) return { stop() {} }
     const first = { x: cell.x - Math.floor(size / 2), y: cell.y - Math.floor(size / 2) }
-    const points = []
-    for (let y = 0; y <= size; y++) for (let x = 0; x <= size; x++) points.push(ground(first.x + x, first.y + y))
-    const effect = { kind: "target", at: () => points[0], points, size, start, duration, side, done: false }
+    // The scene lays it again on a new map's ground: a cast can begin before that is read.
+    const lay = () => {
+      effect.points = []
+      for (let y = 0; y <= size; y++) for (let x = 0; x <= size; x++) effect.points.push(ground(first.x + x, first.y + y))
+    }
+    const effect = { kind: "target", at: () => effect.points[0], points: undefined, lay, size, start, duration, side, done: false }
+    lay()
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }
@@ -856,10 +862,6 @@ export class Effects {
   portal(at, { start = performance.now() } = {}) {
     const portal = { at, start, done: false, seed: this.portals.length + 1 }
     this.portals.push(portal)
-    // The game's pictures, asked for once; until they are there (or where an installation lacks them)
-    // Bifrost's own stand in.
-    this.portalRing ??= this.#texture("data/texture/effect/ring_blue.tga").then(texture => { this.ringTexture = texture })
-    this.portalSpark ??= this.#texture("data/texture/effect/pok1.tga").then(texture => { this.sparkTexture = texture })
     return { stop: () => { portal.done = true } }
   }
 
@@ -868,8 +870,10 @@ export class Effects {
   portalQuads(camera, now) {
     const quads = []
     this.portals = this.portals.filter(portal => !portal.done)
-    const ringTexture = this.ringTexture ?? this.swirl
-    const sparkTexture = this.sparkTexture ?? this.glow
+    if (!this.portals.length) return quads
+    // Until the game's pictures are there (or where an installation lacks them) Bifrost's own stand in.
+    const ringTexture = this.#effectTex("ring_blue.tga") ?? this.swirl
+    const sparkTexture = this.#effectTex("pok1.tga") ?? this.glow
     const view = camera.view
     const right = [view[0], view[4], view[8]]
     const up = [view[1], view[5], view[9]]
@@ -974,21 +978,28 @@ export class Effects {
   // The shadow on the ground under whoever stands at `anchor`, `radius` cells out from their feet.
   // It is laid in pieces that each follow the ground: one square as wide as a big monster bends across
   // uneven ground and half of it sinks below, leaving a dark wedge. `ground(x, z)` gives the height of the
-  // ground at a world point.
+  // ground at a world point. The pieces share one colour, so that a shadow that fades is not laid out again.
   shadowQuads(anchor, radius, strength, ground) {
     const pieces = Math.max(2, Math.ceil(radius * 2))
-    const at = (i, j) => {
-      const x = anchor[0] + (i / pieces - 0.5) * 2 * radius
-      const z = anchor[2] + (j / pieces - 0.5) * 2 * radius
-      return [x, ground(x, z), z]
+    const points = []
+    for (let j = 0; j <= pieces; j++) {
+      for (let i = 0; i <= pieces; i++) {
+        const x = anchor[0] + (i / pieces - 0.5) * 2 * radius
+        const z = anchor[2] + (j / pieces - 0.5) * 2 * radius
+        points.push([x, ground(x, z), z])
+      }
     }
+    const color = [0, 0, 0, strength]
+    const blend = [5, 6]
     const quads = []
     for (let j = 0; j < pieces; j++) {
       for (let i = 0; i < pieces; i++) {
-        const order = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
+        const first = j * (pieces + 1) + i
+        const left = i / pieces, right = (i + 1) / pieces, top = j / pieces, bottom = (j + 1) / pieces
         quads.push({
-          texture: this.shadow, anchor, flat: true, blend: [5, 6], color: [0, 0, 0, strength],
-          corners: order.flatMap(([a, b]) => at(a, b)), uvs: order.flatMap(([a, b]) => [a / pieces, b / pieces]),
+          texture: this.shadow, anchor, flat: true, blend, color,
+          corners: [...points[first], ...points[first + 1], ...points[first + pieces + 1], ...points[first + pieces + 2]],
+          uvs: [left, top, right, top, left, bottom, right, bottom],
         })
       }
     }

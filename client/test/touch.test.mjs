@@ -209,6 +209,55 @@ test("touch quick actions attack nearest enemy, loot nearest item, toggle sit, r
   }
 })
 
+test("the target button goes through the foes in order, and its choice holds until it is dropped or gone", t => {
+  const prevDoc = globalThis.document
+  const prevAdd = globalThis.addEventListener
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  t.mock.timers.enable({ apis: ["setInterval"] })
+  try {
+    const sent = []
+    const foe = (id, x) => ({ id, kind: "monster", dead: false, cell: { x, y: 100 }, position: () => ({ x, y: 100 }) })
+    const actors = new Map([foe(200, 104), foe(201, 102), foe(202, 103)].map(actor => [actor.id, actor]))
+    let ring
+    const scene = {
+      map: "prt_fild08", selfCell: { x: 100, y: 100 }, selfStanding: { x: 100, y: 100 }, actors, groundItems: new Map(), camera: new Camera(),
+      isWalkable: () => true, destinationFor: goal => goal, markCell() {}, setAim() {}, setHover() {}, setCursorCell() {},
+      setTarget(id) { ring = id }, pick() { return undefined },
+    }
+    const state = { accountId: 1000, attackRange: 5, self: { dead: false, sitting: false }, npc: undefined }
+    const session = { move() {}, attack: id => sent.push(["attack", id]), useSkill: (id, level, target) => sent.push(["skill", id, level, target]) }
+    const controls = createControls({ canvas: Object.assign(new EventTarget(), { dataset: {} }), scene, session, state })
+
+    const seen = []
+    for (let i = 0; i < 4; i++) { controls.cycleTarget(); seen.push(ring) }
+    assert.deepEqual(seen, [201, 202, 200, 201], "nearest first, every foe, and around again")
+    assert.deepEqual(sent, [], "choosing is not attacking")
+
+    // The ring stays through the controls' own clock, and the attack button and a quick cast take the chosen foe.
+    controls.cycleTarget()
+    t.mock.timers.tick(400)
+    assert.equal(ring, 202)
+    controls.aim({ id: 5, level: 10, kind: 1, range: 9, name: "Bash" })
+    controls.aim({ id: 5, level: 10, kind: 1, range: 9, name: "Bash" })
+    assert.deepEqual(sent.at(-1), ["skill", 5, 10, 202])
+    controls.attackNearest()
+    assert.deepEqual(sent.at(-1), ["attack", 202])
+
+    // A foe that died gives the ring up.
+    controls.reset()
+    controls.cycleTarget()
+    assert.equal(ring, 201)
+    actors.get(201).dead = true
+    t.mock.timers.tick(400)
+    assert.equal(ring, undefined)
+    controls.reset()
+  } finally {
+    globalThis.document = prevDoc
+    globalThis.addEventListener = prevAdd
+  }
+})
+
 test("equipment swap sets save per character and plan exact refine/card matches without re-equipping worn items", () => {
   const store = new Map()
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }

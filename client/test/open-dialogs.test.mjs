@@ -336,3 +336,49 @@ test("a shop opened by a script has no NPC to ask again, so its window closes af
   assert.equal(shop.isOpen, false)
   assert.deepEqual(sent, [["shopClose"]])
 })
+
+test("a card that fits nothing in the bag still opens its window, which says what to take off", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { state, session, sent, locale, assets } = game()
+  const places = { 4001: ["Right Hand"], 1202: ["Right Hand"], 2302: ["Armor"] }
+  locale.item = id => ({ id, name: `Item ${id}`, slots: { 1202: 3, 2302: 1 }[id] ?? 0, locations: places[id] })
+  state.items.set(7, { index: 7, id: 4001, count: 1, kind: 6 })
+  state.items.set(6, { index: 6, id: 2302, count: 1, kind: 4, equipped: 16 })
+  state.items.set(8, { index: 8, id: 1202, count: 1, kind: 5, equipped: 2 })
+  const { createCardCompoundWindow } = await import("../ui/inventory.mjs")
+  const win = createCardCompoundWindow({ state, locale, assets, session })
+  state.startCardCompound(7)
+  assert.equal(win.isOpen, false, "the server is still asked")
+  t.mock.timers.tick(1000)
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  assert.ok(win.isOpen)
+  assert.equal(win.root.querySelectorAll("button").filter(node => node.textContent === "Take off").length, 1, "only the weapon: the card does not go on armor")
+  button(win, "Take off").click()
+  assert.deepEqual(sent, [["unequip", 8]])
+
+  // With the window open, another card waits for its own list instead of closing the question.
+  state.items.set(9, { index: 9, id: 4002, count: 1, kind: 6 })
+  state.startCardCompound(9)
+  assert.equal(state.cardCompound?.cardIndex, 9)
+})
+
+test("a redraw gives the text cursor back to the field that was typed in", async () => {
+  const { keepFocus } = await import("../ui/dom.mjs")
+  const field = (name, own = {}) => ({ name, isConnected: true, focused: 0, focus() { this.focused++; document.activeElement = this }, setSelectionRange(from, to) { this.range = [from, to] }, ...own })
+  let fields = []
+  const page = { contains: node => fields.includes(node), querySelectorAll: () => fields }
+  const old = field("title", { selectionStart: 3, selectionEnd: 5 })
+  const fresh = field("title"), other = field("text")
+  fields = [old]
+  document.activeElement = old
+  keepFocus(page, () => { old.isConnected = false; document.activeElement = document.body; fields = [other, fresh] })
+  assert.equal(document.activeElement, fresh)
+  assert.deepEqual(fresh.range, [3, 5])
+
+  // Nothing is taken from a field elsewhere on the page.
+  const chat = field("chat")
+  document.activeElement = chat
+  keepFocus(page, () => {})
+  assert.equal(document.activeElement, chat)
+  delete document.activeElement
+})

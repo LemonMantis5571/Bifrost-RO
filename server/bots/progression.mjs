@@ -66,8 +66,11 @@ export function independent(bot) {
 const available = item => item.count > 0 && !item.favorite && !item.damaged
 const carded = item => item?.cards?.some(Boolean)
 
-// A level-up changes which pieces can be worn. Only replace plain stand-ins, never
-// sacrifice a card or a higher refine for an untested drop.
+/**
+ * A level-up changes which pieces can be worn. Only replace plain stand-ins, never
+ * sacrifice a card or a higher refine for an untested drop.
+ * @returns {{ goals: number[], keep: Set<number>, refine?: any, needsLens?: boolean, action?: any }}
+ */
 export function equipmentPlan(plan, inventory, items) {
   const job = jobOf(plan.job)
   const bag = [...inventory.values()]

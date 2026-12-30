@@ -364,3 +364,47 @@ test("a new menu from the same NPC reopens after a previous close", () => {
   assert.equal(state.npc.closed, false)
   assert.deepEqual(state.npc.menu, ["Towns", "Dungeons"])
 })
+
+test("a teammate's states are forgotten when they leave view, and read again when they come back", () => {
+  const state = new GameState()
+  state.reset(2000001)
+  state.apply({ type: "map", map: "prt_fild08", position: { x: 1, y: 1 } })
+  const mate = 2000005
+  state.apply({ type: "stateChange", id: mate, opt1: 2, opt2: 0 })
+  state.apply({ type: "statusEffect", id: mate, status: 10, on: true, total: 9999, remaining: 9999 })
+  assert.equal(state.entityStates.get(mate).opt1, 2)
+  state.apply({ type: "vanish", id: mate, reason: 0 })
+  assert.equal(state.entityStates.has(mate), false)
+
+  // Thawed while away; then seen again while cursed.
+  state.apply({ type: "entity", id: mate, kind: 0, opt1: 0, opt2: 0 })
+  assert.equal(state.entityStates.has(mate), false)
+  state.apply({ type: "vanish", id: mate, reason: 0 })
+  state.apply({ type: "devotion", id: 2000009, targets: [mate] })
+  state.apply({ type: "vanish", id: mate, reason: 0 })
+  state.apply({ type: "entity", id: mate, kind: 0, opt1: 0, opt2: 2 })
+  assert.deepEqual(state.entityStates.get(mate), { devoted: true, opt1: 0, opt2: 2 })
+
+  state.apply({ type: "stateChange", id: 2000001, opt1: 0, opt2: 1 })
+  state.apply({ type: "changeMap", map: "geffen", position: { x: 1, y: 1 } })
+  assert.deepEqual([...state.entityStates.keys()], [2000001], "only the character's own state goes along")
+})
+
+test("one window that fails does not keep the others from a change", t => {
+  const said = t.mock.method(console, "error", () => {})
+  const state = new GameState()
+  state.reset(1)
+  let heard = 0
+  state.on("self", () => { throw new Error("broken window") })
+  state.on("self", () => { heard++ })
+  assert.equal(state.apply({ type: "stats", statusPoints: 7 }), true)
+  assert.equal(heard, 1)
+  assert.equal(said.mock.callCount(), 1)
+})
+
+test("the count of the day's mails and the pause after a skill are not shown as statuses", () => {
+  const state = new GameState()
+  state.reset(1)
+  for (const status of [46, 824, 10]) state.apply({ type: "statusEffect", id: 1, status, on: true, total: 9999, remaining: 9999 })
+  assert.deepEqual([...state.statuses.keys()], [10])
+})

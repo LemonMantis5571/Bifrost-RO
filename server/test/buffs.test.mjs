@@ -1,7 +1,7 @@
 // Buffs players ask bots for (bots/buffs.mjs) and how a bot casts them (combat.mjs orderedBuff). Synthetic contexts only.
 import assert from "node:assert/strict"
 import test from "node:test"
-import { buffOrder, givenKey, listBuffs, readBuffRequest, shareBuffs, supportBuffs } from "../bots/buffs.mjs"
+import { buffOrder, givenKey, listBuffs, outOfSightBuffs, readBuffRequest, shareBuffs, supportBuffs } from "../bots/buffs.mjs"
 import { consumables, efst, jobOf, skills } from "../bots/builds.mjs"
 import { buffsLeft, decideAction, orderedBuff } from "../bots/combat.mjs"
 import { nameIn, parseCommand, socialReply } from "../bots/social.mjs"
@@ -142,4 +142,18 @@ test("other jobs give their own buffs: a Sniper's Wind Walk, a Creator's coating
   const playing = { performingUntil: 200000, lastSongAt: 90000, learnedSkills: new Map([...jobOf("Bard").skills, [skills.adaptation, 1]]) }
   assert.equal(decideAction(context("Bard", { ...playing, encoreUntil: 150000 })), undefined)
   assert.equal(decideAction(context("Bard", playing)).skill, skills.adaptation)
+})
+
+test("out of sight a teammate keeps the buffs that last, and nothing else is remembered", () => {
+  const now = 100000
+  const known = new Map([
+    [efst.blessing, now + 60000], [efst.assumptio, now + 30000], [efst.cpArmor, now + 60000],
+    [efst.incAgi, now - 1], // over
+    [efst.kyrie, now + 60000], // hits break it
+    [efst.devotion, now + 60000], // distance ends it
+    [efst.poison, now + 60000], [efst.sleep, Infinity], // cured or not, nobody says
+    [efst.gloria, Infinity], // its end would never be told
+  ])
+  assert.deepEqual([...outOfSightBuffs(known, now).keys()], [efst.blessing, efst.assumptio, efst.cpArmor])
+  assert.equal(known.size, 9, "the table it is made from is left as it was")
 })

@@ -157,3 +157,21 @@ test("changing characters on the same account renews the native identity capabil
  await sync.start(1,{characterId:11});await sync.start(1,{characterId:11});assert.equal(issued,1)
  await sync.start(1,{characterId:12});assert.equal(issued,2)
 })
+
+test("a setting changed right before leaving is still saved, with gear sets and a companion's orders", async () => {
+  const remote = host()
+  const storage = createPreferenceStorage()
+  const sync = remote.forAccount(1, storage)
+  await sync.start(1)
+  storage.setItem("bifrost.sound", '{"music":0.2}')
+  storage.setItem("bifrost.gearSets.150001", "[[]]")
+  storage.setItem("bifrost.homunculus.ai", '{"mode":"passive"}')
+  storage.setItem("bifrost.chat", "collapsed")
+  sync.stop()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.deepEqual(remote.saved.get(1), {
+    "bifrost.sound": '{"music":0.2}', "bifrost.gearSets.150001": "[[]]", "bifrost.homunculus.ai": '{"mode":"passive"}', "bifrost.chat": "collapsed",
+  })
+  const { validatePreferences } = await import("../../server/player-preferences.mjs")
+  assert.deepEqual(validatePreferences(remote.saved.get(1)), remote.saved.get(1), "the host takes what the client sends")
+})

@@ -132,6 +132,38 @@ export function loginWaveTuning(rosterSize) {
   return { concurrency: 12, staggerMs: 90, reportEvery: 50 }
 }
 
+/**
+ * The one line every sign-in waits in, a bot's first and each after a disconnect: at most `concurrency` at a time,
+ * first come first served, and a place is free again `staggerMs` after its last sign-in. Saving the rates restarts
+ * the game server, and the whole roster coming back at once left characters stuck at 500 bots.
+ */
+export function createSignInLine({ concurrency, staggerMs }) {
+  let free = concurrency
+  const waiting = []
+  const release = () => {
+    if (waiting.length) waiting.shift()()
+    else free++
+  }
+  return async signIn => {
+    if (free > 0) free--
+    else await new Promise(resolve => waiting.push(resolve))
+    try {
+      return await signIn()
+    } finally {
+      setTimeout(release, staggerMs)
+    }
+  }
+}
+
+/**
+ * How long a bot waits after its `failures`th failed sign-in in a row: about 4 seconds, for the login server to
+ * forget the account's last session, then twice as long each time up to two minutes. A quarter either way keeps the
+ * bots of one outage from asking again together.
+ */
+export function signInWait(failures, random = Math.random) {
+  return Math.round(Math.min(120000, 4000 * 2 ** (failures - 1)) * (0.75 + random() * 0.5))
+}
+
 /** Prunes expired entries from a timestamped Map in place to keep long-running bot memory bounded. */
 export function pruneTimedMap(map, now, getExpiry, maxEntries = 200) {
   if (!map || map.size === 0) return

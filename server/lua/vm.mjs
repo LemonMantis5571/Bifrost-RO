@@ -97,6 +97,10 @@ const lua50 = [
 ].map(name => Op[name])
 
 const maxCallDepth = 150
+// How many instructions one chunk, or one call into it, may run before it counts as a script that never ends, which
+// would hang the start of the host. The biggest table of an install that was measured runs 62,000, and an iteminfo of
+// 30,000 items would run some ten million, by estimate. This many take a second or two.
+const defaultBudget = 100_000_000
 const lua50ConstantBase = 250
 const flushSize = { 0x50: 32, 0x51: 50 }
 
@@ -229,6 +233,7 @@ function run(vm, closure, args) {
   let pc = 0
   let top = 0
   for (;;) {
+    if (--vm.budget < 0) throw new Error("Lua: the script runs too long")
     const i = code[pc++]
     const op = opcodes[i & 63]
     let A, B, C, Bx
@@ -469,13 +474,15 @@ function buildStringLibrary() {
  *    client scripts that call into engine functions (`JobSkillTab(...)`) that do not exist here
  *  - onMissingGlobal(name): value to use for globals that are not defined, e.g. a SymbolTable
  *  - require(name): handler for require/dofile/loadfile style calls, returns nothing
+ *  - budget: how many instructions one runChunk or call may run before it throws
  */
-export function createLua({ globals, lenient = true, onMissingGlobal, require } = {}) {
+export function createLua({ globals, lenient = true, onMissingGlobal, require, budget = defaultBudget } = {}) {
   const vm = {
     globals: globals ?? new LuaTable(),
     lenient,
     onMissingGlobal,
     depth: 0,
+    budget,
     stringLibrary: buildStringLibrary(),
   }
   const g = vm.globals
@@ -517,9 +524,13 @@ export function createLua({ globals, lenient = true, onMissingGlobal, require } 
     globals: g,
     /** Runs a parsed chunk (the `main` of parseBytecode) and returns its results. */
     runChunk(main, args = []) {
+      vm.budget = budget
       return execute(vm, new LuaClosure(main, []), args)
     },
-    call: (fn, ...args) => call(vm, fn, args),
+    call(fn, ...args) {
+      vm.budget = budget
+      return call(vm, fn, args)
+    },
   }
 }
 

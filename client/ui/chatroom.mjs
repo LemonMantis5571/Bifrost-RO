@@ -6,7 +6,7 @@
 import { itemLinkParts, showItemLinks } from "../item-links.mjs"
 import { ui } from "../strings.mjs"
 import { lineParts } from "./card-window.mjs"
-import { el } from "./dom.mjs"
+import { el, keepFocus } from "./dom.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
 
@@ -16,12 +16,15 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
   const words = ui.chatRoom
   // Settings being edited by the owner: the form stays while the room changes underneath it.
   let editing = false
+  // The form on show, with what is typed in it: the room changes while it is filled in, with every line said.
+  let form
   const content = el("div", { class: "chatroom-window" })
   const win = createWindow({
     name: "chatroom", title: words.title, hint: ui.windows.shortcuts.chatroom, x: Math.max(20, Math.round(innerWidth / 2 - 190)), y: 140, width: 380, content,
     onOpen: () => render(),
     onClose: () => {
       editing = false
+      form = undefined
       if (state.chatRoom) session.chatRoomLeave()
     },
   })
@@ -86,14 +89,13 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
   function render() {
     const room = state.chatRoom
     win.setTitle(room ? `${words.title} · ${room.title}` : words.title)
-    if (!room) {
-      content.replaceChildren(settingsForm(undefined))
+    if (!room || editing) {
+      if (form?.room === Boolean(room)) return
+      form = { room: Boolean(room), node: settingsForm(room) }
+      content.replaceChildren(form.node)
       return
     }
-    if (editing) {
-      content.replaceChildren(settingsForm(room))
-      return
-    }
+    form = undefined
     const owner = state.ownsChatRoom
     const members = room.members.map(member => {
       const row = el("li", { class: member.owner ? "owner" : "" },
@@ -113,7 +115,7 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
     const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 24
     log.replaceChildren(...room.lines.map(line))
     if (stick || !log.childElementCount) log.scrollTop = log.scrollHeight
-    content.replaceChildren(
+    keepFocus(content, () => content.replaceChildren(
       el("div", { class: "chatroom-head" },
         el("span", { class: "kind", textContent: room.kind === 0 ? words.private : words.public }),
         el("span", { class: "count", textContent: words.count(room.members.length, room.limit) })),
@@ -122,7 +124,7 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
       el("div", { class: "actions" },
         owner ? el("button", { class: "btn small", type: "button", textContent: words.change, onClick: () => { editing = true; render() } }) : null,
         owner ? el("span", { class: "faint small", textContent: words.ownerHint }) : null,
-        el("button", { class: "btn danger small", type: "button", textContent: words.leave, onClick: () => session.chatRoomLeave() })))
+        el("button", { class: "btn danger small", type: "button", textContent: words.leave, onClick: () => session.chatRoomLeave() }))))
   }
 
   state.on("chatRoom", detail => {

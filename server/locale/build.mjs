@@ -186,14 +186,6 @@ async function tryRead(assets, name) {
 export const itemInfoFiles = ["systemen/luafiles514/iteminfo.lua", "systemen/iteminfo.lua", "system/iteminfo.lub", "system/iteminfo_pro.lub"]
 export const questInfoFiles = ["systemen/ongoingquests.lub", "systemen/ongoingquestinfolist_true.lub", "system/ongoingquestinfolist_true_en.lub", "system/ongoingquestinfolist_true.lub", "system/ongoingquests.lub"]
 
-async function readFirst(assets, names) {
-  for (const name of names) {
-    const bytes = await tryRead(assets, name)
-    if (bytes) return { name, bytes }
-  }
-  return undefined
-}
-
 async function writeJson(file, value) {
   await mkdir(path.dirname(file), { recursive: true })
   await writeFile(file, JSON.stringify(value))
@@ -242,6 +234,30 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const catalog = { hasAsset: name => known.has(name.toLowerCase()) }
   log(`Client data: ${known.size} files`)
 
+  // The client's Lua tables make the text better but the game runs without any one of them, so a table that is cut
+  // short, or of a kind the reader does not know (Lua 5.3 bytecode), must not stop a start.
+  const unreadable = (what, error) => warn(
+    `Your install's ${what} could not be read, so the game does without it. Nothing to do.`,
+    `${what}: ${error.stack ?? error}`,
+  )
+  const attempt = async (what, read) => {
+    try {
+      return await read()
+    } catch (error) {
+      unreadable(what, error)
+      return undefined
+    }
+  }
+  // What `read` makes of the first of `names` that the install has and that can be read.
+  const readTable = async (names, read) => {
+    for (const name of names) {
+      const bytes = await tryRead(assets, name)
+      const table = bytes && await attempt(name, () => read(bytes))
+      if (table) return table
+    }
+    return undefined
+  }
+
   // --- rAthena databases -----------------------------------------------------------------------
   const [skillDb, skillTreeDb, itemEntries, mobDb, questDb, statusDb] = await Promise.all([
     readDatabase(rathenaDir, "skill_db.yml"),
@@ -264,10 +280,11 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   }
 
   // --- items -----------------------------------------------------------------------------------
-  const itemInfoFile = await readFirst(assets, itemInfoFiles)
   // An English table also describes items that only Renewal or other servers have (iRO's holds hundreds);
   // those never reach a player here, so only the items in the server's database are checked.
-  const itemInfo = itemInfoFile ? readItemInfo(itemInfoFile.bytes, { known: new Set(itemEntries.map(entry => entry.Id)) }) : new Map()
+  const itemIds = new Set(itemEntries.map(entry => entry.Id))
+  const clientItems = await readTable(itemInfoFiles, bytes => readItemInfo(bytes, { known: itemIds }))
+  const itemInfo = clientItems ?? new Map()
   if (itemInfo.dropped?.lines) {
     // Players' English tables differ, so one with a few untranslated lines must not stop a start: those items get
     // the description generated from the server's data (readItemInfo), never one with lines missing.
@@ -279,7 +296,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
       `Untranslated lines: ${itemInfo.dropped.lines}. Item ids: ${itemInfo.dropped.ids.join(", ")}. To use the install's own text, add them to server/locale/item-translations.mjs.`,
     )
   }
-  if (!itemInfoFile) log("No English iteminfo found; every item description will be generated.")
+  if (!clientItems) log("No English iteminfo found; every item description will be generated.")
   const resourceBytes = await tryRead(assets, "data/idnum2itemresnametable.txt")
   const cardArtBytes = await tryRead(assets, "data/num2cardillustnametable.txt")
   // The client's own item names: where they are English (iRO's), they show the ids it gave to items of its own.
@@ -308,7 +325,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
     assets: catalog,
     log,
   })
-  const slots = await readTreeSlots(assets)
+  const slots = await attempt("skill tree layout", () => readTreeSlots(assets))
   const skillTreeJson = buildSkillTreeJson(skillTree, { slots })
 
   // --- messages --------------------------------------------------------------------------------
@@ -345,7 +362,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const mobFacts = new Map(mobDb.map(mob => [mob.Id, { level: Number(mob.Level) || 0, hp: Number(mob.Hp) || 0 }]))
   const { entities } = buildEntities({ jobs, entityNames, mobs: mobById, facts: mobFacts, catalog, log })
   const appearance = buildAppearance({ names: known })
-  appearance.equipment = await buildEquipment({ read: name => tryRead(assets, name), catalog, names: known, log })
+  appearance.equipment = await buildEquipment({ read: name => tryRead(assets, name), catalog, names: known, log, unreadable })
   // Whether each garment is drawn over or under the body, frame by frame, from the client's own scripts.
   const garmentLayers = await readGarmentLayers({ read: name => tryRead(assets, name), robes: Object.keys(appearance.equipment.robes), jobs: Object.keys(jobs), sprites: Object.fromEntries(Object.values(jobs).map(job => [job.id, job.bodySprite?.male ?? job.bodySprite?.female])), log })
   if (garmentLayers) appearance.equipment.garmentLayers = garmentLayers
@@ -362,8 +379,8 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   }
   const mapsConf = await readFile(path.join(rathenaDir, "conf", "maps_athena.conf"), "utf8").catch(() => "")
   for (const match of mapsConf.matchAll(/^map:\s*([A-Za-z0-9_@-]+)/gm)) mapNames.add(match[1])
-  const mapInfoFile = await readFirst(assets, ["systemen/mapinfo_true.lub", "systemen/mapinfo_sak.lub", "system/mapinfo_true.lub", "system/mapinfo.lub"])
-  const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: mapInfoFile ? readMapInfo(mapInfoFile.bytes) : new Map(), instanceNames: readInstanceNames(await readDatabase(rathenaDir, "instance_db.yml")), log })
+  const clientMaps = await readTable(["systemen/mapinfo_true.lub", "systemen/mapinfo_sak.lub", "system/mapinfo_true.lub", "system/mapinfo.lub"], readMapInfo)
+  const { maps, generated: generatedMaps } = buildMaps({ names: mapNames, clientNames: clientMaps ?? new Map(), instanceNames: readInstanceNames(await readDatabase(rathenaDir, "instance_db.yml")), log })
 
   const worldMap = await buildWorldMap({ read: name => tryRead(assets, name), known: new Set(Object.keys(maps)), log })
   const sound = await buildSound({ read: name => tryRead(assets, name), catalog, log })
@@ -375,9 +392,9 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const leveling = await loadLeveling({ rathenaDir, mobDb, names: mobById, warps })
 
   // --- quests ----------------------------------------------------------------------------------
-  const questInfoFile = await readFirst(assets, questInfoFiles)
   // As with items, only the quests in the server's database can reach a player, so only they are checked.
-  const clientQuests = questInfoFile ? readQuestInfo(questInfoFile.bytes, { known: new Set(questDb.map(entry => entry.Id)) }) : new Map()
+  const questIds = new Set(questDb.map(entry => entry.Id))
+  const clientQuests = await readTable(questInfoFiles, bytes => readQuestInfo(bytes, { known: questIds })) ?? new Map()
   if (untranslated.length) {
     // As with items: such a quest shows the server's own quest data instead of client text with lines missing,
     // and the start goes on.
@@ -391,21 +408,22 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, 
   const { quests, withClientText: questsWithText, withTargets } = buildQuests({ entries: questDb, clientQuests, mobNames: mobByAegis, itemNames, log })
 
   // --- status effects --------------------------------------------------------------------------
-  const efst = await tryRead(assets, "data/luafiles514/lua files/stateicon/efstids.lub")
-  const stateIcons = await tryRead(assets, "data/luafiles514/lua files/stateicon/stateiconinfo.lub")
+  const efst = await readTable(["data/luafiles514/lua files/stateicon/efstids.lub"], efstBytes => ({ efstBytes, ids: readStatusIds({ efstBytes }).ids }))
   let status = {}
   if (efst) {
-    const { ids, english } = readStatusIds({ efstBytes: efst, iconBytes: stateIcons })
+    const { efstBytes, ids } = efst
+    const english = await readTable(["data/luafiles514/lua files/stateicon/stateiconinfo.lub"], iconBytes => readStatusIds({ efstBytes, iconBytes }).english) ?? new Map()
     status = buildStatus({ ids, english, database: statusDb, skillsByAegis: byAegis, log }).status
-    const iconTable = await tryRead(assets, "data/luafiles514/lua files/stateicon/stateiconimginfo.lub")
-    if (iconTable) attachStatusIcons(status, readStatusIcons({ efstBytes: efst, imageBytes: iconTable }), catalog)
+    const icons = await readTable(["data/luafiles514/lua files/stateicon/stateiconimginfo.lub"], imageBytes => readStatusIcons({ efstBytes, imageBytes }))
+    if (icons) attachStatusIcons(status, icons, catalog)
     // The classic statuses are not in that table; their pictures are named after their skills.
     const skillIds = await tryRead(assets, "data/luafiles514/lua files/skillinfoz/skillid.lub")
     const skillInfo = await tryRead(assets, "data/luafiles514/lua files/skillinfoz/skillinfolist.lub")
-    if (skillIds && skillInfo) {
+    const koreanNames = skillIds && skillInfo && await attempt("skill name tables (skillid.lub, skillinfolist.lub)", () => readKoreanSkillNames({ skillIdBytes: skillIds, skillInfoBytes: skillInfo }))
+    if (koreanNames) {
       const pictures = [...known].filter(name => name.startsWith("data/texture/effect/") && name.endsWith(".tga") && !name.slice(20).includes("/"))
       attachClassicIcons({
-        status, statusDb, skillDb, koreanNames: readKoreanSkillNames({ skillIdBytes: skillIds, skillInfoBytes: skillInfo }),
+        status, statusDb, skillDb, koreanNames,
         files: pictures.map(name => name.slice(20, -4)),
       })
     }

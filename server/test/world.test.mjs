@@ -1,7 +1,7 @@
 // World systems are verified against native file readers and real ownership, inventory and routing boundaries.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp,rm } from 'node:fs/promises'
+import { mkdir,mkdtemp,readFile,rm,stat,utimes } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createLife,remember,chooseLifeGoal,memoryGreeting } from '../world/life.mjs'
@@ -15,6 +15,7 @@ import { worldStore,atomicJson,companionSettings } from '../world/store.mjs'
 import { marketPurchase,marketStock } from '../world/economy.mjs'
 import { searchCatalog,atlasRoute,parseNpcLocations } from '../world/catalog.mjs'
 import { createWorldService } from '../world/service.mjs'
+import { createWorldWorker } from '../world/worker.mjs'
 const map={name:'bw_meadow',width:8,height:8,cells:Array(64).fill(1),texture:'bw_grass.bmp'}
 const mod={id:'test-world',name:'Test world',maps:[map],npcs:[{name:'Farmer',map:'bw_meadow',x:2,y:2,sprite:90,text:'Bring supplies.',quest:{item:909,count:3}}]}
 async function temporary(t){const root=await mkdtemp(path.join(os.tmpdir(),'bifrost-world-'));t.after(()=>rm(root,{recursive:true,force:true}));return root}
@@ -143,4 +144,75 @@ test('prepared terrain stays inactive until the native game has actually restart
  const active=await import('node:fs/promises').then(fs=>fs.readFile(path.join(store.folder,'active/npc.txt'),'utf8'))
  assert.match(active,/setquest \d+/)
  assert.equal(active.includes(String.fromCharCode(92,34)+'BW'),false)
+})
+
+test('the snapshot of the bots is written only while somebody looks, and an unchanged one only gets a new date',async t=>{
+ const root=await temporary(t),store=worldStore(root),file=path.join(store.folder,'runtime.json')
+ let hp=100
+ // The worker's own timer never runs; the test takes its turns.
+ t.mock.timers.enable({apis:['setInterval']})
+ const worker=await createWorldWorker({root,bots:[{plan:{username:'botmira',name:'Mira'},worldView:()=>({id:'botmira',hp})}]})
+ t.mock.timers.reset()
+ t.after(()=>worker.stop())
+ // A clock a minute behind the file system's, so that every file written here counts as new until it is aged.
+ t.mock.timers.enable({apis:['Date'],now:Date.now()-60000})
+ const age=(name,ms)=>{const at=new Date(Date.now()-ms);return utimes(path.join(store.folder,name),at,at)}
+ await worker.tick()
+ assert.equal(JSON.parse(await readFile(file,'utf8')).bots[0].hp,100,'one is written at the start')
+ hp=90
+ for(let i=0;i<6;i++){t.mock.timers.tick(5000);await worker.tick()}
+ assert.equal(JSON.parse(await readFile(file,'utf8')).bots[0].hp,100,'nobody has looked yet')
+ // The first look finds the one of the start, which is old by now, and waits for the bots' next turn.
+ await age('runtime.json',30000)
+ const first=store.snapshot()
+ const asked=path.join(store.folder,'runtime.asked')
+ while(!await stat(asked).catch(()=>undefined))await new Promise(resolve=>setTimeout(resolve,5))
+ await worker.tick()
+ assert.equal((await first).bots[0].hp,90)
+ hp=100
+ t.mock.timers.tick(5000);await worker.tick()
+ assert.equal((await store.snapshot()).bots[0].hp,100)
+ const text=await readFile(file,'utf8')
+ // Nothing has changed five seconds later: the file is not written again, but it counts as fresh.
+ t.mock.timers.tick(5000)
+ await age('runtime.json',12000);await worker.tick()
+ assert.equal(await readFile(file,'utf8'),text)
+ assert.ok(Math.abs((await stat(file)).mtimeMs-Date.now())<2000)
+ hp=50
+ t.mock.timers.tick(5000);await worker.tick()
+ assert.equal((await store.snapshot()).bots[0].hp,50)
+ // Half a minute after the last look the writing stops.
+ hp=1
+ t.mock.timers.tick(5000);await age('runtime.asked',31000);await worker.tick()
+ assert.equal(JSON.parse(await readFile(file,'utf8')).bots[0].hp,50)
+})
+
+test('a look at an old snapshot waits for a fresh one, but not again and again while no bots run',async t=>{
+ const root=await temporary(t),store=worldStore(root),file=path.join(store.folder,'runtime.json')
+ await mkdir(store.folder,{recursive:true})
+ await atomicJson(file,{at:1,news:[],bots:[{id:'old'}]})
+ const old=new Date(Date.now()-60000);await utimes(file,old,old)
+ const look=store.snapshot()
+ setTimeout(()=>atomicJson(file,{at:Date.now(),news:[],bots:[{id:'new'}]}),300)
+ assert.equal((await look).bots[0].id,'new')
+ await atomicJson(file,{at:1,news:[],bots:[{id:'old'}]})
+ await utimes(file,old,old)
+ await store.snapshot({waitMs:300})
+ const started=performance.now()
+ const stale=await store.snapshot({waitMs:5000})
+ assert.ok(performance.now()-started<1000)
+ assert.ok(stale.at<Date.now()-15000,'the bots count as away')
+})
+
+test("only a bot's owner is sent its bag and skills",async t=>{
+ const root=await temporary(t),store=worldStore(root)
+ const view=id=>({id,name:id,level:50,job:'Priest',inventory:[{id:501}],skills:[{id:28}]})
+ await atomicJson(path.join(store.folder,'runtime.json'),{at:Date.now(),news:[],bots:[view('mine'),view('free')]})
+ await store.update(data=>{data.companions.mine={owner:{accountId:1,characterId:11},settings:{},identity:{name:'mine',job:'Priest',level:50}}})
+ const service=createWorldService({root,preferences:{verify:async()=>({accountId:1,characterId:11})}})
+ const reply={writeHead(status){this.status=status},end(text){this.value=JSON.parse(text)}}
+ await service.handle(Object.assign((async function*(){})(),{method:'GET',headers:{authorization:'Bearer '+'a'.repeat(64)}}),reply,'companions',new URL('http://x'))
+ const [mine,free]=['mine','free'].map(id=>reply.value.bots.find(bot=>bot.id===id))
+ assert.deepEqual([mine.inventory,mine.skills],[[{id:501}],[{id:28}]])
+ assert.deepEqual([free.inventory,free.skills],[undefined,[]])
 })

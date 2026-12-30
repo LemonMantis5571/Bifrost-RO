@@ -66,6 +66,11 @@ export function dangerAt(dangers, cell, now, margin = 0, { soft = true } = {}) {
 /**
  * The nearest cell out of every enemy spell that the bot can walk to, leaning towards `towards` (its own team or
  * base) so that it does not dodge into the other team.
+ * @param {any} grid
+ * @param {{ x: number, y: number }} from
+ * @param {Map<any, any>} dangers
+ * @param {number} now
+ * @param {{ towards?: { x: number, y: number }, reach?: number }} [options]
  */
 export function escapeCell(grid, from, dangers, now, { towards, reach = 9 } = {}) {
   if (!grid || !from) return undefined

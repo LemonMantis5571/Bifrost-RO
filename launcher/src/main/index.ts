@@ -6,6 +6,7 @@ import { spawn } from "node:child_process"
 import { createWriteStream, existsSync, renameSync, type WriteStream } from "node:fs"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, shell, Tray } from "electron"
 import electronUpdater from "electron-updater"
 import type { Action, AdminConfig, CheckRow, LauncherState, PlayIn, ServerRates, ShareMode, StartOptions } from "../shared/api"
@@ -681,11 +682,13 @@ function createWindow() {
     if (/^https?:\/\//.test(url)) openExternal(url)
     return { action: "deny" }
   })
-  // Never let a stray drop or link navigate the privileged launcher window away from its UI.
+  // Never let a stray drop or link navigate the privileged launcher window away from its UI. A dropped HTML file is a
+  // file: address too, and would get this window's bridge to the host.
+  const launcherPage = pathToFileURL(path.join(appDir, "out", "renderer", "index.html")).href
   window.webContents.on("will-navigate", (event, url) => {
     const devUrl = process.env.ELECTRON_RENDERER_URL
     if (devUrl && url.startsWith(devUrl)) return
-    if (url.startsWith("file://")) return
+    if (url.split(/[?#]/)[0] === launcherPage) return
     event.preventDefault()
     if (/^https?:\/\//.test(url)) openExternal(url)
   })

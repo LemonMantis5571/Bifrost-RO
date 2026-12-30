@@ -3,11 +3,13 @@
 // from the bag. A mail keeps its Zeny and items until they are taken, and cannot be deleted before that. Writing
 // begins with CZ_REQ_OPEN_WRITE_MAIL, which rAthena needs before anything is attached, and ends when it is sent or
 // given up.
+import { itemDisplayName } from "../item-links.mjs"
 import { mailCost, mailItemLimit, mailTextLength, mailTitleLength } from "../mail.mjs"
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, keepFocus } from "./dom.mjs"
 import { readDrag } from "./drag.mjs"
 import { itemSlot } from "./inventory.mjs"
+import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
 
 const days = seconds => Math.max(0, Math.ceil(seconds / 86400))
@@ -55,7 +57,7 @@ export function createMail({ state, locale, assets, session, onAttach, onInspect
       type: "button", role: "tab", textContent: key === "inbox" && state.mail.unread ? `${label} •` : label, "aria-selected": String(tab === key), onClick: () => choose(key),
     })))
     const page = tab === "inbox" ? await inbox() : await write()
-    if (token === drawing) content.replaceChildren(...page.filter(Boolean))
+    if (token === drawing) keepFocus(content, () => content.replaceChildren(...page.filter(Boolean)))
   }
 
   async function inbox() {
@@ -101,10 +103,10 @@ export function createMail({ state, locale, assets, session, onAttach, onInspect
       input.addEventListener("keydown", event => event.stopPropagation())
       return el("label", { class: "field" }, el("span", { textContent: label }), input)
     }
-    const receiver = el("input", { class: "input", maxLength: 23, value: draft.receiver, placeholder: words.receiver, autocomplete: "off", spellcheck: false })
-    const title = el("input", { class: "input", maxLength: mailTitleLength, value: draft.title, placeholder: words.title, autocomplete: "off" })
-    const text = el("textarea", { class: "input", maxLength: mailTextLength, rows: 5, value: draft.text, placeholder: words.text })
-    const zeny = el("input", { class: "input num", type: "number", min: 0, max: state.self.zeny, value: draft.zeny, placeholder: "0" })
+    const receiver = el("input", { name: "receiver", class: "input", maxLength: 23, value: draft.receiver, placeholder: words.receiver, autocomplete: "off", spellcheck: false })
+    const title = el("input", { name: "title", class: "input", maxLength: mailTitleLength, value: draft.title, placeholder: words.title, autocomplete: "off" })
+    const text = el("textarea", { name: "text", class: "input", maxLength: mailTextLength, rows: 5, value: draft.text, placeholder: words.text })
+    const zeny = el("input", { name: "zeny", class: "input num", type: "number", min: 0, max: state.self.zeny, value: draft.zeny, placeholder: "0" })
     const checked = writing.receiver && writing.receiver.name.toLowerCase() === draft.receiver.trim().toLowerCase()
     const who = el("span", { class: "mail-who", textContent: checked ? words.receiverFound(writing.receiver.level, locale.jobName(writing.receiver.job)) : "" })
     const send = el("button", { class: "btn primary", type: "button", textContent: words.send })
@@ -137,7 +139,17 @@ export function createMail({ state, locale, assets, session, onAttach, onInspect
       })
     })
     const attached = el("div", { class: "item-grid mail-items mail-drop" },
-      ...items.map(item => itemSlot({ item, info: locale.item(item.id), assets, locale, onInspect, onActivate: () => session.mailDetach(item.index, item.count) })),
+      ...items.map(item => {
+        const info = locale.item(item.id)
+        const detach = () => session.mailDetach(item.index, item.count)
+        return itemSlot({
+          item, info, assets, locale, onInspect, onActivate: detach,
+          onTouchMenu: (_, x, y) => openMenu(x, y, [
+            { label: ui.inventory.inspect, action: () => onInspect?.(info, item) },
+            { label: words.detach, action: detach },
+          ], itemDisplayName(info, item)),
+        })
+      }),
       items.length ? null : el("p", { class: "empty-note", style: { gridColumn: "1 / -1" }, textContent: words.dropHere }))
     return [
       el("div", { class: "mail-receiver" }, field(receiver, words.receiver), who),

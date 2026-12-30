@@ -57,6 +57,8 @@ const offering = /\b(?:any ?one|any ?body|who|you|u|everyone|guys) (?:need|want)
  * anywhere in it. `buffs` holds the ids of `supportBuffs` it names and `common` is whether it wants the common ones, as
  * "buffs please" and "buffs and bragi" do ("buff me agi" names its buff); `everyone` is whether they are
  * for the whole party: a request for the common ones is unless it says "me", and a named buff is when it says so ("agi for all").
+ * @param {string} text
+ * @param {Iterable<string>} [names]
  */
 export function readBuffRequest(text, names = []) {
   const called = new Set(Array.from(names, name => name.toLowerCase()))
@@ -89,9 +91,10 @@ export function readBuffRequest(text, names = []) {
  * Which of `helpers` gives each buff a request asks for, so that two Priests do not both cast the lot: the first that
  * knows it, in the order given. Of the common ones, Kyrie Eleison is cast only where nobody knows Assumptio or it is
  * asked for by name, since each ends the other (EndOnStart in db/pre-re/status.yml).
+ * @template {{ knows: (buff: any) => boolean }} Helper
  * @param {{ buffs: string[], common?: boolean }} request
- * @param {{ knows(buff: object): boolean }[]} helpers
- * @returns {Map<object, object[]>}  the buffs each helper gives; one that gives none has no entry
+ * @param {Helper[]} helpers
+ * @returns {Map<Helper, any[]>}  the buffs each helper gives; one that gives none has no entry
  */
 export function shareBuffs(request, helpers) {
   const named = new Set(request.buffs)
@@ -116,6 +119,21 @@ export function shareBuffs(request, helpers) {
 export function buffOrder(buffs, { askerId, everyone = false, refresh = true, coats = false, until }) {
   return { buffs, askerId, everyone, refresh, coats, until, given: new Set() }
 }
+
+// The buffs that last their whole time wherever their bearer goes. Hits break Kyrie Eleison, a cast spends Suffragium,
+// distance ends Devotion and an ailment may be cured, so a bot cannot count on those once it does not see them.
+const lasting = new Set([
+  ...supportBuffs.map(buff => buff.status).filter(status => status !== undefined && ![efst.kyrie, efst.suffragium].includes(status)),
+  efst.cpShield, efst.cpArmor, efst.cpHelm,
+])
+
+/**
+ * What a bot still counts on a party member that left its sight, from the statuses it knew (status id -> until).
+ * The server does not tell a member's Blessing or Assumptio again when it comes back: clif_efst_status_change_sub
+ * (clif.cpp) sends only the statuses flagged DisplayPc in status.yml, and none of these is. Forgotten, each step out
+ * of view and back would cost the member's Priest the whole round of buffs again.
+ */
+export const outOfSightBuffs = (known, now) => new Map([...known].filter(([status, until]) => lasting.has(status) && until !== Infinity && until > now))
 
 export const givenKey = (skill, targetId) => `${skill}:${targetId}`
 

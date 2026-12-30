@@ -11,7 +11,7 @@ import {
 } from "../bots/builds.mjs"
 import { battlegroundNames } from "../bots/world.mjs"
 import {
-  MAX_BOT_COUNT, adaptiveTickScale, createBotIndex, createSharedGridCache, loginWaveTuning, pruneTimedMap,
+  MAX_BOT_COUNT, adaptiveTickScale, createBotIndex, createSharedGridCache, createSignInLine, loginWaveTuning, pruneTimedMap, signInWait,
 } from "../bots/scale.mjs"
 
 test("indexed candidates and active errands match roster scans after sign-ins, warps and party changes", () => {
@@ -126,4 +126,36 @@ test("upgrading a 500-bot or duplicate-containing saved roster to 1,000 bots hea
   assert.equal(upgraded.length, 1000)
   assert.equal(new Set(upgraded.map(b => b.username.toLowerCase())).size, 1000, "zero duplicate usernames after upgrade")
   assert.equal(new Set(upgraded.map(b => b.name.toLowerCase())).size, 1000, "zero duplicate character names after upgrade")
+})
+
+test("sign-ins share one line: so many at a time, in order, and a place is free a moment after its last", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  const line = createSignInLine({ concurrency: 2, staggerMs: 100 })
+  const started = []
+  const finish = []
+  const results = [0, 1, 2, 3].map(id => line(() => new Promise((resolve, reject) => {
+    started.push(id)
+    finish[id] = { resolve, reject }
+  })))
+  await settle()
+  assert.deepEqual(started, [0, 1], "the others wait")
+  finish[0].reject(new Error("refused"))
+  await assert.rejects(results[0], /refused/)
+  await settle()
+  assert.deepEqual(started, [0, 1], "a failed sign-in keeps its place for the stagger too")
+  t.mock.timers.tick(100)
+  await settle()
+  assert.deepEqual(started, [0, 1, 2])
+  finish[1].resolve("in")
+  assert.equal(await results[1], "in")
+  t.mock.timers.tick(100)
+  await settle()
+  assert.deepEqual(started, [0, 1, 2, 3])
+})
+
+test("a bot waits longer after each failed sign-in, up to two minutes, and never in step with the others", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 20].map(failures => signInWait(failures, () => 0.5)), [4000, 8000, 16000, 32000, 64000, 120000, 120000])
+  assert.equal(signInWait(1, () => 0), 3000)
+  assert.equal(signInWait(1, () => 1), 5000)
 })

@@ -656,15 +656,14 @@ $("#input-restore-sql")?.addEventListener("change", async event => {
   const file = event.target.files?.[0]
   event.target.value = ""
   if (!file) return
-  if (!confirm(`Restore database from "${file.name}"?\n\nThis replaces current accounts, characters, items and guilds, and restarts the game server.`)) return
+  if (!confirm(`Restore database from "${file.name}"?\n\nThis replaces current accounts, characters, items and guilds, and restarts the game server. The current data is kept in .bifrost/backups first.`)) return
   const btn = $("#btn-restore")
   btn.disabled = true
   try {
-    const sql = await file.text()
     const response = await fetch("/api/server/restore", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/sql; charset=utf-8" },
-      body: sql,
+      body: file,
     })
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(payload.error || "Database restore failed.")

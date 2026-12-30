@@ -47,6 +47,11 @@ export function createMercenary({ state, session, locale, assets, onCastSkill })
     x: Math.max(20, innerWidth - 400), y: 140, width: 356, content: body,
     onOpen: () => render(),
   })
+  // The host's copy of the player's settings arrives a little after the game begins.
+  preferences.onRestore(() => {
+    Object.assign(prefs, loadPrefs())
+    if (win.isOpen) render()
+  })
 
   // A mercenary waits for orders as a homunculus does: the chosen mode gives them, about once a second.
   setInterval(() => {

@@ -136,7 +136,8 @@ export function marketTick(bot, now, hooks) {
       }
       // The cast goes out in a second and a half, and the server asks for the shop's goods right after it.
       bot.marketSetupUntil = now + 4000
-      setTimeout(() => {
+      const later = hooks.later ?? setTimeout
+      later(() => {
         if (!hooks.stopped() && available(bot) && bot.marketHasCart) bot.session.useSkill(skills.vending, 10, bot.accountId)
       }, 1500)
       return true

@@ -12,10 +12,10 @@
 //                                          somewhere), "arenas" (players on each arena) and packet frames
 //   POST /watch/<invite>/control           { viewer, arena } or { viewer, follow } or { viewer, arenas: true }
 import { randomBytes } from "node:crypto"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { database } from "./bots.mjs"
 import { quote } from "./bots/builds.mjs"
+import { runSql } from "./docker.mjs"
+import { readSettings, writeSettings } from "./files.mjs"
 
 // The arenas a viewer can pick (bifrost_spectate.txt knows where their middle is), and the lobby.
 export const spectatorArenas = Object.freeze(["bat_c01", "bat_c02", "bat_c03", "bat_a01", "bat_a02", "bat_b01", "bat_b02", "bat_room"])
@@ -25,6 +25,10 @@ export const spectatorArenas = Object.freeze(["bat_c01", "bat_c02", "bat_c03", "
 // pictures), which scripts open for the camera at login and which it closes itself.
 const unrelayed = new Set([0x0091, 0x0098, 0x09df, 0x00b4, 0x00b5, 0x00b6, 0x00b7, 0x0142, 0x01d4, 0x01b3, 0x0145])
 const replyPrefix = "bifrost:spectate"
+
+// How much of the stream may wait in memory for one viewer. A page that has stopped reading (a phone put away with
+// the tab open) would otherwise make the host keep every packet of the battle for it.
+const maxWaiting = 4 * 1024 * 1024
 
 /** Parses "bifrost:spectate arenas bat_c01=10,bat_a01=0" into { bat_c01: 10, bat_a01: 0 }, or undefined. */
 export function parseArenas(text) {
@@ -76,7 +80,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
   // level 1 character in the battleground lobby, and #BIFROST_SPECTATOR so the script hides it and obeys it.
   async function cameraAccounts() {
     if (accounts) return accounts
-    const saved = JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
+    const saved = await readSettings(file, { warn: log }) ?? []
     const list = Array.from({ length: maxViewers }, (_, i) => saved[i] ?? {
       username: `bifrostcam${i + 1}`, password: randomBytes(10).toString("hex"), name: `Bifrost Camera ${i + 1}`,
     })
@@ -87,9 +91,8 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
       sql.push(`INSERT INTO \`char\` (account_id, char_num, name, sex, class, base_level, job_level, hp, max_hp, sp, max_sp, last_map, last_x, last_y, save_map, save_x, save_y) SELECT account_id, 0, ${quote(camera.name)}, 'M', 0, 1, 1, 40, 40, 11, 11, 'bat_room', 154, 150, 'bat_room', 154, 150 FROM login WHERE userid=${quote(camera.username)} AND NOT EXISTS (SELECT 1 FROM \`char\` c WHERE c.account_id = login.account_id);`)
       sql.push(`INSERT INTO acc_reg_num (account_id, \`key\`, \`index\`, value) SELECT account_id, '#BIFROST_SPECTATOR', 0, 1 FROM login WHERE userid=${quote(camera.username)} ON DUPLICATE KEY UPDATE value = 1;`)
     }
-    database(sql.join("\n"), root)
-    await mkdir(path.dirname(file), { recursive: true })
-    await writeFile(file, `${JSON.stringify(list, null, 2)}\n`)
+    await runSql(sql.join("\n"), { cwd: root })
+    await writeSettings(file, list)
     accounts = list
     return accounts
   }
@@ -97,6 +100,20 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
   function send(viewer, event, data) {
     if (viewer.closed) return
     viewer.response.write(`${event ? `event: ${event}\n` : ""}data: ${data}\n\n`)
+    if (viewer.response.writableLength > maxWaiting) {
+      release(viewer)
+      viewer.response.destroy()
+    }
+  }
+
+  // Ends a stream whose camera is gone, and says why, so that the seat is free and the page does not go on showing
+  // a battle that stands still.
+  function lose(viewer, message) {
+    if (viewer.closed) return
+    log(`A spectator camera failed: ${message}`)
+    send(viewer, "failed", JSON.stringify({ message }))
+    release(viewer)
+    viewer.response.end()
   }
 
   // One camera: sign in, enter the world, and pass every packet on.
@@ -110,6 +127,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
     const orders = []
     let settledAt = Infinity
     let pumping
+    let signedIn = false
     const pump = () => {
       if (pumping || viewer.closed) return
       const wait = settledAt - now()
@@ -154,6 +172,10 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
     const session = new GameSession(codec, event => {
       waiting = waiting.filter(listen => !listen(event))
       switch (event.type) {
+        // The game server let go of the camera, by a restart for example. While it signs in, `until` answers this.
+        case "error":
+          if (signedIn) lose(viewer, event.message)
+          break
         case "map":
           settledAt = now() + 1500
           pump()
@@ -213,6 +235,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
     if (!mine) throw new Error("The camera has no character.")
     session.select(mine.slot)
     await until(event => event.type === "map")
+    signedIn = true
     viewer.order("arenas")
   }
 
@@ -281,10 +304,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
       if (follow) control(viewer, { follow })
       else if (spectatorArenas.includes(arena)) control(viewer, { arena })
     } catch (error) {
-      log(`A spectator camera failed: ${error.message}`)
-      send(viewer, "failed", JSON.stringify({ message: error.message }))
-      response.end()
-      release(viewer)
+      lose(viewer, error.message)
     }
   }
 
@@ -329,6 +349,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = 
 
   return {
     woe,
+    send,
     connect(address) {
       bridge = address
       // GameSession reaches the bridge through location, as in a browser.

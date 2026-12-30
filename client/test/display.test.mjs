@@ -233,9 +233,9 @@ test("sprite pictures are packed apart from each other, however wide one of them
   assert.equal(packFrames(Array.from({ length: 40 }, () => ({ width: 1000, height: 1000 }))).fits, false)
 })
 
-// As much of a WebGL context as making a texture needs.
-function fakeGl() {
-  const gl = { uploads: [], deleted: 0, mipmapped: 0 }
+// As much of a WebGL context as making a texture needs, on a graphics card that takes textures of up to `largest` pixels a side.
+function fakeGl(largest = 16384) {
+  const gl = { uploads: [], deleted: 0, mipmapped: 0, MAX_TEXTURE_SIZE: 100, getParameter: name => (name === 100 ? largest : null) }
   for (const [index, name] of ["TEXTURE_2D", "UNPACK_ALIGNMENT", "UNPACK_FLIP_Y_WEBGL", "UNPACK_PREMULTIPLY_ALPHA_WEBGL", "RGBA", "UNSIGNED_BYTE",
     "NEAREST", "LINEAR", "LINEAR_MIPMAP_LINEAR", "TEXTURE_MIN_FILTER", "TEXTURE_MAG_FILTER", "REPEAT", "CLAMP_TO_EDGE", "TEXTURE_WRAP_S",
     "TEXTURE_WRAP_T", "TEXTURE_MAX_LEVEL"].entries()) gl[name] = index + 1
@@ -299,6 +299,12 @@ test("a sprite too large to keep smoothed is kept as it is", () => {
   assert.equal(sheet.smooth, 4)
   assert.equal(sheet.scale, 2)
   assert.notEqual(sheet.frameRect({ sprType: 0, sprIndex: 0 }).u0, undefined)
+
+  // A phone that takes smaller textures than the sheets may be would show nothing at all.
+  const phone = new SpriteSheet(fakeGl(2048), large, { actions: [] }, 4)
+  assert.equal(phone.scale, 1)
+  assert.ok(Math.max(...phone.size) <= 2048)
+  assert.notEqual(phone.frameRect({ sprType: 0, sprIndex: 0 }).u0, undefined)
 })
 
 test("skills sit where the game's tree puts them, and the rest follow after the last such row", () => {

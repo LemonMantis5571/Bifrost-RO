@@ -1,11 +1,12 @@
 // Helpers for starting a Bifrost session without fuss: remembered settings, a check of the Ragnarok folder,
 // a free port, Docker that starts itself, and the browser opening on the invite.
 import { spawn, spawnSync } from "node:child_process"
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises"
+import { readdir, stat } from "node:fs/promises"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import readline from "node:readline/promises"
+import { readSettings, writeSettings } from "./files.mjs"
 import { openGrf } from "./grf.mjs"
 
 export const minimumNode = [22, 12]
@@ -20,18 +21,13 @@ export function nodeVersionOk(version = process.versions.node, minimum = minimum
 export const configPath = root => path.join(root, ".bifrost", "config.json")
 
 export async function readConfig(root) {
-  try {
-    const parsed = JSON.parse(await readFile(configPath(root), "utf8"))
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}
-  } catch {
-    return {}
-  }
+  const parsed = await readSettings(configPath(root))
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}
 }
 
 export async function saveConfig(root, patch) {
   const next = { ...(await readConfig(root)), ...patch }
-  await mkdir(path.dirname(configPath(root)), { recursive: true })
-  await writeFile(configPath(root), `${JSON.stringify(next, null, 2)}\n`)
+  await writeSettings(configPath(root), next)
   return next
 }
 

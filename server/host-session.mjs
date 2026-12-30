@@ -19,13 +19,14 @@
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, rmSync } from "node:fs"
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, rm, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { openAssets } from "./assets.mjs"
 import { createBattlegroundCrew } from "./battleground-crew.mjs"
 import { noBridgeProblem, platformKey, prepareBridge } from "./bridge.mjs"
 import { createErrorLog } from "./error-log.mjs"
+import { writeSettings } from "./files.mjs"
 import { prepareImages, projectImages, sourceFingerprint } from "./images.mjs"
 import { readVersion, updateStatus } from "./releases.mjs"
 import {
@@ -409,8 +410,7 @@ export async function startHost(options, emitEvent = () => {}) {
         ...(publicURL ? { friends: friendsLink() } : {}),
         pid: process.pid,
       }
-      return mkdir(path.dirname(hostFile), { recursive: true })
-        .then(() => writeFile(hostFile, `${JSON.stringify(info, null, 2)}\n`))
+      return writeSettings(hostFile, info)
         .catch(error => warn(`Could not write ${hostFile}: ${error.message}`))
     }
     // `shareError` says why sharing has just turned itself off (whenTunnelCloses), for the app to show by its switch.
@@ -590,21 +590,27 @@ export async function startHost(options, emitEvent = () => {}) {
       ratesWatch.unref?.()
       if (botCount > 0) {
         say(`\nSigning in ${botCount} bot players. The first start makes their characters, which takes a little longer.`)
-        bots = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs")], {
-          cwd: root, stdio: ["ignore", "pipe", "inherit"],
-          env: { ...process.env, BIFROST_URL: links.url, BIFROST_TOKEN: first.bridgeToken, BIFROST_BOTS: String(botCount), BIFROST_PARENT: String(process.pid) },
-        })
-        bots.stdout.pipe(process.stdout)
-        // The bots' sign-in pushes the links off the screen, so they come again once the bots are playing.
         let linksReprinted = false
-        readLine(bots.stdout, /bots are playing across/, () => {
-          if (linksReprinted) return
-          linksReprinted = true
-          publish()
-        })
-        bots.on("exit", code => {
-          if (!stopping && code) say(`The bot players stopped (status ${code}).`, "warn")
-        })
+        const startBots = again => {
+          bots = spawn(process.execPath, [path.join(root, "scripts", "bots.mjs")], {
+            cwd: root, stdio: ["ignore", "pipe", "inherit"],
+            env: { ...process.env, BIFROST_URL: links.url, BIFROST_TOKEN: first.bridgeToken, BIFROST_BOTS: String(botCount), BIFROST_PARENT: String(process.pid) },
+          })
+          bots.stdout.pipe(process.stdout)
+          // The bots' sign-in pushes the links off the screen, so they come again once the bots are playing.
+          readLine(bots.stdout, /bots are playing across/, () => {
+            if (linksReprinted) return
+            linksReprinted = true
+            publish()
+          })
+          // They get one more start, for a passing trouble. What stops them twice needs the host's eyes.
+          bots.on("exit", (code, signal) => {
+            if (stopping || code === 0) return
+            say(`The bot players stopped (${code === null ? signal : `status ${code}`}).${again ? "" : " They start again in 30 seconds."}`, "warn")
+            if (!again) setTimeout(() => { if (!stopping) startBots(true) }, 30000).unref()
+          })
+        }
+        startBots(false)
       }
       if (open && openBrowser(links.local)) say("\nOpening your browser…")
       tunnel = openTunnel(share)

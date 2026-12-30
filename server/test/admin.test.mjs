@@ -1,8 +1,9 @@
 // Admin dashboard backend, validation, security gates (loopback/proxy/token), and API endpoints.
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { Readable } from "node:stream"
 import { test } from "node:test"
 import {
   createAdminBackend, defaultRates, findRunningAdmin, formatBattleConf, formatCharConf, formatGroupsYml, formatLoginConf,
@@ -101,10 +102,7 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
   const queryDb = sql => {
     queries.push(sql)
     if (sql.includes("SHOW TABLES LIKE")) return [{ Tables: "storage" }, { Tables: "storage_2" }]
-    if (sql.includes("SELECT COUNT(*) AS n FROM login")) return [{ n: "1" }]
-    if (sql.includes("SELECT COUNT(*) AS n, COALESCE(SUM(online")) return [{ n: "1", onl: "0" }]
-    if (sql.includes("SELECT COUNT(*) AS n FROM guild")) return [{ n: "1" }]
-    if (sql.includes("SELECT COUNT(*) AS n FROM party")) return [{ n: "1" }]
+    if (sql.includes("AS bgBotsOnline")) return [{ accounts: "1", characters: "3", online: "2", guilds: "1", parties: "1", bgBotsOnline: "0" }]
     if (sql.includes("FROM login l")) {
       return [{ account_id: "2000000", userid: "Alice", sex: "F", group_id: "99", state: "0", logincount: "3", lastlogin: null, char_count: "1" }]
     }
@@ -166,7 +164,7 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
 
   // Overview and rates update.
   const overview = await (await fetch(`${base}/api/overview`, { headers: auth })).json()
-  assert.equal(overview.counts.accounts, 1)
+  assert.deepEqual(overview.counts, { accounts: 1, characters: 3, online: 2, guilds: 1, parties: 1, bgBotsOnline: 0 })
   assert.equal(overview.server.running, true)
 
   const rateRes = await fetch(`${base}/api/rates`, {
@@ -326,22 +324,95 @@ test("playerCommands formats PLAYER_GROUP_DB YAML, triggers restart, and SQL res
   assert.match(yml, /hominfo: true/)
   assert.equal(settingsRequireRestart(defaultRates, { ...defaultRates, playerCommands: true }), true)
 
-  let restoredSql = ""
-  let restarts = 0
-  const backend = createAdminBackend({
+})
+
+// A database that is one string, and a note of what was done to it and to the game server, in order.
+function restoreBackend(root, { failing = () => false, dump } = {}) {
+  const world = { sql: "-- the world as it was", steps: [] }
+  world.backend = createAdminBackend({
     root,
     queryDb: () => [],
-    writeGameConfig: () => {},
-    restartGame: () => { restarts++ },
-    restoreDatabase: sql => { restoredSql = sql },
+    stopGame: async () => { world.steps.push("stop") },
+    startGame: async () => { world.steps.push("start") },
+    dumpDatabase: dump ?? (async () => {
+      world.steps.push("copy")
+      return Readable.from([world.sql])
+    }),
+    restoreDatabase: async file => {
+      const sql = await readFile(file, "utf8")
+      world.steps.push("restore")
+      world.sql = "half of a world"
+      if (failing(sql)) throw new Error("ERROR 1064 at line 7")
+      world.sql = sql
+    },
   })
+  return world
+}
 
-  assert.throws(() => backend.restoreDatabaseBackup(""), /empty/i)
-  assert.throws(() => backend.restoreDatabaseBackup("hello world"), /valid SQL/i)
-  const res = backend.restoreDatabaseBackup("CREATE TABLE t (id INT);\nINSERT INTO t VALUES (1);")
-  assert.deepEqual(res, { ok: true, restarted: true })
-  assert.match(restoredSql, /CREATE TABLE t/)
-  assert.equal(restarts, 1)
+test("a backup is restored with the game server stopped and a copy of the old world kept", async t => {
+  const root = await tempDir(t)
+  const world = restoreBackend(root)
+  await assert.rejects(world.backend.restoreDatabaseBackup(""), /empty/i)
+  await assert.rejects(world.backend.restoreDatabaseBackup("hello world"), /valid SQL/i)
+  const dump = "/*M!999999\\- enable the sandbox mode */ \n-- MariaDB dump 10.19  Distrib 11.4\nCREATE TABLE t (id INT);\n"
+  await assert.rejects(world.backend.restoreDatabaseBackup(dump), /cut short/i)
+  assert.deepEqual(world.steps, [], "a file that cannot be a whole backup touches nothing")
+
+  assert.deepEqual(await world.backend.restoreDatabaseBackup(`${dump}-- Dump completed on 2026-12-30\n`), { ok: true, restarted: true })
+  assert.deepEqual(world.steps, ["stop", "copy", "restore", "start"])
+  assert.match(world.sql, /CREATE TABLE t/)
+  const folder = path.join(root, ".bifrost", "backups")
+  const [copy, ...others] = await readdir(folder)
+  assert.deepEqual(others, [], "the uploaded file is not kept")
+  assert.equal(await readFile(path.join(folder, copy), "utf8"), "-- the world as it was")
+
+  for (let i = 0; i < 4; i++) await world.backend.restoreDatabaseBackup(`SET @n = ${i};`)
+  assert.equal((await readdir(folder)).length, 3, "only the newest copies stay")
+})
+
+test("a backup that fails halfway leaves the old world, and one that cannot be copied first changes nothing", async t => {
+  const root = await tempDir(t)
+  const world = restoreBackend(root, { failing: sql => sql.includes("mistake") })
+  await assert.rejects(world.backend.restoreDatabaseBackup("CREATE TABLE a mistake;"), /as it was before: ERROR 1064/)
+  assert.equal(world.sql, "-- the world as it was")
+  assert.deepEqual(world.steps, ["stop", "copy", "restore", "restore", "start"])
+
+  const uncopied = restoreBackend(root, { dump: async () => { throw new Error("disk full") } })
+  await assert.rejects(uncopied.backend.restoreDatabaseBackup("SET @n = 1;"), /Nothing was changed.*disk full/)
+  assert.deepEqual(uncopied.steps, ["stop", "start"])
+  assert.equal(uncopied.sql, "-- the world as it was")
+})
+
+test("two saves do not take turns at the game server", async t => {
+  const root = await tempDir(t)
+  const steps = []
+  const slowly = name => async () => {
+    steps.push(name)
+    await new Promise(resolve => setTimeout(resolve, 5))
+    steps.push(`${name} done`)
+  }
+  const backend = createAdminBackend({ root, queryDb: () => [], writeGameConfig: slowly("write"), restartGame: slowly("restart") })
+  await Promise.all([backend.updateRates({ ...defaultRates, baseExp: 5 }), backend.updateRates({ ...defaultRates, baseExp: 7 })])
+  assert.deepEqual(steps, ["write", "write done", "restart", "restart done", "write", "write done", "restart", "restart done"])
+  assert.equal((await readSavedRates(root)).baseExp, 7)
+})
+
+test("settings that cannot be read are kept aside instead of being written over", async t => {
+  const root = await tempDir(t)
+  const folder = path.join(root, ".bifrost")
+  await mkdir(folder)
+  await writeFile(path.join(folder, "admin-rates.json"), '{ "baseExp": 10, "llmApi')
+  const said = []
+  t.mock.method(console, "warn", message => said.push(message))
+  assert.equal((await readSavedRates(root)).baseExp, defaultRates.baseExp)
+  assert.match(said[0], /admin-rates\.json could not be read/)
+  await saveRates(root, { ...defaultRates, baseExp: 3 })
+  const names = await readdir(folder)
+  const kept = names.find(name => name.includes(".damaged-"))
+  assert.match(await readFile(path.join(folder, kept), "utf8"), /"baseExp": 10/)
+  assert.deepEqual(names.filter(name => name.endsWith(".tmp")), [])
+  assert.equal((await readSavedRates(root)).baseExp, 3)
+  if (process.platform !== "win32") assert.equal((await stat(path.join(folder, "admin-rates.json"))).mode & 0o077, 0, "nobody else may read it")
 })
 
 test("GET /api/update caches release checks, reports newer releases, and requires admin auth", async t => {
@@ -398,36 +469,36 @@ test("bot MVP hunts are on unless switched off, and the switch needs no restart"
   assert.equal(settingsRequireRestart(fresh, off), false)
 })
 
-test("the guild list marks guilds led by a bot founder, and works before there are any founders", () => {
+test("the guild list marks guilds led by a bot founder, and works before there are any founders", async () => {
   const rows = [
     { guild_id: "14", name: "Amber Owls", master: "Aldric", guild_lv: "2", max_member: "16", member_count: "10", bot_guild: "1" },
     { guild_id: "20", name: "Valkyries", master: "KnightA", guild_lv: "10", max_member: "36", member_count: "3", bot_guild: "0" },
   ]
-  const run = founders => {
+  const run = async founders => {
     const queries = []
     const backend = createAdminBackend({ root: "/tmp/bifrost", queryDb: sql => {
       queries.push(sql)
       return sql.includes("information_schema") ? [{ n: founders ? "1" : "0" }] : rows
     } })
-    return { guilds: backend.listGuilds(), sql: queries.at(-1) }
+    return { guilds: await backend.listGuilds(), sql: queries.at(-1) }
   }
-  const { guilds, sql } = run(true)
+  const { guilds, sql } = await run(true)
   assert.deepEqual(guilds.map(guild => [guild.name, guild.bot]), [["Amber Owls", true], ["Valkyries", false]])
   assert.match(sql, /bifrost_guild_founders f ON f\.char_id = g\.char_id/)
-  assert.doesNotMatch(run(false).sql, /bifrost_guild_founders/)
+  assert.doesNotMatch((await run(false)).sql, /bifrost_guild_founders/)
 })
 
 test("GET /api/server/backup streams Readable dumps and restore supports async functions", async t => {
-  const { Readable } = await import("node:stream")
   const root = await tempDir(t)
   let restoredSql = ""
   let restarts = 0
   const backend = createAdminBackend({
     root,
     queryDb: () => [],
-    restartGame: () => { restarts++ },
+    stopGame: async () => {},
+    startGame: async () => { restarts++ },
     dumpDatabase: async () => Readable.from(["-- PART 1\n", "CREATE TABLE t (id INT);\n"]),
-    restoreDatabase: async sql => { restoredSql = sql },
+    restoreDatabase: async file => { restoredSql = await readFile(file, "utf8") },
   })
   const admin = await startAdmin({ root, token: "stream-token", backend })
   t.after(() => admin.close())

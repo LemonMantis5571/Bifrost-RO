@@ -16,7 +16,7 @@ import { parseRsw } from "../formats/rsw.mjs"
 import { clearLine, findPath, nextLeg } from "../pathfinding.mjs"
 import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
-import { forgetContext, textureFromRgba } from "./gl.mjs"
+import { forgetContext, retryLater, textureFromRgba } from "./gl.mjs"
 import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet, spritePixelSize } from "./sprites.mjs"
 import { cartSprite, lookOf, lookPalettes, lookSprites } from "./look.mjs"
 import { NO_FOG, SKY_COLOR, WorldMesh } from "./terrain.mjs"
@@ -110,6 +110,9 @@ const cellKey = (x, y) => y * 65536 + x
 
 // How many model files stay read from one map to the next before the lot is let go.
 const modelsKept = 1500
+// How many textures of a map are asked for at once. A town has over 200 of them, 5 to 9 MB: all asked for together, over
+// a slow link none would arrive before each is given up (client/assets.mjs).
+const texturesAtOnce = 24
 // How much of the graphics card the sprite sheets may take, in bytes, before those nobody on screen wears are let go,
 // and how long one stays after it was last asked for: it may still be on its way to whoever wears it.
 const sheetsKept = 128 * 1024 * 1024
@@ -153,8 +156,9 @@ export class Scene {
     this.effects = new Effects(gl, assets)
     // How the world is drawn; the page sets it from the Options window (setDisplay).
     this.display = { ...defaultDisplay }
-    // The world's batches by the texture they are drawn with, so the textures can be changed for others.
-    this.worldTextures = []
+    // The world's batches with the path of the texture each is drawn with ({ path, batch }), so the textures can be
+    // changed for others.
+    this.worldTextures = new Set()
     this.units = new Map()
     this.unitModels = new Map()
     // The models skills have put on the map (traps), so they can be put there again.
@@ -255,8 +259,9 @@ export class Scene {
     for (const { sheet } of this.sheetUse.values()) sheet.release()
     const world = (this.world = new WorldMesh(gl))
     world.lighting = lighting
-    this.worldTextures = []
-    this.textures.clear()
+    this.worldTextures = new Set()
+    this.textures = new Map()
+    this.damage.restore()
     this.lost = undefined
     this.#back()
     const entry = this.#entry
@@ -325,8 +330,9 @@ export class Scene {
 
   // A texture of the map: the host's sharper one when the player wants those and it has one.
   async texture(path) {
-    if (!this.textures.has(path)) {
-      this.textures.set(path, this.assets.image(path, { hd: this.display.hd }).then(image => {
+    const { textures } = this
+    if (!textures.has(path)) {
+      textures.set(path, this.assets.image(path, { hd: this.display.hd }).then(image => {
         if (!image) return undefined
         // Once for each picture: the session keeps it.
         if (!image.edged) {
@@ -334,9 +340,32 @@ export class Scene {
           image.edged = true
         }
         return textureFromRgba(this.gl, image.rgba, image.width, image.height)
-      }).catch(() => undefined))
+      }).catch(() => { retryLater(textures, path) }))
     }
-    return this.textures.get(path)
+    return textures.get(path)
+  }
+
+  // The textures of `paths`, in their order. When the player chooses others while they load, the ones that came are let
+  // go of (#retexture) and all are asked for again, so what is built with them never holds one that is gone.
+  async #texturesOf(paths) {
+    const { world, textures: kind } = this
+    const found = new Array(paths.length)
+    let next = 0
+    const load = async () => {
+      while (next < paths.length && this.textures === kind) {
+        const index = next++
+        if (paths[index]) found[index] = await this.texture(paths[index])
+      }
+    }
+    await Promise.all(Array.from({ length: texturesAtOnce }, load))
+    return this.textures === kind || this.world !== world ? found : this.#texturesOf(paths)
+  }
+
+  // Puts a batch into the world with the texture at `path`, if it has one, and returns its entry in `worldTextures`.
+  #addBatch(world, group, path, texture, options) {
+    const entry = { path, batch: world.addBatch(group, texture, options) }
+    if (path) this.worldTextures.add(entry)
+    return entry
   }
 
   #clearCast(id, now = performance.now()) {
@@ -353,7 +382,7 @@ export class Scene {
   #dropTextures(keep = new Set()) {
     const gl = this.gl
     for (const pending of this.textures.values()) pending.then(texture => { if (texture && !keep.has(texture)) gl.deleteTexture(texture) })
-    this.textures.clear()
+    this.textures = new Map()
   }
 
   // How the world is drawn: the choices of the Options window (client/display.mjs).
@@ -393,9 +422,10 @@ export class Scene {
   // Gives the map its textures again, of the kind now chosen: the host's sharper ones or the game's own.
   async #retexture() {
     const world = this.world
-    const old = new Map(this.textures)
-    this.textures.clear()
+    const old = this.textures
+    this.textures = new Map()
     const kept = new Set()
+    // This also comes to the batches that are added while it waits.
     for (const entry of this.worldTextures) {
       const texture = await this.texture(entry.path)
       if (this.world !== world) return
@@ -452,7 +482,7 @@ export class Scene {
   async #read({ map, position, character, accountId, progress, look: worn }) {
     this.world.dispose()
     const world = (this.world = new WorldMesh(this.gl))
-    this.worldTextures = []
+    this.worldTextures = new Set()
     this.#dropTextures()
     for (const actor of this.actors.values()) this.#removeTag(actor.id)
     this.actors.clear()
@@ -477,7 +507,11 @@ export class Scene {
     // Where a character can walk is the server's to say; without its word, the map file's.
     // The install's fog table is read once and kept; an install without one draws every map clear.
     this.fogTable ??= Promise.resolve(this.assets.bytes("data/fogparametertable.txt"))
-      .then(bytes => (bytes ? parseFogTable(bytes) : new Map())).catch(() => new Map())
+      .then(bytes => (bytes ? parseFogTable(bytes) : new Map())).catch(() => {
+        // It failed to arrive: the next map asks for it again.
+        this.fogTable = undefined
+        return new Map()
+      })
     const [rswBytes, gndBytes, gatBytes, serverCells, fogTable] = await Promise.all([
       this.assets.bytes(`${base}.rsw`), this.assets.bytes(`${base}.gnd`), this.assets.bytes(`${base}.gat`),
       Promise.resolve(this.assets.serverCells?.(map)).catch(() => undefined), this.fogTable,
@@ -489,6 +523,10 @@ export class Scene {
     this.gat = parseGat(gatBytes)
     this.rsw = parseRsw(rswBytes, this.gnd)
     this.serverCells = serverCells
+    // The server tells of the traps and casts in sight as soon as the map changes. Those that came before this ground was
+    // read lie at the height of the last one's.
+    for (const model of this.skillModels) this.#standSkillModel(model)
+    for (const effect of this.effects.playing) effect.lay?.()
     // The map's own sounds. Each repeats on its own, so they start spread out, not all at once.
     this.ambient = this.rsw.sounds.filter(sound => sound.file).map(sound => {
       const cycle = (sound.cycle > 0 ? sound.cycle : 4) * 1000
@@ -522,11 +560,11 @@ export class Scene {
     this.stats.waterCubes = this.water.cubes
     const mesh = buildGroundMesh(this.gnd)
     world.setLightmap(mesh.lightmap)
-    const groundTextures = await Promise.all(mesh.textures.map(path => this.texture(`data/texture/${path}`)))
+    const paths = mesh.textures.map(path => `data/texture/${path}`)
+    const groundTextures = await this.#texturesOf(paths)
     if (this.world !== world) return
     for (const group of mesh.groups) {
-      const batch = world.addBatch(group, groundTextures[group.textureIndex], { lightmapped: true })
-      this.worldTextures.push({ path: `data/texture/${mesh.textures[group.textureIndex]}`, batch })
+      this.#addBatch(world, group, paths[group.textureIndex], groundTextures[group.textureIndex], { lightmapped: true })
       this.stats.groundTriangles += group.positions.length / 9
     }
   }
@@ -556,9 +594,16 @@ export class Scene {
       while (queue.length && current()) {
         const name = queue.pop()
         if (this.models.has(name)) continue
+        let bytes
+        try {
+          bytes = await this.assets.bytes(`data/model/${name.replaceAll("\\", "/")}`)
+        } catch (error) {
+          // Nothing is remembered of it, so the next map that has this model asks for it again.
+          console.warn(`Could not load model ${name}: ${error.message}`)
+          continue
+        }
         let mesh
         try {
-          const bytes = await this.assets.bytes(`data/model/${name.replaceAll("\\", "/")}`)
           await pause()
           if (bytes) {
             const parsed = parseRsm(bytes)
@@ -660,11 +705,11 @@ export class Scene {
 
     // 4. Their textures, and then all of it into the world at once.
     const entries = [...batches]
-    const textures = await Promise.all(entries.map(([path]) => (path ? this.texture(`data/texture/${path}`) : undefined)))
+    const paths = entries.map(([path]) => path && `data/texture/${path}`)
+    const textures = await this.#texturesOf(paths)
     if (!current()) return
-    entries.forEach(([path, batch], index) => {
-      const added = world.addBatch({ positions: batch.positions, normals: batch.normals, uvs: batch.uvs }, textures[index], { lightmapped: false })
-      if (path) this.worldTextures.push({ path: `data/texture/${path}`, batch: added })
+    entries.forEach(([, batch], index) => {
+      this.#addBatch(world, { positions: batch.positions, normals: batch.normals, uvs: batch.uvs }, paths[index], textures[index], { lightmapped: false })
       this.stats.modelTriangles += batch.positions.length / 9
     })
 
@@ -689,13 +734,16 @@ export class Scene {
       }
     }
     if (animatedPlacements.length) {
-      const animTextures = await Promise.all(animatedPlacements.map(item => (item.texPath ? this.texture(`data/texture/${item.texPath}`) : undefined)))
+      const animPaths = animatedPlacements.map(item => item.texPath && `data/texture/${item.texPath}`)
+      const animTextures = await this.#texturesOf(animPaths)
       if (!current()) return
       animatedPlacements.forEach((item, index) => {
         const scratch = new Float32Array(16)
         const modelMatrix = new Float32Array(item.baseMatrix)
-        const added = world.addBatch(
+        this.#addBatch(
+          world,
           { positions: item.group.positions, normals: item.group.normals, uvs: item.group.uvs },
+          animPaths[index],
           animTextures[index],
           {
             lightmapped: false,
@@ -706,7 +754,6 @@ export class Scene {
             },
           },
         )
-        if (item.texPath) this.worldTextures.push({ path: `data/texture/${item.texPath}`, batch: added })
         this.stats.modelTriangles += item.group.positions.length / 9
       })
     }
@@ -729,6 +776,7 @@ export class Scene {
     this.floaters = []
     this.damage.clear()
     this.later = []
+    for (const id of [...this.casts.keys()]) this.#clearCast(id)
     this.effects.clear()
     for (const unit of this.units.values()) unit.effect.stop()
     this.units.clear()
@@ -834,6 +882,12 @@ export class Scene {
     })
   }
 
+  // Loads what a monster, an NPC or a pet is drawn with; a newer change wins over an older one still loading.
+  #dressCreature(actor, event, accessory) {
+    const token = (actor.dressing = Symbol())
+    this.#creatureSheets(event, accessory).then(sheets => { if (actor.dressing === token) actor.sheets = sheets })
+  }
+
   // Loads the sprites for an actor's current look; a newer change wins over an older one still loading.
   #dress(actor) {
     const look = { ...actor.look }
@@ -927,7 +981,7 @@ export class Scene {
             actor.level = kindOfIt?.level
             actor.fullHp = kindOfIt?.hp
             actor.accessory = event.headBottom ?? 0
-            this.#creatureSheets(event, actor.accessory).then(sheets => { actor.sheets = sheets })
+            this.#dressCreature(actor, event, actor.accessory)
             actor.unseen = unseenJobs.has(event.job)
             // A portal lasts as long as the server has it in the player's sight.
             if (event.job === portalJob) {
@@ -982,6 +1036,8 @@ export class Scene {
         break
       }
       case "vanish": {
+        // What lights a cast goes with the one who casts.
+        this.#clearCast(event.id, now)
         const actor = this.actors.get(event.id)
         const died = event.reason === 1
         if (event.id === this.selfId) {
@@ -1373,7 +1429,7 @@ export class Scene {
         actor.job = event.job
         const kindOfIt = this.locale.entity(event.job)
         actor.level = kindOfIt?.level ?? actor.level
-        this.#creatureSheets({ job: event.job }).then(sheets => { if (actor.job === event.job) actor.sheets = sheets })
+        this.#dressCreature(actor, { job: event.job })
         break
       }
       // A monster's or NPC's option alone (hidden, cloaked), sent apart from its other states.
@@ -1430,7 +1486,7 @@ export class Scene {
           break
         }
         const at = this.#spot(event)
-        const effect = look.model ? this.#placeSkillModel(look.model, at())
+        const effect = look.model ? this.#placeSkillModel(look.model, at)
           : look.builtin ? this.effects.playBuiltin(look.builtin, at, { start: now, appearance: look })
           : look.loop ? this.effects.play(look.loop, at, { start: now, loop: true })
           : look.once ? this.effects.play(look.once, at, { start: now })
@@ -1456,7 +1512,7 @@ export class Scene {
         // An accessory put on (its look) or taken off (0): the pet is drawn again with or without it.
         if (event.kind === 3 && pet && pet.job !== undefined && pet.accessory !== event.value) {
           pet.accessory = event.value
-          this.#creatureSheets({ job: pet.job, kind: 7 }, event.value).then(sheets => { if (pet.accessory === event.value) pet.sheets = sheets })
+          this.#dressCreature(pet, { job: pet.job, kind: 7 }, event.value)
         }
         break
       }
@@ -1748,36 +1804,50 @@ export class Scene {
     }
   }
 
+  // Stands a model at `at()`, a function like an effect's.
   #placeSkillModel(file, at) {
     const placed = { file, at, world: undefined, batches: [] }
     this.skillModels.add(placed)
     this.#standSkillModel(placed)
     return { stop: () => {
       this.skillModels.delete(placed)
-      for (const batch of placed.batches) placed.world.removeBatch(batch)
+      this.#takeSkillModel(placed)
     } }
   }
 
+  #takeSkillModel({ world, batches }) {
+    for (const entry of batches) {
+      world.removeBatch(entry.batch)
+      this.worldTextures.delete(entry)
+    }
+  }
+
+  // Puts the model into the world as it is now, in place of where it stood in it.
   #standSkillModel(placed) {
     const { file, at } = placed
     const world = this.world
+    if (placed.world === world) this.#takeSkillModel(placed)
     const batches = []
     Object.assign(placed, { world, batches })
-    const gone = () => this.world !== world || !this.skillModels.has(placed)
+    const gone = () => this.world !== world || placed.batches !== batches || !this.skillModels.has(placed)
     if (!this.unitModels.has(file)) {
       this.unitModels.set(file, Promise.all([this.assets.bytes(`data/model/${file}`), import("../formats/rsm.mjs")])
         .then(([bytes, rsm]) => bytes ? { mesh: rsm.buildModelMesh(rsm.parseRsm(bytes)), matrix: rsm.instanceMatrix } : undefined)
-        .catch(() => undefined))
+        .catch(error => {
+          console.warn(`Could not load skill model ${file}: ${error.message}`)
+          retryLater(this.unitModels, file)
+        }))
     }
     this.unitModels.get(file).then(async model => {
       if (gone() || !model) return
       const { mesh, matrix } = model
-      const textures = await Promise.all(mesh.textures.map(path => this.texture(`data/texture/${path}`)))
+      const paths = mesh.textures.map(path => `data/texture/${path}`)
+      const textures = await this.#texturesOf(paths)
       if (gone()) return
-      const m = matrix({ position: at, rotation: [0, 0, 0], scale: [1, 1, 1] }, mesh.bounds, mesh.recentre)
+      const m = matrix({ position: at(), rotation: [0, 0, 0], scale: [1, 1, 1] }, mesh.bounds, mesh.recentre)
       for (const group of mesh.groups) {
         const positions = group.positions.map((value, index) => value + m[12 + index % 3])
-        batches.push(world.addBatch({ ...group, positions }, textures[group.textureIndex], { lightmapped: false }))
+        batches.push(this.#addBatch(world, { ...group, positions }, paths[group.textureIndex], textures[group.textureIndex], { lightmapped: false }))
       }
     }).catch(error => console.warn(`Skipped skill model ${file}: ${error.message}`))
   }
@@ -1850,9 +1920,18 @@ export class Scene {
     return () => actor.anchorPoint(this.heightAt, performance.now())
   }
 
+  // The server tells of what lies on a new map before its ground is read here, so the height is looked up again once the
+  // ground is another.
   #spot({ x, y }) {
-    const point = this.#worldOf({ x, y })
-    return () => point
+    let ground = this.gat
+    let point = this.#worldOf({ x, y })
+    return () => {
+      if (ground !== this.gat) {
+        ground = this.gat
+        point = this.#worldOf({ x, y })
+      }
+      return point
+    }
   }
 
   // A special effect and its sound where someone arrives or leaves. It stays at that spot: one who leaves is gone by
@@ -2183,6 +2262,9 @@ export class Scene {
     this.camera.resize(width, height)
   }
 
+  // The shadow of each actor as it was drawn last: { quads, x, z, radius, gat }. Most of a crowd stands still.
+  #shadowsOf = new WeakMap()
+
   // A soft shadow on the ground under everyone who stands on it, as wide as they are.
   #shadows(now) {
     const quads = []
@@ -2192,8 +2274,15 @@ export class Scene {
       if (opacity <= 0) continue
       const feet = actor.anchorPoint(this.heightAt, now)
       const radius = Math.min(shadowRadius.most, Math.max(shadowRadius.least, (actor.spriteReach || 0.6) * shadowShare))
-      // It follows the ground, a little above it so that the ground does not show through.
-      quads.push(...this.effects.shadowQuads(feet, radius, shadowStrength * opacity, (x, z) => sampleAltitude(this.gat, x, -z) + 0.04))
+      const [x, , z] = feet
+      let shadow = this.#shadowsOf.get(actor)
+      if (!shadow || shadow.x !== x || shadow.z !== z || shadow.radius !== radius || shadow.gat !== this.gat || shadow.quads[0].texture !== this.effects.shadow) {
+        // It follows the ground, a little above it so that the ground does not show through.
+        const laid = this.effects.shadowQuads(feet, radius, 0, (x, z) => sampleAltitude(this.gat, x, -z) + 0.04)
+        this.#shadowsOf.set(actor, shadow = { quads: laid, x, z, radius, gat: this.gat })
+      }
+      shadow.quads[0].color[3] = shadowStrength * opacity
+      for (const quad of shadow.quads) quads.push(quad)
     }
     return quads
   }

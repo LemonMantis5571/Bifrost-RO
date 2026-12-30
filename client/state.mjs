@@ -13,6 +13,9 @@ export const equipSlots = {
 }
 
 const chatLimit = 300
+// Statuses the server keeps on a character that are nothing to show: the pause after a skill (EFST_POSTDELAY), which
+// lasts a moment, and the count of the day's mails (EFST_DAILYSENDMAILCNT), which has no picture in the client either.
+const silentStatuses = new Set([46, 824])
 // The name rAthena gives the guild's storage when it lists it (clif_storagelist in storage.cpp).
 export const guildStorageName = "Guild Storage"
 export const hotkeyCount = 38
@@ -279,7 +282,14 @@ export class GameState {
   }
 
   #emit(topic, detail) {
-    for (const listener of this.#listeners.get(topic) ?? []) listener(detail)
+    // One window that fails must not keep the others from hearing of a change, nor the state from being whole.
+    for (const listener of this.#listeners.get(topic) ?? []) {
+      try {
+        listener(detail)
+      } catch (error) {
+        console.error(`Bifrost could not show a change of "${topic}":`, error)
+      }
+    }
   }
 
   chooseCharacter(character) {
@@ -351,6 +361,10 @@ export class GameState {
         // Told again on every arrival, a respawn on the same map too (clif_parse_LoadEndAck).
         this.mapProperty = mapProperty.nothing
         this.entities.clear()
+        // Nobody who was in view still is, and rAthena ends a Devotion when its two sides part.
+        this.#devotions.clear()
+        for (const id of [...this.entityStates.keys()]) if (id !== this.accountId) this.entityStates.delete(id)
+        this.#emit("entityStates")
         this.questMarkers.clear()
         this.#endDialogs()
         // SC_BOSSMAPINFO (Convex Mirror) stays active on same-map Fly Wing / Teleport and ends on cross-map warps.
@@ -553,9 +567,8 @@ export class GameState {
           }
           if (partyChanged) this.#emit("entityStates", event.id)
         }
-        // Other players' statuses are announced too; the icons are the character's own. The pause after
-        // a skill is sent as a status as well (46); it lasts a moment and is not one to show.
-        if (event.id !== this.accountId || event.status === 46) return false
+        // Other players' statuses are announced too; the icons are the character's own.
+        if (event.id !== this.accountId || silentStatuses.has(event.status)) return false
         if (event.on) {
           const now = Date.now()
           // The server writes 9999 milliseconds for a status that does not end by itself.
@@ -1067,6 +1080,16 @@ export class GameState {
         const entity = { ...old, ...event, name: event.name || old?.name || "" }
         this.entities.set(event.id, entity)
         this.#emit("entities", entity)
+        // A unit comes into view with the state it is in; what was known of it before may have ended meanwhile.
+        if (event.opt1 !== undefined || event.opt2 !== undefined) {
+          const known = this.entityStates.get(event.id)
+          const opt1 = event.opt1 ?? 0, opt2 = event.opt2 ?? 0
+          if (known ? known.opt1 !== opt1 || known.opt2 !== opt2 : opt1 || opt2) {
+            const devoted = [...this.#devotions.values()].some(targets => targets.has(event.id))
+            this.entityStates.set(event.id, { devoted, ...known, opt1, opt2 })
+            this.#emit("entityStates", event.id)
+          }
+        }
         if (event.id === this.accountId && (event.opt1 !== undefined || event.opt2 !== undefined)) {
           this.#syncOptStatuses(event.opt1 ?? 0, event.opt2 ?? 0)
         }
@@ -1082,6 +1105,8 @@ export class GameState {
           return true
         }
         this.entities.delete(event.id)
+        // The server tells of a unit's states and buffs only while it is in view, so nothing would end them here.
+        if (this.entityStates.delete(event.id)) this.#emit("entityStates", event.id)
         // A pet goes back into its egg by leaving the map; rAthena tells the owner nothing else.
         if (this.pet && event.id === this.pet.gid) {
           this.pet = undefined

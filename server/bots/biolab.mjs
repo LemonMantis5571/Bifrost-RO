@@ -65,6 +65,9 @@ export function canEnterBiolab3(bot) {
  * Selects a balanced pro Bio Lab 3 expedition squad (5 to 8 members total including leader):
  * Tank (Paladin/LK) + High Priest + High Wizard + Physical DPS (Sniper/Champion/SinX) + Professor + optional Bard/Dancer.
  * Returns the companion list (excluding leader) or undefined if minimum core roles cannot be filled.
+ *
+ * Each entry names its job as `jobName` or in `job` (builds.mjs jobOf). The bots only gave `job` and the roles only
+ * read `jobName`, so no squad ever took a Professor, a Bard or a Dancer.
  */
 export function chooseBiolabSquad(leader, candidates, random = Math.random) {
   if (!canEnterBiolab3(leader)) return undefined
@@ -79,27 +82,28 @@ export function chooseBiolabSquad(leader, candidates, random = Math.random) {
     picked.push(choice)
     return choice
   }
+  const jobNameOf = entry => entry.jobName ?? entry.job?.name
   const hasRole = predicate => predicate(leader) || picked.some(predicate)
-  const isTank = e => e.jobName === "Paladin" || e.jobName === "Lord Knight" || e.archetype === "tank"
-  const isHealer = e => e.jobName === "High Priest" || e.archetype === "support"
-  const isWiz = e => e.jobName === "High Wizard" || e.archetype === "caster"
-  const isProf = e => e.jobName === "Professor" || e.jobName === "Sage"
-  const isPhysDps = e => e.jobName === "Sniper" || e.jobName === "Champion" || e.jobName === "Assassin Cross" || e.archetype === "ranged" || e.archetype === "melee"
-  const isPerformer = e => Boolean(jobOf(e.jobName)?.song)
+  const isTank = e => jobNameOf(e) === "Paladin" || jobNameOf(e) === "Lord Knight" || e.archetype === "tank"
+  const isHealer = e => jobNameOf(e) === "High Priest" || e.archetype === "support"
+  const isWiz = e => jobNameOf(e) === "High Wizard" || e.archetype === "caster"
+  const isProf = e => jobNameOf(e) === "Professor" || jobNameOf(e) === "Sage"
+  const isPhysDps = e => jobNameOf(e) === "Sniper" || jobNameOf(e) === "Champion" || jobNameOf(e) === "Assassin Cross" || e.archetype === "ranged" || e.archetype === "melee"
+  const isPerformer = e => Boolean(jobOf(jobNameOf(e))?.song)
 
   // Core pro Bio Lab 3 spine: Tank + High Priest + High Wizard + Physical DPS (for Kathryne!) + Professor (SP/Dispell).
-  if (!hasRole(isTank)) take(e => e.jobName === "Paladin") ?? take(isTank)
-  if (!hasRole(isHealer)) take(e => e.jobName === "High Priest") ?? take(isHealer)
-  if (!hasRole(isWiz)) take(e => e.jobName === "High Wizard") ?? take(isWiz)
-  if (!hasRole(isPhysDps)) take(e => e.jobName === "Sniper") ?? take(e => e.jobName === "Champion") ?? take(isPhysDps)
-  if (!hasRole(isProf)) take(e => e.jobName === "Professor") ?? take(isProf)
+  if (!hasRole(isTank)) take(e => jobNameOf(e) === "Paladin") ?? take(isTank)
+  if (!hasRole(isHealer)) take(e => jobNameOf(e) === "High Priest") ?? take(isHealer)
+  if (!hasRole(isWiz)) take(e => jobNameOf(e) === "High Wizard") ?? take(isWiz)
+  if (!hasRole(isPhysDps)) take(e => jobNameOf(e) === "Sniper") ?? take(e => jobNameOf(e) === "Champion") ?? take(isPhysDps)
+  if (!hasRole(isProf)) take(e => jobNameOf(e) === "Professor") ?? take(isProf)
 
   // Verify the non-negotiable core: Tank + Healer + Physical DPS (or High Wizard) and at least 4 companions (5 total).
   if (!hasRole(isTank) || !hasRole(isHealer) || !hasRole(isPhysDps)) return undefined
 
   // Optional pro slots up to 7 companions (8-person party): Bard (Bragi), 2nd High Priest, Sniper/Champion, Dancer.
-  if (picked.length < 7 && !hasRole(isPerformer)) take(e => jobOf(e.jobName)?.song === skills.poemOfBragi) ?? take(isPerformer)
-  if (picked.length < 7) take(e => e.jobName === "Sniper" || e.jobName === "Champion" || e.jobName === "High Priest")
+  if (picked.length < 7 && !hasRole(isPerformer)) take(e => jobOf(jobNameOf(e))?.song === skills.poemOfBragi) ?? take(isPerformer)
+  if (picked.length < 7) take(e => jobNameOf(e) === "Sniper" || jobNameOf(e) === "Champion" || jobNameOf(e) === "High Priest")
   while (picked.length < 6) {
     if (!take(e => isPhysDps(e) || isWiz(e) || isHealer(e) || isProf(e) || isPerformer(e))) break
   }

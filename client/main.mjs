@@ -220,17 +220,18 @@ async function start() {
   installLongPress()
 
   // Sound: the music of the sign-in screen at first, then each map's own. A browser only lets a page
-  // make sound after a click or a key press, so the first one of either switches it on.
+  // make sound after a click or a key press, so the first one of either switches it on. The later ones bring it back
+  // after a phone call or another app has stopped it. For a finger only lifting it counts (the HTML standard's
+  // "activation triggering input event"), for a mouse pressing it.
   const audio = createAudio({ assets })
   scene.audio = audio
+  let soundOn = false
   const switchOn = () => {
-    if (!audio.unlock()) return
-    removeEventListener("pointerdown", switchOn, true)
-    removeEventListener("keydown", switchOn, true)
+    if (!audio.unlock() || soundOn) return
+    soundOn = true
     audio.prepare([uiSounds.click, uiSounds.levelUp, uiSounds.cast])
   }
-  addEventListener("pointerdown", switchOn, true)
-  addEventListener("keydown", switchOn, true)
+  for (const type of ["pointerdown", "pointerup", "keydown"]) addEventListener(type, switchOn, true)
   addEventListener("click", event => {
     if (event.target.closest?.("button, [role=tab]")) audio.play(uiSounds.click, { volume: 0.5 })
   }, true)
@@ -1298,11 +1299,6 @@ async function start() {
     else if (gear.has(item.kind) && wearLocation(item, locale.item(item.id))) session.equip(item.index, wearLocation(item, locale.item(item.id)))
   }
 
-  function firstEmptyHotkey() {
-    const slot = state.hotkeys.findIndex(key => !key)
-    return slot < 0 ? 0 : slot
-  }
-
   function itemMenu(item, x, y) {
     const info = locale.item(item.id)
     const action = reviveTokenIds.has(item.id)
@@ -1312,11 +1308,7 @@ async function start() {
       { label: ui.inventory.inspect, action: () => inspectItem(info, item) },
       action && { label: action, action: () => activateItem(item) },
       (usable.has(item.kind) || gear.has(item.kind)) && {
-        label: ui.inventory.toBar, action: () => {
-          const slot = firstEmptyHotkey()
-          state.setHotkey(slot, { skill: false, id: item.id })
-          session.setHotkey(0, slot, { skill: false, id: item.id })
-        },
+        label: ui.inventory.toBar, action: () => skillbar.put({ id: item.id, name: info.name, skill: false }),
       },
       state.trade?.phase === "open" && !item.equipped && { label: ui.inventory.offer, action: () => offerItem(item) },
       state.storage && !item.equipped && { label: ui.storage.store, action: () => storeItem(item) },
@@ -1782,7 +1774,7 @@ async function start() {
     }),
     status: createStatus({ state, session, locale }),
     skills: createSkills({
-      state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: skill => skillbar.put(skill), onAskGates: askSkillGates,
+      state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: askSkillGates,
     }),
     quests: createQuests({ state, locale, session, tracking, assets }),
     party: createParty({ state, locale, session, assets, onWhisper: name => hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => controls?.selectActor(id) }),

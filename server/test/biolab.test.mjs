@@ -273,3 +273,11 @@ test("Bio Lab 3 squad builder enforces lhz_dun5-1 level gates and balanced pro c
   assert.ok(squad.some(m => m.jobName === "Professor"))
   assert.equal(biolabCamps.length, 5)
 })
+
+test("the Bio Lab squad finds its Professor and Bard in the entries the bots give, which carry the job itself", () => {
+  const make = (job, level) => ({ bot: { name: job }, job: jobOf(job), archetype: jobOf(job).archetype, level })
+  const pool = ["High Priest", "High Wizard", "Sniper", "Champion", "Assassin Cross", "Professor", "Bard"].map(job => make(job, 96))
+  const jobs = chooseBiolabSquad(make("Paladin", 96), pool, () => 0).map(entry => entry.bot.name)
+  assert.ok(jobs.includes("Professor"), jobs.join(", "))
+  assert.ok(jobs.includes("Bard"), jobs.join(", "))
+})

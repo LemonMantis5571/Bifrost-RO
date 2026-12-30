@@ -65,3 +65,31 @@ test("Admin LLM settings apply live without restarting and testLlmChat returns a
   )
   assert.deepEqual(res, { ok: true, reply: "Count me in for ET!" })
 })
+
+test("one guest cannot keep the language model busy: a wait per speaker, and a cap for the day", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000000 })
+  const logged = []
+  let asked = 0
+  const llm = createLlmResponder({
+    getConfig: () => ({ enabled: true, endpoint: "http://127.0.0.1:9/v1/chat/completions", model: "test", apiKey: "" }),
+    fetchImpl: async () => {
+      asked++
+      return { ok: true, json: async () => ({ choices: [{ message: { content: "Hello there!" } }] }) }
+    },
+    globalCooldownMs: 0, botCooldownMs: 0, dailyLimit: 3, log: line => logged.push(line),
+  })
+  const ask = (bot, speaker, extra) => llm.ask({ bot: { name: bot, job: "Priest", level: 90, map: "prontera" }, speaker, text: "hi", channel: "whisper", ...extra })
+  assert.equal(await ask("Mira", "Guest"), "Hello there!")
+  assert.equal(await ask("Bjorn", "Guest"), undefined, "another bot does not give the same guest another turn")
+  assert.equal(await ask("Bjorn", "Friend"), "Hello there!", "someone else is not held up")
+  t.mock.timers.tick(5000)
+  assert.equal(await ask("Bjorn", "Guest"), "Hello there!")
+  assert.equal(logged.length, 1, "the host is told once that the day's limit is reached")
+  t.mock.timers.tick(60000)
+  assert.equal(await ask("Mira", "Guest"), undefined)
+  assert.equal(asked, 3)
+  assert.equal(await ask("Mira", "admin", { bypassLimits: true }), "Hello there!", "the admin page's test still answers")
+  t.mock.timers.tick(24 * 3600000)
+  assert.equal(await ask("Mira", "Guest"), "Hello there!")
+  assert.equal(logged.length, 1)
+})

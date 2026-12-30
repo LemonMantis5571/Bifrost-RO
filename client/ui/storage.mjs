@@ -7,7 +7,7 @@ import { inOrder, storageNumber } from "../storage-tidy.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { readDrag } from "./drag.mjs"
-import { itemSlot } from "./inventory.mjs"
+import { itemSlot, takeOutMenu } from "./inventory.mjs"
 import { createWindow } from "./window.mjs"
 
 const orderKey = "bifrost.storage.order"
@@ -120,7 +120,7 @@ export function createStorage({ state, locale, assets, session, onTake, onStore,
     const infoOf = id => locale.item(id)
     const visible = inOrder(items.filter(item => !query || infoOf(item.id).name.toLowerCase().includes(query)), order, infoOf)
     grid.replaceChildren(...(visible.length
-      ? visible.map(item => itemSlot({ item, info: infoOf(item.id), assets, locale, drag: "stored", onActivate: stored => !busy && onTake(stored), onInspect, onShare }))
+      ? visible.map(item => itemSlot({ item, info: infoOf(item.id), assets, locale, drag: "stored", onActivate: stored => !busy && onTake(stored), onTouchMenu: takeOutMenu(infoOf, stored => !busy && onTake(stored), onInspect), onInspect, onShare }))
       : [el("p", { class: "empty-note", style: { gridColumn: "1 / -1" }, textContent: items.length ? ui.storage.noMatch : ui.storage.empty })]))
   }
 

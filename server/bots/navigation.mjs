@@ -164,6 +164,12 @@ export function isBehind(position, unit) {
 /**
  * A random cell within `radius` of `home` that can be stood on and that `avoid` does not turn down (bots keep
  * away from portals when idling), or undefined after a few tries.
+ * @param {import("./types.d.ts").MapGrid} grid
+ * @param {{ x: number, y: number }} home
+ * @param {number} radius
+ * @param {() => number} [random]
+ * @param {number} [tries]
+ * @param {(cell: { x: number, y: number }) => boolean} [avoid]
  */
 export function wanderTarget(grid, home, radius, random = Math.random, tries = 40, avoid = () => false) {
   for (let attempt = 0; attempt < tries; attempt++) {
@@ -436,6 +442,8 @@ export function findReachablePortal(grid, from, units, maxRange = 50) {
  * `Warper#prt` both using sprite 811, or `e_tower`'s `Purification Stone#et1` vs `Tower Protection Stone` on 406).
  * When an NPC's name is non-empty it must match `namePattern`; when empty (before a name packet arrives) it must
  * stand within `maxDist` cells of `near`.
+ * @param {Iterable<any>} units
+ * @param {{ sprites?: Iterable<number>, namePattern?: RegExp, near?: { x: number, y: number }, maxDist?: number }} [options]
  */
 export function findNamedNpc(units, { sprites, namePattern, near, maxDist = 4 } = {}) {
   const spriteSet = sprites ? new Set(sprites) : undefined

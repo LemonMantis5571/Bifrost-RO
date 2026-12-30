@@ -1,4 +1,4 @@
-// WebGL2 helpers: shader programs, textures and a small texture cache keyed by asset path.
+// WebGL2 helpers: shader programs, textures and buffers, and when a file that failed to arrive is asked for again.
 
 export function createProgram(gl, vertexSource, fragmentSource, name = "program") {
   const compile = (type, source) => {
@@ -37,9 +37,33 @@ function anisotropyOf(gl) {
   return anisotropy.get(gl)
 }
 
-/** A context that was lost and restored has to be asked for its extensions again. */
+const programs = new WeakMap()
+/**
+ * createProgram() for a program that is wanted again and again (one for every map): it is compiled the first time only,
+ * and nobody deletes it.
+ */
+export function sharedProgram(gl, vertexSource, fragmentSource, name) {
+  if (!programs.has(gl)) programs.set(gl, new Map())
+  const made = programs.get(gl)
+  if (!made.has(name)) made.set(name, createProgram(gl, vertexSource, fragmentSource, name))
+  return made.get(name)
+}
+
+/** A context that was lost and restored has to be asked for its extensions again, and has none of its programs. */
 export function forgetContext(gl) {
   anisotropy.delete(gl)
+  programs.delete(gl)
+}
+
+const retryMs = 10000
+/**
+ * Lets the entry of `kept` whose download failed be asked for again, by taking it out after a while: some effects ask for
+ * their pictures in every frame, and the download has been tried three times by now (client/assets.mjs). What the install
+ * does not have at all is no failure and stays in.
+ */
+export function retryLater(kept, key) {
+  const failed = kept.get(key)
+  setTimeout(() => { if (kept.get(key) === failed) kept.delete(key) }, retryMs)
 }
 
 /**

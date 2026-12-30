@@ -1,11 +1,12 @@
 // Account preferences live on the host so a temporary tunnel hostname cannot erase them. A native
 // NPC binds a short-lived capability to the signed-in account; HTTP never trusts a supplied account ID.
 import { randomBytes } from "node:crypto"
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { mkdir, readFile } from "node:fs/promises"
 import path from "node:path"
-import { spawn } from "node:child_process"
+import { runSql } from "./docker.mjs"
+import { writeWhole } from "./files.mjs"
 
-export const preferenceKey = key => /^(?:bifrost\.(?:keys|display|sound|toggles|macros|emblems|menu|questTracker|storage\.order|skillbar(?:\.original|\.rows)?|window\.[a-zA-Z0-9_-]+|quests\.shown\..{1,40}))$/.test(key)
+export const preferenceKey = key => /^(?:bifrost\.(?:keys|display|sound|toggles|macros|emblems|menu|chat|questTracker|homunculus\.ai|mercenary\.ai|gearSets\.\d{1,10}|storage\.order|skillbar(?:\.original|\.rows)?|window\.[a-zA-Z0-9_-]+|quests\.shown\..{1,40}))$/.test(key)
 export function validatePreferences(values) {
   if (!values || Array.isArray(values) || typeof values !== "object") throw new Error("Invalid preferences")
   const entries = Object.entries(values)
@@ -14,30 +15,68 @@ export function validatePreferences(values) {
   return Object.fromEntries(entries)
 }
 
-function lookupAccount(root, ticket) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("docker", ["compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db", "mariadb", "--user=ragnarok", "-N", "-B", "ragnarok"], { cwd: root, stdio: ["pipe", "pipe", "pipe"], timeout: 10000 })
-    let output = ""
-    child.stdout.on("data", bytes => { output += bytes })
-    child.stderr.resume()
-    child.on("error", reject)
-    child.on("close", code => code ? reject(new Error("Preference verification unavailable")) : resolve(output.trim() ? (() => { const [accountId, characterId] = output.trim().split(/\s+/).map(Number); return { accountId, characterId } })() : undefined))
-    child.stdin.on("error", () => {})
-    child.stdin.end(`SELECT account_id,character_id FROM bifrost_preference_sessions WHERE ticket='${ticket}' AND claimed_at > DATE_SUB(NOW(), INTERVAL 1 DAY);`)
-  })
+/**
+ * Answers who claimed a ticket. Every question asked while the database is busy goes into the next query together,
+ * with a short rest between two, so however many players arrive at once there is one `docker` running and not one
+ * for each request. `query` takes SQL and resolves to rows of tab-separated text.
+ */
+export function createAccountLookup({ query, rest = 250, most = 500 }) {
+  let asked = new Map()
+  let running = false
+  async function run() {
+    running = true
+    while (asked.size) {
+      const batch = [...asked].slice(0, most)
+      for (const [ticket] of batch) asked.delete(ticket)
+      try {
+        const rows = await query(`SELECT ticket,account_id,character_id FROM bifrost_preference_sessions WHERE ticket IN (${batch.map(([ticket]) => `'${ticket}'`).join(",")}) AND claimed_at > DATE_SUB(NOW(), INTERVAL 1 DAY);`)
+        const claims = new Map(rows.split(/\r?\n/).filter(Boolean).map(row => {
+          const [ticket, accountId, characterId] = row.split("\t")
+          return [ticket, { accountId: Number(accountId), characterId: Number(characterId) }]
+        }))
+        for (const [ticket, question] of batch) question.resolve(claims.get(ticket))
+      } catch (error) {
+        for (const [, question] of batch) question.reject(error)
+      }
+      await new Promise(resolve => setTimeout(resolve, rest))
+    }
+    running = false
+  }
+  return ticket => {
+    let question = asked.get(ticket)
+    if (!question) {
+      question = {}
+      question.answer = new Promise((resolve, reject) => Object.assign(question, { resolve, reject }))
+      asked.set(ticket, question)
+      if (!running) run()
+    }
+    return question.answer
+  }
 }
 
-export function createPlayerPreferences({ root, lookup = ticket => lookupAccount(root, ticket), now = Date.now }) {
+export function createPlayerPreferences({
+  root, now = Date.now,
+  lookup = createAccountLookup({ query: sql => runSql(sql, { cwd: root, flags: ["-N", "-B"], timeout: 10_000 }) }),
+}) {
   const tickets = new Map()
   const folder = path.join(root, ".bifrost", "player-preferences")
   const duration = 24 * 60 * 60 * 1000
+  // The game claims a ticket within seconds (createPreferenceSync in client/preferences.mjs asks again for a minute
+  // and then takes a new one), so one nobody claims is dropped soon. When there is no room left, the oldest of those
+  // makes place: asking for tickets without playing must not keep players from theirs.
+  const unclaimed = 5 * 60 * 1000
+  const maxTickets = 4096
   const writes = new Map()
   const fail = (status, message) => Object.assign(new Error(message), { status })
   function issue() {
     for (const [ticket, session] of tickets) if (session.expires <= now()) tickets.delete(ticket)
-    if (tickets.size >= 4096) throw fail(429, "Too many preference sessions")
+    if (tickets.size >= maxTickets) {
+      const oldest = [...tickets].find(([, session]) => !session.accountId)
+      if (!oldest) throw fail(429, "Too many preference sessions")
+      tickets.delete(oldest[0])
+    }
     const ticket = randomBytes(32).toString("hex")
-    tickets.set(ticket, { expires: now() + duration })
+    tickets.set(ticket, { expires: now() + unclaimed, until: now() + duration })
     return ticket
   }
   async function account(ticket) {
@@ -48,6 +87,7 @@ export function createPlayerPreferences({ root, lookup = ticket => lookupAccount
       const id = typeof identity === "number" ? identity : identity?.accountId
       if (!Number.isSafeInteger(id) || id <= 0) throw fail(425, "Waiting for game account verification")
       session.accountId = id
+      session.expires = session.until
       session.characterId = identity?.characterId ?? 0
     }
     return session.accountId
@@ -67,10 +107,7 @@ export function createPlayerPreferences({ root, lookup = ticket => lookupAccount
     const previous = writes.get(accountId) ?? Promise.resolve()
     const next = previous.catch(() => {}).then(async () => {
       await mkdir(folder, { recursive: true, mode: 0o700 })
-      const file = path.join(folder, `${accountId}.json`)
-      const temporary = `${file}.${randomBytes(8).toString("hex")}.tmp`
-      await writeFile(temporary, data, { mode: 0o600 })
-      await rename(temporary, file)
+      await writeWhole(path.join(folder, `${accountId}.json`), data)
     })
     writes.set(accountId, next)
     try { await next } finally { if (writes.get(accountId) === next) writes.delete(accountId) }

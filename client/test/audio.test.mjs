@@ -49,7 +49,7 @@ function setup({ files = {}, saved, refuse = false, fadeMs = 0 } = {}) {
       url: path => `/assets/token/${path}`,
       async load(path) {
         requested.push(path)
-        return files[path]
+        return typeof files[path] === "function" ? files[path]() : files[path]
       },
     },
     storage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) },
@@ -237,4 +237,47 @@ test("low-priority ambient sounds yield voice slots so high-priority combat soun
   audio.play("s16.wav", { priority: "high" })
   await settle()
   assert.equal(context.started.length, 13, "high priority still plays past the low cap")
+})
+
+test("sound a phone call or another app stopped comes back with the next press, the music with it", async () => {
+  // iOS calls it "interrupted", other browsers "suspended".
+  for (const state of ["interrupted", "suspended"]) {
+    const { audio, context, players } = setup()
+    audio.unlock()
+    audio.music("bgm/01.mp3")
+    assert.equal(players[0].plays, 1)
+    audio.unlock()
+    assert.deepEqual([context.resumed, players[0].plays], [1, 1], "a press while all is well changes nothing")
+    context.state = state
+    players[0].paused = true
+    audio.unlock()
+    assert.deepEqual([context.resumed, players[0].plays, players[0].paused], [2, 2, false], state)
+    // Paused with a media key while the sounds go on: that is the player's choice.
+    players[0].paused = true
+    audio.unlock()
+    assert.equal(players[0].plays, 2)
+    audio.stopMusic()
+  }
+})
+
+test("a sound that failed to arrive is asked for again, a broken or missing one is not", async () => {
+  let failing = true
+  const { audio, context, requested, advance } = setup({
+    files: {
+      "data/wav/late.wav": () => { if (failing) throw new Error("Could not load (502)."); return wav },
+      "data/wav/broken.wav": Uint8Array.of(0, 0),
+    },
+  })
+  audio.unlock()
+  const all = async () => {
+    for (const name of ["late.wav", "broken.wav", "missing.wav"]) audio.play(name)
+    await settle()
+    advance(1000)
+  }
+  await all()
+  assert.equal(context.started.length, 0)
+  failing = false
+  await all()
+  assert.equal(context.started.length, 1)
+  assert.deepEqual(requested.map(path => path.slice(9)), ["late.wav", "broken.wav", "missing.wav", "late.wav"])
 })

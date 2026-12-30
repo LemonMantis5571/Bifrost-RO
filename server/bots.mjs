@@ -1,3 +1,4 @@
+// @ts-check
 // Bot players: ordinary accounts that sign in through the same bridge as a browser and live in the world.
 // Each bot runs a real GameSession (client/session.mjs) in Node with:
 //   - Full Pre-Renewal builds (+7 gear, class skills, Basic Skill Lv.9, weight-safe potions/gemstones/arrows)
@@ -16,13 +17,14 @@ import { workshop, workshopTrip, workshopTick, workshopEvent } from "./bots/work
 import { careerJob, train, trainingGround } from "./bots/careers.mjs"
 import { marketEvent, marketTick, merchants, purchaseReceipt } from "./bots/market.mjs"
 import { marketBook } from "./world/economy.mjs"
-import { worldStore } from "./world/store.mjs"
+import { atomicJson, worldStore } from "./world/store.mjs"
 import { createWorldWorker } from "./world/worker.mjs"
 import { createLife, remember, chooseLifeGoal, memoryGreeting } from "./world/life.mjs"
 import { database, provisionRoster } from "./bots/provision.mjs"
+import { readRoster, saveLater } from "./bots/roster.mjs"
 import { shop, kafra } from "./bots/services.mjs"
 import { talkNpc } from "./bots/dialogue.mjs"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { isWalkableType } from "../client/formats/gat.mjs"
 import { isMvpMob } from "../client/mvp.mjs"
@@ -61,7 +63,7 @@ import { routineRole } from "./bots/world.mjs"
 import { createGuilds, guildFounders } from "./bots/guilds.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./bots/adventures.mjs"
 import { ChatPacer, companionCommand, lines, nameIn, parseCommand, readableChat, socialReply } from "./bots/social.mjs"
-import { buffOrder, givenKey, listBuffs, readBuffRequest, shareBuffs, supportBuffs } from "./bots/buffs.mjs"
+import { buffOrder, givenKey, listBuffs, outOfSightBuffs, readBuffRequest, shareBuffs, supportBuffs } from "./bots/buffs.mjs"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, worldHuntRules, searchWaypoints, spawnArea } from "./bots/mvps.mjs"
 import { stillness } from "./bots/telemetry.mjs"
@@ -69,7 +71,8 @@ import { siegeEnemy, siegeView, isCastleMap, emperiumId, forbiddenInCastle } fro
 import { castleWaypoint, emperiumSpots, loadCastleWarps, loadRoomWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
   buildTravelGraph, isTransitBlocked, kafraSprites, kafraTeleports, loadPortalAreas, loadWorldWarps, nearestSpot,
-  edgeKey, officialTransitNpcs, planWorldRoute, warperDungeonMenus, warperFieldMenus, warperSpots, warperTownPatterns, worldCostsFrom,
+  blockedForMs, edgeKey, officialTransitNpcs, planWorldRoute, renewRoute, stepFailing, warperDungeonMenus, warperFieldMenus, warperSpots,
+  warperTownPatterns, worldCostsFrom,
 } from "./bots/travel.mjs"
 import { biolabCamps, canEnterBiolab3, chooseBiolabSquad, isBiolab3, noteGroundProtection } from "./bots/biolab.mjs"
 import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell } from "./bots/cities.mjs"
@@ -77,7 +80,9 @@ import {
   branchRules, canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad,
   decideHocusMemberAction, hasAbracadabra, hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
 } from "./bots/events.mjs"
-import { adaptiveTickScale, createBotIndex, createSharedGridCache, loginWaveTuning, pruneTimedMap } from "./bots/scale.mjs"
+import {
+  adaptiveTickScale, createBotIndex, createSharedGridCache, createSignInLine, loginWaveTuning, pruneTimedMap, signInWait,
+} from "./bots/scale.mjs"
 
 export {
   ChatPacer, accountStatements, batchAccountStatements, batchCharacterStatements, batchLoadoutStatements, botNames,
@@ -119,8 +124,10 @@ export async function runBots({
   const { GameSession } = await import("../client/session.mjs")
   const loginCodec = await import("../client/login-codec.mjs")
   const { approachCell } = await import("../client/controls.mjs")
-  globalThis.location = new URL(url)
+  // The client only reads its address, which a URL has too.
+  globalThis.location = /** @type {any} */ (new URL(url))
 
+  /** @type {{ stats?: Map<number, any>, rates?: Map<number, any>, equipment?: any }} */
   const combatData = battleground ? {} : await loadCombatData(root, !customRoster)
   const nativeWorldWarps = warps ?? await loadWorldWarps(root)
   const worldWarps = structuredClone(nativeWorldWarps)
@@ -188,7 +195,7 @@ export async function runBots({
   const file = path.join(root, ".bifrost", battleground ? "bg-bots.json" : "bots.json")
   // Live Admin settings (LLM bot chat & Warper toggle/mode) read from .bifrost/admin-rates.json so toggles apply immediately.
   let llmConfig = { ...defaultLlmConfig }
-  let warperConfig = { enabled: allowWarper, mode: "all" }
+  let warperConfig = { enabled: Boolean(allowWarper), mode: "all" }
   // MVP hunts the world's bots start by themselves (bots/mvps.mjs worldHuntRules). Not for a roster a script made
   // (scripts/mvp-hunt.mjs runs its own squad) or a battleground host. The admin page's switch applies live.
   const worldHunts = {
@@ -196,6 +203,7 @@ export async function runBots({
     enabled: true,
     nextAt: Date.now() + worldHuntRules.firstAfterMs,
     recent: new Map(),
+    /** @type {any} */
     catalog: undefined,
   }
   let classSellers = false
@@ -223,30 +231,22 @@ export async function runBots({
     }
   }
   await refreshAdminSettings()
+  /** @type {any} */
   const llmTimer = setInterval(refreshAdminSettings, 6000)
   llmTimer.unref?.()
-  const llm = createLlmResponder({ getConfig: () => llmConfig })
-  const saved = customRoster ? [] : JSON.parse(await readFile(file, "utf8").catch(() => "[]"))
+  const llm = createLlmResponder({ getConfig: () => llmConfig, log })
+  const saved = customRoster ? [] : await readRoster(file)
   // Protect recruited and pending companions when rotating in jobs added since the last launch.
   const companions = !battleground && saved.length ? (await worldStore(root).read()).companions : undefined
   const roster = customRoster ?? (battleground ? planBattlegroundRoster(count, saved, battleground.tier) : planRoster(count, saved, companions))
   const quotes = marketBook()
   const controls = new Map()
   const rosterUsers = new Set(roster.map(bot => bot.username))
-  const save = customRoster ? async () => {} : async () => {
-    // Saved bots the roster no longer uses are kept, so their accounts are found again if it grows.
-    const all = [...roster, ...saved.filter(old => !rosterUsers.has(old.username))]
-    await mkdir(path.dirname(file), { recursive: true })
-    await writeFile(file, `${JSON.stringify(all, null, 2)}\n`)
-  }
+  // Saved bots the roster no longer uses are kept, so their accounts are found again if it grows.
+  const save = customRoster ? async () => {} : () => atomicJson(file, [...roster, ...saved.filter(old => !rosterUsers.has(old.username))])
   await save()
   // A bot that saves at a Kafra writes the roster a few seconds later, once for all that saved meanwhile.
-  let saveTimer
-  const saveSoon = () => {
-    clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => save().catch(() => {}), 5000)
-    saveTimer.unref?.()
-  }
+  const { soon: saveSoon, flush: flushRoster } = saveLater(save, { report: error => reportOnce("bot roster", error) })
   // English map names for what bots say about where they go (the host's text tables; ids when there are none).
   const mapNames = JSON.parse(await readFile(path.join(root, ".bifrost", "locale", "en", "maps.json"), "utf8").catch(() => "{}"))
   const mapName = map => mapNames[map] ?? map
@@ -283,6 +283,19 @@ export async function runBots({
   const bots = []
   const population = createBotIndex(townMapSet)
   let stopping = false
+  // What a bot does a moment later. An error in a bare timer ends the process, and with it every other bot.
+  const later = (act, ms) => setTimeout(() => {
+    if (stopping) return
+    try {
+      act()
+    } catch (error) {
+      reportOnce("bot timer", error)
+    }
+  }, ms)
+  // Every sign-in goes through one line, the first of each bot and those after a disconnect (scale.mjs).
+  const quiet = roster.length > 16
+  const { concurrency, staggerMs, reportEvery } = loginWaveTuning(roster.length)
+  const signInLine = createSignInLine({ concurrency, staggerMs })
   // The MVP hunt under way, if any (#mvpTick): one squad hunts at a time, so every bot's events can carry its
   // number. `telemetry` (bots/telemetry.mjs) is optional; without it the hooks below do nothing.
   let activeHunt
@@ -367,6 +380,7 @@ export async function runBots({
       reportOnce("refreshHumanMaps", error)
     }
   }
+  /** @type {any} */
   const humanMapsTimer = setInterval(refreshHumanMaps, 3000)
   humanMapsTimer.unref?.()
   // Where each team's bots last saw the other camp's objects, by map and camp (battle.mjs noteSightings).
@@ -485,11 +499,19 @@ export async function runBots({
     npcQueue = []
     npcWake
     sleepWake
-    blockedShortcuts = new Set()
-    blockedEdges = new Set()
+    // The ways out this bot found shut, each until it is tried again (travel.mjs blockedForMs).
+    blockedShortcuts = new Map()
+    blockedEdges = new Map()
     blockedEdgesHunt = 0
     noWarperMaps = new Map()
     homeUnreachableUntil = 0
+    // Whether the bot is signing in now, and how many sign-ins in a row have failed (scale.mjs signInWait).
+    entering = false
+    signInFailures = 0
+    // Until when a bot that fell gathers with its party again (combat.mjs regroupAfterDefeat).
+    recoverUntil = 0
+    // What a bot with a workshop is making now (bots/workshop.mjs).
+    crafting
     route
     unreachableWarnedMap = ""
 
@@ -596,6 +618,7 @@ export async function runBots({
     // The War of Emperium: this bot's guild (0 for none) and the guilds allied with it.
     guildOrder
     // The map this bot found no way to its guild's war from.
+    /** @type {string | undefined} */
     stranded = undefined
     guildId = 0
     guildAllies = new Set()
@@ -657,7 +680,9 @@ export async function runBots({
     stillFor = stillness()
     stuckMark = 12000
     // The last branch of a party member's turn and of its route step, for the telemetry's stuck events.
+    /** @type {string | undefined} */
     tickBranch = undefined
+    /** @type {string | undefined} */
     routeNote = undefined
     lagSince = 0
     lagMark = 20000
@@ -698,6 +723,20 @@ export async function runBots({
         const until = remaining && remaining > 0 && remaining !== 9999 ? Date.now() + remaining : Infinity
         table.set(statusId, until)
       }
+    }
+
+    /**
+     * Forgets the statuses of a unit that left this bot's sight: nothing tells it any more when they end, and the
+     * tables of every monster and player ever met piled up. A teammate keeps the buffs that last wherever it goes
+     * (buffs.mjs outOfSightBuffs), as the server does not name those again when it comes back.
+     */
+    #forgetStatuses(id, now) {
+      const known = this.statuses.get(id)
+      if (!known) return
+      const teammate = this.party?.members.has(id) || (this.camp !== 0 && this.camps.get(id) === this.camp)
+      const kept = teammate ? outOfSightBuffs(known, now) : undefined
+      if (kept?.size) this.statuses.set(id, kept)
+      else this.statuses.delete(id)
     }
 
     // A skill the server refused for want of an item (a gemstone, arrows) waits until an item comes into the bag,
@@ -742,8 +781,8 @@ export async function runBots({
       }
       mark.order?.given.add(key)
       if (mark.status !== undefined) this.#setStatus(mark.targetId, mark.status, true, action.statusMs)
-      setTimeout(() => {
-        if (stopping || this.pendingMark !== mark || mark.taken) return
+      later(() => {
+        if (this.pendingMark !== mark || mark.taken) return
         if (this.unanswered.count < 3) return this.#takeBackMark()
         this.pendingMark = undefined
         this.unanswered = undefined
@@ -781,7 +820,7 @@ export async function runBots({
         totalBots: bots.length,
       })
       const delay = Math.max(50, Math.round(ms * scale))
-      return new Promise(resolve => {
+      return /** @type {Promise<void>} */ (new Promise(resolve => {
         const timer = setTimeout(() => {
           this.sleepWake = undefined
           resolve()
@@ -791,7 +830,7 @@ export async function runBots({
           this.sleepWake = undefined
           resolve()
         }
-      })
+      }))
     }
 
     #wake() {
@@ -862,6 +901,7 @@ export async function runBots({
       this.worldResting = false
       this.#clearWalk(position)
       this.units.clear()
+      for (const id of [...this.statuses.keys()]) if (id !== this.accountId) this.#forgetStatuses(id, this.enteredMapAt)
       this.touchedNpc = undefined
       this.groundItems.clear()
       this.lootAttempts.clear()
@@ -1093,7 +1133,11 @@ export async function runBots({
             this.wallsDue = true
             queueMicrotask(() => {
               this.wallsDue = false
-              this.#raiseWalls()
+              try {
+                this.#raiseWalls()
+              } catch (error) {
+                reportOnce("bot walls", error)
+              }
             })
           }
           break
@@ -1138,9 +1182,7 @@ export async function runBots({
           if (this.plan.role === "battleground") this.session.battlegroundAnnounce("ready", event.name)
           // Accept the call to enter at a human pace, well inside rAthena's 20 seconds.
           this.queue = "entering"
-          setTimeout(() => {
-            if (!stopping) this.session.battlegroundAnswer(true, event.name, event.lobby)
-          }, between(800, 4000, this.random))
+          later(() => this.session.battlegroundAnswer(true, event.name, event.lobby), between(800, 4000, this.random))
           break
         case "battlegroundCancelled":
         case "battlegroundQueueEnded":
@@ -1632,6 +1674,7 @@ export async function runBots({
               }
             } else {
               this.units.delete(event.id)
+              this.#forgetStatuses(event.id, now)
               this.aggroTargets.delete(event.id)
               if (this.target === event.id) this.target = undefined
               if (this.homun?.target === event.id) this.homun.target = undefined
@@ -1695,8 +1738,8 @@ export async function runBots({
           // rAthena keeps a party over a sign-out: a hunting party of bots that a stopped host left behind is
           // left at sign-in. A party with a player in it is kept, online or not.
           if (!wasInParty && !this.errand && this.plan.role !== "battleground" && [...members.values()].every(m => names.has(m.name))) {
-            setTimeout(() => {
-              if (!stopping && this.party?.name === event.name && !this.errand && [...this.party.members.values()].every(m => names.has(m.name))) this.session.partyLeave()
+            later(() => {
+              if (this.party?.name === event.name && !this.errand && [...this.party.members.values()].every(m => names.has(m.name))) this.session.partyLeave()
             }, between(2000, 5000, this.random))
           }
           break
@@ -1760,8 +1803,11 @@ export async function runBots({
           const member = this.party?.members.get(event.accountId)
           if (!member) break
           member.dead = event.dead
-          if (event.dead) member.hp = 0
-          else {
+          if (event.dead) {
+            member.hp = 0
+            // Death ends every buff a bot casts on others (status_change_clear), which is told only to who sees it.
+            this.statuses.delete(event.accountId)
+          } else {
             // Its health follows in a packet of its own; a 0 kept until then would count it as fallen (partyAllies).
             if (member.hp === 0) Object.assign(member, { hp: undefined, maxHp: undefined })
             this.failedResTargets.delete(event.accountId)
@@ -1932,13 +1978,18 @@ export async function runBots({
         case "attackOutOfRange":
           // The server does not walk a character into range: the client does, then asks again.
           if (this.target) {
-            const cell = approachCell(event.position, event.targetPosition, event.range, (x, y) => isWalkable(this.grid, x, y))
+            const walkable = /** @type {(...cell: number[]) => boolean} */ ((x, y) => isWalkable(this.grid, x, y))
+            const cell = approachCell(event.position, event.targetPosition, event.range, walkable)
             this.session.move(cell.x, cell.y)
-            setTimeout(() => this.target && this.session.attack(this.target), 650)
+            later(() => this.target && this.session.attack(this.target), 650)
           }
           break
         case "error":
-          if (!stopping) log(`${this.plan.name}: ${event.message}`)
+          // While it signs in, whoever asked for the sign-in reports it, once for all the bots of an outage. A restart
+          // of the game server ends every bot's game at the same moment, which is one line for a crowd too.
+          if (stopping || this.entering) break
+          if (quiet) reportOnce("signed out", event.message)
+          else log(`${this.plan.name}: ${event.message}`)
           break
       }
       if (this.busyDialog && (event.type === "npcSay" || event.type === "npcNext" || event.type === "npcMenu" || event.type === "npcInput" || event.type === "npcClose" || event.type === "map" || event.type === "changeMap")) {
@@ -1960,7 +2011,7 @@ export async function runBots({
         const id = event.id
         if (event.type === "npcSay") {
           // Only marks the dialogue as open; its next, menu or close answer it.
-        } else if (event.type === "npcNext") setTimeout(() => !stopping && this.session.npcContinue(id), between(250, 600, this.random))
+        } else if (event.type === "npcNext") later(() => this.session.npcContinue(id), between(250, 600, this.random))
         else if (event.type === "npcMenu") {
           this.session.npcSelect(id, 255)
           this.touchedNpc = undefined
@@ -2010,8 +2061,8 @@ export async function runBots({
       if (!this.position || !unit.to || distance(this.position, unit.to) > 10 || this.random() > 0.55) return
       if (!pacerFor(this.map).take(this.plan.name)) return
       greeted.add(unit.name)
-      setTimeout(() => {
-        if (stopping || this.#withParty()) return
+      later(() => {
+        if (this.#withParty()) return
         this.#face(unit.to)
         this.session.emote(emotes.music)
         this.say(pick(lines.greetings, this.random).replace("%s", unit.name))
@@ -2026,11 +2077,12 @@ export async function runBots({
       this.session.guildReply(event.guildId, accept)
       // rAthena's guild_member_added sends belonginfo before its cached member position is always ready.
       // Ask for confirmed guild information after the join rather than treating an accepted invite as proof.
-      if (accept) setTimeout(() => {
-        if (!stopping) { this.session.guildMenu(); this.session.guildPage(0) }
+      if (accept) later(() => {
+        this.session.guildMenu()
+        this.session.guildPage(0)
       }, 1000)
 
-      if (accept) setTimeout(() => !stopping && this.say(pick(lines.guildJoin, this.random)), between(1500, 3500, this.random))
+      if (accept) later(() => this.say(pick(lines.guildJoin, this.random)), between(1500, 3500, this.random))
     }
 
     #onPartyInvite(event) {
@@ -2044,7 +2096,7 @@ export async function runBots({
         this.invitedTo = undefined
         if (this.party) this.session.partyLeave()
         this.session.partyReply(event.partyId, true)
-        setTimeout(() => !stopping && this.session.emote(emotes.ok), between(500, 1500, this.random))
+        later(() => this.session.emote(emotes.ok), between(500, 1500, this.random))
         return
       }
       // Any other invitation is a player's: it comes before a hunt with bots.
@@ -2062,8 +2114,8 @@ export async function runBots({
       this.partyOrder = "follow"
       this.stance = "balanced"
       this.#wake()
-      setTimeout(() => {
-        if (stopping || !this.party) return
+      later(() => {
+        if (!this.party) return
         this.session.emote(emotes.ok)
         if (partyPacer.take(this.plan.name)) this.partySay(pick(lines.partyJoin, this.random))
       }, between(700, 1800, this.random))
@@ -2249,7 +2301,7 @@ export async function runBots({
       }
       const reply = fallback()
       if (reply) {
-        setTimeout(() => !stopping && this.session.whisper(event.from, reply), between(800, 2000, this.random))
+        later(() => this.session.whisper(event.from, reply), between(800, 2000, this.random))
       }
     }
 
@@ -2273,8 +2325,8 @@ export async function runBots({
       }
       const reply = socialReply(event.text, this.plan.name, this.plan.job, this.random)
       if (!reply || !pacerFor(this.map).take(this.plan.name)) return
-      setTimeout(() => {
-        if (stopping || this.#withParty()) return
+      later(() => {
+        if (this.#withParty()) return
         this.#face(speaker.position)
         this.say(reply)
       }, between(1000, 2600, this.random))
@@ -2296,7 +2348,11 @@ export async function runBots({
       return shareBuffs(request, [{ knows: buff => this.#knowsBuff(buff) }]).size ? "I can't right now, sorry." : "I don't have that one, sorry."
     }
 
-    /** What this bot casts of a request when `helpers` share it out (bots/buffs.mjs `shareBuffs`). */
+    /**
+     * What this bot casts of a request when `helpers` share it out (bots/buffs.mjs `shareBuffs`).
+     * @param {any} request
+     * @param {Bot[]} helpers
+     */
     #shareOf(request, helpers) {
       const shares = shareBuffs(request, helpers.map(bot => ({ bot, knows: buff => bot.#canGive(buff) })))
       return [...shares].find(([helper]) => helper.bot === this)?.[1] ?? []
@@ -2362,7 +2418,7 @@ export async function runBots({
       if (!helper) return false
       const buffs = helper.#forStranger(request)
       helper.#orderBuffs(buffs, { askerId: speaker.id })
-      if (pacerFor(this.map).take(helper.plan.name)) setTimeout(() => !stopping && helper.say(`${listBuffs(buffs)}, coming up!`), between(400, 900, this.random))
+      if (pacerFor(this.map).take(helper.plan.name)) later(() => helper.say(`${listBuffs(buffs)}, coming up!`), between(400, 900, this.random))
       return true
     }
 
@@ -2477,7 +2533,7 @@ export async function runBots({
           break
         case "leave":
           reply(pick(lines.partyLeave, this.random))
-          setTimeout(() => !stopping && this.session.partyLeave(), 600)
+          later(() => this.session.partyLeave(), 600)
           break
         case "status": {
           const hpP = this.maxHp ? Math.round((this.hp / this.maxHp) * 100) : 100
@@ -2521,20 +2577,6 @@ export async function runBots({
       if (this.random() < chance && pacerFor(this.map).take(this.plan.name)) this.say(pick(lines[this.plan.role], this.random))
     }
 
-    // The login server remembers an account for a few seconds after it leaves, and refuses it meanwhile.
-    async #characters() {
-      for (let attempt = 1; ; attempt++) {
-        this.session.connect(token, this.plan.username, this.plan.password)
-        try {
-          return await this.until(event => event.type === "characters", "the character list")
-        } catch (error) {
-          this.session.close()
-          if (attempt >= 5) throw error
-          await sleep(4000)
-        }
-      }
-    }
-
     #resetGuild() {
       this.guildId = 0
       this.guildMaster = false
@@ -2551,12 +2593,47 @@ export async function runBots({
       this.lastCampaign = undefined
     }
 
-    async signIn({ quiet = false } = {}) {
+    /**
+     * Signs the bot in when its turn in the line comes, and after a failure again, up to `attempts` times with a
+     * growing wait between them. The login server remembers an account for a few seconds after it leaves, and
+     * refuses it meanwhile.
+     */
+    async signIn({ quiet = false, attempts = 1 } = {}) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await signInLine(() => this.#enter(quiet))
+          break
+        } catch (error) {
+          this.session.close()
+          this.signInFailures++
+          if (stopping || attempt >= attempts) throw error
+        } finally {
+          this.entering = false
+        }
+        await this.#pause(signInWait(this.signInFailures, this.random), { fixed: true })
+      }
+      this.signInFailures = 0
+      // The others (the guilds, the world's snapshot, the errands) only ever meet bots that have been in the world.
+      if (!bots.includes(this)) {
+        bots.push(this)
+        population.add(this)
+      }
+    }
+
+    async #enter(quiet) {
+      // A host that stops while bots wait in the line signs no more of them in.
+      const goOn = () => {
+        if (stopping) throw new Error("The bots are signing out.")
+      }
+      goOn()
+      this.entering = true
       // A disconnected bot may have been expelled while offline. Re-establish membership from server
       // packets before accepting new orders, rather than retaining a stale guild or its orders.
       this.#resetGuild()
       const { plan } = this
-      const list = await this.#characters()
+      this.session.connect(token, plan.username, plan.password)
+      const list = await this.until(event => event.type === "characters", "the character list")
+      goOn()
       const mine = list.characters.find(character => character.name === plan.name) ?? list.characters[0]
       if (!mine) throw new Error(`${plan.name} has no character on this account.`)
       // The map server only sends Zeny when it changes; the character list carries what the bot starts with.
@@ -2581,11 +2658,9 @@ export async function runBots({
       this.session.select(mine.slot)
       // A character server that never sends the bot on to the map (seen when 500 bots signed in again at once after
       // a game server restart) left the session between servers, neither playing nor idle, so `live` never signed
-      // the bot in again. Closing it makes the next turn of `live` start afresh.
-      await this.until(event => event.type === "map", "the map").catch(error => {
-        this.session.close()
-        throw error
-      })
+      // the bot in again. `signIn` closes the session of any sign-in that fails, so the next one starts afresh.
+      await this.until(event => event.type === "map", "the map")
+      this.entering = false
       this.#setGrid(this.map, await sharedMapGrids.get(this.map))
       if (!quiet) log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}/${this.job.archetype}).`)
     }
@@ -2606,7 +2681,7 @@ export async function runBots({
         case "autoRevive":
           this.session.autoRevive()
           aid.sent(this.party, this.accountId, action, now)
-          if (action.emote !== undefined) setTimeout(() => !stopping && this.session.emote(action.emote), 400)
+          if (action.emote !== undefined) later(() => this.session.emote(action.emote), 400)
           this.lastActionAt = now
           return true
         case "respawn":
@@ -3163,11 +3238,19 @@ export async function runBots({
       return { id: npc.id, job: npc.job, position: npc.position, mode: npc.job === npcSprites.warper ? "all" : "towns_only" }
     }
 
+    /** The ways out this bot found shut lately, as the planner takes them. Each opens again after a while. */
+    #blocked() {
+      const now = Date.now()
+      const { blockedShortcuts, blockedEdges } = this
+      for (const shut of [blockedShortcuts, blockedEdges]) pruneTimedMap(shut, now, until => until)
+      return { blockedShortcuts, blockedEdges }
+    }
+
     /**
      * Takes the next step toward `goal` the way a player would: through the map's own warp portals, Kafra
      * teleports, ships and ferries, a Butterfly Wing home, or a town Warper when enabled on the host. A step
      * that does not work (a portal that cannot be reached, an NPC that is absent or will not send this character)
-     * is ruled out and the route is planned again. Returns false when no route is known, so the caller can do something else.
+     * is ruled out for half an hour and the route is planned again. Returns false when no route is known, so the caller can do something else.
      */
     async #followRoute(goal, now) {
       goal = normalizeMapName(goal)
@@ -3202,12 +3285,11 @@ export async function runBots({
           position: this.#livePosition(now),
           visibleWarper: this.#visibleWarper(),
           warperHubs: warperConfig.enabled ? { mode: warperConfig.mode, blockedMaps: activeNoWarper } : undefined,
-          blockedShortcuts: this.blockedShortcuts,
-          blockedEdges: this.blockedEdges,
+          ...this.#blocked(),
           towerCooldownBlocked: now < this.towerCooldownUntil,
           maxCost: 30,
         })
-        route = this.route = { goal, map: this.map, step: plan?.steps[0], replanAt: now + (plan ? 45000 : 60000), tries: 0, since: now }
+        route = this.route = renewRoute(route, { goal, map: this.map, step: plan?.steps[0], now })
         if (!plan && this.unreachableWarnedMap !== `${this.map}>${goal}`) {
           this.unreachableWarnedMap = `${this.map}>${goal}`
           if (roster.length <= 16) log(`${this.plan.name} knows no way from ${this.map} to ${goal}.`)
@@ -3225,13 +3307,13 @@ export async function runBots({
       this.routeNote = `${step.kind} ${step.to ?? ""} at ${step.spot ? `${step.spot.x},${step.spot.y}` : "?"}, try ${route.tries}`
       const giveUp = () => {
         if (activeHunt) trace("route.giveup", this.plan.name, { map: this.map, goal, step: step.kind, to: step.to, spot: step.spot, tries: route.tries, ms: now - route.since })
-        if (step.kind === "warper") this.blockedShortcuts.add(step.shortcutKey)
-        else this.blockedEdges.add(edgeKey(step, this.map))
+        if (step.kind === "warper") this.blockedShortcuts.set(step.shortcutKey, now + blockedForMs)
+        else this.blockedEdges.set(edgeKey(step, this.map), now + blockedForMs)
         this.route = undefined
         return true
       }
       // Three minutes on one step means it is not working (blocked path, a door that stays shut).
-      if (now - route.since > 180000) return giveUp()
+      if (stepFailing(route, step.spot ? distance(this.#livePosition(now), step.spot) : 0, now)) return giveUp()
 
       if (step.kind === "butterflyWing") {
         const wing = findItem(this.inventory, consumables.butterflyWing)
@@ -3310,7 +3392,7 @@ export async function runBots({
       // Cursed Abbey (81), warping back from Prontera each time.
       const level = levelOf(this.plan) - (this.deaths.some(death => now - death.at < 30 * 60000) ? 5 : 0)
       const zones = this.plan.role === "hunter" ? huntZones.filter(zone => fitsLevel(zone.map, level) && !this.#avoids(zone.map, now)) : townZones
-      const costTo = worldCostsFrom(travelGraph, this.map, { maxCost: 12, blockedEdges: this.blockedEdges })
+      const costTo = worldCostsFrom(travelGraph, this.map, { maxCost: 12, ...this.#blocked() })
       const options = []
       for (const zone of zones) {
         if (zone.map === this.map) {
@@ -4067,8 +4149,9 @@ export async function runBots({
     #startGearTrip(now) {
       if (this.plan.career || !combatData.equipment || this.busyDialog || !independent(this) || this.plan.role === "buffer" || now < (this.nextGearAt ?? 0)
         || this.weight >= this.maxWeight * 0.42 || potionCount(this.inventory) < 15) return false
-      const { goals, refine, needsLens, action } = this.#gearPlan()
-      if (action) return false
+      const plan = this.#gearPlan()
+      if (!plan || plan.action) return false
+      const { goals, refine, needsLens } = plan
       if (refine ? this.zeny >= 2000 : needsLens && this.zeny >= 40) {
         // rAthena npc/merchants/refine.txt puts Hollgrehenn in a different room of prt_in from the Tool Dealer.
         const smith = { map: "prt_in", door: { x: 179, y: 184 }, x: 63, y: 60, namePattern: /^Hollgrehenn/i }
@@ -4082,7 +4165,7 @@ export async function runBots({
       if (materials?.length) goals.push(...materials.map(([id]) => id))
       if (!goals.length || population.count("gear") >= Math.max(1, Math.floor(bots.length / 20)) || this.random() >= 0.3) return false
       this.nextGearAt = now + between(10 * 60000, 20 * 60000, this.random)
-      const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 8, blockedEdges: this.blockedEdges, visibleWarper: this.#visibleWarper() })
+      const cost = worldCostsFrom(travelGraph, this.map, { maxCost: 8, ...this.#blocked(), visibleWarper: this.#visibleWarper() })
       const target = chooseGearHunt(goals, combatData.equipment.sources, levelOf(this.plan), map => {
         const distance = cost(map)
         if (distance === undefined) return
@@ -4199,7 +4282,7 @@ export async function runBots({
         return false
       }
       this.errand = { ...errand, since: now, stage: errand.kind === "party" ? "recruit" : "go", tries: 0, stuck: 0, reentries: 0, settleTries: 0 }
-      if (errand.kind === "quest") {
+      if (errand.kind === "quest" && quest) {
         // A quest already under way goes straight back to its hunt; a new one starts at its giver.
         const open = this.questLog.get(quest.id)
         Object.assign(this.errand, {
@@ -4457,8 +4540,8 @@ export async function runBots({
           this.session.partyOption({ expShare: true, itemPickup: true, itemShare: true })
           this.#questNews("formed a leveling party for " + mapName(errand.ground.map) + " with " + joined.map(bot => bot.plan.name).join(", ") + ".")
           const voice = pick(joined, this.random)
-          setTimeout(() => !stopping && voice.say(pick(lines.partyAccept, voice.random)), between(800, 2000, this.random))
-          setTimeout(() => !stopping && this.errand === errand && this.say(pick(lines.partyOff, this.random).replace("%s", mapName(errand.ground.map))), between(3000, 4500, this.random))
+          later(() => voice.say(pick(lines.partyAccept, voice.random)), between(800, 2000, this.random))
+          later(() => this.errand === errand && this.say(pick(lines.partyOff, this.random).replace("%s", mapName(errand.ground.map))), between(3000, 4500, this.random))
           errand.stage = "out"
           return this.#pause(4500)
         }
@@ -4926,7 +5009,7 @@ export async function runBots({
     #questOffer(now) {
       if (now < this.nextQuestAt || this.plan.role === "buffer" || this.plan.role === "battleground") return undefined
       if (this.party || this.guildOrder || !this.position || this.dead) return undefined
-      const costTo = worldCostsFrom(travelGraph, this.map, { maxCost: 8, blockedEdges: this.blockedEdges })
+      const costTo = worldCostsFrom(travelGraph, this.map, { maxCost: 8, ...this.#blocked() })
       const cost = (map, giver) => {
         if ((this.giversOff.get(giver) ?? 0) > now) return undefined
         if (map === this.map) return 0
@@ -5162,7 +5245,7 @@ export async function runBots({
         this.#walkRandom(this.random() < 0.5 ? step : this.position, 28)
         return this.#pause(between(1000, 2200, this.random))
       }
-      const npc = findNamedNpc(this.units.values(), { namePattern: new RegExp(`^${step.npc.split("#")[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(#|$)`), near: step, maxDist: 8 })
+      const npc = findNamedNpc(this.units.values(), { namePattern: new RegExp(`^${step.npc.split("#")[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(#|$)`), near: /** @type {any} */ (step), maxDist: 8 })
       if (distance(this.#livePosition(now), step) > 3) {
         if (!this.#walkToward(step) && ++errand.tries > 10) return this.#endErrand()
         return this.#pause(700)
@@ -5655,7 +5738,7 @@ export async function runBots({
       if (workshopTick(this, now)) return this.#pause(1200)
       if (now >= this.foundingUntil && marketTick(this, now, {
         keep: () => this.#keep(), occupied: () => this.#occupiedPlayerPositions(),
-        walk: spot => this.#walkToward(spot), stopped: () => stopping,
+        walk: spot => this.#walkToward(spot), stopped: () => stopping, later,
       })) return this.#pause(1200)
       if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(this.#combatContext(now,this.position),10).length) {
         // Not on the cell it came in on: bots arrive on the same few cells (the save point, a Warper's landing),
@@ -5856,8 +5939,12 @@ export async function runBots({
       while (!stopping) {
         try {
           if (this.session.idle) {
-            await this.#pause(between(12000, 22000, this.random))
-            if (!stopping) await this.signIn({ quiet: roster.length > 16 })
+            if (this.signInFailures) await this.#pause(signInWait(this.signInFailures, this.random), { fixed: true })
+            else await this.#pause(between(12000, 22000, this.random))
+            // An outage fails for every bot alike, so its reason is said once a minute and not once a bot.
+            if (!stopping) await this.signIn({ quiet }).catch(error => {
+              if (!stopping) reportOnce("bot sign-in", `${quiet ? "Bots" : this.plan.name} cannot sign in and will keep trying: ${error.message.replace(`${this.plan.name} timed`, "Timed")}`)
+            })
             continue
           }
           if (this.worldTrade) {
@@ -5981,18 +6068,20 @@ export async function runBots({
       }
     }
   }
-  const queueTimer = battleground ? setInterval(fillQueues, 3000) : undefined
+  const queueTimer = battleground ? setInterval(() => {
+    try { fillQueues() } catch (error) { reportOnce("battleground queues", error) }
+  }, 3000) : undefined
 
   // Concurrent staggered login waves: smoothly brings up to 1,000 bots online across Rune-Midgarts
   // without overwhelming MariaDB or rAthena's login/char handshake.
   const worldWorker = !battleground
     ? await createWorldWorker({ root, bots, log, onTopology: updateTopology })
     : undefined
-  const quiet = roster.length > 16
-  const { concurrency, staggerMs, reportEvery } = loginWaveTuning(roster.length)
   let nextIndex = 0
   let failed = 0
   let nextReport = reportEvery
+  // Every bot made so far, also those that have not got in yet.
+  const everyone = []
 
   const worker = async slot => {
     await sleep(slot * staggerMs)
@@ -6001,21 +6090,20 @@ export async function runBots({
       if (idx >= roster.length) break
       const plan = roster[idx]
       const bot = new Bot(plan)
+      everyone.push(bot)
       try {
-        await bot.signIn({ quiet })
-        bots.push(bot)
-        population.add(bot)
-        bot.live()
+        // Three tries are over in about as long as the login server remembers an account.
+        await bot.signIn({ quiet, attempts: 3 })
         if (quiet && bots.length >= nextReport) {
           log(`${bots.length} / ${roster.length} bots online…`)
           nextReport += reportEvery
         }
       } catch (error) {
+        if (stopping) break
         failed++
-        if (failed <= 10 || !quiet) log(`${plan.name} could not join: ${error.message}`)
-        bot.session.close()
+        if (failed <= 10 || !quiet) log(`${plan.name} could not join yet and will keep trying: ${error.message}`)
       }
-      await sleep(staggerMs)
+      bot.live()
     }
   }
 
@@ -6024,7 +6112,7 @@ export async function runBots({
     try { guilds.tick() } catch (error) { log("Bot guilds: " + error.message) }
   }, 2500)
   const mapsPopulated = new Set(bots.map(b => b.map).filter(Boolean)).size
-  log(`${bots.length} of ${roster.length} bots are playing across ${mapsPopulated} map${mapsPopulated === 1 ? "" : "s"}${failed ? ` (${failed} failed)` : ""}.`)
+  log(`${bots.length} of ${roster.length} bots are playing across ${mapsPopulated} map${mapsPopulated === 1 ? "" : "s"}${bots.length < roster.length ? ` (${roster.length - bots.length} could not sign in yet and keep trying)` : ""}.`)
 
   /**
    * Sends a squad of signed-in bots after the MVPs of `campaign` (bots/mvps.mjs planCampaign): `leader` and
@@ -6055,13 +6143,13 @@ export async function runBots({
     bots,
     startMvpHunt,
     stop() {
-      const flushed = worldWorker?.stop().catch(error => log(error.message))
+      const flushed = Promise.all([worldWorker?.stop().catch(error => log(error.message)), flushRoster()])
       stopping = true
       clearInterval(guildTimer)
       clearInterval(queueTimer)
       clearInterval(llmTimer)
       clearInterval(humanMapsTimer)
-      for (const bot of bots) bot.stop()
+      for (const bot of everyone) bot.stop()
       return flushed
     },
   }

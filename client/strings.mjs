@@ -158,6 +158,17 @@ export const ui = {
     createUnknown: code => `The server would not create that character (reason ${code}).`,
     rejected: "The character server rejected the sign-in.",
     mapRejected: "The map server rejected the connection.",
+    // Why the map server ended the game (SC_NOTIFY_BAN, clif_authfail_fd in rAthena's clif.cpp), by code.
+    disconnected: {
+      0: "The server ended the connection.",
+      1: "The server is closed.",
+      2: "Someone signed in with this account.",
+      3: "The connection was too slow, so the server ended it.",
+      4: "The server is full. Try again in a few minutes.",
+      8: "The server still has your last sign-in on record. Try again in a few minutes.",
+      // Sent for a Game Master's kick, and to everyone when the server closes down (handle_shutdown in map.cpp).
+      15: "The server disconnected you: it is closing or restarting, or a Game Master did it. Try again in a minute.",
+    },
   },
 
   hud: {
@@ -769,6 +780,7 @@ export const ui = {
     receiverFound: (level, job) => `Lv. ${level} ${job}`,
     attached: (count, max) => `Items (${count} / ${max})`,
     dropHere: "Drag items here from your bag, or use the bag's menu.",
+    detach: "Take off the mail",
     detachHint: "Double-click an item to take it off.",
     send: "Send",
     attach: "Attach to the mail",
@@ -1267,6 +1279,7 @@ export const ui = {
     takeHow: name => `${name}: how many do you want to take out?`,
     storeHow: name => `${name}: how many do you want to store?`,
     store: "Store",
+    take: "Take out",
     tidy: "Tidy all",
     stop: "Stop",
     tidyHint: "Carries everything from the later storages into the earlier ones, so the last storages end up empty.",

@@ -34,6 +34,10 @@ services:
     volumes:
       - ./.bifrost/world/runtime:/bifrost-world:ro
     init: true
+    # A server that crashes ends the container, and without this the game would stay down until the host noticed,
+    # while the links still opened. A stop that was asked for ends with status 0 and stays stopped. One that cannot
+    # start at all is given up after five tries, so the launcher can say so.
+    restart: on-failure:5
     # The servers stop one after another so that everyone online is saved (cleanup in rathena/start.sh), which can
     # take longer than the ten seconds Docker allows by default.
     stop_grace_period: 1m

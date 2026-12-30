@@ -3,6 +3,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { LuaTable, SymbolTable, decoders, isBytecode, loadLua, parseBytecode, parseLuaText, redecode, toJS } from "../lua/index.mjs"
+import { createLua } from "../lua/vm.mjs"
 import { decodeCp949 } from "../lua/cp949.mjs"
 
 // --- a tiny luac: just enough to write test programs ---------------------------------------------------
@@ -229,4 +230,18 @@ test("real client scripts run in the interpreter", { skip: !gameDir && "BIFROST_
   } finally {
     await assets.close()
   }
+})
+
+test("a script that never ends is stopped, and each call starts with a full budget", () => {
+  const { op, abc, abx } = formats[0x51]
+  // JMP back to itself; sBx is stored with 131071 added.
+  const endless = compile(0x51, { k: [], code: [abx(22, 0, 131071 - 1), abc(op.RETURN, 0, 1, 0)] })
+  assert.throws(() => createLua({ budget: 10000 }).runChunk(parseBytecode(endless).main), /runs too long/)
+  // `f = function() end` then f() again and again: ten times the budget in all, never more than it in one call.
+  const calls = createLua({ budget: 10 })
+  calls.runChunk(parseBytecode(compile(0x51, {
+    k: ["f"], protos: [{ k: [], code: [abc(op.RETURN, 0, 1, 0)] }],
+    code: [abx(op.CLOSURE, 0, 0), abx(op.SETGLOBAL, 0, 0), abc(op.RETURN, 0, 1, 0)],
+  })).main)
+  for (let i = 0; i < 100; i++) calls.call(calls.globals.get("f"))
 })

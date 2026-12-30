@@ -9,6 +9,7 @@ import { el } from "./dom.mjs"
 import { readDrag, startDrag } from "./drag.mjs"
 import { bar } from "./hud.mjs"
 import { gameIcon, icon, itemPicture } from "./icons.mjs"
+import { openMenu } from "./menu.mjs"
 import { attachTooltip, hideTooltip } from "./tooltip.mjs"
 import { createWindow } from "./window.mjs"
 
@@ -18,6 +19,8 @@ export { itemDisplayName }
 export const usable = new Set([0, 2, 11, 18])
 export const gear = new Set([4, 5, 7, 8, 10, 12])
 export const cardKind = 6
+// How long the server gets to say what a card fits before the window takes its silence for "nothing".
+const cardAnswerMs = 1000
 const tabOf = kind => (usable.has(kind) ? "items" : gear.has(kind) ? "equipment" : "other")
 
 export const cardIdsOf = item => (item?.cards ?? []).filter(id => id > 0 && id !== 254 && id !== 255)
@@ -240,7 +243,14 @@ function shareOnShift(node, item, onShare) {
   })
 }
 
-export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onInspect, onCompoundDrop, onShare, offered = false, drag = "item" }) {
+/** What a tap on an item in the storage or the cart offers: a double tap on so small a slot is easily missed. */
+export const takeOutMenu = (infoOf, onTake, onInspect) => (item, x, y) => openMenu(x, y, [
+  { label: ui.storage.take, action: () => onTake(item) },
+  { label: ui.inventory.inspect, action: () => onInspect?.(infoOf(item.id), item) },
+], itemDisplayName(infoOf(item.id), item))
+
+// `onMenu` opens on a right click and on a tap; `onTouchMenu` only for a finger, where a right click inspects the item.
+export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onTouchMenu, onInspect, onCompoundDrop, onShare, offered = false, drag = "item" }) {
   const labelName = itemDisplayName(info, item)
   const [refMark, cardMark] = slotGearMarks(item)
   const node = el("div", {
@@ -259,7 +269,8 @@ export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onIns
     const box = node.getBoundingClientRect()
     const x = event.clientX || (box.left + box.width / 2)
     const y = event.clientY || (box.top + box.height / 2)
-    if (onMenu) onMenu(item, x, y)
+    const menu = onMenu ?? onTouchMenu
+    if (menu) menu(item, x, y)
     else onInspect?.(info, item)
   })
   node.addEventListener("dblclick", event => { if (!(event.shiftKey && onShare)) onActivate?.(item) })
@@ -271,7 +282,8 @@ export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onIns
   })
   node.addEventListener("contextmenu", event => {
     event.preventDefault()
-    if (onMenu) onMenu(item, event.clientX, event.clientY)
+    const menu = onMenu ?? (touchTap ? onTouchMenu : undefined)
+    if (menu) menu(item, event.clientX, event.clientY)
     else onInspect?.(info, item)
   })
   node.addEventListener("dragstart", event => startDrag(event, { kind: drag, index: item.index, id: item.id, isCard: item.kind === cardKind }))
@@ -729,10 +741,21 @@ export function createCardCompoundWindow({ state, locale, assets, session, onIns
   })
   let renderSeq = 0
   let requeryAfterUnequip = null
+  let unanswered
 
   async function render() {
     const flow = state.cardCompound
-    if (!flow || flow.targets === undefined) return win.close()
+    if (!flow) return win.close()
+    if (flow.targets === undefined) {
+      // rAthena answers only when the card fits something that is not worn (clif_use_card in clif.cpp). Without an
+      // answer the window says that nothing fits, and what to take off first.
+      renderSeq++
+      clearTimeout(unanswered)
+      unanswered = setTimeout(() => {
+        if (state.cardCompound === flow) state.apply({ type: "cardTargets", indices: [] })
+      }, cardAnswerMs)
+      return
+    }
     const card = state.items.get(flow.cardIndex)
     if (!card) return win.close()
     const seq = ++renderSeq
@@ -780,9 +803,11 @@ export function createCardCompoundWindow({ state, locale, assets, session, onIns
       }
     } else {
       list.append(el("p", { class: "empty-note", textContent: ui.inventory.compoundEmpty }))
+      // Only gear this card goes on: taking off a weapon does nothing for a card made for armor.
+      const place = wearLocation(undefined, cardInfo)
       const wornOpen = worn.filter(item => {
         const info = locale.item(item.id)
-        return (info.slots ?? 0) > cardIdsOf(item).length
+        return (!place || (item.equipped & place)) && (info.slots ?? 0) > cardIdsOf(item).length
       })
       if (wornOpen.length) {
         list.append(el("p", { class: "compound-note", textContent: ui.inventory.compoundWornHint }))

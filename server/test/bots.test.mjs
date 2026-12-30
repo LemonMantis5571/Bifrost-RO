@@ -1423,3 +1423,49 @@ test("item links in messages to bots are replaced with item names", () => {
   assert.equal(readableChat(`Nyx : look ${link}`, items), "Nyx : look [+7 Knife [3]]")
   assert.equal(readableChat(`Nyx : ${link}`, undefined), "Nyx : [+7 an item]", "without the host's item names")
 })
+
+test("a step of a route keeps its time and tries when the plan is renewed, and fails after three minutes without headway", async () => {
+  const { renewRoute, stepFailing } = await import("../bots/travel.mjs")
+  const portal = { kind: "portal", to: "prt_fild05", spot: { x: 22, y: 203 } }
+  let now = 1000000
+  const plan = (route, step = portal, goal = "geffen") => renewRoute(route, { goal, map: "prontera", step, now })
+  let route = plan(undefined)
+  route.tries = 5
+  let failed = false
+  // Every turn takes two seconds and the plan is made anew every 45, always with the same first step.
+  for (let turn = 0; turn < 88 && !failed; turn++) {
+    now += 2000
+    if (now >= route.replanAt) route = plan(route, { ...portal })
+    failed = stepFailing(route, 60, now)
+    if (turn === 0) route.tries = 5
+  }
+  assert.equal(failed, false, "not before three minutes")
+  assert.equal(route.tries, 5)
+  now += 8000
+  assert.equal(stepFailing(route, 60, now), true)
+  // Another step, or the same one from another map, starts afresh.
+  assert.equal(plan(route, { ...portal, to: "prt_fild08" }).tries, 0)
+  assert.equal(renewRoute(route, { goal: "geffen", map: "izlude", step: portal, now }).since, now)
+  assert.equal(renewRoute(route, { goal: "geffen", map: "prontera", step: undefined, now }).replanAt, now + 60000)
+})
+
+test("a long walk that gets nearer does not fail, and neither does one a fight interrupts", async () => {
+  const { renewRoute, stepFailing } = await import("../bots/travel.mjs")
+  const step = { kind: "portal", to: "prt_fild05", spot: { x: 22, y: 203 } }
+  let now = 1000000
+  const route = renewRoute(undefined, { goal: "geffen", map: "prontera", step, now })
+  for (let away = 300; away > 0; away -= 2) assert.equal(stepFailing(route, away, now += 2000), false)
+  now += 10 * 60000
+  assert.equal(stepFailing(route, 1, now), false)
+})
+
+test("a way out found shut opens again: the planner takes a Map of when", async () => {
+  const { blockedForMs, buildTravelGraph, edgeKey, planWorldRoute } = await import("../bots/travel.mjs")
+  const { pruneTimedMap } = await import("../bots/scale.mjs")
+  const graph = buildTravelGraph({ prontera: [[22, 203, "prt_fild05"]], prt_fild05: [[1, 1, "prontera"]] })
+  const [step] = planWorldRoute(graph, "prontera", "prt_fild05").steps
+  const blockedEdges = new Map([[edgeKey(step, "prontera"), 1000 + blockedForMs]])
+  assert.equal(planWorldRoute(graph, "prontera", "prt_fild05", { blockedEdges }), undefined)
+  pruneTimedMap(blockedEdges, 1000 + blockedForMs, until => until)
+  assert.ok(planWorldRoute(graph, "prontera", "prt_fild05", { blockedEdges }))
+})

@@ -12,7 +12,7 @@ const monsterFolder = String.fromCodePoint(0xbaac, 0xc2a4, 0xd130)
 // Shield views 1 to 4 are the classic shields; every other view has a file named after its number.
 const classicShields = { 1: "_가드", 2: "_버클러", 3: "_쉴드", 4: "_미러쉴드" }
 
-async function loadTables(read, files) {
+async function loadTables(read, files, unreadable) {
   // Runs the scripts once per decoder: the archive spells a few rare syllables the euc-kr way, and the
   // spelling has to match the archive's for the file to be found.
   const runs = []
@@ -20,7 +20,13 @@ async function loadTables(read, files) {
     const globals = new LuaTable()
     for (const file of files) {
       const bytes = await read(tables + file)
-      if (bytes) loadLua(bytes, { globals, decode })
+      if (!bytes) continue
+      // Without one of these tables the pieces it names are not drawn, which is no reason not to start.
+      try {
+        loadLua(bytes, { globals, decode })
+      } catch (error) {
+        if (!runs.length) unreadable?.(tables + file, error)
+      }
     }
     runs.push(globals)
   }
@@ -38,16 +44,16 @@ const spellings = (runs, name) => runs.map(globals => byId(toJS(globals.get(name
 
 /**
  * appearance.json's `equipment` part.
- * @param {{ read: (name: string) => Promise<Uint8Array|undefined>, catalog: { hasAsset(name: string): boolean }, names: Iterable<string>, log?: Function }} input
+ * @param {{ read: (name: string) => Promise<Uint8Array|undefined>, catalog: { hasAsset(name: string): boolean }, names: Iterable<string>, log?: Function, unreadable?: (name: string, error: Error) => void }} input
  */
-export async function buildEquipment({ read, catalog, names, log }) {
+export async function buildEquipment({ read, catalog, names, log, unreadable }) {
   const equipment = {
     weapons: {}, weaponBase: {}, shields: { ...classicShields }, numberedShield: "_방패",
     accessories: {}, accessoryFolder: { male: `악세사리/${genderMark.male}/${genderMark.male}`, female: `악세사리/${genderMark.female}/${genderMark.female}` },
     robes: {}, robeFolder: "로브",
   }
 
-  const weaponRuns = await loadTables(read, ["weapontable.lub", "weapontable_f.lub"])
+  const weaponRuns = await loadTables(read, ["weapontable.lub", "weapontable_f.lub"], unreadable)
   // Weapon files carry the job's name, so they cannot be checked here; the client falls back to the
   // weapon's basic kind when a job has no file for a particular weapon.
   for (const [names, expansion] of weaponRuns.map(globals => [byId(toJS(globals.get("WeaponNameTable"))), byId(toJS(globals.get("Expansion_Weapon_IDs")))])) {
@@ -55,7 +61,7 @@ export async function buildEquipment({ read, catalog, names, log }) {
     for (const [id, base] of Object.entries(expansion)) if (typeof base === "number") equipment.weaponBase[id] = base
   }
 
-  const accessoryRuns = await loadTables(read, ["accessoryid.lub", "accname.lub", "accname_f.lub"])
+  const accessoryRuns = await loadTables(read, ["accessoryid.lub", "accname.lub", "accname_f.lub"], unreadable)
   let missingAccessories = 0
   const accessoryNames = spellings(accessoryRuns, "AccNameTable")
   for (const id of new Set(accessoryNames.flatMap(table => Object.keys(table)))) {
@@ -71,7 +77,7 @@ export async function buildEquipment({ read, catalog, names, log }) {
   for (const name of names) {
     if (name.startsWith(robePrefix)) robeFolders.add(name.slice(robePrefix.length).split("/")[0])
   }
-  const robeRuns = await loadTables(read, ["spriterobeid.lub", "spriterobename.lub", "spriterobename_f.lub"])
+  const robeRuns = await loadTables(read, ["spriterobeid.lub", "spriterobename.lub", "spriterobename_f.lub"], unreadable)
   const robeNames = spellings(robeRuns, "RobeNameTable")
   for (const id of new Set(robeNames.flatMap(table => Object.keys(table)))) {
     const found = robeNames.map(table => table[id]).find(name => typeof name === "string" && name && robeFolders.has(name.toLowerCase()))
@@ -81,7 +87,7 @@ export async function buildEquipment({ read, catalog, names, log }) {
   // A pet wearing its accessory is its own monster pictures moved by another act file, which petinfo's
   // PetAccActNameTable names by the accessory's look (the value rAthena sends as the pet's lower headgear).
   equipment.petAccessories = {}
-  const petRuns = await loadTables(read, ["petinfo.lub"])
+  const petRuns = await loadTables(read, ["petinfo.lub"], unreadable)
   const petAccessoryNames = spellings(petRuns, "PetAccActNameTable")
   for (const id of new Set(petAccessoryNames.flatMap(table => Object.keys(table)))) {
     const found = petAccessoryNames.map(table => table[id])

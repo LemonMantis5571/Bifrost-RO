@@ -1,6 +1,6 @@
 // UI preferences use local storage immediately and an authenticated host backup after entering the game.
 // Cloudflare Quick Tunnels change browser origins, so localStorage alone cannot keep a player's settings.
-export const preferenceKey = key => /^(?:bifrost\.(?:keys|display|sound|toggles|macros|emblems|menu|questTracker|storage\.order|skillbar(?:\.original|\.rows)?|window\.[a-zA-Z0-9_-]+|quests\.shown\..{1,40}))$/.test(key)
+export const preferenceKey = key => /^(?:bifrost\.(?:keys|display|sound|toggles|macros|emblems|menu|chat|questTracker|homunculus\.ai|mercenary\.ai|gearSets\.\d{1,10}|storage\.order|skillbar(?:\.original|\.rows)?|window\.[a-zA-Z0-9_-]+|quests\.shown\..{1,40}))$/.test(key)
 const ownerKey = "bifrost.preferences.owner"
 
 export function createPreferenceStorage(backing) {
@@ -139,6 +139,13 @@ export function createPreferenceSync({ invite, whisper, storage = preferences, f
       }
     },
     stop() {
+      // What was changed in the last moment before leaving is sent now: nothing sends it later, and the next visit
+      // would bring the older settings back.
+      if (loaded && revision !== savedRevision) {
+        clearTimeout(timer)
+        savingRun = undefined
+        save(generation)
+      }
       onAuthenticated(undefined)
       generation++
       accountId = undefined

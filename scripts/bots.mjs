@@ -83,18 +83,34 @@ async function main() {
   }
   const rathena = path.join(root, ".bifrost", "rathena")
   const mapCache = await openMapCache(["db/import/map_cache.dat", "db/pre-re/map_cache.dat", "db/map_cache.dat"].map(file => path.join(rathena, file)))
-  const crew = await runBots({
-    url, token, count, root, log, cells: async name => await customMapCells(root,name) ?? mapCache.cells(name),
-    battleground: battleground ? { tier } : undefined,
-  })
-
+  // Ready before the sign-ins, which take minutes for hundreds of bots: a host that ended meanwhile left them behind.
+  let crew
+  let leaving = false
   const stop = async () => {
-    await crew.stop()
+    if (leaving) return
+    leaving = true
+    await crew?.stop()
     log("The bots have signed out.")
     setTimeout(() => process.exit(0), 300)
   }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
+  // Started by the host: leave with it, even when it did not get the chance to say so.
+  const parent = Number(process.env.BIFROST_PARENT)
+  if (parent) {
+    setInterval(() => {
+      try {
+        process.kill(parent, 0)
+      } catch {
+        stop()
+      }
+    }, 3000).unref()
+  }
+  crew = await runBots({
+    url, token, count, root, log, cells: async name => await customMapCells(root,name) ?? mapCache.cells(name),
+    battleground: battleground ? { tier } : undefined,
+  })
+
   // Another tier signs the crew out once no bot is in a match, and the host starts the next crew with it.
   const leave = setInterval(() => {
     if (wanted === tier || inMatch(crew.bots)) return
@@ -109,20 +125,11 @@ async function main() {
       log(`${bot.plan.name} (${bot.plan.job}): ${bot.map} ${at}, hp ${bot.hp}/${bot.maxHp}${bot.dead ? ", dead" : ""}${bot.camp ? `, team ${bot.camp}` : ""}${bot.guildId ? `, guild ${bot.guildId}` : ""}${bot.plan.role === "battleground" ? `, queue ${bot.queue}` : ""}${bot.session.idle ? ", signed out" : ""}`)
     }
   })
-  // Started by the host: leave with it, even when it did not get the chance to say so.
-  const parent = Number(process.env.BIFROST_PARENT)
-  if (parent) {
-    setInterval(() => {
-      try {
-        process.kill(parent, 0)
-      } catch {
-        stop()
-      }
-    }, 3000).unref()
-  }
 }
 
 main().catch(error => {
   recordFatal("fatal", error)
   process.exitCode = 1
+  // The host's messages (`wanted` above) would keep a process alive that has no bots.
+  if (process.connected) process.disconnect()
 })

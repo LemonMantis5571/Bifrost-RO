@@ -17,6 +17,8 @@
     "client/emotions.mjs",
     "client/mvp.mjs",
     "client/protocol.mjs",
+    "server/bots.mjs",
+    "server/bots/node.d.ts",
     "server/bots/types.d.ts",
     "server/bots/biolab.mjs",
     "server/bots/careers.mjs",

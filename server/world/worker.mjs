@@ -1,15 +1,23 @@
 // File IPC connects the existing bot process to the host without per-bot HTTP servers or database polling.
-import { readdir, unlink, stat } from 'node:fs/promises'
+import { readdir, unlink, stat, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { loadMarketPrices } from './economy.mjs'
-import { atomicJson, readJson } from './store.mjs'
+import { askedForMs, atomicJson, modifiedAt, readJson } from './store.mjs'
 import { botGuildIds } from '../bots/guilds.mjs'
 export async function createWorldWorker({root,bots,log=()=>{},onTopology=()=>{}}) {
   const folder=path.join(root,'.bifrost','world')
   const lives=await readJson(path.join(folder,'lives.json'),{})
   const prices=await loadMarketPrices(root)
   const news=[]
-  let busy=false,stopped=false,ticks=0,topologyKey
+  let busy=false,stopped=false,ticks=0,topologyKey,publishedAt=0
+  // Writes a file only when its text differs from what this process last wrote there; an unchanged one gets a new date.
+  const written=new Map()
+  async function publish(name,value,extra={}){
+    const file=path.join(folder,name),text=JSON.stringify(value)
+    if(written.get(name)===text&&await utimes(file,new Date(),new Date()).then(()=>true,()=>false))return
+    await atomicJson(file,{...extra,...value})
+    written.set(name,text)
+  }
   const settings=()=>readJson(path.join(folder,'settings.json'),{companions:{},economy:{enabled:false}})
   async function tick(){
     if(busy||stopped)return
@@ -38,13 +46,21 @@ export async function createWorldWorker({root,bots,log=()=>{},onTopology=()=>{}}
         await unlink(file)
       }
       if(++ticks%5===0){
+        for(const bot of bots){if(bot.life)lives[bot.plan.username]=bot.life;while(bot.worldNews?.length){const item=bot.worldNews.shift();news.push({...item,bot:bot.plan.name,at:Date.now()})}}
+        news.splice(0,Math.max(0,news.length-60))
+        if(ticks%60===0)await publish('lives.json',lives)
+      }
+      // The snapshot is for whoever looks (store.mjs `snapshot`): at once for the first look, then every five seconds.
+      // While nobody does, its text is not kept either. One is written at the start all the same: a first look that
+      // found no file at all would take it that no bots run, and the Field Journal would say so.
+      const now=Date.now()
+      if(publishedAt&&now-await modifiedAt(path.join(folder,'runtime.asked'))>askedForMs)written.delete('runtime.json')
+      else if(now-publishedAt>=4500){
+        publishedAt=now
         // A bot's guild is marked as one of Bifrost's bot guilds, or a player's guild it was invited into.
         const botGuilds=botGuildIds(bots)
         const views=bots.map(bot=>bot.worldView?.()).filter(Boolean).map(view=>view.guildId?{...view,botGuild:botGuilds.has(view.guildId)}:view)
-        for(const bot of bots){if(bot.life)lives[bot.plan.username]=bot.life;while(bot.worldNews?.length){const item=bot.worldNews.shift();news.push({...item,bot:bot.plan.name,at:Date.now()})}}
-        news.splice(0,Math.max(0,news.length-60))
-        await atomicJson(path.join(folder,'runtime.json'),{at:Date.now(),bots:views,news})
-        if(ticks%60===0)await atomicJson(path.join(folder,'lives.json'),lives)
+        await publish('runtime.json',{bots:views,news},{at:now})
       }
       if(ticks%60===0){
         const files=await readdir(path.join(folder,'outbox')).catch(()=>[])

@@ -157,6 +157,8 @@ export class DamageNumbers {
     this.layer = layer
     this.shown = []
     this.tinted = new Map()
+    // Crisp pictures that have left the screen, the one that left longest ago first, to be shown again (#face).
+    this.spare = []
     this.crisp = true
   }
 
@@ -167,18 +169,26 @@ export class DamageNumbers {
    */
   set sharp(value) {
     this.crisp = Boolean(value)
+    if (!this.crisp) this.spare = []
   }
 
-  /** Reads the pictures from the install; resolves to false when it lacks them (the scene then keeps its plain text). */
+  /**
+   * Reads the pictures from the install; resolves to false when it lacks them (the scene then keeps its plain text). When they
+   * only failed to arrive, the next call (the next map) asks for them again.
+   */
   load() {
     this.loading ??= (async () => {
-      const [{ parseSpr }, { parseAct }] = await Promise.all([import("../formats/spr.mjs"), import("../formats/act.mjs")])
-      const frames = async name => parseSpr(await this.assets.bytes(`${FOLDER}${name}.spr`)).frames
-      const [digits, words, act] = await Promise.all([frames(DIGITS), frames("msg"), this.assets.bytes(`${FOLDER}msg.act`).then(parseAct)])
-      this.pictures = { digits, words, lucky: act.actions[LUCKY_ACTION] }
+      const [{ parseSpr }, { parseAct }, digits, words, act] = await Promise.all([
+        import("../formats/spr.mjs"), import("../formats/act.mjs"),
+        ...[`${DIGITS}.spr`, "msg.spr", "msg.act"].map(file => this.assets.bytes(FOLDER + file)),
+      ]).catch(error => {
+        this.loading = undefined
+        throw error
+      })
+      this.pictures = { digits: parseSpr(digits).frames, words: parseSpr(words).frames, lucky: parseAct(act).actions[LUCKY_ACTION] }
       return true
     })().catch(error => {
-      console.warn("The install has no damage pictures; numbers stay plain text.", error)
+      console.warn("The damage pictures could not be read; numbers stay plain text.", error)
       return false
     })
     return this.loading
@@ -232,7 +242,7 @@ export class DamageNumbers {
   /** Places every number for this frame; `project(point)` gives CSS pixels on the canvas, `up` and `right` the camera's axes. */
   update(now, project, up, right) {
     this.shown = this.shown.filter(each => {
-      if (now >= each.ends) { for (const node of each.nodes) node.remove(); return false }
+      if (now >= each.ends) { this.#remove(each); return false }
       const ticks = Math.max(0, (now - each.start) / TICK)
       if (each.follow) {
         const [x, , z] = each.follow(now) ?? each.anchor
@@ -282,8 +292,21 @@ export class DamageNumbers {
   }
 
   clear() {
-    for (const each of this.shown) for (const node of each.nodes) node.remove()
+    for (const each of this.shown) this.#remove(each)
     this.shown = []
+  }
+
+  /** Lets go of every picture kept: the browser may have emptied them when it took the graphics card away. */
+  restore() {
+    this.tinted.clear()
+    this.spare = []
+    this.small = undefined
+  }
+
+  #remove({ nodes, faces }) {
+    for (const node of nodes) node.remove()
+    if (this.crisp) this.spare.push(...faces.filter(face => face.times))
+    this.spare.splice(0, this.spare.length - SPARE)
   }
 
   #add(entry) {
@@ -326,36 +349,54 @@ export class DamageNumbers {
 
   // A whole number in a colour, its digits PITCH apart. No comma, minus or plus: the game has none.
   #number(value, colour) {
-    const pictures = String(Math.max(0, Math.floor(value))).split("").map(each => this.#tint(this.pictures.digits[Number(each)], COLOURS[colour]))
+    const digits = String(Math.max(0, Math.floor(value)))
+    const pictures = digits.split("").map(each => this.#tint(this.pictures.digits[Number(each)], COLOURS[colour]))
     const high = Math.max(...pictures.map(each => each.height)), widest = Math.max(...pictures.map(each => each.width))
-    const canvas = Object.assign(document.createElement("canvas"), { width: PITCH * (pictures.length - 1) + widest, height: high })
-    const pen = canvas.getContext("2d")
-    pictures.forEach((each, index) => pen.drawImage(each, Math.round(widest / 2 + index * PITCH - each.width / 2), (high - each.height) >> 1))
-    return this.#grown(canvas)
+    return this.#face(`${digits} ${colour}`, PITCH * (pictures.length - 1) + widest, high, pen => {
+      pictures.forEach((each, index) => pen.drawImage(each, Math.round(widest / 2 + index * PITCH - each.width / 2), (high - each.height) >> 1))
+    })
   }
 
   #word(index, colour) {
     const picture = this.#tint(this.pictures.words[index], colour)
-    const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height })
-    canvas.getContext("2d").drawImage(picture, 0, 0)
-    return this.#grown(canvas)
+    return this.#face(`word ${index} ${colour}`, picture.width, picture.height, pen => pen.drawImage(picture, 0, 0))
   }
 
-  // A picture made CRISP times larger with whole pixels when the numbers are crisp; `times` says how many, for place().
-  #grown(canvas) {
-    if (!this.crisp) return canvas
-    const grown = Object.assign(document.createElement("canvas"), { width: canvas.width * CRISP, height: canvas.height * CRISP })
-    const pen = grown.getContext("2d")
-    pen.imageSmoothingEnabled = false
-    pen.drawImage(canvas, 0, 0, grown.width, grown.height)
-    grown.times = CRISP
-    return grown
+  // A canvas with the picture that `paint(pen)` draws, made CRISP times larger with whole pixels when the numbers are crisp;
+  // `times` says how many, for place(). The larger ones take a few hundred kilobytes each and a siege shows dozens a second,
+  // so those that have left the screen are used again: as they are for the same `key`, painted over for another of their size.
+  #face(key, width, height, paint) {
+    const canvas = (wide, high) => Object.assign(document.createElement("canvas"), { width: wide, height: high })
+    if (!this.crisp) {
+      const plain = canvas(width, height)
+      paint(plain.getContext("2d"))
+      return plain
+    }
+    const take = fits => {
+      const index = this.spare.findIndex(fits)
+      return index < 0 ? undefined : this.spare.splice(index, 1)[0]
+    }
+    let face = take(each => each.key === key)
+    if (!face) {
+      this.small ??= canvas(width, height)
+      Object.assign(this.small, { width, height }) // a canvas is emptied when its size is set
+      paint(this.small.getContext("2d"))
+      face = take(each => each.width === width * CRISP && each.height === height * CRISP) ?? canvas(width * CRISP, height * CRISP)
+      const pen = face.getContext("2d")
+      pen.imageSmoothingEnabled = false
+      pen.clearRect(0, 0, face.width, face.height)
+      pen.drawImage(this.small, 0, 0, face.width, face.height)
+    }
+    return Object.assign(face, { times: CRISP, key, hidden: false })
   }
 }
 
 // How many times larger crisp pictures are made before they are drawn smoothly at their size: more screen pixels than a picture
 // pixel ever takes when a number pops in at the default zoom, so there they are only ever shrunk.
 const CRISP = 12
+
+// How many of them are kept after they have left the screen, about 12 MB.
+const SPARE = 24
 
 // CSS pixels per picture pixel rounded to a whole number of the screen's own pixels, at least one.
 export const wholePixels = scale => Math.max(1, Math.round(scale * devicePixelRatio)) / devicePixelRatio

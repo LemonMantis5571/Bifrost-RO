@@ -1,18 +1,22 @@
 // One host process owns world configuration; bot workers publish separate snapshots and consume commands.
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { writeWhole } from '../files.mjs'
 export async function readJson(file, fallback) {
   try { return JSON.parse(await readFile(file, 'utf8')) } catch (error) { if (error.code === 'ENOENT') return fallback; throw error }
 }
-export async function atomicJson(file, value) {
-  await mkdir(path.dirname(file), { recursive: true })
-  const temporary = `${file}.${randomUUID()}.tmp`
-  await writeFile(temporary, JSON.stringify(value), { mode: 0o600 })
-  await rename(temporary, file)
-}
+export const atomicJson = (file, value) => writeWhole(file, JSON.stringify(value))
+// The snapshot of every bot (616 KB for 500 of them) is written only while somebody looks at it: each look leaves
+// its time on `runtime.asked`, and the bots' process writes runtime.json while the last one is this recent
+// (worker.mjs). Written every five seconds whether read or not, it came to ten gigabytes a day.
+export const askedForMs = 30000
+export const modifiedAt = async file => (await stat(file).catch(() => undefined))?.mtimeMs ?? 0
 export function worldStore(root) {
   const folder = path.join(root, '.bifrost', 'world')
+  const runtime = path.join(folder, 'runtime.json')
+  let askedAt = 0
+  let unansweredAt = 0
   let tail = Promise.resolve()
   let sequence=0
   return {
@@ -33,7 +37,25 @@ export function worldStore(root) {
       await atomicJson(path.join(folder, 'inbox', `${id}.json`), { ...command, id, at: Date.now(), sequence: ++sequence })
       return id
     },
-    snapshot: () => readJson(path.join(folder, 'runtime.json'), { at: 0, bots: [], news: [] }),
+    // What the bots are doing, a few seconds old at most. The first look after a pause finds an old copy and waits
+    // for the next, which the bots write within a second or two. When none comes they are not running, and the
+    // looks of the next half minute take the old copy as it is.
+    async snapshot({ waitMs = 3000 } = {}) {
+      if (Date.now() - askedAt > 5000) {
+        askedAt = Date.now()
+        await mkdir(folder, { recursive: true })
+        await writeFile(path.join(folder, 'runtime.asked'), '')
+      }
+      const fresh = async () => Date.now() - await modifiedAt(runtime) < 10000
+      let current = await fresh()
+      if (!current && await modifiedAt(runtime) && Date.now() - unansweredAt > askedForMs) {
+        for (const until = Date.now() + waitMs; !current && Date.now() < until; current = await fresh()) await new Promise(resolve => setTimeout(resolve, 200))
+        if (!current) unansweredAt = Date.now()
+      }
+      const snapshot = await readJson(runtime, { at: 0, bots: [], news: [] })
+      // One the bots found unchanged keeps its text and gets a new date.
+      return { ...snapshot, at: Math.max(snapshot.at, Math.floor(await modifiedAt(runtime))) }
+    },
   }
 }
 export const owns = (entry, actor) => entry?.owner?.accountId === actor.accountId && entry?.owner?.characterId === actor.characterId

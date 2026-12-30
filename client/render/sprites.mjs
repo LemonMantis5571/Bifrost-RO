@@ -12,6 +12,8 @@ const maxAtlas = 4096
 // Position, texture coordinate, colour and the world position of the feet the sprite stands on.
 const floatsPerVertex = 12
 const floatsPerQuad = floatsPerVertex * 6
+// How many quads go to the graphics card in one piece.
+const quadsPerUpload = 4000
 
 /**
  * Where each picture goes in one texture. Shelf packing, tallest first, with `gutter` empty pixels round
@@ -75,11 +77,13 @@ export class SpriteSheet {
   // with this sheet keeps it, and finds the new pictures in it.
   build(spr, smooth = 1) {
     const gl = this.gl
-    // A sprite too large to fit when smoothed is smoothed less, or not at all.
+    // Some phones take no texture as large as ours may be. A sprite too large to fit when smoothed is smoothed less, or
+    // not at all.
+    const side = Math.min(maxAtlas, gl.getParameter(gl.MAX_TEXTURE_SIZE) || maxAtlas)
     let scale = smooth
     let packed
     for (;;) {
-      packed = packFrames(spr.frames.map(frame => ({ width: frame.width * scale, height: frame.height * scale })), scale)
+      packed = packFrames(spr.frames.map(frame => ({ width: frame.width * scale, height: frame.height * scale })), scale, side)
       if (packed.fits || scale <= 1) break
       scale /= 2
     }
@@ -207,7 +211,7 @@ export class SpriteRenderer {
   #program
   #vertexArray
   #buffers
-  #scratch = new Float32Array(floatsPerQuad * 4000)
+  #scratch = new Float32Array(floatsPerQuad * quadsPerUpload)
   // Whether sprites keep their pixels crisp when drawn larger than they are.
   sharp = true
 
@@ -253,24 +257,25 @@ export class SpriteRenderer {
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)
-    let batchStart = 0
+    // Everyone goes to the graphics card in one piece, and every run of one sheet is drawn from its place in that. A run
+    // written over the one before it would make some drivers wait until that one is drawn.
     let lastSheet
-    while (batchStart < quads.length) {
-      const sheet = quads[batchStart].sheet
-      let end = batchStart
+    for (let from = 0; from < quads.length; from += quadsPerUpload) {
+      const until = Math.min(quads.length, from + quadsPerUpload)
       let floats = 0
-      while (end < quads.length && quads[end].sheet === sheet && floats + floatsPerQuad <= this.#scratch.length) {
-        floats = write(this.#scratch, floats, quads[end])
-        end++
+      for (let index = from; index < until; index++) floats = write(this.#scratch, floats, quads[index])
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#scratch, 0, floats)
+      for (let first = from, end; first < until; first = end) {
+        const { sheet } = quads[first]
+        end = first + 1
+        while (end < until && quads[end].sheet === sheet) end++
+        if (sheet !== lastSheet) {
+          gl.bindTexture(gl.TEXTURE_2D, sheet.texture)
+          gl.uniform2f(uniforms.uSheetSize, sheet.size[0], sheet.size[1])
+          lastSheet = sheet
+        }
+        gl.drawArrays(gl.TRIANGLES, (first - from) * 6, (end - first) * 6)
       }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#scratch.subarray(0, floats))
-      if (sheet !== lastSheet) {
-        gl.bindTexture(gl.TEXTURE_2D, sheet.texture)
-        gl.uniform2f(uniforms.uSheetSize, sheet.size[0], sheet.size[1])
-        lastSheet = sheet
-      }
-      gl.drawArrays(gl.TRIANGLES, 0, floats / floatsPerVertex)
-      batchStart = end
     }
     gl.depthMask(true)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)

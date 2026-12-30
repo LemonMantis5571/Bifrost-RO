@@ -67,6 +67,11 @@ export function createHomunculus({ state, session, locale, assets, onNotice, onC
     x: Math.max(20, innerWidth - 400), y: 120, width: 356, content: body,
     onOpen: () => render(),
   })
+  // The host's copy of the player's settings arrives a little after the game begins.
+  preferences.onRestore(() => {
+    Object.assign(prefs, loadAiPrefs())
+    if (win.isOpen) render()
+  })
 
   // Lightweight client-side AI loop (replaces manual Lua USER_AI files).
   setInterval(() => {

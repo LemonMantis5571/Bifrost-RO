@@ -743,6 +743,33 @@ export function edgeKey(edge, from = edge.from) {
   return edge.id ?? `${edge.kind}:${normalizeMapName(from)}:${edge.to}`
 }
 
+// How long a bot keeps off a way out that did not work. A crowd round an NPC or a door the day has shut is gone by
+// then; kept for ever, one unlucky walk took a portal or a Kafra line from that bot until the host restarted.
+export const blockedForMs = 30 * 60000
+
+/**
+ * The route a bot follows, from the first step of a fresh plan. A plan is renewed every 45 seconds; when it says the
+ * same step again (the same edgeKey), the step keeps the time and the tries already spent on it, or no step would
+ * ever count as failed (stepFailing).
+ */
+export function renewRoute(previous, { goal, map, step, now }) {
+  const same = step && previous?.step && previous.map === map && edgeKey(previous.step, map) === edgeKey(step, map)
+  const { tries, since, askedAt, nearest } = same ? previous : { tries: 0, since: now, askedAt: now, nearest: Infinity }
+  return { goal, map, step, replanAt: now + (step ? 45000 : 60000), tries, since, askedAt, nearest }
+}
+
+/**
+ * Whether a bot has spent three minutes on its route's step without getting nearer to it, asked at every turn with
+ * the distance left. Time spent on something else (a fight, a rest) does not count, and neither does a long walk
+ * that still closes in.
+ */
+export function stepFailing(route, away, now) {
+  if (now - route.askedAt > 15000) route.since += now - route.askedAt
+  route.askedAt = now
+  if (away < route.nearest - 4) Object.assign(route, { nearest: away, since: now, tries: 0 })
+  return now - route.since > 180000
+}
+
 /** Picks the closest coordinate from `spots` to `position` (falling back to the first spot). */
 export function nearestSpot(spots, position) {
   if (!spots?.length) return undefined
@@ -817,8 +844,9 @@ function searchWorld(graph, start, goal, {
   hasButterflyWing = false,
   visibleWarper, // optional { id, job, position, mode: "all" | "towns_only" } actually spotted in view!
   warperHubs, // optional { mode: "all" | "towns_only", blockedMaps?: Set<string> } to walk/wing to a town Warper
-  blockedShortcuts = new Set(),
-  blockedEdges = new Set(), // edgeKey()s this bot found shut
+  // The shortcutKey()s and edgeKey()s this bot found shut: a Set, or a Map to when each is tried again.
+  blockedShortcuts = new Map(),
+  blockedEdges = new Map(),
   towerCooldownBlocked = false,
   maxCost = 18,
 }, prev) {

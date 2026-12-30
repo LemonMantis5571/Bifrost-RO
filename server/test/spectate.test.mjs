@@ -81,3 +81,31 @@ test("a spectator keeps its camera after the request closes and releases it on r
   assert.equal(hub.watching, 0)
   assert.equal(closed, 1)
 })
+
+test("a viewer that stops reading loses its seat instead of filling the host's memory", async t => {
+  let closed = 0
+  let watcher
+  const hub = createSpectateHub({
+    root: "/unused",
+    provisionCameras: async () => [{ username: "test-camera" }],
+    connectCamera: async viewer => {
+      watcher = viewer
+      viewer.session = { close() { closed++ } }
+      viewer.order = () => {}
+    },
+  })
+  t.after(() => hub.close())
+  const location = globalThis.location
+  t.after(() => { globalThis.location = location })
+  hub.connect({ url: "http://localhost:8099/", token: "test" })
+  let destroyed = false
+  const response = Object.assign(new EventEmitter(), { writableLength: 0, writeHead() {}, write(text) { this.writableLength += text.length }, end() {}, destroy() { destroyed = true } })
+  await hub.handle(Object.assign(new EventEmitter(), { method: "GET" }), response, "stream", new URL("http://x/watch/test/stream"))
+  assert.equal(hub.watching, 1)
+  const packet = "x".repeat(1024 * 1024)
+  for (let i = 0; i < 40; i++) hub.send(watcher, "", packet)
+  assert.ok(response.writableLength < 6 * 1024 * 1024, `${response.writableLength} bytes were kept`)
+  assert.equal(hub.watching, 0)
+  assert.equal(closed, 1)
+  assert.ok(destroyed)
+})

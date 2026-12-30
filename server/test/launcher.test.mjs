@@ -34,6 +34,7 @@ test("settings are remembered, merged, and a damaged file is ignored", async t =
   await saveConfig(root, { assets: "D:/Ro" })
   await saveConfig(root, { other: 1 })
   assert.deepEqual(await readConfig(root), { assets: "D:/Ro", other: 1 })
+  t.mock.method(console, "warn", () => {})
   await writeFile(configPath(root), "{not json")
   assert.deepEqual(await readConfig(root), {})
   await writeFile(configPath(root), "[1,2]")
@@ -278,6 +279,11 @@ test("the game servers sign in to each other with a password made at every start
   assert.match(start, /VALUES \(1, 's1', '\$server_password', 'S'/)
   assert.ok(start.indexOf("VALUES (1, 's1'") < start.indexOf("for service in login char map"), "the login server reads the new password")
   assert.match(start, /^ipban_dynamic_pass_failure_ban: no$/m)
+})
+
+test("a game server that crashes is started again, one that was stopped stays stopped", async () => {
+  const compose = parseYaml(await readFile(path.join(import.meta.dirname, "..", "..", "compose.yml"), "utf8"))
+  assert.equal(compose.services.game.restart, "on-failure:5")
 })
 
 test("the game servers stop one after another, the map server first, so everyone online is saved", { skip: process.platform === "win32" }, async t => {

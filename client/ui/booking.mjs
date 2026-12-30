@@ -5,7 +5,7 @@
 // down. An entry lasts until it is taken down or its poster signs out.
 import { bookingJobLimit, bookingJobs, bookingMapId, bookingMapName, bookingPageSize } from "../booking.mjs"
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, keepFocus } from "./dom.mjs"
 import { createWindow } from "./window.mjs"
 
 export function createBooking({ state, locale, session, onWhisper }) {
@@ -14,6 +14,8 @@ export function createBooking({ state, locale, session, onWhisper }) {
   let places = []
   // What the player last searched for, and what is being posted or edited.
   const filter = { level: 0, map: 0, job: -1 }
+  // What stands in the search fields but was not searched for yet: the board redraws whenever anyone posts.
+  let typed
   let draft
   const content = el("div", { class: "booking-window" })
   const win = createWindow({
@@ -49,8 +51,8 @@ export function createBooking({ state, locale, session, onWhisper }) {
     return minutes < 60 ? words.minutesAgo(minutes) : words.hoursAgo(Math.round(minutes / 60))
   }
 
-  function select(options, value, label) {
-    const choose = el("select", { class: "input small", "aria-label": label },
+  function select(options, value, label, name) {
+    const choose = el("select", { name, class: "input small", "aria-label": label },
       ...options.map(option => el("option", { value: option.value, textContent: option.label, selected: option.value === value })))
     choose.addEventListener("keydown", event => event.stopPropagation())
     return choose
@@ -59,18 +61,23 @@ export function createBooking({ state, locale, session, onWhisper }) {
   const jobOptions = anyLabel => [{ value: -1, label: anyLabel }, ...bookingJobs.map(job => ({ value: job, label: locale.jobName(job) }))]
 
   function searchForm() {
-    const level = el("input", { class: "input num small", type: "number", min: 0, max: 99, value: filter.level, "aria-label": words.yourLevel })
+    const { level: atLevel, map, job: forJob } = typed ?? filter
+    const level = el("input", { name: "searchLevel", class: "input num small", type: "number", min: 0, max: 99, value: atLevel, "aria-label": words.yourLevel })
     level.addEventListener("keydown", event => event.stopPropagation())
-    const place = select(placeOptions(), filter.map, words.place)
-    const job = select(jobOptions(words.anyJob), filter.job, words.job)
+    const place = select(placeOptions(), map, words.place, "searchPlace")
+    const job = select(jobOptions(words.anyJob), forJob, words.job, "searchJob")
     // rAthena matches a place or a job, not both at once: choosing one clears the other.
     place.addEventListener("change", () => { if (Number(place.value)) job.value = "-1" })
     job.addEventListener("change", () => { if (Number(job.value) >= 0) place.value = "0" })
+    const keep = () => { typed = { level: level.value, map: Number(place.value), job: Number(job.value) } }
+    level.addEventListener("input", keep)
+    for (const choose of [place, job]) choose.addEventListener("change", keep)
     return el("form", {
       class: "booking-search",
       onSubmit: event => {
         event.preventDefault()
         Object.assign(filter, { level: Math.max(0, Math.min(99, Math.floor(Number(level.value)) || 0)), map: Number(place.value), job: Number(job.value) })
+        typed = undefined
         search()
       },
     },
@@ -83,7 +90,7 @@ export function createBooking({ state, locale, session, onWhisper }) {
   function own() {
     const mine = state.booking.ads.get(state.booking.mine)
     const editing = draft ?? { level: mine?.level ?? state.self.level, map: mine?.map ?? bookingMapId(locale.mapList(), state.map), jobs: [...(mine?.jobs ?? [])] }
-    const jobs = Array.from({ length: bookingJobLimit }, (_, slot) => select(jobOptions(words.noJob), editing.jobs[slot] ?? -1, words.wanted(slot + 1)))
+    const jobs = Array.from({ length: bookingJobLimit }, (_, slot) => select(jobOptions(words.noJob), editing.jobs[slot] ?? -1, words.wanted(slot + 1), `job${slot}`))
     const chosenJobs = () => jobs.map(choose => Number(choose.value)).filter(job => job >= 0)
     // What is chosen is kept while the board redraws under it (others post and take down all the time).
     for (const choose of jobs) choose.addEventListener("change", () => { draft = { ...editing, jobs: jobs.map(entry => Number(entry.value)) } })
@@ -96,9 +103,9 @@ export function createBooking({ state, locale, session, onWhisper }) {
           el("button", { class: "btn small", type: "button", textContent: words.saveJobs, onClick: () => session.bookingUpdate(chosenJobs()) }),
           el("button", { class: "btn danger small", type: "button", textContent: words.takeDown, onClick: () => session.bookingDelete() })))
     }
-    const level = el("input", { class: "input num small", type: "number", min: 1, max: 99, value: editing.level, "aria-label": words.partyLevel })
+    const level = el("input", { name: "postLevel", class: "input num small", type: "number", min: 1, max: 99, value: editing.level, "aria-label": words.partyLevel })
     level.addEventListener("keydown", event => event.stopPropagation())
-    const place = select(placeOptions(), editing.map, words.place)
+    const place = select(placeOptions(), editing.map, words.place, "postPlace")
     const keep = () => { draft = { level: Number(level.value), map: Number(place.value), jobs: jobs.map(entry => Number(entry.value)) } }
     level.addEventListener("input", keep)
     place.addEventListener("change", keep)
@@ -126,9 +133,9 @@ export function createBooking({ state, locale, session, onWhisper }) {
         el("div", { class: "row" }, el("span", { class: "faint", textContent: ago(ad.posted) }),
           ad.name !== state.self.name ? el("button", { class: "btn small", type: "button", textContent: words.whisper, onClick: () => onWhisper(ad.name) }) : null))))
       : el("p", { class: "empty-note", textContent: words.empty })
-    content.replaceChildren(...[searchForm(), rows,
+    keepFocus(content, () => content.replaceChildren(...[searchForm(), rows,
       state.booking.more && el("div", { class: "actions" }, el("button", { class: "btn small", type: "button", textContent: words.more, onClick: () => search(Math.max(...state.booking.ads.keys()) + 1) })),
-      own()].filter(Boolean))
+      own()].filter(Boolean)))
   }
 
   state.on("booking", detail => {

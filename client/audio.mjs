@@ -84,9 +84,16 @@ export function createAudio({
       buffers.set(path, pending)
       return pending
     }
-    pending = assets.load(path)
-      .then(bytes => (bytes ? context.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) : undefined))
-      .catch(() => undefined) // a format the browser cannot decode, or a file that failed to arrive
+    pending = assets.load(path).then(async bytes => {
+      try {
+        return bytes && await context.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+      } catch {
+        return undefined // a format the browser cannot decode: it stays silent
+      }
+    }, () => {
+      // A file that failed to arrive is asked for again when the sound is next wanted.
+      if (buffers.get(path) === pending) buffers.delete(path)
+    })
     buffers.set(path, pending)
     while (buffers.size > maxBuffers) {
       const oldest = buffers.keys().next().value
@@ -183,7 +190,10 @@ export function createAudio({
       return () => listeners.delete(listener)
     },
 
-    /** Call from a click or a key press. Returns whether sound can play now. */
+    /**
+     * Call from every click and key press. Returns whether sound can play now. A phone call or another app stops the
+     * sound (iOS says "interrupted", other browsers "suspended"), and only a touch may start it again.
+     */
     unlock() {
       if (unavailable) return false
       if (!context) {
@@ -198,8 +208,10 @@ export function createAudio({
           return false
         }
       }
-      if (context.state === "suspended") context.resume()?.catch?.(() => {})
-      if (blocked && current) {
+      const stopped = context.state !== "running"
+      if (stopped) context.resume()?.catch?.(() => {})
+      // What stopped the sounds paused the music too. While they run, someone paused it with a media key.
+      if (current && (blocked || (stopped && current.element.paused))) {
         blocked = false
         current.element.play()?.catch?.(() => { blocked = true })
       }

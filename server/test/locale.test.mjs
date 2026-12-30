@@ -8,7 +8,7 @@ import { after, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { decodeCp949 } from "../lua/cp949.mjs"
 import { auditFiles, findNonEnglish, noEnglishText, scrubNonEnglish } from "../locale/audit.mjs"
-import { buildLocale, localeIsCurrent, localeVersion } from "../locale/build.mjs"
+import { buildLocale, itemInfoFiles, localeIsCurrent, localeVersion, questInfoFiles } from "../locale/build.mjs"
 import { buildEntities } from "../locale/jobs.mjs"
 import { itemTranslations } from "../locale/item-translations.mjs"
 import { buildItems, readItemInfo, readItemNames, sameItemName } from "../locale/items.mjs"
@@ -538,4 +538,35 @@ test("a skill's name is rAthena's description, with the mercenary skills' unders
   assert.equal(skillDisplayName({ Name: "MA_DOUBLE", Description: "Double_Strafe" }), "Double Strafe")
   assert.equal(skillDisplayName({ Name: "AC_DOUBLE", Description: "Double Strafe" }), "Double Strafe")
   assert.equal(skillDisplayName({ Name: "MS_BASH", Description: "MS_BASH" }), "Bash")
+})
+
+test("a client table that cannot be read is passed over with a warning, and the next one is tried", async () => {
+  // Bytecode of a later Lua, which the reader does not know, and a table cut off in the middle.
+  const newer = Buffer.from([0x1b, 0x4c, 0x75, 0x61, 0x53, 0, 0x19, 0x93])
+  const cut = Buffer.from([0x1b, 0x4c, 0x75, 0x61, 0x51, 0, 1, 4, 4, 4, 8, 0, 9, 0, 0, 0])
+  const good = fakeAssets()
+  const broken = {
+    [itemInfoFiles[0]]: newer,
+    [itemInfoFiles[1]]: await good.read(itemInfoFiles[0]),
+    [questInfoFiles[0]]: cut,
+    [questInfoFiles[1]]: await good.read(questInfoFiles[0]),
+    "systemen/mapinfo_true.lub": newer,
+    "data/luafiles514/lua files/stateicon/stateiconinfo.lub": cut,
+    "data/luafiles514/lua files/skillinfoz/skilltreeview.lub": newer,
+    "data/luafiles514/lua files/datainfo/weapontable.lub": cut,
+  }
+  const out = await temp("locale-broken")
+  const warned = []
+  await buildLocale({ assets: fakeAssets(broken), rathenaDir: fixtures, outDir: out, requiredMessageIds: [], warn: (line, detail) => warned.push(`${line} ${detail}`) })
+  const read = async name => JSON.parse(await readFile(path.join(out, name), "utf8"))
+  assert.equal((await read("items/0.json"))[501].description[0], "A bottle of potion made from ground Red Herbs.", "the item table after the broken one is used")
+  assert.equal((await read("quests.json"))[1100].title, "Soloing the Sphinx Dungeon!")
+  assert.ok((await read("maps.json")).prontera)
+  assert.ok(Object.keys(await read("status.json")).length)
+  for (const file of [itemInfoFiles[0], questInfoFiles[0], "mapinfo_true", "stateiconinfo", "skill tree layout", "weapontable"]) {
+    assert.equal(warned.filter(line => line.includes(file)).length, 1, file)
+  }
+  // Without any status id the build still ends, and says so.
+  await buildLocale({ assets: fakeAssets({ "data/luafiles514/lua files/stateicon/efstids.lub": newer }), rathenaDir: fixtures, outDir: await temp("locale-no-status"), requiredMessageIds: [], warn: line => warned.push(line) })
+  assert.ok(warned.at(-1).includes("efstids.lub"))
 })

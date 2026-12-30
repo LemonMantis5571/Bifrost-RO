@@ -1,5 +1,5 @@
 // Draws the baked world: the ground mesh with its lightmaps and every placed model, merged by texture.
-import { attribute, buffer, createProgram, textureFromRgba } from "./gl.mjs"
+import { attribute, buffer, sharedProgram, textureFromRgba } from "./gl.mjs"
 
 /** A fog range that nothing on screen reaches: a map without fog. */
 export const NO_FOG = [1e6, 2e6]
@@ -8,7 +8,9 @@ export const SKY_COLOR = [0.62, 0.74, 0.88]
 
 const vertexSource = `#version 300 es
 precision highp float;
-in vec3 aPosition;
+// Every batch has positions, but not every one has the light and the colours (see draw). A desktop browser draws slowly
+// when attribute 0 is the one that comes without a buffer, so the positions are given that number.
+layout(location = 0) in vec3 aPosition;
 in vec3 aNormal;
 in vec2 aUv;
 in vec2 aLightUv;
@@ -79,10 +81,14 @@ export class WorldMesh {
   #lightmap
   #fallback
   #samples
+  #lightUv
+  #color
 
   constructor(gl) {
     this.#gl = gl
-    this.#program = createProgram(gl, vertexSource, fragmentSource, "world")
+    this.#program = sharedProgram(gl, vertexSource, fragmentSource, "world")
+    this.#lightUv = gl.getAttribLocation(this.#program.program, "aLightUv")
+    this.#color = gl.getAttribLocation(this.#program.program, "aColor")
     // Whether the screen keeps several samples to a pixel (the browser's antialiasing).
     this.#samples = gl.getParameter(gl.SAMPLES) > 1
     this.#fallback = textureFromRgba(gl, Uint8Array.of(120, 120, 120, 255), 1, 1, { mipmaps: false })
@@ -119,8 +125,9 @@ export class WorldMesh {
     bind("aNormal", group.normals, 3)
     bind("aUv", group.uvs, 2)
     const count = group.positions.length / 3
-    bind("aLightUv", group.lightUvs ?? new Float32Array(count * 2), 2)
-    bind("aColor", group.colors ?? new Float32Array(count * 4).fill(1), 4)
+    // A model has neither: draw() gives all its corners the same.
+    if (group.lightUvs) bind("aLightUv", group.lightUvs, 2)
+    if (group.colors) bind("aColor", group.colors, 4)
     gl.bindVertexArray(null)
     const batch = { vertexArray, buffers, texture: texture ?? this.#fallback, count, lightmapped, modelMatrix, update }
     this.#batches.push(batch)
@@ -152,6 +159,9 @@ export class WorldMesh {
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform1i(uniforms.uTexture, 0)
     gl.uniform1f(uniforms.uCutoff, this.#samples ? 0.02 : 0.5)
+    // What a corner has where its batch brings no light or colours of its own.
+    gl.vertexAttrib2f(this.#lightUv, 0, 0)
+    gl.vertexAttrib4f(this.#color, 1, 1, 1, 1)
     if (this.#samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     let usingIdentity = false
     for (const batch of this.#batches) {
@@ -182,9 +192,8 @@ export class WorldMesh {
       for (const vbo of batch.buffers ?? []) gl.deleteBuffer(vbo)
     }
     this.#batches = []
-    // Every map has a mesh of its own (Scene.enter), so these go with it.
+    // Every map has a mesh of its own (Scene.enter), so these go with it. The program stays for the next map's.
     gl.deleteTexture(this.#lightmap)
     gl.deleteTexture(this.#fallback)
-    gl.deleteProgram(this.#program.program)
   }
 }

@@ -184,7 +184,9 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
           await reconcile()
           const [data,runtime]=await Promise.all([store.read(),store.snapshot()])
           const online=runtime.at>Date.now()-15000?runtime.bots:[]
-          const bots=online.filter(bot=>!data.companions[bot.id]?.owner||owns(data.companions[bot.id],identity)).map(bot=>({...bot,online:true,inventory:owns(data.companions[bot.id],identity)?bot.inventory:undefined,companion:owns(data.companions[bot.id],identity)?data.companions[bot.id]:undefined}))
+          // The Field Journal shows a bot's bag and skills only to its owner; for everyone else they are half of a long answer.
+          const view=bot=>owns(data.companions[bot.id],identity)?{...bot,companion:data.companions[bot.id]}:{...bot,inventory:undefined,skills:[],companion:undefined}
+          const bots=online.filter(bot=>!data.companions[bot.id]?.owner||owns(data.companions[bot.id],identity)).map(bot=>({...view(bot),online:true}))
           for(const [id,entry] of Object.entries(data.companions))if(owns(entry,identity)&&!bots.some(bot=>bot.id===id))bots.push({id,...entry.identity,name:entry.identity?.name??id,map:'offline',hp:0,maxHp:0,skills:[],online:false,companion:entry})
           return reply(200,{at:runtime.at,bots})
         }

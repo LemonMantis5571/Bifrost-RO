@@ -122,7 +122,10 @@ function rooms(grid) {
   return labels
 }
 
-/** The next reachable gate toward a point in a different room, or the point itself in the same room. */
+/**
+ * The next reachable gate toward a point in a different room, or the point itself in the same room.
+ * @returns {{ x: number, y: number, portal?: boolean } | undefined}
+ */
 export function castleWaypoint(grid, from, goal, portals = []) {
   if (!grid || !from || !goal) return undefined
   const labels = rooms(grid)

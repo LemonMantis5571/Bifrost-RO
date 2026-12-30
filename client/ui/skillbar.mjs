@@ -229,26 +229,27 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
     session.setHotkey(0, slot, key ?? {})
   }
 
-  // Puts a skill in the first free slot across the visible rows first, then the remaining rows.
-  function put(skill) {
+  // Puts a skill, or an item from the bag (`skill: false`), in the first free slot: the visible rows first, then the
+  // remaining ones.
+  function put({ id, name, skill = true }) {
     const visibleSlots = []
     for (let r = 0; r < visibleRows; r++) {
       for (let c = 0; c < perRow; c++) visibleSlots.push(slotIndexAt(r, c))
     }
     const order = [...visibleSlots, ...Array.from({ length: perRow * totalRows }, (_, i) => i).filter(i => !visibleSlots.includes(i))]
-    const already = order.find(slot => state.hotkeys[slot]?.skill && state.hotkeys[slot].id === skill.id)
+    const already = order.find(slot => state.hotkeys[slot] && Boolean(state.hotkeys[slot].skill) === skill && state.hotkeys[slot].id === id)
     const free = already ?? order.find(slot => !state.hotkeys[slot])
     if (free === undefined) {
       onNotice(ui.skillbar.full)
       return false
     }
-    assign(free, { skill: true, id: skill.id, count: 0 })
+    assign(free, { skill, id, count: 0 })
     const targetRow = Math.floor(free / perRow)
     if (visibleRows === 1 && targetRow !== activeRow) setActiveRow(targetRow)
     else if (visibleRows > 1 && targetRow >= visibleRows) setVisibleRows(targetRow + 1)
     flashSlot(free)
     const key = keyOfSlot(free)
-    onNotice(key ? ui.skillbar.placedKey(skill.name, (free % perRow) + 1, key) : ui.skillbar.placed(skill.name, (free % perRow) + 1))
+    onNotice(key ? ui.skillbar.placedKey(name, (free % perRow) + 1, key) : ui.skillbar.placed(name, (free % perRow) + 1))
     return true
   }
 

@@ -55,6 +55,9 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   // A walk to a cell too far off for one request: { goal, leg, askedAt }. The server only walks about
   // thirty steps at a time, so the way is asked for leg by leg, each as far as the server will go.
   let journey
+  // The foe picked with the target button. It keeps the ring until it is gone or the player turns to another, and the
+  // attack button and quick casts take it before the nearest one.
+  let picked
 
   const round = cell => ({ x: Math.round(cell.x), y: Math.round(cell.y) })
   const selfCell = () => (scene.selfCell ? round(scene.selfCell) : undefined)
@@ -99,6 +102,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   // when the monster walks off.
   function pursue(next) {
     journey = undefined
+    if (next.target !== undefined && next.target !== picked) picked = undefined
     pursuit = { ...next, started: performance.now(), movedAt: -Infinity, actedAt: -Infinity, attempts: 0, engaged: false, destination: undefined }
     step()
   }
@@ -159,7 +163,10 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     const range = pursuit.range()
     const chase = pursuit.chase?.() ?? goal
     if (cellDistance(here, goal) <= range) {
-      if (pursuit.engaged || now - pursuit.actedAt < retryMs) return
+      // A skill is asked for again until the server answers. On a slow connection the answer is still on its way after
+      // retryMs, and asking then would use the skill twice.
+      const patience = pursuit.skillId ? Math.max(retryMs, (session.latency ?? 0) * 1.25 + 60) : retryMs
+      if (pursuit.engaged || now - pursuit.actedAt < patience) return
       // Starting a conversation while an old leg is still walking can carry the player out of NPC range.
       if (pursuit.standing && !scene.selfStanding) return
       pursuit.actedAt = now
@@ -218,24 +225,30 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     refreshCursor()
   }
 
-  function nearestHostile({ excludeId } = {}) {
+  function hostilesByDistance() {
     const here = selfCell()
-    if (!here || !scene.actors) return undefined
+    if (!here || !scene.actors) return []
     const now = performance.now()
-    let best
-    let bestDist = Infinity
+    const found = []
     for (const actor of scene.actors.values()) {
       if (actor.self || actor.dead || actor.concealed || actor.unseen || !hostile(actor)) continue
-      if (excludeId !== undefined && actor.id === excludeId) continue
       const pos = actor.position ? actor.position(now) : actor.cell
-      if (!pos) continue
-      const d = Math.hypot(pos.x - here.x, pos.y - here.y)
-      if (d < bestDist) { best = actor; bestDist = d }
+      if (pos) found.push({ actor, away: Math.hypot(pos.x - here.x, pos.y - here.y) })
     }
-    return best
+    return found.sort((a, b) => a.away - b.away).map(({ actor }) => actor)
+  }
+  const nearestHostile = ({ excludeId } = {}) => hostilesByDistance().find(actor => actor.id !== excludeId)
+
+  function pickedFoe() {
+    const actor = picked === undefined ? undefined : scene.actors?.get(picked)
+    if (actor && !actor.dead && !actor.concealed && hostile(actor)) return actor
+    picked = undefined
+    return undefined
   }
 
   function currentOrNearestHostile() {
+    const chosen = pickedFoe()
+    if (chosen) return chosen
     if (pursuit?.target !== undefined) {
       const locked = scene.actors?.get(pursuit.target)
       if (locked && !locked.dead && !locked.concealed && hostile(locked)) return locked
@@ -249,7 +262,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       // Pure supportive skills (Heal, Blessing, Increase AGI, Kyrie, Assumptio, ...) quick-cast on self
       // unless /noshift is enabled with a hostile target locked.
       if ((aiming.kind & 16) && !(aiming.kind & 1)) {
-        const locked = noShift && pursuit?.target !== undefined ? scene.actors?.get(pursuit.target) : undefined
+        const locked = noShift ? pickedFoe() ?? scene.actors?.get(pursuit?.target) : undefined
         if (locked && !locked.dead && hostile(locked)) {
           cast({ kind: "actor", actor: locked })
           return true
@@ -457,6 +470,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       stopAiming()
       pursuit = undefined
       journey = undefined
+      picked = undefined
     } else if ((keys ? keys.actionFor(event) === "sit" : event.key === "Insert") && !state.self.dead) {
       event.preventDefault()
       pursuit = undefined
@@ -471,7 +485,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     continueJourney()
     refreshCursor()
     // What the character is fighting or chasing with a skill keeps a ring under it.
-    scene.setTarget(pursuit && (!pursuit.once || pursuit.skillId) ? pursuit.target : undefined)
+    scene.setTarget(pickedFoe()?.id ?? (pursuit && (!pursuit.once || pursuit.skillId) ? pursuit.target : undefined))
   }, stepMs)
   timer.unref?.()
 
@@ -498,8 +512,11 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   function attackNearest() {
     if (state.self.dead || state.npc) return false
     if (aiming) return quickCastAimed()
-    // If already attacking a target, switch to the next nearest hostile; otherwise lock onto the closest one.
-    const next = nearestHostile({ excludeId: pursuit?.target }) ?? nearestHostile()
+    // The picked foe first. If already attacking a target, switch to the next nearest hostile; otherwise lock onto
+    // the closest one. A skill on its way to a foe is no attack yet, so the button then attacks that same foe.
+    const chosen = pickedFoe()
+    const attacked = pursuit?.skillId ? undefined : pursuit?.target
+    const next = (chosen?.id !== attacked ? chosen : undefined) ?? nearestHostile({ excludeId: attacked }) ?? nearestHostile()
     if (!next) return false
     attack(next)
     return true
@@ -528,13 +545,14 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     return true
   }
 
-  // Cycles the selected hostile target ring without swinging an attack.
+  // Moves the target ring to the next foe, nearest first and around again, without swinging an attack.
   function cycleTarget() {
     if (state.self.dead || state.npc) return false
-    const current = scene.targetId ?? pursuit?.target
-    const next = nearestHostile({ excludeId: current }) ?? nearestHostile()
-    if (!next) return false
-    scene.setTarget(next.id)
+    const foes = hostilesByDistance()
+    if (!foes.length) return false
+    const current = pickedFoe()?.id ?? pursuit?.target
+    picked = foes[(foes.findIndex(actor => actor.id === current) + 1) % foes.length].id
+    scene.setTarget(picked)
     return true
   }
 
@@ -556,6 +574,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     get aiming() { return Boolean(aiming) },
     get pursuing() { return Boolean(pursuit) },
     reset() {
+      picked = undefined
       pursuit = undefined
       journey = undefined
       stopAiming()

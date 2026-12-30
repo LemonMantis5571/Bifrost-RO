@@ -6,16 +6,20 @@
 // - Binds strictly to 127.0.0.1 on its own dedicated port (never exposed to --share / cloudflared).
 // - Rejects any request carrying reverse-proxy headers (CF-Connecting-IP, X-Forwarded-For, Forwarded).
 // - Every /api/* endpoint requires `Authorization: Bearer <adminToken>` checked in constant time.
-import { spawn, spawnSync } from "node:child_process"
-import { randomBytes, timingSafeEqual } from "node:crypto"
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises"
+import { spawn } from "node:child_process"
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
+import { createReadStream, createWriteStream } from "node:fs"
+import { mkdir, open, readFile, readdir, rm, stat } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
 import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { costumeGuide } from "./world/costume-guide.mjs"
 import { drawBrandMark } from "./brand-mark.mjs"
+import { runDocker, runSql } from "./docker.mjs"
+import { readSettings, writeSettings } from "./files.mjs"
 import { qrSvg } from "./qr.mjs"
 import { readVersion, updateStatus } from "./releases.mjs"
 
@@ -464,18 +468,12 @@ export function formatNpcStateSql(rates, version = String(Date.now())) {
 }
 
 export async function readSavedRates(root) {
-  try {
-    const raw = JSON.parse(await readFile(ratesFile(root), "utf8"))
-    return validateRates(raw)
-  } catch {
-    return { ...defaultRates }
-  }
+  return await readSettings(ratesFile(root), { check: validateRates }) ?? { ...defaultRates }
 }
 
 export async function saveRates(root, rates) {
   const clean = validateRates(rates)
-  await mkdir(path.dirname(ratesFile(root)), { recursive: true })
-  await writeFile(ratesFile(root), `${JSON.stringify(clean, null, 2)}\n`)
+  await writeSettings(ratesFile(root), clean)
   return clean
 }
 
@@ -497,64 +495,50 @@ export function parseTsv(stdout) {
 }
 
 function defaultQueryDb(projectDir) {
-  return sql => {
-    const result = spawnSync("docker", [
-      "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
-      "mariadb", "--batch", "--user=ragnarok", "ragnarok",
-    ], { cwd: projectDir, encoding: "utf8", input: sql, windowsHide: true })
-    if (result.error) throw new AdminError(503, `Database command failed: ${result.error.message}`)
-    if (result.status !== 0) {
-      const detail = (result.stderr || "").trim()
-      throw new AdminError(503, detail || "Could not reach the Bifrost MariaDB container.")
+  return async sql => {
+    try {
+      return parseTsv(await runSql(sql, { cwd: projectDir }))
+    } catch (error) {
+      throw new AdminError(503, error.message)
     }
-    return parseTsv(result.stdout)
   }
 }
 
 function defaultWriteGameConfig(projectDir) {
-  return (ratesConf, helpersValue, loginConf = "", motd = "", npcsConf = "", charConf = "", groupsYml = "") => {
-    const write = (target, content) => {
-      const result = spawnSync("docker", [
+  return async (ratesConf, helpersValue, loginConf = "", motd = "", npcsConf = "", charConf = "", groupsYml = "") => {
+    const write = async (target, content) => {
+      const result = await runDocker([
         "compose", "exec", "-T", "game", "sh", "-c", `mkdir -p /rathena/conf/import && cat > ${target}`,
-      ], { cwd: projectDir, encoding: "utf8", input: content, windowsHide: true })
+      ], { cwd: projectDir, input: content })
       if (result.error) throw new AdminError(503, `Game container command failed: ${result.error.message}`)
       if (result.status !== 0) throw new AdminError(503, (result.stderr || "Could not write config into the game container.").trim())
     }
-    write("/rathena/conf/import/bifrost_rates.txt", ratesConf)
-    write("/rathena/conf/import/bifrost_helpers", `${helpersValue}\n`)
-    write("/rathena/conf/import/bifrost_login.txt", loginConf)
-    if (npcsConf) write("/rathena/conf/import/bifrost_npcs.conf", npcsConf)
-    if (charConf) write("/rathena/conf/import/bifrost_char.txt", charConf)
-    if (groupsYml.trim()) {
-      write("/rathena/conf/import/bifrost_groups.yml", groupsYml)
-    } else {
-      spawnSync("docker", ["compose", "exec", "-T", "game", "rm", "-f", "/rathena/conf/import/bifrost_groups.yml"], {
-        cwd: projectDir, encoding: "utf8", windowsHide: true,
-      })
-    }
-    if (motd.trim()) {
-      write("/rathena/conf/import/bifrost_motd.txt", `${motd.trim()}\n`)
-    } else {
-      spawnSync("docker", ["compose", "exec", "-T", "game", "rm", "-f", "/rathena/conf/import/bifrost_motd.txt"], {
-        cwd: projectDir, encoding: "utf8", windowsHide: true,
-      })
-    }
+    const remove = target => runDocker(["compose", "exec", "-T", "game", "rm", "-f", target], { cwd: projectDir })
+    await write("/rathena/conf/import/bifrost_rates.txt", ratesConf)
+    await write("/rathena/conf/import/bifrost_helpers", `${helpersValue}\n`)
+    await write("/rathena/conf/import/bifrost_login.txt", loginConf)
+    if (npcsConf) await write("/rathena/conf/import/bifrost_npcs.conf", npcsConf)
+    if (charConf) await write("/rathena/conf/import/bifrost_char.txt", charConf)
+    if (groupsYml.trim()) await write("/rathena/conf/import/bifrost_groups.yml", groupsYml)
+    else await remove("/rathena/conf/import/bifrost_groups.yml")
+    if (motd.trim()) await write("/rathena/conf/import/bifrost_motd.txt", `${motd.trim()}\n`)
+    else await remove("/rathena/conf/import/bifrost_motd.txt")
   }
 }
 
-function defaultRestartGame(projectDir) {
-  return () => {
-    const result = spawnSync("docker", ["compose", "restart", "game"], { cwd: projectDir, encoding: "utf8", windowsHide: true })
-    if (result.error) throw new AdminError(503, `Could not restart game server: ${result.error.message}`)
-    if (result.status !== 0) throw new AdminError(503, (result.stderr || "Could not restart the game container.").trim())
+// `docker compose restart|stop|start game`. The servers get a minute to save everyone online (stop_grace_period in
+// compose.yml), so Docker may take longer than for any other command here.
+function defaultGameCommand(projectDir, verb) {
+  return async () => {
+    const result = await runDocker(["compose", verb, "game"], { cwd: projectDir, timeout: 180_000 })
+    if (result.error) throw new AdminError(503, `Could not ${verb} the game server: ${result.error.message}`)
+    if (result.status !== 0) throw new AdminError(503, (result.stderr || `Could not ${verb} the game container.`).trim())
   }
 }
 
 function defaultServerStatus(projectDir) {
-  return () => {
-    const result = spawnSync("docker", ["compose", "ps", "--format", "{{.Service}}\t{{.State}}\t{{.Health}}"], {
-      cwd: projectDir, encoding: "utf8", windowsHide: true,
-    })
+  return async () => {
+    const result = await runDocker(["compose", "ps", "--format", "{{.Service}}\t{{.State}}\t{{.Health}}"], { cwd: projectDir })
     if (result.error || result.status !== 0) return { running: false, status: "unreachable" }
     const line = result.stdout.split(/\r?\n/).find(entry => entry.startsWith("game\t"))
     if (!line) return { running: false, status: "stopped" }
@@ -564,22 +548,24 @@ function defaultServerStatus(projectDir) {
 }
 
 function defaultReadLogs(projectDir) {
-  return (lines = 150) => {
+  return async (lines = 150) => {
     const count = parseIntInRange(lines, 10, 1000, "Log line count")
-    const result = spawnSync("docker", ["compose", "logs", "--no-color", `--tail=${count}`, "game"], {
-      cwd: projectDir, encoding: "utf8", windowsHide: true,
-    })
+    const result = await runDocker(["compose", "logs", "--no-color", `--tail=${count}`, "game"], { cwd: projectDir })
     if (result.error) throw new AdminError(503, `Could not read logs: ${result.error.message}`)
     return (result.stdout || result.stderr || "").trim()
   }
 }
+
+// rAthena's own records of what happened (sql-files/logs.sql): every item picked up, sold or shot is a line in
+// them. No player misses them in a restored world, and they grow far past everything else in the database.
+const logTables = ["atcommandlog", "branchlog", "cashlog", "chatlog", "feedinglog", "loginlog", "mvplog", "npclog", "picklog", "zenylog"]
 
 // Stream mariadb-dump asynchronously so backups neither block the admin event loop nor hit a fixed buffer cap.
 function defaultDumpDatabase(projectDir) {
   return () => new Promise((resolve, reject) => {
     const child = spawn("docker", [
       "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
-      "mariadb-dump", "--user=ragnarok", "--single-transaction", "ragnarok",
+      "mariadb-dump", "--user=ragnarok", "--single-transaction", ...logTables.map(table => `--ignore-table=ragnarok.${table}`), "ragnarok",
     ], { cwd: projectDir, stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
     let stderr = ""
     let settled = false
@@ -627,41 +613,58 @@ function defaultDumpDatabase(projectDir) {
   })
 }
 
-// Stream the backup SQL into mariadb asynchronously so large restores never block the admin event loop.
+// Sends a file of SQL to mariadb. It is read as it is sent, so its size does not matter.
 function defaultRestoreDatabase(projectDir) {
-  return sql => new Promise((resolve, reject) => {
+  return file => new Promise((resolve, reject) => {
     const child = spawn("docker", [
       "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
       "mariadb", "--user=ragnarok", "ragnarok",
     ], { cwd: projectDir, stdio: ["pipe", "ignore", "pipe"], windowsHide: true })
     let stderr = ""
-    let settled = false
-    const fail = error => {
-      if (settled) return
-      settled = true
-      reject(error)
-    }
+    let unread
     child.stderr.setEncoding("utf8")
     child.stderr.on("data", chunk => { if (stderr.length < 16384) stderr += chunk })
-    child.stdin.on("error", error => {
-      if (error.code !== "EPIPE") fail(new AdminError(503, `Restore failed: ${error.message}`))
-    })
-    child.once("error", error => fail(new AdminError(503, `Restore failed: ${error.message}`)))
+    child.once("error", error => reject(new AdminError(503, `Restore failed: ${error.message}`)))
     child.once("close", code => {
-      if (settled) return
-      settled = true
       if (code !== 0) reject(new AdminError(503, (stderr || "Could not restore database.").trim()))
+      else if (unread) reject(new AdminError(503, `The backup could not be read: ${unread.message}`))
       else resolve()
     })
-    child.stdin.end(sql)
+    // When mariadb stops at a mistake it closes the pipe, and what it printed says more than that.
+    pipeline(createReadStream(file), child.stdin).catch(error => { if (error.code !== "EPIPE") unread = error })
   })
+}
+
+/**
+ * Writes an uploaded backup to `file` as it arrives and looks at it before anything is touched: it must be SQL, and
+ * a dump must have its last line, which mariadb-dump writes when it is done. Half a dump would replace half a world.
+ */
+async function receiveBackup(source, file) {
+  await pipeline(typeof source === "string" ? Readable.from([source]) : source, createWriteStream(file, { mode: 0o600 }))
+  const { size } = await stat(file)
+  const part = async (handle, from, length) => {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, from)
+    return buffer.toString("utf8", 0, bytesRead)
+  }
+  const handle = await open(file)
+  try {
+    const head = await part(handle, 0, 65536)
+    if (!head.trim()) throw new AdminError(400, "Backup SQL file is empty.")
+    if (!/\b(?:CREATE|INSERT|DROP|SET|USE|ALTER|LOCK)\b/i.test(head)) throw new AdminError(400, "File does not look like a valid SQL backup.")
+    const tail = await part(handle, Math.max(0, size - 4096), 4096)
+    if (/^-- (?:MariaDB|MySQL) dump /m.test(head) && !/^-- Dump completed/m.test(tail)) {
+      throw new AdminError(400, "This backup is cut short: its end is missing. Nothing was changed.")
+    }
+  } finally {
+    await handle.close()
+  }
 }
 
 export async function syncRatesToContainer({
   root,
   projectDir = root,
   writeGameConfig = defaultWriteGameConfig(projectDir),
-  restartGame = defaultRestartGame(projectDir),
+  restartGame = defaultGameCommand(projectDir, "restart"),
   restart = false,
 }) {
   const rates = await readSavedRates(root)
@@ -672,15 +675,15 @@ export async function syncRatesToContainer({
   const desiredNpcs = formatNpcsConf(rates)
   const desiredChar = formatCharConf(rates)
   const desiredGroups = formatGroupsYml(rates)
-  const check = spawnSync("docker", [
+  const check = await runDocker([
     "compose", "exec", "-T", "game", "sh", "-c",
     "cat /rathena/conf/import/bifrost_rates.txt 2>/dev/null; printf '---H---\\n'; cat /rathena/conf/import/bifrost_helpers 2>/dev/null; printf '---L---\\n'; cat /rathena/conf/import/bifrost_login.txt 2>/dev/null; printf '---M---\\n'; cat /rathena/conf/import/bifrost_motd.txt 2>/dev/null; printf '---N---\\n'; cat /rathena/conf/import/bifrost_npcs.conf 2>/dev/null; printf '---C---\\n'; cat /rathena/conf/import/bifrost_char.txt 2>/dev/null; printf '---G---\\n'; cat /rathena/conf/import/bifrost_groups.yml 2>/dev/null",
-  ], { cwd: projectDir, encoding: "utf8", windowsHide: true })
+  ], { cwd: projectDir })
   const current = check.status === 0 ? check.stdout : ""
   const expected = `${desiredConf}---H---\n${desiredHelpers}\n---L---\n${desiredLogin}---M---\n${desiredMotd}---N---\n${desiredNpcs}---C---\n${desiredChar}---G---\n${desiredGroups}`
   if (current === expected && !restart) return { rates, changed: false }
-  writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd, desiredNpcs, desiredChar, desiredGroups)
-  restartGame()
+  await writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd, desiredNpcs, desiredChar, desiredGroups)
+  await restartGame()
   return { rates, changed: true }
 }
 
@@ -741,9 +744,11 @@ export function createAdminBackend({
   projectDir = root,
   queryDb = defaultQueryDb(projectDir),
   writeGameConfig = defaultWriteGameConfig(projectDir),
-  restartGame = defaultRestartGame(projectDir),
+  restartGame = defaultGameCommand(projectDir, "restart"),
   getServerStatus = defaultServerStatus(projectDir),
   readLogs = defaultReadLogs(projectDir),
+  stopGame = defaultGameCommand(projectDir, "stop"),
+  startGame = defaultGameCommand(projectDir, "start"),
   dumpDatabase = defaultDumpDatabase(projectDir),
   restoreDatabase = defaultRestoreDatabase(projectDir),
   itemCatalog = createItemCatalog(root),
@@ -755,16 +760,47 @@ export function createAdminBackend({
     ? { search: searchItems, nameOf: async id => `Item #${id}` }
     : itemCatalog
 
-  const storageTables = () => {
-    const rows = queryDb("SHOW TABLES LIKE 'storage%';")
+  const storageTables = async () => {
+    const rows = await queryDb("SHOW TABLES LIKE 'storage%';")
     return rows.map(row => Object.values(row)[0]).filter(name => /^storage(_\d+)?$/.test(name))
+  }
+
+  // Two saves, or a save and a restore, must not take turns at the game server's files and its restarts.
+  let last = Promise.resolve()
+  const oneAtATime = task => {
+    const next = last.then(task)
+    last = next.catch(() => {})
+    return next
+  }
+
+  // The newest copies of the world as it was before a restore; older ones are removed.
+  const keptCopies = 3
+  async function replaceDatabase(backup, folder) {
+    const copy = path.join(folder, `before-restore-${new Date().toISOString().replace(/[:.]/g, "-")}.sql`)
+    try {
+      const dump = await dumpDatabase()
+      await pipeline(typeof dump === "string" ? Readable.from([dump]) : dump, createWriteStream(copy, { mode: 0o600 }))
+    } catch (error) {
+      await rm(copy, { force: true })
+      throw new AdminError(503, `Nothing was changed, because the current data could not be copied first: ${error.message}`)
+    }
+    try {
+      await restoreDatabase(backup)
+    } catch (error) {
+      await Promise.resolve(restoreDatabase(copy)).catch(again => {
+        throw new AdminError(503, `The backup could not be restored (${error.message}), and the data from before could not be put back (${again.message}). It is kept in ${copy}.`)
+      })
+      throw new AdminError(503, `The backup could not be restored, so the world is as it was before: ${error.message}`)
+    }
+    const copies = (await readdir(folder)).filter(name => /^before-restore-.*\.sql$/.test(name)).sort()
+    for (const name of copies.slice(0, -keptCopies)) await rm(path.join(folder, name), { force: true })
   }
 
   // BifrostNpcControl sets `_ready = '1'` in MariaDB once it starts polling `bifrost_npc_state`.
   // When absent (for example on an older game image before rebuild), NPC changes fall back to a restart.
-  const liveNpcsReady = () => {
+  const liveNpcsReady = async () => {
     try {
-      const rows = queryDb("SELECT `value` FROM `bifrost_npc_state` WHERE `key` = '_ready' LIMIT 1;")
+      const rows = await queryDb("SELECT `value` FROM `bifrost_npc_state` WHERE `key` = '_ready' LIMIT 1;")
       return rows[0]?.value === "1"
     } catch {
       return false
@@ -773,79 +809,83 @@ export function createAdminBackend({
 
   return {
     async overview() {
-      const rates = await readSavedRates(root)
-      const server = getServerStatus()
-      let counts = { accounts: 0, characters: 0, online: 0, guilds: 0, parties: 0, bgBotsOnline: 0 }
-      try {
-        const [acc] = queryDb("SELECT COUNT(*) AS n FROM login WHERE account_id >= 2000000;")
-        const [ch] = queryDb("SELECT COUNT(*) AS n, COALESCE(SUM(online > 0), 0) AS onl FROM `char`;")
-        const [g] = queryDb("SELECT COUNT(*) AS n FROM guild;")
-        const [p] = queryDb("SELECT COUNT(*) AS n FROM party;")
-        const [bg] = queryDb("SELECT COALESCE(SUM(c.online > 0), 0) AS onl FROM `char` c JOIN login l ON l.account_id = c.account_id WHERE l.userid LIKE 'botbg%';")
-        counts = {
-          accounts: Number(acc?.n ?? 0),
-          characters: Number(ch?.n ?? 0),
-          online: Number(ch?.onl ?? 0),
-          guilds: Number(g?.n ?? 0),
-          parties: Number(p?.n ?? 0),
-          bgBotsOnline: Number(bg?.onl ?? 0),
-        }
-      } catch {
-        // database may still be starting
+      const readCounts = async () => {
+        const [row] = await queryDb(`
+          SELECT (SELECT COUNT(*) FROM login WHERE account_id >= 2000000) AS accounts,
+                 (SELECT COUNT(*) FROM \`char\`) AS characters,
+                 (SELECT COUNT(*) FROM \`char\` WHERE online > 0) AS online,
+                 (SELECT COUNT(*) FROM guild) AS guilds,
+                 (SELECT COUNT(*) FROM party) AS parties,
+                 (SELECT COUNT(*) FROM \`char\` c JOIN login l ON l.account_id = c.account_id WHERE c.online > 0 AND l.userid LIKE 'botbg%') AS bgBotsOnline;
+        `)
+        return row
       }
-      return { server, counts, rates, liveNpcs: liveNpcsReady(), presets: ratePresets, serverPresets, npcCatalog, jobs: preRenewalJobs, towns }
+      // The database may still be starting, and then everything counts as none.
+      const [rates, server, found, liveNpcs] = await Promise.all([
+        readSavedRates(root), getServerStatus(), readCounts().catch(() => undefined), liveNpcsReady(),
+      ])
+      const counts = Object.fromEntries(["accounts", "characters", "online", "guilds", "parties", "bgBotsOnline"].map(key => [key, Number(found?.[key] ?? 0)]))
+      return { server, counts, rates, liveNpcs, presets: ratePresets, serverPresets, npcCatalog, jobs: preRenewalJobs, towns }
     },
 
-    async updateRates(body) {
+    updateRates: body => oneAtATime(async () => {
       const previous = await readSavedRates(root)
       const saved = await saveRates(root, body)
       onSettings(saved)
       const apply = body?.apply !== false
       let restarted = false
       if (apply) {
-        writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved), formatGroupsYml(saved))
+        await writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved), formatGroupsYml(saved))
         const needsRestart = body?.forceRestart === true || settingsRequireRestart(previous, saved)
         const npcsUnchanged = JSON.stringify(previous.npcs) === JSON.stringify(saved.npcs) && previous.warperMode === saved.warperMode
-        if (!needsRestart && liveNpcsReady()) {
-          queryDb(formatNpcStateSql(saved))
+        if (!needsRestart && await liveNpcsReady()) {
+          await queryDb(formatNpcStateSql(saved))
         } else if (!needsRestart && npcsUnchanged) {
           // Only battleground bot settings (or nothing) changed; onSettings already applied them live.
         } else {
-          restartGame()
+          await restartGame()
           restarted = true
         }
       }
       return { rates: saved, applied: apply, restarted }
-    },
+    }),
 
-    restartServer() {
-      restartGame()
-      return { ok: true, server: getServerStatus() }
-    },
+    restartServer: () => oneAtATime(async () => {
+      await restartGame()
+      return { ok: true, server: await getServerStatus() }
+    }),
 
-    getLogs(lines) {
-      return { logs: readLogs(lines) }
+    async getLogs(lines) {
+      return { logs: await readLogs(lines) }
     },
 
     backupDatabase() {
       return dumpDatabase()
     },
 
-    restoreDatabaseBackup(sql) {
-      const text = String(sql ?? "").trim()
-      if (!text) throw new AdminError(400, "Backup SQL file is empty.")
-      if (!/\b(?:CREATE|INSERT|DROP|SET|USE|ALTER|LOCK)\b/i.test(text)) {
-        throw new AdminError(400, "File does not look like a valid SQL backup.")
-      }
-      const finish = () => {
-        restartGame()
+    // Replaces the world with a backup: `source` is its SQL, as a string or a stream. The game server is stopped
+    // first, because it would go on saving today's characters into the restored tables, and what the database holds
+    // now is kept, so that a backup that fails halfway leaves the world as it was.
+    restoreDatabaseBackup: source => oneAtATime(async () => {
+      const folder = path.join(root, ".bifrost", "backups")
+      await mkdir(folder, { recursive: true, mode: 0o700 })
+      const upload = path.join(folder, `upload-${randomUUID()}.sql`)
+      try {
+        await receiveBackup(source, upload)
+        await stopGame()
+        let failure
+        try {
+          await replaceDatabase(upload, folder)
+        } catch (error) {
+          failure = error
+        }
+        await startGame().catch(error => { failure ??= error })
+        if (failure) throw failure
         return { ok: true, restarted: true }
+      } finally {
+        await rm(upload, { force: true })
       }
-      // Support both synchronous test doubles and the async streaming default.
-      const result = restoreDatabase(text)
-      if (result && typeof result.then === "function") return result.then(finish)
-      return finish()
-    },
+    }),
 
     async testLlmChat(body = {}, fetchImpl = globalThis.fetch) {
       const saved = await readSavedRates(root)
@@ -870,8 +910,8 @@ export function createAdminBackend({
       return { ok: true, reply }
     },
 
-    listAccounts() {
-      const rows = queryDb(`
+    async listAccounts() {
+      const rows = await queryDb(`
         SELECT l.account_id, l.userid, l.sex, l.group_id, l.state, l.logincount, l.lastlogin,
                COUNT(c.char_id) AS char_count,
                COALESCE(MAX(kp.value), 0) AS kafra_points
@@ -896,18 +936,18 @@ export function createAdminBackend({
       }))
     },
 
-    setKafraPoints(accountId, body = {}) {
+    async setKafraPoints(accountId, body = {}) {
       const id = parseIntInRange(accountId, 2000000, 2147483647, "Account ID")
       const mode = body.mode === "add" ? "add" : "set"
       const amount = parseIntInRange(body.points ?? 0, mode === "add" ? -1000000 : 0, 10000000, "Kafra Points")
       if (mode === "add") {
-        queryDb(`
+        await queryDb(`
           INSERT INTO acc_reg_num (account_id, \`key\`, \`index\`, value)
           VALUES (${id}, '#KAFRAPOINTS', 0, GREATEST(0, ${amount}))
           ON DUPLICATE KEY UPDATE value = GREATEST(0, value + (${amount}));
         `)
       } else {
-        queryDb(`
+        await queryDb(`
           INSERT INTO acc_reg_num (account_id, \`key\`, \`index\`, value)
           VALUES (${id}, '#KAFRAPOINTS', 0, ${amount})
           ON DUPLICATE KEY UPDATE value = ${amount};
@@ -916,7 +956,7 @@ export function createAdminBackend({
       return { ok: true, accountId: id }
     },
 
-    createAccount(body = {}) {
+    async createAccount(body = {}) {
       const username = String(body.username ?? "").trim()
       const password = String(body.password ?? "").trim()
       const sex = body.sex === "F" ? "F" : "M"
@@ -927,13 +967,13 @@ export function createAdminBackend({
       if (!passwordPattern.test(password)) {
         throw new AdminError(400, "Password must be 4-23 printable ASCII characters (no spaces).")
       }
-      const existing = queryDb(`SELECT account_id FROM login WHERE userid = ${sqlString(username)} LIMIT 1;`)
+      const existing = await queryDb(`SELECT account_id FROM login WHERE userid = ${sqlString(username)} LIMIT 1;`)
       if (existing.length) throw new AdminError(409, "That username already exists.")
-      queryDb(`INSERT INTO login (userid, user_pass, sex, group_id) VALUES (${sqlString(username)}, ${sqlString(password)}, ${sqlString(sex)}, ${groupId});`)
+      await queryDb(`INSERT INTO login (userid, user_pass, sex, group_id) VALUES (${sqlString(username)}, ${sqlString(password)}, ${sqlString(sex)}, ${groupId});`)
       return { ok: true, username, sex, groupId }
     },
 
-    updateAccount(accountId, body = {}) {
+    async updateAccount(accountId, body = {}) {
       const id = parseIntInRange(accountId, 2000000, 2147483647, "Account ID")
       const sets = []
       if (body.groupId !== undefined) {
@@ -950,16 +990,16 @@ export function createAdminBackend({
         sets.push(`user_pass = ${sqlString(password)}`)
       }
       if (!sets.length) throw new AdminError(400, "Nothing to update.")
-      queryDb(`UPDATE login SET ${sets.join(", ")} WHERE account_id = ${id};`)
+      await queryDb(`UPDATE login SET ${sets.join(", ")} WHERE account_id = ${id};`)
       return { ok: true, accountId: id }
     },
 
     async listStorage(accountId) {
       const id = parseIntInRange(accountId, 2000000, 2147483647, "Account ID")
-      const tables = storageTables()
+      const tables = await storageTables()
       const items = []
       for (const table of tables) {
-        const rows = queryDb(`SELECT id, nameid, amount, refine, card0, card1, card2, card3 FROM \`${table}\` WHERE account_id = ${id} ORDER BY id ASC;`)
+        const rows = await queryDb(`SELECT id, nameid, amount, refine, card0, card1, card2, card3 FROM \`${table}\` WHERE account_id = ${id} ORDER BY id ASC;`)
         for (const row of rows) {
           const itemId = Number(row.nameid)
           items.push({
@@ -976,17 +1016,17 @@ export function createAdminBackend({
       return { accountId: id, items }
     },
 
-    deleteStorageItem(accountId, table, rowId) {
+    async deleteStorageItem(accountId, table, rowId) {
       const id = parseIntInRange(accountId, 2000000, 2147483647, "Account ID")
       const entryId = parseIntInRange(rowId, 1, 2147483647, "Storage row ID")
       if (!/^storage(_\d+)?$/.test(String(table))) throw new AdminError(400, "Invalid storage table.")
-      queryDb(`DELETE FROM \`${table}\` WHERE id = ${entryId} AND account_id = ${id};`)
+      await queryDb(`DELETE FROM \`${table}\` WHERE id = ${entryId} AND account_id = ${id};`)
       return { ok: true }
     },
 
-    deleteAccount(accountId) {
+    async deleteAccount(accountId) {
       const id = parseIntInRange(accountId, 2000000, 2147483647, "Account ID")
-      const charRows = queryDb(`SELECT char_id FROM \`char\` WHERE account_id = ${id};`)
+      const charRows = await queryDb(`SELECT char_id FROM \`char\` WHERE account_id = ${id};`)
       const charIds = charRows.map(row => Number(row.char_id)).filter(Number.isInteger)
       const statements = []
       if (charIds.length) {
@@ -996,18 +1036,18 @@ export function createAdminBackend({
         }
         statements.push(`DELETE FROM \`char\` WHERE account_id = ${id};`)
       }
-      for (const table of storageTables()) {
+      for (const table of await storageTables()) {
         statements.push(`DELETE FROM ${table} WHERE account_id = ${id};`)
       }
       for (const table of ["acc_reg_num", "acc_reg_str", "global_acc_reg_num", "global_acc_reg_str"]) {
         statements.push(`DELETE FROM ${table} WHERE account_id = ${id};`)
       }
       statements.push(`DELETE FROM login WHERE account_id = ${id};`)
-      queryDb(statements.join("\n"))
+      await queryDb(statements.join("\n"))
       return { ok: true, accountId: id, deletedCharacters: charIds.length }
     },
 
-    wipeAllAccounts(body = {}) {
+    async wipeAllAccounts(body = {}) {
       if (body?.confirm !== "WIPE") {
         throw new AdminError(400, 'Type "WIPE" to confirm wiping all accounts.')
       }
@@ -1020,7 +1060,7 @@ export function createAdminBackend({
         "guild_position", "guild_skill", "guild_storage", "auction", "vending_items",
         "vendings", "buyingstore_items", "buyingstores", "acc_reg_num", "acc_reg_str",
         "global_acc_reg_num", "global_acc_reg_str", "char_reg_num", "char_reg_str",
-        ...storageTables(),
+        ...await storageTables(),
       ]
       const sql = [
         "DELETE FROM login WHERE account_id >= 2000000;",
@@ -1028,12 +1068,12 @@ export function createAdminBackend({
         "ALTER TABLE login AUTO_INCREMENT = 2000000;",
         "ALTER TABLE `char` AUTO_INCREMENT = 150000;",
       ].join("\n")
-      queryDb(sql)
+      await queryDb(sql)
       return { ok: true }
     },
 
-    listCharacters() {
-      const rows = queryDb(`
+    async listCharacters() {
+      const rows = await queryDb(`
         SELECT c.char_id, c.account_id, l.userid, c.name, c.class, c.base_level, c.job_level,
                c.zeny, c.str, c.agi, c.vit, c.\`int\` AS intel, c.dex, c.luk,
                c.status_point, c.skill_point, c.hp, c.max_hp, c.sp, c.max_sp,
@@ -1070,9 +1110,9 @@ export function createAdminBackend({
       }))
     },
 
-    updateCharacter(charId, body = {}) {
+    async updateCharacter(charId, body = {}) {
       const id = parseIntInRange(charId, 1, 2147483647, "Character ID")
-      const [current] = queryDb(`SELECT char_id, online FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
+      const [current] = await queryDb(`SELECT char_id, online FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
       if (!current) throw new AdminError(404, "Character not found.")
       if (Number(current.online) > 0 && !body.force) {
         throw new AdminError(409, "Character is currently online. Have the player log out first so edits are not overwritten.")
@@ -1105,24 +1145,24 @@ export function createAdminBackend({
         }
       }
       if (!sets.length) throw new AdminError(400, "Nothing to update.")
-      queryDb(`UPDATE \`char\` SET ${sets.join(", ")} WHERE char_id = ${id};`)
+      await queryDb(`UPDATE \`char\` SET ${sets.join(", ")} WHERE char_id = ${id};`)
       return { ok: true, charId: id }
     },
 
-    characterAction(charId, body = {}) {
+    async characterAction(charId, body = {}) {
       const id = parseIntInRange(charId, 1, 2147483647, "Character ID")
-      const [current] = queryDb(`SELECT char_id, online, base_level, job_level, class, max_hp, max_sp FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
+      const [current] = await queryDb(`SELECT char_id, online, base_level, job_level, class, max_hp, max_sp FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
       if (!current) throw new AdminError(404, "Character not found.")
       if (Number(current.online) > 0 && !body.force) {
         throw new AdminError(409, "Character is currently online. Have the player log out first.")
       }
       const action = String(body.action ?? "")
       if (action === "unstuck") {
-        queryDb(`UPDATE \`char\` SET last_map='prontera', last_x=155, last_y=185, save_map='prontera', save_x=155, save_y=185 WHERE char_id = ${id};`)
+        await queryDb(`UPDATE \`char\` SET last_map='prontera', last_x=155, last_y=185, save_map='prontera', save_x=155, save_y=185 WHERE char_id = ${id};`)
         return { ok: true, message: "Character moved to Prontera (155, 185)." }
       }
       if (action === "heal") {
-        queryDb(`UPDATE \`char\` SET hp = GREATEST(max_hp, 1), sp = GREATEST(max_sp, 1) WHERE char_id = ${id};`)
+        await queryDb(`UPDATE \`char\` SET hp = GREATEST(max_hp, 1), sp = GREATEST(max_sp, 1) WHERE char_id = ${id};`)
         return { ok: true, message: "Character HP and SP restored." }
       }
       if (action === "resetStats") {
@@ -1130,13 +1170,13 @@ export function createAdminBackend({
         const isHigh = Number(current.class) >= 4001 && Number(current.class) <= 4022
         let points = isHigh ? 100 : 48
         for (let lv = 1; lv < level; lv++) points += Math.floor(lv / 5) + 3
-        queryDb(`UPDATE \`char\` SET str=1, agi=1, vit=1, \`int\`=1, dex=1, luk=1, status_point=${points} WHERE char_id = ${id};`)
+        await queryDb(`UPDATE \`char\` SET str=1, agi=1, vit=1, \`int\`=1, dex=1, luk=1, status_point=${points} WHERE char_id = ${id};`)
         return { ok: true, message: `Stats reset to 1 with ${points} stat points refunded.` }
       }
       if (action === "resetSkills") {
-        const [spent] = queryDb(`SELECT COALESCE(SUM(lv), 0) AS total FROM skill WHERE char_id = ${id} AND flag = 0;`)
+        const [spent] = await queryDb(`SELECT COALESCE(SUM(lv), 0) AS total FROM skill WHERE char_id = ${id} AND flag = 0;`)
         const refund = Number(spent?.total ?? 0)
-        queryDb(`DELETE FROM skill WHERE char_id = ${id} AND flag = 0;\nUPDATE \`char\` SET skill_point = skill_point + ${refund} WHERE char_id = ${id};`)
+        await queryDb(`DELETE FROM skill WHERE char_id = ${id} AND flag = 0;\nUPDATE \`char\` SET skill_point = skill_point + ${refund} WHERE char_id = ${id};`)
         return { ok: true, message: `Skills reset (${refund} skill points refunded).` }
       }
       throw new AdminError(400, "Unknown character action.")
@@ -1144,7 +1184,7 @@ export function createAdminBackend({
 
     async listInventory(charId) {
       const id = parseIntInRange(charId, 1, 2147483647, "Character ID")
-      const rows = queryDb(`SELECT id, nameid, amount, equip, refine, card0, card1, card2, card3 FROM inventory WHERE char_id = ${id} ORDER BY id ASC;`)
+      const rows = await queryDb(`SELECT id, nameid, amount, equip, refine, card0, card1, card2, card3 FROM inventory WHERE char_id = ${id} ORDER BY id ASC;`)
       const items = []
       for (const row of rows) {
         const itemId = Number(row.nameid)
@@ -1161,9 +1201,9 @@ export function createAdminBackend({
       return { charId: id, items }
     },
 
-    giveItem(charId, body = {}) {
+    async giveItem(charId, body = {}) {
       const id = parseIntInRange(charId, 1, 2147483647, "Character ID")
-      const [current] = queryDb(`SELECT char_id, online FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
+      const [current] = await queryDb(`SELECT char_id, online FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
       if (!current) throw new AdminError(404, "Character not found.")
       if (Number(current.online) > 0 && !body.force) {
         throw new AdminError(409, "Character is currently online. Have the player log out before sending items directly to inventory.")
@@ -1173,40 +1213,40 @@ export function createAdminBackend({
       const refine = parseIntInRange(body.refine ?? 0, 0, 10, "Refine level")
       const card = key => (body[key] ? parseIntInRange(body[key], 0, 999999, key) : 0)
       const c0 = card("card0"), c1 = card("card1"), c2 = card("card2"), c3 = card("card3")
-      queryDb(`INSERT INTO inventory (char_id, nameid, amount, identify, refine, card0, card1, card2, card3) VALUES (${id}, ${itemId}, ${amount}, 1, ${refine}, ${c0}, ${c1}, ${c2}, ${c3});`)
+      await queryDb(`INSERT INTO inventory (char_id, nameid, amount, identify, refine, card0, card1, card2, card3) VALUES (${id}, ${itemId}, ${amount}, 1, ${refine}, ${c0}, ${c1}, ${c2}, ${c3});`)
       return { ok: true, charId: id, itemId, amount, refine }
     },
 
-    deleteInventoryItem(charId, rowId) {
+    async deleteInventoryItem(charId, rowId) {
       const id = parseIntInRange(charId, 1, 2147483647, "Character ID")
       const entryId = parseIntInRange(rowId, 1, 2147483647, "Inventory row ID")
-      const [current] = queryDb(`SELECT online FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
+      const [current] = await queryDb(`SELECT online FROM \`char\` WHERE char_id = ${id} LIMIT 1;`)
       if (Number(current?.online ?? 0) > 0) {
         throw new AdminError(409, "Character is online. Have the player log out before removing items.")
       }
-      queryDb(`DELETE FROM inventory WHERE id = ${entryId} AND char_id = ${id};`)
+      await queryDb(`DELETE FROM inventory WHERE id = ${entryId} AND char_id = ${id};`)
       return { ok: true }
     },
 
-    deleteCharacter(charId) {
+    async deleteCharacter(charId) {
       const id = parseIntInRange(charId, 1, 2147483647, "Character ID")
       const statements = [
         "inventory", "cart_inventory", "skill", "hotkey", "quest", "sc_data",
         "bonus_script", "skillcooldown", "friends", "memo", "char_reg_num", "char_reg_str", "guild_member",
       ].map(table => `DELETE FROM ${table} WHERE char_id = ${id};`)
       statements.push(`DELETE FROM \`char\` WHERE char_id = ${id};`)
-      queryDb(statements.join("\n"))
+      await queryDb(statements.join("\n"))
       return { ok: true, charId: id }
     },
 
-    listGuilds() {
+    async listGuilds() {
       // A guild led by one of Bifrost's bot founders (bifrost_guild_founders, server/bots/guilds.mjs) is a bot guild.
       // The table appears with the first founders, so a world with fewer bots has none.
-      const [founders] = queryDb(`SELECT COUNT(*) AS n FROM information_schema.tables
+      const [founders] = await queryDb(`SELECT COUNT(*) AS n FROM information_schema.tables
         WHERE table_schema = DATABASE() AND table_name = 'bifrost_guild_founders';`)
       const botColumn = Number(founders?.n) ? "MAX(f.char_id IS NOT NULL)" : "0"
       const botJoin = Number(founders?.n) ? "LEFT JOIN bifrost_guild_founders f ON f.char_id = g.char_id" : ""
-      const rows = queryDb(`
+      const rows = await queryDb(`
         SELECT g.guild_id, g.name, g.master, g.guild_lv, g.max_member,
                COUNT(DISTINCT m.char_id) AS member_count, ${botColumn} AS bot_guild
         FROM guild g
@@ -1226,9 +1266,9 @@ export function createAdminBackend({
       }))
     },
 
-    deleteGuild(guildId) {
+    async deleteGuild(guildId) {
       const id = parseIntInRange(guildId, 1, 2147483647, "Guild ID")
-      queryDb([
+      await queryDb([
         `UPDATE \`char\` SET guild_id = 0 WHERE guild_id = ${id};`,
         `DELETE FROM guild_member WHERE guild_id = ${id};`,
         `DELETE FROM guild_position WHERE guild_id = ${id};`,
@@ -1242,8 +1282,8 @@ export function createAdminBackend({
       return { ok: true, guildId: id }
     },
 
-    listParties() {
-      const rows = queryDb(`
+    async listParties() {
+      const rows = await queryDb(`
         SELECT p.party_id, p.name, c.name AS leader_name, COUNT(m.char_id) AS member_count
         FROM party p
         LEFT JOIN \`char\` c ON c.char_id = p.leader_char
@@ -1259,9 +1299,9 @@ export function createAdminBackend({
       }))
     },
 
-    deleteParty(partyId) {
+    async deleteParty(partyId) {
       const id = parseIntInRange(partyId, 1, 2147483647, "Party ID")
-      queryDb(`UPDATE \`char\` SET party_id = 0 WHERE party_id = ${id};\nDELETE FROM party WHERE party_id = ${id};`)
+      await queryDb(`UPDATE \`char\` SET party_id = 0 WHERE party_id = ${id};\nDELETE FROM party WHERE party_id = ${id};`)
       return { ok: true, partyId: id }
     },
 
@@ -1281,17 +1321,6 @@ function tokenMatches(provided, expected) {
   const a = Buffer.from(provided, "utf8")
   const b = Buffer.from(expected, "utf8")
   return a.length === b.length && timingSafeEqual(a, b)
-}
-
-async function readTextBody(request, limit = 64 * 1024 * 1024) {
-  let size = 0
-  const chunks = []
-  for await (const chunk of request) {
-    size += chunk.length
-    if (size > limit) throw new AdminError(413, "Request body is too large.")
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks).toString("utf8")
 }
 
 async function readJsonBody(request, limit = 65536) {
@@ -1478,11 +1507,7 @@ export async function startAdmin({
           return response.end(sql)
         }
         if (request.method === "POST" && pathname === "/api/server/restore") {
-          const raw = await readTextBody(request)
-          const sql = (request.headers["content-type"] ?? "").includes("application/json")
-            ? JSON.parse(raw || "{}").sql
-            : raw
-          return sendJson(response, 200, await backend.restoreDatabaseBackup(sql))
+          return sendJson(response, 200, await backend.restoreDatabaseBackup(request))
         }
         if (request.method === "POST" && pathname === "/api/llm/test") {
           return sendJson(response, 200, await backend.testLlmChat(await readJsonBody(request)))

@@ -2,6 +2,7 @@
 // Strictly opt-in via Admin settings, rate-limited so crowds of bots never overload a local model, and always
 // falls back silently to scripted dialogue (social.mjs) when disabled, offline, or slow.
 
+/** @type {Readonly<{ enabled: boolean, endpoint: string, model: string, apiKey: string }>} */
 export const defaultLlmConfig = Object.freeze({
   enabled: false,
   endpoint: "http://127.0.0.1:11434/v1/chat/completions",
@@ -46,6 +47,10 @@ export function buildBotSystemPrompt({ name, job, level, map, channel, role, inP
 /**
  * Rate-limited LLM responder shared across all bots in a host process.
  * Supports OpenAI-compatible `/v1/chat/completions` and native Ollama `/api/chat`.
+ *
+ * The cooldowns alone let one guest who whispers to bot after bot keep up 40 requests a minute all day, which a paid
+ * API key pays for. So each speaker waits `speakerCooldownMs` whichever bot they ask, about as long as a player takes
+ * to read a reply and type the next line, and `dailyLimit` requests is the most in 24 hours, however many ask.
  */
 export function createLlmResponder({
   getConfig = () => defaultLlmConfig,
@@ -53,11 +58,17 @@ export function createLlmResponder({
   maxConcurrent = 2,
   botCooldownMs = 6000,
   globalCooldownMs = 1500,
+  speakerCooldownMs = 5000,
+  dailyLimit = 2000,
   timeoutMs = 7000,
+  log = () => {},
 } = {}) {
   let active = 0
   let lastGlobalAt = 0
   const lastBotAt = new Map()
+  const lastSpeakerAt = new Map()
+  // The 24 hours being counted, from the first request in them.
+  let day = { since: -Infinity, asked: 0 }
   const history = new Map() // `${botName}:${speaker}` -> [{ role, content }]
 
   function rememberTurn(key, userText, assistantText) {
@@ -79,8 +90,15 @@ export function createLlmResponder({
       if (active >= maxConcurrent) return undefined
       if (now - lastGlobalAt < globalCooldownMs) return undefined
       if (now - (lastBotAt.get(bot.name) ?? 0) < botCooldownMs) return undefined
+      if (now - (lastSpeakerAt.get(speaker) ?? 0) < speakerCooldownMs) return undefined
+      if (now - day.since >= 24 * 3600000) day = { since: now, asked: 0 }
+      if (day.asked >= dailyLimit) return undefined
+      if (++day.asked === dailyLimit) log(`The bots have asked the language model ${dailyLimit} times in a day, the most they may. They answer with scripted lines until the day is over.`)
       lastGlobalAt = now
       lastBotAt.set(bot.name, now)
+      // Only speakers still waiting need to be kept.
+      for (const [name, at] of lastSpeakerAt) if (now - at >= speakerCooldownMs) lastSpeakerAt.delete(name)
+      lastSpeakerAt.set(speaker, now)
     }
 
     const key = `${bot.name}:${speaker || "player"}`

@@ -20,6 +20,23 @@ export const clear = node => {
   return node
 }
 
+/**
+ * Redraws part of a window (`change`) without taking the text cursor away from whoever is typing in it. The browser
+ * drops the cursor of a field that leaves the page, even one put straight back; a field drawn anew is known by its
+ * `name`.
+ */
+export function keepFocus(container, change) {
+  const held = container.contains(document.activeElement) ? document.activeElement : undefined
+  const from = held?.selectionStart, to = held?.selectionEnd
+  change()
+  if (!held || document.activeElement === held) return
+  const field = held.isConnected ? held : held.name ? [...container.querySelectorAll("input, textarea, select")].find(node => node.name === held.name) : undefined
+  if (!field) return
+  field.focus({ preventScroll: true })
+  // Number fields have no such place to put back.
+  if (typeof from === "number") field.setSelectionRange(from, to)
+}
+
 // RO scripts colour text with ^RRGGBB ... ^000000 markers. Turn them into spans, never into HTML.
 export function coloured(text) {
   const fragment = document.createDocumentFragment()

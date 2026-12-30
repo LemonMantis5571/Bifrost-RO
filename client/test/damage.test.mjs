@@ -2,7 +2,7 @@
 // how faint at a given tick, which way it drifts, and how long each kind lasts.
 import assert from "node:assert/strict"
 import test from "node:test"
-import { LASTS, PITCH, TICK, driftOf, hitPace, liftOf, poseOf, wholePixels } from "../render/damage.mjs"
+import { DamageNumbers, LASTS, PITCH, TICK, driftOf, hitPace, liftOf, poseOf, wholePixels } from "../render/damage.mjs"
 
 const near = (actual, expected, within, what) => assert.ok(Math.abs(actual - expected) <= within, `${what}: ${actual} is not within ${within} of ${expected}`)
 
@@ -93,4 +93,96 @@ test("a settled crisp number takes a whole number of screen pixels for each of i
   assert.equal(wholePixels(1.5 * 0.8) * 1.25, 2)
   assert.equal(wholePixels(0.1) * 1.25, 1, "never less than one")
   delete globalThis.devicePixelRatio
+})
+
+// The numbers with stand-ins for the page's canvases, each of which remembers what was painted on it.
+function numbers(t, assets) {
+  const canvases = []
+  const element = tag => {
+    const made = {
+      tag, style: {}, dataset: {}, hidden: false, painted: "", append() {}, remove() {},
+      getContext: () => ({
+        putImageData: image => { made.painted = `${image.width}x${image.height}:${image.data}` },
+        clearRect: () => { made.painted = "" },
+        drawImage: (from, x, y, width, height) => { made.painted += `[${from.painted} at ${x},${y} ${width}x${height}]` },
+      }),
+    }
+    // Setting its size empties a canvas.
+    for (const side of ["width", "height"]) {
+      let value = 0
+      Object.defineProperty(made, side, { get: () => value, set: size => { value = size; made.painted = "" }, enumerable: true })
+    }
+    if (tag === "canvas") canvases.push(made)
+    return made
+  }
+  globalThis.document = { createElement: element }
+  globalThis.ImageData = class { constructor(width, height) { Object.assign(this, { width, height, data: new Uint8ClampedArray(width * height * 4) }) } }
+  globalThis.devicePixelRatio = 1
+  t.after(() => { for (const name of ["document", "ImageData", "devicePixelRatio"]) delete globalThis[name] })
+  const damage = new DamageNumbers(assets, element("div"))
+  const picture = (index, width = 2) => ({ width, height: 2, rgba: new Uint8Array(width * 8).fill(index + 1) })
+  damage.pictures = { digits: Array.from({ length: 10 }, (_, index) => picture(index)), words: Array.from({ length: 6 }, (_, index) => picture(index + 20, 4)) }
+  const target = { direction: 0 }
+  return {
+    damage, canvases,
+    hit: (value, now, critical = false) => {
+      damage.hit(target, value, critical ? "critical" : "dealt", critical, now, () => [0, 0, 0])
+      return damage.shown.at(-1).faces
+    },
+    pass: now => damage.update(now, () => ({ x: 0, y: 0 }), [0, 1, 0], [1, 0, 0]),
+  }
+}
+
+test("the large pictures of numbers that have left the screen are used again, painted as new ones would be", t => {
+  const { damage, canvases, hit, pass } = numbers(t)
+  const [first] = hit(123, 0)
+  const [other] = hit(456, 0)
+  assert.notEqual(first, other)
+  const fresh = [first.painted, other.painted]
+  assert.notEqual(...fresh)
+  const [twin] = hit(123, 0)
+  assert.ok(twin !== first && twin.painted === first.painted, "one still on the screen keeps its own")
+  pass(5000)
+  assert.equal(damage.shown.length, 0)
+  const made = canvases.length
+  for (let now = 5000; now < 200000; now += 5000) {
+    const [star, digits] = hit(123, now, true)
+    assert.notEqual(star, digits)
+    assert.deepEqual([hit(123, now)[0].painted, hit(456, now)[0].painted], fresh)
+    pass(now + 5000)
+  }
+  assert.ok(canvases.length - made < 10, `${canvases.length - made} canvases made for a hundred blows`)
+
+  // Many different ones leave no more than a few behind.
+  for (let value = 1; value < 200; value++) hit(value, 200000)
+  damage.clear()
+  assert.ok(damage.spare.length <= 24)
+  // A browser that took the graphics card away may have emptied them.
+  damage.restore()
+  assert.equal(damage.spare.length, 0)
+  assert.equal(hit(123, 300000)[0].painted, fresh[0])
+})
+
+test("smooth numbers keep pictures of their own", t => {
+  const { damage, hit, pass } = numbers(t)
+  damage.sharp = false
+  const [first] = hit(123, 0)
+  assert.deepEqual([first.width, first.times], [2 + 2 * PITCH, undefined])
+  pass(5000)
+  assert.notEqual(hit(123, 5000)[0], first)
+  assert.equal(damage.spare.length, 0)
+})
+
+test("damage pictures that failed to arrive are asked for again on the next map, missing ones are not", async t => {
+  t.mock.method(console, "warn", () => {})
+  let asked = 0, answer = () => { throw new Error("Could not load (502).") }
+  const { damage } = numbers(t, { bytes: async () => { asked++; return answer() } })
+  damage.pictures = undefined
+  assert.equal(await damage.load(), false)
+  assert.equal(await damage.load(), false)
+  assert.equal(asked, 6)
+  answer = () => undefined
+  await damage.load()
+  await damage.load()
+  assert.equal(asked, 9)
 })

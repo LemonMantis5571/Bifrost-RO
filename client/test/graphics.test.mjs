@@ -5,6 +5,8 @@ import { test } from "node:test"
 import { Scene } from "../render/scene.mjs"
 import { createCostumes } from "../render/costumes.mjs"
 import { SpriteSheet } from "../render/sprites.mjs"
+import { WorldMesh } from "../render/terrain.mjs"
+import { unitEffects } from "../skill-effects.mjs"
 
 const noOp = () => {}
 const settle = () => new Promise(resolve => setTimeout(resolve, 20))
@@ -13,7 +15,37 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20))
 const spr = Uint8Array.from([0x53, 0x50, 0, 2, 0, 0, 1, 0, 2, 0, 2, 0, ...new Array(16).fill(255), ...new Array(1024).fill(0)])
 const act = Uint8Array.from([0x41, 0x43, 0, 2, 0, 0, ...new Array(10).fill(0)])
 
-function world(t, { files = {} } = {}) {
+// The files of a map of 8 by 8 cells that is flat, `height` world units up, with one house on it, and of the house: the
+// layouts are those of client/formats/.
+const int = (...values) => [...new Uint8Array(Int32Array.of(...values).buffer)]
+const float = (...values) => [...new Uint8Array(Float32Array.of(...values).buffer)]
+const text = (value, width) => Array.from({ length: width }, (_, index) => value.charCodeAt(index) || 0)
+const times = (count, bytes) => Array.from({ length: count }, () => bytes).flat()
+const land = (name, height, model = "house.rsm") => ({
+  [`data/${name}.gat`]: Uint8Array.from([...text("GRAT", 4), 1, 2, ...int(8, 8), ...times(64, [...times(4, float(-5 * height)), ...int(0)])]),
+  [`data/${name}.gnd`]: Uint8Array.from([
+    ...text("GRGN", 4), 1, 7, ...int(4, 4), ...float(10), ...int(1, 80), ...text("floor.bmp", 80), ...int(0, 8, 8, 1),
+    ...int(1), ...float(0, 1, 0, 1, 0, 0, 1, 1), 0, 0, 0, 0, 255, 255, 255, 255,
+    ...times(16, [...times(4, float(-5 * height)), ...int(0, -1, -1)]),
+  ]),
+  [`data/${name}.rsw`]: Uint8Array.from([
+    ...text("GRSW", 4), 2, 1, ...text("", 160), ...float(500), ...int(0), ...float(1, 2, 50), ...int(3), ...int(45, 45),
+    ...float(1, 1, 1, 0.3, 0.3, 0.3, 1), ...int(-500, 500, -500, 500),
+    ...int(1), ...int(1), ...text("house", 40), ...int(0), ...float(1), ...int(0), ...text(model, 80), ...text("", 80),
+    ...float(0, 0, 0, 0, 0, 0, 1, 1, 1),
+  ]),
+})
+const house = Uint8Array.from([
+  ...text("GRSM", 4), 1, 4, ...int(0, 1), 255, ...text("", 16), ...int(1), ...text("wall.bmp", 40), ...text("main", 40), ...int(1),
+  ...text("main", 40), ...text("", 40), ...int(1, 0), ...float(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
+  ...int(3), ...float(0, 0, 0, 5, 0, 0, 5, -5, 0), ...int(3), ...times(3, [...int(-1), ...float(0, 0)]),
+  ...int(1), 0, 0, 1, 0, 2, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, ...int(0, 0), ...int(0, 0, 0),
+])
+const [trapUnit, { model: trapModel }] = Object.entries(unitEffects).find(([, look]) => look.model)
+const fireWall = 0x7f
+
+// `files` are what the install has besides the sprites, each its bytes or a function that gives them.
+function world(t, { files = {}, image = async () => ({ width: 1, height: 1, rgba: new Uint8Array(4) }) } = {}) {
   const gradient = { addColorStop: noOp }
   const context = new Proxy({
     createRadialGradient: () => gradient, createLinearGradient: () => gradient,
@@ -24,11 +56,13 @@ function world(t, { files = {} } = {}) {
   }
   const element = () => ({ style: { setProperty: noOp }, dataset: {}, classList: { toggle: noOp }, append: noOp, prepend: noOp, insertBefore: noOp, setAttribute: noOp, addEventListener: noOp, remove: noOp, querySelector: () => undefined })
   globalThis.document = { hidden: false, createElement: element }
-  globalThis.requestAnimationFrame = () => 1
+  let next
+  globalThis.requestAnimationFrame = run => { next = run; return 1 }
   globalThis.cancelAnimationFrame = noOp
-  t.after(() => { for (const name of ["OffscreenCanvas", "document", "requestAnimationFrame", "cancelAnimationFrame"]) delete globalThis[name] })
+  globalThis.window = { devicePixelRatio: 1 }
+  t.after(() => { for (const name of ["OffscreenCanvas", "document", "window", "requestAnimationFrame", "cancelAnimationFrame"]) delete globalThis[name] })
   const textures = new Set()
-  let programs = 0
+  let programs = 0, uploads = 0
   const gl = new Proxy({
     getShaderParameter: () => true, getProgramParameter: (_, flag) => flag === 1, LINK_STATUS: 1, ACTIVE_UNIFORMS: 2,
     createProgram: () => ({ id: ++programs }),
@@ -36,14 +70,22 @@ function world(t, { files = {} } = {}) {
     deleteTexture: texture => textures.delete(texture),
     isTexture: texture => textures.has(texture),
     isContextLost: () => false,
+    bufferSubData: () => { uploads++ },
   }, { get: (target, key) => target[key] ?? noOp })
   const listeners = {}
   const asked = []
   const assets = {
-    image: async () => ({ width: 1, height: 1, rgba: new Uint8Array(4) }),
-    bytes: async path => { asked.push(path); return files[path] ?? (path.endsWith(".spr") ? spr : path.endsWith(".act") ? act : undefined) },
+    image: path => { asked.push(path); return image(path) },
+    bytes: async path => {
+      asked.push(path)
+      const file = files[path]
+      return (typeof file === "function" ? file() : file) ?? (path.endsWith(".spr") ? spr : path.endsWith(".act") ? act : undefined)
+    },
   }
-  const locale = { weaponKind: () => 0, entity: job => ({ sprite: `monster${job}` }) }
+  const locale = {
+    weaponKind: () => 0, entity: job => ({ sprite: `monster${job}` }), job: () => undefined, prepareItems: async () => {},
+    equipmentSprites: () => ({}), item: () => ({}), skill: () => undefined,
+  }
   const canvas = { getContext: () => gl, addEventListener: (type, run) => { listeners[type] = run } }
   const scene = new Scene(canvas, assets, locale, element())
   scene.map = "field"
@@ -59,7 +101,34 @@ function world(t, { files = {} } = {}) {
       return kept
     },
     restore: () => listeners.webglcontextrestored(),
+    async enter(map) {
+      await scene.enter({ map, position: { x: 1, y: 1 }, character: { id: 1, name: "A", sex: "Male", job: 0 }, accountId: 1 })
+      await scene.modelsReady
+      await settle()
+    },
+    // How often anything was sent to the graphics card in one frame.
+    frame(now) {
+      const before = uploads
+      next(now)
+      return uploads - before
+    },
   }
+}
+
+// The world's batches as they are now, with the height of the lowest corner of each.
+function batches(t) {
+  const standing = new Map()
+  const { addBatch, removeBatch } = WorldMesh.prototype
+  t.mock.method(WorldMesh.prototype, "addBatch", function (group, ...rest) {
+    const batch = addBatch.call(this, group, ...rest)
+    standing.set(batch, Math.min(...group.positions.filter((_, index) => index % 3 === 1)))
+    return batch
+  })
+  t.mock.method(WorldMesh.prototype, "removeBatch", function (batch) {
+    standing.delete(batch)
+    return removeBatch.call(this, batch)
+  })
+  return standing
 }
 
 test("a graphics card that was taken away and given back gets its shaders and sprites again", async t => {
@@ -191,4 +260,194 @@ test("sprites nobody on screen wears are let go, and loaded again for the next o
   await settle()
   assert.ok(asked.includes("data/sprite/monster11.spr"))
   assert.ok(textures.has(scene.actors.get(12).sheets.body.texture))
+})
+
+const settled = () => new Promise(resolve => setImmediate(resolve))
+const unit = (id, kind) => ({ type: "skillUnit", id, unit: Number(kind), x: 3, y: 3, visible: true, creator: 5 })
+
+test("what the server tells of before the new map's ground is read stands on that ground", async t => {
+  let read
+  const hill = land("hill", 10)
+  const ground = hill["data/hill.gat"]
+  hill["data/hill.gat"] = () => new Promise(resolve => { read = () => resolve(ground) })
+  // The fire's own file is still on its way: here only the place where it burns matters.
+  hill[`data/texture/effect/${unitEffects[fireWall].loop}.str`] = () => new Promise(noOp)
+  const { scene, arrive, enter } = world(t, { files: { ...land("plain", 2), ...hill, "data/model/house.rsm": house, [`data/model/${trapModel}`]: house } })
+  await enter("plain")
+  const standing = batches(t)
+  const entered = enter("hill")
+  await settled()
+  scene.handle(unit(20, fireWall))
+  scene.handle(unit(21, trapUnit))
+  arrive(5)
+  scene.handle({ type: "cast", source: 5, target: 0, skill: 89, x: 3, y: 3, duration: 60000, element: 0 })
+  await settled()
+  scene.effects.quads(scene.camera, performance.now()) // the picture goes on meanwhile
+  read()
+  await entered
+  scene.handle(unit(22, trapUnit))
+  await settle()
+  assert.equal(scene.heightAt(3, 3), 10)
+  for (const effect of scene.effects.playing) assert.ok(Math.abs(effect.at()[1] - 10) < 0.2, `${effect.kind} at ${effect.at()[1]}`)
+  assert.ok(["str", "target"].every(kind => scene.effects.playing.some(effect => effect.kind === kind)))
+  const [early, late] = [...scene.skillModels].map(({ batches: [entry] }) => standing.get(entry.batch))
+  assert.equal(early, late, "a trap that was there first stands where a later one does")
+  assert.ok(Math.abs(early - 10) < 1, `the trap stands at ${early}`)
+})
+
+test("choosing sharper textures while the map loads leaves nothing drawn with a texture that is gone", async t => {
+  const waiting = []
+  let slow = false
+  const image = async () => {
+    if (slow) await new Promise(resolve => waiting.push(resolve))
+    return { width: 1, height: 1, rgba: new Uint8Array(4) }
+  }
+  const { scene, textures, enter } = world(t, { image, files: { ...land("town", 2), "data/model/house.rsm": house, [`data/model/${trapModel}`]: house } })
+  const standing = batches(t)
+  const arrived = async () => {
+    do {
+      waiting.splice(0).forEach(resolve => resolve())
+      await settle()
+    } while (waiting.length)
+  }
+  const sharper = () => scene.setDisplay({ ...scene.display, hd: !scene.display.hd })
+  slow = true
+  const entered = enter("town")
+  await settle()
+  waiting.splice(0).forEach(resolve => resolve()) // the ground's
+  await settle()
+  assert.equal(waiting.length, 1, "the house waits for its wall")
+  sharper()
+  await arrived()
+  await entered
+  assert.equal(standing.size, 2, "the ground and the house")
+  for (const { texture } of standing.keys()) assert.ok(textures.has(texture))
+
+  // A trap that already stands follows the choice too.
+  scene.handle(unit(21, trapUnit))
+  await arrived()
+  assert.equal(standing.size, 3)
+  sharper()
+  await arrived()
+  for (const { texture } of standing.keys()) assert.ok(textures.has(texture))
+  scene.handle({ type: "skillUnitGone", id: 21 })
+  assert.equal(standing.size, 2)
+  assert.equal(scene.worldTextures.size, 2)
+})
+
+test("a model that failed to arrive is asked for again on the next map, one the install lacks is not", async t => {
+  let failing = true
+  const wanted = "data/model/house.rsm", missing = "data/model/lost.rsm"
+  const { asked, enter } = world(t, { files: { ...land("one", 2), ...land("two", 2, "lost.rsm"), [wanted]: () => { if (failing) throw new Error("Could not load (502)."); return house } } })
+  t.mock.method(console, "warn", noOp)
+  const standing = batches(t)
+  await enter("one")
+  await enter("two")
+  assert.equal(standing.size, 2, "two grounds, no house")
+  failing = false
+  await enter("one")
+  await enter("two")
+  assert.equal(asked.filter(path => path === wanted).length, 2)
+  assert.equal(asked.filter(path => path === missing).length, 1)
+  assert.equal(standing.size, 5, "two grounds more, and the house")
+})
+
+test("an effect's pictures that failed to arrive are asked for again after ten seconds, not in every frame", async t => {
+  const files = { "data/texture/effect/broken.str": () => { throw new Error("Could not load (502).") } }
+  let failing = true
+  const image = async path => {
+    if (path.endsWith("pok1.tga")) return undefined
+    if (failing) throw new Error("Could not load (502).")
+    return { width: 1, height: 1, rgba: new Uint8Array(4) }
+  }
+  const { scene, asked } = world(t, { files, image })
+  t.mock.method(console, "warn", noOp)
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { effects } = scene
+  effects.portal(() => [0, 0, 0], { start: 0 })
+  const count = name => asked.filter(path => path.endsWith(name)).length
+  const frames = async () => {
+    for (let index = 0; index < 50; index++) {
+      effects.play("broken", () => [0, 0, 0], { start: 0 })
+      effects.portalQuads(scene.camera, 5000)
+      await settled()
+    }
+  }
+  await frames()
+  assert.deepEqual(["ring_blue.tga", "pok1.tga", "broken.str"].map(count), [1, 1, 1])
+  failing = false
+  t.mock.timers.tick(10000)
+  await frames()
+  assert.deepEqual(["ring_blue.tga", "pok1.tga", "broken.str"].map(count), [2, 1, 2], "what the install lacks is not asked for again")
+  assert.ok(effects.portalQuads(scene.camera, 5000).some(quad => ![effects.swirl, effects.glow].includes(quad.texture)))
+})
+
+test("a crowd goes to the graphics card in one piece, and only those who walk get their shadow laid again", async t => {
+  const { scene, arrive, enter, frame } = world(t, { files: { ...land("plain", 2), "data/model/house.rsm": house } })
+  let now = 1000
+  t.mock.method(performance, "now", () => now)
+  await enter("plain")
+  scene.start()
+  const laid = t.mock.method(scene.effects, "shadowQuads")
+  const drawn = () => { laid.mock.resetCalls(); return frame(now += 16) }
+  arrive(2)
+  await settle()
+  drawn()
+  const alone = drawn()
+  for (const id of [3, 4, 5, 6]) arrive(id)
+  await settle()
+  drawn()
+  assert.equal(drawn(), alone, "five kinds of monster take no more uploads than one")
+  assert.equal(laid.mock.callCount(), 0, "nobody moved")
+  scene.handle({ type: "walk", id: 4, from: { x: 4, y: 1 }, position: { x: 4, y: 6 } }, now)
+  now += 50
+  drawn()
+  assert.equal(laid.mock.callCount(), 1)
+})
+
+test("the world's shader is made once for all maps, and what models have no use for is not sent", async t => {
+  const { scene, gl, programs, enter, lose, restore } = world(t, { files: { ...land("one", 2), ...land("two", 2), "data/model/house.rsm": house } })
+  await enter("one")
+  const made = programs()
+  await enter("two")
+  assert.equal(programs(), made)
+  let buffers = 0
+  gl.createBuffer = () => { buffers++; return {} }
+  const group = { positions: new Float32Array(9), normals: new Float32Array(9), uvs: new Float32Array(6) }
+  scene.world.addBatch(group)
+  assert.equal(buffers, 3)
+  scene.world.addBatch({ ...group, lightUvs: new Float32Array(6), colors: new Float32Array(12) })
+  assert.equal(buffers, 8)
+  // A graphics card that came back has none of the shaders.
+  lose()
+  restore()
+  await settle()
+  assert.equal(programs(), made * 2)
+})
+
+test("a monster that changes its shape keeps the new one, however late the first arrives", async t => {
+  let read
+  const { scene, arrive } = world(t, { files: { "data/sprite/monster10.spr": () => new Promise(resolve => { read = () => resolve(spr) }) } })
+  arrive(10)
+  await settle()
+  scene.handle({ type: "spriteChange", id: 10, kind: 0, job: 11, value: 11 })
+  await settle()
+  const { body } = scene.actors.get(10).sheets
+  assert.ok(body)
+  read()
+  await settle()
+  assert.equal(scene.actors.get(10).sheets.body, body)
+})
+
+test("a cast ends with the one who casts and with the map", async t => {
+  const { scene, arrive, enter } = world(t, { files: { ...land("one", 2), "data/model/house.rsm": house } })
+  for (const id of [10, 11]) {
+    arrive(id)
+    scene.handle({ type: "cast", source: id, target: 1, skill: 19, duration: 60000, element: 3 })
+  }
+  assert.equal(scene.casts.size, 2)
+  scene.handle({ type: "vanish", id: 10, reason: 0 })
+  assert.deepEqual([...scene.casts.keys()], [11])
+  await enter("one")
+  assert.equal(scene.casts.size, 0)
 })

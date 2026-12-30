@@ -1,6 +1,7 @@
 // A character drawn into a 2D canvas, standing and facing the viewer: the character screen's cards and the
 // Equipment window show it. The layers are laid out exactly as the world renderer lays them out (see
 // Actor.quads), from the game's own SPR and ACT files.
+import { Recent } from "../assets.mjs"
 import { costumeOrder, costumeLayer } from "./costumes.mjs"
 import { crownAnchor, outfitAnchor, outfitPose } from "./costume-base.mjs"
 import { parseAct } from "../formats/act.mjs"
@@ -8,22 +9,26 @@ import { parseSpr } from "../formats/spr.mjs"
 import { garmentOnTop, layerOrder, lookPriority } from "./actor.mjs"
 import { lookPalettes, lookSprites } from "./look.mjs"
 
-const sprites = new Map()
+// The sprites drawn last, up to this many bytes of pictures: the character screen shows a dozen characters of up to
+// eight sprites each, and every other look tried on in the wardrobe adds its own. One whose download failed is not kept.
+const spritesKept = 48 * 1024 * 1024
+const sprites = new Recent(spritesKept, ({ spr }) => spr.frames.reduce((sum, frame) => sum + frame.rgba.byteLength, 0))
 const pictures = new WeakMap()
 const creatures = new WeakMap()
 
 // `palette` recolours the sprite (dyed hair or clothes); without a readable one it keeps its own colours.
 function loadSprite(assets, path, palette) {
   const key = `${path}|${palette ?? ""}`
-  if (!sprites.has(key)) {
-    sprites.set(key, Promise.all([
+  let sprite = sprites.get(key)
+  if (!sprite) {
+    sprite = Promise.all([
       assets.bytes(`data/sprite/${path}.spr`), assets.bytes(`data/sprite/${path}.act`),
       palette ? assets.bytes(palette).catch(() => undefined) : undefined,
     ])
       .then(([spr, act, colours]) => (spr && act ? { spr: parseSpr(spr, colours, { fallbackOnMismatch: true }), act: parseAct(act) } : undefined))
-      .catch(() => undefined))
+    sprites.set(key, sprite)
   }
-  return sprites.get(key)
+  return sprite.catch(() => undefined)
 }
 
 async function firstSprite(assets, paths, palette) {
@@ -101,7 +106,11 @@ export async function drawCreature(canvas, { assets, sprite }) {
     poses.set(sprite, Promise.all([read("spr"), read("act")]).then(([spr, act]) => {
       const frame = act && parseAct(act).actions[0]?.frames[0]
       return frame && spr ? layerDraws({ spr: parseSpr(spr) }, frame, [0, 0]) : []
-    }).catch(() => []))
+    }).catch(() => {
+      // Nothing is drawn now; it is asked for again the next time.
+      poses.delete(sprite)
+      return []
+    }))
   }
   return paint(canvas, await poses.get(sprite))
 }

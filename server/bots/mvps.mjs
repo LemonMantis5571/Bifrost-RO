@@ -166,6 +166,9 @@ export function canTake(strength, mob, rules = worldHuntRules) {
  * members, as squadStrength takes them) can take and that has not been hunted within `worldHuntRules.restMs`
  * (`recent` maps an MVP's id to when it was last hunted). `travel(from, to)` gives a trip's cost, or undefined
  * when there is no way. Without a squad every MVP counts.
+ * @param {Map<number, any>} catalog
+ * @param {{ start?: string, travel?: (from: string, to: string) => number | undefined, squad?: any[], recent?: Map<number, number>,
+ *   now?: number, random?: () => number, rules?: any }} [options]
  */
 export function chooseWorldHunt(catalog, { start, travel, squad, recent = new Map(), now = Date.now(), random = Math.random, rules = worldHuntRules } = {}) {
   const strength = squad && squadStrength(squad)

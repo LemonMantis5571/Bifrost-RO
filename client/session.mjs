@@ -23,6 +23,9 @@ export class GameSession {
   #codec
   #notify
   #socket
+  // When the map server was last asked for its time, and how long its answer took.
+  #askedAt
+  #latency = 0
   #timer
   #deadline
   #token
@@ -346,8 +349,13 @@ export class GameSession {
   battlegroundLeave(name) { return this.#act(() => battlegroundCancel(name)) }
   battlegroundAnswer(accept, name, lobby) { return this.#act(() => battlegroundAdmission(accept, name, lobby)) }
 
+  /** How long the map server's last answer took, in milliseconds; 0 until it is known. */
+  get latency() { return this.#latency }
+
   #open(stage, target, firstPacket, accountId) {
     clearInterval(this.#timer)
+    this.#askedAt = undefined
+    this.#latency = 0
     const old = this.#socket
     const url = new URL("/ws", location.href)
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
@@ -526,11 +534,19 @@ export class GameSession {
       case 0x006a:
       case 0x0074:
       case 0x0081:
-        throw new Error(ui.characters.mapRejected)
+        throw new Error((id === 0x0081 && ui.characters.disconnected[bytes[2]]) || ui.characters.mapRejected)
       case 0x02eb:
         this.#expect("Timed out waiting for the map coordinates.")
         clearInterval(this.#timer)
-        this.#timer = setInterval(() => this.#send(mapTick(tick())), 10000)
+        this.#timer = setInterval(() => {
+          this.#askedAt = performance.now()
+          this.#send(mapTick(tick()))
+        }, 10000)
+        break
+      // The answer to that question (clif_notify_time), which says how long an answer takes.
+      case 0x007f:
+        if (this.#askedAt !== undefined) this.#latency = performance.now() - this.#askedAt
+        this.#askedAt = undefined
         break
       case 0x0091:
         this.#map = stringAt(bytes, 2, 16)
@@ -538,7 +554,14 @@ export class GameSession {
         break
       default: {
         const event = decodeMapPacket(id, bytes)
-        if (event) this.#notify(event)
+        if (!event) break
+        // A mistake in a window or in the drawing is not a broken connection: the player stays in the game and the
+        // console says what went wrong. Only a packet that cannot be read ends the session.
+        try {
+          this.#notify(event)
+        } catch (error) {
+          console.error(`Bifrost could not show "${event.type}":`, error)
+        }
       }
     }
   }
