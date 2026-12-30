@@ -519,7 +519,6 @@ export class Effects {
   constructor(gl, assets) {
     this.gl = gl
     this.assets = assets
-    this.renderer = new EffectRenderer(gl)
     this.files = new Map()
     this.textures = new Map()
     this.playing = []
@@ -528,6 +527,15 @@ export class Effects {
     // The cells a skill aimed at the ground would reach (their corners), and the cells that skills being
     // cast on a spot will reach.
     this.area = undefined
+    this.effectSprites = new Map()
+    this.portals = []
+    this.#paint()
+  }
+
+  // The shader and the pictures the effects paint themselves.
+  #paint() {
+    const { gl } = this
+    this.renderer = new EffectRenderer(gl)
     this.cell = makeTexture(gl, 64, paintCell)
     this.fieldTile = makeTexture(gl, 128, paintFieldTile)
     this.circle = makeTexture(gl, 256, paintCircle)
@@ -540,8 +548,27 @@ export class Effects {
     this.swirl = makeTexture(gl, 128, paintSwirl)
     this.ring = makeTexture(gl, 128, paintRing)
     this.solid = textureFromRgba(gl, new Uint8Array([255, 255, 255, 255]), 1, 1, { repeat: false })
-    this.effectSprites = new Map()
-    this.portals = []
+  }
+
+  // Makes everything on the graphics card again after the browser lost and restored it. What is playing goes on.
+  restore() {
+    const { sharp } = this.renderer
+    this.#paint()
+    this.renderer.sharp = sharp
+    this.files.clear()
+    this.textures.clear()
+    this.readyTex?.clear()
+    this.effectSprites.clear()
+    this.portalRing = this.portalSpark = this.ringTexture = this.sparkTexture = undefined
+    for (const effect of this.playing) if (effect.kind === "str") this.#ready(effect)
+  }
+
+  #ready(effect) {
+    effect.loaded = undefined
+    this.#load(effect.name).then(loaded => {
+      if (loaded) effect.loaded = loaded
+      else effect.done = true
+    })
   }
 
   // An STR file and its textures, loaded once. Resolves to undefined when the game files lack it.
@@ -576,10 +603,7 @@ export class Effects {
   // file says it is drawn.
   play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0, flat = false, drop } = {}) {
     const effect = { kind: "str", name, at, start: start + delay, loop, scale, flat, drop, loaded: undefined, done: false }
-    this.#load(name).then(loaded => {
-      if (loaded) effect.loaded = loaded
-      else effect.done = true
-    })
+    this.#ready(effect)
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }

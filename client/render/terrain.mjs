@@ -97,6 +97,7 @@ export class WorldMesh {
 
   setLightmap(atlas) {
     const gl = this.#gl
+    gl.deleteTexture(this.#lightmap)
     this.#lightmap = textureFromRgba(gl, atlas.rgba, atlas.width, atlas.height, { mipmaps: false, repeat: false })
     this.hasLightmap = true
   }
@@ -181,5 +182,9 @@ export class WorldMesh {
       for (const vbo of batch.buffers ?? []) gl.deleteBuffer(vbo)
     }
     this.#batches = []
+    // Every map has a mesh of its own (Scene.enter), so these go with it.
+    gl.deleteTexture(this.#lightmap)
+    gl.deleteTexture(this.#fallback)
+    gl.deleteProgram(this.#program.program)
   }
 }

@@ -2,6 +2,19 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.15 — 2026-12-30
+
+Please update soon: this release also makes the game server safer.
+
+- **Restarting Keeps Everyone's Progress.** Stopping or restarting the game server, also from the admin page, now saves everyone online first. Before, players could lose what they had done since their last save.
+- **Refining Works Again.** Refiners use their classic dialogue. Before, talking to one could leave your character unable to do anything. Bots refine their armor through the same dialogue and still stop at the safe +4.
+- **Crafting ×5 Makes Five.** Arrow Crafting, Pharmacy, forging hammers and elemental converters now make every item you asked for, where only the first one came out. The batch stops when the materials run out. Cooking kits open their list of dishes now, and closing a crafting, Magnifier, Weapon Refine or Weapon Repair list without choosing no longer blocks your skills.
+- **No More Getting Stuck in Dialogs and Shops.** Dying or changing maps closes an open NPC dialog or shop. A shop window can be used for several purchases in a row.
+- **The Picture Comes Back.** When the browser takes the graphics away for a moment, which can happen on a phone after switching apps, a notice says so and the world is drawn again by itself. A change of map at that moment no longer ends at the sign-in screen.
+- **Lighter in Long Sessions.** Coming back to a hidden tab no longer plays every blow and damage number you missed at once, and pictures and sprites that have not been used for a while are let go.
+- **Smaller Fixes for Players.** The desktop app asks for the birthdate when you delete a character, which it could not do before. A Milestone Pack too heavy to carry is refused before it counts as claimed, so you can claim it later.
+- **For Hosts.** A few mistyped passwords no longer keep everyone out for five minutes. The game's servers sign in to each other with a new random password at every start. The Kafra Boutique's six +10 stat foods cost 20 Kafra Points instead of 15, because three of them, sold with Overcharge, brought in more Zeny than they cost. The first start after updating fetches or builds the new game server, so it takes longer.
+
 ## v0.11.14 — 2026-12-30
 
 Thank you, @onlynyans, for everything in this release, measured on recordings of the original client.

@@ -37,6 +37,11 @@ function anisotropyOf(gl) {
   return anisotropy.get(gl)
 }
 
+/** A context that was lost and restored has to be asked for its extensions again. */
+export function forgetContext(gl) {
+  anisotropy.delete(gl)
+}
+
 /**
  * A texture from straight RGBA bytes. With `mipmaps` (the default) it gets smaller copies of itself and
  * anisotropic filtering, so it neither shimmers when far away nor blurs when seen at a slant; WebGL2 makes

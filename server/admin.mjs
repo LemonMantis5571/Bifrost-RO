@@ -1380,7 +1380,14 @@ export async function startAdmin({
       return sendJson(response, 403, { error: "Admin dashboard is local-only and cannot be accessed through a proxy or tunnel." })
     }
 
-    const url = new URL(request.url, "http://127.0.0.1")
+    // An address such as "//" is not one URL can read. Any page the host has open can ask for it, without the
+    // token, and an error thrown here would end the whole host.
+    let url
+    try {
+      url = new URL(request.url, "http://127.0.0.1")
+    } catch {
+      return sendJson(response, 400, { error: "Bad address." })
+    }
     const pathname = url.pathname
 
     try {

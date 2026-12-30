@@ -316,6 +316,13 @@ export function decodeMapPacket(id, bytes) {
       }
       return { type: "makableItems", items }
     }
+    // ZC_MAKINGITEM_LIST (0x025a, variable): the dishes a cooking kit can make now (clif_cooking_list): its kind (1 for
+    // cooking), then 4-byte item ids.
+    case 0x025a: {
+      const items = []
+      for (let at = 6; at + 4 <= bytes.length; at += 4) items.push(data.getUint32(at, true))
+      return { type: "cookingList", kind: data.getUint16(4, true), items }
+    }
     // rAthena src/map/skill.cpp calls clif_produceeffect with separate pairs for forging,
     // Pharmacy, cooking and mixing. Each pair has an even success and an odd failure.
     case 0x018f:
@@ -910,16 +917,7 @@ export function decodeMapPacket(id, bytes) {
       for (let at = 4; at + 4 <= bytes.length; at += 4) skills.push(data.getUint32(at, true))
       return { type: "autoSpellList", skills }
     }
-    // rAthena clif_refineui_info uses four-byte material ids for PACKETVER 20220406.
-    case 0x0aa0:
-      return { type: "smithOpen" }
-    case 0x0aa2: {
-      const materials = []
-      for (let at = 7; at + 9 <= bytes.length; at += 9) {
-        materials.push({ id: data.getUint32(at, true), chance: bytes[at + 4], price: data.getInt32(at + 5, true) })
-      }
-      return { type: "smithMaterials", index: data.getUint16(4, true), materials }
-    }
+    // ZC_ACK_ITEMREFINING (0x0188): how a refiner's work went, with the item's index and its new refine (clif_refine).
     case 0x0188:
       return { type: "smithResult", ok: data.getUint16(2, true) === 0, index: data.getUint16(4, true), refine: data.getUint16(6, true) }
     // ZC_NOTIFY_WEAPONITEMLIST (0x0221): the weapons Weapon Refine can work on, 23 bytes each: index, 4-byte item

@@ -183,21 +183,13 @@ export async function applyEquipment(bot, { type, piece, lens, card, mask }, all
   }
 }
 
-// rAthena npc/merchants/refine.txt caps normal armour's safe range at +4.
-// Require the live quote as well, so a host with different rates cannot break a bot's gear.
-export async function refineArmor(bot, piece, allowed) {
-  const { session } = bot
-  const wait = type => bot.until(event => event.type === type && event.index === piece.index, type, 3500).catch(() => undefined)
-  try {
-    if (!allowed() || piece.equipped !== wear.armor || !(piece.refine < 4)) return
-    const quote = wait("smithMaterials")
-    session.smithSelect(piece.index)
-    const offer = (await quote)?.materials.find(entry => entry.id === elunium)
-    if (offer?.chance !== 100 || offer.price < 0 || offer.price > bot.zeny || !allowed() || piece.refine >= 4) return
-    const result = wait("smithResult")
-    session.smithRefine(piece.index, elunium)
-    await result
-  } finally {
-    session.smithClose()
-  }
+/**
+ * Has a refiner work once on the body armor the bot wears, through the dialogue of rAthena's npc/merchants/refine.txt
+ * (refinemain): the slot from its menu, then Yes to one Elunium and the fee. Armor up to +4 never breaks there. When
+ * it could, the refiner warns and asks a second time, and the bot has no answer to that, so the conversation ends
+ * and the armor is safe, whatever chances the host has set.
+ */
+export async function refineArmor(talk, piece, allowed) {
+  if (!allowed() || piece.equipped !== wear.armor || !(piece.refine < 4)) return
+  await talk([/^Body-/, { test: option => option === "Yes" && allowed() }])
 }

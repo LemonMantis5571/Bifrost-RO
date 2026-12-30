@@ -34,6 +34,9 @@ services:
     volumes:
       - ./.bifrost/world/runtime:/bifrost-world:ro
     init: true
+    # The servers stop one after another so that everyone online is saved (cleanup in rathena/start.sh), which can
+    # take longer than the ten seconds Docker allows by default.
+    stop_grace_period: 1m
     # rAthena raises its own open-file limit to MAXCONN (16384, --with-maxconn in rathena/Dockerfile) but cannot
     # go past the container's hard limit, which some Docker installs set to 1024 or 4096.
     ulimits:

@@ -304,6 +304,11 @@ export function cardCompound(cardIndex, equipIndex) {
   return bytes
 }
 
+// While a list to choose from is open (Magnifier, Arrow Crafting, forging, Weapon Refine, Weapon Repair), rAthena
+// refuses every skill until it has an answer (menuskill_id in src/map/clif.cpp), so closing one without choosing
+// is an answer too. These are the indexes and the item id that mean "nothing".
+export const nothingChosen = { index: 0xffff, item: 0 }
+
 // Item appraisal (Magnifier / MC_IDENTIFY): identify one unidentified inventory item.
 export function identifyItem(index) {
   const bytes = packet(0x0178, 4)
@@ -433,23 +438,6 @@ export function mercMenu(command) {
 // CZ_SELECTAUTOSPELL (0x01ce): the spell Auto Spell takes, from its list.
 export const selectAutoSpell = skillId => withId(0x01ce, skillId)
 
-// rAthena packets_struct.hpp uses the client inventory index and a four-byte material
-// id for CZ_REQ_REFINING. The last byte stays zero to decline Blacksmith Blessing.
-export function smithSelect(index) {
-  const bytes = packet(0x0aa1, 4)
-  view(bytes).setUint16(2, index, true)
-  return bytes
-}
-
-export function smithRefine(index, material) {
-  const bytes = packet(0x0aa3, 9)
-  view(bytes).setUint16(2, index, true)
-  view(bytes).setUint32(4, material, true)
-  return bytes
-}
-
-export const smithClose = () => packet(0x0aa4, 2)
-
 // CZ_REQ_WEAPONREFINE (0x0222): refines the weapon at this index, from Weapon Refine's list.
 export const refineWeapon = index => withId(0x0222, index)
 
@@ -559,6 +547,15 @@ export function makeItem(itemId, materials = [0, 0, 0]) {
   data.setUint32(6, (materials[0] ?? 0) >>> 0, true)
   data.setUint32(10, (materials[1] ?? 0) >>> 0, true)
   data.setUint32(14, (materials[2] ?? 0) >>> 0, true)
+  return bytes
+}
+
+// CZ_REQ_MAKINGITEM (0x025b, PACKETVER >= 20181121: 8B): the dish to cook from a cooking kit's list. `kind` is the
+// number the list came with (1 for cooking).
+export function cookItem(kind, itemId) {
+  const bytes = packet(0x025b, 8)
+  view(bytes).setUint16(2, kind, true)
+  view(bytes).setUint32(4, itemId >>> 0, true)
   return bytes
 }
 

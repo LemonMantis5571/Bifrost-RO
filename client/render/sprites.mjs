@@ -112,6 +112,17 @@ export class SpriteSheet {
     this.scale = scale
   }
 
+  /** The memory its texture takes on the graphics card, in bytes. */
+  get bytes() { return this.size[0] * this.size[1] * 4 }
+
+  // Lets go of the texture. Nothing is drawn from the sheet until it is built again.
+  release() {
+    // A texture from before the graphics card was lost is gone already, and deleting it is an error.
+    if (this.gl.isTexture(this.texture)) this.gl.deleteTexture(this.texture)
+    this.texture = undefined
+    for (const rect of this.rects) rect.u0 = undefined
+  }
+
   frameRect(layer) {
     return this.rects[layer.sprType === 0 ? layer.sprIndex : this.indexedCount + layer.sprIndex]
   }
@@ -130,9 +141,9 @@ export async function loadSheet(gl, assets, path, palettePath, smooth = 1, actPa
   return sheet
 }
 
-// Packs a sheet again with other smoothing, from the game file it came from.
+// Packs a sheet again with other smoothing, or after its texture was lost, from the game file it came from.
 export async function resmoothSheet(sheet, assets, smooth) {
-  if (!sheet.source || sheet.smooth === smooth) return
+  if (!sheet.source || (sheet.texture && sheet.smooth === smooth)) return
   const [spr, palette] = await Promise.all([assets.bytes(`${sheet.source.path}.spr`), paletteOf(assets, sheet.source.palettePath)])
   if (spr) sheet.build(parseSpr(spr, palette, { fallbackOnMismatch: true }), smooth)
 }

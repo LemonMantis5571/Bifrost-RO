@@ -62,6 +62,13 @@ test("Safety Wall and Pneuma NEVER overlap on the same or adjacent cells (Pre-Re
   assert.equal(canPlacePneuma(ground, { x: 25, y: 25 }, now + 5000), false)
   assert.equal(canPlacePneuma(ground, { x: 26, y: 25 }, now + 5000), false)
   assert.equal(canPlacePneuma(ground, { x: 27, y: 25 }, now + 5000), true)
+
+  // One still being cast may be interrupted: it holds its cell for a moment only, and never shortens a real one.
+  noteGroundProtection(ground, { kind: "sw", x: 40, y: 40, now, casting: true })
+  assert.equal(canPlacePneuma(ground, { x: 40, y: 40 }, now + 1000), false)
+  assert.equal(canPlacePneuma(ground, { x: 40, y: 40 }, now + 3000), true)
+  noteGroundProtection(ground, { kind: "sw", x: 25, y: 25, now, casting: true })
+  assert.equal(hasActiveSafetyWall(ground, { x: 25, y: 25 }, now + 5000), true)
 })
 
 test("High Priest casts Safety Wall vs Seyren (melee) and Pneuma vs Cecil (ranged), never overlapping", () => {

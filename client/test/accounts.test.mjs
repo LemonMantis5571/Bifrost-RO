@@ -3,7 +3,10 @@ import { test } from "node:test"
 import { accountRules, checkRegistration, registrationName } from "../accounts.mjs"
 import { GameSession } from "../session.mjs"
 import { ui } from "../strings.mjs"
-import { createScreens } from "../ui/screens.mjs"
+
+// The dialogs the screens use (ui/menu.mjs) make an element as they load, before any test has a document.
+globalThis.document = { addEventListener() {}, createElement: () => ({ dataset: {}, style: {}, append() {}, setAttribute() {}, addEventListener() {} }) }
+const { createScreens } = await import("../ui/screens.mjs")
 
 // The account screens need only ordinary elements and events until a portrait is drawn.
 function accountScreens(t, callbacks) {
@@ -22,10 +25,12 @@ function accountScreens(t, callbacks) {
     replaceChildren(...children) { this.children = children }
     click() { if (!this.disabled) this.dispatchEvent(new Event("click")) }
     focus() {}
+    remove() {}
   }
   const previous = globalThis.document
   globalThis.document = {
     documentElement: new Element(),
+    body: new Element(),
     createElement(tag) {
       const node = new Element()
       node.tag = tag
@@ -72,6 +77,26 @@ test("managing a pending deletion targets its own character even when another sl
   screens.showCharacters([], true)
   assert.equal(manage.hidden, true)
   assert.equal(manage["aria-expanded"], "false")
+})
+
+test("deleting a character asks in the page, since Electron has no window.prompt", async t => {
+  const deleted = []
+  const { screens, find } = accountScreens(t, { onDeleteAccept: (character, birthdate) => deleted.push([character, birthdate]) })
+  const ready = { slot: 0, name: "Freyja", map: "prontera", deleteDate: 1 }
+  screens.showCharacters([ready], true)
+  const answer = async act => {
+    find("btn danger character-delete").click()
+    const dialog = document.body.children.at(-1).children[0]
+    act(dialog)
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  // Closing the question deletes nothing.
+  await answer(dialog => dialog.children.at(-1).children[0].click())
+  assert.deepEqual(deleted, [])
+  // Accounts made by Bifrost have no birthdate of their own, so an empty answer is the default one.
+  await answer(dialog => { dialog.children[1].value = ""; dialog.dispatchEvent(new Event("submit", { cancelable: true })) })
+  await answer(dialog => { dialog.children[1].value = "991231"; dialog.dispatchEvent(new Event("submit", { cancelable: true })) })
+  assert.deepEqual(deleted, [[ready, "000000"], [ready, "991231"]])
 })
 
 test("account names are 6 to 21 letters or digits and passwords at least 6 characters", () => {

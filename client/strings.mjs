@@ -11,6 +11,7 @@ export const ui = {
   inviteMissing: "Open the full invite link from your host.",
   inviteInvalid: "The invite expired or the host cannot read its game files.",
   startFailed: "Could not start Ragnarok Online.",
+  graphicsLost: "The browser has taken the graphics away for a moment. The picture comes back by itself; if it does not, reload the page.",
 
   // The host that served the page has closed, or has started again with a new invite (client/host-watch.mjs).
   host: {
@@ -980,6 +981,9 @@ export const ui = {
     choose: "Choose an item to craft",
     ok: name => `Successfully crafted ${name}!`,
     fail: name => `Failed to craft ${name}.`,
+    nothing: "You have nothing to craft with here.",
+    noMaterials: "Out of crafting materials.",
+    stopped: "Crafting stopped.",
   },
   // Vending from the cart, and buying from another's shop (client/ui/vending.mjs).
   vending: {

@@ -1,5 +1,5 @@
 // Game resources from the host. Everything is requested by its UTF-8 path inside the player's own
-// Ragnarok installation; bytes and decoded images are cached for the session.
+// Ragnarok installation; the bytes and decoded images used last are kept, up to a limit.
 import { decodeBmp, decodeTga } from "./formats/image.mjs"
 
 const imageTypes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" }
@@ -27,10 +27,63 @@ async function fetchBytes(url) {
   }
 }
 
+// How much is kept, in bytes: about the maps of a journey (a large town takes 15 MB of files and 35 MB of decoded
+// pictures). What was let go comes back from the browser's own cache, which the host lets keep files for a day
+// (server/web.mjs).
+const filesKept = 64 * 1024 * 1024
+const picturesKept = 128 * 1024 * 1024
+
+// Downloads by name, with the ones used longest ago let go once all of them together pass `limit`. A download
+// under way, and a file the installation does not have, take no room and stay.
+export class Recent {
+  #entries = new Map()
+  #total = 0
+  #limit
+  #sizeOf
+
+  constructor(limit, sizeOf) {
+    this.#limit = limit
+    this.#sizeOf = sizeOf
+  }
+
+  get(key) {
+    const entry = this.#entries.get(key)
+    if (!entry) return undefined
+    this.#entries.delete(key)
+    this.#entries.set(key, entry)
+    return entry.pending
+  }
+
+  set(key, pending) {
+    this.delete(key)
+    const entry = { pending, size: 0 }
+    this.#entries.set(key, entry)
+    pending.then(value => {
+      if (this.#entries.get(key) !== entry || !value) return
+      entry.size = this.#sizeOf(value)
+      this.#total += entry.size
+      for (const [name, old] of this.#entries) {
+        if (this.#total <= this.#limit) break
+        if (old.size && old !== entry) this.delete(name)
+      }
+    }, () => {
+      // A failed download is allowed another try.
+      if (this.#entries.get(key) === entry) this.#entries.delete(key)
+    })
+  }
+
+  delete(key) {
+    this.#total -= this.#entries.get(key)?.size ?? 0
+    this.#entries.delete(key)
+  }
+
+  keys() { return [...this.#entries.keys()] }
+}
+
 export class Assets {
   #base
-  #bytes = new Map()
-  #images = new Map()
+  #bytes = new Recent(filesKept, bytes => bytes.byteLength)
+  #images = new Recent(picturesKept, image => image.rgba.byteLength)
   // The skin in use ({ name, files } from the host's list), or undefined for the game's own pictures.
   #skin
 
@@ -95,7 +148,6 @@ export class Assets {
     if (!pending) {
       pending = fetchBytes(this.url(this.#source(name)) + (hd ? "?hd=1" : ""))
       this.#bytes.set(key, pending)
-      pending.catch(() => this.#bytes.delete(key))
     }
     return pending
   }
@@ -113,7 +165,6 @@ export class Assets {
     if (!pending) {
       pending = this.bytes(name, { hd }).then(bytes => (bytes ? decodeImage(name, bytes) : undefined))
       this.#images.set(key, pending)
-      pending.catch(() => this.#images.delete(key))
     }
     return pending
   }

@@ -147,6 +147,9 @@ const WORDS = { miss: 0, star: 3 }
 const LUCKY_ACTION = 3
 const FOLDER = "data/sprite/\uc774\ud329\ud2b8/", DIGITS = "\uc22b\uc790"
 
+// A page in a hidden tab draws no frames, so its numbers would only pile up until the player comes back.
+const unseen = () => globalThis.document?.hidden === true
+
 /** Draws the numbers on the scene's label layer, over the world. */
 export class DamageNumbers {
   constructor(assets, layer) {
@@ -188,6 +191,7 @@ export class DamageNumbers {
    * appeared, as the original's do, whatever the one hit does next.
    */
   hit(actor, value, colour, critical, now, place, facing = actor.direction) {
+    if (unseen()) return
     const faces = [this.#number(value, colour)]
     if (critical) faces.unshift(this.#word(WORDS.star, COLOURS.star))
     this.#add({ way: "hit", faces, critical, drift: driftOf(facing), lift: liftOf(facing), start: now, anchor: place(actor, now) })
@@ -195,22 +199,26 @@ export class DamageNumbers {
 
   /** A running total over `actor`, replacing the one before it. */
   total(actor, value, now, place) {
+    if (unseen()) return
     for (const each of this.shown) if (each.way === "total" && each.owner === actor) each.ends = Math.min(each.ends, now)
     this.#add({ way: "total", faces: [this.#number(value, "total")], owner: actor, start: now, anchor: place(actor, now) })
   }
 
   /** Healing over `actor`, which follows them across the ground as they move, as the original's does; its height stays its own. */
   heal(actor, value, mana, now, place) {
+    if (unseen()) return
     this.#add({ way: "heal", faces: [this.#number(value, mana ? "mana" : "heal")], start: now, anchor: place(actor, now), follow: at => place(actor, at) })
   }
 
   /** A Miss over the one who swung: red for the player's own miss, white for one at the player. */
   miss(swinger, byPlayer, now, place) {
+    if (unseen()) return
     this.#add({ way: "miss", faces: [this.#word(WORDS.miss, COLOURS[byPlayer ? "missedThem" : "missedYou"])], start: now, anchor: place(swinger, now) })
   }
 
   /** LUCKY!! over the head of the one who dodged, played from msg.act where it is. */
   lucky(actor, now, head) {
+    if (unseen()) return
     const { lucky } = this.pictures
     const indices = [...new Set(lucky.frames.flatMap(frame => frame.layers.map(layer => layer.sprIndex)))]
     const faces = indices.map(index => {

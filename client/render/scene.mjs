@@ -16,7 +16,7 @@ import { parseRsw } from "../formats/rsw.mjs"
 import { clearLine, findPath, nextLeg } from "../pathfinding.mjs"
 import { Actor, directionOf, spriteDirection } from "./actor.mjs"
 import { Camera } from "./camera.mjs"
-import { textureFromRgba } from "./gl.mjs"
+import { forgetContext, textureFromRgba } from "./gl.mjs"
 import { SpriteRenderer, layerQuad, loadSheet, resmoothSheet, spritePixelSize } from "./sprites.mjs"
 import { cartSprite, lookOf, lookPalettes, lookSprites } from "./look.mjs"
 import { NO_FOG, SKY_COLOR, WorldMesh } from "./terrain.mjs"
@@ -110,6 +110,12 @@ const cellKey = (x, y) => y * 65536 + x
 
 // How many model files stay read from one map to the next before the lot is let go.
 const modelsKept = 1500
+// How much of the graphics card the sprite sheets may take, in bytes, before those nobody on screen wears are let go,
+// and how long one stays after it was last asked for: it may still be on its way to whoever wears it.
+const sheetsKept = 128 * 1024 * 1024
+const sheetRestMs = 30000
+// Work put off to a moment (a blow landing, a sound) that comes this late was missed: the page was hidden or stood still.
+const tooLateMs = 1000
 // Work done while the game is drawn stops this often, in milliseconds, to let a frame through.
 const workSlice = 7
 
@@ -143,17 +149,16 @@ export class Scene {
     this.gl = gl
     this.camera = new Camera()
     this.world = new WorldMesh(gl)
-    this.water = new WaterSurface(gl)
-    this.sprites = new SpriteRenderer(gl)
+    this.#makeRenderers()
     this.effects = new Effects(gl, assets)
-    this.glow = new Glow(gl)
-    this.weather = new WeatherSystem(gl)
     // How the world is drawn; the page sets it from the Options window (setDisplay).
     this.display = { ...defaultDisplay }
     // The world's batches by the texture they are drawn with, so the textures can be changed for others.
     this.worldTextures = []
     this.units = new Map()
     this.unitModels = new Map()
+    // The models skills have put on the map (traps), so they can be put there again.
+    this.skillModels = new Set()
     this.performanceCells = new Map()
     this.optionVisuals = new Map()
     this.ailmentVisuals = new Map()
@@ -163,6 +168,8 @@ export class Scene {
     this.recentFx = new Map()
     this.actors = new Map()
     this.sheets = new Map()
+    // The sheets that are loaded, by the same key: { sheet, at: when it was last asked for }.
+    this.sheetUse = new Map()
     this.textures = new Map()
     // Model files already read and built, by name (undefined for one that could not be).
     this.models = new Map()
@@ -197,6 +204,97 @@ export class Scene {
     labelRoot.append(this.itemTag)
     this.stats = { models: 0, groundTriangles: 0, modelTriangles: 0, drawn: 0, waterCubes: 0 }
     this.#bindInput()
+    // The browser can take the graphics card away (a phone switching apps, a driver that restarts, too little memory) and
+    // give it back empty. While it is away `lost` is a promise for its return; the page hears of both in `onGraphics`.
+    this.lost = undefined
+    this.onGraphics = undefined
+    canvas.addEventListener("webglcontextlost", event => {
+      // Without this the browser never gives it back.
+      event.preventDefault()
+      this.#lose()
+    })
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.#restore().catch(error => console.warn(`The picture could not be made again: ${error.message}`))
+    })
+  }
+
+  // The parts that draw and keep nothing of the map or of who is on it but what is set here.
+  #makeRenderers() {
+    const { gl } = this
+    this.water = new WaterSurface(gl)
+    this.sprites = new SpriteRenderer(gl)
+    this.glow = new Glow(gl)
+    this.weather = new WeatherSystem(gl)
+    if (!this.display) return
+    this.sprites.sharp = this.display.sharp
+    this.weather.enabled = this.display.weather !== false && this.display.effects !== "minimal"
+    if (this.map) this.weather.setMap(this.map)
+  }
+
+  #back
+  // What enter() is reading now, to start it again when the graphics card was away meanwhile.
+  #entry
+
+  #lose() {
+    if (this.lost) return
+    this.lost = new Promise(resolve => { this.#back = resolve })
+    this.stop()
+    this.onGraphics?.(false)
+  }
+
+  // Makes everything that was on the graphics card again: the shaders, the sprites in use, the effects and the map.
+  async #restore() {
+    if (!this.lost) return
+    const { gl } = this
+    const { lighting } = this.world
+    forgetContext(gl)
+    this.#makeRenderers()
+    this.effects.restore()
+    this.costumes?.restore?.()
+    // Nothing is drawn from a sheet until its texture is there again.
+    for (const { sheet } of this.sheetUse.values()) sheet.release()
+    const world = (this.world = new WorldMesh(gl))
+    world.lighting = lighting
+    this.worldTextures = []
+    this.textures.clear()
+    this.lost = undefined
+    this.#back()
+    const entry = this.#entry
+    // The map that was being read when it happened is read again; one that was asked for since then waited for `lost`.
+    if (entry?.begun) await (entry.again = this.enter(entry))
+    else if (!entry && this.map && this.gnd) {
+      this.stats.groundTriangles = this.stats.modelTriangles = 0
+      await this.#layGround(world)
+      if (this.world === world) {
+        for (const model of this.skillModels) this.#standSkillModel(model)
+        this.start()
+        this.#raiseBuildings(world)
+      }
+    }
+    if (this.lost) return
+    this.onGraphics?.(true)
+    await this.#rebuildSheets()
+  }
+
+  // Lets go of the sprite sheets nobody on screen wears, those asked for longest ago first, until the rest fits
+  // `most` bytes. A look that is seen again is loaded again.
+  #trimSheets(most = sheetsKept, now = performance.now()) {
+    let total = 0
+    for (const { sheet } of this.sheetUse.values()) total += sheet.bytes
+    if (total <= most) return
+    const worn = new Set()
+    for (const actor of [...this.actors.values(), ...this.corpses]) {
+      for (const sheet of [...Object.values(actor.sheets ?? {}), actor.cartSheet]) if (sheet) worn.add(sheet)
+    }
+    for (const item of this.groundItems.values()) if (item.sheet) worn.add(item.sheet)
+    for (const [key, { sheet, at }] of [...this.sheetUse].sort(([, a], [, b]) => a.at - b.at)) {
+      if (total <= most || now - at < sheetRestMs) break
+      if (worn.has(sheet)) continue
+      total -= sheet.bytes
+      this.sheets.delete(key)
+      this.sheetUse.delete(key)
+      sheet.release()
+    }
   }
 
   #bindInput() {
@@ -273,13 +371,20 @@ export class Scene {
     if (display.hd !== before.hd) this.#retexture()
   }
 
-  // Packs every sprite again with the smoothing now chosen, one at a time so that the game keeps moving.
-  async #resmooth() {
+  // Packs the sprites in use again with the smoothing now chosen.
+  #resmooth() {
+    this.#trimSheets(0)
+    return this.#rebuildSheets()
+  }
+
+  // Packs every sprite that needs it again, one at a time so that the game keeps moving.
+  async #rebuildSheets() {
     const token = (this.resmoothing = Symbol())
-    for (const pending of [...this.sheets.values()]) {
-      const sheet = await pending
+    for (const key of [...this.sheets.keys()]) {
+      const sheet = await this.sheets.get(key)
       if (this.resmoothing !== token) return
-      if (!sheet) continue
+      // One let go of meanwhile stays gone (#trimSheets).
+      if (!sheet || !this.sheets.has(key)) continue
       await resmoothSheet(sheet, this.assets, this.display.smooth).catch(() => {})
       await new Promise(resolve => setTimeout(resolve))
     }
@@ -317,11 +422,34 @@ export class Scene {
   // Loads the map and puts the player's own actor at `position`. It is done as soon as there is ground to
   // stand on; the buildings and trees are placed after that, while the game is already drawn (the promise
   // `modelsReady` is settled when they stand).
-  async enter({ map, position, character, accountId, progress = () => {} }) {
+  async enter({ map, position, character, accountId, progress = () => {}, look }) {
     this.stop()
     // What the player's own character looks like now: it keeps that from one map to the next. What the
     // character server said at sign-in is out of date once a job was changed or gear put on.
-    const worn = this.map !== undefined && accountId === this.selfId ? this.actors.get(this.selfId)?.look : undefined
+    const worn = look ?? (this.map !== undefined && accountId === this.selfId ? this.actors.get(this.selfId)?.look : undefined)
+    const entry = (this.#entry = { map, position, character, accountId, progress, look: worn, begun: false })
+    // Without the graphics card there is nothing to build the map on yet. The browser may not have told of it so far.
+    if (this.gl.isContextLost()) this.#lose()
+    while (this.lost) await this.lost
+    if (this.#entry !== entry) return
+    entry.begun = true
+    try {
+      await this.#read(entry)
+      // The graphics card came back meanwhile, and the map is being read anew: it is entered once that is done.
+      await entry.again
+    } finally {
+      if (this.#entry === entry) this.#entry = undefined
+    }
+  }
+
+  // The game was left: nothing is drawn, and a map still waiting for the graphics card is not entered any more.
+  leave() {
+    this.stop()
+    this.map = undefined
+    this.#entry = undefined
+  }
+
+  async #read({ map, position, character, accountId, progress, look: worn }) {
     this.world.dispose()
     const world = (this.world = new WorldMesh(this.gl))
     this.worldTextures = []
@@ -330,6 +458,7 @@ export class Scene {
     this.actors.clear()
     this.questMarkers.clear()
     this.#clearUnits()
+    this.#trimSheets()
     this.selfDead = false
     // rAthena tells the walls that stand on a map only to someone who comes from another one (map_iwall_get, under
     // state.changemap in clif_parse_LoadEndAck), so what is known of this same map is kept when it is loaded again.
@@ -360,7 +489,6 @@ export class Scene {
     this.gat = parseGat(gatBytes)
     this.rsw = parseRsw(rswBytes, this.gnd)
     this.serverCells = serverCells
-    this.water.load(this.gnd, this.rsw, this.assets)
     // The map's own sounds. Each repeats on its own, so they start spread out, not all at once.
     this.ambient = this.rsw.sounds.filter(sound => sound.file).map(sound => {
       const cycle = (sound.cycle > 0 ? sound.cycle : 4) * 1000
@@ -379,8 +507,19 @@ export class Scene {
     this.mapFog = fogFor(fogTable, map)
     this.#applyFog()
 
-    this.stats.waterCubes = this.water.cubes
     progress("Building the ground…")
+    await this.#layGround(world)
+    if (this.world !== world) return
+    this.#placeSelf({ position, character, accountId, look: worn })
+    this.camera.target = this.#worldOf(position)
+    this.start()
+    this.#raiseBuildings(world)
+  }
+
+  // The map's ground and water, from what enter() has read.
+  async #layGround(world) {
+    this.water.load(this.gnd, this.rsw, this.assets)
+    this.stats.waterCubes = this.water.cubes
     const mesh = buildGroundMesh(this.gnd)
     world.setLightmap(mesh.lightmap)
     const groundTextures = await Promise.all(mesh.textures.map(path => this.texture(`data/texture/${path}`)))
@@ -390,9 +529,10 @@ export class Scene {
       this.worldTextures.push({ path: `data/texture/${mesh.textures[group.textureIndex]}`, batch })
       this.stats.groundTriangles += group.positions.length / 9
     }
-    this.#placeSelf({ position, character, accountId, look: worn })
-    this.camera.target = this.#worldOf(position)
-    this.start()
+  }
+
+  #raiseBuildings(world) {
+    const { map } = this
     this.modelsReady = this.#placeModels(world, this.rsw).catch(error => console.warn(`The buildings of ${map} were not placed: ${error.message}`))
   }
 
@@ -624,9 +764,17 @@ export class Scene {
 
   async #sheetFor(path, palettePath, actPath = path) {
     const key = `${path}|${palettePath ?? ""}|${actPath}`
+    const use = this.sheetUse.get(key)
+    if (use) use.at = performance.now()
     if (!this.sheets.has(key)) {
       this.sheets.set(key, loadSheet(this.gl, this.assets, path, palettePath, this.display.smooth, actPath).then(sheet => {
         if (!sheet) console.warn(`Missing sprite files: ${path}`)
+        else {
+          this.sheetUse.set(key, { sheet, at: performance.now() })
+          // One built while the graphics card was away has no texture; #restore builds it again with the others.
+          if (this.lost) sheet.release()
+          this.#trimSheets()
+        }
         return sheet
       }).catch(error => {
         // A failed download must be allowed another try when this look is requested again.
@@ -733,6 +881,7 @@ export class Scene {
 
   handle(event, now = performance.now()) {
     if (!this.map) return
+    if (document.hidden) this.#keepUp(now)
     switch (event.type) {
       // rAthena sends this when a wall rises or falls (map_iwall_set and map_iwall_remove in map.cpp) and for each
       // cell of an Ice Wall as it appears, comes into sight, goes out of sight or ends (skill_initunit and
@@ -1366,7 +1515,7 @@ export class Scene {
           bar.style.setProperty("--cast", `${event.duration}ms`)
           bar.append(document.createElement("i"))
           tag.append(bar)
-          this.later.push({ at: now + event.duration, run: () => bar.remove() })
+          this.later.push({ at: now + event.duration, run: () => bar.remove(), always: true })
         }
         if (handles.length || bar || event.duration) this.casts.set(event.source, { handles, bar, skill: event.skill })
         break
@@ -1600,29 +1749,37 @@ export class Scene {
   }
 
   #placeSkillModel(file, at) {
+    const placed = { file, at, world: undefined, batches: [] }
+    this.skillModels.add(placed)
+    this.#standSkillModel(placed)
+    return { stop: () => {
+      this.skillModels.delete(placed)
+      for (const batch of placed.batches) placed.world.removeBatch(batch)
+    } }
+  }
+
+  #standSkillModel(placed) {
+    const { file, at } = placed
     const world = this.world
     const batches = []
-    let stopped = false
+    Object.assign(placed, { world, batches })
+    const gone = () => this.world !== world || !this.skillModels.has(placed)
     if (!this.unitModels.has(file)) {
       this.unitModels.set(file, Promise.all([this.assets.bytes(`data/model/${file}`), import("../formats/rsm.mjs")])
         .then(([bytes, rsm]) => bytes ? { mesh: rsm.buildModelMesh(rsm.parseRsm(bytes)), matrix: rsm.instanceMatrix } : undefined)
         .catch(() => undefined))
     }
     this.unitModels.get(file).then(async model => {
-      if (stopped || this.world !== world || !model) return
+      if (gone() || !model) return
       const { mesh, matrix } = model
       const textures = await Promise.all(mesh.textures.map(path => this.texture(`data/texture/${path}`)))
-      if (stopped || this.world !== world) return
+      if (gone()) return
       const m = matrix({ position: at, rotation: [0, 0, 0], scale: [1, 1, 1] }, mesh.bounds, mesh.recentre)
       for (const group of mesh.groups) {
         const positions = group.positions.map((value, index) => value + m[12 + index % 3])
         batches.push(world.addBatch({ ...group, positions }, textures[group.textureIndex], { lightmapped: false }))
       }
     }).catch(error => console.warn(`Skipped skill model ${file}: ${error.message}`))
-    return { stop: () => {
-      stopped = true
-      for (const batch of batches) world.removeBatch(batch)
-    } }
   }
 
   #showOptionEffect(actor, flag, now, audible, duration) {
@@ -1997,7 +2154,7 @@ export class Scene {
   }
 
   start() {
-    if (this.frame !== undefined) return
+    if (this.frame !== undefined || this.lost) return
     let previous
     const loop = time => {
       this.frame = requestAnimationFrame(loop)
@@ -2041,6 +2198,25 @@ export class Scene {
     return quads
   }
 
+  // Runs the work put off to a moment that has come. What only shows or sounds is left out when it is long past.
+  #runLater(now) {
+    if (!this.later.some(entry => entry.at <= now)) return
+    const due = this.later.filter(entry => entry.at <= now)
+    this.later = this.later.filter(entry => entry.at > now)
+    for (const entry of due) if (entry.always || now - entry.at < tooLateMs) entry.run(now)
+  }
+
+  // A hidden tab draws no frames, but the game goes on: what the frames would have ended is ended here, as the
+  // server's messages come in. A siege left in another tab otherwise piled up until the player came back to it.
+  #keptUpAt = 0
+  #keepUp(now) {
+    this.#runLater(now)
+    if (now - this.#keptUpAt < tooLateMs) return
+    this.#keptUpAt = now
+    this.effects.quads(this.camera, now)
+    this.corpses = this.corpses.filter(actor => actor.opacity(now) > 0)
+  }
+
   #draw(now, elapsed) {
     const gl = this.gl
     this.#resize()
@@ -2053,18 +2229,7 @@ export class Scene {
       for (let axis = 0; axis < 3; axis++) follow[axis] += (target[axis] - follow[axis]) * weight
     }
     this.camera.update(now)
-    if (this.later.length) {
-      const due = []
-      const pending = []
-      for (const entry of this.later) {
-        if (entry.at <= now) due.push(entry)
-        else pending.push(entry)
-      }
-      if (due.length) {
-        this.later = pending
-        for (const entry of due) entry.run(now)
-      }
-    }
+    this.#runLater(now)
     this.corpses = this.corpses.filter(actor => actor.opacity(now) > 0)
     const [r, g, b] = this.world.lighting.fogColor
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
@@ -2454,7 +2619,7 @@ export class Scene {
 
   // A number or word that rises from an actor's head and fades: the plain text used when the install has no damage pictures.
   #float(actor, text, tone, now) {
-    if (actor.opacity(now) <= 0) return
+    if (document.hidden || actor.opacity(now) <= 0) return
     const element = document.createElement("div")
     element.className = `floater ${tone}`
     element.textContent = text

@@ -202,61 +202,78 @@ prontera,148,185,4	script	Milestone Manager	857,{
 		close;
 	}
 
+	switch (.@pick) {
+		case 1:	// Red Potion, Fly Wing, Butterfly Wing
+			setarray .@item, 501, 601, 602;
+			setarray .@count, 50, 30, 10;
+			break;
+		case 2:	// White Potion, Battle Manual, Bubble Gum
+			setarray .@item, 504, 12208, 12210;
+			setarray .@count, 30, 1, 1;
+			break;
+		case 3:	// Battle Manual, Bubble Gum, Gym Pass
+			setarray .@item, 12208, 12210, 7776;
+			setarray .@count, 2, 2, 1;
+			break;
+		case 4:	// Convex Mirror, Token of Siegfried, Enriched Oridecon, Enriched Elunium
+			setarray .@item, 12214, 7621, 7620, 7619;
+			setarray .@count, 3, 2, 1, 1;
+			break;
+		case 5:	// Neuralizer, Enriched Oridecon, Enriched Elunium, Convex Mirror
+			setarray .@item, 12213, 7620, 7619, 12214;
+			setarray .@count, 1, 2, 2, 5;
+			break;
+		case 6:	// HE Battle Manual, HE Bubble Gum, Convex Mirror, Token of Siegfried
+			setarray .@item, 12411, 12412, 12214, 7621;
+			setarray .@count, 3, 3, 5, 5;
+			break;
+		case 7:	// Battle Manual, Gym Pass
+			setarray .@item, 12208, 7776;
+			setarray .@count, 3, 1;
+			break;
+	}
+	// Looked at before the claim is noted: rAthena's getitem makes nothing at all when the bag cannot take an item,
+	// and a pack is given only once.
+	if (!checkweight2(.@item, .@count)) {
+		mes "[Milestone Rewards Manager]";
+		mes "You are carrying too much to take this pack. Free up some space and claim it again!";
+		close;
+	}
+
 	bifrost_milestones |= .@bit;
 	specialeffect2 313;
+	for (.@i = 0; .@i < getarraysize(.@item); .@i++)
+		getitem .@item[.@i], .@count[.@i];
 
 	if (.@pick == 1) {
 		#KAFRAPOINTS += 50;
-		getitem 501, 50;   // Red Potion
-		getitem 601, 30;   // Fly Wing
-		getitem 602, 10;   // Butterfly Wing
 		Zeny += 10000;
 		mes "[Milestone Rewards Manager]";
 		mes "Claimed ^0055FFLv 10 Starter Pack^000000: 50x Red Potion, 30x Fly Wing, 10x Butterfly Wing, 10,000z, and ^007722+50 KP^000000!";
 	} else if (.@pick == 2) {
 		#KAFRAPOINTS += 100;
-		getitem 504, 30;   // White Potion
-		getitem 12208, 1;  // Battle Manual
-		getitem 12210, 1;  // Bubble Gum
 		Zeny += 50000;
 		mes "[Milestone Rewards Manager]";
 		mes "Claimed ^0055FFLv 30 Adventurer Pack^000000: 30x White Potion, 1x Battle Manual, 1x Bubble Gum, 50,000z, and ^007722+100 KP^000000!";
 	} else if (.@pick == 3) {
 		#KAFRAPOINTS += 200;
-		getitem 12208, 2;  // Battle Manual
-		getitem 12210, 2;  // Bubble Gum
-		getitem 7776, 1;   // Gym Pass
 		Zeny += 150000;
 		mes "[Milestone Rewards Manager]";
 		mes "Claimed ^0055FFLv 50 Veteran Pack^000000: 2x Battle Manual, 2x Bubble Gum, 1x Gym Pass, 150,000z, and ^007722+200 KP^000000!";
 	} else if (.@pick == 4) {
 		#KAFRAPOINTS += 300;
-		getitem 12214, 3;  // Convex Mirror
-		getitem 7621, 2;   // Token of Siegfried
-		getitem 7620, 1;   // Enriched Oridecon
-		getitem 7619, 1;   // Enriched Elunium
 		mes "[Milestone Rewards Manager]";
 		mes "Claimed ^0055FFLv 70 Elite Pack^000000: 3x Convex Mirror, 2x Token of Siegfried, 1x Enriched Ori & Elu, and ^007722+300 KP^000000!";
 	} else if (.@pick == 5) {
 		#KAFRAPOINTS += 500;
-		getitem 12213, 1;  // Neuralizer
-		getitem 7620, 2;   // Enriched Oridecon
-		getitem 7619, 2;   // Enriched Elunium
-		getitem 12214, 5;  // Convex Mirror
 		mes "[Milestone Rewards Manager]";
 		mes "Claimed ^0055FFLv 90 Master Pack^000000: 1x Neuralizer, 2x Enriched Ori & Elu, 5x Convex Mirror, and ^007722+500 KP^000000!";
 	} else if (.@pick == 6) {
 		#KAFRAPOINTS += 1000;
-		getitem 12411, 3;  // HE Battle Manual
-		getitem 12412, 3;  // HE Bubble Gum
-		getitem 12214, 5;  // Convex Mirror
-		getitem 7621, 5;   // Token of Siegfried
 		mes "[Milestone Rewards Manager]";
 		mes "Congratulations on Level 99! Claimed ^0055FFLv 99 Legend Pack^000000: 3x HE Manual, 3x HE Gum, 5x Convex Mirror, 5x Token of Siegfried, and ^007722+1000 KP^000000!";
 	} else if (.@pick == 7) {
 		#KAFRAPOINTS += 500;
-		getitem 12208, 3;  // Battle Manual
-		getitem 7776, 1;   // Gym Pass
 		mes "[Milestone Rewards Manager]";
 		mes "Welcome back, Transcendent hero! Claimed ^0055FFTranscendent Bonus^000000: 3x Battle Manual, 1x Gym Pass, and ^007722+500 KP^000000!";
 	}

@@ -8,6 +8,7 @@
 import { checkRegistration } from "../accounts.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
+import { askText } from "./menu.mjs"
 
 // Where the remembered account name is kept when "Save ID" is ticked.
 const savedIdKey = "bifrost.savedId"
@@ -177,13 +178,15 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   const makeButton = el("button", { class: "btn character-make", type: "button", textContent: ui.characters.make, onClick: () => openMake() })
   const deleteButton = el("button", {
     class: "btn danger character-delete", type: "button", textContent: ui.characters.delete,
-    onClick: () => {
+    onClick: async () => {
       if (!chosen || chosen === "new") return
       if (chosen.deleteDate) {
-        const dob = window.prompt(ui.characters.deletePrompt(chosen.name), "000000")
-        if (dob === null) return
+        // Not window.prompt(): Electron has none, so in the desktop app nobody could delete a character.
+        const doomed = chosen
+        const dob = await askText(ui.characters.deletePrompt(doomed.name), { placeholder: "000000", maxLength: 6, confirm: ui.characters.confirmDelete })
+        if (dob === undefined) return
         setStatus(ui.characters.deleting)
-        onDeleteAccept(chosen, dob)
+        onDeleteAccept(doomed, dob || "000000")
       } else {
         if (!window.confirm(ui.characters.deleteConfirm(chosen.name))) return
         setStatus(ui.characters.deleting)
