@@ -29,6 +29,7 @@ import { createDeathWindow, reviveTokenIds } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
 import { cardKind, createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory, createWarpWindow, gear, itemDisplayName, petArmorKind, usable, wearLocation } from "./ui/inventory.mjs"
 import { ask, askAmount, askText, chooseOption, openMenu } from "./ui/menu.mjs"
+import { el } from "./ui/dom.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createCostumes } from "./render/costumes.mjs"
 import { createWorldClient } from "./world-api.mjs"
@@ -151,6 +152,10 @@ async function start() {
     console.error(error)
     return fail(ui.errors.webglMissing)
   }
+
+  const graphicsLost = el("p", { id: "graphics-lost", role: "status", hidden: true, textContent: ui.graphicsLost })
+  uiRoot.append(graphicsLost)
+  scene.onGraphics = here => { graphicsLost.hidden = here || !scene.map }
 
   // How the world is drawn, as the player chose in the Options window.
   const display = createDisplay()
@@ -363,10 +368,13 @@ async function start() {
   function narrate(event) {
     switch (event.type) {
       case "arrowMaterials":
-        if (event.items.length) windows.crafting.openArrowMaterials(event.items)
+        windows.crafting.openArrowMaterials(event.items)
         break
       case "makableItems":
-        if (event.items.length) windows.crafting.openRecipes(event.items)
+        windows.crafting.openRecipes(event.items)
+        break
+      case "cookingList":
+        windows.crafting.openDishes(event.kind, event.items)
         break
       case "makingResult":
         locale.prepareItems([event.itemId]).catch(() => {}).then(() => {
@@ -578,6 +586,7 @@ async function start() {
         // such as Final Strike without Ninja Aura.
         tell(event.cause === 0 && event.skill === 1 ? basicNeeded[event.detail] ?? failed(locale.skill(event.skill).name)
           : failures[event.cause] ?? failed(locale.skill(event.skill).name))
+        windows.crafting.skillFailed(event.skill)
         break
       }
       case "levelUp":
@@ -1074,8 +1083,8 @@ async function start() {
     assets.invalidateGenerated()
     worldNavigation?.stop()
     entering = undefined
-    scene.stop()
-    scene.map = undefined
+    scene.leave()
+    graphicsLost.hidden = true
     controls?.reset()
     hud?.hide()
     playerNames.clear()

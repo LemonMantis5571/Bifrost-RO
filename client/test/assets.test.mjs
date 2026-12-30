@@ -1,7 +1,7 @@
 // Asset downloads recover from transient tunnel failures while retaining real missing-file results.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { Assets } from "../assets.mjs"
+import { Assets, Recent } from "../assets.mjs"
 
 test("concurrent sprite requests share retries after a tunnel failure", async t => {
   let calls = 0
@@ -51,4 +51,30 @@ test("decoded images can recover after their underlying request failed", async t
   await assert.rejects(assets.image("data/texture/test.bmp"), /offline/)
   assert.equal(await assets.image("data/texture/test.bmp"), undefined)
   assert.equal(calls, 4)
+})
+
+test("what was used longest ago is let go once the downloads pass their limit", async () => {
+  const recent = new Recent(10, value => value.length)
+  const settle = () => new Promise(resolve => setTimeout(resolve))
+  recent.set("a", Promise.resolve("aaaa"))
+  recent.set("missing", Promise.resolve(undefined))
+  recent.set("b", Promise.resolve("bbbb"))
+  await settle()
+  recent.get("a")
+  let arrive
+  recent.set("slow", new Promise(resolve => { arrive = resolve }))
+  recent.set("c", Promise.resolve("cccc"))
+  await settle()
+  assert.deepEqual(recent.keys(), ["missing", "a", "slow", "c"], "a file the install lacks and a download under way take no room")
+  arrive("a file larger than the limit")
+  await settle()
+  assert.deepEqual(recent.keys(), ["missing", "slow"], "the newest stays, whatever its size")
+  // One asked for anew counts once.
+  for (let i = 0; i < 5; i++) recent.set("d", Promise.resolve("dddd"))
+  recent.set("e", Promise.resolve("eeee"))
+  await settle()
+  assert.deepEqual(recent.keys(), ["missing", "d", "e"])
+  recent.set("f", Promise.reject(new Error("offline")))
+  await settle()
+  assert.equal(recent.get("f"), undefined, "a failed download is tried again")
 })

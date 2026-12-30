@@ -125,6 +125,10 @@ export function createCostumes(gl, api, invite, load = decode) {
       packs.clear()
       worn = {}
     },
+    // Builds the sheets again after the browser lost and restored the graphics card.
+    restore() {
+      for (const { promise } of cache.values()) promise.then(sheet => { if (!gl.isTexture(sheet.texture)) sheet.build(sheet.spr) }).catch(() => {})
+    },
     sync,
     list: () => [...packs.values()],
     selected: character => worn[character],

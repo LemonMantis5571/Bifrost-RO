@@ -159,9 +159,13 @@ EOF
 # determine SVN/Git version.", which means nothing to a player and reads like an error.
 # broadcast_hide_name: rAthena hides the last two letters of a name in the announcement that someone got an
 # item with DropAnnounce (conf/battle/items.conf). Bifrost's card-drop announcement names the finder in full.
+# feature.refineui: off makes the refiners (Hollgrehenn and the others in npc/merchants/refine.txt) ask in their
+# dialogue, as they do in Pre-Renewal. On, they open the refine window of later clients, which Bifrost's client
+# does not have, and the character can do nothing until that window is closed (pc_cant_act2 in src/map/pc.hpp).
 cat > conf/import/battle_conf.txt <<'EOF'
 display_version: no
 broadcast_hide_name: 0
+feature.refineui: off
 EOF
 if [ -f conf/import/bifrost_rates.txt ]; then
     cat conf/import/bifrost_rates.txt >> conf/import/battle_conf.txt

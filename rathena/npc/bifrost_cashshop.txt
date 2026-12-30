@@ -64,7 +64,9 @@ prontera,158,185,4	script	Kafra Boutique	112,{
 		setarray .@qty[0],       1,    1,    1,    1;
 	} else if (.@cat == 5) {
 		setarray .@ids[0],    32001, 12215, 12216, 12217, 12218, 12219, 12220, 12075, 12080, 12085, 12090, 12095, 12100;
-		setarray .@prices[0],    15,    10,    10,    10,    15,    10,    12,    15,    15,    15,    15,    15,    15;
+		// The +10 stat foods (12075 to 12100) sell to any shop for 50,000 Zeny, or 62,000 with Overcharge 10, and Zeny
+		// buys points at 10,000 each: three of them must cost more than 18.6 points, or buying and selling them makes Zeny.
+		setarray .@prices[0],    15,    10,    10,    10,    15,    10,    12,    20,    20,    20,    20,    20,    20;
 		setarray .@qty[0],        3,     5,     5,     5,     5,     5,     5,     3,     3,     3,     3,     3,     3;
 	} else {
 		setarray .@ids[0],    5286, 5170, 5208, 5137, 5361, 2202, 5074, 5068, 5325, 5377, 5462, 5376;

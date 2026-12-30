@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { test } from "node:test"
 import { batchCharacterStatements, batchLoadoutStatements, buildInventory, cards, gearScore, wear } from "../bots/builds.mjs"
+import { talkNpc } from "../bots/dialogue.mjs"
 import { shoppingList } from "../bots/errands.mjs"
 import {
   applyEquipment, chooseGearHunt, elunium, equipmentPlan, equipmentResult, independent, magnifier, refineArmor,
@@ -123,22 +124,32 @@ test("card rejection restores the same slot and a confirmed success consumes jus
   }
 })
 
-test("the smith receives one paid request only for guaranteed, affordable upgrades through +4", async () => {
-  for (const [refine, chance, price, expected] of [[3, 100, 2000, 1], [3, 99, 2000, 0], [4, 100, 2000, 0], [3, 100, 2001, 0]]) {
-    let requests = 0, closed = false
-    const bot = {
-      zeny: 2000,
-      until: async match => [{ type: "smithMaterials", index: 2, materials: [{ id: elunium, chance, price }] },
-        { type: "smithResult", index: 2, ok: true, refine: 4 }].find(match),
-      session: {
-        smithSelect(index) { assert.equal(index, 2) },
-        smithRefine(index, material) { assert.equal(material, elunium); requests++ },
-        smithClose() { closed = true },
+test("the refiner is told the body armor and one Yes, only for armor below +4, and never a second Yes", async () => {
+  for (const [refine, allowed, risky, expected] of [
+    [3, true, false, ["Body-[Full Plate Armor]", "Yes"]],
+    [4, true, false, []],
+    [3, false, false, []],
+    // A host's own chances: the refiner warns that the armor may break and asks again.
+    [3, true, true, ["Body-[Full Plate Armor]", "Yes"]],
+  ]) {
+    const chosen = []
+    // rAthena's refinemain: a menu with blank rows for the empty slots, the offer, then the warning when it can break.
+    const menus = [["Head-[Helm]", "Body-[Full Plate Armor]", "", ""], ["Yes", "No"], ...(risky ? [["Yes", "No"]] : [])]
+    const queue = menus.flatMap((options, at) => [{ type: "npcSay", id: 7, text: `page ${at}` }, { type: "npcNext", id: 7 }, { type: "npcMenu", id: 7, options }])
+    queue.push({ type: "npcClose", id: 7 })
+    const bot = { random: () => 0, session: {} }
+    const next = () => { const event = queue.shift(); bot.npcQueue.push(event); if (bot.npcWake) bot.npcWake(); if (event?.type === "npcSay") next() }
+    bot.session = {
+      talkToNpc: next, npcContinue: next,
+      npcSelect(id, choice) {
+        if (choice === 255) { chosen.push("cancel"); return }
+        chosen.push(menus.shift().filter(Boolean)[choice - 1])
+        next()
       },
+      npcCancel() {},
     }
-    await refineArmor(bot, { ...armor, index: 2, refine }, () => true)
-    assert.equal(requests, expected)
-    assert.ok(closed)
+    await refineArmor(matchers => talkNpc(bot, () => false, 7, matchers), { ...armor, index: 2, refine }, () => allowed)
+    assert.deepEqual(chosen, risky ? [...expected, "cancel"] : expected)
   }
 })
 
@@ -153,4 +164,24 @@ test("a milestone pack is given only when the bag can take all of it, and holds 
   assert.deepEqual(packs.map(([pick]) => pick), [1, 2, 3, 4, 5, 6, 7])
   for (const [pick, items, counts] of packs) assert.equal(items.length, counts.length, `pack ${pick}`)
   assert.deepEqual(packs[0], [1, [501, 601, 602], [50, 30, 10]])
+})
+
+test("the refiners talk instead of opening a window the client does not have", async () => {
+  const start = await readFile(path.join(import.meta.dirname, "..", "..", "rathena", "start.sh"), "utf8")
+  assert.match(start, /cat > conf\/import\/battle_conf\.txt <<'EOF'\n(?:.+\n)*?feature\.refineui: off\n/)
+})
+
+test("nothing the Kafra Boutique sells brings back the Zeny its points cost", async () => {
+  const script = await readFile(path.join(import.meta.dirname, "..", "..", "rathena", "npc", "bifrost_cashshop.txt"), "utf8")
+  const list = name => [...script.matchAll(new RegExp(`setarray \\.@${name}\\[0\\],([^;]+);`, "g"))].flatMap(([, values]) => values.split(",").map(Number))
+  const [ids, prices, amounts] = ["ids", "prices", "qty"].map(list)
+  assert.ok(ids.length > 30 && ids.length === prices.length && ids.length === amounts.length)
+  // 100,000 Zeny buys 10 points. The +10 stat foods are the only goods worth much to a shop: half of their Buy
+  // of 100,000 (db/pre-re/item_db_usable.yml), and 24% more with Overcharge 10.
+  assert.ok(script.includes("100,000z -> 10 KP"))
+  const foods = [12075, 12080, 12085, 12090, 12095, 12100]
+  for (const id of foods) {
+    const at = ids.indexOf(id)
+    assert.ok(at >= 0 && prices[at] * 10000 > amounts[at] * 50000 * 1.24, `${id} sells for more than it costs`)
+  }
 })

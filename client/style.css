@@ -172,6 +172,11 @@ button, input, select { font: inherit; color: inherit; }
   border: 3px solid rgba(255, 255, 255, 0.12); border-top-color: var(--accent); animation: spin 0.9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* Over the empty world while the browser keeps the graphics card from the page; the windows stay usable. */
+#graphics-lost {
+  position: fixed; top: 38%; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 40px)); margin: 0;
+  text-align: center; font-size: 15px; color: #f1ede4; pointer-events: none;
+}
 
 /* ---- building blocks ---- */
 .panel {

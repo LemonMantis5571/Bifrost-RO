@@ -108,13 +108,17 @@ export function chooseBiolabSquad(leader, candidates, random = Math.random) {
 
 // ---- Strict Safety Wall / Pneuma ground-cell tracking ----
 
-/** Records a Safety Wall (1x1, 20s) or Pneuma (3x3, 10s) placement on the shared ground-cell map. */
-export function noteGroundProtection(groundCells, { kind, x, y, now }) {
+/**
+ * Records a Safety Wall ("sw": 1x1, 20s) or Pneuma ("pneuma": 3x3, 10s) on the shared ground-cell map. One that is
+ * still being cast counts only for the time a cast takes, because it may be interrupted.
+ */
+export function noteGroundProtection(groundCells, { kind, x, y, now, casting = false }) {
   if (!groundCells) return
   const rx = Math.round(x)
   const ry = Math.round(y)
-  const ttl = kind === "pneuma" ? 10000 : 20000
-  groundCells.set(`${kind}:${rx},${ry}`, { kind, x: rx, y: ry, until: now + ttl })
+  const key = `${kind}:${rx},${ry}`
+  const until = now + (casting ? 2500 : kind === "pneuma" ? 10000 : 20000)
+  groundCells.set(key, { kind, x: rx, y: ry, until: Math.max(until, groundCells.get(key)?.until ?? 0) })
   for (const [key, entry] of groundCells) {
     if (entry.until <= now) groundCells.delete(key)
   }

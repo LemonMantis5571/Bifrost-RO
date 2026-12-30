@@ -286,6 +286,8 @@ export async function runBots({
   // The MVP hunt under way, if any (#mvpTick): one squad hunts at a time, so every bot's events can carry its
   // number. `telemetry` (bots/telemetry.mjs) is optional; without it the hooks below do nothing.
   let activeHunt
+  // Numbers the hunts, for what a bot remembers about one hunt only: its deaths, sitting out, doors found shut.
+  let huntsStarted = 0
   const trace = (kind, who, data) => telemetry?.emit(kind, who, { hunt: activeHunt?.id, ...data })
 
   // Battleground news for the host's terminal, gathered over a few seconds so a whole team is one line.
@@ -1536,6 +1538,10 @@ export async function runBots({
             const helper = this.party?.members.get(event.source)
             if (helper) remember(this.life, { kind: "rescued", who: helper.name, map: this.map }, now)
           }
+          // A Safety Wall or Pneuma that landed keeps its whole time, whoever cast it.
+          if (event.type === "groundSkill" && (event.skill === skills.safetyWall || event.skill === skills.pneuma)) {
+            noteGroundProtection(groundCellsFor(this.map), { kind: event.skill === skills.pneuma ? "pneuma" : "sw", x: event.x, y: event.y, now })
+          }
           if (event.source === this.accountId || this.#namedForTarget(event)) {
             const landing = this.#landing(event.skill, now)
             if (landing) this.castingUntil = 0
@@ -2699,11 +2705,11 @@ export async function runBots({
           this.lastActionAt = now
           if (action.tag === "safetyWall" || action.skill === skills.safetyWall) {
             this.lastSafetyWallAt = now
-            noteGroundProtection(groundCellsFor(this.map), "safetyWall", action.x, action.y, now)
+            noteGroundProtection(groundCellsFor(this.map), { kind: "sw", x: action.x, y: action.y, now, casting: true })
           }
           if (action.tag === "pneuma" || action.skill === skills.pneuma) {
             this.lastPneumaAt = now
-            noteGroundProtection(groundCellsFor(this.map), "pneuma", action.x, action.y, now)
+            noteGroundProtection(groundCellsFor(this.map), { kind: "pneuma", x: action.x, y: action.y, now, casting: true })
           }
           if (action.tag === "sanctuary") this.lastSanctuaryAt = now
           if (action.tag === "lp") this.lastLpAt = now
@@ -4111,10 +4117,8 @@ export async function runBots({
       const piece = this.#gearPlan()?.refine
       if (!piece || piece.id !== original.id || piece.index !== original.index || this.zeny < 2000) return
       const before = piece.refine
-      const opened = this.until(event => event.type === "smithOpen", "the smith", 4500).catch(() => undefined)
-      await this.#talkNpc(npc.id)
-      if (!await opened) return
-      await refineArmor(this, piece, () => !stopping && independent(this) && this.#gearPlan()?.refine === piece)
+      await refineArmor(matchers => this.#talkNpc(npc.id, matchers), piece,
+        () => !stopping && independent(this) && this.zeny >= 2000 && this.#gearPlan()?.refine === piece)
       const after = this.inventory.get(piece.index)
       if (after?.id === piece.id && after.refine === before + 1) {
         this.#questNews(`refined ${combatData.equipment.items.get(piece.id).name} to +${after.refine}.`)
@@ -4709,7 +4713,7 @@ export async function runBots({
           if (!target) return this.#finishCampaign()
           errand.target = target
           const { mob, spawn } = target
-          activeHunt = { id: errand.index + 1, mobId: mob.id, name: mob.name, map: spawn.map, spawn, stage: "recover", startedAt: now, mvpGid: undefined, gone: undefined, lost: 0 }
+          activeHunt = { id: ++huntsStarted, mobId: mob.id, name: mob.name, map: spawn.map, spawn, stage: "recover", startedAt: now, mvpGid: undefined, gone: undefined, lost: 0 }
           trace("hunt.start", this.plan.name, { mvp: mob.id, name: mob.name, map: spawn.map, cost: target.cost, level: mob.level, hp: mob.hp, element: `${mob.element} ${mob.elementLevel}`, race: mob.race, atkMax: mob.atk[1], spawnRect: spawn.xs || spawn.ys ? `${spawn.x},${spawn.y} +-${spawn.xs},${spawn.ys}` : "anywhere" })
           stage("recover")
           return this.#pause(300)
