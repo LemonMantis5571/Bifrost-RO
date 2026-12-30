@@ -2,6 +2,15 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.14 — 2026-12-30
+
+Thank you, @onlynyans, for everything in this release, measured on recordings of the original client.
+
+- **Potions, Herbs and Fruit Show Their Effect.** Using one plays its effect and sound from the host's own install on whoever used it, and players nearby see it too. Before, there was only a drinking sound. Red, orange, yellow, white, blue and green potions each have their own colour. Using the same kind again restarts its effect, and different effects can overlap.
+- **Food Too.** Cooked dishes have one effect for each stat, rice cakes and pastries share one, and meat, honey, milk, sweets and similar food share a white light with small rising stars.
+- **Special Potions, Chocolates and Durian.** Concentration, Awakening, Berserk, Speed, Slow, Lucky and the four elemental resistance potions have their own effects, and so do chocolates, a bouquet and Durian. Berserk Potion and Durian also turn the character red for a moment and shake the screen briefly.
+- **Crisp Effect Sprites.** Emotes, status pictures, arrows and other effect sprites are now as sharp as characters and damage numbers. They follow **Options → Display → Crisp sprites**; with it off, they look as before.
+
 ## v0.11.13 — 2026-12-26
 
 Thank you, @onlynyans, for the item links you can now put in chat yourself.
