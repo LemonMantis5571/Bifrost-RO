@@ -11,7 +11,19 @@ What changed for players and hosts in each Bifrost release. `./start.sh --check`
 - **Your HP Stays in View on a Phone.** The enemy's health bar goes under your HP and SP instead of over them.
 - **The Party Share Gap Works.** The level gap a host sets in the admin page now takes effect. Before, every server kept 15 levels.
 - **The Linux App Starts Without libfuse2.** It did not open at all on newer distributions, which have only fuse3.
+- **After a Mail You Can Walk Again.** Sending a mail left your character unable to walk, trade or write another until the next map. The Mail window no longer waits forever on "Getting a new mail ready…" either.
+- **The Store Catalog Finds Items by Name.** Before, only item numbers worked. A lowest price alone is no longer taken for the highest, and it says so when you have to wait before the next search.
+- **What You Type Stays.** The guild's Positions and Notice tabs, the booking board and a shop you are setting up keep what you typed when something else changes. A chat room keeps its password when its owner changes the title.
+- **Esc Closes What Is on Top.** It closes a "how many?" question or an open menu first, not the window under it.
+- **Whispers in a Party.** Whispering to someone who is offline is answered in a party too. Before, the answer could get lost, and then your party's SP stood still until you signed in again.
+- **Names Instead of Numbers.** The MVP reward in chat, a pet's accessory and the monster you use Sense on are called by their names, and Sense no longer shows every element as level 1. The word "null" is gone from item descriptions and other windows. An item whose name failed to load once can be dropped, stored and sold again without reloading the page.
+- **Quests, Skills and Pets.** A quest with a time limit no longer looks expired from the start. A planned skill level is no longer shown past the plan while its points are spent. Feeding a homunculus says how it went.
+- **Attack Speed You Can Read.** From ASPD 180 up, the Status window showed the delay between attacks instead: 150 for a speed of 185. The homunculus and mercenary windows did so at any speed.
+- **Hiding Your Equipment.** `/eq` says what it did and can be turned back at once. The line about it no longer comes up on every new map.
+- **A Clean Start for the Next Character.** The homunculus, pet and mercenary windows and any open question of the last character are gone after you sign out, and the skill bar no longer jumps to the corner when you sign in with another account.
+- **When the Host Cannot Be Reached.** The Atlas and the route finder say so in plain words and try again, instead of showing an error every second.
 - **A Smaller Database for Hosts.** The game server's item log grew without end. It now writes one line a minute for what a character uses up instead of one for each arrow, leaves out what monsters drop and what bots do on their own, and clears lines older than 30 days. The first start after the update tidies the existing log in the same way, so its older lines are gone for good.
+- **A Busy Host Stays Up.** A host that has run out of file handles no longer stops when it asks Docker something. A backup or restore is refused with a reason instead.
 
 ## v0.11.16 — 2026-12-30
 
