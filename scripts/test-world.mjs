@@ -31,7 +31,7 @@ const address = await new Promise((resolve, reject) => {
   bridge.on("exit", () => reject(Error("Bridge exited")))
   bridge.on("error", reject)
 })
-globalThis.location = new URL(address.url)
+globalThis.location = /** @type {any} */ (new URL(address.url))
 const hub = createSpectateHub({ root })
 hub.connect(address)
 let crew, started

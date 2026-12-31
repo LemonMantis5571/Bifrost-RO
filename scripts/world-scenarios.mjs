@@ -182,7 +182,7 @@ export async function worldScenarios(sql, token) {
     scout.session.talkToNpc(chest.id)
     await scout.wait("message", e => e.text.includes("No treasure"))
     pass("regional watch, invasion clearance, single treasure claim")
-    for (const [lead, ally, mode, map] of [[customer, priest, /Thanatos/, "thana_boss"], [brewer, smith, /Satan/, "moc_fild21"]]) {
+    for (const [lead, ally, mode, map] of /** @type {[any, any, RegExp, string][]} */ ([[customer, priest, /Thanatos/, "thana_boss"], [brewer, smith, /Satan/, "moc_fild21"]])) {
       lead.session.partyCreate("Hall" + lead.plan.name)
       await lead.wait("partyCreated", e => e.result === 0)
       await sleep(600)

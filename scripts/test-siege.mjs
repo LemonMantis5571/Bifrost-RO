@@ -12,7 +12,7 @@ import { provisionAccount, setAccountGroup } from "./account.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
 const host = JSON.parse(await readFile(path.join(root, ".bifrost/host.json"), "utf8"))
-globalThis.location = new URL(host.url)
+globalThis.location = /** @type {any} */ (new URL(host.url))
 const admin = new URL(host.admin)
 const adminToken = new URLSearchParams(admin.hash.slice(1)).get("admin")
 async function woe(action, minutes = 15) {
