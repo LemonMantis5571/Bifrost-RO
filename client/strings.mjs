@@ -1121,12 +1121,13 @@ export const ui = {
     noMatch: "No matching items found in your item table.",
     locate: "Locate",
     pinNotice: (x, y) => `Store located at (${x}, ${y}) — marked on your minimap.`,
+    // The reasons of ZC_SEARCH_STORE_INFO_FAILED (rAthena's e_searchstore_failure).
     failed: {
       0: "No stores found matching that item.",
       1: "Too many matching stores — narrow your search.",
       2: "You have no catalog searches remaining.",
-      3: "You cannot search stores here.",
-      4: "Wait a moment before searching again.",
+      3: "Wait a moment before searching again.",
+      4: "That store is no longer open.",
     },
   },
   // Auction House (client/ui/auction.mjs).

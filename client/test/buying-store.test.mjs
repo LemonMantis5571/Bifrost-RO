@@ -118,6 +118,9 @@ test("the catalog searches stores for an item's number between two prices, and s
   await drawn()
   assert.ok(texts("p").includes(ui.searchStore.failed[2]))
   assert.ok(!texts("p").includes(ui.searchStore.noMatch))
+  // e_searchstore_failure: 3 is a search too soon after the last, 4 a store that has closed since.
+  assert.match(ui.searchStore.failed[3], /Wait/)
+  assert.match(ui.searchStore.failed[4], /store/)
 })
 
 test("the catalog finds an item by its name, which it looks up in the Atlas", async () => {
