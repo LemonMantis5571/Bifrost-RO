@@ -1,11 +1,11 @@
 // Bifrost's browser client: sign in through the host's bridge, choose a character and play.
-import { fitScreens, interfaceArt, loadSkin, pickLoadingArt } from "./ui/skin.mjs"
+import { fitScreens, interfaceArt, pickLoadingArt } from "./ui/skin.mjs"
 import { Assets } from "./assets.mjs"
 import { createAudio } from "./audio.mjs"
 import { createDisplay } from "./display.mjs"
 import { createExpTracker } from "./exp-tracker.mjs"
 import { askHost, createHostWatch } from "./host-watch.mjs"
-import { preferences as localStorage, createPreferenceSync } from "./preferences.mjs"
+import { createPreferenceSync } from "./preferences.mjs"
 import { createPlayerNames } from "./player-names.mjs"
 import { createKeys } from "./keys.mjs"
 import { Locale } from "./i18n.mjs"
@@ -84,6 +84,7 @@ import { tellFeedback } from "./game/feedback.mjs"
 import { createItemActions } from "./game/items.mjs"
 import { createServerQuestions } from "./game/questions.mjs"
 import { createSpeech } from "./game/speech.mjs"
+import { createTheme } from "./game/theme.mjs"
 import { createChoices } from "./game/choices.mjs"
 import { createCombos } from "./game/combos.mjs"
 import { createCommands } from "./game/commands.mjs"
@@ -173,55 +174,7 @@ async function start() {
 
   // How the world is drawn, as the player chose in the Options window.
   const display = createDisplay()
-  // The window layouts are available immediately. Each compatible host bitmap becomes available
-  // once the skin loader has decoded it.
-  let skinReady = false
-  let renewalBase = false
-  let renewalHotbar = false
-  const applySkin = settings => {
-    const root = document.documentElement
-    const usesSkin = (settings.theme === "original" || settings.theme === "prerenewal") && skinReady
-    const era = settings.theme === "prerenewal" ? "classic" : "renewal"
-    root.dataset.skin = usesSkin ? "on" : "off"
-    root.dataset.skinEra = era
-    if (document.body) document.body.dataset.skinEra = era
-    if (skinReady) {
-      // Keep the cleaner Basic Info layout (basewin_bg3 + icon dock) in Classic mode as well;
-      // switch the hotkey bar back to the classic 280x29 shortcut_bg strip.
-      root.dataset.skinBase = renewalBase ? "on" : "off"
-      root.dataset.skinHotbar = settings.theme === "prerenewal" ? "off" : (renewalHotbar ? "on" : "off")
-    }
-  }
-  // The install's interface skins; the one the player chose replaces the game's pictures where it has them.
-  const skins = assets.skins().catch(() => [])
-  let skinInUse
-  const loadArt = settings => {
-    skinInUse = settings.skin
-    return skins.then(list => {
-      assets.useSkin(list.find(skin => skin.name === settings.skin))
-      return loadSkin(assets)
-    }).then(ready => {
-      skinReady = ready
-      renewalBase = document.documentElement.dataset.skinBase === "on"
-      renewalHotbar = document.documentElement.dataset.skinHotbar === "on"
-      applySkin(display.settings)
-    })
-  }
-  const applyDisplay = settings => {
-    scene.setDisplay(settings)
-    document.documentElement.dataset.theme = settings.theme
-    applySkin(settings)
-    if (skinInUse !== undefined && settings.skin !== skinInUse) loadArt(settings).catch(() => {})
-  }
-  applyDisplay(display.settings)
-  display.onChange(applyDisplay)
-  // /emblem hides or shows the guild emblems on name tags, and is remembered.
-  localStorage.onRestore(() => { document.documentElement.dataset.emblems = localStorage.getItem("bifrost.emblems") === "off" ? "off" : "on" })
-  try { document.documentElement.dataset.emblems = localStorage.getItem("bifrost.emblems") === "off" ? "off" : "on" } catch { /* private mode */ }
-  // In the Original or Classic look the screens before the game wait for the art, so the login window does not show
-  // in Bifrost's look first and then change.
-  if (display.settings.theme !== "night") document.documentElement.dataset.skinPending = "on"
-  loadArt(display.settings).catch(() => {}).finally(() => { delete document.documentElement.dataset.skinPending })
+  const { skins } = createTheme({ assets, display, scene })
   // A phone turned on its side may now fit the game's own sign-in windows, or no longer.
   addEventListener("resize", () => fitScreens())
   // Which key does what, as the player set it in Options, and the pointers over what can be acted on.
