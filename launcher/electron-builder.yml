@@ -63,6 +63,11 @@ mac:
 dmg:
   artifactName: Bifrost-${version}-${arch}.${ext}
 
+# The default program that opens an AppImage loads libfuse2, which newer distributions no longer install (they have
+# fuse3), and there the app did not start at all. This one carries the library itself.
+toolsets:
+  appimage: "1.0.3"
+
 linux:
   target: AppImage
   category: Game
