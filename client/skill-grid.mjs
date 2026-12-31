@@ -12,7 +12,7 @@ export const skillColumns = 7
 export function gridPlaces(entries) {
   const taken = new Set()
   const places = entries.map(entry => {
-    if (!Number.isInteger(entry.slot) || entry.slot < 0 || taken.has(entry.slot)) return undefined
+    if (entry.slot === undefined || !Number.isInteger(entry.slot) || entry.slot < 0 || taken.has(entry.slot)) return undefined
     taken.add(entry.slot)
     return entry.slot
   })

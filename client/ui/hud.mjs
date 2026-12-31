@@ -34,6 +34,7 @@ function bar(kind, { thin = false } = {}) {
 
 export { bar }
 
+/** @param {any} root @param {any} parts what the bar shows, and what its buttons do */
 export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = (..._) => {}, onTouchAction = {}, onItemLink }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
@@ -259,7 +260,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
       // Handled as a local/protocol slash command (/sit, /stand, /memo, /where, /clear).
     } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
     else if (text.startsWith("$") && state.guild) onGuildChat?.(text.slice(1).trim())
-    else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel).target, text)
+    else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel)?.target, text)
     else if (text && channel === "whisper") onWhisper(whisperTo, text)
     else if (text && channel === "party") onPartyChat(text)
     else if (text && channel === "guild") onGuildChat?.(text)

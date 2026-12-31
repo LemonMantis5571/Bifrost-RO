@@ -1,5 +1,6 @@
 // Bifrost's field journal combines companions, the server atlas and observed world news in one window.
 import { showWardrobe } from "./wardrobe.mjs"
+import { context2d } from '../canvas.mjs'
 import { ui } from '../strings.mjs'
 import { el } from './dom.mjs'
 import { createWindow } from './window.mjs'
@@ -128,7 +129,7 @@ export function createWorldWindow({state,session,locale,assets,api,costumes,self
       if(portraitCache.size>160)portraitCache.delete(portraitCache.keys().next().value)
       const snap=document.createElement('canvas')
       snap.width=canvas.width;snap.height=canvas.height
-      snap.getContext('2d').drawImage(canvas,0,0)
+      context2d(snap).drawImage(canvas,0,0)
       portraitCache.set(key,snap)
     }).catch(()=>{})
   }

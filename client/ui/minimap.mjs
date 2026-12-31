@@ -49,7 +49,7 @@ export function createMinimap({ state, locale, scene, onWalk }) {
       }
     }
     const canvasOf = new OffscreenCanvas(gat.width, gat.height)
-    canvasOf.getContext("2d").putImageData(image, 0, 0)
+    canvasOf.getContext("2d")?.putImageData(image, 0, 0)
     return canvasOf
   }
 

@@ -1,6 +1,7 @@
 // The pointer over things in the world that a click acts on: a sword over what can be attacked, a speech
 // bubble over who can be talked to. Bifrost draws its own crisp icons for Night mode (and fallback), and
 // extracts the install's original `data/sprite/cursors.act` + `.spr` for the Original look.
+import { context2d } from "../canvas.mjs"
 import { parseAct } from "../formats/act.mjs"
 import { parseSpr } from "../formats/spr.mjs"
 
@@ -125,7 +126,7 @@ export async function installGameCursors(assets, root = document.documentElement
     const full = document.createElement("canvas")
     full.width = image.width
     full.height = image.height
-    full.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(image.rgba), image.width, image.height), 0, 0)
+    context2d(full).putImageData(new ImageData(new Uint8ClampedArray(image.rgba), image.width, image.height), 0, 0)
     context.drawImage(full, 0, 0, w, h)
     // In cursors.act, (0, 0) is the hotspot relative to the center of the layer offset by (layer.x, layer.y).
     const hotX = Math.max(0, Math.min(w - 1, Math.round((image.width / 2 - layer.x) * scale)))

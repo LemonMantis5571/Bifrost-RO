@@ -63,6 +63,9 @@ export function targetLevels(level) {
  * most monsters are of other levels counts for less, and one where stronger monsters attack on sight is marked
  * dangerous and pushed down, and a long way from Prontera counts against a place too: a new player is better
  * off two maps from town than eight. `kind` keeps only fields or only dungeons.
+ * @param {any} data
+ * @param {number} level
+ * @param {{ kind?: string, limit?: number, band?: { from: number, to: number } }} [options]
  */
 export function rankSpots(data, level, { kind, limit = 10, band = targetLevels(level) } = {}) {
   const ranked = []

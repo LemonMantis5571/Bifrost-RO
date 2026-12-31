@@ -74,7 +74,10 @@ export function createCrafting({ state, locale, assets, session, onNotice }) {
     return [...before].every(([id, count]) => (held.get(id) ?? 0) >= count - (held.get(id) ?? 0))
   }
 
-  // The answer the server waits for: an entry of the list, or nothing.
+  /**
+   * The answer the server waits for: an entry of the list, or nothing.
+   * @param {{ itemId: number, materials?: any }} [entry]
+   */
   function answer({ itemId, materials } = { itemId: nothingChosen.item }) {
     if (current.mode === "arrow" || current.mode === "converter") session.craftArrows(itemId)
     else if (current.mode === "cook") session.cookItem(current.kind, itemId)

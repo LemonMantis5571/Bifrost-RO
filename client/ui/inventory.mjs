@@ -35,6 +35,10 @@ const weaponRefineTable = {
   4: { perLevel: 7, safe: 4, overPerLevel: 13 },
 }
 
+/**
+ * @returns {{ kind: "weapon", refine: number, weaponLevel: number, atk: number, overMax: number }
+ *   | { kind: "armor", refine: number, def: number, def100: number } | null}
+ */
 export function refineBonus(info, item) {
   const refine = item?.refine ?? 0
   if (refine <= 0 || !info) return null
@@ -570,7 +574,8 @@ export function createInspectWindow({ state, locale, assets, onCompoundCard, onC
     name: "inspect", title: ui.windows.inspect, x: Math.max(24, Math.round(innerWidth / 2 - 230)), y: 120, width: 460,
     content: body, footer,
   })
-  let current = null
+  /** @type {{ info: any, item: any } | undefined} */
+  let current
   const history = []
   let pickCardsOpen = false
   let renderSeq = 0

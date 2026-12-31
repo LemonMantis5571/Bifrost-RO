@@ -10,6 +10,7 @@
 // [emotion number, action in emotion.act, ...commands]. An emotion without commands is only ever shown (a flag,
 // the second to sixth face of a die, the quest marks the server puts over NPCs).
 import { preferences } from "./preferences.mjs"
+/** @type {[number, number, ...string[]][]} */
 const table = [
   [0, 0, "!"], [1, 1, "?"], [2, 2, "ho", "delight"], [3, 3, "lv", "heart"], [4, 5, "swt", "sweat"], [5, 6, "ic", "aha"],
   [6, 7, "an", "fret"], [7, 8, "ag", "anger"], [8, 9, "$", "money"], [9, 10, "..."], [10, 12, "scissors"],

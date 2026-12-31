@@ -6,6 +6,7 @@
 // two ends and --skin-title-h its height, in pixels. The rules under :root[data-skin="on"] in style.css
 // stretch the middle and leave the ends as they are.
 import { imageToCanvas } from "../assets.mjs"
+import { context2d } from "../canvas.mjs"
 import { interfaceFolder } from "./icons.mjs"
 
 const folder = `data/texture/${interfaceFolder}/basic_interface/`
@@ -196,7 +197,7 @@ export function interfaceArt(assets, file, className) {
     if (!image) return
     canvas.width = image.width
     canvas.height = image.height
-    canvas.getContext("2d").drawImage(imageToCanvas(image), 0, 0)
+    context2d(canvas).drawImage(imageToCanvas(image), 0, 0)
   }).catch(() => {})
   return canvas
 }
@@ -219,7 +220,7 @@ async function strip(assets, names) {
   const canvas = document.createElement("canvas")
   canvas.width = parts.reduce((sum, part) => sum + part.width, 0)
   canvas.height = Math.max(...parts.map(part => part.image.height))
-  const context = canvas.getContext("2d")
+  const context = context2d(canvas)
   let left = 0
   for (const part of parts) {
     context.drawImage(imageToCanvas(part.image), part.from, 0, part.width, part.image.height, left, 0, part.width, part.image.height)

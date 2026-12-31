@@ -28,7 +28,7 @@ export function parseChannel(text) {
   const key = channelAliases.get(match[1].toLowerCase())
   if (!key) return undefined
   const entry = globalChannels.find(item => item.key === key)
-  return { channel: key, target: entry.target, text: (match[2] ?? "").trim() }
+  return { channel: key, target: entry?.target, text: (match[2] ?? "").trim() }
 }
 
 // Classifies an incoming colored server message (0x02c1) into its global channel tab, or "system" otherwise.

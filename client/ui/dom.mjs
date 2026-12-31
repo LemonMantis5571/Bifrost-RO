@@ -26,7 +26,7 @@ export const clear = node => {
  * `name`.
  */
 export function keepFocus(container, change) {
-  const held = container.contains(document.activeElement) ? document.activeElement : undefined
+  const held = /** @type {any} */ (container.contains(document.activeElement) ? document.activeElement : undefined)
   const from = held?.selectionStart, to = held?.selectionEnd
   change()
   if (!held || document.activeElement === held) return
@@ -60,6 +60,7 @@ export function coloured(text) {
 }
 
 const channels = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16))
+/** @param {number[]} rgb */
 const brightness = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 // Script colours were chosen for the game's light windows. On a dark window the very dark ones are

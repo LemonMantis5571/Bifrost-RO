@@ -4,7 +4,8 @@ import { el } from "./dom.mjs"
 import { ui } from "../strings.mjs"
 
 let topLayer = 10
-let activeRoot = null
+/** @type {HTMLElement | undefined} */
+let activeRoot
 const open = new Set()
 
 const remembered = name => {
@@ -142,7 +143,7 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
       if (root.hidden || canClose?.() === false) return
       root.hidden = true
       root.classList.remove("active")
-      if (activeRoot === root) activeRoot = null
+      if (activeRoot === root) activeRoot = undefined
       open.delete(api)
       onClose?.()
     },

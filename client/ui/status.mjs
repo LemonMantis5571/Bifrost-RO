@@ -42,7 +42,7 @@ export function createStatus({ state, session, locale }) {
     const d = self.derived
     const rawAspd = d.aspd ?? 0
     const aspd = rawAspd > 200 ? Math.max(0, Math.min(199, Math.floor((2000 - rawAspd) / 10))) : rawAspd
-    const refineTotals = locale ? equippedRefineTotals(state.equipment, locale) : null
+    const refineTotals = equippedRefineTotals(locale ? state.equipment : [], locale)
     const entries = [
       ["atk", `${d.atk ?? 0} + ${d.atk2 ?? d.atkBonus ?? 0}`], ["matk", `${d.matk ?? 0} ~ ${d.matk2 ?? d.matkBonus ?? 0}`],
       ["hit", d.hit ?? 0], ["critical", d.critical ?? 0], ["def", `${d.def ?? 0} + ${d.def2 ?? d.defBonus ?? 0}`],
@@ -50,8 +50,8 @@ export function createStatus({ state, session, locale }) {
       ["aspd", aspd],
     ]
     derived.replaceChildren(...entries.map(([key, value]) => {
-      const hasAtkTip = key === "atk" && refineTotals?.atk > 0
-      const hasDefTip = key === "def" && refineTotals?.def > 0
+      const hasAtkTip = key === "atk" && refineTotals.atk > 0
+      const hasDefTip = key === "def" && refineTotals.def > 0
       const row = el("div", { class: hasAtkTip || hasDefTip ? "has-tip" : "", dataset: { derived: key } },
         el("span", { textContent: ui.status.derived[key] }),
         el("span", { textContent: String(value) }))

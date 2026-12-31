@@ -69,10 +69,14 @@ export function matchesCompanionRole(bot, roleFilter) {
   return role === roleFilter
 }
 
-/** Filters and sorts companion roster entries by role chip, exact job, level range, text query, and sort mode. */
 // The guild filter's value for bots in no guild; any other value is a guild's name.
 export const noGuild = "\u0000none"
 
+/**
+ * Filters and sorts companion roster entries by role chip, exact job, level range, text query, and sort mode.
+ * @param {any[]} bots
+ * @param {{ query?: string, role?: string, job?: string, guild?: string, minLevel?: any, maxLevel?: any, sort?: string }} [filters]
+ */
 export function filterCompanions(bots, { query = "", role = "all", job = "", guild = "", minLevel, maxLevel, sort = "level-desc" } = {}) {
   const text = query.trim().toLowerCase()
   const wantedJob = job.trim().toLowerCase()

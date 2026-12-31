@@ -7,6 +7,7 @@
 // Bifrost's own Guild Storage button for positions with the storage right (rathena/npc/bifrost_storage.txt).
 //
 // Without a guild it offers to found one: rAthena takes an Emperium from the bag for it (guild_create, guild.cpp).
+import { context2d } from "../canvas.mjs"
 import { deflateZlib, encodeEmblemBitmap } from "../guild-emblems.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -138,7 +139,7 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
     try {
       const picture = await createImageBitmap(file)
       const canvas = Object.assign(document.createElement("canvas"), { width: 24, height: 24 })
-      const context = canvas.getContext("2d")
+      const context = context2d(canvas)
       context.imageSmoothingEnabled = picture.width > 48
       context.drawImage(picture, 0, 0, 24, 24)
       const { data } = context.getImageData(0, 0, 24, 24)

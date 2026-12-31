@@ -138,6 +138,11 @@ const notices = el("div", { class: "notices", role: "region", "aria-live": "poli
 document.addEventListener("DOMContentLoaded", () => document.body.append(notices))
 if (document.body) document.body.append(notices)
 
+/**
+ * A question with two answers that waits at the edge of the screen; it leaves by itself after `seconds`.
+ * @param {string} text
+ * @param {{ accept: string, decline: string, onAccept: () => void, onDecline?: () => void, seconds?: number }} answers
+ */
 export function ask(text, { accept, decline, onAccept, onDecline, seconds = 30 }) {
   let settled = false
   const finish = accepted => {

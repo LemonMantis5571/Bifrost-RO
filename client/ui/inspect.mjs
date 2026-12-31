@@ -10,6 +10,7 @@ const sizeNames = ["Small", "Medium", "Large"]
 const raceNames = ["Formless", "Undead", "Brute", "Plant", "Insect", "Fish", "Demon", "Demi-Human", "Angel", "Dragon"]
 const elementNames = ["Neutral", "Water", "Earth", "Fire", "Wind", "Poison", "Holy", "Shadow", "Ghost", "Undead"]
 
+/** Label, equipment slot, and whether the row is left out while the slot is empty. @type {[string, number, boolean?][]} */
 const inspectOrder = [
   ["Top", equipSlots.headTop],
   ["Mid", equipSlots.headMid],

@@ -53,7 +53,7 @@ const brand = () => el("div", { class: "brand" },
 // `art(file, className)` gives a canvas with one of the interface's pictures (the make window's buttons).
 // `onCreate(name, look)` makes a character; `look` ({ sex, hair, hairColor }) comes from the make window.
 // `onRetry()` asks the host again from the screen that says it has closed.
-export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, onDeleteReserve = (..._) => {}, onDeleteAccept = (..._) => {}, onDeleteCancel = (..._) => {}, onDisconnect, onRetry = (..._) => {}, jobName = () => "", mapName = map => map, portrait = (..._) => {}, art = () => el("canvas") }) {
+export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, onDeleteReserve = (..._) => {}, onDeleteAccept = (..._) => {}, onDeleteCancel = (..._) => {}, onDisconnect, onRetry = (..._) => {}, jobName = (..._) => "", mapName = map => map, portrait = (..._) => {}, art = (..._) => el("canvas") }) {
   let registering = false
 
   // ---- sign in ----

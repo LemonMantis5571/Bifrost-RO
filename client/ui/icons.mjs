@@ -107,10 +107,16 @@ export function gameIcon(assets, locale, name, className, preferred) {
   return canvas
 }
 
-// Larger item artwork from the client archive: full card paintings (`cardbmp/*.bmp`) and 75x100 item
-// collection portraits (`collection/*.bmp`). Decoded canvases are cached by path for instant repeat hovers.
+// Decoded canvases are cached by path for instant repeat hovers.
 const pictureCache = new Map()
 
+/**
+ * Larger item artwork from the client archive: full card paintings (`cardbmp/*.bmp`) and 75x100 item
+ * collection portraits (`collection/*.bmp`).
+ * @param {any} assets
+ * @param {string} path
+ * @param {{ className?: string, width?: number, height?: number, onLoad?: (source?: any) => void }} [options]
+ */
 export function itemPicture(assets, path, { className = "item-art", width = 75, height = 100, onLoad } = {}) {
   const canvas = el("canvas", { class: className, width, height, hidden: true, "aria-hidden": "true" })
   if (!assets || !pictureAllowed(path)) return canvas
