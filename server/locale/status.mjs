@@ -5,13 +5,12 @@ import { LuaTable, SymbolTable, decoders, loadLua, toJS } from "../lua/index.mjs
 import { listOf, plainText, titleCase } from "./util.mjs"
 
 const statNames = {
-  All: "all stats", MaxHp: "Max HP", MaxSp: "Max SP", Regen: "HP and SP recovery", Res: "Physical resistance", Mres: "Magic resistance",
+  All: "all stats", MaxHp: "Max HP", MaxSp: "Max SP", Regen: "Natural recovery", Res: "Physical resistance", Mres: "Magic resistance",
   MDef2: "Soft MDEF", Dspd: "Damage delay", Atk_Ele: "Attack element", Mode: "Behavior", Dye: "Color", Crate: "Critical damage",
-  Smatk: "Spell MATK",
   Str: "STR", Agi: "AGI", Vit: "VIT", Int: "INT", Dex: "DEX", Luk: "LUK", Hit: "HIT", Flee: "FLEE", Flee2: "Perfect Dodge",
   Critical: "Critical rate", Atk: "ATK", Atk2: "ATK", Watk: "Weapon ATK", Matk: "MATK", Smatk: "Spell MATK", Patk: "P. ATK",
   Def: "DEF", Def2: "Soft DEF", Mdef: "MDEF", Mdef2: "Soft MDEF", Speed: "Movement speed", Aspd: "Attack speed",
-  Maxhp: "Max HP", Maxsp: "Max SP", Regen: "Natural recovery", Cri: "Critical rate", Crate: "Critical attack",
+  Maxhp: "Max HP", Maxsp: "Max SP", Cri: "Critical rate",
   Hplus: "Healing", Def_Ele: "Defensive element", Mdef2_: "MDEF", Batk: "Base ATK", Hp: "HP", Sp: "SP", Cast: "Cast time",
   Matk2: "MATK", Maxap: "Max AP", Ap: "AP", Pow: "POW", Sta: "STA", Wis: "WIS", Spl: "SPL", Con: "CON", Crt: "CRT",
 }
@@ -25,7 +24,7 @@ const stateNames = {
   NoMove: "Cannot move", NoCast: "Cannot cast skills", NoAttack: "Cannot attack", NoSkill: "Cannot use skills",
   NoItem: "Cannot use items", NoEquip: "Cannot change equipment", NoDrop: "Cannot drop items", NoPickup: "Cannot pick up items",
   NoChat: "Cannot chat", NoWarp: "Cannot warp", NoTalk: "Cannot talk", NoConsume: "Cannot use consumables",
-  NoSit: "Cannot sit", NoPickItem: "Cannot pick up items", NoDropItem: "Cannot drop items", NoSitdown: "Cannot sit",
+  NoSit: "Cannot sit", NoSitdown: "Cannot sit",
   Cloak: "Hidden", Hide: "Hidden", Prevent: "Protected", Mount: "Mounted",
 }
 
