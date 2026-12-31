@@ -288,6 +288,19 @@ test("the party share gap from the admin page reaches the settings the character
   assert.ok(added < start.indexOf("for service in login char map"), "and before the servers start")
 })
 
+test("the item log keeps what passes between players and leaves out what everyone picks up, sells and uses", async () => {
+  const start = await readFile(path.join(import.meta.dirname, "..", "..", "rathena", "start.sh"), "utf8")
+  const kept = Number(/^echo "enable_logs: (0x[0-9A-F]+)" > conf\/import\/log_conf\.txt$/m.exec(start)?.[1])
+  // rAthena's e_log_pick_type (src/map/log.hpp).
+  const types = {
+    trade: 0x1, vending: 0x2, pickedUp: 0x4, monsterLoot: 0x8, shop: 0x10, script: 0x20, steal: 0x40, used: 0x80, made: 0x100, mvp: 0x200,
+    command: 0x400, storage: 0x800, guildStorage: 0x1000, mail: 0x2000, auction: 0x4000, buyingStore: 0x8000, other: 0x10000, cash: 0x20000, bank: 0x40000,
+  }
+  assert.deepEqual(Object.keys(types).filter(name => kept & types[name]),
+    ["trade", "vending", "mvp", "command", "guildStorage", "mail", "auction", "buyingStore", "cash", "bank"])
+  assert.equal(kept, Object.values(types).filter(bit => kept & bit).reduce((sum, bit) => sum + bit, 0), "and nothing else")
+})
+
 test("a game server that crashes is started again, one that was stopped stays stopped", async () => {
   const compose = parseYaml(await readFile(path.join(import.meta.dirname, "..", "..", "compose.yml"), "utf8"))
   assert.equal(compose.services.game.restart, "on-failure:5")

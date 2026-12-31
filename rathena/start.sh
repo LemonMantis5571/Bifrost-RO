@@ -25,6 +25,12 @@ EOF
 if [ -f conf/import/bifrost_inter.txt ]; then
     cat conf/import/bifrost_inter.txt >> conf/import/inter_conf.txt
 fi
+# rAthena writes a line to the database for every item anyone picks up, sells, uses or shoots, for good, so it grew far
+# past everything else in there, and faster with bots. Kept are the records a host may need to look something up: items
+# that went from one player to another (trades 0x1, vending 0x2, guild storage 0x1000, mail 0x2000, auctions 0x4000,
+# buying stores 0x8000), and those that came from an MVP (0x200), an administrator's command (0x400), cash points
+# (0x20000) or the bank (0x40000). The numbers are rAthena's own (e_log_pick_type in src/map/log.hpp).
+echo "enable_logs: 0x6F603" > conf/import/log_conf.txt
 cat > conf/import/char_conf.txt <<'EOF'
 login_ip: 127.0.0.1
 char_ip: 127.0.0.1
