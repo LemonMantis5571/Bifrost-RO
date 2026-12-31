@@ -35,7 +35,7 @@ const maxEvents = 1 << 14
  * @returns {{version:string,
  *   actions:{frames:{layers:{x:number,y:number,sprIndex:number,mirrored:boolean,color:number[],scaleX:number,
  *     scaleY:number,rotation:number,sprType:number,width:number,height:number}[],eventId:number,
- *     anchors:{x:number,y:number}[]}[],interval:number}[],events:string[]}}
+ *     anchors:{x:number,y:number}[]}[],interval:number}[],events:string[],trailingBytes:number}}
  */
 export function parseAct(bytes) {
   const reader = new Reader(bytes, "ACT")

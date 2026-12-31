@@ -80,6 +80,7 @@ export function parseSpr(bytes, externalPalette, { fallbackOnMismatch = false } 
   }
 
   let embeddedPalette
+  /** @type {Uint8Array} */
   let palette = new Uint8Array(1024)
   if (hasPalette && reader.remaining >= 1024) {
     reader.seek(reader.length - 1024)

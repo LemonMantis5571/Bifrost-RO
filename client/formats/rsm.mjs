@@ -558,6 +558,8 @@ function nodeTransforms(rsm, frame) {
  * group. `bounds` is { min:[x,y,z], max:[x,y,z] } of the baked vertices (what instanceMatrix needs).
  *
  * Works for RSM 2.2 / 2.3 too (in their rest pose).
+ * @param {any} rsm
+ * @param {{ includeNode?: (index: number) => boolean }} [options]
  */
 export function buildModelMesh(rsm, { includeNode } = {}) {
   const transforms = nodeTransforms(rsm)
