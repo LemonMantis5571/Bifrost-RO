@@ -19,7 +19,8 @@ const repository = path.resolve(import.meta.dirname, "../..")
 /** A folder to run bots from, and a folder whose `docker` is the only command on the PATH. */
 async function temporaryHost(t, roster) {
   const root = await mkdtemp(path.join(os.tmpdir(), "bifrost-crew-"))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  // A file still being written when the bots stop would make the folder not empty.
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }))
   const bin = path.join(root, "bin")
   await mkdir(bin)
   const docker = path.join(bin, "docker")
