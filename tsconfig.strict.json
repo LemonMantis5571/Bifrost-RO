@@ -23,6 +23,7 @@
     "server/bots/social.mjs",
     "server/bots/workshop.mjs",
     "server/bots/world.mjs",
+    "server/bots/player/statuses.mjs",
     "types/*.d.ts"
   ]
 }

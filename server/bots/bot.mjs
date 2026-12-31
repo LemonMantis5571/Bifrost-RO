@@ -45,7 +45,7 @@ import {
 import { routineRole } from "./world.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./adventures.mjs"
 import { lines, parseCommand, readableChat, socialReply } from "./social.mjs"
-import { buffOrder, givenKey, listBuffs, outOfSightBuffs, readBuffRequest, shareBuffs, supportBuffs } from "./buffs.mjs"
+import { buffOrder, listBuffs, readBuffRequest, shareBuffs, supportBuffs } from "./buffs.mjs"
 import {
   canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, searchWaypoints,
   spawnArea, worldHuntRules,
@@ -64,9 +64,9 @@ import {
   hasAbracadabra, hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
 } from "./events.mjs"
 import { adaptiveTickScale, pruneTimedMap, signInWait } from "./scale.mjs"
-
-// How long the map server has to answer a request for a skill: both run on the host, and a party turn lasts 450 ms.
-const buffAnswerMs = 400
+import {
+  confirmMark, forgetStatuses, holdUntilRestocked, markBuff, namedForTarget, restocked, setStatus, takeBackMark,
+} from "./player/statuses.mjs"
 
 // Landmark NPC sprites in Prontera / Alberta / Endless Tower.
 const npcSprites = {
@@ -438,103 +438,6 @@ export class Bot {
     this.session = new this.crew.GameSession(this.crew.loginCodec, event => this.hear(event))
   }
 
-  setStatus(id, statusId, on, remaining) {
-    let table = this.statuses.get(id)
-    if (!table) {
-      table = new Map()
-      this.statuses.set(id, table)
-    }
-    if (!on) {
-      table.delete(statusId)
-    } else {
-      const until = remaining && remaining > 0 && remaining !== 9999 ? Date.now() + remaining : Infinity
-      table.set(statusId, until)
-    }
-  }
-
-  /**
-   * Forgets the statuses of a unit that left this bot's sight: nothing tells it any more when they end, and the
-   * tables of every monster and player ever met piled up. A teammate keeps the buffs that last wherever it goes
-   * (buffs.mjs outOfSightBuffs), as the server does not name those again when it comes back.
-   */
-  forgetStatuses(id, now) {
-    const known = this.statuses.get(id)
-    if (!known) return
-    const teammate = this.party?.members.has(id) || (this.camp !== 0 && this.camps.get(id) === this.camp)
-    const kept = teammate ? outOfSightBuffs(known, now) : undefined
-    if (kept?.size) this.statuses.set(id, kept)
-    else this.statuses.delete(id)
-  }
-
-  // A skill the server refused for want of an item (a gemstone, arrows) waits until an item comes into the bag,
-  // as a player stops pressing it. A battleground bot gets its supplies back between matches
-  // (rathena/npc/bifrost_bg_supplies.txt).
-  holdUntilRestocked(skill) {
-    this.cooldowns.set(skill, Infinity)
-  }
-
-  restocked() {
-    for (const [skill, until] of this.cooldowns) if (until === Infinity) this.cooldowns.delete(skill)
-  }
-
-  // The status a cast was counted on to give, taken back when the cast is cut off or refused: a Devotion that
-  // never landed left its teammate marked as guarded for 75 seconds, so no Crusader tried it again.
-  takeBackMark() {
-    const mark = this.pendingMark
-    if (!mark) return
-    this.pendingMark = undefined
-    if (mark.status !== undefined) this.setStatus(mark.targetId, mark.status, false)
-    if (mark.status === efst.performing) this.performingUntil = 0
-    mark.order?.given.delete(givenKey(mark.skill, mark.targetId))
-    if (mark.guards && isBattlegroundMap(this.map)) this.crew.teamPlanFor(this.map, this.camp).guarded.delete(mark.targetId)
-  }
-
-  /**
-   * Counts a buff as given when the bot asks for it, and takes that back when the server does not take the request.
-   * rAthena answers every skill it takes with a cast packet, an instant one too (unit_skilluse_id2), but refuses one
-   * inside the caster's act delay without a word: clif_skill_fail is silent about USESKILL_FAIL_SKILLINTERVAL unless
-   * @showdelay is on. The act delay is the caster's attack motion (unit_set_attackdelay), about the length of a
-   * turn, so Increase AGI right after an instant Blessing was refused nearly every time and yet counted as given for
-   * four minutes. A request refused three times over is let be for ten seconds, so that the others get their turn.
-   */
-  markBuff(action) {
-    const last = this.pendingMark
-    if (last && !last.taken) this.takeBackMark()
-    const key = givenKey(action.skill, action.targetId)
-    this.unanswered = this.unanswered?.key === key ? { key, count: this.unanswered.count + 1 } : { key, count: 1 }
-    const mark = this.pendingMark = {
-      skill: action.skill, targetId: action.targetId, status: action.tracksStatus, guards: Boolean(action.guards),
-      order: action.ordered ? this.buffOrders[0] : undefined, taken: false,
-    }
-    mark.order?.given.add(key)
-    if (mark.status !== undefined) this.setStatus(mark.targetId, mark.status, true, action.statusMs)
-    this.crew.later(() => {
-      if (this.pendingMark !== mark || mark.taken) return
-      if (this.unanswered.count < 3) return this.takeBackMark()
-      this.pendingMark = undefined
-      this.unanswered = undefined
-      // hasStatus counts a buff as gone four seconds before it ends.
-      if (mark.status !== undefined) this.setStatus(mark.targetId, mark.status, true, 14000)
-    }, buffAnswerMs)
-  }
-
-  /** The server took the buff just asked for; once it has `landed`, nothing can cut it off any more. */
-  confirmMark(landed = false) {
-    this.unanswered = undefined
-    if (landed) this.pendingMark = undefined
-    else this.pendingMark.taken = true
-  }
-
-  /**
-   * Whether a skill's effect is this bot's own although the packet names its target as the source, as rAthena does for
-   * Kyrie Eleison (clif_skill_nodamage(target, *target) in skills/acolyte/kyrieeleison.cpp). Missed, the bot never
-   * learned of the two seconds of delay after it, and the server refused its next casts.
-   */
-  namedForTarget(event) {
-    const sent = this.lastSkillSent
-    return event.source === event.target && sent?.skill === event.skill && sent.targetId === event.target
-  }
-
   pause(ms, { fixed = false } = {}) {
     const scale = fixed ? 1 : adaptiveTickScale({
       hasHuman: Boolean(this.map && this.crew.humanMaps.has(this.map)),
@@ -628,7 +531,7 @@ export class Bot {
     this.worldResting = false
     this.clearWalk(position)
     this.units.clear()
-    for (const id of [...this.statuses.keys()]) if (id !== this.accountId) this.forgetStatuses(id, this.enteredMapAt)
+    for (const id of [...this.statuses.keys()]) if (id !== this.accountId) forgetStatuses(this, id, this.enteredMapAt)
     this.touchedNpc = undefined
     this.groundItems.clear()
     this.lootAttempts.clear()
@@ -1021,7 +924,7 @@ export class Bot {
         if(event.inventory===1)for(const item of event.items)this.marketCart.set(item.index,{...item})
         if (event.inventory === 0) {
           for (const item of event.items) this.inventory.set(item.index, { ...item })
-          this.restocked()
+          restocked(this)
         }
         break
       case "itemAdded": {
@@ -1032,7 +935,7 @@ export class Bot {
         const known = this.inventory.get(event.item.index)
         const stacks = known?.id === event.item.id && !nonStackableKinds.has(event.item.kind)
         this.inventory.set(event.item.index, stacks ? { ...known, count: known.count + event.item.count } : { ...event.item })
-        this.restocked()
+        restocked(this)
         break
       }
       case "itemUsed":
@@ -1126,7 +1029,7 @@ export class Bot {
         this.cooldowns.set(event.skill, now + event.duration)
         break
       case "statusEffect":
-        this.setStatus(event.id, event.status, event.on, event.remaining)
+        setStatus(this, event.id, event.status, event.on, event.remaining)
         // A song can end early when SP runs out or the performer changes equipment.
         if (event.id === this.accountId && event.status === efst.performing && !event.on) this.performingUntil = 0
         break
@@ -1232,7 +1135,7 @@ export class Bot {
       case "cast": {
         const until = now + Math.max(400, event.duration || 800)
         if (event.source === this.accountId) {
-          if (event.skill === this.pendingMark?.skill) this.confirmMark()
+          if (event.skill === this.pendingMark?.skill) confirmMark(this)
           this.castingUntil = until
           this.castingSkill = event.skill
           this.castTimes.set(event.skill, event.duration)
@@ -1261,7 +1164,7 @@ export class Bot {
           // Something hit the bot: it holds its long casts until it is clear (combat.mjs castWouldBreak), so it
           // does not start the same one again at once from the same spot.
           this.lastHitAt = now
-          this.takeBackMark()
+          takeBackMark(this)
         } else {
           const unit = this.units.get(event.id)
           if (unit) unit.castingUntil = 0
@@ -1269,14 +1172,14 @@ export class Bot {
         break
       case "skillFailed":
         this.castingUntil = 0
-        if (event.skill === this.pendingMark?.skill) this.takeBackMark()
+        if (event.skill === this.pendingMark?.skill) takeBackMark(this)
         if (event.skill === this.lastSkillSent?.skill) this.crew.aid.failed(this.party, this.accountId, event.skill, this.lastSkillSent?.targetId)
         if (this.job.song && event.skill === this.job.song) this.performingUntil = 0
         // Raging Palm Strike is refused only without Explosion Spirits: whatever the bot thought, Fury is off.
         if (event.skill === skills.palmStrike) this.statuses.get(this.accountId)?.delete(efst.explosionSpirits)
         if (event.skill) {
           if (missingItemCauses.has(event.cause)) {
-            this.holdUntilRestocked(event.skill)
+            holdUntilRestocked(this, event.skill)
           } else if (event.skill === skills.resurrection && this.lastSkillSent?.skill === skills.resurrection && now - this.lastSkillSent.at < 3000) {
             // Mark only this target as briefly failed so the Priest rotates to other dead teammates or walks closer!
             this.failedResTargets.set(this.lastSkillSent.targetId, now + 6000)
@@ -1298,7 +1201,7 @@ export class Bot {
           this.castingUntil = 0
           const spare = [...this.inventory.values()].find(item => item.location === wear.arrow && !item.equipped && item.count > 0)
           if (spare) this.session.equip(spare.index, wear.arrow)
-          else if (casting) this.holdUntilRestocked(casting)
+          else if (casting) holdUntilRestocked(this, casting)
         }
         break
       case "skillEffect":
@@ -1311,13 +1214,13 @@ export class Bot {
         if (event.type === "groundSkill" && (event.skill === skills.safetyWall || event.skill === skills.pneuma)) {
           noteGroundProtection(this.crew.groundCellsFor(this.map), { kind: event.skill === skills.pneuma ? "pneuma" : "sw", x: event.x, y: event.y, now })
         }
-        if (event.source === this.accountId || this.namedForTarget(event)) {
+        if (event.source === this.accountId || namedForTarget(this, event)) {
           const landing = this.landingCell(event.skill, now)
           if (landing) this.castingUntil = 0
           this.startActDelay(event.skill, now)
           // The field lasts 4 s plus 1 s a level (skill_db HW_GRAVITATION Duration1); the bot casts level 5.
           if (event.type === "groundSkill" && event.skill === skills.gravitationField) this.anchoredUntil = now + 4000 + 1000 * (event.level || 5)
-          if (event.skill === this.pendingMark?.skill) this.confirmMark(true)
+          if (event.skill === this.pendingMark?.skill) confirmMark(this, true)
           // Amplify Magic Power is consumed on the next offensive spell cast.
           if (landing && event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
         } else {
@@ -1333,7 +1236,7 @@ export class Bot {
           const landing = this.landingCell(event.skill, now)
           if (landing) this.castingUntil = 0
           this.startActDelay(event.skill, now)
-          if (event.skill === this.pendingMark?.skill) this.confirmMark(true)
+          if (event.skill === this.pendingMark?.skill) confirmMark(this, true)
           if (landing && event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
           // Asura Strike spends Explosion Spirits (rAthena's MO_EXTREMITYFIST ends SC_EXPLOSIONSPIRITS). A bot that
           // still counted Fury as on asked for Raging Palm Strike, which needs it, and was refused again and again.
@@ -1401,7 +1304,7 @@ export class Bot {
             }
           } else {
             this.units.delete(event.id)
-            this.forgetStatuses(event.id, now)
+            forgetStatuses(this, event.id, now)
             this.aggroTargets.delete(event.id)
             if (this.target === event.id) this.target = undefined
             if (this.homun?.target === event.id) this.homun.target = undefined
@@ -2462,7 +2365,7 @@ export class Bot {
         const reuse = reuseDelays.get(action.skill)
         if (reuse) this.cooldowns.set(action.skill, Math.max(this.cooldowns.get(action.skill) ?? 0, now + reuse))
         this.lastActionAt = now
-        if (action.tracksStatus !== undefined || action.ordered) this.markBuff(action)
+        if (action.tracksStatus !== undefined || action.ordered) markBuff(this, action)
         if (action.ordered && action.tag === "song") this.encoreUntil = now + 60000
         if (action.tag === "magnificat") this.lastMagniAt = now
         if (action.tag === "lex") this.lastLexAt = now
