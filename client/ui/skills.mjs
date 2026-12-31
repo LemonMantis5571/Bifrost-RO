@@ -42,6 +42,8 @@ export function createSkills({ state, locale, assets, session, onUse = (..._) =>
   // The levels marked and not yet applied: skill ids in the order they were marked.
   let plan = []
   let applying = false
+  // Where each skill of a plan being applied ends up.
+  let goals = new Map()
   // The skill the pointer is on, for the skill bar's keys.
   let pointed
   // The skills the server would list once they have what they need: those on an open tab whose base and
@@ -89,6 +91,8 @@ export function createSkills({ state, locale, assets, session, onUse = (..._) =>
   }
 
   // A skill as the server has it now, and as the tree has it.
+  // How many levels each skill still has before it. While a plan is applied, what the server has given counts no more.
+  const levelsAhead = () => (applying ? new Map([...goals].map(([id, goal]) => [id, Math.max(0, goal - nowOf(id).level)])) : plannedLevels(plan))
   const nowOf = id => {
     const known = state.skills.get(id)
     return { level: known?.level ?? 0, upgradable: Boolean(known?.upgradable) }
@@ -149,6 +153,9 @@ export function createSkills({ state, locale, assets, session, onUse = (..._) =>
     if (applying || !plan.length) return
     applying = true
     const sending = plan
+    // The levels planned and the server's own rise together would count twice, so what is shown while the points go
+    // out is where the plan leads.
+    goals = new Map([...plannedLevels(plan)].map(([id, count]) => [id, nowOf(id).level + count]))
     render()
     for (const id of sending) {
       session.addSkillPoint(id)
@@ -156,6 +163,7 @@ export function createSkills({ state, locale, assets, session, onUse = (..._) =>
     }
     plan = []
     applying = false
+    goals = new Map()
     render()
   }
 
@@ -233,7 +241,7 @@ export function createSkills({ state, locale, assets, session, onUse = (..._) =>
   function select(entry) {
     selected = entry.id
     for (const node of grid.children) node.classList?.toggle("selected", node.dataset.skill === String(entry.id))
-    renderInfo(entry, plannedLevels(plan))
+    renderInfo(entry, levelsAhead())
   }
 
   function renderInfo(entry, counts) {
@@ -267,7 +275,7 @@ export function createSkills({ state, locale, assets, session, onUse = (..._) =>
     hideTooltip()
     // A plan made for another job, or for points that are no longer there, is let go.
     if (plan.length > state.self.skillPoints) plan = plan.slice(0, state.self.skillPoints)
-    const counts = plannedLevels(plan)
+    const counts = levelsAhead()
     const groups = tree()
     tab = Math.min(tab, Math.max(0, groups.length - 1))
     // A tab none of whose skills the server lists is closed: the points of the jobs before it come first.

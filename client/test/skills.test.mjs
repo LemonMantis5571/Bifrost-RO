@@ -63,6 +63,20 @@ test("planned points are spent only on Apply, what a skill needs before the skil
   assert.equal(left(), ui.skills.pointsLeft(3))
 })
 
+test("a skill's level does not run past the plan while its points go out one by one", async t => {
+  const { state, plus, level, button, send } = open(t)
+  for (let i = 0; i < 4; i++) plus(bash).click()
+  assert.equal(level(bash), "7/10")
+  button(ui.skills.apply).click()
+  for (let raised = 4; raised <= 7; raised++) {
+    state.apply({ type: "parameter", values: { skillPoints: 9 - raised } })
+    state.apply({ type: "skills", skills: [known(bash, raised)] })
+    assert.equal(level(bash), "7/10")
+  }
+  await send()
+  assert.equal(level(bash), "7/10")
+})
+
 test("a planned level can be taken back, with what it made possible, and Reset spends nothing", async t => {
   const { spent, plus, minus, level, button, left, send } = open(t)
   plus(magnum).click()
