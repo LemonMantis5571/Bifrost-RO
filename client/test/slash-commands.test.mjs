@@ -1,0 +1,96 @@
+// What the chat's slash commands do (client/game/commands.mjs). How a typed line is read has tests beside those of
+// client/chat-commands.mjs.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import "./support/page.mjs"
+
+const { createCommands } = await import("../game/commands.mjs")
+const { createToggles } = await import("../toggles.mjs")
+const { GameState } = await import("../state.mjs")
+const { ui } = await import("../strings.mjs")
+
+function game({ music = 0.4 } = {}) {
+  const state = new GameState()
+  state.reset(2000001)
+  state.chooseCharacter({ name: "Me" })
+  const sent = [], told = [], opened = []
+  const session = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
+  const windows = new Proxy({}, { get: (_, name) => ({ open: () => opened.push(name), toggle: () => opened.push(name), show: what => opened.push([name, what]) }) })
+  const volumes = { music, effects: 0.7 }
+  const later = /** @type {any} */ ({ character: { name: "Me" }, lastBlocked: "" })
+  const settings = { effects: "full", weather: true }
+  const { handleSlashCommand } = createCommands(/** @type {any} */ ({
+    state, session, windows, game: later, tell: text => told.push(text), toggles: createToggles(),
+    audio: { volumes, set: (name, value) => { volumes[name] = value } },
+    display: { settings, set: (name, value) => { settings[name] = value } },
+    showEmotion: id => sent.push(["emotion", id]), scene: { actors: new Map() },
+    keys: { battleMode: false, setBattleMode(on) { this.battleMode = on; return on } },
+  }))
+  return { type: handleSlashCommand, state, sent, told, opened, volumes, settings, later }
+}
+
+test("a line that is no command and no emotion is left to the chat to refuse", () => {
+  const { type, sent, told } = game()
+  assert.equal(type("/nosuchthing"), false)
+  assert.equal(type("/!"), true)
+  assert.deepEqual(sent, [["emotion", 0]])
+  assert.deepEqual(told, [])
+})
+
+test("a command that needs a name says how it is typed", () => {
+  const { type, sent, told } = game()
+  assert.equal(type("/invite"), true)
+  assert.deepEqual(told, [ui.commands.usage("/invite and a character's name")])
+  type('/invite "Two Words"')
+  assert.deepEqual(sent, [["partyInvite", "Two Words"]])
+})
+
+test("the dead neither sit nor stand", () => {
+  const { type, state, sent } = game()
+  type("/sit")
+  state.self.dead = true
+  type("/sit")
+  type("/stand")
+  assert.deepEqual(sent, [["sit", true]])
+})
+
+test("/bgm and /sound give back the volume they took", () => {
+  const { type, volumes } = game()
+  type("/bgm")
+  type("/sound")
+  assert.deepEqual(volumes, { music: 0, effects: 0 })
+  type("/bgm")
+  type("/sound")
+  assert.deepEqual(volumes, { music: 0.4, effects: 0.7 })
+})
+
+test("/ex and /in keep the name, which the server's answer leaves out; /ex alone asks for the list", () => {
+  const { type, sent, later } = game()
+  type("/ex Bob")
+  assert.equal(later.lastBlocked, "Bob")
+  type("/ex")
+  type("/in Eve")
+  assert.equal(later.lastBlocked, "Eve")
+  assert.deepEqual(sent, [["whisperBlock", "Bob", false], ["whisperBlockList"], ["whisperBlock", "Eve", true]])
+})
+
+test("/expel finds the member whatever the case, and says so when there is none", () => {
+  const { type, state, sent, told } = game()
+  type("/expel Bob")
+  state.party = /** @type {any} */ ({ members: new Map([[7, { accountId: 7, name: "Bob" }]]) })
+  type("/expel bOB")
+  type("/expel Eve")
+  assert.deepEqual(sent, [["partyExpel", 7, "Bob"]])
+  assert.deepEqual(told, [ui.party.none, ui.chat.whisperFailed[1]("Eve")])
+})
+
+test("/guild opens the window, founds a guild, and refuses a second one", () => {
+  const { type, state, sent, told, opened } = game()
+  type("/guild")
+  type("/guild Odin")
+  state.guild = /** @type {any} */ ({ name: "Odin" })
+  type("/guild Thor")
+  assert.deepEqual(opened, ["guild"])
+  assert.deepEqual(sent, [["guildCreate", "Odin"]])
+  assert.deepEqual(told, [ui.guild.createFailed[1]])
+})
