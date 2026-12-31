@@ -34,7 +34,8 @@ export function formatDuration(ms) {
 }
 
 const skillLabel = (locale, skillId) => (skillId > 0 ? (locale?.skill(skillId)?.name ?? `Skill #${skillId}`) : "Basic Attack")
-const mobLabel = (locale, name, job) => (name && !/^(Enemy|Target) #\d+$/.test(name) ? name : (locale?.entity(job)?.name ?? name))
+// Someone never seen has no job either. That must not be read as job 0, which is a Novice's.
+const mobLabel = (locale, name, job) => name || (job === undefined ? undefined : locale?.entity(job)?.name) || ui.death.unseen
 
 // rAthena IG_TOKEN_OF_SIEGFRIED item IDs (Token_Of_Siegfried, F_Token_Of_Siegfried, E_Token_Of_Siegfried).
 export const reviveTokenIds = new Set([7621, 6293, 6316])

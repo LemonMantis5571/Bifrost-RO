@@ -1429,6 +1429,7 @@ export const ui = {
     message: "Your character is lying on the ground. Return to your save point to carry on.",
     respawn: "Return to the save point",
     reviveToken: count => `Use Token of Siegfried (${count})`,
+    unseen: "someone out of sight",
   },
   npc: {
     next: "Next",

@@ -133,6 +133,9 @@ export class GameState {
   cooldowns = new Map()
   // Live combat telemetry for the current engagement, and the snapshot taken upon death.
   combat = blankCombat()
+  // Who made each cell of a skill lying on the ground: Map(cell id -> actor id). A Storm Gust's damage carries the id
+  // of the cell that dealt it, not its caster's (rAthena's skill_attack passes the cell on as `dsrc`).
+  #cellMakers = new Map()
   deathRecap = undefined
   // Active Convex Mirror boss location ({ name, x, y, updatedAt }) and NPC guide minimap markers.
   bossMark = undefined
@@ -267,6 +270,7 @@ export class GameState {
     this.warpList = undefined
     this.cooldowns = new Map()
     this.combat = blankCombat()
+    this.#cellMakers.clear()
     this.deathRecap = undefined
     this.bossMark = undefined
     this.minimapMarks = new Map()
@@ -365,6 +369,7 @@ export class GameState {
         // Told again on every arrival, a respawn on the same map too (clif_parse_LoadEndAck).
         this.mapProperty = mapProperty.nothing
         this.entities.clear()
+        this.#cellMakers.clear()
         // Nobody who was in view still is, and rAthena ends a Devotion when its two sides part.
         this.#devotions.clear()
         for (const id of [...this.entityStates.keys()]) if (id !== this.accountId) this.entityStates.delete(id)
@@ -1135,7 +1140,13 @@ export class GameState {
         }
         return true
       case "attack":
-        return this.#recordAttack(event, Date.now())
+        return this.#recordAttack({ ...event, source: this.#cellMakers.get(event.source) ?? event.source }, Date.now())
+      case "skillUnit":
+        this.#cellMakers.set(event.id, event.creator)
+        return true
+      case "skillUnitGone":
+        this.#cellMakers.delete(event.id)
+        return true
       case "camp":
       case "campPosition":
       case "campHealth":
@@ -2185,8 +2196,10 @@ export class GameState {
     this.combat.lastEventAt = now
     if (incoming) {
       const attacker = this.entities.get(event.source)
-      const name = attacker?.name ? GameState.displayName(attacker.name) : `Enemy #${event.source}`
-      const job = attacker?.job ?? 0
+      // Someone who has stepped out of sight since is still known by the hits before.
+      const before = this.combat.recentTaken.findLast(hit => hit.sourceId === event.source)
+      const name = attacker?.name ? GameState.displayName(attacker.name) : before?.sourceName ?? ""
+      const job = attacker?.job ?? before?.sourceJob
       const maxHp = attacker?.maxHp ?? 0
       const hit = {
         time: now, sourceId: event.source, sourceName: name, sourceJob: job, mvp: isMvpMob(job, maxHp),
@@ -2199,8 +2212,8 @@ export class GameState {
     }
     if (outgoing && event.target !== this.accountId) {
       const target = this.entities.get(event.target)
-      const name = target?.name ? GameState.displayName(target.name) : `Target #${event.target}`
-      const job = target?.job ?? 0
+      const name = target?.name ? GameState.displayName(target.name) : ""
+      const job = target?.job
       const maxHp = target?.maxHp ?? 0
       const mvp = isMvpMob(job, maxHp)
       let row = this.combat.dealtByTarget.get(event.target)

@@ -19,6 +19,7 @@ What changed for players and hosts in each Bifrost release. `./start.sh --check`
 - **Names Instead of Numbers.** The MVP reward in chat, a pet's accessory and the monster you use Sense on are called by their names, and Sense no longer shows every element as level 1. The word "null" is gone from item descriptions and other windows. An item whose name failed to load once can be dropped, stored and sold again without reloading the page.
 - **Quests, Skills and Pets.** A quest with a time limit no longer looks expired from the start. A planned skill level is no longer shown past the plan while its points are spent. Feeding a homunculus says how it went.
 - **Attack Speed You Can Read.** From ASPD 180 up, the Status window showed the delay between attacks instead: 150 for a speed of 185. The homunculus and mercenary windows did so at any speed.
+- **Killed by Whom?** The death recap names the caster of a Storm Gust or another skill on the ground instead of "Novice", and your own such skills count as damage dealt.
 - **Hiding Your Equipment.** `/eq` says what it did and can be turned back at once. The line about it no longer comes up on every new map.
 - **A Clean Start for the Next Character.** The homunculus, pet and mercenary windows and any open question of the last character are gone after you sign out, and the skill bar no longer jumps to the corner when you sign in with another account.
 - **When the Host Cannot Be Reached.** The Atlas and the route finder say so in plain words and try again, instead of showing an error every second.
