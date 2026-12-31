@@ -61,7 +61,7 @@ export function createLlmResponder({
   speakerCooldownMs = 5000,
   dailyLimit = 2000,
   timeoutMs = 7000,
-  log = () => {},
+  log = (..._) => {},
 } = {}) {
   let active = 0
   let lastGlobalAt = 0

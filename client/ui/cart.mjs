@@ -8,7 +8,7 @@ import { readDrag } from "./drag.mjs"
 import { itemSlot, takeOutMenu } from "./inventory.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createCart({ state, locale, assets, onTake, onPut, onTakeFromStorage = () => {}, onInspect, onShare }) {
+export function createCart({ state, locale, assets, onTake, onPut, onTakeFromStorage = (..._) => {}, onInspect, onShare }) {
   const words = ui.cart
   const count = el("span", { class: "cart-count" })
   const grid = el("div", { class: "item-grid cart-grid", role: "list" })

@@ -535,7 +535,7 @@ export function battleView(ctx, {
  * of the casting or healing rows is (`rows`, within `follow`), for a front line to wait for them. Only the
  * teammates `with` this bot count: the main body does not form up on a defender at its post, nor on a raider.
  */
-export function teamShape(view, line, { range = 18, follow = 45, with: alongside = () => true } = {}) {
+export function teamShape(view, line, { range = 18, follow = 45, with: alongside = (..._) => true } = {}) {
   const here = view.self.position
   let fronts = []
   let ahead

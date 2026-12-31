@@ -101,7 +101,7 @@ async function readBody(response, progress) {
 }
 
 // Downloads a release binary and checks it against the manifest's SHA-256 before it may run.
-export async function downloadBridge({ prebuilt, binary, source, fetch = globalThis.fetch, timeout = 120_000, progress = () => {} }) {
+export async function downloadBridge({ prebuilt, binary, source, fetch = globalThis.fetch, timeout = 120_000, progress = (..._) => {} }) {
   const response = await fetch(prebuilt.url, { signal: AbortSignal.timeout(timeout) })
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
   const bytes = await readBody(response, progress)
@@ -131,7 +131,7 @@ export const noBridgeProblem = "Bifrost could not download a prebuilt bridge for
 // Makes sure the bridge matches host/. Returns how: "current" (nothing to do), "downloaded", "built", or "kept"
 // (the binary already there stays, because no new one could be had or the old one is running). Throws when there
 // is no bridge at all.
-export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, run, log = () => {}, progress }) {
+export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, run, log = (..._) => {}, progress }) {
   const source = await bridgeFingerprint(hostDir)
   if (existsSync(binary) && (await builtFrom(binary)) === source) return "current"
   const inUse = "Another Bifrost on this computer is running the bridge, so the one in place stays until it stops."

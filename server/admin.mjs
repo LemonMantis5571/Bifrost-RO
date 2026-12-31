@@ -764,7 +764,7 @@ export function createAdminBackend({
   itemCatalog = createItemCatalog(root),
   searchItems,
   // Told about every saved change, so the host can start or stop the battleground bots.
-  onSettings = () => {},
+  onSettings = (..._) => {},
 } = {}) {
   const catalog = searchItems
     ? { search: searchItems, nameOf: async id => `Item #${id}` }
@@ -1393,7 +1393,7 @@ export async function startAdmin({
   woe,
   world,
   checkUpdate,
-  log = () => {},
+  log = (..._) => {},
 } = {}) {
   // Cache GitHub release checks for 30 minutes so the admin panel can poll without hitting API rate limits.
   let cachedUpdate

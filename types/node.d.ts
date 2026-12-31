@@ -21,6 +21,7 @@ declare module "node:zlib"
 
 declare var process: any
 declare var Buffer: any
+type Buffer = any
 declare var global: any
 declare function setImmediate(callback: (...args: any[]) => void, ...args: any[]): any
 

@@ -121,7 +121,7 @@ async function archiveHasReadableEntry(archive, sampleLimit = 5) {
   return checked === 0
 }
 
-export async function openAssets(root, { log = () => {} } = {}) {
+export async function openAssets(root, { log = (..._) => {} } = {}) {
   const names = await listFolder(root)
   const loose = new Map()
   for (const folder of looseFolders) {

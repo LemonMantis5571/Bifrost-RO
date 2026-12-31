@@ -34,7 +34,7 @@ export async function askHost(token, { fetcher = globalThis.fetch, timeoutMs = h
  * `ask()` resolves to one of the answers. `idle()` says whether no game connection is open. `onChange(answer)`
  * is called when the answer is not the one before.
  */
-export function createHostWatch({ ask, idle = () => true, onChange = () => {}, everyMs = 30000, againMs = 3000, timers = globalThis }) {
+export function createHostWatch({ ask, idle = () => true, onChange = (..._) => {}, everyMs = 30000, againMs = 3000, timers = globalThis }) {
   let state = "here"
   let running
   let timer

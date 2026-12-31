@@ -59,7 +59,7 @@ async function docker(args, options = {}) {
  * @param {string} [options.container]  container name or id; skips the compose lookup when given
  * @param {(message: string) => void} [options.log]
  */
-export async function fetchRathenaData({ cacheDir, projectDir = process.cwd(), service = "game", container, log = () => {} }) {
+export async function fetchRathenaData({ cacheDir, projectDir = process.cwd(), service = "game", container, log = (..._) => {} }) {
   const id = container ?? (await docker(["compose", "ps", "-a", "-q", service], { cwd: projectDir })).split(/\r?\n/)[0]
   if (!id) {
     throw new Error(`No "${service}" container exists. Start the game server once (docker compose up -d ${service}) so its rAthena data can be copied.`)

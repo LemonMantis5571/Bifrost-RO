@@ -14,7 +14,7 @@ const levels = text => (typeof text === "string" && /^[0-9~ -]*$/.test(text) ? t
  * The world map of Midgard as worldmap.json holds it, or undefined when the install lacks the tables.
  * `known` are the maps the server has; a map it lacks is left off the picture.
  */
-export async function buildWorldMap({ read, known = new Set(), log = () => {} }) {
+export async function buildWorldMap({ read, known = new Set(), log = (..._) => {} }) {
   const globals = new LuaTable()
   let loaded = 0
   for (const file of files) {

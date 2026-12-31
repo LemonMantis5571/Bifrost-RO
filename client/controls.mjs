@@ -12,7 +12,7 @@ export const cellDistance = (a, b) => Math.max(0, Math.floor(Math.hypot(a.x - b.
 
 // The cell to walk to from `from` so that `target` is within `range`: on the line between the two, as far
 // from the target as the range allows, or closer when that cell cannot be stood on.
-export function approachCell(from, target, range, walkable = () => true) {
+export function approachCell(from, target, range, walkable = (..._) => true) {
   const dx = from.x - target.x
   const dy = from.y - target.y
   const length = Math.hypot(dx, dy)
@@ -45,7 +45,7 @@ const trapSkills = new Set([124, 131]) // Remove Trap, Spring Trap
 // `onContext(target, x, y)` runs on a right click (not a drag) in the world; `onDropItem(item)` when an
 // item from the inventory is dropped on the world.
 // `keys` says which key sits the character down (client/keys.mjs); without it, Insert does.
-export function createControls({ canvas, scene, session, state, keys, onHint = () => {}, onContext = () => {}, onDropItem = () => {} }) {
+export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {} }) {
   let pursuit
   let aiming
   let pointer

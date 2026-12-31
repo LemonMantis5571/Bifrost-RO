@@ -46,7 +46,7 @@ export async function worldScenarios(sql, token) {
       if (e.type === "makableItems" || e.type === "itemAdded" || e.type === "makingResult") workshopEvent(p, e, Date.now())
     })
     sessions.push(session)
-    p.wait = async (type, predicate = () => true, since = 0, ms = 7000) => {
+    p.wait = async (type, predicate = (..._) => true, since = 0, ms = 7000) => {
       const expires = Date.now() + ms
       while (Date.now() < expires) {
         const found = events.slice(since).find(e => e.type === type && predicate(e))

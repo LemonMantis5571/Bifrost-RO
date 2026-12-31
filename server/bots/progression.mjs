@@ -152,7 +152,7 @@ export function equipmentResult(inventory, event) {
 export async function applyEquipment(bot, { type, piece, lens, card, mask }, allowed) {
   const { session, inventory } = bot
   const present = item => inventory.get(item.index) === item && available(item)
-  const request = (name, send, matches = () => true) => {
+  const request = (name, send, matches = (..._) => true) => {
     const reply = bot.until(event => event.type === name && matches(event), name, 3500).catch(() => undefined)
     send()
     return reply

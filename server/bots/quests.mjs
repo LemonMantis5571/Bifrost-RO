@@ -127,7 +127,7 @@ export function pickCount(giver, random = Math.random) {
  * on with it, while `full(giver)` says enough bots are at it (Bifrost's own limit: with a thousand bots, more than 150
  * stood on her one hunting spot). Returns { giver, id, count, resume }.
  */
-export function chooseQuest({ level, log, cost, reach, random = Math.random, maxCost = 6, full = () => false }) {
+export function chooseQuest({ level, log, cost, reach, random = Math.random, maxCost = 6, full = (..._) => false }) {
   const open = openQuest(log)
   if (open && open.giver.fail && full(open.giver)) return undefined
   if (open) return { ...open, count: Number(Object.keys(open.giver.quests).find(count => open.giver.quests[count] === open.id)), resume: true }

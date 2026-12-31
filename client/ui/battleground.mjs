@@ -14,7 +14,7 @@ import { createWindow } from "./window.mjs"
 // rAthena withdraws the call after 20 seconds (bg_on_ready_expire); answer a little before that.
 const admissionSeconds = 18
 
-export function createBattleground({ state, session, invite, onNotice = () => {}, spectating = false }) {
+export function createBattleground({ state, session, invite, onNotice = (..._) => {}, spectating = false }) {
   let applying
   let applicationTimer
   let appliedRoster

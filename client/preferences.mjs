@@ -47,7 +47,7 @@ export const preferences = createPreferenceStorage(browserStorage)
 
 // The ticket is claimed by a whisper from the authenticated game connection, using rAthena's '#' delimiter
 // (clif_parse_WisMessage at the pinned revision). It and the invite are never part of the preference backup.
-export function createPreferenceSync({ invite, whisper, storage = preferences, fetcher = globalThis.fetch, delay = 1500, retryDelay = 15000, onAuthenticated = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), log = console.warn }) {
+export function createPreferenceSync({ invite, whisper, storage = preferences, fetcher = globalThis.fetch, delay = 1500, retryDelay = 15000, onAuthenticated = (..._) => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), log = console.warn }) {
   let generation = 0
   let accountId
   let characterId

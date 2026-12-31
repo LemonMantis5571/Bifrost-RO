@@ -36,7 +36,7 @@ const otherTab = "Other"
 // The Novice's Basic Skill, which the first nine points go to.
 const basicSkill = 1
 
-export function createSkills({ state, locale, assets, session, onUse = () => {}, onShortcut, onAskGates = () => {} }) {
+export function createSkills({ state, locale, assets, session, onUse = (..._) => {}, onShortcut, onAskGates = (..._) => {} }) {
   let selected
   let tab = 0
   // The levels marked and not yet applied: skill ids in the order they were marked.

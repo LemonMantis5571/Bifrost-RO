@@ -223,7 +223,7 @@ async function readTreeSlots(assets) {
  *   around (an item, quest or message without English, text taken out): `message` is the one line a player reads,
  *   `detail` the ids and the file to change, which the host keeps for the developer in .bifrost/error.log
  */
-export async function buildLocale({ assets, rathenaDir, outDir, log = () => {}, warn = (message, detail) => log(`${message}\n${detail}`), requiredMessageIds = sentMessageIds }) {
+export async function buildLocale({ assets, rathenaDir, outDir, log = (..._) => {}, warn = (message, detail) => log(`${message}\n${detail}`), requiredMessageIds = sentMessageIds }) {
   if (!assets || !rathenaDir || !outDir) throw new Error("buildLocale needs assets, rathenaDir and outDir.")
   await mkdir(outDir, { recursive: true })
   // A manifest from an earlier run must not vouch for a build that has not finished.

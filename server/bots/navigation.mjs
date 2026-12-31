@@ -171,7 +171,7 @@ export function isBehind(position, unit) {
  * @param {number} [tries]
  * @param {(cell: { x: number, y: number }) => boolean} [avoid]
  */
-export function wanderTarget(grid, home, radius, random = Math.random, tries = 40, avoid = () => false) {
+export function wanderTarget(grid, home, radius, random = Math.random, tries = 40, avoid = (..._) => false) {
   for (let attempt = 0; attempt < tries; attempt++) {
     const x = Math.round(home.x + (random() * 2 - 1) * radius)
     const y = Math.round(home.y + (random() * 2 - 1) * radius)
@@ -545,7 +545,7 @@ export function findDenseCluster(monsters, from, maxRange = 9, splashRadius = 4)
  * Finds a safe kiting cell for ranged DPS / casters when monsters close in: maximizes distance from the nearest
  * threat while keeping close enough to `anchor` (party leader or current area) and avoiding portals.
  */
-export function kiteCell(grid, from, threats, { anchor = from, avoid = () => false, desired = 7 } = {}) {
+export function kiteCell(grid, from, threats, { anchor = from, avoid = (..._) => false, desired = 7 } = {}) {
   if (!grid || !from || !threats.length) return undefined
   const walk = (x, y) => isWalkable(grid, x, y)
   let best

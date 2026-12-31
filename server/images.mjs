@@ -16,7 +16,7 @@ export const sourceLabel = "io.bifrost.source"
 // A short hash of every file Docker builds from. Line endings are folded, so a Windows checkout (CRLF) names
 // the same images as a Linux one; the Dockerfile strips carriage returns from what it copies anyway. `include`
 // picks the files that count by their path below `dir` (the bridge counts only its Go sources, bridge.mjs).
-export async function sourceFingerprint(dir, { include = () => true } = {}) {
+export async function sourceFingerprint(dir, { include = (..._) => true } = {}) {
   const files = []
   async function walk(sub) {
     for (const entry of await readdir(path.join(dir, sub), { withFileTypes: true })) {
@@ -90,7 +90,7 @@ function dockerPull(image, onLine, signal) {
 // Makes sure the project's db and game images match the source. Returns "current" when they already do, "pulled"
 // when they were downloaded, "build" when Compose has to build them from source, or "stopped" when `signal` ended
 // the download. `progress` hears how far the download is, from 0 to 1.
-export async function prepareImages({ source, project = "bifrost", docker = dockerRun, pull = dockerPull, log = () => {}, progress = () => {}, signal }) {
+export async function prepareImages({ source, project = "bifrost", docker = dockerRun, pull = dockerPull, log = (..._) => {}, progress = (..._) => {}, signal }) {
   const labelOf = image => {
     const result = docker(["image", "inspect", "--format", `{{ index .Config.Labels "${sourceLabel}" }}`, image])
     return result.status === 0 ? result.stdout.trim() : ""

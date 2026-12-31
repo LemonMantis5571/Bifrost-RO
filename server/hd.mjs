@@ -208,7 +208,7 @@ function restoreHoles(picture, alpha, width, height) {
  *
  * @returns {Promise<{made:number,kept:number,skipped:{name:string,why:string}[]}>}
  */
-export async function upscaleTextures({ assets, names, hdDir, workDir, upscale, scale = 2, maxSide = 2048, force = false, log = () => {} }) {
+export async function upscaleTextures({ assets, names, hdDir, workDir, upscale, scale = 2, maxSide = 2048, force = false, log = (..._) => {} }) {
   const result = { made: 0, kept: 0, skipped: [] }
   const skip = (name, why) => result.skipped.push({ name, why })
   const wanted = []

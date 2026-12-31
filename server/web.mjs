@@ -69,7 +69,7 @@ class Cache {
 // `cells(map)` gives the game server's walkable cells of a map ({ width, height, cells }), see mapcache.mjs.
 // `hd` holds the sharper map textures the host has made ({ has, read }), see hd.mjs.
 // `battleground` is the host's battleground bots ({ state, choose }), see battleground-crew.mjs.
-export async function startWeb({ assets, client, locale, token, cells, hd, battleground, spectate, preferences, world, log = () => {} }) {
+export async function startWeb({ assets, client, locale, token, cells, hd, battleground, spectate, preferences, world, log = (..._) => {} }) {
   const cache = new Cache(256 * 1024 * 1024)
   const staticCache = new Map()
   const staticCacheLimit = 64 * 1024 * 1024

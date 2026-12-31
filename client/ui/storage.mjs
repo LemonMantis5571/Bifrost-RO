@@ -14,7 +14,7 @@ const orderKey = "bifrost.storage.order"
 // How long to wait for the server to open the storage a tab asked for.
 const patience = 5000
 
-export function createStorage({ state, locale, assets, session, onTake, onStore, onStoreFromCart = () => {}, onTidy, onInspect, onShare, onNotice = () => {} }) {
+export function createStorage({ state, locale, assets, session, onTake, onStore, onStoreFromCart = (..._) => {}, onTidy, onInspect, onShare, onNotice = (..._) => {} }) {
   let order = "stored"
   try {
     order = localStorage.getItem(orderKey) ?? order

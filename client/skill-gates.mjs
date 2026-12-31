@@ -56,7 +56,7 @@ export function pointsOwed(gates, spent) {
  * The points a character has spent: the levels of its skills, leaving out the skills that cost no point
  * (those a quest gives). `skills` is what the server lists: [{ id, level }].
  */
-export function pointsSpent(skills, isFree = () => false) {
+export function pointsSpent(skills, isFree = (..._) => false) {
   let spent = 0
   for (const skill of skills) if (skill.level > 0 && !isFree(skill.id)) spent += skill.level
   return spent

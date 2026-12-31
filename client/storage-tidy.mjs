@@ -96,7 +96,7 @@ export class TidyStopped extends Error {}
  * @returns {Promise<{moved:number, reason?: "bag"|"full"}>}  how many items changed storage, and why it stopped early if it did
  */
 export async function tidyStorages({
-  state, session, weightOf, count, bagSlots = 100, prepare = async () => {}, onProgress = () => {}, stopped = () => false, patience = 6000,
+  state, session, weightOf, count, bagSlots = 100, prepare = async (..._) => {}, onProgress = (..._) => {}, stopped = () => false, patience = 6000,
 }) {
   // Resolves once `done()` holds; rejects if the server stays silent for too long.
   const until = (done, what) => new Promise((resolve, reject) => {

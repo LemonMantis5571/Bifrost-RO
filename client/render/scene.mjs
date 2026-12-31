@@ -453,7 +453,7 @@ export class Scene {
   // Loads the map and puts the player's own actor at `position`. It is done as soon as there is ground to
   // stand on; the buildings and trees are placed after that, while the game is already drawn (the promise
   // `modelsReady` is settled when they stand).
-  async enter({ map, position, character, accountId, progress = () => {}, look }) {
+  async enter({ map, position, character, accountId, progress = (..._) => {}, look }) {
     this.stop()
     // What the player's own character looks like now: it keeps that from one map to the next. What the
     // character server said at sign-in is out of date once a job was changed or gear put on.

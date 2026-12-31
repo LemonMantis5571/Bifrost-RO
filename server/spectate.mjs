@@ -60,7 +60,7 @@ export function pickSubject(units, camps, from) {
  * The hub. `root` is the checkout (for the camera accounts and the database), `maxViewers` how many cameras
  * may be signed in at once. `connect({ url, token })` is called when the bridge is up.
  */
-export function createSpectateHub({ root, maxViewers = 8, log = () => {}, now = () => Date.now(), provisionCameras, connectCamera }) {
+export function createSpectateHub({ root, maxViewers = 8, log = (..._) => {}, now = () => Date.now(), provisionCameras, connectCamera }) {
   const file = path.join(root, ".bifrost", "cameras.json")
   const viewers = new Map()
   let bridge

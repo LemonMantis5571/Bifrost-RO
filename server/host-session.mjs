@@ -198,7 +198,7 @@ export class StartStopped extends Error {
  * signal, an AbortSignal that stops the start: it throws StartStopped at the next step, and a download or Docker
  * command under way ends at once. A host that is already running is stopped with its own stop().
  */
-export async function startHost(options, emitEvent = () => {}) {
+export async function startHost(options, emitEvent = (..._) => {}) {
   const { root, chooseGameFolder, botCount = 0, helpers, bgBots, open = true, cloudflared = "cloudflared", publicUrl, updates = updateStatus, signal, shareCanFail = false } = options
   // Every event also goes into .bifrost/error.log, which says what to send when something goes wrong.
   let errorLog

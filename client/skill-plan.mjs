@@ -67,7 +67,7 @@ export function unplan(plan, id, skillOf, nowOf) {
  * `open(id)` says whether a skill the server does not list could be learned once its needs are met: it
  * is on a tab that is open, and the character has the base and job level it asks for.
  */
-export function planFor(skill, plan, points, nowOf, skillOf, open = () => true) {
+export function planFor(skill, plan, points, nowOf, skillOf, open = (..._) => true) {
   const counts = plannedLevels(plan)
   const added = []
   const have = id => nowOf(id).level + (counts.get(id) ?? 0)

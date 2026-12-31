@@ -1102,7 +1102,7 @@ const lineIs = (...lines) => job => lines.includes(jobLines[job.name])
 // What a bot too low for a piece of its build wears in its place, the first that fits: shop gear of the same slot
 // that its job may wear (Jobs and Classes in item_db_equip.yml), with the piece's refine and as many of its cards
 // as there are slots. A weapon stays the kind its skills need: a Bard's instrument, a Dancer's whip.
-const standIn = (id, slots, fits = () => true) => ({ id, slots, fits })
+const standIn = (id, slots, fits = (..._) => true) => ({ id, slots, fits })
 const levelStandIns = Object.freeze({
   weapon: [
     standIn(1611, 2, job => job.name === "Priest" || job.name === "Sage"), // Arc Wand [2] (Level 24)

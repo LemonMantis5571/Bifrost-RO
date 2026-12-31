@@ -31,7 +31,7 @@ export function redact(text) {
  * failed }), where `failed` says the start stopped or failed rather than only warned. Writing never throws: a log
  * that cannot be written must not stop a start.
  */
-export function createErrorLog({ root, version, now = () => new Date(), write = writeFileSync, onReport = () => {} }) {
+export function createErrorLog({ root, version, now = () => new Date(), write = writeFileSync, onReport = (..._) => {} }) {
   const file = errorLogPath(root)
   const started = now()
   const recent = []

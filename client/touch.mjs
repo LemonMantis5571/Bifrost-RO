@@ -76,7 +76,7 @@ export function installLongPress(target = globalThis, { timers = globalThis } = 
  * `onZoom(ratio)` how much farther apart the fingers are than before (above 1: spread, so closer in).
  * Feed it the touch pointer events of the world's canvas.
  */
-export function createGestures({ onTurn = () => {}, onZoom = () => {} } = {}) {
+export function createGestures({ onTurn = (..._) => {}, onZoom = (..._) => {} } = {}) {
   const fingers = new Map()
   // idle, pressing (one finger, not yet moved), turning, or pinching; after a pinch, the finger left over
   // does nothing until it lifts.

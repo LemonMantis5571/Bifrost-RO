@@ -31,7 +31,7 @@ function readVisibleRows() {
 
 // `pointedSkill()` gives the learned skill the pointer is on in the Skill Tree, if any; `onNotice(text)`
 // tells the player what was done.
-export function createSkillbar({ state, locale, assets, session, keys, onUse, pointedSkill = () => undefined, onNotice = () => {} }) {
+export function createSkillbar({ state, locale, assets, session, keys, onUse, pointedSkill = (..._) => undefined, onNotice = (..._) => {} }) {
   const keyOfSlot = slot => keys?.get(`slot${slot + 1}`) ?? (slot < 9 ? `F${slot + 1}` : slot < 18 ? String(slot - 8) : "")
   // When collapsed to 1 row, `activeRow` lets the player cycle rows 1..4; when 2..4 rows are shown,
   // rows 0..visibleRows-1 are displayed stacked from top to bottom.
