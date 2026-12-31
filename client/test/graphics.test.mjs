@@ -10,7 +10,11 @@ import { WorldMesh } from "../render/terrain.mjs"
 import { unitEffects } from "../skill-effects.mjs"
 
 const noOp = () => {}
-const settle = () => new Promise(resolve => setTimeout(resolve, 20))
+// What loads needs several turns of the event loop, and on a busy computer one turn can take longer than any fixed
+// wait: so it is given the turns, not the time.
+const settle = async () => {
+  for (let turn = 0; turn < 12; turn++) await new Promise(resolve => setTimeout(resolve, 2))
+}
 
 // A sprite of one 2x2 picture and an act file that shows it: the smallest files the game's formats allow.
 const spr = Uint8Array.from([0x53, 0x50, 0, 2, 0, 0, 1, 0, 2, 0, 2, 0, ...new Array(16).fill(255), ...new Array(1024).fill(0)])
