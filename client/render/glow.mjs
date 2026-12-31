@@ -3,6 +3,10 @@
 // The picture is remembered before the effects are drawn and again after. What became brighter in
 // between is the light the effects added, already cut off by whatever stands in front of them. That
 // light is made small, blurred and added back over the picture, so a flame lights up the air round it.
+//
+// The glow is Bifrost's own; the original client draws none. It therefore only takes the room a picture has left
+// up to white: on the light ground of a desert or of Prontera, adding all of it to a Storm Gust, which is dozens of
+// bright layers by itself, left nothing to see but white.
 import { createProgram, createTarget } from "./gl.mjs"
 
 // One triangle that covers the whole picture, without any vertex data.
@@ -157,7 +161,7 @@ export class Glow {
       })
     }
     gl.enable(gl.BLEND)
-    gl.blendFunc(gl.ONE, gl.ONE)
+    gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE)
     pass(this.#add, undefined, first.texture, uniforms => {
       gl.uniform1i(uniforms.uSource, 0)
       gl.uniform1f(uniforms.uStrength, strength)

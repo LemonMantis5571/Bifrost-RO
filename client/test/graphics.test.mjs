@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Scene } from "../render/scene.mjs"
 import { createCostumes } from "../render/costumes.mjs"
+import { Glow } from "../render/glow.mjs"
 import { SpriteSheet } from "../render/sprites.mjs"
 import { WorldMesh } from "../render/terrain.mjs"
 import { unitEffects } from "../skill-effects.mjs"
@@ -423,6 +424,27 @@ test("the world's shader is made once for all maps, and what models have no use 
   restore()
   await settle()
   assert.equal(programs(), made * 2)
+})
+
+test("the glow of an effect lights dark ground up and never burns light ground out", () => {
+  let blend, painted
+  const names = { ONE: "one", ZERO: "zero", ONE_MINUS_DST_COLOR: "room" }
+  const gl = new Proxy({
+    ...names, getShaderParameter: () => true, getProgramParameter: (_, flag) => flag === 1, LINK_STATUS: 1, ACTIVE_UNIFORMS: 2,
+    FRAMEBUFFER: "framebuffer", checkFramebufferStatus: () => "whole", FRAMEBUFFER_COMPLETE: "whole",
+    createProgram: () => ({}), createTexture: () => ({}), createFramebuffer: () => ({}), createVertexArray: () => ({}),
+    blendFunc: (source, target) => { blend = [source, target] },
+    // The last piece drawn is the glow over the picture itself.
+    drawArrays: () => { painted = blend },
+  }, { get: (target, key) => target[key] ?? noOp })
+  const glow = new Glow(gl)
+  glow.begin(64, 64)
+  glow.end()
+  const factor = (name, picture) => ({ one: 1, zero: 0, room: 1 - picture })[name]
+  const shown = (picture, light) => light * factor(painted[0], picture) + picture * factor(painted[1], picture)
+  assert.ok(shown(0.15, 0.3) > 0.4, "a dark floor takes nearly all of it")
+  assert.ok(shown(0.85, 0.3) < 0.9, "sand in daylight only a little")
+  assert.ok(shown(0.95, 1) <= 1)
 })
 
 test("a monster that changes its shape keeps the new one, however late the first arrives", async t => {
