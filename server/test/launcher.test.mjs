@@ -295,6 +295,8 @@ test("the item log keeps every item a character gets or loses, and leaves out on
   const kept = Number(/^echo "enable_logs: (0x[0-9A-F]+)" > conf\/import\/log_conf\.txt$/m.exec(start)?.[1])
   // LOG_TYPE_ALL without LOG_TYPE_PICKDROP_MONSTER (rAthena's src/map/log.hpp).
   assert.equal(kept, 0xFFFFFFFF - 0x8)
+  // Without this patch every arrow shot is a line of its own.
+  assert.match(await readFile(path.join(root, "rathena", "Dockerfile"), "utf8"), /git apply \/tmp\/item-log\.patch/)
 })
 
 test("old lines of the item log go a batch at a time until none are left, and a database that is away stops nothing", { skip: process.platform === "win32" }, async t => {

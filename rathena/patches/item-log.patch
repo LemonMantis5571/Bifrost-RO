@@ -1,0 +1,117 @@
+Bifrost: the item log adds up what a character uses, and keeps only what bots pass to other characters.
+
+--- a/src/map/log.cpp
++++ b/src/map/log.cpp
+@@ -4,12 +4,16 @@
+ #include "log.hpp"
+ 
+ #include <cstdlib>
++#include <map>
++#include <tuple>
++#include <unordered_map>
+ 
+ #include <common/cbasetypes.hpp>
+ #include <common/nullpo.hpp>
+ #include <common/showmsg.hpp>
+ #include <common/sql.hpp> // SQL_INNODB
+ #include <common/strlib.hpp>
++#include <common/timer.hpp>
+ 
+ #include "battle.hpp"
+ #include "homunculus.hpp"
+@@ -257,10 +261,74 @@ void log_pick( int32 id, int16 m, e_log_pick_type type, int32 amount, const item
+ 	}
+ }
+ 
++/// Bifrost: what characters used up since the last time it was written: arrows, potions, gemstones.
++struct s_used_item {
++	item itm;
++	int32 amount;
++};
++static std::map<std::tuple<uint32, int16, t_itemid, uint32, uint32>, s_used_item> used_items;
++static int32 used_items_timer = INVALID_TIMER;
++
++/// Bifrost: writes one line for each item a character used up, with how many.
++void log_used_items()
++{
++	for( const auto& [key, used] : used_items )
++		log_pick( std::get<0>( key ), std::get<1>( key ), LOG_TYPE_CONSUME, used.amount, &used.itm );
++	used_items.clear();
++}
++
++static TIMER_FUNC(log_used_items_timer)
++{
++	used_items_timer = INVALID_TIMER;
++	log_used_items();
++	return 0;
++}
++
++/// Bifrost: whether the account is one of its bots (server/bots/provision.mjs lists them), asked once for each account.
++static bool log_is_bot( uint32 account_id )
++{
++	static std::unordered_map<uint32, bool> accounts;
++	const auto known = accounts.find( account_id );
++
++	if( known != accounts.end() )
++		return known->second;
++
++	bool bot = false;
++
++	if( SQL_SUCCESS == Sql_Query( logmysql_handle, "SELECT 1 FROM `bifrost_world_bots` WHERE `account_id`='%u'", account_id ) ) {
++		bot = Sql_NumRows( logmysql_handle ) > 0;
++		Sql_FreeResult( logmysql_handle );
++	} else
++		Sql_ShowDebug( logmysql_handle );
++
++	return accounts[account_id] = bot;
++}
++
+ /// logs item transactions (players)
+ void log_pick_pc( const map_session_data* sd, e_log_pick_type type, int32 amount, const item* itm )
+ {
+ 	nullpo_retv(sd);
++	nullpo_retv(itm);
++
++	// Bifrost: a bot's own hunting and shopping is nobody's loss. What it trades, sells or sends to a player is kept.
++	const uint32 between_characters = LOG_TYPE_TRADE|LOG_TYPE_VENDING|LOG_TYPE_BUYING_STORE|LOG_TYPE_MAIL|LOG_TYPE_AUCTION|LOG_TYPE_GSTORAGE|LOG_TYPE_COMMAND;
++
++	if( log_config.sql_logs && ( type&between_characters ) == 0 && log_is_bot( sd->status.account_id ) )
++		return;
++
++	// Bifrost: an archer uses several arrows a second, and each of them was a line of its own. What a character uses up
++	// is added together here and written once a minute, and when the server stops (MapServer::finalize).
++	if( type == LOG_TYPE_CONSUME && amount < 0 && itemdb_isstackable( itm->nameid ) ) {
++		// The last two cards tell apart the potions of one maker from another's.
++		s_used_item& used = used_items[{ sd->status.char_id, sd->m, itm->nameid, itm->card[2], itm->card[3] }];
++
++		used.itm = *itm;
++		used.amount += amount;
++		if( used_items_timer == INVALID_TIMER )
++			used_items_timer = add_timer( gettick() + 60 * 1000, log_used_items_timer, 0, 0 );
++		return;
++	}
++
+ 	log_pick(sd->status.char_id, sd->m, type, amount, itm);
+ }
+ 
+--- a/src/map/log.hpp
++++ b/src/map/log.hpp
+@@ -79,6 +79,8 @@ enum e_log_feeding_type : uint8
+ /// new logs
+ void log_pick_pc( const map_session_data* sd, e_log_pick_type type, int32 amount, const item* itm );
+ void log_pick_mob( const mob_data* md, e_log_pick_type type, int32 amount, const item* itm);
++/// Bifrost: writes what characters used up since it was last written
++void log_used_items();
+ void log_zeny( const map_session_data &target_sd, e_log_pick_type type, uint32 src_id, int32 amount);
+ void log_cash( const map_session_data* sd, e_log_pick_type type, e_log_cash_type cash_type, int32 amount );
+ void log_npc( npc_data* nd, const char* message );
+--- a/src/map/map.cpp
++++ b/src/map/map.cpp
+@@ -5038,6 +5038,7 @@ void MapServer::finalize(){
+ 	id_db->foreach(id_db,cleanup_db_sub);
+ 	chrif_char_reset_offline();
+ 	chrif_flush_fifo();
++	log_used_items(); // Bifrost: while the items are still known
+ 
+ 	do_final_atcommand();
+ 	do_final_battle();

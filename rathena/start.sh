@@ -28,7 +28,7 @@ fi
 # rAthena writes a line to its table picklog for every item a character gets or loses, which is how a player's Item
 # History (server/world/items.mjs) and a host can tell what became of a lost item. Left out is only what each monster
 # drops (0x8, LOG_TYPE_PICKDROP_MONSTER in src/map/log.hpp): those lines name the monster and nobody who picked it up,
-# and they were nine of ten. The table is cleared of old lines below.
+# and they were nine of ten. patches/item-log.patch keeps the rest small, and the table is cleared below.
 echo "enable_logs: 0xFFFFFFF7" > conf/import/log_conf.txt
 cat > conf/import/char_conf.txt <<'EOF'
 login_ip: 127.0.0.1
@@ -460,7 +460,9 @@ item_log_days=30
 log_sql() { MYSQL_PWD=ragnarok mariadb --host=db --user=ragnarok --skip-ssl --batch --skip-column-names ragnarok; }
 prepare_item_log() {
     local indexed
+    # The map server asks this table which characters are Bifrost's bots (patches/item-log.patch).
     indexed="$(log_sql <<'SQL'
+CREATE TABLE IF NOT EXISTS bifrost_world_bots (account_id INT PRIMARY KEY);
 SELECT COUNT(*) FROM information_schema.statistics
  WHERE table_schema = DATABASE() AND table_name = 'picklog' AND index_name = 'bifrost_time';
 SQL
