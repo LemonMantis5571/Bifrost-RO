@@ -31,7 +31,6 @@ import {
   createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory,
   createWarpWindow, gear, itemDisplayName, usable, wearLocation,
 } from "./ui/inventory.mjs"
-import { ask } from "./ui/menu.mjs"
 import { el } from "./ui/dom.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createCostumes } from "./render/costumes.mjs"
@@ -76,6 +75,7 @@ import { readDrag } from "./ui/drag.mjs"
 import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
 import { createCapture } from "./game/capture.mjs"
+import { createRequests } from "./game/requests.mjs"
 import { showSigns } from "./game/signs.mjs"
 import { tellFeedback } from "./game/feedback.mjs"
 import { createItemActions } from "./game/items.mjs"
@@ -317,16 +317,6 @@ async function start() {
         // An accessory put on or taken off comes as a look, not an item: the item is asked for.
         if (event.kind === 3 && event.id === state.pet?.gid) session.petStatus()
         break
-      case "adoptAsk":
-        ask(ui.adoption.ask(event.name), {
-          accept: ui.adoption.accept, decline: ui.adoption.decline,
-          onAccept: () => session.adoptReply(event.account, event.partner, true),
-          onDecline: () => session.adoptReply(event.account, event.partner, false),
-        })
-        break
-      case "adoptRefused":
-        tell(ui.adoption.refused[event.reason] ?? ui.adoption.refused[0])
-        break
       case "mapRefused":
         tell(ui.notices.mapRefused[event.reason] ?? ui.notices.mapRefused[0])
         break
@@ -441,42 +431,6 @@ async function start() {
         if (event.action === "sell" && event.result === 0) windows.shop.close()
         else windows.shop.renew()
         break
-      case "tradeRequest": {
-        if (toggles.get("notrade")) {
-          session.tradeReply(false)
-          state.dropTrade()
-          tell(ui.commands.tradeRefused(event.name))
-          refusedQuietly = true
-          break
-        }
-        const request = ask(ui.trade.asks(event.name, event.level), {
-          accept: ui.trade.accept, decline: ui.trade.decline,
-          onAccept: () => session.tradeReply(true),
-          onDecline: () => {
-            session.tradeReply(false)
-            state.dropTrade()
-          },
-        })
-        requests.push(request)
-        break
-      }
-      case "tradeReply":
-        // The server also answers the one who refused; after a /notrade refusal that has been said already.
-        if (event.result === 4 && refusedQuietly) {
-          refusedQuietly = false
-          break
-        }
-        if (event.result !== 3) tell(ui.trade.replies[event.result] ?? ui.trade.failed)
-        break
-      case "tradeItemAck":
-        if (event.result !== 0) tell(ui.trade.addFailed[event.result] ?? ui.trade.failed)
-        break
-      case "tradeCancelled":
-        tell(ui.trade.cancelled)
-        break
-      case "tradeDone":
-        tell(event.ok ? ui.trade.done : ui.trade.failed)
-        break
       case "partyCreated":
         if (event.result === 0) {
           tell(ui.party.created(state.party?.name ?? ""))
@@ -485,15 +439,6 @@ async function start() {
           tell(ui.party.createFailed[event.result] ?? ui.party.createFailed[1])
         }
         break
-      case "partyInvite": {
-        const request = ask(ui.party.asks(event.name), {
-          accept: ui.party.accept, decline: ui.party.decline,
-          onAccept: () => session.partyReply(event.partyId, true),
-          onDecline: () => session.partyReply(event.partyId, false),
-        })
-        requests.push(request)
-        break
-      }
       case "partyInviteResult": {
         const message = ui.party.inviteResults[event.result]
         tell(message ? message(event.name) : ui.party.inviteFailed(event.name))
@@ -547,14 +492,6 @@ async function start() {
           } catch { /* asked again when the window opens */ }
         }
         break
-      case "guildInvite": {
-        requests.push(ask(ui.guild.asks(event.name), {
-          accept: ui.guild.accept, decline: ui.guild.decline,
-          onAccept: () => session.guildReply(event.guildId, true),
-          onDecline: () => session.guildReply(event.guildId, false),
-        }))
-        break
-      }
       case "guildInviteResult":
         tell(ui.guild.inviteResults[event.result] ?? ui.guild.inviteResults[1])
         break
@@ -564,14 +501,6 @@ async function start() {
       case "guildNotice":
         if (event.subject || event.notice) tell(ui.guild.noticeLine(event.subject, event.notice))
         break
-      case "guildAllyRequest": {
-        requests.push(ask(ui.guild.allyAsks(event.name), {
-          accept: ui.guild.allyAccept, decline: ui.guild.decline,
-          onAccept: () => session.guildAllyReply(event.accountId, true),
-          onDecline: () => session.guildAllyReply(event.accountId, false),
-        }))
-        break
-      }
       case "guildAllyResult":
         tell(ui.guild.allyResults[event.result] ?? ui.guild.allyResults[1])
         if (event.result === 2) session.guildPage(0)
@@ -587,14 +516,6 @@ async function start() {
       case "friends":
         friendsListedAt = performance.now()
         break
-      case "friendRequest": {
-        requests.push(ask(ui.friends.asks(event.name), {
-          accept: ui.friends.accept, decline: ui.friends.decline,
-          onAccept: () => session.friendReply(event.accountId, event.charId, true),
-          onDecline: () => session.friendReply(event.accountId, event.charId, false),
-        }))
-        break
-      }
       case "friendAdded":
         tell((ui.friends.results[event.result] ?? ui.friends.results[1])(event.name))
         break
@@ -616,8 +537,6 @@ async function start() {
       default:
     }
   }
-  // A trade request /notrade turned down, whose answer from the server is not told again.
-  let refusedQuietly = false
 
   const onSessionEvent = event => {
     switch (event.type) {
@@ -909,6 +828,7 @@ async function start() {
   const areas = [
     createCombos({ state, comboGate, skillbar }),
     createChoices({ locale, state, windows, tell, nameOf, session }),
+    createRequests({ state, toggles, requests, tell, session }),
   ]
   game.hud.root.append(skillbar.root)
   Object.assign(windows, {
