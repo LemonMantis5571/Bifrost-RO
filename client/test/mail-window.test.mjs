@@ -119,15 +119,17 @@ test("an item from the bag goes with a mail being written, and a double click ta
 })
 
 test("a mail that could not be sent keeps what was written, and a sent one leaves an empty page for the next", async () => {
-  const { state, button, field, type, write } = open()
+  const { state, sent, button, field, type, write } = open()
   await write()
   type("receiver", "Alice")
   type("title", "Hello")
   state.apply({ type: "mailSent", result: 4 })
   await drawn()
   assert.equal(field("title").value, "Hello")
+  assert.deepEqual(sent, [])
   state.apply({ type: "mailSent", result: 0 })
   await drawn()
+  assert.deepEqual(sent, [["mailCancel"]], "or the character could not walk until the next map")
   assert.ok(button(words.refresh), "the inbox is shown again")
   await write()
   assert.equal(field("receiver").value, "")

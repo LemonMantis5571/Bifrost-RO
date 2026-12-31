@@ -175,6 +175,9 @@ export function createMail({ state, locale, assets, session, onAttach, onInspect
 
   state.on("mail", detail => {
     if (detail?.type === "sent") {
+      // rAthena holds the character as writing (no walking, trading or next mail) until it is told that writing ended,
+      // also after the mail is sent (clif_parse_Mail_cancelwrite).
+      session.mailCancel()
       Object.assign(draft, { receiver: "", title: "", text: "", zeny: "" })
       tab = "inbox"
     }
