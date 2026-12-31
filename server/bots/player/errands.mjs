@@ -21,6 +21,7 @@ import { livePosition } from "./place.mjs"
 import { travelStep, visibleWarper } from "./travelling.mjs"
 import { face, walkToward } from "./walking.mjs"
 import { leadPartyTick, mayLeadParty, memberTick } from "./party.mjs"
+import { gearHuntTick, gearPlan, refineOwnArmor, startGearTrip } from "./gear.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -116,7 +117,7 @@ export function startErrand(bot, now) {
   if (bot.startBiolabRun(now)) return true
   if (bot.startHocusParty(now)) return true
   if (bot.startBranchParty(now)) return true
-  if (bot.startGearTrip(now)) return true
+  if (startGearTrip(bot, now)) return true
   // A healthy slice of bots run native story & dungeon-access quests so the world feels genuinely alive.
   if (now >= bot.nextAdventureAt && !bot.companion?.owner && !bot.companion?.pending && !bot.party && !bot.guildOrder && bot.plan.role !== "buffer"
     && potionCount(bot.inventory) >= 15 && crew.population.count("adventure") < Math.max(2, Math.floor(crew.bots.length / 18))
@@ -234,7 +235,7 @@ export async function errandTick(bot, now) {
     if (await travelStep(bot, "prontera", now)) return bot.pause(800)
     return endErrand(bot)
   }
-  if (bot.errand.kind === "gear") return bot.gearHuntTick(now)
+  if (bot.errand.kind === "gear") return gearHuntTick(bot, now)
   if (bot.errand.kind === "town") return townErrandTick(bot, now)
   if (bot.errand.kind === "party") return leadPartyTick(bot, now)
   if (bot.errand.kind === "mvp") return bot.mvpTick(now)
@@ -325,7 +326,7 @@ export async function townErrandTick(bot, now) {
     return bot.pause(1000)
   }
   face(bot, npc.position)
-  const visit = errand.refine ? bot.refineOwnArmor(npc, errand.refine)
+  const visit = errand.refine ? refineOwnArmor(bot, npc, errand.refine)
     : step === "shop" ? atShop(bot, npc, errand.vendor) : atKafra(bot, npc, step)
   await visit.catch(error => {
     if (!crew.stopping && crew.roster.length <= 16) crew.log(`${bot.plan.name}: ${error.message}`)
@@ -345,7 +346,7 @@ export async function townErrandTick(bot, now) {
  */
 export function atShop(bot, npc, vendor, questItem) {
   return shop(bot, npc, vendor, questItem, {
-    keep: () => keptItems(bot), gearPlan: () => bot.gearPlan(), pause: ms => bot.pause(ms),
+    keep: () => keptItems(bot), gearPlan: () => gearPlan(bot), pause: ms => bot.pause(ms),
   })
 }
 

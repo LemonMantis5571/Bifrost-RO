@@ -5,7 +5,7 @@
 import { squadAction } from "./squads.mjs"
 import { runBattleTick } from "./battle-tick.mjs"
 import { applyWorldCommand, buildWorldView, handleWorldTradeEvent } from "./companion.mjs"
-import { workshop, workshopEvent, workshopTick } from "./workshop.mjs"
+import { workshopEvent, workshopTick } from "./workshop.mjs"
 import { careerJob, train, trainingGround } from "./careers.mjs"
 import { marketEvent, marketTick, merchants, purchaseReceipt } from "./market.mjs"
 import { chooseLifeGoal, createLife, remember } from "../world/life.mjs"
@@ -18,16 +18,14 @@ import {
 } from "./builds.mjs"
 import { freshFieldState, hasObjectives, isBattlegroundMap, noteAnnouncement, noteDanger } from "./battle.mjs"
 import { noteDeath } from "./recovery.mjs"
-import {
-  applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor,
-} from "./progression.mjs"
+import { equipmentResult } from "./progression.mjs"
 import {
   companionRecovery, decideAction, decideSurvival, findItem, missingItemCauses, visibleMonsters,
 } from "./combat.mjs"
 import {
   distance, facingAfter, findNamedNpc, isTowerMap, isWalkable, normalizeMapName, trackWalks, walkDurationMs,
 } from "./navigation.mjs"
-import { partyName, pickCompanions, potionCount, toolDealers } from "./errands.mjs"
+import { partyName, pickCompanions, potionCount } from "./errands.mjs"
 import { applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, sparedMonsters } from "./quests.mjs"
 import { routineRole } from "./world.mjs"
 import { adventureLine, adventureStep, parseAdventureProgress } from "./adventures.mjs"
@@ -68,6 +66,7 @@ import {
   atShop, defendOnTheWay, endErrand, errandTick, freeNear, isFree, keptItems, startErrand,
 } from "./player/errands.mjs"
 import { companionsAbout, partyLagging, partyTick } from "./player/party.mjs"
+import { gearPlan, upgradeEquipment } from "./player/gear.mjs"
 
 export class Bot {
   /** @type {Record<string, any> & { bots: Bot[] }} what the bots of this run share */
@@ -634,7 +633,7 @@ export class Bot {
       case "vendingResult":
       case "vendingSold":
       case "vendingList":
-        marketEvent(this, event, now, this.crew.quotes, () => this.gearPlan()?.goals)
+        marketEvent(this, event, now, this.crew.quotes, () => gearPlan(this)?.goals)
         break
       case "inventoryStart":
         if (event.inventory === 0) this.inventory.clear()
@@ -1824,93 +1823,6 @@ export class Bot {
     return true
   }
 
-  gearPlan() {
-    if (this.plan.career || !this.crew.combatData.equipment || !independent(this) || this.busyDialog) return
-    return equipmentPlan(this.plan, this.inventory, this.crew.combatData.equipment.items)
-  }
-
-  async upgradeEquipment(now) {
-    this.nextUpgradeAt = now + between(20000, 40000, this.random)
-    const action = this.gearPlan()?.action
-    if (!action || visibleMonsters(combatContext(this, now, this.position), 14).length) return false
-    if (this.sitting) {
-      this.session.sit(false)
-      this.nextUpgradeAt = now + 600
-      return true
-    }
-    const ok = await applyEquipment(this, action, () => !this.crew.stopping && independent(this) && !this.errand)
-    if (ok) {
-      const name = id => this.crew.combatData.equipment.items.get(id)?.name
-      if (action.card) this.questNews(`put ${name(action.card.id)} in ${name(action.piece.id)}.`)
-      else if (action.type === "equip") this.questNews(`equipped ${name(action.piece.id)}.`)
-      // Finish identification, card insertion and equipping on successive solo ticks before taking a trip.
-      this.nextUpgradeAt = now + 600
-    }
-    return true
-  }
-
-  startGearTrip(now) {
-    if (this.plan.career || !this.crew.combatData.equipment || this.busyDialog || !independent(this) || this.plan.role === "buffer" || now < (this.nextGearAt ?? 0)
-      || this.weight >= this.maxWeight * 0.42 || potionCount(this.inventory) < 15) return false
-    const plan = this.gearPlan()
-    if (!plan || plan.action) return false
-    const { goals, refine, needsLens } = plan
-    if (refine ? this.zeny >= 2000 : needsLens && this.zeny >= 40) {
-      // rAthena npc/merchants/refine.txt puts Hollgrehenn in a different room of prt_in from the Tool Dealer.
-      const smith = { map: "prt_in", door: { x: 179, y: 184 }, x: 63, y: 60, namePattern: /^Hollgrehenn/i }
-      const vendor = refine ? smith : toolDealers.prontera
-      this.errand = { kind: "town", town: "prontera", vendor, refine, needsLens, steps: ["shop"], since: now, tries: 0, stuck: 0 }
-      this.nextGearAt = now + 10 * 60000
-      return true
-    }
-    const production = workshop(this)
-    const materials = production?.needs.filter(([id, n]) => (findItem(this.inventory, id)?.count ?? 0) < n)
-    if (materials?.length) goals.push(...materials.map(([id]) => id))
-    if (!goals.length || this.crew.population.count("gear") >= Math.max(1, Math.floor(this.crew.bots.length / 20)) || this.random() >= 0.3) return false
-    this.nextGearAt = now + between(10 * 60000, 20 * 60000, this.random)
-    const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, ...blocked(this), visibleWarper: visibleWarper(this) })
-    const target = chooseGearHunt(goals, this.crew.combatData.equipment.sources, levelOf(this.plan), map => {
-      const distance = cost(map)
-      if (distance === undefined) return
-      return distance + (this.crew.population.activeOnMap("gear", map) ? 4 : 0)
-    }, this.random)
-    if (!target || this.spared.has(target.mob)) return false
-    target.needed = materials?.find(([id]) => id === target.id)?.[1] ?? 1
-    this.errand = { kind: "gear", target, since: now, stage: "hunt", quarry: new Set([target.mob]), stuck: 0 }
-    return true
-  }
-
-  async gearHuntTick(now) {
-    const { target, since } = this.errand
-    if (!independent(this)) return endErrand(this)
-    if ((findItem(this.inventory, target.id)?.count ?? 0) >= target.needed) {
-      this.questNews(`found ${this.crew.combatData.equipment.items.get(target.id).name}.`)
-      this.nextUpgradeAt = now
-      this.nextGearAt = now
-      return endErrand(this)
-    }
-    if (now - since >= 6 * 60000 || this.weight >= this.maxWeight * 0.45 || potionCount(this.inventory) < 10) return endErrand(this)
-    if (this.map !== target.map) {
-      if (defendOnTheWay(this, now)) return this.pause(600)
-      if (await travelStep(this, target.map, now)) return this.pause(800)
-      return endErrand(this)
-    }
-    return this.huntField(now, this.position)
-  }
-
-  async refineOwnArmor(npc, original) {
-    // Map changes refresh the inventory. Check the slot again at the counter.
-    const piece = this.gearPlan()?.refine
-    if (!piece || piece.id !== original.id || piece.index !== original.index || this.zeny < 2000) return
-    const before = piece.refine
-    await refineArmor(matchers => talkTo(this, npc.id, matchers), piece,
-      () => !this.crew.stopping && independent(this) && this.zeny >= 2000 && this.gearPlan()?.refine === piece)
-    const after = this.inventory.get(piece.index)
-    if (after?.id === piece.id && after.refine === before + 1) {
-      this.questNews(`refined ${this.crew.combatData.equipment.items.get(piece.id).name} to +${after.refine}.`)
-    }
-  }
-
   // ---- MVP hunting (bots/mvps.mjs; Bifrost's own) ----
 
   /** The living MVP of the hunt under way, as this bot sees it, or undefined while it is out of view. */
@@ -2980,7 +2892,7 @@ export class Bot {
     if (this.errand) return errandTick(this, now)
     if (this.crew.combatData.equipment && this.position && now > this.enteredMapAt + 2500 && now > this.walkEnd
       && now >= (this.nextUpgradeAt ?? 0) && now >= this.castingUntil
-      && await this.upgradeEquipment(now)) return this.pause(700)
+      && await upgradeEquipment(this, now)) return this.pause(700)
     if(this.worldExplore && now>=this.worldExplore.until)this.worldExplore=undefined
     if (!this.worldExplore && now >= this.nextErrandAt && !this.dead && this.position && this.grid && startErrand(this, now)) return this.pause(300)
     if (this.worldExplore && avoids(this, this.worldExplore.zone.map, now)) this.worldExplore = undefined

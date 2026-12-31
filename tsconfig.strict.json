@@ -33,6 +33,7 @@
     "server/bots/player/travelling.mjs",
     "server/bots/player/errands.mjs",
     "server/bots/player/party.mjs",
+    "server/bots/player/gear.mjs",
     "types/*.d.ts"
   ]
 }
