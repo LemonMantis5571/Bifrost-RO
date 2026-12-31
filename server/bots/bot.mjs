@@ -18,7 +18,7 @@ import {
   seeded, skills, townZones, wear,
 } from "./builds.mjs"
 import { freshFieldState, hasObjectives, isBattlegroundMap, noteAnnouncement, noteDanger } from "./battle.mjs"
-import { deadlyMaps, noteDeath } from "./recovery.mjs"
+import { noteDeath } from "./recovery.mjs"
 import {
   applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor,
 } from "./progression.mjs"
@@ -27,7 +27,7 @@ import {
 } from "./combat.mjs"
 import {
   canReach, distance, facingAfter, findNamedNpc, findReachablePortal, formationSpot, isTowerMap, isWalkable,
-  normalizeMapName, portalSprites, towerGateFor, trackWalks, walkDurationMs,
+  normalizeMapName, towerGateFor, trackWalks, walkDurationMs,
 } from "./navigation.mjs"
 import {
   baseTownFor, canRestock, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyName, pickCompanions,
@@ -48,9 +48,7 @@ import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
 import { emperiumId, isCastleMap } from "./siege.mjs"
 import { castleWaypoint } from "./castles.mjs"
-import {
-  blockedForMs, edgeKey, nearestSpot, planWorldRoute, renewRoute, stepFailing, worldCostsFrom,
-} from "./travel.mjs"
+import { nearestSpot, npcSprites, planWorldRoute, worldCostsFrom } from "./travel.mjs"
 import { biolabCamps, canEnterBiolab3, chooseBiolabSquad, isBiolab3, noteGroundProtection } from "./biolab.mjs"
 import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell } from "./cities.mjs"
 import {
@@ -74,15 +72,9 @@ import {
 import {
   combatContext, executeAction, isEnemy, maybeLoot, startActDelay, talkTo, tickHomunculus,
 } from "./player/actions.mjs"
-
-// Landmark NPC sprites in Prontera / Alberta / Endless Tower.
-const npcSprites = {
-  warper: 811,
-  townWarper: 721,
-  healer: 909,
-  towerStone: 406,
-  invisibleNpc: 844,
-}
+import {
+  avoids, blocked, needsMapTravel, reachableHome, strandedRescue, travelStep, travelToLeader, visibleWarper,
+} from "./player/travelling.mjs"
 
 export class Bot {
   /** @type {Record<string, any> & { bots: Bot[] }} what the bots of this run share */
@@ -1458,7 +1450,7 @@ export class Bot {
       const zone = potionCount(this.inventory) < 10
         ? undefined
         : huntZones
-          .filter(zone => zone.map !== this.map && zone.level <= levelOf(this.plan) && zone.level >= levelOf(this.plan) - 25 && !this.avoids(zone.map, now))
+          .filter(zone => zone.map !== this.map && zone.level <= levelOf(this.plan) && zone.level >= levelOf(this.plan) - 25 && !avoids(this, zone.map, now))
           .sort((a, b) => (this.life.visits[a.map] ?? 0) - (this.life.visits[b.map] ?? 0))
           .slice(0, 6)
           .find(zone => cost(zone.map) !== undefined)
@@ -1585,335 +1577,6 @@ export class Bot {
     if (!quiet) this.crew.log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}/${this.job.archetype}).`)
   }
 
-  /** A Warper NPC standing in view right now, as `planWorldRoute` takes it (only when the host allows them). */
-  visibleWarper() {
-    if (!this.crew.warperConfig.enabled) return undefined
-    const npc = findNamedNpc(this.units.values(), { sprites: [npcSprites.warper, npcSprites.townWarper], namePattern: /warper/i })
-    if (!npc?.position) return undefined
-    this.noWarperMaps.delete(this.map)
-    return { id: npc.id, job: npc.job, position: npc.position, mode: npc.job === npcSprites.warper ? "all" : "towns_only" }
-  }
-
-  /** The ways out this bot found shut lately, as the planner takes them. Each opens again after a while. */
-  blocked() {
-    const now = Date.now()
-    const { blockedShortcuts, blockedEdges } = this
-    for (const shut of [blockedShortcuts, blockedEdges]) pruneTimedMap(shut, now, until => until)
-    return { blockedShortcuts, blockedEdges }
-  }
-
-  /**
-   * Takes the next step toward `goal` the way a player would: through the map's own warp portals, Kafra
-   * teleports, ships and ferries, a Butterfly Wing home, or a town Warper when enabled on the host. A step
-   * that does not work (a portal that cannot be reached, an NPC that is absent or will not send this character)
-   * is ruled out for half an hour and the route is planned again. Returns false when no route is known, so the caller can do something else.
-   */
-  async travelStep(goal, now) {
-    goal = normalizeMapName(goal)
-    if (!goal || goal === this.map || !this.position || this.dead) return false
-    // A map where this bot died twice lately is off its list for a while: every caller then does something else.
-    if (this.avoids(goal, now)) {
-      this.routeNote = `keeps away from ${goal}, where it died twice lately`
-      return false
-    }
-    if (!this.grid) {
-      this.routeNote = "the map's cells are still loading"
-      return true
-    }
-    // Every MVP hunt starts with a clean slate: a door found shut on the way to one hunting ground must not
-    // close the way to the next.
-    if (this.crew.activeHunt && this.blockedEdgesHunt !== this.crew.activeHunt.id) {
-      this.blockedEdgesHunt = this.crew.activeHunt.id
-      this.blockedEdges.clear()
-      this.route = undefined
-    }
-    let route = this.route
-    if (!route || route.goal !== goal || route.map !== this.map || now >= route.replanAt) {
-      const activeNoWarper = new Set()
-      for (const [map, until] of this.noWarperMaps) {
-        if (now < until) activeNoWarper.add(map)
-        else this.noWarperMaps.delete(map)
-      }
-      const plan = planWorldRoute(this.crew.travelGraph, this.map, goal, {
-        // A Butterfly Wing takes the bot to where it last saved with a Kafra.
-        saveMap: this.plan.saveMap ?? "prontera",
-        hasButterflyWing: Boolean(findItem(this.inventory, consumables.butterflyWing)),
-        position: livePosition(this, now),
-        visibleWarper: this.visibleWarper(),
-        warperHubs: this.crew.warperConfig.enabled ? { mode: this.crew.warperConfig.mode, blockedMaps: activeNoWarper } : undefined,
-        ...this.blocked(),
-        towerCooldownBlocked: now < this.towerCooldownUntil,
-        maxCost: 30,
-      })
-      route = this.route = renewRoute(route, { goal, map: this.map, step: plan?.steps[0], now })
-      if (!plan && this.unreachableWarnedMap !== `${this.map}>${goal}`) {
-        this.unreachableWarnedMap = `${this.map}>${goal}`
-        if (this.crew.roster.length <= 16) this.crew.log(`${this.plan.name} knows no way from ${this.map} to ${goal}.`)
-      }
-    }
-    const step = route.step
-    if (!step) {
-      this.routeNote = `no way from ${this.map} to ${goal}`
-      if (this.crew.activeHunt && this.routeTraced !== `${this.map}>${goal}`) {
-        this.routeTraced = `${this.map}>${goal}`
-        this.crew.trace("route.none", this.plan.name, { from: this.map, to: goal })
-      }
-      return false
-    }
-    this.routeNote = `${step.kind} ${step.to ?? ""} at ${step.spot ? `${step.spot.x},${step.spot.y}` : "?"}, try ${route.tries}`
-    const giveUp = () => {
-      if (this.crew.activeHunt) this.crew.trace("route.giveup", this.plan.name, { map: this.map, goal, step: step.kind, to: step.to, spot: step.spot, tries: route.tries, ms: now - route.since })
-      if (step.kind === "warper") this.blockedShortcuts.set(step.shortcutKey, now + blockedForMs)
-      else this.blockedEdges.set(edgeKey(step, this.map), now + blockedForMs)
-      this.route = undefined
-      return true
-    }
-    // Three minutes on one step means it is not working (blocked path, a door that stays shut).
-    if (stepFailing(route, step.spot ? distance(livePosition(this, now), step.spot) : 0, now)) return giveUp()
-
-    if (step.kind === "butterflyWing") {
-      const wing = findItem(this.inventory, consumables.butterflyWing)
-      if (!wing) return giveUp()
-      if (now - this.lastItemAt > 2500) {
-        this.session.use(wing.index)
-        this.lastItemAt = now
-      }
-      return true
-    }
-
-    if (step.kind === "portal") {
-      // The portal's own unit sits on the same cell when it is in view; walk right onto it.
-      const here = livePosition(this, now)
-      const portal = [...this.units.values()].find(unit => portalSprites.has(unit.job) && unit.position && distance(unit.position, step.spot) <= 2)
-      const spot = portal?.position ?? step.spot
-      if (walkToward(this, spot, { exact: true })) return true
-      if (distance(here, spot) > 1.5 && ++route.tries > 6) return giveUp()
-      // Standing on it: the server sends the change of map; nudge once in case the step landed beside it.
-      if (distance(here, spot) <= 1.5 && now - this.lastMoveAt > 3000) {
-        this.session.move(spot.x, spot.y)
-        this.lastMoveAt = now
-        if (++route.tries > 8) return giveUp()
-      }
-      return true
-    }
-
-    // An NPC: a Kafra, a ship's captain, the Tower Protection Stone, or a town Warper.
-    const here = livePosition(this, now)
-    const npc = step.kind === "warper"
-      ? (step.npcId ? this.units.get(step.npcId) : undefined)
-        ?? findNamedNpc(this.units.values(), { sprites: [npcSprites.warper, npcSprites.townWarper], namePattern: /warper/i, near: step.spot, maxDist: 8 })
-      : findNamedNpc(this.units.values(), { sprites: step.sprites, namePattern: step.namePattern, near: step.spot, maxDist: 6 })
-    const spot = npc?.position ?? step.spot
-    if (distance(here, spot) > 5) {
-      if (walkToward(this, spot)) return true
-      return ++route.tries > 6 ? giveUp() : true
-    }
-    if (!npc) {
-      // Wait for the in-flight walk leg to actually bring the NPC into view before counting a miss.
-      if (this.walkConfirmed && now < this.walkEnd + 300) return true
-      if (step.kind === "warper" && ++route.tries > 2) {
-        this.noWarperMaps.set(this.map, now + 120000)
-        this.route = undefined
-        return true
-      }
-      return ++route.tries > 6 ? giveUp() : true
-    }
-    if (step.kind === "warper" && npc.job === npcSprites.townWarper && step.mode === "all") {
-      // The server is running Towns-Only Warper; replan immediately with town-only rules instead of clicking dead dungeon menus.
-      this.crew.warperConfig = { enabled: this.crew.allowWarper, mode: "towns_only" }
-      this.route = undefined
-      return true
-    }
-    if (now < this.nextNpcAttemptAt) return true
-    this.nextNpcAttemptAt = now + 4000
-    const result = await talkTo(this, npc.id, step.matchers, { repeatLast: Boolean(step.multiTalk) })
-    // Captain Janssen's first trip takes four talks in a row (donation, story, the question, the boat), each
-    // a full conversation that ends without a warp; advance quickly without counting completed chapters as failures.
-    if (!result.warped) {
-      if (step.multiTalk && result.ok) {
-        this.nextNpcAttemptAt = Date.now() + 900
-        if (++route.tries >= 8) return giveUp()
-      } else if (++route.tries >= (step.multiTalk ? 6 : 3)) {
-        return giveUp()
-      }
-    }
-    return true
-  }
-
-  /** A hunting ground (or, for town roles, a town) this bot can walk, sail or teleport to from here, near ones first. */
-  reachableHome() {
-    const now = Date.now()
-    // After a death in the last half hour a hunter steps down to grounds at or below its own level, and leaves
-    // out the maps where it keeps dying, until it is stronger: Zalyn2 (77) died seven times in a row in the
-    // Cursed Abbey (81), warping back from Prontera each time.
-    const level = levelOf(this.plan) - (this.deaths.some(death => now - death.at < 30 * 60000) ? 5 : 0)
-    const zones = this.plan.role === "hunter" ? huntZones.filter(zone => fitsLevel(zone.map, level) && !this.avoids(zone.map, now)) : townZones
-    const costTo = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 12, ...this.blocked() })
-    const options = []
-    for (const zone of zones) {
-      if (zone.map === this.map) {
-        options.push({ zone, cost: 0 })
-        continue
-      }
-      const cost = costTo(zone.map)
-      if (cost !== undefined) options.push({ zone, cost })
-    }
-    if (!options.length) return undefined
-    options.sort((a, b) => a.cost - b.cost)
-    const { zone } = pick(options.slice(0, 6), this.random)
-    return { map: zone.map, x: zone.x, y: zone.y, radius: zone.radius }
-  }
-
-  /**
-   * Whether this bot keeps away from `map` for now, because it died there twice lately (bots/recovery.mjs
-   * deadlyMaps). Only its own choices count: a player's companion, an MVP squad, a party member following its
-   * leader, and battleground or siege maps go where they are sent. Towns are never avoided.
-   */
-  avoids(map, now = Date.now()) {
-    map = normalizeMapName(map)
-    if (!map || !this.deaths.length || this.companion?.owner || this.companion?.pending || this.crew.activeHunt) return false
-    if (this.errand?.kind === "member" || this.errand?.kind === "mvp") return false
-    if (this.crew.townMapSet.has(map) || isBattlegroundMap(map) || isCastleMap(map)) return false
-    return deadlyMaps(this.deaths, now).has(map)
-  }
-
-  /**
-   * A bot that has asked to walk for 40 seconds and stayed within two cells cannot get where it is going from
-   * where it stands: Lighthalzen's slums, where the Tool Dealer's door lets out, join no street of the city on
-   * the server's map cache, and a dozen bots stood on that one cell for good. The first time it forgets the
-   * walk and plans again (a wanderer's cell behind a wall, say); stranded again within three minutes, it uses a
-   * Butterfly Wing, or else a Fly Wing, as a player would, or gives up what it was doing. Bifrost's own rescue.
-   */
-  strandedRescue(now) {
-    if (now - this.walkWantedAt > 3000 || this.dead || this.sitting || this.busyDialog) {
-      this.strandedFor = stillness({ slack: 2 })
-      return false
-    }
-    const stillMs = this.strandedFor(this.position, now)
-    if (stillMs < 40000) return false
-    if (this.companion?.owner || this.companion?.pending || this.crew.activeHunt || isBattlegroundMap(this.map) || isCastleMap(this.map)) return false
-    const again = now - this.strandedRescueAt < 180000
-    this.strandedRescueAt = now
-    this.strandedFor = stillness({ slack: 2 })
-    this.route = undefined
-    this.longWalk = undefined
-    this.townGoal = undefined
-    this.restSpot = undefined
-    if (!again) return true
-    const wing = findItem(this.inventory, consumables.butterflyWing) ?? findItem(this.inventory, consumables.flyWing)
-    if (wing) {
-      this.session.use(wing.index)
-      this.lastItemAt = now
-      return true
-    }
-    // No wing to leave by: drop the goal it could not reach and stay away from it for a while.
-    this.worldExplore = undefined
-    this.homeUnreachableUntil = now + 300000
-    if (this.errand && this.errand.kind !== "member" && this.errand.kind !== "mvp") this.endErrand()
-    return true
-  }
-
-  /** Whether this bot needs to travel to another map (or enter ET from `e_tower`) to rejoin its party leader. */
-  needsMapTravel(leader, now) {
-    const targetMap = leader?.map || (this.wantTower ? "e_tower" : "")
-    const headingToTower = isTowerMap(targetMap) || targetMap === "e_tower" || this.wantTower
-    if (headingToTower && !isTowerMap(this.map) && now < this.towerCooldownUntil) return false
-    if (this.map === "e_tower" && (isTowerMap(targetMap) || this.portalRequested)) return true
-    if (!targetMap || targetMap === this.map) return false
-    return true
-  }
-
-  /** Handles travel between Prontera, Alberta, `e_tower`, and `1@tower`..`6@tower` to stay with the party leader. */
-  async travelToLeader(leader, now) {
-    const targetMap = leader?.map || (this.wantTower ? "e_tower" : "")
-    const leaderInTower = isTowerMap(targetMap)
-    const leaderAtLobby = targetMap === "e_tower"
-    const enterFromLobby = this.map === "e_tower" && (leaderInTower || this.portalRequested)
-    if (!enterFromLobby && (!targetMap || targetMap === this.map)) return false
-    const challenge = /thana_boss$/.test(targetMap) ? "tower" : /moc_fild21$/.test(targetMap) ? "rift" : undefined
-    if (challenge && this.plan.level >= 90 && !this.dead && !this.hallUnavailable) {
-      if (this.map !== "prontera") return this.travelStep("prontera", now)
-      if (now >= (this.nextHallAt ?? 0)) {
-        this.session.whisper("npc:Bifrost Hall", challenge)
-        this.nextHallAt = now + 12000
-      }
-      return true
-    }
-    if (this.dead) return false
-    if ((leaderInTower || leaderAtLobby || this.wantTower) && !isTowerMap(this.map) && now < this.towerCooldownUntil) {
-      return false
-    }
-
-    // 1. Anywhere outside the tower: go where the leader is (or to the tower lobby when the party heads into
-    //    Endless Tower) by portals, Kafras, ships, a Butterfly Wing, or a Warper only if one is in view.
-    if (!isTowerMap(this.map) && !enterFromLobby) {
-      const goal = leaderInTower || ((leaderAtLobby || this.wantTower) && this.map !== "e_tower") ? "e_tower" : targetMap
-      if (goal && goal !== this.map) return this.travelStep(goal, now)
-    }
-
-    // 4. In `e_tower` while leader is inside `1@tower`..`6@tower` (or instance ready) -> Tower Protection Stone!
-    if (enterFromLobby) {
-      const stone = findNamedNpc(this.units.values(), {
-        sprites: [npcSprites.towerStone],
-        namePattern: /tower protection stone/i,
-        near: places.towerLobby.stone,
-        maxDist: 4,
-      })
-      const spot = stone?.position ?? places.towerLobby.stone
-      if (distance(livePosition(this, now), spot) > 6) {
-        walkToward(this, spot)
-        return true
-      }
-      if (stone && now >= this.nextNpcAttemptAt) {
-        this.nextNpcAttemptAt = now + 4500
-        const res = await talkTo(this, stone.id, [/Enter the/i])
-        if (/aftereffects/i.test(res.text)) {
-          this.towerCooldownUntil = now + 600000
-          this.wantTower = false
-          this.portalRequested = false
-          this.partySay(pick(lines.cooldownBlocked, this.random))
-        } else if (/have been removed/i.test(res.text)) {
-          this.nextNpcAttemptAt = now + 1000
-        } else if (res.warped && this.crew.partyPacer.take(this.plan.name)) {
-          this.partySay(pick(lines.enteringTower, this.random))
-        }
-        return true
-      }
-      return true
-    }
-
-    // 5. Inside Endless Tower (`1@tower`..`5@tower`) and leader already climbed to the next map!
-    if (isTowerMap(this.map) && leaderInTower) {
-      if (this.map === "5@tower" && targetMap === "6@tower") {
-        const crystalSpot = { x: 106, y: 109 }
-        const crystal = findNamedNpc(this.units.values(), {
-          sprites: [npcSprites.invisibleNpc],
-          namePattern: /lucid crystal/i,
-          near: crystalSpot,
-          maxDist: 4,
-        })
-        if (distance(this.position, crystalSpot) > 5) {
-          walkToward(this, crystalSpot)
-          return true
-        }
-        if (crystal && now >= this.nextNpcAttemptAt) {
-          this.nextNpcAttemptAt = now + 4000
-          await talkTo(this, crystal.id, [])
-          return true
-        }
-        return true
-      }
-      const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
-      const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
-      if (gatePos) {
-        walkToward(this, gatePos, { exact: true })
-        return true
-      }
-    }
-
-    return false
-  }
-
   campaignOrder(order) {
     if (order && this.errand) this.endErrand()
     this.guildOrder = order
@@ -1945,7 +1608,7 @@ export class Bot {
     }
     if (this.dead || now < this.castingUntil) return this.pause(500)
     if (this.map !== order.map) {
-      const going = await this.travelStep(order.map, now)
+      const going = await travelStep(this, order.map, now)
       // Niflheim without a Butterfly Wing, for one: no way leads out, and the bot stood still for the whole war.
       // It goes on with its own life there instead, until it is on another map (guilds.mjs).
       if (!going && order.automatic && this.route && !this.route.step) {
@@ -2012,7 +1675,7 @@ export class Bot {
 
     // Priority 1: Rejoin the party leader when on another map (or entering Endless Tower from `e_tower`).
     // Run survival checks (potions / respawn if dead) first, then travel immediately instead of stalling on local mobs/buffs.
-    if (!pinned && this.needsMapTravel(leader, now)) {
+    if (!pinned && needsMapTravel(this, leader, now)) {
       const survival = decideSurvival({ ...combatContext(this, now, this.position), traveling: true })
       if (survival) {
         executeAction(this, survival, now)
@@ -2020,7 +1683,7 @@ export class Bot {
       }
       if (this.dead) return this.pause(900)
       this.tickBranch = "travel"
-      if (await this.travelToLeader(leader, now)) return this.pause(650)
+      if (await travelToLeader(this, leader, now)) return this.pause(650)
       this.tickBranch = "travel: nothing to do"
     }
 
@@ -2265,7 +1928,7 @@ export class Bot {
     }
     // What the squad can take (bots/mvps.mjs canTake) comes from each member's level, gear and job.
     const strengthOf = bot => ({ level: levelOf(bot.plan), gear: gearScore(bot.plan, bot.inventory), transcendent: isTranscendent(bot.job), archetype: bot.job.archetype })
-    const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: worldHuntRules.maxCost, visibleWarper: this.visibleWarper() })
+    const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: worldHuntRules.maxCost, visibleWarper: visibleWarper(this) })
     const target = chooseWorldHunt(this.crew.worldHunts.catalog, {
       start: this.map, now, random: this.random, recent: this.crew.worldHunts.recent, squad: [this, ...chosen.map(entry => entry.bot)].map(strengthOf),
       travel: (from, to) => cost(to),
@@ -2316,7 +1979,7 @@ export class Bot {
     if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
     if (!canEnterBiolab3({ job: this.job, level: levelOf(this.plan) }) || potionCount(this.inventory) < 15) return false
     if (this.crew.population.count("biolab")) return false
-    const route = planWorldRoute(this.crew.travelGraph, this.map, "lhz_dun03", { maxCost: 14, visibleWarper: this.visibleWarper() })
+    const route = planWorldRoute(this.crew.travelGraph, this.map, "lhz_dun03", { maxCost: 14, visibleWarper: visibleWarper(this) })
     if (!route) return false
     const toInfo = bot => ({ bot, job: bot.job, jobId: bot.job.id, level: levelOf(bot.plan), archetype: bot.job.archetype })
     const chosen = chooseBiolabSquad(toInfo(this), this.freeSquadCandidates().map(toInfo), this.random)
@@ -2353,7 +2016,7 @@ export class Bot {
     if (this.crew.population.count("hocus")) return false
     const field = pickEventField(
       this.map,
-      worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 10, visibleWarper: this.visibleWarper() }),
+      worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 10, visibleWarper: visibleWarper(this) }),
       this.random, this.crew.socialEvents.recentFields, now,
     )
     if (!field) return false
@@ -2398,7 +2061,7 @@ export class Bot {
     if (!branchKind) return false
     const field = pickEventField(
       this.map,
-      worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 10, visibleWarper: this.visibleWarper() }),
+      worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 10, visibleWarper: visibleWarper(this) }),
       this.random, this.crew.socialEvents.recentFields, now,
     )
     if (!field) return false
@@ -2476,7 +2139,7 @@ export class Bot {
     if (materials?.length) goals.push(...materials.map(([id]) => id))
     if (!goals.length || this.crew.population.count("gear") >= Math.max(1, Math.floor(this.crew.bots.length / 20)) || this.random() >= 0.3) return false
     this.nextGearAt = now + between(10 * 60000, 20 * 60000, this.random)
-    const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, ...this.blocked(), visibleWarper: this.visibleWarper() })
+    const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, ...blocked(this), visibleWarper: visibleWarper(this) })
     const target = chooseGearHunt(goals, this.crew.combatData.equipment.sources, levelOf(this.plan), map => {
       const distance = cost(map)
       if (distance === undefined) return
@@ -2500,7 +2163,7 @@ export class Bot {
     if (now - since >= 6 * 60000 || this.weight >= this.maxWeight * 0.45 || potionCount(this.inventory) < 10) return this.endErrand()
     if (this.map !== target.map) {
       if (this.defendOnTheWay(now)) return this.pause(600)
-      if (await this.travelStep(target.map, now)) return this.pause(800)
+      if (await travelStep(this, target.map, now)) return this.pause(800)
       return this.endErrand()
     }
     return this.huntField(now, this.position)
@@ -2547,7 +2210,7 @@ export class Bot {
       && potionCount(this.inventory) >= 15 && this.crew.population.count("adventure") < Math.max(2, Math.floor(this.crew.bots.length / 18))
       && this.random() < 0.35) {
       this.nextAdventureAt = now + between(8 * 60000, 20 * 60000, this.random)
-      const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, visibleWarper: this.visibleWarper() })
+      const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, visibleWarper: visibleWarper(this) })
       const story = chooseAdventure({
         level: levelOf(this.plan),
         // Allow a fresh check after a closed sailing window, even when no other story is available.
@@ -2652,7 +2315,7 @@ export class Bot {
         return this.endErrand()
       }
       if (this.defendOnTheWay(now)) return this.pause(600)
-      if (await this.travelStep("prontera", now)) return this.pause(800)
+      if (await travelStep(this, "prontera", now)) return this.pause(800)
       return this.endErrand()
     }
     if (this.errand.kind === "gear") return this.gearHuntTick(now)
@@ -2713,7 +2376,7 @@ export class Bot {
         if (++errand.stuck > 10) nextStep()
         return this.pause(900)
       }
-      if (await this.travelStep(shop?.door ? errand.town : where, now)) return this.pause(between(600, 900, this.random))
+      if (await travelStep(this, shop?.door ? errand.town : where, now)) return this.pause(between(600, 900, this.random))
       return this.endErrand()
     }
     errand.spot ??= shop ? { x: shop.x, y: shop.y } : nearestSpot(kafras[errand.town]?.spots, here)
@@ -2880,7 +2543,7 @@ export class Bot {
         }
         if (this.defendOnTheWay(now)) return this.pause(600)
         if (this.partyLagging(now)) return this.pause(1200)
-        if (await this.travelStep(goal, now)) return this.pause(between(700, 1000, this.random))
+        if (await travelStep(this, goal, now)) return this.pause(between(700, 1000, this.random))
         // No way there after all: home again, or straight to the end when home itself cannot be reached.
         if (errand.stage === "out") errand.stage = "back"
         else return this.endErrand()
@@ -3138,7 +2801,7 @@ export class Bot {
           this.crew.activeHunt.waiting = true
           return this.pause(1200)
         }
-        if (await this.travelStep(goal, now)) return this.pause(between(700, 1000, this.random))
+        if (await travelStep(this, goal, now)) return this.pause(between(700, 1000, this.random))
         return this.finishHunt("error", `no way from ${this.map} to ${goal}`)
       }
       case "gather": {
@@ -3320,7 +2983,7 @@ export class Bot {
   questOffer(now) {
     if (now < this.nextQuestAt || this.plan.role === "buffer" || this.plan.role === "battleground") return undefined
     if (this.party || this.guildOrder || !this.position || this.dead) return undefined
-    const costTo = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, ...this.blocked() })
+    const costTo = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, ...blocked(this) })
     const cost = (map, giver) => {
       if ((this.giversOff.get(giver) ?? 0) > now) return undefined
       if (map === this.map) return 0
@@ -3356,7 +3019,7 @@ export class Bot {
     const { giver } = errand
     if (this.defendOnTheWay(now)) return this.pause(600)
     if (this.map !== giver.map) {
-      if (await this.travelStep(giver.map, now)) return this.pause(between(600, 900, this.random))
+      if (await travelStep(this, giver.map, now)) return this.pause(between(600, 900, this.random))
       return this.questGiveUp(now, `no way to ${giver.map}`)
     }
     const spot = { x: giver.x, y: giver.y }
@@ -3532,7 +3195,7 @@ export class Bot {
         return this.pause(850)
       }
       const travelGoal = step.door ? step.door.map : step.map
-      if (await this.travelStep(travelGoal, now)) return this.pause(between(600, 1000, this.random))
+      if (await travelStep(this, travelGoal, now)) return this.pause(between(600, 1000, this.random))
       return this.endErrand()
     }
     if (step.type === "warp") {
@@ -3609,7 +3272,7 @@ export class Bot {
       errand.settled = false
       errand.settleTries = 0
       if (this.defendOnTheWay(now)) return this.pause(600)
-      if (await this.travelStep(spot.map, now)) return this.pause(between(600, 900, this.random))
+      if (await travelStep(this, spot.map, now)) return this.pause(between(600, 900, this.random))
       return this.questGiveUp(now, `no way to ${spot.map}`)
     }
     const anchor = { x: spot.x, y: spot.y }
@@ -3730,7 +3393,7 @@ export class Bot {
         }
         if (this.defendOnTheWay(now)) return this.pause(550)
         if (this.partyLagging(now)) return this.pause(1100)
-        if (await this.travelStep(goal, now)) return this.pause(between(650, 950, this.random))
+        if (await travelStep(this, goal, now)) return this.pause(between(650, 950, this.random))
         if (errand.stage === "out") errand.stage = "back"
         else return this.endErrand()
         return this.pause(800)
@@ -3819,7 +3482,7 @@ export class Bot {
         }
         if (this.defendOnTheWay(now)) return this.pause(550)
         if (this.partyLagging(now)) return this.pause(1100)
-        if (await this.travelStep(goal, now)) return this.pause(between(650, 950, this.random))
+        if (await travelStep(this, goal, now)) return this.pause(between(650, 950, this.random))
         if (errand.stage === "out") errand.stage = "back"
         else return this.endErrand()
         return this.pause(800)
@@ -3937,7 +3600,7 @@ export class Bot {
         }
         if (this.defendOnTheWay(now)) return this.pause(550)
         if (this.partyLagging(now)) return this.pause(1100)
-        if (await this.travelStep(goal, now)) return this.pause(between(650, 950, this.random))
+        if (await travelStep(this, goal, now)) return this.pause(between(650, 950, this.random))
         if (errand.stage === "out") errand.stage = "back"
         else return this.endErrand()
         return this.pause(800)
@@ -4044,7 +3707,7 @@ export class Bot {
   async soloTick() {
     const now = Date.now()
     train(this, now)
-    if (this.strandedRescue(now)) return this.pause(1500)
+    if (strandedRescue(this, now)) return this.pause(1500)
     if (serveBuffOrder(this, now)) return this.pause(450)
     if (workshopTick(this, now)) return this.pause(1200)
     if (now >= this.foundingUntil && marketTick(this, now, {
@@ -4065,7 +3728,7 @@ export class Bot {
       && await this.upgradeEquipment(now)) return this.pause(700)
     if(this.worldExplore && now>=this.worldExplore.until)this.worldExplore=undefined
     if (!this.worldExplore && now >= this.nextErrandAt && !this.dead && this.position && this.grid && this.startErrand(now)) return this.pause(300)
-    if (this.worldExplore && this.avoids(this.worldExplore.zone.map, now)) this.worldExplore = undefined
+    if (this.worldExplore && avoids(this, this.worldExplore.zone.map, now)) this.worldExplore = undefined
     const homeZone = this.worldExplore?.zone ?? this.plan.home ?? (this.plan.role === "hunter" ? { map: places.field.map, ...places.field.home, radius: 28 } : { map: places.town.map, ...places.town.home, radius: 14 })
     const homeAnchor = this.map === homeZone.map ? { x: homeZone.x, y: homeZone.y } : (this.position ?? places.town.home)
 
@@ -4085,9 +3748,9 @@ export class Bot {
         executeAction(this, survival, now)
         return this.pause(400)
       }
-      if (await this.travelStep(homeZone.map, now)) return this.pause(between(600, 900, this.random))
+      if (await travelStep(this, homeZone.map, now)) return this.pause(between(600, 900, this.random))
       // Home sits behind a door this character has not opened (a quest-locked dungeon): settle somewhere it can reach.
-      const nextHome = this.reachableHome()
+      const nextHome = reachableHome(this)
       if (nextHome) {
         this.plan.home = nextHome
         this.route = undefined
@@ -4187,7 +3850,7 @@ export class Bot {
       if (!this.worldExplore && this.crew.townMapSet.has(this.map) && this.random() < 0.06 && now >= this.cityTourEndsAt) {
         const visitMap = pickNeighborCity(this.map, this.random)
         const visitDistricts = districtsFor(visitMap)
-        if (visitDistricts.length && planWorldRoute(this.crew.travelGraph, this.map, visitMap, { maxCost: 8, visibleWarper: this.visibleWarper() })) {
+        if (visitDistricts.length && planWorldRoute(this.crew.travelGraph, this.map, visitMap, { maxCost: 8, visibleWarper: visibleWarper(this) })) {
           const targetDistrict = pick(visitDistricts, this.random)
           this.worldExplore = {
             zone: { map: visitMap, x: targetDistrict.x, y: targetDistrict.y, radius: targetDistrict.radius ?? 14 },

@@ -14,6 +14,15 @@ import path from "node:path"
 import { buildPortalAreas, buildWarps } from "../locale/warps.mjs"
 import { distance, isTowerMap, normalizeMapName } from "./navigation.mjs"
 
+// Landmark NPC sprites in Prontera / Alberta / Endless Tower.
+export const npcSprites = {
+  warper: 811,
+  townWarper: 721,
+  healer: 909,
+  towerStone: 406,
+  invisibleNpc: 844,
+}
+
 // Official Kafra Employee sprites across Pre-Renewal towns.
 export const kafraSprites = Object.freeze([112, 113, 114, 115, 116, 117, 721, 860, 861])
 
