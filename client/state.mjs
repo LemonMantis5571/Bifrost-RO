@@ -184,7 +184,8 @@ export class GameState {
   #pendingBuyingTitle = ""
   // Universal Catalog / Search Store state: { kind, uses, results, nextPage }.
   searchStore = undefined
-  // Auction House state: { open, pages, count, items, selectedItem }.
+  // Auction House state: { open, pages, count, items, selectedItem }. The selected item is out of the bag while it
+  // waits to be put up.
   auction = undefined
   // The mailbox: { unread, mails: [{ inbox, id, read, zeny, items, npc, from, expires, title }], reading (the mail open:
   // { inbox, id, text, zeny, items }), writing (a mail being written: { items: Map(bag index -> item), weight,
@@ -1796,7 +1797,8 @@ export class GameState {
       case "auctionResult": {
         // Result 1 answers a bid and an item put up alike; only the second one has an item waiting.
         const listed = event.result === 1 && Boolean(this.auction?.selectedItem)
-        if (this.auction && (event.result === 0 || event.result === 1)) this.auction.selectedItem = undefined
+        // Put up (1), or given back because there are 5 already (4): the server holds it no longer.
+        if (this.auction && (event.result === 1 || event.result === 4)) this.auction.selectedItem = undefined
         this.#emit("auction", { type: "result", result: event.result, listed })
         return true
       }
@@ -1804,7 +1806,15 @@ export class GameState {
         this.#emit("auction", { type: "ended", result: event.result })
         return true
       case "auctionItemAdded":
-        if (this.auction) this.auction.selectedItem = event.failed ? undefined : { index: event.index }
+        // The item taken for an auction leaves the bag here, without a word from the server; it says so only when it
+        // gives the item back (clif_additem in clif_parse_Auction_cancelreg).
+        if (this.auction && !event.failed) {
+          const item = this.items.get(event.index)
+          this.auction.selectedItem = item && { ...item, count: 1 }
+          if (item?.count > 1) this.items.set(event.index, { ...item, count: item.count - 1 })
+          else this.items.delete(event.index)
+          this.#emit("inventory")
+        }
         this.#emit("auction", { type: "itemAdded", index: event.index, failed: event.failed })
         return true
       case "auctionResults":
@@ -1987,6 +1997,11 @@ export class GameState {
     if (!this.searchStore) return
     this.searchStore = undefined
     this.#emit("searchStore")
+  }
+
+  // The item waiting to be put up goes back to the bag; the server adds it there itself.
+  releaseAuctionItem() {
+    if (this.auction) this.auction.selectedItem = undefined
   }
 
   closeAuction() {

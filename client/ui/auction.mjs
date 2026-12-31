@@ -41,6 +41,7 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
 
   function runSearch(targetPage = 1) {
     page = Math.max(1, targetPage)
+    state.releaseAuctionItem()
     const isId = category === 5
     session.auctionSearch({
       type: category,
@@ -50,8 +51,21 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
     })
   }
 
+  // Takes an item for the auction. The one taken before goes back to the bag first: the server forgets it otherwise.
+  function pick(index) {
+    if (state.auction.selectedItem) putBack()
+    session.auctionSetItem(index, 1)
+  }
+  function putBack() {
+    session.auctionCancelReg(1)
+    state.releaseAuctionItem()
+    render()
+  }
+
+  // The server gives an item back by itself when it is asked for a list (clif_parse_Auction_search and _buysell).
   function switchTab(next) {
     tab = next
+    if (tab !== "register") state.releaseAuctionItem()
     if (tab === "selling") session.auctionMyInfo(0)
     else if (tab === "buying") session.auctionMyInfo(1)
     else if (tab === "search") runSearch(1)
@@ -65,6 +79,7 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
     hideTooltip()
     const bagItems = [...state.items.values()].filter(i => !i.equipped && i.identified).sort((a, b) => a.index - b.index)
     await locale.prepareItems([
+      ...(auction.selectedItem ? [auction.selectedItem.id, ...cardIds(auction.selectedItem)] : []),
       ...auction.items.flatMap(entry => [entry.id, ...cardIds(entry)]),
       ...bagItems.flatMap(entry => [entry.id, ...cardIds(entry)]),
     ])
@@ -76,7 +91,7 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
     })))
 
     if (tab === "register") {
-      const selected = auction.selectedItem ? state.items.get(auction.selectedItem.index) : undefined
+      const selected = auction.selectedItem
       const startInput = el("input", { class: "input num", type: "number", min: 1, max: 500000000, value: startPrice, "aria-label": words.startPrice })
       const buyInput = el("input", { class: "input num", type: "number", min: 0, max: 500000000, value: buyNowPrice, "aria-label": words.buyNowPrice })
       const hoursInput = el("input", { class: "input num", type: "number", min: 1, max: 48, value: hours, "aria-label": words.hours })
@@ -91,9 +106,9 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
       buyInput.addEventListener("input", () => { buyNowPrice = Math.max(0, Math.floor(Number(buyInput.value)) || 0); showPrices() })
       hoursInput.addEventListener("input", () => { hours = Math.max(1, Math.min(48, Math.floor(Number(hoursInput.value)) || 12)) })
 
-      const rows = bagItems.map(item => {
+      const rows = [...(selected ? [selected] : []), ...bagItems].map(item => {
         const info = locale.item(item.id)
-        const picked = selected?.index === item.index
+        const picked = item === selected
         const row = el("div", { class: picked ? "ware active" : "ware", role: "button", tabIndex: 0 },
           icon(assets, info.icon),
           el("div", { style: { minWidth: 0 } },
@@ -101,8 +116,8 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
             item.count > 1 ? el("div", { class: "sub", textContent: `×${item.count}` }) : null),
           el("button", {
             class: picked ? "btn primary" : "btn", type: "button",
-            textContent: picked ? "Selected" : "Select",
-            onClick: () => session.auctionSetItem(item.index, 1),
+            textContent: picked ? words.picked : words.pick,
+            onClick: () => (picked ? putBack() : pick(item.index)),
           }))
         row.addEventListener("contextmenu", e => { e.preventDefault(); onInspect?.(info, item) })
         attachTooltip(row, () => itemTooltip(info, item, locale, assets))

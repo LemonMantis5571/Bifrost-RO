@@ -1153,6 +1153,8 @@ export const ui = {
     noBids: "No bids yet",
     hoursLeft: h => `${h}h left`,
     pickItem: "Select an unequipped item from your bag to register:",
+    pick: "Select",
+    picked: "Selected",
     noItems: "No eligible unequipped items in your bag.",
     startPrice: "Starting bid (Zeny)",
     buyNowPrice: "Buy-now price (Zeny)",

@@ -108,6 +108,39 @@ test("an item is put up only after the server took it, with the prices and the h
   assert.deepEqual(sent.at(-1), ["auctionRegister", 2000, 9000, 48])
 })
 
+test("the item for an auction is out of the bag while it waits, and back once it is not put up after all", async () => {
+  const { state, win, sent, press } = await open()
+  await press(words.tabs.register)
+  // The server's side: it takes one item, tells so, and gives the last one back when asked to (clif_additem).
+  const take = async index => { state.apply({ type: "auctionItemAdded", index, failed: false }); await drawn() }
+  const giveBack = async (index, id, kind) => { state.apply({ type: "itemAdded", item: { index, id, count: 1, kind, identified: true, equipped: 0 } }); await drawn() }
+  const named = () => win.root.querySelectorAll("div").filter(node => node.className.startsWith("ware")).map(node => node.querySelector("button").textContent)
+  state.items.get(3).kind = 3
+  sent.length = 0
+  await take(3)
+  assert.equal(state.items.get(3).count, 6)
+  assert.deepEqual(named(), [words.picked, words.pick, words.pick], "the one taken stands first, apart from the rest")
+
+  win.root.querySelectorAll("button").filter(node => node.textContent === words.pick)[0].click()
+  assert.deepEqual(sent, [["auctionCancelReg", 1], ["auctionSetItem", 2, 1]], "or the server would forget the first one")
+  await giveBack(3, 909, 3)
+  await take(2)
+  assert.equal(state.items.get(3).count, 7)
+  assert.equal(state.items.has(2), false)
+
+  await press(words.tabs.search)
+  await giveBack(2, 1201, 5)
+  await press(words.tabs.register)
+  assert.ok(state.items.has(2))
+  assert.deepEqual(named(), [words.pick, words.pick])
+
+  await take(2)
+  state.apply({ type: "auctionResult", result: 1 })
+  await drawn()
+  assert.equal(state.items.has(2), false, "an item put up has left the bag")
+  assert.deepEqual(named(), [words.pick])
+})
+
 test("an auction whose Buy Now price is not above its starting bid is not sent, and the window says why", async () => {
   const { state, win, sent, field, press } = await open()
   await press(words.tabs.register)
