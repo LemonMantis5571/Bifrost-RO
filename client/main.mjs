@@ -81,6 +81,7 @@ import { createCapture } from "./game/capture.mjs"
 import { showSigns } from "./game/signs.mjs"
 import { tellFeedback } from "./game/feedback.mjs"
 import { createItemActions } from "./game/items.mjs"
+import { createServerQuestions } from "./game/questions.mjs"
 
 // Keeps a combo skill pressed before its window opens (client/combos.mjs).
 const comboGate = createComboGate()
@@ -254,68 +255,26 @@ async function start() {
   const tell = text => state.addChat({ channel: "system", text })
   tellFeedback({ state, scene, toggles, windows, tell })
   const { takeScreenshot } = createCapture({ state, scene, tell })
-  // Bifrost's own server says when the tabs of the Skill Tree open (client/skill-gates.mjs). Another
-  // server has nobody of that name to ask and says so: after that the question is not asked again.
-  const gatesAnswerMs = 5000
-  let gatesAskedAt = -Infinity
-  let noGates = false
-  function askSkillGates() {
-    if (noGates) return
-    try {
-      session.askSkillGates()
-      gatesAskedAt = performance.now()
-    } catch {
-      // Not in the game just now: the Skill Tree asks again when the points change.
-    }
-  }
-  // Bifrost's own server also reports live party members' HP and SP (client/party-vitals.mjs).
-  let partyVitalsAskedAt = -Infinity
-  let noPartyVitals = false
+  // What only Bifrost's own server can tell; asked again at every sign-in (client/game/questions.mjs).
+  const questions = createServerQuestions({
+    skillGates: () => session.askSkillGates(),
+    partyVitals: () => session.askPartyVitals(),
+    leveling: () => session.askLeveling(),
+    battleground: (kind, name, waiting = 0) => session.battlegroundAnnounce(kind, name, waiting),
+  })
   let lastPartyMemberCount = 0
-  // And says whether the leveling guide is on and how much Rested EXP a character has (client/leveling.mjs):
-  // asked once a sign-in, and told again by the server after every kill while rested.
-  let levelingAskedAt = -Infinity
-  let noLeveling = false
-  function askLeveling() {
-    if (noLeveling || state.leveling) return
-    try {
-      session.askLeveling()
-      levelingAskedAt = performance.now()
-    } catch {
-      // Not in the game just now: asked again on the next map.
-    }
-  }
-  // And notifies everyone when a battleground queue fills up (npc:BifrostBgAnnounce).
-  let bgAnnounceAskedAt = -Infinity
-  let noBgAnnounce = false
-  function notifyBattleground(kind, name, waiting = 0) {
-    if (noBgAnnounce || !name) return
-    try {
-      session.battlegroundAnnounce(kind, name, waiting)
-      bgAnnounceAskedAt = performance.now()
-    } catch {
-      // Session may be transitioning maps.
-    }
-  }
   function askPartyVitals() {
-    if (noPartyVitals || !state.party || game.hud?.root.hidden) return
-    try {
-      session.askPartyVitals()
-      partyVitalsAskedAt = performance.now()
-    } catch {
-      // Not in the game just now; the periodic poll retries once on a map.
-    }
+    if (state.party && !game.hud?.root.hidden) questions.ask("partyVitals")
   }
   // The party and guild of the players nearby (client/player-names.mjs).
   const playerNames = createPlayerNames({ request: id => session.askName(id), ready: () => !game.hud?.root.hidden, inView: id => state.entities.has(id) })
   // The server answers a whisper without saying whom it was for, so the last one is remembered.
   let lastWhisper = ""
-  let lastWhisperAt = -Infinity
   function sendWhisper(name, text) {
     if (name.toLowerCase() === state.self.name.toLowerCase()) return tell(ui.chat.whisperSelf)
     if (!unmuted()) return
     lastWhisper = name
-    lastWhisperAt = performance.now()
+    questions.whispered()
     try {
       session.whisper(name, text)
       state.sentWhisper(name, text)
@@ -679,37 +638,14 @@ async function start() {
         windows.storage.showLog(event.entries)
         break
       case "whisperResult":
-        // Nobody answers to the name the Skill Tree's question went to: this server has no such script.
-        if (event.result !== 0 && !state.skillGates && gatesAskedAt > lastWhisperAt && performance.now() - gatesAskedAt < gatesAnswerMs) {
-          noGates = true
-          gatesAskedAt = -Infinity
-          break
-        }
-        // Likewise when a non-Bifrost server has no BifrostParty script for live party SP.
-        if (event.result !== 0 && !noPartyVitals && partyVitalsAskedAt > lastWhisperAt && performance.now() - partyVitalsAskedAt < gatesAnswerMs) {
-          noPartyVitals = true
-          partyVitalsAskedAt = -Infinity
-          break
-        }
-        // Likewise when a server has no BifrostLeveling script: then there is no guide and no Rested EXP.
-        if (event.result !== 0 && !noLeveling && levelingAskedAt > lastWhisperAt && performance.now() - levelingAskedAt < gatesAnswerMs) {
-          noLeveling = true
-          levelingAskedAt = -Infinity
-          break
-        }
-        // Likewise when an older server lacks BifrostBgAnnounce.
-        if (event.result !== 0 && !noBgAnnounce && bgAnnounceAskedAt > lastWhisperAt && performance.now() - bgAnnounceAskedAt < gatesAnswerMs) {
-          noBgAnnounce = true
-          bgAnnounceAskedAt = -Infinity
-          break
-        }
-        if (event.result !== 0 && lastWhisper) tell((ui.chat.whisperFailed[event.result] ?? ui.chat.whisperFailed[1])(lastWhisper))
+        if (event.result === 0 || questions.refused()) break
+        if (lastWhisper) tell((ui.chat.whisperFailed[event.result] ?? ui.chat.whisperFailed[1])(lastWhisper))
         break
       case "battlegroundQueue":
-        notifyBattleground("queue", event.name, event.waiting)
+        if (event.name) questions.ask("battleground", "queue", event.name, event.waiting)
         break
       case "battlegroundReady":
-        notifyBattleground("ready", event.name)
+        if (event.name) questions.ask("battleground", "ready", event.name)
         break
       case "partyLeave":
         if (event.result > 1) break
@@ -956,7 +892,7 @@ async function start() {
     }
     scene.setParty(state.party)
     askPartyVitals()
-    askLeveling()
+    if (!state.leveling) questions.ask("leveling")
     if (!watching) preferenceSync.start(session.accountId, { characterId: session.characterId })
   }
 
@@ -971,12 +907,7 @@ async function start() {
     game.controls?.reset()
     game.hud?.hide()
     playerNames.clear()
-    noPartyVitals = false
-    partyVitalsAskedAt = -Infinity
-    noBgAnnounce = false
-    bgAnnounceAskedAt = -Infinity
-    noLeveling = false
-    levelingAskedAt = -Infinity
+    questions.forget()
     lastPartyMemberCount = 0
     guildListed = false
     friendsListedAt = -Infinity
@@ -1509,7 +1440,7 @@ async function start() {
     }),
     status: createStatus({ state, session, locale }),
     skills: createSkills({
-      state, locale, assets, session, onUse: skill => { game.controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: askSkillGates,
+      state, locale, assets, session, onUse: skill => { game.controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: () => questions.ask("skillGates"),
     }),
     quests: createQuests({ state, locale, session, tracking, assets }),
     party: createParty({ state, locale, session, assets, onWhisper: name => game.hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id) }),
