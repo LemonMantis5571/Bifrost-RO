@@ -12,7 +12,7 @@ function guide(t, map, routes) {
   const asked = [], walked = [], marked = [], notices = []
   const navigation = createWorldNavigation({
     state, walk: point => walked.push(point), mark: point => marked.push(point), notify: text => notices.push(text),
-    api: { request: async path => { asked.push(path); return { route: routes[path] ?? null } } },
+    api: { request: async path => { asked.push(path); if (routes[path] instanceof Error) throw routes[path]; return { route: routes[path] ?? null } } },
   })
   t.after(() => navigation.close())
   return { state, navigation, asked, walked, marked, notices }
@@ -49,6 +49,20 @@ test("a spot on the player's own map stays marked until the player stands beside
   assert.equal(state.navigationMark, undefined)
   assert.equal(navigation.status, "")
   assert.deepEqual(notices, ["Destination reached."], "said once")
+})
+
+test("a way that cannot be asked for is told once, asked for again later, and leaves no mark of the map before", async t => {
+  const further = "route?from=prt_fild05&to=geffen"
+  const routes = { "route?from=prontera&to=geffen": [{ map: "prontera", x: 22, y: 203, to: "prt_fild05" }], [further]: new Error("Request failed (502)") }
+  const { state, navigation, notices } = guide(t, "prontera", routes)
+  await navigation.navigate({ map: "geffen", x: 119, y: 107 })
+  state.map = "prt_fild05"
+  for (let second = 0; second < 5; second++) { t.mock.timers.tick(1000); await turn() }
+  assert.deepEqual(notices, ["Request failed (502)"])
+  assert.equal(state.navigationMark, undefined, "the last map's portal is not on this one")
+  routes[further] = [{ map: "prt_fild05", x: 19, y: 197, to: "geffen" }]
+  for (let second = 0; second < 10; second++) { t.mock.timers.tick(1000); await turn() }
+  assert.deepEqual(state.navigationMark, { map: "prt_fild05", x: 19, y: 197 })
 })
 
 test("a map no portal leads to is said so, and nothing is marked to walk to", async t => {
