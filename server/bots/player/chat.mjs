@@ -11,6 +11,7 @@ import { distance } from "../navigation.mjs"
 import { between, pick } from "../random.mjs"
 import { isCastleMap } from "../siege.mjs"
 import { lines, parseCommand, socialReply } from "../social.mjs"
+import { canGive, excuse, helpWhisperer, knowsBuff, onBuffRequest, orderBuffs, shareOf } from "./help.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -179,7 +180,7 @@ export function onWhisper(bot, event) {
   }
   if (cmd?.action === "buff") {
     const asker = [...bot.units.values()].find(unit => unit.kind === 0 && unit.name === event.from)
-    bot.session.whisper(event.from, bot.helpWhisperer(readBuffRequest(event.text, crew.names), asker))
+    bot.session.whisper(event.from, helpWhisperer(bot, readBuffRequest(event.text, crew.names), asker))
     return
   }
   if (cmd?.action === "help") {
@@ -209,7 +210,7 @@ export function onPublicChat(bot, event) {
   const speaker = bot.units.get(event.id)
   if (!speaker || speaker.kind !== 0 || crew.names.has(speaker.name)) return
   if (!bot.position || !speaker.position || distance(bot.position, speaker.position) > 7) return
-  if (bot.onBuffRequest(event, speaker) || withParty(bot)) return
+  if (onBuffRequest(bot, event, speaker) || withParty(bot)) return
   const mentionsMe = event.text.toLowerCase().includes(bot.plan.name.toLowerCase())
   if (!mentionsMe && bot.random() > 0.35) return
   if (crew.llmConfig.enabled) {
@@ -285,14 +286,14 @@ export function handleCommand(bot, cmd, fromName, viaWhisper = false) {
       if (!request || !asker) break
       const asked = cmd.targetBot || viaWhisper
       const helpers = asked ? [bot] : crew.bots.filter(other => other.map === bot.map && !other.dead && !other.session.idle && bot.party.members.has(other.accountId))
-      const buffs = bot.shareOf(request, helpers)
+      const buffs = shareOf(bot, request, helpers)
       const coats = Boolean(bot.job.coats) && request.common
-      if (buffs.length || coats) bot.orderBuffs(buffs, { askerId: asker.accountId, everyone: request.everyone, coats })
+      if (buffs.length || coats) orderBuffs(bot, buffs, { askerId: asker.accountId, everyone: request.everyone, coats })
       if (!buffs.length) {
         if (coats) reply("Coating up!")
         // With nobody to cast it, the first bot that would otherwise have it says so for the party.
-        else if (asked || (!shareBuffs(request, helpers.map(other => ({ knows: buff => other.canGive(buff) }))).size
-          && [...shareBuffs(request, helpers.map(other => ({ bot: other, knows: buff => other.knowsBuff(buff) }))).keys()][0]?.bot === bot)) reply(bot.excuse(request))
+        else if (asked || (!shareBuffs(request, helpers.map(other => ({ knows: buff => canGive(other, buff) }))).size
+          && [...shareBuffs(request, helpers.map(other => ({ bot: other, knows: buff => knowsBuff(other, buff) }))).keys()][0]?.bot === bot)) reply(excuse(bot, request))
       } else reply(request.common ? "Buffs coming right up!" : `${listBuffs(buffs)}, coming up!`)
       break
     }

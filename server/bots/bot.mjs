@@ -26,8 +26,8 @@ import {
   applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor,
 } from "./progression.mjs"
 import {
-  afterCastDelays, buffsLeft, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem,
-  missingItemCauses, orderedBuff, partyAllies, regroupAfterDefeat, reuseDelays, visibleMonsters,
+  afterCastDelays, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses,
+  regroupAfterDefeat, reuseDelays, visibleMonsters,
 } from "./combat.mjs"
 import {
   canReach, cutOff, distance, facingAfter, facingDirection, findNamedNpc, findReachablePortal, followRoute,
@@ -44,14 +44,14 @@ import {
 import { routineRole } from "./world.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./adventures.mjs"
 import { lines, readableChat } from "./social.mjs"
-import { buffOrder, listBuffs, shareBuffs, supportBuffs } from "./buffs.mjs"
+import { supportBuffs } from "./buffs.mjs"
 import {
   canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, searchWaypoints,
   spawnArea, worldHuntRules,
 } from "./mvps.mjs"
 import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
-import { emperiumId, forbiddenInCastle, isCastleMap, siegeEnemy, siegeView } from "./siege.mjs"
+import { emperiumId, isCastleMap, siegeEnemy, siegeView } from "./siege.mjs"
 import { castleWaypoint } from "./castles.mjs"
 import {
   blockedForMs, edgeKey, nearestSpot, planWorldRoute, renewRoute, stepFailing, worldCostsFrom,
@@ -72,6 +72,7 @@ import {
   chat, greet, handleCommand, onGuildChat, onGuildInvite, onPartyChat, onPartyInvite, onPublicChat, onWhisper,
   partyLeader, withParty,
 } from "./player/chat.mjs"
+import { canGive, forStranger, openBuffOrder, orderBuffs, serveBuffOrder, shareOf } from "./player/help.mjs"
 
 // Landmark NPC sprites in Prontera / Alberta / Endless Tower.
 const npcSprites = {
@@ -1494,107 +1495,11 @@ export class Bot {
     return applyWorldCommand(this, command, partyLeader(this), (order, from) => handleCommand(this, order, from))
   }
 
-  /** Whether this bot has one of the buffs players ask for: it knows it, its owner allows it and so does the map. */
-  knowsBuff(buff) {
-    return this.learnedSkills.has(buff.skill) && !(isCastleMap(this.map) && forbiddenInCastle.has(buff.skill)) && !this.companion?.settings?.disabledSkills?.includes(buff.skill)
-  }
-
-  /** Whether it can cast that buff now: it has the SP and the bottle for it, and for a song an instrument or a whip in hand. */
-  canGive(buff) {
-    return this.knowsBuff(buff) && this.sp >= buff.sp && (!buff.item || Boolean(findItem(this.inventory, buff.item)))
-      && (buff.reach !== "song" || [...this.inventory.values()].some(item => item.equipped & wear.rightHand))
-  }
-
-  /** What to say to a request this bot gives nothing of: the buff is not its own, or it cannot cast it just now. */
-  excuse(request) {
-    return shareBuffs(request, [{ knows: buff => this.knowsBuff(buff) }]).size ? "I can't right now, sorry." : "I don't have that one, sorry."
-  }
-
-  /**
-   * What this bot casts of a request when `helpers` share it out (bots/buffs.mjs `shareBuffs`).
-   * @param {any} request
-   * @param {Bot[]} helpers
-   */
-  shareOf(request, helpers) {
-    const shares = shareBuffs(request, helpers.map(bot => ({ bot, knows: buff => bot.canGive(buff) })))
-    return [...shares].find(([helper]) => helper.bot === this)?.[1] ?? []
-  }
-
-  /** Takes an order on, up to a few at a time, each with twenty seconds of its own to be cast in. The same again while it waits, or within three seconds, is one. */
-  orderBuffs(buffs, options) {
-    const now = Date.now()
-    const same = order => order.askerId === options.askerId && order.buffs.length === buffs.length && buffs.every(buff => order.buffs.includes(buff))
-    if (this.buffOrders.length >= 4 || this.buffOrders.some(same) || (this.lastBuffOrder && now - this.lastBuffOrderAt < 3000 && same(this.lastBuffOrder))) return
-    this.lastBuffOrder = buffOrder(buffs, { until: now + 20000 * (this.buffOrders.length + 1), ...options })
-    this.lastBuffOrderAt = now
-    this.buffOrders.push(this.lastBuffOrder)
-    this.wake()
-  }
-
   /** Renews this bot's share of the common buffs on a whole squad of bots, before a fight. */
   refreshBuffs(squad, until) {
-    const buffs = this.shareOf({ buffs: [], common: true }, squad)
+    const buffs = shareOf(this, { buffs: [], common: true }, squad)
     const coats = Boolean(this.job.coats)
-    if (buffs.length || coats) this.orderBuffs(buffs, { askerId: this.accountId, everyone: true, coats, until })
-  }
-
-  /** Whether this bot can stop for a player outside its party. */
-  freeToHelp() {
-    return !this.dead && !this.session.idle && Boolean(this.position) && !withParty(this) && !this.errand && !this.guildOrder
-      && !this.busyDialog && !this.marketOpen && !this.worldTrade && this.plan.role !== "battleground"
-      && !isCastleMap(this.map) && Date.now() - this.lastHitAt > 5000
-  }
-
-  /** The buffs of a request this bot can put on someone outside its party. */
-  forStranger(request) {
-    return this.shareOf(request, [this]).filter(buff => buff.reach === "anyone" || buff.reach === "song")
-  }
-
-  /**
-   * Takes up a request for buffs in public chat. A party's own bots answer its members; anyone else gets the bot they
-   * name, or the free one nearby that knows the most of what they ask for. Every bot that hears a line comes here, so
-   * the first to hear it decides for all. Returns whether the line needs no other answer.
-   */
-  onBuffRequest(event, speaker) {
-    const heard = this.crew.hearBuffRequest(event)
-    if (!heard.request) return false
-    const { request, named } = heard
-    if (this.party?.members.has(speaker.id)) {
-      if (named && named !== this.plan.name) return true
-      handleCommand(this, { action: "buff", targetBot: named, raw: heard.line }, speaker.name)
-      return true
-    }
-    heard.handled ??= this.findHelper(request, speaker, named)
-    return heard.handled
-  }
-
-  /** Has the best bot near a player outside its party cast what they ask for. False when none here can. */
-  findHelper(request, speaker, named) {
-    const near = this.crew.population.onMap(this.map).filter(bot => bot.position && distance(bot.position, speaker.position) <= 9)
-    // Their own party's bots have heard them too.
-    if (!named && near.some(bot => bot.party?.members.has(speaker.id) && bot.shareOf(request, [bot]).length)) return true
-    const helper = near.filter(bot => (!named || bot.plan.name === named) && bot.freeToHelp())
-      .map(bot => ({ bot, count: bot.forStranger(request).length }))
-      .filter(({ count }) => count)
-      .sort((a, b) => b.count - a.count || distance(a.bot.position, speaker.position) - distance(b.bot.position, speaker.position))[0]?.bot
-    if (!helper) return false
-    const buffs = helper.forStranger(request)
-    helper.orderBuffs(buffs, { askerId: speaker.id })
-    if (this.crew.pacerFor(this.map).take(helper.plan.name)) this.crew.later(() => helper.say(`${listBuffs(buffs)}, coming up!`), between(400, 900, this.random))
-    return true
-  }
-
-  /** Takes up a whispered request from someone outside the party, and returns the answer. */
-  helpWhisperer(request, asker) {
-    const buffs = this.forStranger(request)
-    if (!buffs.length) {
-      const own = this.shareOf(request, [this])
-      return own.length ? `I can only cast ${listBuffs(own)} for my own party. Send me an invite!` : this.excuse(request)
-    }
-    if (!this.freeToHelp()) return "I can't right now, sorry."
-    if (!asker?.position || distance(asker.position, this.position) > 9) return "Come and stand by me, then ask again."
-    this.orderBuffs(buffs, { askerId: asker.id })
-    return `${listBuffs(buffs)}, coming up!`
+    if (buffs.length || coats) orderBuffs(this, buffs, { askerId: this.accountId, everyone: true, coats, until })
   }
 
   resetGuild() {
@@ -2184,44 +2089,10 @@ export class Bot {
       spare: this.spared.size ? this.spared : undefined,
       quarry: ["quest", "adventure", "gear"].includes(this.errand?.kind) && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
     }
-    ctx.buffOrder = this.openBuffOrder(ctx)
+    ctx.buffOrder = openBuffOrder(this, ctx)
     ctx.forceBuff = Boolean(ctx.buffOrder?.coats)
     // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
     return siegeView(ctx, { guildId: this.guildId, allies: this.siegeAllies(), siege: this.siege })
-  }
-
-  /** The order this bot is casting, once those that are done or out of time are put away. */
-  openBuffOrder(ctx) {
-    for (; this.buffOrders.length; this.buffOrders.shift()) {
-      const order = this.buffOrders[0]
-      if (ctx.now >= order.until) continue
-      if (order.coats || this.pendingMark?.order === order || buffsLeft({ ...ctx, buffOrder: order }, partyAllies(ctx)).length) return order
-    }
-    return undefined
-  }
-
-  /**
-   * Keeps a bot that plays a song for someone outside its party where it stands until the encore is over, and ends
-   * the song then: left to its routine it would walk off playing. False when it plays none, or has a fight on.
-   */
-  playOn(now) {
-    if (!this.encoreUntil || visibleMonsters(this.combatContext(now, this.position), 7).length) return false
-    const performing = now < this.performingUntil
-    if (performing && now < this.encoreUntil) return true
-    this.encoreUntil = 0
-    if (performing && this.learnedSkills.has(skills.adaptation)) this.executeAction({ type: "useSkill", skill: skills.adaptation, level: 1, targetId: this.accountId, tag: "cancelSong" }, now)
-    return performing
-  }
-
-  /** Casts what someone outside the party asked for. False when there is nothing (left) to cast. */
-  serveBuffOrder(now) {
-    if (!this.position || this.dead) return false
-    if (!this.buffOrders.length) return this.playOn(now)
-    const ctx = this.combatContext(now, this.position)
-    if (!ctx.buffOrder) return this.playOn(now)
-    const action = now >= this.castingUntil && orderedBuff(ctx, partyAllies(ctx))
-    if (action) this.executeAction(action, now)
-    return true
   }
 
   /** Runs the Alchemist/Creator's active Homunculus independently alongside the master's turn. */
@@ -4754,7 +4625,7 @@ export class Bot {
     const now = Date.now()
     train(this, now)
     if (this.strandedRescue(now)) return this.pause(1500)
-    if (this.serveBuffOrder(now)) return this.pause(450)
+    if (serveBuffOrder(this, now)) return this.pause(450)
     if (workshopTick(this, now)) return this.pause(1200)
     if (now >= this.foundingUntil && marketTick(this, now, {
       keep: () => this.keptItems(), occupied: () => this.occupiedPlayerPositions(),
@@ -4863,8 +4734,8 @@ export class Bot {
       // As players expect of a Priest: every common buff that one person lacks, and a Heal for the hurt. Someone
       // who has them all is left alone.
       const hurt = target.maxHp > 0 && target.hp < target.maxHp
-      const heal = supportBuffs.filter(buff => hurt && buff.id === "heal" && this.canGive(buff))
-      this.orderBuffs([...heal, ...this.forStranger({ buffs: [], common: true })], { askerId: target.id, refresh: false })
+      const heal = supportBuffs.filter(buff => hurt && buff.id === "heal" && canGive(this, buff))
+      orderBuffs(this, [...heal, ...forStranger(this, { buffs: [], common: true })], { askerId: target.id, refresh: false })
       chat(this, 0.12)
       return this.pause(between(9000, 20000, this.random))
     }
