@@ -71,7 +71,7 @@ The installers are not signed yet. Until they are:
 
 - **Windows** shows "Windows protected your PC" (SmartScreen) on the first run: **More info**, then **Run anyway**.
 - **macOS** refuses to open an app from an unidentified developer: right-click it and choose **Open**, or allow it in **System Settings → Privacy & Security**.
-- **Linux** needs the AppImage made executable (`chmod +x`).
+- **Linux** needs the AppImage made executable (`chmod +x`). It brings its own copy of the FUSE library (`toolsets` in `electron-builder.yml`), so nothing else has to be installed; where FUSE is missing altogether, as in some containers, start it with `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 What signing takes:
 
