@@ -8,6 +8,7 @@ import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 import { icon } from "./icons.mjs"
 import { ask } from "./menu.mjs"
+import { attackSpeed } from "./status.mjs"
 import { createWindow } from "./window.mjs"
 
 const aiStorageKey = "bifrost.mercenary.ai"
@@ -95,7 +96,7 @@ export function createMercenary({ state, session, locale, assets, onCastSkill })
       meter("HP", m.hp ?? 0, m.maxHp ?? 0, "hp"),
       meter("SP", m.sp ?? 0, m.maxSp ?? 0, "sp"))
     const figures = [
-      ["ATK", m.atk], ["MATK", m.matk], ["HIT", m.hit], ["CRIT", m.crit], ["DEF", m.def], ["MDEF", m.mdef], ["FLEE", m.flee], ["ASPD", m.aspd],
+      ["ATK", m.atk], ["MATK", m.matk], ["HIT", m.hit], ["CRIT", m.crit], ["DEF", m.def], ["MDEF", m.mdef], ["FLEE", m.flee], ["ASPD", m.aspd === undefined ? undefined : attackSpeed(m.aspd)],
       [ui.mercenary.loyalty, m.faith], [ui.mercenary.kills, m.kills], [ui.mercenary.calls, m.calls],
     ].filter(([, value]) => value !== undefined)
     const stats = el("div", { class: "homun-stats" }, ...figures.map(([label, value]) => el("div", { class: "homun-stat" },

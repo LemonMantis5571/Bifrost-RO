@@ -7,6 +7,7 @@ import { ui } from "../strings.mjs"
 import { el, fill } from "./dom.mjs"
 import { icon } from "./icons.mjs"
 import { askText } from "./menu.mjs"
+import { attackSpeed } from "./status.mjs"
 import { createWindow } from "./window.mjs"
 
 const aiStorageKey = "bifrost.homunculus.ai"
@@ -150,7 +151,7 @@ export function createHomunculus({ state, session, locale, assets, onCastSkill }
 
     const statPairs = [
       ["ATK", h.atk], ["MATK", h.matk], ["HIT", h.hit], ["CRIT", h.crit],
-      ["DEF", h.def], ["MDEF", h.mdef], ["FLEE", h.flee], ["ASPD", h.aspd],
+      ["DEF", h.def], ["MDEF", h.mdef], ["FLEE", h.flee], ["ASPD", h.aspd === undefined ? undefined : attackSpeed(h.aspd)],
     ].filter(([, v]) => v !== undefined)
     const stats = statPairs.length
       ? el("div", { class: "homun-stats" }, ...statPairs.map(([k, v]) => el("div", { class: "homun-stat" },

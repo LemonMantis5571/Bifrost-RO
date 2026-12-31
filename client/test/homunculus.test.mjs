@@ -49,6 +49,14 @@ test("Feed and Follow reach the homunculus that is out, and are off while it is 
   assert.deepEqual([ui.homunculus.feed, ui.homunculus.follow].map(text => buttons(text)[0].disabled), [true, true])
 })
 
+test("its attack speed is shown as players count it, and 0 while it is vaporized", t => {
+  const { state, win } = open(t, { homunculus: { aspd: 627 } })
+  const speed = () => win.root.querySelectorAll("div").find(node => node.className === "homun-stat" && node.children[0].textContent === "ASPD").children[1].textContent
+  assert.equal(speed(), "137")
+  state.apply({ type: "homunInfo", name: "Lif", vaporized: true, alive: true, level: 10, hp: 200, maxHp: 200, sp: 40, maxSp: 40, aspd: 0 })
+  assert.equal(speed(), "0")
+})
+
 test("a skill point raises only a skill the server would raise, and only a learned active skill can be used", t => {
   const { state, sent, cast, buttons, press } = open(t)
   assert.equal(buttons("+").length, 1)

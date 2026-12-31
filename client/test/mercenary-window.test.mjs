@@ -76,6 +76,12 @@ test("a skill is used in a fight only once it is ticked, and the tick is kept", 
   assert.deepEqual(aimed, [8201], "by hand, the player aims it")
 })
 
+test("its attack speed is shown as players count it, not as the delay the server sends", t => {
+  const { win } = hire(t, { aspd: 700 })
+  const row = win.root.querySelectorAll("div").find(node => node.children.length === 2 && node.children[0].textContent === "ASPD")
+  assert.equal(row.children[1].textContent, "130")
+})
+
 test("a mercenary is let go only when the question is answered with OK", t => {
   const { sent, press } = hire(t)
   press(ui.mercenary.dismiss)
