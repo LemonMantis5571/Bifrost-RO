@@ -32,7 +32,7 @@ import { supportBuffs } from "./buffs.mjs"
 import { noteBossDanger } from "./mvps.mjs"
 import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
-import { emperiumId, isCastleMap } from "./siege.mjs"
+import { isCastleMap } from "./siege.mjs"
 import { npcSprites, planWorldRoute, worldCostsFrom } from "./travel.mjs"
 import { noteGroundProtection } from "./biolab.mjs"
 import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell } from "./cities.mjs"
@@ -56,6 +56,7 @@ import { endErrand, errandTick, keptItems, startErrand } from "./player/errands.
 import { partyTick } from "./player/party.mjs"
 import { gearPlan, upgradeEquipment } from "./player/gear.mjs"
 import { questNews } from "./player/questing.mjs"
+import { guildTick, resetGuild } from "./player/guild.mjs"
 
 export class Bot {
   /** @type {Record<string, any> & { bots: Bot[] }} what the bots of this run share */
@@ -1246,7 +1247,7 @@ export class Bot {
         break
       case "guildInfo":
       case "guildBelong":
-        if (this.guildId !== (event.guildId || 0)) this.resetGuild()
+        if (this.guildId !== (event.guildId || 0)) resetGuild(this)
         this.guildId = event.guildId || 0
         this.guildName = event.name
         this.guildMaster = event.masterCharId === this.session.characterId || event.master === true
@@ -1264,7 +1265,7 @@ export class Bot {
       case "guildLeave":
         // guildLeave names the character that left or was expelled; guildBroken is the whole guild gone.
         if ((event.type === "guildBroken" && event.result === 0) || event.charId === this.session.characterId) {
-          this.resetGuild()
+          resetGuild(this)
         }
         break
       case "partyInvite":
@@ -1470,22 +1471,6 @@ export class Bot {
     if (buffs.length || coats) orderBuffs(this, buffs, { askerId: this.accountId, everyone: true, coats, until })
   }
 
-  resetGuild() {
-    this.guildId = 0
-    this.guildMaster = false
-    this.guildRivals = undefined
-    this.guildSize = undefined
-    this.guildPoints = undefined
-    this.guildRefresh = 0
-    this.approved = false
-    this.guildOrder = undefined
-    this.guildAllies = new Set()
-    this.guildName = undefined
-    this.guildEmblem = undefined
-    this.knownRelations = undefined
-    this.lastCampaign = undefined
-  }
-
   /**
    * Signs the bot in when its turn in the line comes, and after a failure again, up to `attempts` times with a
    * growing wait between them. The login server remembers an account for a few seconds after it leaves, and
@@ -1522,7 +1507,7 @@ export class Bot {
     this.entering = true
     // A disconnected bot may have been expelled while offline. Re-establish membership from server
     // packets before accepting new orders, rather than retaining a stale guild or its orders.
-    this.resetGuild()
+    resetGuild(this)
     const { plan } = this
     this.session.connect(this.crew.token, plan.username, plan.password)
     const list = await this.until(event => event.type === "characters", "the character list")
@@ -1565,57 +1550,6 @@ export class Bot {
     this.target = undefined
     if (order && this.sitting && !this.dead) this.session.sit(false)
     this.wake()
-  }
-
-  /** Guild orders take priority over party following, and survive a respawn until cancelled or dismissed. */
-  async guildTick() {
-    const now = Date.now(), order = this.guildOrder
-    if (order.automatic && (this.companion?.owner || this.companion?.pending || this.party)) {
-      this.campaignOrder(undefined)
-      return
-    }
-    if (order.automatic && this.dead) {
-      if (now - this.deadSince >= 4000) this.session.respawn()
-      return this.pause(1000)
-    }
-    if (!this.position) return this.pause(500)
-    const traveling = this.map !== order.map || order.action === "retreat"
-    const context = combatContext(this, now, this.position)
-    if (order.action === "retreat") context.stance = "passive"
-    const survival = decideSurvival({ ...context, traveling })
-    if (survival) {
-      executeAction(this, survival, now)
-      return this.pause(500)
-    }
-    if (this.dead || now < this.castingUntil) return this.pause(500)
-    if (this.map !== order.map) {
-      const going = await travelStep(this, order.map, now)
-      // Niflheim without a Butterfly Wing, for one: no way leads out, and the bot stood still for the whole war.
-      // It goes on with its own life there instead, until it is on another map (guilds.mjs).
-      if (!going && order.automatic && this.route && !this.route.step) {
-        this.stranded = this.map
-        this.campaignOrder(undefined)
-      }
-      return this.pause(650)
-    }
-    // Fight in the current room before moving onward. Retreat skips attacks, while rally and defend
-    // keep combat near the ordered point instead of chasing enemies around the castle.
-    const atGoal = distance(this.position, order.point) <= 6
-    if (order.action !== "retreat" && (order.action === "siege" || atGoal)) {
-      tickHomunculus(this, now, order.point)
-      const view = combatContext(this, now, order.point)
-      if (order.action !== "siege") {
-        view.units = new Map([...view.units].filter(([, unit]) => unit.job !== emperiumId
-          && (unit.kind !== 5 || (unit.position && distance(unit.position, order.point) <= 10))))
-      }
-      const action = decideAction(view)
-      if (action) {
-        executeAction(this, action, now)
-        return this.pause(450)
-      }
-    }
-    if (!atGoal) walkToward(this, order.point)
-    return this.pause(650)
   }
 
   // ---- errands (bots/errands.mjs) ----
@@ -1903,7 +1837,7 @@ export class Bot {
           }
           await this.battleTick()
         } else if (this.guildOrder && this.guildId) {
-          await this.guildTick()
+          await guildTick(this)
         } else if (withParty(this)) {
           const settings = this.companion?.settings
           const now = Date.now()
