@@ -23,6 +23,8 @@
     "server/bots/social.mjs",
     "server/bots/workshop.mjs",
     "server/bots/world.mjs",
+    "server/bots/battle-news.mjs",
+    "server/bots/battle-turns.mjs",
     "server/bots/player/statuses.mjs",
     "server/bots/player/place.mjs",
     "server/bots/player/trace.mjs",

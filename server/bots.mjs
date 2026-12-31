@@ -23,9 +23,7 @@ import {
   homunculusTemplates, huntZones, jobOf, jobs, levelOf, places, planBattlegroundRoster, planRoster, quote, roles,
   seeded, setupStatements, skills, townSpots, townZones, wear, worldZoneFor,
 } from "./bots/builds.mjs"
-import {
-  battlegroundQueues, chooseForQueue, freshTeamPlan, isBattlegroundMap, queueForMap, queueWants, withBattlefieldWalls,
-} from "./bots/battle.mjs"
+import { freshTeamPlan, withBattlefieldWalls } from "./bots/battle.mjs"
 import { createAidPlan } from "./bots/recovery.mjs"
 import { loadCombatData } from "./bots/elements.mjs"
 import { decideAction, decideHomunculus, decideSurvival, findItem, visibleMonsters } from "./bots/combat.mjs"
@@ -40,6 +38,8 @@ import { readBuffRequest } from "./bots/buffs.mjs"
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { worldHuntRules } from "./bots/mvps.mjs"
 import { between } from "./bots/random.mjs"
+import { createBattleNews } from "./bots/battle-news.mjs"
+import { battlegroundTurns } from "./bots/battle-turns.mjs"
 import { Bot } from "./bots/bot.mjs"
 import { loadCastleWarps, loadRoomWarps } from "./bots/castles.mjs"
 import {
@@ -262,42 +262,8 @@ export async function runBots({
   // `telemetry` (bots/telemetry.mjs) is optional; without it the hooks below do nothing.
   const trace = (kind, who, data) => telemetry?.emit(kind, who, { hunt: changing.activeHunt?.id, ...data })
 
-  // Battleground news for the host's terminal, gathered over a few seconds so a whole team is one line.
-  const battleNews = new Map()
-  const reportBattle = (key, line) => {
-    const entry = battleNews.get(key) ?? { names: new Set(), timer: undefined }
-    battleNews.set(key, entry)
-    return name => {
-      entry.names.add(name)
-      clearTimeout(entry.timer)
-      entry.timer = setTimeout(() => {
-        const said = line(entry.names.size)
-        if (said) log(said)
-        entry.names.clear()
-      }, 4000)
-      entry.timer.unref?.()
-    }
-  }
-  // A bot that only took another's turn in a line is not news.
-  const queuedNews = new Map()
-  const queuedFor = name => {
-    if (!queuedNews.has(name)) queuedNews.set(name, reportBattle(`queued:${name}`, count => (count > 1 ? `${count} battleground bots are waiting in the ${name} queue.` : undefined)))
-    return queuedNews.get(name)
-  }
-  // The score of each match, said once however many bots see it (KVM: how many of each side still stand).
-  let lastScore = ""
-  const scoreNews = (map, lion, eagle) => {
-    const line = `${map}: Guillaume ${lion}, Croix ${eagle}.`
-    if (line !== lastScore) log(line)
-    lastScore = line
-  }
-  const enteredNews = new Map()
-  const enteredFor = map => {
-    if (!enteredNews.has(map)) enteredNews.set(map, reportBattle(`entered:${map}`, count => `${count} battleground bot${count === 1 ? "" : "s"} went into ${queueForMap(map)?.name ?? "the battle"} on ${map}.`))
-    return enteredNews.get(map)
-  }
+  const { queuedFor, enteredFor, scoreNews } = createBattleNews(log)
   const names = new Set(roster.map(bot => bot.name))
-  // Tracks which maps currently have a human player so those maps run at 1.0x full speed while empty maps stay calm.
   // Deduplicated background error reporter: logs each unique error at most once per minute instead of hiding it or flooding.
   const reportedErrors = new Map()
   const reportOnce = (scope, error) => {
@@ -308,6 +274,7 @@ export async function runBots({
     reportedErrors.set(key, now)
     log(`[${scope}] ${msg}`)
   }
+  // Tracks which maps currently have a human player so those maps run at 1.0x full speed while empty maps stay calm.
   const humanMaps = new Set()
   const refreshHumanMaps = () => {
     try {
@@ -381,44 +348,9 @@ export async function runBots({
     database(`DELETE s FROM sc_data s JOIN login l ON l.account_id = s.account_id WHERE l.userid IN (${users}) AND s.type IN (704, 705);`, root)
   }
 
-  // Battleground bots take turns. Every few seconds each queue is sent the bots it wants (battle.mjs queueWants:
-  // one short of a match while it waits for a player, then enough to fill both teams once a match is on), chosen
-  // by their part in a team and by who played longest ago (chooseForQueue). A line that waits a long time for a
-  // player lets one bot go now and then, so the faces in the queue and the lobby keep changing.
-  const rotateAfterMs = 6 * 60000
-  const rotatedAt = new Map()
-  const fillQueues = () => {
-    if (changing.stopping) return
-    const now = Date.now()
-    const online = bots.filter(bot => bot.map && !bot.session.idle)
-    const ours = new Set(online.map(bot => bot.accountId))
-    for (const queue of battlegroundQueues) {
-      const playing = online.filter(bot => queue.maps.includes(bot.map))
-      const lined = online.filter(bot => bot.assignment === queue.name && !queue.maps.includes(bot.map))
-      const players = new Set()
-      for (const bot of playing) {
-        for (const [id, camp] of bot.camps) if (camp && !ours.has(id)) players.add(id)
-      }
-      const wants = queueWants(queue, { playing: playing.length, lined: lined.length, players: players.size })
-      if (wants > 0) {
-        const free = online.filter(bot => !isBattlegroundMap(bot.map) && !bot.assignment && bot.queue === "idle"
-          && !bot.leavingSince && now >= bot.nextQueueAt)
-        const picked = chooseForQueue(free.map(bot => ({ bot, group: bot.plan.group, playedAt: bot.playedAt })), wants)
-        for (const { bot } of picked) bot.assignment = queue.name
-        continue
-      }
-      if (playing.length || now - (rotatedAt.get(queue.name) ?? 0) < 90000) continue
-      const longest = lined.filter(bot => bot.queue === "waiting" && now - bot.queueSince > rotateAfterMs)
-        .sort((a, b) => a.queueSince - b.queueSince)[0]
-      if (longest) {
-        rotatedAt.set(queue.name, now)
-        longest.leavingSince = now
-        longest.session.battlegroundLeave(queue.name)
-      }
-    }
-  }
+  const fillQueues = battlegroundTurns(bots)
   const queueTimer = battleground ? setInterval(() => {
-    try { fillQueues() } catch (error) { reportOnce("battleground queues", error) }
+    try { if (!changing.stopping) fillQueues() } catch (error) { reportOnce("battleground queues", error) }
   }, 3000) : undefined
 
   // Concurrent staggered login waves: smoothly brings up to 1,000 bots online across Rune-Midgarts
