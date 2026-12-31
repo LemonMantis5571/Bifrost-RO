@@ -99,10 +99,10 @@ export function createCommands({
       if (cur > 0) {
         lastMusicVolume = cur
         audio.set("music", 0)
-        tell("BGM muted (/bgm to restore).")
+        tell(ui.commands.musicOff)
       } else {
         audio.set("music", lastMusicVolume || defaultVolumes.music)
-        tell("BGM enabled.")
+        tell(ui.commands.musicOn)
       }
       return true
     }
@@ -111,10 +111,10 @@ export function createCommands({
       if (cur > 0) {
         lastEffectsVolume = cur
         audio.set("effects", 0)
-        tell("Sound effects muted (/sound to restore).")
+        tell(ui.commands.soundOff)
       } else {
         audio.set("effects", lastEffectsVolume || defaultVolumes.effects)
-        tell("Sound effects enabled.")
+        tell(ui.commands.soundOn)
       }
       return true
     }
@@ -122,18 +122,18 @@ export function createCommands({
       const cur = display.settings.effects ?? "full"
       const next = effectModes[(effectModes.indexOf(cur) + 1) % effectModes.length]
       display.set("effects", next)
-      tell(`Effects clarity set to ${ui.display.effectChoices[next] ?? next}.`)
+      tell(ui.commands.effects(ui.display.effectChoices[next] ?? next))
       return true
     }
     if (cmd === "/ns" || cmd === "/noshift") {
       const on = game.controls.setNoShift(!game.controls.noShift)
-      tell(on ? "No-shift (/ns) enabled: supportive skills can quick-cast onto locked enemies." : "No-shift (/ns) disabled.")
+      tell(on ? ui.commands.noShiftOn : ui.commands.noShiftOff)
       return true
     }
     if (cmd === "/exp" || cmd === "/exp reset") {
       if (cmd === "/exp reset") {
         expTracker.reset(state.self)
-        tell("Session EXP tracker reset.")
+        tell(ui.commands.expReset)
       } else {
         tell(expTracker.summary())
       }

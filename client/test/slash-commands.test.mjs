@@ -55,13 +55,14 @@ test("the dead neither sit nor stand", () => {
 })
 
 test("/bgm and /sound give back the volume they took", () => {
-  const { type, volumes } = game()
+  const { type, volumes, told } = game()
   type("/bgm")
   type("/sound")
   assert.deepEqual(volumes, { music: 0, effects: 0 })
   type("/bgm")
   type("/sound")
   assert.deepEqual(volumes, { music: 0.4, effects: 0.7 })
+  assert.deepEqual(told, [ui.commands.musicOff, ui.commands.soundOff, ui.commands.musicOn, ui.commands.soundOn])
 })
 
 test("/ex and /in keep the name, which the server's answer leaves out; /ex alone asks for the list", () => {
