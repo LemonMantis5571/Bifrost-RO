@@ -56,12 +56,13 @@ test("the player looked at last stays on show when the names of another's gear c
 
 test("Sense tells a monster's health, its defenses and what each element does to it, and then the next monster's", () => {
   const state = new GameState()
-  const win = createSense({ state, locale: {} })
+  const win = createSense({ state, locale: { entity: job => (job === 1002 ? { name: "Poring" } : undefined) } })
   const table = { water: 25, earth: 150, fire: 90, wind: 175, poison: 125, holy: 101, dark: 102, ghost: 103, undead: 104 }
   const facts = () => win.root.querySelectorAll("span").map(node => node.textContent).join(" ")
   const shares = () => win.root.querySelectorAll("strong").map(node => node.textContent)
   state.apply({ type: "monsterInfo", job: 1002, level: 1, size: 1, hp: 12345, def: 7, race: 3, mdef: 5, element: 1, table })
   assert.ok(win.isOpen)
+  assert.equal(win.root.querySelectorAll("div").find(node => node.className === "sense-title").textContent, "Poring (Lv. 1)")
   for (const fact of [/\b12,345\b/, /\b7\b/, /\b5\b/]) assert.match(facts(), fact)
   assert.deepEqual(shares(), Object.values(table).map(share => `${share}%`))
 

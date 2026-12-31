@@ -76,7 +76,7 @@ export function createSense({ state, locale }) {
   function render() {
     const m = state.sense
     if (!m) return
-    const name = locale.monster?.(m.job)?.name || `Monster #${m.job}`
+    const name = locale.entity(m.job)?.name || `Monster #${m.job}`
     const elemType = m.element % 20
     const elemLv = Math.floor(m.element / 20) + 1
     const elemLabel = `${elementNames[elemType] ?? "Neutral"} ${elemLv}`
