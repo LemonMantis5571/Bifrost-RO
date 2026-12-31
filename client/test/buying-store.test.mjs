@@ -103,7 +103,7 @@ test("a seller sells no more than is wanted, carried and paid for, from the stac
 })
 
 test("the catalog searches stores for an item's number between two prices, and says why nothing came of it", async () => {
-  const { state, sent, button, fields, texts } = game(createSearchStore, { worldApi: { request: async () => ({ results: [] }) } })
+  const { state, sent, button, fields, texts } = game(createSearchStore, { worldApi: { request: async () => ({ entries: [] }) } })
   state.apply({ type: "searchStoreOpen", kind: 0, uses: 10 })
   await drawn()
   const search = async text => { enter(fields(ui.searchStore.itemQuery)[0], text); button(ui.searchStore.search).click(); await drawn() }
@@ -118,6 +118,19 @@ test("the catalog searches stores for an item's number between two prices, and s
   await drawn()
   assert.ok(texts("p").includes(ui.searchStore.failed[2]))
   assert.ok(!texts("p").includes(ui.searchStore.noMatch))
+})
+
+test("the catalog finds an item by its name, which it looks up in the Atlas", async () => {
+  const asked = []
+  const request = async path => { asked.push(path); return { entries: [{ kind: "item", id: 501, name: "Red Potion" }, { kind: "item", id: 502, name: "Red & Blue" }] } }
+  const { state, sent, button, fields } = game(createSearchStore, { worldApi: { request } })
+  state.apply({ type: "searchStoreOpen", kind: 0, uses: 10 })
+  await drawn()
+  enter(fields(ui.searchStore.itemQuery)[0], " red & ")
+  button(ui.searchStore.search).click()
+  await drawn()
+  assert.deepEqual(asked, ["search?q=red%20%26&kind=item&offset=0"])
+  assert.deepEqual(sent, [["searchStore", { searchType: 0, minPrice: 0, maxPrice: 0, items: [501, 502] }]])
 })
 
 test("a store the catalog found is located, more are asked for while there are more, and closing ends the search once", async () => {

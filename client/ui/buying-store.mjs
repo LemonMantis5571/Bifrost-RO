@@ -266,10 +266,11 @@ export function createSearchStore({ state, locale, assets, session, worldApi, on
     let ids = []
     if (/^\d+$/.test(trimmed)) {
       ids = [Number(trimmed)]
-    } else if (trimmed && worldApi?.search) {
+    } else if (trimmed) {
       try {
-        const data = await worldApi.search(trimmed, "item", 1, 10)
-        ids = (data?.results ?? []).map(entry => Number(entry.id)).filter(n => n > 0).slice(0, 10)
+        // Names are looked up in the Atlas, which knows every item of the server.
+        const data = await worldApi.request(`search?q=${encodeURIComponent(trimmed)}&kind=item&offset=0`)
+        ids = (data?.entries ?? []).map(entry => Number(entry.id)).filter(n => n > 0).slice(0, 10)
       } catch {
         ids = []
       }
