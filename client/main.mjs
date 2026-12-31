@@ -48,7 +48,7 @@ import { createGuild } from "./ui/guild.mjs"
 import { createEmblems } from "./guild-emblems.mjs"
 import { createQuestTracking } from "./quest-tracking.mjs"
 import { parseSlash } from "./chat-commands.mjs"
-import { emotionCommand, emotionPauseMs } from "./emotions.mjs"
+import { emotionCommand } from "./emotions.mjs"
 import { createEmotions } from "./ui/emotions.mjs"
 import { createToggles } from "./toggles.mjs"
 import { createChatRoom } from "./ui/chatroom.mjs"
@@ -82,6 +82,7 @@ import { showSigns } from "./game/signs.mjs"
 import { tellFeedback } from "./game/feedback.mjs"
 import { createItemActions } from "./game/items.mjs"
 import { createServerQuestions } from "./game/questions.mjs"
+import { createSpeech } from "./game/speech.mjs"
 
 // Keeps a combo skill pressed before its window opens (client/combos.mjs).
 const comboGate = createComboGate()
@@ -268,20 +269,6 @@ async function start() {
   }
   // The party and guild of the players nearby (client/player-names.mjs).
   const playerNames = createPlayerNames({ request: id => session.askName(id), ready: () => !game.hud?.root.hidden, inView: id => state.entities.has(id) })
-  // The server answers a whisper without saying whom it was for, so the last one is remembered.
-  let lastWhisper = ""
-  function sendWhisper(name, text) {
-    if (name.toLowerCase() === state.self.name.toLowerCase()) return tell(ui.chat.whisperSelf)
-    if (!unmuted()) return
-    lastWhisper = name
-    questions.whispered()
-    try {
-      session.whisper(name, text)
-      state.sentWhisper(name, text)
-    } catch (error) {
-      tell(error.message)
-    }
-  }
   const nameOf = id => locale.item(id).name
   // MC_CHANGECART, and the base level each cart needs to be above, from rAthena's clif_parse_ChangeCart
   // (Pre-Renewal: carts 1 to 5).
@@ -638,8 +625,7 @@ async function start() {
         windows.storage.showLog(event.entries)
         break
       case "whisperResult":
-        if (event.result === 0 || questions.refused()) break
-        if (lastWhisper) tell((ui.chat.whisperFailed[event.result] ?? ui.chat.whisperFailed[1])(lastWhisper))
+        whisperAnswered(event.result)
         break
       case "battlegroundQueue":
         if (event.name) questions.ask("battleground", "queue", event.name, event.waiting)
@@ -798,6 +784,7 @@ async function start() {
   // session answers whatever a player's can be asked, so the rest of the client need not tell them apart.
   const watch = watching ? new WatchSession(onSessionEvent, { invite }) : undefined
   const session = /** @type {GameSession} */ (/** @type {any} */ (watch) ?? new GameSession(loginCodec, onSessionEvent, { comboGate }))
+  const { unmuted, sendWhisper, whisperAnswered, showEmotion } = createSpeech({ state, tell, questions, session })
   showSigns({ locale, state, scene, windows, tell, session })
   let spectatePanel
 
@@ -1372,23 +1359,6 @@ async function start() {
     if (emotion === undefined) return false
     showEmotion(emotion)
     return true
-  }
-
-  // Shows an emotion, at most one a second as the server takes them (client/emotions.mjs).
-  let emotedAt = -Infinity
-  function showEmotion(id) {
-    if (performance.now() - emotedAt < emotionPauseMs) return
-    emotedAt = performance.now()
-    session.emote(id)
-  }
-
-  // A muted character's manners are below 0, the minutes left (rAthena's SC_NOCHAT). The server drops what
-  // they say without a word, so the client says why.
-  function unmuted() {
-    const manner = state.self.derived.manner ?? 0
-    if (manner >= 0) return true
-    tell(ui.manner.cannotChat(-manner))
-    return false
   }
 
   const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => game.controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })

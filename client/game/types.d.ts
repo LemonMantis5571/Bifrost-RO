@@ -13,6 +13,7 @@ import type { GameState } from "../state.mjs"
 import type { Locale } from "../i18n.mjs"
 import type { Scene } from "../render/scene.mjs"
 import type { createSkillbar } from "../ui/skillbar.mjs"
+import type { createServerQuestions } from "./questions.mjs"
 
 /** What the page has only later, or only for a while. */
 export interface Later {
@@ -43,10 +44,14 @@ export interface Parts {
   locale: Locale
   /** An item's name by its number. */
   nameOf: (id: number) => string
+  /** What only Bifrost's own scripts on the server can tell. */
+  questions: ReturnType<typeof createServerQuestions>
   /** Requests on show that the server can withdraw: a trade, an invitation. */
   requests: any[]
   scene: Scene
   session: GameSession
+  /** Shows an emotion over the character's head, by its number (client/emotions.mjs). */
+  showEmotion: (id: number) => void
   skillbar: ReturnType<typeof createSkillbar>
   state: GameState
   /** Says something to the player in the chat. */
