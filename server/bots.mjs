@@ -116,6 +116,8 @@ const npcSprites = {
  * Signs `count` bots in through the bridge at `url` (with the host's invite `token`) and keeps them busy until
  * `stop()` is called. `GameSession` reads the bridge's address from `globalThis.location`, so this runs in a
  * process of its own (scripts/bots.mjs).
+ * @param {{ url: string, token: string, count: number, root: string, log?: (message: string) => void, cells: (map: string) => Promise<any>,
+ *   roster?: any[], warps?: any, allowWarper?: boolean, battleground?: any, telemetry?: any }} options
  */
 export async function runBots({
   url, token, count, root, log = console.log, cells, roster: customRoster, warps, allowWarper = true, battleground,

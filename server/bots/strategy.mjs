@@ -33,6 +33,13 @@ export function partners(a, b, chiefs, now) {
   return strongest && strongest !== a && strongest !== b
 }
 
+/**
+ * @param {any} owners
+ * @param {number} guildId
+ * @param {any} allies
+ * @param {any} rivals
+ * @param {{ record?: any, rally?: any, now?: number, strength?: number }} [options]
+ */
 export function objective(owners, guildId, allies, rivals, { record, rally, now = Date.now(), strength = 0 } = {}) {
   const origin = record?.home ?? guildId % owners.length
   return owners.map((owner, i) => {

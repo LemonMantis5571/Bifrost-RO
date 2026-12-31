@@ -95,6 +95,8 @@ const defaultPrey = Object.freeze({ support: 6, caster: 5, ranged: 2, tank: -3, 
  * enemy's part another way (playbooks.mjs: a front line peels whoever hits its casters, an assassin dives for
  * the healers). A melee bot leaves alone an enemy who stands inside the other team's area spell. The choice
  * holds for a few seconds, as a player's does.
+ * @param {any} view
+ * @param {{ now?: number, previous?: any, melee?: boolean, dangers?: any, range?: number, prey?: Record<string, number> }} [options]
  */
 export function chooseFocus(view, { now, previous, melee = false, dangers, range = 14, prey = defaultPrey } = {}) {
   let best
@@ -478,6 +480,7 @@ export function ownBaseFor(map, arrival) {
  * are left out, and so are the camp objects that are not this bot's `duty` (dutyFor). Skills the map forbids are
  * not offered (playbooks.mjs forbiddenInBattle), nor the ones the bot's playbook `spares`.
  */
+/** @param {any} ctx @param {Record<string, any>} team the bot's side of the field, as battle-tick.mjs keeps it */
 export function battleView(ctx, {
   camp, camps, teamHealth = new Map(), teamPositions = new Map(), focus, side, field: state = freshFieldState(), reach = Infinity, around, duty, spares = [],
 }) {
@@ -486,6 +489,7 @@ export function battleView(ctx, {
   const enemy = side === "guillaume" ? "croix" : side === "croix" ? "guillaume" : undefined
   const origin = around ?? ctx.self.position
   const units = new Map()
+  /** @type {Map<number, any>} */
   const members = new Map([[ctx.self.accountId, { accountId: ctx.self.accountId, name: ctx.self.name, online: true, map: ctx.map, leader: false }]])
   // A player on the other side of KVM's walls is out of this bot's reach: one who fell waits out the match in its
   // pen, where nobody can hit, heal or join it. A Champion healed a teammate in there for 80 seconds.
@@ -534,6 +538,11 @@ export function battleView(ctx, {
  * neighbours spread out along the row instead of stacking on one cell), and how far off the nearest teammate
  * of the casting or healing rows is (`rows`, within `follow`), for a front line to wait for them. Only the
  * teammates `with` this bot count: the main body does not form up on a defender at its post, nor on a raider.
+ */
+/**
+ * @param {any} view
+ * @param {any} line
+ * @param {{ range?: number, follow?: number, with?: (member: any) => boolean }} [options]
  */
 export function teamShape(view, line, { range = 18, follow = 45, with: alongside = (..._) => true } = {}) {
   const here = view.self.position
@@ -676,7 +685,12 @@ export function castWindowMs(view, { now, lastHitAt = 0 }) {
   return archer ? 1000 : Infinity
 }
 
-/** The nearest living enemy player this bot can see, for walking towards when the class AI has nothing to do. */
+/**
+ * The nearest living enemy player this bot can see, for walking towards when the class AI has nothing to do.
+ * @param {any} view
+ * @param {number} [range]
+ * @param {{ dangers?: any, now?: number, avoidDanger?: boolean }} [options]
+ */
 export function nearestEnemy(view, range = 30, { dangers, now, avoidDanger = false } = {}) {
   let best
   for (const unit of view.units.values()) {
@@ -692,6 +706,12 @@ export function nearestEnemy(view, range = 30, { dangers, now, avoidDanger = fal
  * Steps off a tile shared with one or more teammates so bots do not stack on top of each other and soak
  * single-cell AoEs together. Returns an adjacent walkable, safe cell not occupied by any teammate, or undefined
  * when the bot is already clear.
+ * @param {any} grid
+ * @param {any} here
+ * @param {any} view
+ * @param {any} dangers
+ * @param {number} now
+ * @param {{ towards?: any }} [options]
  */
 export function unstackCell(grid, here, view, dangers, now, { towards } = {}) {
   if (!grid || !here) return undefined
@@ -726,6 +746,12 @@ export function unstackCell(grid, here, view, dangers, now, { towards } = {}) {
  * Picks a safe flanking cell around an enemy or just outside a ground AoE hazard when walking straight at the
  * focus target would step into Storm Gust / Meteor Storm / Grand Cross. Prevents melee bots from freezing idle
  * in front of an active spell.
+ * @param {any} grid
+ * @param {any} here
+ * @param {any} targetPos
+ * @param {any} dangers
+ * @param {number} now
+ * @param {{ towards?: any }} [options]
  */
 export function flankCell(grid, here, targetPos, dangers, now, { towards } = {}) {
   if (!grid || !here || !targetPos) return undefined

@@ -47,7 +47,7 @@ export const reuseDelays = new Map([[skills.soulBreaker, 3500], [skills.backStab
  * asked for a spell every half second for the whole seven seconds after each Meteor Storm. Pre-Renewal does not
  * shorten the delay by DEX; Poem of Bragi and the Kiel-D-01 card do, so a bot under them waits a little long.
  */
-export const afterCastDelays = new Map([
+export const afterCastDelays = new Map(/** @type {[number, number][]} */ ([
   [skills.magnumBreak, 2000], [skills.grandCross, 1500], [skills.pressure, 4000], [skills.spiralPierce, 2000],
   [skills.shieldChain, 1000], [skills.heal, 1000], [skills.agility, 1000], [skills.angelus, 3500], [skills.cure, 1000],
   [skills.resurrection, 3000], [skills.impositio, 3000], [skills.suffragium, 2000], [skills.statusRecovery, 2000],
@@ -59,7 +59,7 @@ export const afterCastDelays = new Map([
   [skills.frostJoke, 4000], [skills.scream, 4000], [skills.sharpShooting, 1500], [skills.windWalk, 2000],
   [skills.sonicBlow, 2000], [skills.edp, 2000], [skills.soulBreaker, 2800], [skills.slimPitcher, 1000],
   [skills.acidDemo, 1000], [skills.asuraStrike, 1000], [skills.arrowVulcan, 3000], [skills.fullStrip, 1000],
-].filter(([id]) => id !== undefined))
+]).filter(([id]) => id !== undefined))
 
 /**
  * The long casts a hit cuts off: the skills bots use whose CastTime, at the level they learn them, is a second or
@@ -156,9 +156,13 @@ export function visibleMonsters(ctx, range = 16) {
   return mobs
 }
 
-/** Collects party members visible on the same map (including self), enriched with HP, position, and dead state. */
+/**
+ * Collects party members visible on the same map (including self), enriched with HP, position, and dead state.
+ * @returns {any[]}
+ */
 export function partyAllies(ctx) {
   const { self, party, units } = ctx
+  /** @type {any[]} */
   const list = [{
     id: self.accountId,
     name: self.name,
@@ -1199,6 +1203,8 @@ export function decideHomunculus(ctx) {
 /**
  * Top-level tactical brain for one combat/support tick.
  * Returns an action object, or `undefined` when nothing urgent is needed (caller handles formation/follow/loot/idle).
+ * @param {any} ctx
+ * @returns {import("./types.d.ts").BotAction | undefined}
  */
 export function decideAction(ctx) {
   const survival = decideSurvival(ctx)

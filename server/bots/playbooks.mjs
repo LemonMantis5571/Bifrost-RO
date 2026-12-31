@@ -346,6 +346,10 @@ const enemiesOf = ctx => [...ctx.units.values()].filter(unit => unit.player && !
 /**
  * The self buff this bot should put up now, if one is missing: its playbook's `buffs` in order. Buffs marked
  * `fight` wait until an enemy is in sight (`fighting`).
+ * @param {any} ctx
+ * @param {any} playbook
+ * @param {{ fighting?: boolean, lastMoves?: any }} [options]
+ * @returns {import("./types.d.ts").BotAction | undefined}
  */
 export function nextBuff(ctx, playbook, { fighting = false, lastMoves } = {}) {
   for (const entry of playbook?.buffs ?? []) {
@@ -383,6 +387,10 @@ const passes = (entry, unit, ctx, team) => {
  * reach and whose conditions hold. `focus` is the enemy player the bot fights, `team` its team's shared plan
  * (battle.mjs freshTeamPlan: Lex Aeterna marks and the area spells it has down), `lastMoves` when it last used
  * each skill. Moves never walk: a target out of reach is left to the class AI and the formation.
+ * @param {any} ctx
+ * @param {any} playbook
+ * @param {{ focus?: any, team?: any, lastMoves?: any }} [options]
+ * @returns {import("./types.d.ts").BotAction | undefined}
  */
 export function battleMove(ctx, playbook, { focus, team, lastMoves } = {}) {
   const { self, now } = ctx

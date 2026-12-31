@@ -15,6 +15,7 @@ const menu = options => new RegExp(`^(${options.join("|")})$`)
  * offer) for EXP as well. `hunts` are where its monster lives, the NPC's own field unless said otherwise; each is a
  * spot in the open on the server's map cache, joined to the NPC's place.
  */
+/** @param {any} giver */
 const collection = ({ npc, map, x, y, levels, quests, mob, monster, item, hunts, offer }) => ({
   npc, map, x, y, levels, quests, mob, monster, item, hunts,
   take: count => menu([...greetings, offer ?? `Hunt ${monster}`, `${count} .+`]),

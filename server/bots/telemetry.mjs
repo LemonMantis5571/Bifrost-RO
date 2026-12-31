@@ -13,6 +13,7 @@ const stamp = (date = new Date()) => date.toISOString().replace(/[:.]/g, "-").sl
  * A recorder for one run. `dir` is where `<run>.jsonl` goes (omit it to keep events in memory only, as the tests
  * do), `clock` is Date.now unless a test gives its own, `keep` bounds the events held in memory, and `echo` is
  * called with each event (the harness prints the important ones).
+ * @param {{ dir?: string, run?: string, clock?: () => number, keep?: number, echo?: (event: any) => void }} [options]
  */
 export function createTelemetry({ dir, run = stamp(), clock = Date.now, keep = 200000, echo } = {}) {
   const began = clock()
@@ -44,7 +45,7 @@ export function createTelemetry({ dir, run = stamp(), clock = Date.now, keep = 2
       return events.filter(event => (kind.endsWith(".") ? event.kind.startsWith(kind) : event.kind === kind))
     },
     close() {
-      return new Promise(resolve => (stream ? stream.end(resolve) : resolve()))
+      return /** @type {Promise<void>} */ (new Promise(resolve => (stream ? stream.end(resolve) : resolve())))
     },
   }
   telemetry.emit("run.start", "run", { wall: began, run })

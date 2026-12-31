@@ -83,6 +83,8 @@ export const difficulty = mob => mob.hp / 100000 + mob.atk[1] / 1500 + mob.level
  * (`travel(from, to)` is the route's cost, undefined when there is no way), with a small push towards the easier
  * ones first so a squad warms up. Every entry is `{ mob, spawn, cost }`. `only` limits it to those ids, `exclude`
  * leaves some out, `limit` stops after so many.
+ * @param {any} catalog
+ * @param {{ start?: any, travel?: (from: any, to: any) => number | undefined, only?: number[], exclude?: number[], limit?: number, easyFirst?: number }} [options]
  */
 export function planCampaign(catalog, { start, travel, only, exclude = [], limit = Infinity, easyFirst = 0.6 } = {}) {
   const left = []
@@ -271,6 +273,9 @@ export function reachableCells(grid, from, gates = []) {
  * leaves no gap. Stops are the reachable cells nearest a lattice, joined by always going to the nearest one next.
  * `coverage` is the share of the area's reachable cells the stops reach, which is below 1 only when `limit` cut
  * the tour short.
+ * @param {any} grid
+ * @param {any} from
+ * @param {{ radius?: number, area?: any, limit?: number, gates?: any[] }} [options]
  */
 export function searchWaypoints(grid, from, { radius = 11, area, limit = 400, gates = [] } = {}) {
   const box = area ?? { x0: 0, x1: grid.width - 1, y0: 0, y1: grid.height - 1 }

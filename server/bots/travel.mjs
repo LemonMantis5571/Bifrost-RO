@@ -793,6 +793,7 @@ export function nearestSpot(spots, position) {
  * Returns `{ cost, steps }` where each step is one concrete action (`portal`, `npc`, `butterflyWing`, or `warper`),
  * or `undefined` when the destination is quest-locked or unreachable without a custom Warper.
  */
+/** @param {any} graph @param {string} fromMap @param {string} toMap @param {any} [options] what searchWorld takes */
 export function planWorldRoute(graph, fromMap, toMap, options = {}) {
   const start = normalizeMapName(fromMap)
   const rawGoal = normalizeMapName(toMap)
@@ -839,6 +840,7 @@ export function worldCostsFrom(graph, fromMap, options = {}) {
   }
 }
 
+/** @param {any} graph @param {string} start @param {string | undefined} goal @param {Record<string, any>} options @param {Map<string, any>} [prev] */
 function searchWorld(graph, start, goal, {
   saveMap = "prontera",
   hasButterflyWing = false,

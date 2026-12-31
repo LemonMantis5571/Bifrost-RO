@@ -1318,6 +1318,7 @@ export function planRoster(count, saved = [], companions) {
   return roster
 }
 
+/** @returns {any} */
 export const jobOf = name => jobs.find(job => job.name === name)
 
 // ---- battleground bots (Bifrost's own) ----
@@ -1334,6 +1335,7 @@ const monsterOnlyCards = new Set([cards.abysmalKnight, cards.skeletonWorker, car
 
 export function gearForTier(job, tier) {
   if (!job || !gearTiers.includes(tier)) return job
+  /** @param {any} entry @param {{ refine?: number, cardFor: (card: number) => any }} change */
   const piece = (entry, { refine, cardFor }) => {
     if (!entry) return entry
     const base = typeof entry === "number" ? { id: entry, refine: 0, cards: [] } : entry
@@ -1576,6 +1578,7 @@ export function buildSkills(job) {
   return [...levels]
 }
 
+/** @param {number} charId @param {number[]} row */
 const inventoryValue = (charId, [id, amount, equip, refine, c0 = 0, c1 = 0, c2 = 0, c3 = 0]) =>
   `(${charId}, ${id}, ${amount}, ${equip}, 1, ${refine}, ${c0}, ${c1}, ${c2}, ${c3})`
 

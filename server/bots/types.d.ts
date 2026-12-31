@@ -159,3 +159,24 @@ export interface EventField {
   y: number
   name: string
 }
+
+/** What a bot's brain decides to do next; which fields it has depends on `type` ("move", "attack", "useSkill", "useItem", ...). */
+export interface BotAction {
+  type: string
+  skill?: number
+  level?: number
+  targetId?: number
+  x?: number
+  y?: number
+  index?: number
+  itemId?: number
+  tag?: string
+  /** Its area, for a spell laid on the ground. */
+  area?: any
+  /** It opens the target for the team (Lex Aeterna). */
+  opens?: boolean
+  /** It puts a protection on a team mate that lasts `statusMs`. */
+  guards?: boolean
+  tracksStatus?: any
+  statusMs?: number
+}

@@ -182,6 +182,9 @@ export function canRestock({ zeny = 0, weight = 0, maxWeight = 0 } = {}) {
 /**
  * Buy wings, class supplies and healing potions from the actual shop list. Cap total weight
  * at 45% to leave room for loot and natural regeneration. rAthena sends weights in tenths.
+ * @param {any} goods
+ * @param {any} inventory
+ * @param {{ zeny?: number, weight?: number, maxWeight?: number, potionsWanted?: number, job?: number, needsLens?: boolean }} [bot]
  */
 export function shoppingList(goods, inventory, { zeny = 0, weight = 0, maxWeight = 0, potionsWanted = 30, job, needsLens } = {}) {
   const order = []
