@@ -1,0 +1,56 @@
+// The parts a running game is made of, as client/main.mjs puts them together and hands them to the modules of
+// client/game/. Each module names the ones it takes.
+import type { Assets } from "../assets.mjs"
+import type { createAudio } from "../audio.mjs"
+import type { createDisplay } from "../display.mjs"
+import type { createExpTracker } from "../exp-tracker.mjs"
+import type { createKeys } from "../keys.mjs"
+import type { createQuestTracking } from "../quest-tracking.mjs"
+import type { createToggles } from "../toggles.mjs"
+import type { createEmblems } from "../guild-emblems.mjs"
+import type { GameSession } from "../session.mjs"
+import type { GameState } from "../state.mjs"
+import type { Locale } from "../i18n.mjs"
+import type { Scene } from "../render/scene.mjs"
+
+/** What the page has only later, or only for a while. */
+export interface Later {
+  /** The screens before the game (client/ui/screens.mjs). */
+  screens: any
+  /** The interface that is always on screen (client/ui/hud.mjs). */
+  hud: any
+  /** What the mouse and the keys do in the world (client/controls.mjs). */
+  controls: any
+  /** The character chosen to play, as the character server listed it. */
+  character: any
+  /** Marks the map being entered until it is on screen, so that an earlier one still loading gives way. */
+  entering: symbol | undefined
+  /** While the storages are being tidied: `stop` set to true ends it after the load in hand. */
+  tidying: { stop: boolean } | undefined
+  /** The name /ex or /in was typed with: the server answers without it. */
+  lastBlocked: string
+}
+
+export interface Parts {
+  assets: Assets
+  audio: ReturnType<typeof createAudio>
+  display: ReturnType<typeof createDisplay>
+  emblems: ReturnType<typeof createEmblems>
+  expTracker: ReturnType<typeof createExpTracker>
+  game: Later
+  keys: ReturnType<typeof createKeys>
+  locale: Locale
+  /** An item's name by its number. */
+  nameOf: (id: number) => string
+  /** Requests on show that the server can withdraw: a trade, an invitation. */
+  requests: any[]
+  scene: Scene
+  session: GameSession
+  state: GameState
+  /** Says something to the player in the chat. */
+  tell: (text: string) => void
+  toggles: ReturnType<typeof createToggles>
+  tracking: ReturnType<typeof createQuestTracking>
+  /** The windows by name (client/ui/). */
+  windows: Record<string, any>
+}

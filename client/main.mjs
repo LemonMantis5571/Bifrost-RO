@@ -238,23 +238,8 @@ async function start() {
   }, true)
   audio.music(locale.titleMusic)
 
-  // What the page has only later, or only for a while, kept in one place for the parts of the game (client/game/).
-  const game = {
-    /** The screens before the game (client/ui/screens.mjs). @type {any} */
-    screens: undefined,
-    /** The interface that is always on screen (client/ui/hud.mjs). @type {any} */
-    hud: undefined,
-    /** What the mouse and the keys do in the world (client/controls.mjs). @type {any} */
-    controls: undefined,
-    /** The character chosen to play, as the character server listed it. @type {any} */
-    character: undefined,
-    /** Marks the map being entered until it is on screen, so that an earlier one still loading gives way. @type {symbol | undefined} */
-    entering: undefined,
-    /** While the storages are being tidied: `stop` set to true ends it after the load in hand. @type {{ stop: boolean } | undefined} */
-    tidying: undefined,
-    /** The name /ex or /in was typed with: the server answers without it. */
-    lastBlocked: "",
-  }
+  /** @type {import("./game/types.d.ts").Later} */
+  const game = { screens: undefined, hud: undefined, controls: undefined, character: undefined, entering: undefined, tidying: undefined, lastBlocked: "" }
   let showOwnGear = () => {}
   let showVitals = () => {}
   const windows = {}
