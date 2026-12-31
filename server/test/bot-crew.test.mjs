@@ -111,20 +111,30 @@ function gameServer(t, { delayMs = 0, refuses = () => false } = {}) {
 
 /** Starts a crew on a clock the test moves: `pass(until)` lets time go by in quarters of a second until it holds. */
 async function startCrew(t, roster) {
+  let crew
+  // Before the folder goes (temporaryHost): the bots stop writing to it, and time passes by itself again, which the
+  // removal needs if it has to try twice.
+  t.after(async () => {
+    await crew?.stop()
+    t.mock.timers.reset()
+  })
   const { root, bin } = await temporaryHost(t, roster)
   onlyCommandsOf(t, bin)
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1700000000000 })
+  // The stand-ins for Docker and the files are real and take real time, more of it on a busy computer: the clock
+  // stands still for them, or the ten minutes would be over before a command has answered.
+  const working = () => process.getActiveResourcesInfo().some(name => /^(ProcessWrap|FSReq)/.test(name))
+  const turn = () => new Promise(resolve => setImmediate(resolve))
   const pass = async (until, minutes = 10) => {
     for (let quarter = 0; quarter < minutes * 240; quarter++) {
       if (until()) return
       t.mock.timers.tick(250)
-      for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve))
+      for (let turns = 0; turns < 3 || working(); turns++) await turn()
     }
     assert.fail(`This did not come true in ${minutes} minutes: ${until}`)
   }
   const logged = []
   const open = { width: 300, height: 300, cells: new Uint8Array(90000).fill(1) }
-  let crew
   let failure
   const starting = runBots({
     url: "http://localhost:8099/", token: "invite", count: roster.length, root, log: line => logged.push(line), cells: async () => open, roster, warps: {},
@@ -132,7 +142,6 @@ async function startCrew(t, roster) {
   await pass(() => crew || failure)
   await starting
   if (failure) throw failure
-  t.after(() => crew.stop())
   return { crew, logged, pass }
 }
 
