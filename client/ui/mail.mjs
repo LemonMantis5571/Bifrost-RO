@@ -32,6 +32,8 @@ export function createMail({ state, locale, assets, session, onAttach, onInspect
     onClose: () => {
       stopWriting()
       session.mailClose()
+      // Opened again, the window starts with the inbox; what was typed waits on the Write tab.
+      tab = "inbox"
     },
   })
 
@@ -181,6 +183,7 @@ export function createMail({ state, locale, assets, session, onAttach, onInspect
       Object.assign(draft, { receiver: "", title: "", text: "", zeny: "" })
       tab = "inbox"
     }
+    if (detail?.type === "writeRefused") tab = "inbox"
     render()
   })
   // Whether the postage can be paid changes with the purse.
