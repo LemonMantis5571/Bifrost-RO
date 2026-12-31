@@ -306,8 +306,6 @@ export function worldZoneFor(index, role) {
   return nonPronteraTowns[Math.floor((index - 12) / 2) % nonPronteraTowns.length]
 }
 
-export const allWorldMaps = new Set([...townZones.map(z => z.map), ...huntZones.map(z => z.map)])
-
 // A bot away from its assigned home still hunts in the wilderness; town roles apply only in towns.
 export function routineRole(role, map) {
   return !townZones.some(zone => zone.map === map) && role !== "buffer" ? "hunter" : role

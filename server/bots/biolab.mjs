@@ -15,7 +15,6 @@
 import { consumables, efst, isTranscendent, jobOf, levelOf, skills } from "./builds.mjs"
 import { distance, findDenseCluster, hasLineOfSight, isWalkable, kiteCell, normalizeMapName, stepToward } from "./navigation.mjs"
 
-export const isBiolabMap = map => /^lhz_dun0[1-3]$/.test(normalizeMapName(map))
 export const isBiolab3 = map => normalizeMapName(map) === "lhz_dun03"
 
 // Exact Bio Lab 3 mob & MVP tactical profiles (db/pre-re/mob_db.yml & npc/pre-re/mobs/dungeons/lhz_dun.txt).

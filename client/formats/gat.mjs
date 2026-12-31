@@ -21,10 +21,7 @@
 import { Reader } from "./binary.mjs"
 import { CELL_SIZE, RO_UNITS_PER_WORLD_UNIT, sampleAltitude } from "./coords.mjs"
 
-export const GAT_WALKABLE = 0
-export const GAT_BLOCKED = 1
 export const GAT_WATER = 3
-export const GAT_SNIPABLE = 5
 
 const maxCells = 1 << 24
 
