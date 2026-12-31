@@ -362,6 +362,57 @@ export class Bot {
   lagSince = 0
   lagMark = 20000
 
+  // Its look for the Field Journal, its own chances (random.mjs), and its job level and attribute points (careers.mjs).
+  look
+  random
+  jobLevel
+  training
+  // Its place among the founders of a bot guild and until when it waits to found it; what the server says of its guild
+  // (bots/guilds.mjs), and whether it said no to a war its guild was called to.
+  guildSeat
+  foundingUntil = 0
+  guildName
+  guildMaster
+  guildEmblem
+  guildRivals
+  guildSize
+  guildPoints
+  guildRefresh
+  approved
+  knownRelations
+  lastCampaign
+  declinedWar
+  // The guild hall: when it is next asked for, and whether the server has none.
+  nextHallAt
+  hallUnavailable
+  // The living world: when it last left a party, and the leader it last remembered (world/life.mjs).
+  worldLeaveAt
+  lastRememberedLeader
+  // The cast the server has not answered and how often ({ key, count }), the gate it tries to get through ({ key,
+  // since }), and the danger it last stepped out of, the way it last wrote down and the NPC whose doorstep it last
+  // answered, each so that it is done once.
+  unanswered
+  gateTry
+  dodged
+  routeTraced
+  touchedNpc
+  // When it last ran from a corner, picked something up or changed its ammunition.
+  lastEscapeAt
+  lastLootAt
+  nextAmmoAt
+  // Better gear, supplies and the workshop: when it next looks after each.
+  nextUpgradeAt
+  nextGearAt
+  nextSupplyAt
+  workshopTripAt
+  workshopAt
+  abyssStarted
+  // In an MVP hunt: how often it died in it ({ hunt, count }), the hunt it sits out, and when the squad's wait was
+  // last added up.
+  huntDeaths
+  sittingOut
+  lastWaitSample
+
   constructor(plan, crew) {
     this.crew = crew
     this.plan = plan
@@ -671,7 +722,7 @@ export class Bot {
    * Hunt telemetry for one packet (bots/telemetry.mjs). Each bot writes only what it did or suffered itself, so
    * a hit seen by ten bots is still one event; the MVP's own casts come from the leader's view alone.
    */
-  trace(event, now) {
+  traceEvent(event, now) {
     const who = this.plan.name
     const mvp = this.crew.activeHunt.mvpGid
     switch (event.type) {
@@ -787,7 +838,7 @@ export class Bot {
 
   hear(event) {
     const now = Date.now()
-    if (this.crew.telemetry && this.crew.activeHunt) this.trace(event, now)
+    if (this.crew.telemetry && this.crew.activeHunt) this.traceEvent(event, now)
     if (event.text?.includes?.("<ITEML>")) event = { ...event, text: readableChat(event.text, this.crew.combatData?.equipment?.items) }
     switch (event.type) {
       case "map":
