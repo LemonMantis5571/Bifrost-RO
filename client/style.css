@@ -3151,6 +3151,22 @@ button, input, select { font: inherit; color: inherit; }
   :root[data-theme] #hud[data-chat="collapsed"] .skillbar:not(.moved), :root[data-skin="on"][data-skin-base="on"] #hud[data-chat="collapsed"] .skillbar:not(.moved) { bottom: 44px; zoom: 0.94; }
 }
 
+/* The bar of the monster being fought stands in the middle of the top edge. On a screen too narrow for that (it is
+   270 wide and the player's own box ends at 228) it lay over the player's HP and SP, just when they matter. Here it
+   goes under them, over the box's experience and weight, and shows nothing through. Below the box it would cover the
+   player's character on a short phone, and the box grows by a line while experience comes in. */
+@media (max-width: 725px) {
+  :root[data-theme] .target-frame { left: 4px; top: 95px; width: 224px; transform: none; background: #0c111b; }
+  :root[data-skin="on"] .target-frame { left: 0; top: 83px; width: 220px; }
+  /* An MVP's is taller, with the damage dealt under it: in its usual size it would lie on the menu's button. */
+  .target-frame.mvp { padding: 4px 9px 5px; }
+  .target-frame.mvp .who { margin-bottom: 3px; }
+  .target-frame.mvp .name { font-size: 13px; }
+  .target-frame.mvp .bar.hp { height: 18px; }
+  .target-frame.mvp .bar.hp .value { font-size: 11.5px; }
+  .target-frame.mvp .target-dmg { margin-top: 2px; font-size: 11px; line-height: 14px; }
+}
+
 /* On tablets the top row needs room for both the map and all nine keys. */
 @media (min-width: 601px) and (max-width: 784px) and (min-height: 501px) {
   :root[data-theme="night"] .minimap { width: 140px; }

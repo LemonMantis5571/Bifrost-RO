@@ -65,6 +65,17 @@ test('the Night menu follows the character panel as it grows to show session EXP
   assert.match(css, /:root\[data-skin="on"\] \.character-card-hud \.exp-rate \{ display: none; \}/)
 })
 
+test("a narrow screen keeps the player's HP and SP clear of the bar of the monster being fought", () => {
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8')
+  const narrow = css.slice(css.indexOf('@media (max-width: 725px)'))
+  const top = look => Number(new RegExp(`:root\\[${look}\\] \\.target-frame \\{[^}]*top: (\\d+)px`).exec(narrow)?.[1])
+  // Measured in the game: the SP bar ends 91 pixels down in the Night look and 80 in the two original ones.
+  assert.ok(top('data-theme') > 91, 'under SP in the Night look')
+  assert.ok(top('data-skin="on"') > 80, 'under SP in the original looks')
+  // The rules weigh the same as each look's own place for the bar, so they only win by coming after it.
+  assert.ok(css.indexOf('@media (max-width: 725px)') > css.lastIndexOf('.target-frame { top:'))
+})
+
 test('companion filtering supports job, min/max level, role chips, text search, and level sorting while pinning party members', () => {
   const roster = [
     { name: 'Jules', job: 'High Priest', level: 82, map: 'prontera', companion: { favorite: false } },
