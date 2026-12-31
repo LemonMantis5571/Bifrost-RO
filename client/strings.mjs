@@ -1155,7 +1155,8 @@ export const ui = {
     pickItem: "Select an unequipped item from your bag to register:",
     noItems: "No eligible unequipped items in your bag.",
     startPrice: "Starting bid (Zeny)",
-    buyNowPrice: "Buy-now price (0 = none)",
+    buyNowPrice: "Buy-now price (Zeny)",
+    buyNowAbove: "The Buy Now price must be above the starting bid.",
     hours: "Duration (hours, 1–48)",
     register: "List Auction",
     // The answers to ending one's own auction early (clif_Auction_close).

@@ -28,7 +28,7 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
   let query = ""
   let page = 1
   let startPrice = 1000
-  let buyNowPrice = 0
+  let buyNowPrice = 10000
   let hours = 12
   let drawing
   const win = createWindow({
@@ -81,8 +81,14 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
       const buyInput = el("input", { class: "input num", type: "number", min: 0, max: 500000000, value: buyNowPrice, "aria-label": words.buyNowPrice })
       const hoursInput = el("input", { class: "input num", type: "number", min: 1, max: 48, value: hours, "aria-label": words.hours })
       for (const inp of [startInput, buyInput, hoursInput]) inp.addEventListener("keydown", e => e.stopPropagation())
-      startInput.addEventListener("input", () => { startPrice = Math.max(1, Math.floor(Number(startInput.value)) || 1) })
-      buyInput.addEventListener("input", () => { buyNowPrice = Math.max(0, Math.floor(Number(buyInput.value)) || 0) })
+      // rAthena drops an auction whose price is not below its Buy Now price, without a word (clif_parse_Auction_register).
+      const pricesHint = el("p", { class: "muted small", textContent: words.buyNowAbove })
+      const showPrices = () => {
+        pricesHint.hidden = startPrice < buyNowPrice
+        registerBtn.disabled = !selected || startPrice >= buyNowPrice
+      }
+      startInput.addEventListener("input", () => { startPrice = Math.max(1, Math.floor(Number(startInput.value)) || 1); showPrices() })
+      buyInput.addEventListener("input", () => { buyNowPrice = Math.max(0, Math.floor(Number(buyInput.value)) || 0); showPrices() })
       hoursInput.addEventListener("input", () => { hours = Math.max(1, Math.min(48, Math.floor(Number(hoursInput.value)) || 12)) })
 
       const rows = bagItems.map(item => {
@@ -109,15 +115,16 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
         el("label", { class: "field" }, el("span", { textContent: words.hours }), hoursInput))
 
       const registerBtn = el("button", {
-        class: "btn primary", type: "button", textContent: words.register, disabled: !selected,
+        class: "btn primary", type: "button", textContent: words.register,
         onClick: () => session.auctionRegister(startPrice, buyNowPrice, hours),
       })
+      showPrices()
 
       content.replaceChildren(
         tabBar,
         el("p", { class: "muted small", textContent: words.pickItem }),
         el("div", { class: "list vending-list" }, ...(rows.length ? rows : [el("p", { class: "empty-note", textContent: words.noItems })])),
-        form)
+        form, pricesHint)
       footer.replaceChildren(
         el("span", { class: "faint", textContent: selected ? itemDisplayName(locale.item(selected.id), selected) : "" }),
         el("button", { class: "btn", type: "button", textContent: ui.shop.close, onClick: () => win.close() }),

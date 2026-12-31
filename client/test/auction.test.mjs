@@ -108,6 +108,23 @@ test("an item is put up only after the server took it, with the prices and the h
   assert.deepEqual(sent.at(-1), ["auctionRegister", 2000, 9000, 48])
 })
 
+test("an auction whose Buy Now price is not above its starting bid is not sent, and the window says why", async () => {
+  const { state, win, sent, field, press } = await open()
+  await press(words.tabs.register)
+  state.apply({ type: "auctionItemAdded", index: 2, failed: false })
+  await drawn()
+  const hint = () => win.root.querySelectorAll("p").find(node => node.textContent === words.buyNowAbove)
+  assert.ok(hint().hidden, "the prices offered first are fine")
+  sent.length = 0
+  enter(field(words.buyNowPrice), "1000")
+  assert.equal(hint().hidden, false)
+  await press(words.register)
+  assert.deepEqual(sent, [], "the server would drop it without a word")
+  enter(field(words.buyNowPrice), "1001")
+  await press(words.register)
+  assert.deepEqual(sent, [["auctionRegister", 1000, 1001, 12]])
+})
+
 test("the server's answers are told for what they are, and an item put up is not called a bid", async () => {
   const { state } = await open()
   const told = []
