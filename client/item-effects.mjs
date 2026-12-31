@@ -1,10 +1,10 @@
-// The effect and sound the original client plays on a character who uses a potion, herb or food. The server sends
+// The effect and sound the original client plays on a character who uses an item. The server sends
 // only the item id and who used it (ZC_USE_ITEM_ACK2, "itemUsed" in map-events.mjs), and the client picks the effect.
 // Effects are data/texture/effect/<effect>.str and sounds are data/wav/<sound>.wav, both from the player's install.
 // A list of effects means that one is picked at random. `builtin` names an effect that the client draws itself, or a list
-// of them that play together (render/effects.mjs). `frameMs` is how long it shows each picture of a sprite. An item can
-// have both. `redFor` turns the character red for that many milliseconds. `soundAt` is when its sound plays, if not
-// at once, and `shakes` shakes the screen at that moment.
+// of them that play together (render/effects.mjs). `frameMs` is how long it shows each picture of a sprite, and `lasts`
+// ends the sprite after that many milliseconds. An item can have both. `redFor` turns the character red for that many
+// milliseconds. `soundAt` is when its sound plays, if not at once, and `shakes` shakes the screen at that moment.
 //
 // Some files have Korean names. They are written as code points to keep Korean text out of the source.
 const word = (...points) => String.fromCodePoint(...points)
@@ -16,6 +16,9 @@ const absorb = `${fx}${word(0xd761, 0xae30)}`
 const focus = `${fx}ac_concentration`
 const valentine = `${fx}vallentine`
 const resist = "evil_cloud_hermit_attack"
+const firecracker = `${fx}itempokjuk`
+const fireworks = (...occasion) => ({ builtin: `sprite:${word(0xd3ed, 0xc8fd)}_${word(...occasion)}`, frameMs: 67, sound: firecracker })
+const mood = name => ({ builtin: `sprite:item_${name}`, frameMs: 33, lasts: 1650 })
 const looks = {
   red: { effect: potion(0xbe68, 0xac04), sound: heal },
   orange: { effect: potion(0xc8fc, 0xd64d), sound: heal },
@@ -47,6 +50,31 @@ const looks = {
   slow: { builtin: "slow", sound: `${fx}ef_decagility` },
   coldproof: { builtin: "cold_burst", sound: resist },
   lucky: { effect: "itempokjuk", builtin: `sprite:${word(0xd569, 0xaca9)}_`, frameMs: 33 },
+  holyWater: { sound: `${fx}ef_blessing` },
+  mastela: { sound: heal },
+  badge: { effect: "mapae", sound: `${fx}mapae` },
+  ramadan: { effect: "ramadan" },
+  firecracker: { effect: "itempokjuk", sound: firecracker },
+  largeFirecracker: { effect: "pokjuk_jap", sound: `${fx}pokjuk_jap` },
+  loveFirecracker: fireworks(0xb7ec, 0xbe0c),
+  whiteDayFirecracker: fireworks(0xd654, 0xc774, 0xd2b8, 0xb370, 0xc774),
+  valentineFirecracker: fireworks(0xbc1c, 0xb80c, 0xd0c0, 0xc778),
+  birthdayFirecracker: fireworks(0xc0dd, 0xc77c),
+  christmasFirecracker: fireworks(0xd06c, 0xb9ac, 0xc2a4, 0xb9c8, 0xc2a4),
+  flowers: { effect: "flower_leaf" },
+  angel: { effect: "mobile_ef01" },
+  goddess: { builtin: "goddess" },
+  snow: { effect: "mobile_ef03", sound: `${fx}storm` },
+  hearts: { builtin: "sprite:mobile_ef04", frameMs: 67, lasts: 1650 },
+  wrappedBox: { builtin: "sprite:ro2effect", frameMs: 67 },
+  giggling: { sound: "wraith_die" },
+  thunder: mood("thunder"),
+  gloom: mood("cloud"),
+  resentment: mood("curse"),
+  drowsiness: mood("zzz"),
+  storms: mood("rain"),
+  sunlight: { builtin: "sunlight" },
+  panting: { sound: "ork_warrior_breath" },
 }
 
 /** The item ids that use each effect. */
@@ -309,6 +337,83 @@ export const shownBy = {
   ],
   lucky: [
     12131, // Lucky Potion
+  ],
+  holyWater: [
+    523, // Holy Water
+  ],
+  mastela: [
+    522, // Mastela Fruit
+  ],
+  badge: [
+    662, // Authoritative Badge
+    12262, // Authoritative Badge
+  ],
+  ramadan: [
+    685, // Ramadan
+  ],
+  firecracker: [
+    12018, // Firecracker
+  ],
+  largeFirecracker: [
+    12326, // Large Firecracker
+  ],
+  loveFirecracker: [
+    14546, // I Love You Firecracker
+  ],
+  whiteDayFirecracker: [
+    14547, // Whiteday Firecracker
+  ],
+  valentineFirecracker: [
+    14548, // Valentine's Day Firecracker
+  ],
+  birthdayFirecracker: [
+    14549, // Birthday Firecracker
+  ],
+  christmasFirecracker: [
+    14550, // Xmas Firecracker
+  ],
+  flowers: [
+    12310, // Spray Of Flowers
+    12311, // Huge Spray Of Flowers
+  ],
+  angel: [
+    12316, // Angel Of Blessing
+  ],
+  goddess: [
+    12315, // Goddess Of Blessing
+  ],
+  snow: [
+    12317, // Snow Powder
+  ],
+  hearts: [
+    12318, // Small Hearts
+  ],
+  wrappedBox: [
+    12023, // Wrapped Box
+  ],
+  giggling: [
+    12027, // Giggling Box
+  ],
+  thunder: [
+    12028, // Box of Thunder
+  ],
+  gloom: [
+    12029, // Box of Gloom
+  ],
+  resentment: [
+    12030, // Box of Resentment
+  ],
+  drowsiness: [
+    12031, // Box of Drowsiness
+  ],
+  storms: [
+    12032, // Box of Storms
+  ],
+  sunlight: [
+    12033, // Box of Sunlight
+  ],
+  panting: [
+    12034, // Box of Panting
   ],
 }
 

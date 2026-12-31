@@ -554,10 +554,18 @@ export const optionEffects = {
 }
 
 // Special effects sent via ZC_NOTIFY_EFFECT2 (0x01f3) or translated from ZC_NOTIFY_EFFECT.
+// `drop` is how many cells lower than its file says an effect stands (render/effects.mjs play). A row can have both a file
+// (`effect`) and an effect that the client draws (`builtin`). `soundLater` is a second sound and when it plays, in
+// milliseconds. `redAt` and `redFor` say when the character turns light red and for how long, and `edgeFor` how long it has a
+// bright edge then. `hidesFor` is how long its figure is not shown. One of `landSounds` plays each time a coin touches the
+// ground.
 export const specialEffects = {
+  9: { builtin: "bright_pillar" }, // EF_ENHANCE
+  10: { effect: "maemor", drop: 0, builtin: "coins", landSounds: [`${fx}ef_coin1`, `${fx}ef_coin2`, `${fx}ef_coin3`] }, // EF_COIN
   11: { builtin: "endure", sound: `${fx}ef_endure` }, // EF_ENDURE
   14: { builtin: "heal", sound: `${fx}ef_healsp` }, // EF_HEALSP
   17: { builtin: "magnum", sound: `${fx}ef_magnumbreak`, quake: 0.22 }, // EF_MAGNUMBREAK
+  18: { builtin: "green_sparks", sound: `${fx}ef_steal` }, // EF_STEAL
   22: { ...optionEffects[0x0001], option: 0x0001 }, // EF_SIGHT
   23: { effect: "stonecurse", sound: `${fx}ef_stonecurse` }, // EF_STONECURSE
   24: { effect: "firehit1", sound: `${fx}ef_fireball` }, // EF_FIREBALL
@@ -569,6 +577,7 @@ export const specialEffects = {
   41: { effect: "angelus", sound: `${fx}ef_angelus` }, // EF_ANGELUS
   42: { builtin: "blessing", sound: `${fx}ef_blessing` }, // EF_BLESSING
   49: { effect: "firehit1", sound: `${fx}ef_firehit` }, // EF_FIREHIT
+  50: { builtin: "fire_ring" }, // EF_FIRESPLASHHIT
   52: { effect: "windhit", sound: `${fx}ef_lightbolt` }, // EF_WINDHIT
   53: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISONHIT
   62: { builtin: "magnum", sound: `${fx}wizard_sightrasher` }, // EF_SIGHTRASHER
@@ -585,13 +594,17 @@ export const specialEffects = {
   85: { effect: "lexaeterna", sound: `${fx}priest_lexaeterna` }, // EF_LEXAETERNA
   86: { effect: "aspersio", sound: `${fx}priest_aspersio` }, // EF_ASPERSIO
   87: { effect: "lexdivina", sound: `${fx}priest_lexdivina` }, // EF_LEXDIVINA
+  88: { effect: "suffragium", drop: 0, sound: `${fx}priest_suffragium` }, // EF_SUFFRAGIUM
   89: { effect: "stormgust", sound: `${fx}wizard_stormgust`, quake: 0.22 }, // EF_STORMGUST
   90: { effect: "lord", sound: `${fx}ef_thunderstorm`, quake: 0.28 }, // EF_LORD
+  91: { effect: "benedictio", drop: 0, sound: `${fx}priest_benedictio` }, // EF_BENEDICTIO
   92: { effect: ["meteor1", "meteor2", "meteor3", "meteor4"], sound: `${fx}wizard_meteor`, quake: 0.28 }, // EF_METEORSTORM
   96: { effect: "firepillar", sound: `${fx}wizard_fire_pillar_a` }, // EF_FIREPILLAR
   97: { effect: "firepillarbomb", sound: `${fx}wizard_fire_pillar_b` }, // EF_FIREPILLARBOMB
+  98: { builtin: "haste_rays", sound: `${fx}black_adrenalinerush_a`, soundLater: [500, `${fx}black_adrenalinerush_b`] }, // EF_HASTEUP
   112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
+  120: { hidesFor: 4170, sound: `${fx}assasin_cloaking` }, // EF_CLOAKING
   125: { builtin: "enchant_poison", sound: `${fx}ef_detoxication` }, // EF_ENCHANTPOISON
   126: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT
   127: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT2
@@ -632,16 +645,23 @@ export const specialEffects = {
   216: { builtin: "blooddrain", sound: `${fx}ef_hit4` }, // EF_BLOODDRAIN
   217: { builtin: "energydrain", sound: `${fx}ef_soulstrike` }, // EF_ENERGYDRAIN
   220: { builtin: "powerup", sound: `${fx}ef_endure` }, // EF_POTION_BERSERK
+  224: { builtin: "wind_arcs", sound: "_heal_effect" }, // EF_WIND
   226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS
+  234: { effect: "spell", drop: 0, sound: `${fx}sage_spell breake` }, // EF_SPELLBREAKER
   235: { effect: strDispell, sound: `${fx}sage_spell breake` }, // EF_DISPELL
+  247: { builtin: "blue_pillar" }, // EF_MAPPILLAR2
   251: { effect: "devotion" }, // EF_DEVOTION
   252: { builtin: "reflect_shield" }, // EF_REFLECTSHIELD
   254: { builtin: "steelbody", sound: `${fx}${monSteel}`, quake: 0.3 }, // EF_STEELBODY
+  328: { builtin: "asura_monk", sound: `${fx}ef_beginspell` }, // EF_BEGINASURA
   334: { effect: "mentalbreak", sound: `${fx}_blind` }, // EF_BLIND
   335: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISON
   336: { builtin: "guard_shield", sound: `${fx}kyrie_guard` }, // EF_AUTOGUARD
+  338: { builtin: "goddess" }, // EF_ANGEL2
+  348: { builtin: "light_sphere" }, // EF_LIGHTSPHERE
   361: { builtin: "soul_destroyer", sound: `${fx}${monCall}` }, // EF_SOULBREAKER
   365: { builtin: "pressure_cross", sound: `${fx}${paPressure}` }, // EF_PRESSURE
+  366: { builtin: "red_beams", redAt: 333, redFor: 280, edgeFor: 350, soundLater: [367, `${fx}${u(0xc138, 0xd06c, 0xb9ac, 0xd30c, 0xc774, 0xc2a4)}`] }, // EF_BASH3D
   367: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE
   368: { builtin: "fury", sound: `${fx}${lkBerserk}` }, // EF_REDBODY (Frenzy)
   369: { effect: "twohand", sound: `${fx}knight_twohandquicken` }, // EF_LKCONCENTRATION
@@ -672,6 +692,7 @@ export const specialEffects = {
   669: { effect: "wideb", sound: `${fx}wideb`, quake: 0.22 }, // EF_BLEEDING (Wide Bleeding)
   670: { effect: "dfear", sound: `${fx}dragonfear` }, // EF_WIDECONFUSE
   677: { effect: "cwound", sound: `${fx}wideb` }, // EF_CRITICALWOUND
+  709: { effect: "pokjuk_jap", drop: 0 }, // EF_POK_JAP
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }
 
