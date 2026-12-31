@@ -475,6 +475,7 @@ function buildStringLibrary() {
  *  - onMissingGlobal(name): value to use for globals that are not defined, e.g. a SymbolTable
  *  - require(name): handler for require/dofile/loadfile style calls, returns nothing
  *  - budget: how many instructions one runChunk or call may run before it throws
+ * @param {{ globals?: any, lenient?: boolean, onMissingGlobal?: (name: string) => any, require?: (name: string) => void, budget?: number }} [options]
  */
 export function createLua({ globals, lenient = true, onMissingGlobal, require, budget = defaultBudget } = {}) {
   const vm = {
@@ -505,7 +506,7 @@ export function createLua({ globals, lenient = true, onMissingGlobal, require, b
   define("pairs", table => [g.get("next"), table, null])
   define("ipairs", table => [(t, n) => (!(t instanceof LuaTable) || t.get(n + 1) === null ? [null] : [n + 1, t.get(n + 1)]), table, 0])
   define("print", () => [])
-  for (const name of ["require", "dofile", "loadfile"]) define(name, (...args) => (require ? require(...args) : undefined))
+  for (const name of ["require", "dofile", "loadfile"]) define(name, file => (require ? require(file) : undefined))
   if (g.get("string") === null) g.set("string", vm.stringLibrary)
   if (g.get("math") === null) {
     const math = new LuaTable()

@@ -25,6 +25,7 @@ export async function readDatabase(rathenaDir, name) {
 
 // Typographic characters and their plain ASCII spellings, by code point (kept numeric so that the
 // source never contains invisible or look-alike characters).
+/** @type {[number[], string][]} */
 const replacementCodes = [
   [[0x2018, 0x2019, 0x201a, 0x201b, 0x2032, 0xb4, 0x60], "'"],
   [[0x201c, 0x201d, 0x201e, 0x2033], "\""],
@@ -127,6 +128,8 @@ export function perLevel(raw, maxLevel, field) {
 /**
  * Describes a per-level series compactly: one value when every level matches, otherwise runs such as
  * "8 (Lv. 1-5), 15 (Lv. 6-10)".
+ * @param {Map<number, any>} levels
+ * @param {(value: any) => string} [format]
  */
 export function describeLevels(levels, format = String) {
   if (!levels || !levels.size) return null

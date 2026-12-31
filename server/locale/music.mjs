@@ -20,7 +20,8 @@ export function parseMusicTable(text) {
 
 /**
  * The sound table of the locale: `music` by map and the `title` track of the sign-in screen.
- * @param {{ read(name: string): Promise<Uint8Array|undefined>, catalog: { hasAsset(name: string): boolean } }} options
+ * @param {{ read(name: string): Promise<Uint8Array|undefined>, catalog: { hasAsset(name: string): boolean },
+ *   log?: (message: string) => void }} options
  */
 export async function buildSound({ read, catalog, log = (..._) => {} }) {
   const bytes = await read("data/mp3nametable.txt")

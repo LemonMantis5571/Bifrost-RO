@@ -18,7 +18,7 @@ function bodyPath(race, gender, base, id) {
 
 /**
  * jobs.json: job id -> names and sprite locations.
- * @returns {{ jobs: Record<string, object>, missing: string[] }}
+ * @returns {{ jobs: Record<string, any>, missing: string[] }}
  */
 export function buildJobs({ catalog, log }) {
   const jobs = {}
@@ -122,7 +122,8 @@ function candidates(id, stem) {
 
 /**
  * entities.json: view id -> { kind, sprite, name? }.
- * @param {{ jobs: object, entityNames: Map<number,string[]>, mobs: Map<number,string>, catalog: object }} input
+ * @param {{ jobs: any, entityNames: Map<number,string[]>, mobs: Map<number,string>, catalog: any, facts?: any,
+ *   log?: (message: string) => void }} input
  */
 // `facts` gives a monster's level and full health by its id ({ level, hp }), from the server's database.
 export function buildEntities({ jobs, entityNames, mobs, facts = new Map(), catalog, log }) {

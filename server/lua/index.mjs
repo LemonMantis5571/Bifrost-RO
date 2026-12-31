@@ -14,6 +14,8 @@ export { LuaTable, SymbolTable, createLua, toJS, typeOf, isBytecode, parseByteco
  * Compiled chunks are executed by the built-in interpreter; text files are read by the tolerant parser.
  * Options: `decode` (string decoder, default CP949 for bytecode and latin1 byte strings for text),
  * `onMissingGlobal(name)` for engine-provided tables, `require(name)` for require/dofile calls.
+ * @param {Uint8Array} bytes
+ * @param {{ globals?: LuaTable, decode?: (bytes: Uint8Array) => string, onMissingGlobal?: (name: string) => any, require?: (name: string) => void }} [options]
  */
 export function loadLua(bytes, { globals = new LuaTable(), decode, onMissingGlobal, require } = {}) {
   if (isBytecode(bytes)) {

@@ -11,6 +11,7 @@ export const doramJobs = new Set([4218, 4220, 4308])
 // Female sprites that are not simply "<base>_여".
 export const femaleBase = new Map([[4046, "태권소녀"], [4225, "태권소녀"]])
 
+/** @type {[number, string, string, string][]} */
 export const jobRows = [
   [0, "Novice", "Novice", "초보자"],
   [1, "Swordman", "Swordman", "검사"],

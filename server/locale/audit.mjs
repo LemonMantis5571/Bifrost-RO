@@ -17,6 +17,7 @@ export const resourceKeys = new Set(["icon", "collection", "sprite", "spriteFema
 const characters = (...ranges) =>
   new RegExp(`[${ranges.map(([from, to]) => String.fromCodePoint(from) + "-" + String.fromCodePoint(to ?? from)).join("")}]`, "u")
 
+/** @type {[string, RegExp][]} */
 const checks = [
   ["hangul", characters([0x1100, 0x11ff], [0x3130, 0x318f], [0xa960, 0xa97f], [0xac00, 0xd7ff])],
   ["kana", characters([0x3040, 0x30ff], [0x31f0, 0x31ff], [0xff66, 0xff9f])],
@@ -26,6 +27,7 @@ const checks = [
 const latin1Letters = characters([0xa1, 0xff])
 // `inResources`: file names can carry the odd broken character when the archive itself spells a rare
 // Hangul syllable wrongly (see decoders.eucKr), so resource fields tolerate those two.
+/** The third says whether a resource path may hold it. @type {[string, RegExp, boolean?][]} */
 const brokenChecks = [
   ["replacement-character", characters([0xfffd]), true],
   ["c1-control", characters([0x80, 0x9f]), true],

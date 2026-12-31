@@ -117,7 +117,8 @@ export function readMapInfo(bytes) {
 /**
  * Names come from the English client first, then rAthena's instance database, then map-names.mjs, then a table
  * of well known prefixes; a map without any of them is "Unnamed map (file name)".
- * @param {{ names: Iterable<string>, clientNames: Map<string,string>, instanceNames?: Map<string,string>, curatedNames?: Map<string,string> }} input
+ * @param {{ names: Iterable<string>, clientNames: Map<string,string>, instanceNames?: Map<string,string>, curatedNames?: Map<string,string>,
+ *   log?: (message: string) => void }} input
  * @returns {{ maps: Record<string,string>, generated: number }}
  */
 export function buildMaps({ names, clientNames, instanceNames = new Map(), curatedNames = curatedMapNames, log }) {

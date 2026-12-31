@@ -42,6 +42,7 @@ const customStatuses = new Map([
 ])
 
 /** Reads the EFST id table and the client's state icon text. */
+/** @param {{ efstBytes: Uint8Array, iconBytes?: Uint8Array }} tables */
 export function readStatusIds({ efstBytes, iconBytes }) {
   const globals = new LuaTable()
   loadLua(efstBytes, { globals, decode: decoders.cp949 })
@@ -74,7 +75,8 @@ function describeStatus(entry, skillName) {
 
 /**
  * status.json: EFST id -> { id, key, name, description }.
- * @param {{ ids: Record<string, number>, english: Map<number,string>, database: object[], skillsByAegis: Map<string, object> }} input
+ * @param {{ ids: Record<string, number>, english: Map<number,string>, database: any[], skillsByAegis: Map<string, any>,
+ *   log?: (message: string) => void }} input
  */
 export function buildStatus({ ids, english, database, skillsByAegis, log }) {
   const byIcon = new Map()
@@ -253,11 +255,12 @@ const classicIconByKey = new Map([
 
 /**
  * Gives statuses that still have no picture the one named after their skill (or their classic client filename).
- * @param {object} status  status.json as built so far (changed in place)
- * @param {object[]} statusDb  rAthena's status.yml (Status, Icon, DurationLookup)
- * @param {object[]} skillDb  rAthena's skill_db.yml (Id, Name, Status)
- * @param {Map<number,string>} koreanNames  skill id -> Korean name
- * @param {string[]} files  names of the .tga files in data/texture/effect/, lower case, without extension
+ * @param {object} input
+ * @param {any} input.status  status.json as built so far (changed in place)
+ * @param {any[]} input.statusDb  rAthena's status.yml (Status, Icon, DurationLookup)
+ * @param {any[]} input.skillDb  rAthena's skill_db.yml (Id, Name, Status)
+ * @param {Map<number,string>} input.koreanNames  skill id -> Korean name
+ * @param {string[]} input.files  names of the .tga files in data/texture/effect/, lower case, without extension
  * @returns {number} how many statuses got a picture
  */
 export function attachClassicIcons({ status, statusDb, skillDb, koreanNames, files }) {

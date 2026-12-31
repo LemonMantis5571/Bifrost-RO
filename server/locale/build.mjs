@@ -222,6 +222,7 @@ async function readTreeSlots(assets) {
  * @param {(message: string, detail: string) => void} [options.warn] text the install lacks, which the build worked
  *   around (an item, quest or message without English, text taken out): `message` is the one line a player reads,
  *   `detail` the ids and the file to change, which the host keeps for the developer in .bifrost/error.log
+ * @param {number[]} [options.requiredMessageIds] the server messages that must have an English text
  */
 export async function buildLocale({ assets, rathenaDir, outDir, log = (..._) => {}, warn = (message, detail) => log(`${message}\n${detail}`), requiredMessageIds = sentMessageIds }) {
   if (!assets || !rathenaDir || !outDir) throw new Error("buildLocale needs assets, rathenaDir and outDir.")

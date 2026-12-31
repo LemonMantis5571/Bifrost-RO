@@ -253,7 +253,7 @@ const labelPatterns = { form: /Skill Form:/i, target: /(^|\s)Target:/i, property
 
 /**
  * Builds skills.json content.
- * @returns {{ skills: object, byAegis: Map<string, object> }}
+ * @returns {Promise<{ skills: any, byAegis: Map<string, any>, idByAegis: Map<string, number>, nameByAegis: Map<string, string> }>}
  */
 export async function buildSkills({ database, skillTree, descriptions, itemNames, assets, log }) {
   const skills = {}

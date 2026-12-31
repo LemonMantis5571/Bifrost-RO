@@ -128,10 +128,14 @@ function tidyLines(lines) {
  * Reads the English item table (plain .lua or compiled .lub) into Map(id -> { description, resource }).
  * `known`, when given, holds the ids of the items the game server has: only their untranslated lines are
  * reported in `dropped`, because the description of any other item never reaches a player.
+ * @param {Uint8Array} bytes
+ * @param {{ known?: Set<number> }} [options]
+ * @returns {Map<number, any> & { dropped?: { lines: number, items: number, ids: number[] } }}
  */
 export function readItemInfo(bytes, { known } = {}) {
   const globals = loadLua(bytes, { decode: raw => Buffer.from(raw).toString("latin1") })
   const table = globals.get("tbl")
+  /** @type {any} */
   const result = new Map()
   // The English table still carries untranslated Korean and Japanese for a few items. item-translations.mjs
   // supplies English for them; `dropped` lists the items with a line that has no translation. Such an item of
@@ -294,6 +298,7 @@ function equipmentKind(entry) {
 
 // The kind a description's "Class:" or "Type:" line names, in the words iRO and ROenglishRE use. "Costume" can be
 // a headgear or a garment, so it names no kind; a Huuma Shuriken is a weapon, any other shuriken ammunition.
+/** @type {[RegExp, string | null][]} */
 const describedKinds = [
   [/pet|costume/, null],
   [/huuma/, "weapon"],
@@ -327,7 +332,7 @@ function describedKind(lines) {
  * musical instrument on a server headgear), and any other item only when the client's own item name table
  * disagrees too, which iRO keeps in English and a translated kRO client in Korean. iRO also renamed a few items
  * it kept (Sachet is its Incense_Bag); those get the generated description, which is plainer but true.
- * @param {object} entry rAthena item entry
+ * @param {any} entry rAthena item entry
  * @param {{name: string|null, description: string[]}} client the English client table's entry
  * @param {string|undefined} internalName the client's own name for the id (readItemNames), when it is English
  */
@@ -393,11 +398,12 @@ function generatedDescription(entry, info) {
 /**
  * Builds item records.
  * @param {object} input
- * @param {object[]} input.entries rAthena item entries
+ * @param {any[]} input.entries rAthena item entries
  * @param {Map<number, {name: string|null, description: string[], resource: string|null}>} input.itemInfo English client table
  * @param {Map<number, string>} [input.names] the client's own English item names (readItemNames)
  * @param {Map<number, string>} input.resources idnum2itemresnametable
- * @param {Map<number, string>} input.cardArt num2cardillustnametable
+ * @param {Map<number, string[]>} input.cardArt num2cardillustnametable, each name in the spellings an archive may use
+ * @param {(message: string) => void} [input.log]
  * @param {{hasAsset: (path: string) => boolean}} input.catalog
  */
 export function buildItems({ entries, itemInfo, names = new Map(), resources, cardArt, catalog, log }) {

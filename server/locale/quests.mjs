@@ -32,6 +32,8 @@ const cleanLine = raw => {
  * Reads QuestInfoList (plain or compiled .lub) into Map(id -> { title, description: string[], brief }).
  * `known`, when given, holds the ids of the quests the game server has; an English table also carries
  * Renewal and kRO-only quests (iRO's does), whose untranslated lines are not reported.
+ * @param {Uint8Array} bytes
+ * @param {{ known?: Set<number> }} [options]
  */
 export function readQuestInfo(bytes, { known } = {}) {
   // The host builds the tables in its own process, more than once when the install changes: each read starts over.
@@ -71,8 +73,9 @@ const sentenceCase = text => (text ? text[0].toUpperCase() + text.slice(1) : tex
 
 /**
  * @param {object} input
- * @param {object[]} input.entries rAthena quest entries
- * @param {Map<number, object>} input.clientQuests from readQuestInfo
+ * @param {any[]} input.entries rAthena quest entries
+ * @param {(message: string) => void} [input.log]
+ * @param {Map<number, any>} input.clientQuests from readQuestInfo
  * @param {Map<string, string>} input.mobNames mob aegis name -> English name
  * @param {Map<string|number, string>} input.itemNames
  */

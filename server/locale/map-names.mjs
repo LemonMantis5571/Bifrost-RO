@@ -102,4 +102,4 @@ const entries = [
   ["tra_fild01", "Basic Training Ground"], ["tra_fild02", "1/10 Training Ground"], ["tra_fild03", "1/100 Training Ground"],
 ]
 
-export const curatedMapNames = new Map(entries)
+export const curatedMapNames = new Map(/** @type {[string, string][]} */ (entries))
