@@ -1,5 +1,13 @@
 // Minimal DOM helpers shared by the windows.
 
+const isThere = child => child !== undefined && child !== null && child !== false
+
+/** What is in a node from now on. What is not there (null) is left out; a browser would write the word "null". */
+export function fill(node, ...children) {
+  node.replaceChildren(...children.flat().filter(isThere))
+  return node
+}
+
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag)
   for (const [key, value] of Object.entries(props ?? {})) {
@@ -11,7 +19,7 @@ export function el(tag, props = {}, ...children) {
     else if (key in node && key !== "list") node[key] = value
     else node.setAttribute(key, value === true ? "" : value)
   }
-  node.append(...children.flat().filter(child => child !== undefined && child !== null && child !== false))
+  node.append(...children.flat().filter(isThere))
   return node
 }
 

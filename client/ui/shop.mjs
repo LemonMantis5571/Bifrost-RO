@@ -1,7 +1,7 @@
 // NPC shops: first the choice between buying and selling, then the shop's goods with a basket, or the
 // player's items with what the shop pays for them.
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, fill } from "./dom.mjs"
 import { icon } from "./icons.mjs"
 import { itemDisplayName, itemTooltip } from "./inventory.mjs"
 import { attachTooltip, hideTooltip } from "./tooltip.mjs"
@@ -150,7 +150,7 @@ export function createShop({ state, locale, assets, session, onInspect }) {
           onClick: () => { cashTab = t; redraw() },
         })))
         : null
-      content.replaceChildren(pointsBar, tabBar, el("div", { class: "shop" },
+      fill(content, pointsBar, tabBar, el("div", { class: "shop" },
         el("div", {}, el("h4", { textContent: ui.shop.goods }), search, el("div", { class: "list" },
           ...(filtered.length
             ? filtered.map(item => {

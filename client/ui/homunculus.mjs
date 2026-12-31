@@ -4,7 +4,7 @@
 import { pickHomunculusStep } from "../homunculus-ai.mjs"
 import { preferences } from "../preferences.mjs"
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, fill } from "./dom.mjs"
 import { icon } from "./icons.mjs"
 import { askText } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
@@ -214,7 +214,7 @@ export function createHomunculus({ state, session, locale, assets, onNotice, onC
             }) : null))
       }) : [el("p", { class: "empty-note", textContent: ui.homunculus.noSkills })]))
 
-    body.replaceChildren(header, bars, aiBar, stats, actions, skillHeader, skillList)
+    fill(body, header, bars, aiBar, stats, actions, skillHeader, skillList)
   }
 
   state.on("homunculus", render)

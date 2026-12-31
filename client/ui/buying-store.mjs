@@ -4,7 +4,7 @@
 // Using a Universal Catalog Silver / Gold opens the Search Store window to locate vending or buying stores.
 import { nonStackableKinds } from "../state.mjs"
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, fill } from "./dom.mjs"
 import { icon } from "./icons.mjs"
 import { itemDisplayName, itemTooltip } from "./inventory.mjs"
 import { attachTooltip, hideTooltip } from "./tooltip.mjs"
@@ -328,7 +328,7 @@ export function createSearchStore({ state, locale, assets, session, worldApi, on
         extra: el("div", { class: "vending-pick" }, el("span", { class: "price", textContent: money(entry.price) }), locateBtn),
       })
     })
-    content.replaceChildren(
+    fill(content,
       controls,
       statusNote ? el("p", { class: "muted small", textContent: statusNote }) : null,
       el("div", { class: "list vending-list" }, ...(rows.length ? rows : [el("p", { class: "empty-note", textContent: words.empty })])))
@@ -336,7 +336,7 @@ export function createSearchStore({ state, locale, assets, session, worldApi, on
     const nextBtn = catalog.nextPage
       ? el("button", { class: "btn", type: "button", textContent: words.nextPage, onClick: () => session.searchStoreNextPage() })
       : null
-    footer.replaceChildren(
+    fill(footer,
       el("span", { class: "faint", textContent: words.usesLeft(catalog.uses) }),
       nextBtn,
       el("button", { class: "btn", type: "button", textContent: ui.shop.close, onClick: () => win.close() }))

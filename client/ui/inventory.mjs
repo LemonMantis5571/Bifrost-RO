@@ -5,7 +5,7 @@ import { itemDisplayName } from "../item-links.mjs"
 import { nothingChosen } from "../protocol.mjs"
 import { equipSlots } from "../state.mjs"
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, fill } from "./dom.mjs"
 import { readDrag, startDrag } from "./drag.mjs"
 import { bar } from "./hud.mjs"
 import { gameIcon, icon, itemPicture } from "./icons.mjs"
@@ -692,7 +692,7 @@ export function createInspectWindow({ state, locale, assets, onCompoundCard, onC
         picker)
     }
 
-    body.replaceChildren(
+    fill(body,
       el("div", { class: `inspect-layout${isCard ? " is-card" : ""}` }, artCol, textCol),
       slotsSection,
     )

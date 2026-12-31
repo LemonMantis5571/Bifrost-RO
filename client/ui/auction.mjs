@@ -3,7 +3,7 @@
 // active listings by category/name, place bids or buy out, view their own selling/bidding tabs,
 // and register an unequipped inventory item for auction.
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, fill } from "./dom.mjs"
 import { icon } from "./icons.mjs"
 import { itemDisplayName, itemTooltip } from "./inventory.mjs"
 import { attachTooltip, hideTooltip } from "./tooltip.mjs"
@@ -181,7 +181,7 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
       } else {
         const bidInput = el("input", { class: "input num", type: "number", min: entry.price + 1, value: entry.price + 1, "aria-label": words.bid })
         bidInput.addEventListener("keydown", e => e.stopPropagation())
-        actions.append(
+        fill(actions,
           el("span", { class: "price", textContent: money(entry.price) }),
           bidInput,
           el("button", { class: "btn", type: "button", textContent: words.bid, onClick: () => session.auctionBid(entry.auctionId, Math.floor(Number(bidInput.value)) || entry.price + 1) }),
@@ -200,7 +200,7 @@ export function createAuction({ state, locale, assets, session, onInspect }) {
       return row
     })
 
-    content.replaceChildren(
+    fill(content,
       tabBar,
       controls,
       el("div", { class: "list vending-list" }, ...(rows.length ? rows : [el("p", { class: "empty-note", textContent: words.empty })])))

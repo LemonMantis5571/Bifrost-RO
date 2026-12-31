@@ -8,7 +8,7 @@ import { statusBadgesFor } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { classIcon, jobMeta } from "./class-icons.mjs"
 import { gameIcon } from "./icons.mjs"
-import { el } from "./dom.mjs"
+import { el, fill } from "./dom.mjs"
 import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
@@ -135,7 +135,7 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
       memberBars = new Map()
       if (!force && lastStructureKey === "none") return
       lastStructureKey = "none"
-      content.replaceChildren(
+      fill(content,
         el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.party.none }),
         el("label", { class: "field" }, el("span", { textContent: ui.party.name })),
         form(ui.party.name, ui.party.create, name => session.partyCreate(name), ui.party.name),

@@ -10,7 +10,7 @@
 import { context2d } from "../canvas.mjs"
 import { deflateZlib, encodeEmblemBitmap } from "../guild-emblems.mjs"
 import { ui } from "../strings.mjs"
-import { el } from "./dom.mjs"
+import { el, fill } from "./dom.mjs"
 import { gameIcon, icon } from "./icons.mjs"
 import { askText, openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
@@ -82,7 +82,7 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
     }, art(key, "guild-ico tab-ico"), el("span", { textContent: label }))))
     if (tab === "positions" && positionDraft) return
     if (tab === "notice" && noticeDraft) return
-    content.replaceChildren(...{ info, members, positions, skills, notice, expelled }[tab](guild))
+    fill(content, { info, members, positions, skills, notice, expelled }[tab](guild))
   }
 
   function foundGuild() {
