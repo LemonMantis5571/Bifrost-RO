@@ -34,6 +34,7 @@
     "server/bots/player/errands.mjs",
     "server/bots/player/party.mjs",
     "server/bots/player/gear.mjs",
+    "server/bots/player/mvp-hunts.mjs",
     "types/*.d.ts"
   ]
 }

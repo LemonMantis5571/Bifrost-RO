@@ -22,6 +22,7 @@ import { travelStep, visibleWarper } from "./travelling.mjs"
 import { face, walkToward } from "./walking.mjs"
 import { leadPartyTick, mayLeadParty, memberTick } from "./party.mjs"
 import { gearHuntTick, gearPlan, refineOwnArmor, startGearTrip } from "./gear.mjs"
+import { mvpTick, startWorldHunt } from "./mvp-hunts.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -113,7 +114,7 @@ export function startErrand(bot, now) {
     bot.errand = { kind: "workshop", since: now }
     return true
   }
-  if (bot.startWorldHunt(now)) return true
+  if (startWorldHunt(bot, now)) return true
   if (bot.startBiolabRun(now)) return true
   if (bot.startHocusParty(now)) return true
   if (bot.startBranchParty(now)) return true
@@ -238,7 +239,7 @@ export async function errandTick(bot, now) {
   if (bot.errand.kind === "gear") return gearHuntTick(bot, now)
   if (bot.errand.kind === "town") return townErrandTick(bot, now)
   if (bot.errand.kind === "party") return leadPartyTick(bot, now)
-  if (bot.errand.kind === "mvp") return bot.mvpTick(now)
+  if (bot.errand.kind === "mvp") return mvpTick(bot, now)
   if (bot.errand.kind === "biolab") return bot.biolabTick(now)
   if (bot.errand.kind === "hocus") return bot.hocusTick(now)
   if (bot.errand.kind === "branch") return bot.branchTick(now)

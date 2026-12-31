@@ -2,7 +2,6 @@
 // One bot player: an ordinary character that a script plays. It runs the browser client's own GameSession
 // (client/session.mjs) in Node, keeps what the server tells it, and decides a few times a second what to do next.
 // What the bots of a run share (settings, maps, news, each other) is `crew`, made by runBots in ../bots.mjs.
-import { squadAction } from "./squads.mjs"
 import { runBattleTick } from "./battle-tick.mjs"
 import { applyWorldCommand, buildWorldView, handleWorldTradeEvent } from "./companion.mjs"
 import { workshopEvent, workshopTick } from "./workshop.mjs"
@@ -13,8 +12,7 @@ import { isWalkableType } from "../../client/formats/gat.mjs"
 import { isMvpMob } from "../../client/mvp.mjs"
 import { mapProperty, nonStackableKinds } from "../../client/state.mjs"
 import {
-  consumables, efst, emotes, gearScore, huntZones, isTranscendent, jobOf, levelOf, places, seeded, skills, townZones,
-  wear,
+  consumables, efst, emotes, huntZones, jobOf, levelOf, places, seeded, skills, townZones, wear,
 } from "./builds.mjs"
 import { freshFieldState, hasObjectives, isBattlegroundMap, noteAnnouncement, noteDanger } from "./battle.mjs"
 import { noteDeath } from "./recovery.mjs"
@@ -25,20 +23,16 @@ import {
 import {
   distance, facingAfter, findNamedNpc, isTowerMap, isWalkable, normalizeMapName, trackWalks, walkDurationMs,
 } from "./navigation.mjs"
-import { partyName, pickCompanions, potionCount } from "./errands.mjs"
+import { partyName, potionCount } from "./errands.mjs"
 import { applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, sparedMonsters } from "./quests.mjs"
 import { routineRole } from "./world.mjs"
 import { adventureLine, adventureStep, parseAdventureProgress } from "./adventures.mjs"
 import { lines, readableChat } from "./social.mjs"
 import { supportBuffs } from "./buffs.mjs"
-import {
-  chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, searchWaypoints, spawnArea,
-  worldHuntRules,
-} from "./mvps.mjs"
+import { noteBossDanger } from "./mvps.mjs"
 import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
 import { emperiumId, isCastleMap } from "./siege.mjs"
-import { castleWaypoint } from "./castles.mjs"
 import { npcSprites, planWorldRoute, worldCostsFrom } from "./travel.mjs"
 import { biolabCamps, canEnterBiolab3, chooseBiolabSquad, isBiolab3, noteGroundProtection } from "./biolab.mjs"
 import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell } from "./cities.mjs"
@@ -57,14 +51,12 @@ import {
   partyLeader, withParty,
 } from "./player/chat.mjs"
 import { canGive, forStranger, orderBuffs, serveBuffOrder, shareOf } from "./player/help.mjs"
-import { dodgeArea, face, intoArea, landingCell, walkRandom, walkToward } from "./player/walking.mjs"
+import { face, landingCell, walkRandom, walkToward } from "./player/walking.mjs"
 import {
   combatContext, executeAction, isEnemy, maybeLoot, startActDelay, talkTo, tickHomunculus,
 } from "./player/actions.mjs"
 import { avoids, blocked, reachableHome, strandedRescue, travelStep, visibleWarper } from "./player/travelling.mjs"
-import {
-  atShop, defendOnTheWay, endErrand, errandTick, freeNear, isFree, keptItems, startErrand,
-} from "./player/errands.mjs"
+import { atShop, defendOnTheWay, endErrand, errandTick, isFree, keptItems, startErrand } from "./player/errands.mjs"
 import { companionsAbout, partyLagging, partyTick } from "./player/party.mjs"
 import { gearPlan, upgradeEquipment } from "./player/gear.mjs"
 
@@ -1631,68 +1623,6 @@ export class Bot {
 
   // ---- errands (bots/errands.mjs) ----
 
-  /**
-   * Sets out on an MVP hunt of the world's own (bots/mvps.mjs worldHuntRules) when it is time for one: this bot
-   * leads, the free strong bots around it go along, and the squad goes the way a script-led one does (mvpTick).
-   */
-  startWorldHunt(now) {
-    if (!this.crew.worldHunts.allowed || !this.crew.worldHunts.enabled || now < this.crew.worldHunts.nextAt || this.crew.activeHunt) return false
-    if (this.party || this.guildOrder || this.plan.role === "buffer" || this.plan.role === "hunter" || !this.position) return false
-    if (levelOf(this.plan) < worldHuntRules.leaderLevel || potionCount(this.inventory) < 15) return false
-    if (this.crew.population.count("mvp")) return false
-    const chosen = chooseWorldSquad(
-      { level: levelOf(this.plan), archetype: this.job.archetype },
-      freeNear(this).filter(bot => potionCount(bot.inventory) >= 10).map(bot => ({ bot, level: levelOf(bot.plan), archetype: bot.job.archetype })),
-      pickCompanions,
-      this.random,
-    )
-    if (!chosen) return false
-    try {
-      this.crew.worldHunts.catalog ??= loadMvpCatalog(this.crew.root, this.crew.combatData.stats)
-    } catch (error) {
-      this.crew.worldHunts.allowed = false
-      this.crew.log(`Bot MVP hunts are off: ${error.message}`)
-      return false
-    }
-    // What the squad can take (bots/mvps.mjs canTake) comes from each member's level, gear and job.
-    const strengthOf = bot => ({ level: levelOf(bot.plan), gear: gearScore(bot.plan, bot.inventory), transcendent: isTranscendent(bot.job), archetype: bot.job.archetype })
-    const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: worldHuntRules.maxCost, visibleWarper: visibleWarper(this) })
-    const target = chooseWorldHunt(this.crew.worldHunts.catalog, {
-      start: this.map, now, random: this.random, recent: this.crew.worldHunts.recent, squad: [this, ...chosen.map(entry => entry.bot)].map(strengthOf),
-      travel: (from, to) => cost(to),
-    })
-    if (!target) {
-      this.crew.worldHunts.nextAt = now + 10 * 60000
-      return false
-    }
-    this.crew.worldHunts.nextAt = now + between(...worldHuntRules.everyMs, this.random)
-    this.crew.worldHunts.recent.set(target.mob.id, now)
-    const name = partyName(this.plan.name, this.random)
-    const members = chosen.map(entry => entry.bot)
-    for (const bot of members) {
-      bot.errand = { kind: "member", party: name, leader: this, since: now }
-      bot.invitedTo = name
-      bot.route = undefined
-      bot.townGoal = undefined
-      if (bot.sitting) bot.session.sit(false)
-    }
-    const named = members.map(bot => bot.plan.name)
-    const who = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0]
-    this.say(pick(lines.mvpRecruit, this.random).replace("%m", target.mob.name).replace("%s", this.crew.mapName(target.spawn.map)).replace("%n", who))
-    this.route = undefined
-    if (this.sitting) this.session.sit(false)
-    this.errand = {
-      kind: "mvp", since: now, stage: "assemble", stageAt: now, name, members, campaign: [target], index: -1, results: [], world: true,
-      done: results => {
-        // A hunt that found nothing leaves that MVP alone for a while too.
-        this.crew.worldHunts.recent.set(target.mob.id, Date.now())
-        if (this.crew.roster.length <= 16) this.crew.log(`${this.plan.name}'s MVP hunt for ${target.mob.name}: ${results.map(entry => entry.outcome).join(", ")}.`)
-      },
-    }
-    this.questNews(`leads ${named.length} bots after ${target.mob.name} on ${this.crew.mapName(target.spawn.map)}.`)
-    return true
-  }
-
   /** Free high-level candidates across town (same map first, then other towns so distributed cities still form pro squads). */
   freeSquadCandidates() {
     const ready = bot => bot !== this && isFree(bot) && potionCount(bot.inventory) >= 12
@@ -1824,317 +1754,6 @@ export class Bot {
   }
 
   // ---- MVP hunting (bots/mvps.mjs; Bifrost's own) ----
-
-  /** The living MVP of the hunt under way, as this bot sees it, or undefined while it is out of view. */
-  huntedMvp() {
-    if (!this.crew.activeHunt) return undefined
-    for (const unit of this.units.values()) {
-      if (unit.kind === 5 && !unit.dead && unit.position && (unit.job === this.crew.activeHunt.mobId || unit.id === this.crew.activeHunt.mvpGid)) return unit
-    }
-    return undefined
-  }
-
-  /** Closes the hunt under way with its outcome, and goes on to the next MVP of the campaign (or ends it). */
-  finishHunt(outcome, reason) {
-    const errand = this.errand
-    const now = Date.now()
-    this.crew.trace("hunt.end", this.plan.name, { outcome, reason, ms: now - this.crew.activeHunt.startedAt, waitedMs: Math.round(this.crew.activeHunt.waitedMs ?? 0) })
-    errand.results.push({ hunt: this.crew.activeHunt.id, name: this.crew.activeHunt.name, map: this.crew.activeHunt.map, outcome, reason })
-    this.crew.activeHunt = undefined
-    for (const bot of errand.members) bot.target = undefined
-    errand.search = undefined
-    errand.stage = "next"
-    errand.stageAt = now
-    return this.pause(1500)
-  }
-
-  /**
-   * The leader of an MVP squad (`startMvpHunt` below). For each MVP of the campaign, in order: the squad
-   * recovers, walks to the MVP's map by the ways players have (the members follow their leader as in a player's
-   * party, partyTick), buffs, sweeps the spawn area stop by stop until anyone sees the MVP, fights it with the
-   * class AI, picks up what it dropped, and goes on. Every step is written to the telemetry (bots/telemetry.mjs),
-   * and a hunt that cannot go on says why in its `hunt.end` event instead of stopping the campaign.
-   */
-  async mvpTick(now) {
-    const errand = this.errand
-    if (this.crew.activeHunt) this.crew.activeHunt.waiting = false
-    const squad = [this, ...companionsAbout(this).filter(bot => !bot.session.idle)]
-    const here = livePosition(this, now) ?? this.position
-    const stage = name => {
-      errand.stage = name
-      errand.stageAt = now
-      if (this.crew.activeHunt) {
-        this.crew.activeHunt.stage = name
-        this.crew.trace("hunt.stage", this.plan.name, { stage: name })
-      }
-    }
-    if (!here) return this.pause(500)
-
-    // Down: a healer's Resurrection brings the leader back within a minute, or it goes to its save point and
-    // finds the squad again by the same ways as the others.
-    if (this.dead) {
-      errand.deadSince ??= now
-      if (now - errand.deadSince > 60000) {
-        errand.deadSince = undefined
-        if (this.crew.activeHunt) this.crew.trace("respawn", this.plan.name, { map: this.map })
-        this.session.respawn()
-        return this.pause(4000)
-      }
-      return this.pause(1000)
-    }
-    errand.deadSince = undefined
-
-    // Off the hunt's map in the middle of it (a step onto a portal in a fight, or a respawn at the save point):
-    // the sweep's stops belong to the other map, so go back there first. The squad follows its leader.
-    if (this.crew.activeHunt && ["gather", "search", "engage"].includes(errand.stage) && this.map !== this.crew.activeHunt.map) {
-      this.crew.activeHunt.offMap = (this.crew.activeHunt.offMap ?? 0) + 1
-      this.crew.trace("hunt.offmap", this.plan.name, { map: this.map, wanted: this.crew.activeHunt.map, times: this.crew.activeHunt.offMap, from: errand.stage })
-      if (this.crew.activeHunt.offMap > 4) return this.finishHunt("error", `the leader kept leaving ${this.crew.activeHunt.map} (${this.crew.activeHunt.offMap} times)`)
-      errand.search = undefined
-      stage("travel")
-      return this.pause(500)
-    }
-
-    switch (errand.stage) {
-      case "assemble": {
-        if (!this.party || this.party.name !== errand.name) {
-          if (this.party) {
-            this.session.partyLeave()
-            return this.pause(1500)
-          }
-          if (!errand.creating) {
-            errand.creating = true
-            const created = this.until(event => event.type === "partyCreated", "the new party", 8000).catch(() => undefined)
-            this.session.partyCreate(errand.name)
-            const result = await created
-            if (result?.result !== 0) {
-              errand.results.push({ outcome: "error", reason: "the squad's party could not be made" })
-              return this.finishCampaign()
-            }
-          }
-          return this.pause(800)
-        }
-        if (!errand.invited) {
-          for (const bot of companionsAbout(this)) {
-            this.session.partyInvite(bot.plan.name)
-            await this.pause(between(500, 900, this.random))
-          }
-          errand.invited = true
-          errand.stageAt = now
-          return this.pause(1500)
-        }
-        const companions = companionsAbout(this)
-        const joined = companions.filter(bot => bot.party?.name === errand.name)
-        if (joined.length < companions.length && now - errand.stageAt < 30000) return this.pause(800)
-        for (const bot of companions) if (!joined.includes(bot)) endErrand(bot)
-        errand.members = joined
-        this.crew.trace("squad.ready", this.plan.name, { members: [this, ...joined].map(bot => bot.plan.name), left: companions.length - joined.length || undefined })
-        stage("next")
-        return this.pause(500)
-      }
-      case "next": {
-        const target = errand.campaign[++errand.index]
-        if (!target) return this.finishCampaign()
-        errand.target = target
-        const { mob, spawn } = target
-        this.crew.activeHunt = { id: ++this.crew.huntsStarted, mobId: mob.id, name: mob.name, map: spawn.map, spawn, stage: "recover", startedAt: now, mvpGid: undefined, gone: undefined, lost: 0 }
-        this.crew.trace("hunt.start", this.plan.name, { mvp: mob.id, name: mob.name, map: spawn.map, cost: target.cost, level: mob.level, hp: mob.hp, element: `${mob.element} ${mob.elementLevel}`, race: mob.race, atkMax: mob.atk[1], spawnRect: spawn.xs || spawn.ys ? `${spawn.x},${spawn.y} +-${spawn.xs},${spawn.ys}` : "anywhere" })
-        stage("recover")
-        return this.pause(300)
-      }
-      case "recover": {
-        const weak = squad.filter(bot => !bot.dead && ((bot.maxHp && bot.hp / bot.maxHp < 0.8) || (bot.maxSp && bot.sp / bot.maxSp < 0.6)))
-        const down = squad.filter(bot => bot.dead)
-        const healer = squad.some(bot => !bot.dead && bot.job.archetype === "support")
-        if ((weak.length || (down.length && healer)) && now - errand.stageAt < 90000) {
-          this.crew.activeHunt.waiting = true
-          if (this.maxSp > 0 && this.sp / this.maxSp < 0.6 && !this.sitting && !visibleMonsters(combatContext(this, now, here), 12).length) this.session.sit(true)
-          return this.pause(1500)
-        }
-        if (this.sitting) this.session.sit(false)
-        stage("travel")
-        return this.pause(300)
-      }
-      case "travel": {
-        const goal = errand.target.spawn.map
-        if (this.map === goal) {
-          this.crew.trace("hunt.arrived", this.plan.name, { map: goal, ms: now - this.crew.activeHunt.startedAt })
-          stage("gather")
-          return this.pause(500)
-        }
-        if (now - errand.stageAt > 25 * 60000) return this.finishHunt("timeout", `${this.map} is still not ${goal} after 25 minutes of travel`)
-        if (defendOnTheWay(this, now)) return this.pause(600)
-        if (partyLagging(this, now)) {
-          this.crew.activeHunt.waiting = true
-          return this.pause(1200)
-        }
-        if (await travelStep(this, goal, now)) return this.pause(between(700, 1000, this.random))
-        return this.finishHunt("error", `no way from ${this.map} to ${goal}`)
-      }
-      case "gather": {
-        // Everyone on the spot and buffed before the sweep: a hunt that starts with half the squad behind
-        // meets the MVP with it.
-        // Three minutes is time for one more map: a member a map behind arrives, one lost on the way does not
-        // hold the hunt for good. (Forty-five seconds sent the leader of the Dark Lord hunt in with 2 of 10.)
-        const near = squad.filter(bot => bot.map === this.map && bot.position && distance(livePosition(bot, now), here) <= 15)
-        const expected = squad.filter(bot => bot.sittingOut !== this.crew.activeHunt.id).length
-        if (near.length < expected && now - errand.stageAt < 180000) {
-          this.crew.activeHunt.waiting = true
-          return this.pause(1000)
-        }
-        for (const bot of squad) bot.refreshBuffs(squad, now + 15000)
-        // Whoever is still on another map after the wait sits this hunt out of the leader's waiting
-        // (partyLagging): it keeps travelling to the squad, but the sweep no longer stops every minute for it.
-        // Thorgrim, stuck twelve maps back on gef_fild10, held the Stormy Knight sweep three minutes in four.
-        for (const bot of squad) if (bot !== this && bot.map !== this.map) bot.sittingOut = this.crew.activeHunt.id
-        const missing = squad.filter(bot => !near.includes(bot)).map(bot => `${bot.plan.name}@${bot.map}${bot.dead ? " (down)" : ""}`)
-        this.crew.trace("hunt.gathered", this.plan.name, { near: near.length, of: squad.length, ms: now - errand.stageAt, missing: missing.length ? missing : undefined })
-        stage("search")
-        return this.pause(5000)
-      }
-      case "search": {
-        const witness = squad.find(bot => bot.huntedMvp())
-        const seen = witness ? witness.huntedMvp() : undefined
-        if (seen) {
-          this.crew.activeHunt.mvpGid = seen.id
-          this.crew.activeHunt.engagedAt = now
-          this.crew.activeHunt.seenAt = now
-          this.crew.activeHunt.lastSeen = { x: seen.position.x, y: seen.position.y }
-          this.crew.trace("mvp.seen", witness.plan.name, { x: seen.position.x, y: seen.position.y, hp: seen.hp, maxHp: seen.maxHp, gid: seen.id, ms: now - this.crew.activeHunt.startedAt })
-          stage("engage")
-          return this.pause(200)
-        }
-        if (defendOnTheWay(this, now)) return this.pause(600)
-        if (!errand.search) {
-          const grid = this.walkGrid ?? this.grid
-          if (!grid) return this.pause(500)
-          // A map split into rooms by its own warps (the Prontera maze, Geffen Tower) is swept room by room.
-          // After a loss the sweep begins where the MVP was last seen, and goes outward from there.
-          const from = errand.searchFrom ?? here
-          errand.searchFrom = undefined
-          const options = { area: spawnArea(grid, errand.target.spawn), gates: this.crew.roomWarps.get(this.map) }
-          let plan = searchWaypoints(grid, from, options)
-          if (!plan.stops.length && from !== here) plan = searchWaypoints(grid, here, options)
-          errand.search = { stops: plan.stops, i: 0, lap: 1, since: now, stopSince: now, skipped: 0, fails: 0 }
-          this.crew.trace("hunt.search", this.plan.name, { stops: plan.stops.length, coverage: Math.round(plan.coverage * 100) / 100, cells: plan.cells, rooms: plan.rooms > 1 ? plan.rooms : undefined, from: `${Math.round(from.x)},${Math.round(from.y)}` })
-          if (!plan.stops.length) return this.finishHunt("not-found", "no cell of the spawn area can be walked to from where the squad arrived")
-        }
-        const search = errand.search
-        if (now - search.since > 14 * 60000) return this.finishHunt("not-found", `the sweep took 14 minutes and found nothing (stop ${search.i} of ${search.stops.length} on lap ${search.lap}, ${search.skipped} skipped)`)
-        const stop = search.stops[search.i]
-        if (!stop) {
-          if (search.lap >= 2) return this.finishHunt("not-found", `two laps of ${search.stops.length} stops, ${search.skipped} skipped, and no ${this.crew.activeHunt.name}`)
-          // It may have walked on since: sweep again.
-          search.lap++
-          search.i = 0
-          this.crew.trace("hunt.lap", this.plan.name, { lap: search.lap })
-          return this.pause(500)
-        }
-        if (partyLagging(this, now)) {
-          this.crew.activeHunt.waiting = true
-          return this.pause(1000)
-        }
-        const arrived = distance(here, stop) <= 3
-        if (arrived || now - search.stopSince > 25000 || (!walkToward(this, stop) && distance(here, stop) > 3 && ++search.fails > 3)) {
-          if (!arrived) search.skipped++
-          search.i++
-          search.fails = 0
-          search.stopSince = now
-          if (search.i % 5 === 0) this.crew.trace("hunt.progress", this.plan.name, { stop: search.i, of: search.stops.length })
-          return this.pause(200)
-        }
-        return this.pause(between(500, 800, this.random))
-      }
-      case "engage": {
-        const mvp = squad.map(bot => bot.huntedMvp()).find(Boolean)
-        if (!squad.some(bot => !bot.dead)) return this.finishHunt("wipe", "every member of the squad was down at once")
-        if (this.crew.activeHunt.gone) {
-          const { reason } = this.crew.activeHunt.gone
-          const fought = now - this.crew.activeHunt.engagedAt
-          if (reason === 1) {
-            this.crew.trace("mvp.killed", this.plan.name, { ms: fought })
-            stage("loot")
-            return this.pause(800)
-          }
-          this.crew.trace("mvp.lost", this.plan.name, { reason: `left the view of the leader (vanish reason ${reason})`, ms: fought })
-          this.crew.activeHunt.lost++
-          this.crew.activeHunt.mvpGid = undefined
-          this.crew.activeHunt.gone = undefined
-          if (this.crew.activeHunt.lost > 3) return this.finishHunt("lost", `the MVP slipped away ${this.crew.activeHunt.lost} times`)
-          errand.search = undefined
-          stage("search")
-          return this.pause(500)
-        }
-        if (now - this.crew.activeHunt.engagedAt > 25 * 60000) return this.finishHunt("timeout", "the fight went on for 25 minutes")
-        // Out of everyone's sight with no vanish seen (the leader hopped a gate, or it walked off while nobody
-        // looked): the Baphomet of the Prontera maze was last seen at minute 7 and the squad stood "in the fight"
-        // for 23 minutes more. Twenty seconds unseen is a loss; the sweep starts again from where it was last.
-        if (mvp) {
-          this.crew.activeHunt.seenAt = now
-          this.crew.activeHunt.lastSeen = { x: mvp.position.x, y: mvp.position.y }
-        } else if (now - (this.crew.activeHunt.seenAt ?? this.crew.activeHunt.engagedAt) > 20000) {
-          this.crew.trace("mvp.lost", this.plan.name, { reason: "out of sight of the whole squad for 20 s", ms: now - this.crew.activeHunt.engagedAt, x: this.crew.activeHunt.lastSeen?.x, y: this.crew.activeHunt.lastSeen?.y })
-          this.crew.activeHunt.lost++
-          this.crew.activeHunt.mvpGid = undefined
-          this.crew.activeHunt.seenAt = undefined
-          if (this.crew.activeHunt.lost > 3) return this.finishHunt("lost", `the MVP slipped away ${this.crew.activeHunt.lost} times`)
-          errand.search = undefined
-          errand.searchFrom = this.crew.activeHunt.lastSeen
-          stage("search")
-          return this.pause(500)
-        }
-        // Seen across a maze wall: close by as the crow flies, and out of reach of a blade or a spell. Go round by
-        // the room's gates first (walkToward finds them); the squad follows its leader through.
-        const gates = this.crew.roomWarps.get(this.map)
-        if (mvp && gates && this.grid && castleWaypoint(this.grid, here, mvp.position, gates)?.portal) {
-          this.tickBranch = "engage: to the MVP's room"
-          if (walkToward(this, mvp.position)) return this.pause(500)
-        }
-        if (mvp && now - (this.crew.activeHunt.stateAt ?? 0) >= 1000) {
-          this.crew.activeHunt.stateAt = now
-          this.crew.trace("mvp.state", this.plan.name, { hp: mvp.hp, maxHp: mvp.maxHp, x: mvp.position.x, y: mvp.position.y, casting: mvp.castingUntil > now || undefined })
-        }
-        if (dodgeArea(this, now, here, undefined)) return this.pause(between(300, 450, this.random))
-        tickHomunculus(this, now, mvp?.position ?? here)
-        if (now < this.castingUntil) return this.pause(250)
-        const action = squadAction(combatContext(this, now, mvp?.position ?? here), this.crew.controls, now)
-        if (action && intoArea(this, action, now)) {
-          this.tickBranch = "hold: outside a monster's spell"
-          return this.pause(300)
-        }
-        if (action) {
-          executeAction(this, action, now)
-          return this.pause(action.type === "useItem" ? 300 : between(450, 700, this.random))
-        }
-        if (maybeLoot(this)) return this.pause(800)
-        const toward = engageWalk(here, mvp?.position, this.crew.activeHunt.lastSeen)
-        if (toward) {
-          if (!mvp) this.tickBranch = "engage: to where the MVP was last seen"
-          walkToward(this, toward)
-        }
-        return this.pause(500)
-      }
-      case "loot": {
-        if (now - errand.stageAt < 25000) {
-          if (maybeLoot(this)) return this.pause(800)
-          this.crew.activeHunt.waiting = true
-          return this.pause(1000)
-        }
-        return this.finishHunt("killed")
-      }
-    }
-    return this.pause(800)
-  }
-
-  /** Ends the campaign: its results go to whoever awaits `startMvpHunt`, and the squad is let go. */
-  finishCampaign() {
-    const errand = this.errand
-    this.crew.trace("campaign.end", this.plan.name, { hunts: errand.results.length, killed: errand.results.filter(entry => entry.outcome === "killed").length })
-    this.crew.activeHunt = undefined
-    errand.done?.(errand.results)
-    endErrand(this)
-    return this.pause(500)
-  }
 
   // ---- hunting quests (bots/quests.mjs) ----
 
