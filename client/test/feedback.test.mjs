@@ -16,7 +16,7 @@ function game({ mailOpen = false, loginout = true } = {}) {
   const told = [], lines = []
   tellFeedback(/** @type {any} */ ({
     state, tell: text => told.push(text), scene: { setSelfGuild: line => lines.push(line) },
-    toggles: { get: name => name === "loginout" && loginout }, windows: { mail: { isOpen: mailOpen } },
+    toggles: { get: name => name === "loginout" && loginout }, windows: { mail: { isOpen: mailOpen }, leveling: { close() {} } },
   }))
   return { state, told, lines }
 }
@@ -51,4 +51,16 @@ test("a guild tells who signs in, unless /loginout is off, and its line under th
     state.reset(2000001)
     assert.equal(lines.at(-1), undefined)
   }
+})
+
+test("Rested EXP is told as it begins and as it runs out, not at every kill", () => {
+  const { state, told } = game()
+  const say = pool => state.apply({ type: "message", channel: "system", text: `bifrost:leveling guide=1 rested=${pool}/1000` })
+  say(500)
+  assert.ok(state.leveling, "the line is the leveling script's")
+  say(300)
+  assert.deepEqual(told, [ui.leveling.rested.start("500")])
+  say(0)
+  say(0)
+  assert.deepEqual(told, [ui.leveling.rested.start("500"), ui.leveling.rested.ended])
 })

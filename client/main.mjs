@@ -500,13 +500,10 @@ async function start() {
     },
   })
   const skillbar = createSkillbar({
-    state, locale, assets, session, keys, onUse: key => useHotkey(key), onNotice: tell,
+    state, locale, assets, session, keys, onUse: key => itemActions.useHotkey(key), onNotice: tell,
     pointedSkill: () => windows.skills?.pointedSkill(),
   })
-  const {
-    offerItem, dropItem, putInCart, takeFromCart, attachToMail, takeFromStorage, storeItem, storeFromCart,
-    takeStorageToCart, tidyAll, startCompound, compoundDirect, inspectItem, activateItem, itemMenu, useHotkey,
-  } = createItemActions({ locale, state, game, windows, tell, nameOf, session, skillbar })
+  const itemActions = createItemActions({ locale, state, game, windows, tell, nameOf, session, skillbar })
   // The parts of the game that hear what happens, each by the event's name.
   const areas = [
     createCombos({ state, comboGate, skillbar }),
@@ -520,12 +517,12 @@ async function start() {
   Object.assign(windows, {
     world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
     inventory: createInventory({
-      state, locale, assets, onActivate: activateItem, onMenu: itemMenu, onInspect: inspectItem, onShare: game.hud.linkItem,
+      state, locale, assets, onActivate: itemActions.activateItem, onMenu: itemActions.itemMenu, onInspect: itemActions.inspectItem, onShare: game.hud.linkItem,
       onHistory: () => windows.itemHistory.show(),
-      onCompoundDrop: (cardIndex, equipIndex) => compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
+      onCompoundDrop: (cardIndex, equipIndex) => itemActions.compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
     }),
     equipment: createEquipment({
-      state, locale, assets, session, onInspect: inspectItem, onShare: game.hud.linkItem, onNotice: tell,
+      state, locale, assets, session, onInspect: itemActions.inspectItem, onShare: game.hud.linkItem, onNotice: tell,
       drawSelf: canvas => {
         const look = scene.selfLook ?? (game.character && lookOf(game.character, game.character.sex))
         if (look) drawPortrait(canvas, { assets, locale, look, costume: scene.costumes.current(state.characterId) }).catch(error => console.warn(error))
@@ -541,10 +538,10 @@ async function start() {
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: Boolean(watching) }),
     leveling: createLeveling({ state, locale }),
     npc: createNpcWindow({ state, session, locale, assets }),
-    shop: createShop({ state, locale, assets, session, onInspect: inspectItem }),
-    trade: createTrade({ state, locale, assets, session, onOffer: offerItem, onInspect: inspectItem }),
-    inspect: createInspectWindow({ state, locale, assets, onCompoundCard: startCompound, onCompoundDirect: compoundDirect }),
-    compound: createCardCompoundWindow({ state, locale, assets, session, onInspect: inspectItem }),
+    shop: createShop({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
+    trade: createTrade({ state, locale, assets, session, onOffer: itemActions.offerItem, onInspect: itemActions.inspectItem }),
+    inspect: createInspectWindow({ state, locale, assets, onCompoundCard: itemActions.startCompound, onCompoundDirect: itemActions.compoundDirect }),
+    compound: createCardCompoundWindow({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
     identify: createIdentifyWindow({ state, locale, assets, session }),
     warp: createWarpWindow({ state, locale, session }),
     death: createDeathWindow({ state, session, locale, assets }),
@@ -553,10 +550,10 @@ async function start() {
     chatroom: createChatRoom({ state, session, locale, onItemLink: cardWindow.open }),
     cart: createCart({
       state, locale, assets,
-      onTake: carted => takeFromCart(carted),
-      onPut: index => putInCart(state.items.get(index)),
-      onTakeFromStorage: index => takeStorageToCart(state.storage?.items.get(index)),
-      onInspect: inspectItem, onShare: game.hud.linkItem,
+      onTake: carted => itemActions.takeFromCart(carted),
+      onPut: index => itemActions.putInCart(state.items.get(index)),
+      onTakeFromStorage: index => itemActions.takeStorageToCart(state.storage?.items.get(index)),
+      onInspect: itemActions.inspectItem, onShare: game.hud.linkItem,
     }),
     crafting: createCrafting({ state, locale, assets, session, onNotice: tell }),
     homunculus: createHomunculus({
@@ -571,20 +568,20 @@ async function start() {
       state, session, locale, assets,
       onCastSkill: skill => { game.controls.aim({ ...skill, name: locale.skill(skill.id)?.name || skill.name }); canvas.focus() },
     }),
-    equipInspect: createEquipInspect({ state, locale, assets, onInspect: inspectItem }),
+    equipInspect: createEquipInspect({ state, locale, assets, onInspect: itemActions.inspectItem }),
     sense: createSense({ state, locale }),
-    vending: createVending({ state, locale, assets, session, onInspect: inspectItem }),
-    shopbrowse: createShopBrowser({ state, locale, assets, session, onInspect: inspectItem }),
-    buying: createBuyingStore({ state, locale, assets, session, onInspect: inspectItem }),
-    buyingbrowse: createBuyingBrowser({ state, locale, assets, session, onInspect: inspectItem }),
-    searchstore: createSearchStore({ state, locale, assets, session, worldApi, onInspect: inspectItem }),
-    auction: createAuction({ state, locale, assets, session, onInspect: inspectItem }),
-    mail: createMail({ state, locale, assets, session, onAttach: index => attachToMail(state.items.get(index)), onInspect: inspectItem }),
+    vending: createVending({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
+    shopbrowse: createShopBrowser({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
+    buying: createBuyingStore({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
+    buyingbrowse: createBuyingBrowser({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
+    searchstore: createSearchStore({ state, locale, assets, session, worldApi, onInspect: itemActions.inspectItem }),
+    auction: createAuction({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
+    mail: createMail({ state, locale, assets, session, onAttach: index => itemActions.attachToMail(state.items.get(index)), onInspect: itemActions.inspectItem }),
     booking: createBooking({ state, locale, session, onWhisper: name => game.hud.whisperTo(name) }),
     storage: createStorage({
-      state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
-      onStoreFromCart: index => storeFromCart(state.cart?.items.get(index)),
-      onTidy: tidyAll, onInspect: inspectItem, onShare: game.hud.linkItem, onNotice: tell,
+      state, locale, assets, session, onTake: itemActions.takeFromStorage, onStore: index => itemActions.storeItem(state.items.get(index)),
+      onStoreFromCart: index => itemActions.storeFromCart(state.cart?.items.get(index)),
+      onTidy: itemActions.tidyAll, onInspect: itemActions.inspectItem, onShare: game.hud.linkItem, onNotice: tell,
     }),
   })
   state.on("self", () => expTracker.observe(state.self))
@@ -594,27 +591,17 @@ async function start() {
   })
   windows.inventory.root.addEventListener("drop", event => {
     const payload = readDrag(event)
-    if (payload?.kind === "stored") takeFromStorage(state.storage?.items.get(payload.index))
-    else if (payload?.kind === "carted") takeFromCart(state.cart?.items.get(payload.index))
+    if (payload?.kind === "stored") itemActions.takeFromStorage(state.storage?.items.get(payload.index))
+    else if (payload?.kind === "carted") itemActions.takeFromCart(state.cart?.items.get(payload.index))
     else return
     event.preventDefault()
   })
   game.controls = createControls({
-    canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
+    canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem,
   })
-  // The windows that have a key say which in their title bar and on their button.
   // The guide opens only when the host has it on; otherwise its key and /guide say so.
   const openGuide = windows.leveling.open
   windows.leveling.open = () => (state.leveling?.guide ? openGuide() : tell(ui.leveling.off))
-  // Rested EXP is told in the chat as it begins (at sign-in) and as it runs out.
-  state.on("leveling", change => {
-    if (!change) return
-    const { before, after } = change
-    if (!after.guide) windows.leveling.close()
-    const pool = after.rested?.pool ?? 0
-    if (!before && pool > 0) tell(ui.leveling.rested.start(pool.toLocaleString("en-US")))
-    else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
-  })
   // The windows that have a key say which in their title bar and on their button.
   const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "pet", "mercenary", "booking", "worldmap"]
   const showKeys = bindings => {

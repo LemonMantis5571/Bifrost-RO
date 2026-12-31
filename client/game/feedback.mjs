@@ -1,5 +1,5 @@
 // What the chat says when something the player asked for has happened or was refused: in the guild, the shops, the
-// auction house, the cart, the booking board, the mail and the quests.
+// auction house, the cart, the booking board, the mail, the quests and the Rested EXP.
 import { ui } from "../strings.mjs"
 import { auctionAnswer } from "../ui/auction.mjs"
 
@@ -58,5 +58,14 @@ export function tellFeedback({ state, scene, toggles, windows, tell }) {
   })
   state.on("quests", detail => {
     for (const objective of detail?.done ?? []) tell(ui.quests.huntDone(objective.monster, objective.max))
+  })
+  // Rested EXP is told in the chat as it begins (at sign-in) and as it runs out.
+  state.on("leveling", change => {
+    if (!change) return
+    const { before, after } = change
+    if (!after.guide) windows.leveling.close()
+    const pool = after.rested?.pool ?? 0
+    if (!before && pool > 0) tell(ui.leveling.rested.start(pool.toLocaleString("en-US")))
+    else if (before?.rested?.pool > 0 && after.rested && pool === 0) tell(ui.leveling.rested.ended)
   })
 }
