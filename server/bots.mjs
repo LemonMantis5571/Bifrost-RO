@@ -47,6 +47,7 @@ import {
   officialTransitNpcs, planWorldRoute, warperDungeonMenus, warperFieldMenus, warperSpots, warperTownPatterns,
 } from "./bots/travel.mjs"
 import { branchRules, hocusRules } from "./bots/events.mjs"
+import { findHumanMaps } from "./bots/human-maps.mjs"
 import { createBotIndex, createSharedGridCache, createSignInLine, loginWaveTuning } from "./bots/scale.mjs"
 
 export {
@@ -276,38 +277,10 @@ export async function runBots({
   }
   // Tracks which maps currently have a human player so those maps run at 1.0x full speed while empty maps stay calm.
   const humanMaps = new Set()
-  const refreshHumanMaps = () => {
-    try {
-      humanMaps.clear()
-      for (const bot of bots) {
-        if (!bot.map || humanMaps.has(bot.map) || bot.session.idle) continue
-        const members = bot.party?.members
-        if (members) {
-          let hasHumanMember = false
-          for (const m of members instanceof Map ? members.values() : members) {
-            if (m?.name && !names.has(m.name)) {
-              hasHumanMember = true
-              break
-            }
-          }
-          if (hasHumanMember) {
-            humanMaps.add(bot.map)
-            continue
-          }
-        }
-        for (const unit of bot.units.values()) {
-          if (unit.kind === 0 && unit.id !== bot.accountId && unit.name && !names.has(unit.name)) {
-            humanMaps.add(bot.map)
-            break
-          }
-        }
-      }
-    } catch (error) {
-      reportOnce("refreshHumanMaps", error)
-    }
-  }
   /** @type {any} */
-  const humanMapsTimer = setInterval(refreshHumanMaps, 3000)
+  const humanMapsTimer = setInterval(() => {
+    try { findHumanMaps(bots, names, humanMaps) } catch (error) { reportOnce("refreshHumanMaps", error) }
+  }, 3000)
   humanMapsTimer.unref?.()
   // Where each team's bots last saw the other camp's objects, by map and camp (battle.mjs noteSightings).
   const sightings = new Map()
