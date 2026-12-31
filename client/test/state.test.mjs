@@ -150,6 +150,16 @@ test("MVP overhead bars stay identifiable from first sight to low HP and disappe
   for (const job of [1905, 1907, 1288]) assert.equal(monsterHealth({ job, fullHp:120000 }, false).boss, false)
 })
 
+test("signing in again tells the companions' windows that the last character's are gone", () => {
+  const state = new GameState()
+  state.reset(1)
+  state.apply({ type: "mercInfo", gid: 9, name: "Mina" })
+  const told = []
+  for (const topic of ["homunculus", "pet", "mercenary"]) state.on(topic, () => told.push([topic, state[topic]]))
+  state.reset(2)
+  assert.deepEqual(told, [["homunculus", undefined], ["pet", undefined], ["mercenary", undefined]])
+})
+
 test("death recap tracks killer, incoming hits, and damage dealt to MVPs and resets on revive", () => {
   assert.equal(isMvpMob(1492), true, "Samurai Specter is a Pre-RE MVP")
   assert.equal(isMvpMob(1039), true, "Baphomet is a Pre-RE MVP")
