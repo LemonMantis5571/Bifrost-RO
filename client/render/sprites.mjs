@@ -68,6 +68,9 @@ export class SpriteSheet {
   constructor(gl, spr, act, smooth = 1) {
     this.gl = gl
     this.act = act
+    // Where it came from, or its own pictures, for whoever has to build it again (loadSheet, costumes.mjs).
+    this.source = undefined
+    this.spr = undefined
     this.indexedCount = spr.indexedCount
     this.rects = spr.frames.map(() => ({}))
     this.build(spr, smooth)

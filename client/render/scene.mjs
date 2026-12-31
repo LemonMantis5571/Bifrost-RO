@@ -155,6 +155,7 @@ export class Scene {
     this.#makeRenderers()
     this.effects = new Effects(gl, assets)
     // How the world is drawn; the page sets it from the Options window (setDisplay).
+    /** @type {Record<string, any>} */
     this.display = { ...defaultDisplay }
     // The world's batches with the path of the texture each is drawn with ({ path, batch }), so the textures can be
     // changed for others.
@@ -201,6 +202,12 @@ export class Scene {
     this.selfDead = false
     // Set by the page once it has an audio engine (client/audio.mjs); without one the world is silent.
     this.audio = undefined
+    // Set by the page too: the players' costumes (costumes.mjs), the guilds' emblems, and whether it is a viewer's.
+    this.costumes = undefined
+    this.emblems = undefined
+    this.spectating = false
+    // The cells of skill units nothing is drawn for (a Meteor Storm's anchors), by id: effects are aimed at them too.
+    this.unitAnchors = undefined
     this.ambient = []
     this.itemTag = document.createElement("div")
     this.itemTag.className = "name-tag item"
@@ -2351,6 +2358,7 @@ export class Scene {
 
     const quads = []
     const view = this.camera.view
+    /** @param {number[]} point */
     const depthOf = ([x, y, z]) => x * view[2] + y * view[6] + z * view[10]
     // Whoever the pointer is on is drawn a little brighter.
     const lit = this.hovered?.actor

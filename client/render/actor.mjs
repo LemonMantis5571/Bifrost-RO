@@ -83,6 +83,11 @@ export function attackSliceFor(job, weaponKind, skill) {
 const facingAway = shown => shown >= 3 && shown <= 5
 const shieldBehind = shown => shown >= 2 && shown <= 5
 const slotPriority = { headMid: 100, headTop: 200, headBottom: 300, robe: 400 }
+/**
+ * @param {number} shown
+ * @param {boolean} [robeOnTop]
+ * @param {Record<string, number>} [priority]
+ */
 export function layerOrder(shown, robeOnTop = facingAway(shown), priority = slotPriority) {
   const rank = part => priority[part] ?? slotPriority[part]
   // The sort is stable, so pieces with the same number keep the slots' order.
@@ -117,6 +122,7 @@ export function layerPriority(table, part, view, facing) {
 }
 
 // Each worn piece's priority for a look in `facing`, for layerOrder.
+/** @returns {Record<string, number>} */
 export const lookPriority = (table, look, facing) => Object.fromEntries(["headMid", "headTop", "headBottom", "robe"].map(part => [part, layerPriority(table, part, look?.[part], facing)]))
 
 // The garment and priority tables of the host's text tables, which the game sets once they have loaded.
@@ -140,9 +146,18 @@ function armedAttack(weapon) {
 export class Actor {
   constructor({ id, kind, name = "", self = false, sheets = {}, cell, direction = 0, speed = defaultStepMs, sex }) {
     this.id = id
+    // Filled in by the scene where it knows them: who the character is and wears, its party and its cart.
+    this.characterId = undefined
+    this.look = undefined
+    this.partyName = undefined
+    this.cart = undefined
+    this.cartSheet = undefined
+    // Whether the player of this client sees through hiding (Clairvoyance, a Maya Purple card).
+    this.intravision = false
     this.kind = kind
     this.name = name
     this.self = self
+    /** @type {Record<string, any>} the sprite of each part: body, head, weapon, ... */
     this.sheets = sheets
     this.direction = direction
     // Where the head looks while standing or sitting: 0 straight, 1 right, 2 left (the server's head_dir).
@@ -255,6 +270,10 @@ export class Actor {
   // sitting has cast nothing: rAthena takes no skill from them (clif_parse_skill_toid, pc_issit), but names whoever
   // receives Kyrie Eleison, Magnificat, Angelus or Gloria as its source too (clif_skill_nodamage(target, *target)
   // in src/map/skills/acolyte). Playing the motion for them stood them up on screen while they still sat.
+  /**
+   * @param {number} now
+   * @param {{ skill?: number, towards?: any, duration?: number }} [options]
+   */
   skillMotion(now, { skill, towards, duration = 560 } = {}) {
     if (this.dead || this.sitting || this.kind !== "player") return
     if (towards) {
@@ -362,6 +381,11 @@ export class Actor {
 
   // Starts walking along `path` (an array of cells beginning at the current cell). `firstMs` sets how
   // long the first stretch takes, whatever its length (see followWalk).
+  /**
+   * @param {any[]} path
+   * @param {number} now
+   * @param {{ firstMs?: number }} [options]
+   */
   walk(path, now, { firstMs } = {}) {
     if (this.dead) return
     const steps = path?.filter((step, index) => index === 0 || !sameCell(step, path[index - 1]))

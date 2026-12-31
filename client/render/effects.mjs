@@ -527,6 +527,8 @@ export class Effects {
     this.textures = new Map()
     this.playing = []
     this.pings = []
+    // The Options window's "Effects clarity" (display.mjs), set by the scene.
+    this.clarity = undefined
     this.cursor = undefined
     // The cells a skill aimed at the ground would reach (their corners), and the cells that skills being
     // cast on a spot will reach.
@@ -617,6 +619,11 @@ export class Effects {
   // moving target). `loop` keeps it going until `stop()` is called on the returned handle.
   // `flat` lays it on the ground instead of standing it up to face the camera. `drop` is how many cells lower than its
   // file says it is drawn.
+  /**
+   * @param {string} name
+   * @param {any} at
+   * @param {{ start?: number, loop?: boolean, scale?: number, delay?: number, flat?: boolean, drop?: number }} [options]
+   */
   play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0, flat = false, drop } = {}) {
     const effect = { kind: "str", name, at, start: start + delay, loop, scale, flat, drop, loaded: undefined, done: false }
     this.#ready(effect)
@@ -626,6 +633,12 @@ export class Effects {
 
   // A built-in authentic RO 3D skill effect (Asura Strike horizontal kanji, EF_BEGINSPELL cast aura,
   // Fury 4-wave golden cylinders, Steel Body, Blessing, Increase/Decrease AGI, Heal, Magnum Break, Bolts, Projectiles).
+  /**
+   * @param {string} name
+   * @param {any} at
+   * @param {{ start?: number, delay?: number, to?: any, count?: number, duration?: number, element?: string, ground?: any,
+   *   appearance?: any, seen?: any, frameMs?: number }} [options]
+   */
   playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen, frameMs } = {}) {
     const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, frameMs, done: false }
     this.playing.push(effect)
@@ -703,6 +716,16 @@ export class Effects {
     this.#emitBillboard(quads, at, camera, texture, { hw: 0.3, angle: t * Math.PI * 4, blend: [5, 6], color: [1, 1, 1, 1] })
   }
 
+  /**
+   * @param {any[]} quads
+   * @param {string} name
+   * @param {any} at
+   * @param {any} camera
+   * @param {number} age
+   * @param {number} scale
+   * @param {number[]} color
+   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean }} [options]
+   */
   #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot } = {}) {
     const path = name.startsWith("data/") ? name : `data/sprite/\uC774\uD329\uD2B8/${name}`
     if (!this.effectSprites.has(path)) {
@@ -829,6 +852,13 @@ export class Effects {
   // `size` cells across that lies on the ground's slope, centred on `cell` when `size` is odd and on the
   // cell's south-west corner when it is even. The picture turns inside the square, slower the bigger it is,
   // and its strength pulses with the turn. `ground(x, y)` gives the world point of a cell corner.
+  /**
+   * @param {any} ground
+   * @param {any} cell
+   * @param {number} size
+   * @param {number} duration
+   * @param {{ start?: number, side?: string }} [options]
+   */
   castTarget(ground, cell, size, duration, { start = performance.now(), side } = {}) {
     if (!(size > 0)) return { stop() {} }
     const first = { x: cell.x - Math.floor(size / 2), y: cell.y - Math.floor(size / 2) }
@@ -846,6 +876,11 @@ export class Effects {
   // The game's lock-on mark (lockon128.tga) at the feet of whoever a skill is being cast at: it closes in
   // from fifteen cells across to three, turns, and flashes red. `ground(x, z)` gives the height of the
   // ground at a world point.
+  /**
+   * @param {any} at
+   * @param {number} duration
+   * @param {{ start?: number, ground?: any }} [options]
+   */
   lockOn(at, duration, { start = performance.now(), ground } = {}) {
     const effect = { kind: "lockon", at, start, duration, ground, done: false }
     this.playing.push(effect)
@@ -1075,7 +1110,14 @@ export class Effects {
     })
   }
 
-  // Helper: emits a 3D open cylinder / truncated cone (RO's classic Cylinder effect primitive).
+  /**
+   * Helper: emits a 3D open cylinder / truncated cone (RO's classic Cylinder effect primitive).
+   * @param {any[]} quads
+   * @param {number[]} origin
+   * @param {any} texture
+   * @param {{ bottomRadius: number, topRadius: number, height: number, yOffset?: number, spin?: number, sides?: number,
+   *   color?: number[], blend?: number[], discardBlack?: boolean, glow?: boolean, underfoot?: boolean }} shape
+   */
   #emitCylinder(quads, origin, texture, { bottomRadius, topRadius, height, yOffset = 0.04, spin = 0, sides = 16, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true, glow, underfoot }) {
     if (!texture || color[3] <= 0.004) return
     const point = (share, radius, y) => {
@@ -1144,7 +1186,15 @@ export class Effects {
     })
   }
 
-  // Helper: emits a camera-facing billboard quad at `center` with half-size `(hw, hh)` and optional roll `angle`.
+  /**
+   * Helper: emits a camera-facing billboard quad at `center` with half-size `(hw, hh)` and optional roll `angle`.
+   * @param {any[]} quads
+   * @param {number[]} center
+   * @param {any} camera
+   * @param {any} texture
+   * @param {{ hw: number, hh?: number, angle?: number, flat?: boolean,
+   *   color?: number[], blend?: number[], discardBlack?: boolean, glow?: boolean, underfoot?: boolean }} shape
+   */
   #emitBillboard(quads, center, camera, texture, { hw, hh = hw, angle = 0, color = [1, 1, 1, 1], blend = [5, 2], discardBlack = true, flat = false, glow, underfoot }) {
     if (!texture || color[3] <= 0.004) return
     const view = camera.view
@@ -1166,7 +1216,14 @@ export class Effects {
     quads.push(out)
   }
 
-  // Helper: emits a flat ground ring quad at `origin`.
+  /**
+   * Helper: emits a flat ground ring quad at `origin`.
+   * @param {any[]} quads
+   * @param {number[]} origin
+   * @param {any} texture
+   * @param {{ radius: number, yOffset?: number, spin?: number,
+   *   color?: number[], blend?: number[], discardBlack?: boolean, glow?: boolean, underfoot?: boolean }} shape
+   */
   #emitRing(quads, origin, texture, { radius, yOffset = 0.06, spin = 0, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true, glow, underfoot }) {
     if (!texture || color[3] <= 0.004) return
     const c = Math.cos(spin)

@@ -56,6 +56,8 @@ function picture(frame) {
  * Draws `look` into `canvas`, scaled to fit with the feet near the bottom (or framed tightly around the
  * head, headgear and shoulders when `crop` is `"bust"`). Resolves to false when the game files have no
  * body sprite for the job.
+ * @param {any} canvas
+ * @param {{ assets: any, locale: any, look: any, direction?: number, crop?: string, costume?: any, time?: number }} options
  */
 export async function drawPortrait(canvas, { assets, locale, look, direction = 0, crop = "full", costume, time = 0 }) {
   const bust = crop === "bust"
@@ -119,6 +121,8 @@ export async function drawCreature(canvas, { assets, sprite }) {
  * Draws one frame of one action of a sprite (its path under data/sprite) into `canvas`, fitted to it: the
  * Emotions window shows each emotion this way. Without `frame` the middle of the action is drawn, where an
  * emotion is whole. Resolves to false when the game files lack the sprite or the action.
+ * @param {any} canvas
+ * @param {{ assets: any, sprite: string, action?: number, frame?: number }} options
  */
 export async function drawSpriteFrame(canvas, { assets, sprite, action = 0, frame }) {
   const sheet = await loadSprite(assets, sprite)

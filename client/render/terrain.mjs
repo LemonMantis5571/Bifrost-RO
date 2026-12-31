@@ -110,6 +110,11 @@ export class WorldMesh {
 
   // `group` has positions, normals, uvs, lightUvs and colors; `texture` is a WebGL texture (or undefined).
   // Returns the batch; its `texture` may be set to another one later.
+  /**
+   * @param {any} group
+   * @param {any} texture
+   * @param {{ lightmapped?: boolean, modelMatrix?: any, update?: any }} [options]
+   */
   addBatch(group, texture, { lightmapped, modelMatrix, update } = {}) {
     const gl = this.#gl
     const { program } = this.#program

@@ -71,6 +71,11 @@ export function retryLater(kept, key) {
  * anisotropic filtering, so it neither shimmers when far away nor blurs when seen at a slant; WebGL2 makes
  * those copies for a texture of any size. `nearest` keeps single pixels square. `maxLevel` stops at that
  * many halvings: an atlas of separate pictures must not be shrunk until its pictures run into each other.
+ * @param {WebGL2RenderingContext} gl
+ * @param {any} rgba
+ * @param {number} width
+ * @param {number} height
+ * @param {{ mipmaps?: boolean, nearest?: boolean, repeat?: boolean, maxLevel?: number }} [options]
  */
 export function textureFromRgba(gl, rgba, width, height, { mipmaps = true, nearest = false, repeat = true, maxLevel } = {}) {
   const texture = gl.createTexture()

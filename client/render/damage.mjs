@@ -160,6 +160,10 @@ export class DamageNumbers {
     // Crisp pictures that have left the screen, the one that left longest ago first, to be shown again (#face).
     this.spare = []
     this.crisp = true
+    // The three layers the numbers stand in, made with the first one (#add).
+    this.stars = undefined
+    this.digits = undefined
+    this.totals = undefined
   }
 
   /**
