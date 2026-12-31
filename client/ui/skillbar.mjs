@@ -208,8 +208,8 @@ export function createSkillbar({ state, locale, assets, session, keys, onUse, po
   localStorage.onRestore(() => {
     visibleRows = readVisibleRows()
     spot = remembered()
-    if (!spot) { root.style.left = ""; root.style.top = "" }
     applyRowLayout()
+    place(spot)
   })
 
   function setVisibleRows(count) {

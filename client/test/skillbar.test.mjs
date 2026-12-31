@@ -118,4 +118,11 @@ test("the bar stays where it was dragged on the next visit, never off the screen
   grip.listeners.dblclick[0]()
   assert.deepEqual(place(next.root), ["", ""])
   assert.equal(preferences.getItem("bifrost.skillbar"), null)
+
+  // The host's copy of the settings, which knows of no place for the bar.
+  drag(next, 310, 410)
+  assert.ok(next.root.classList.contains("moved"))
+  preferences.restore({})
+  assert.deepEqual(place(next.root), ["", ""])
+  assert.equal(next.root.classList.contains("moved"), false, "or the page would put it in the corner")
 })
