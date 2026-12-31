@@ -28,7 +28,7 @@ import { createDeathWindow } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
 import {
   createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory,
-  createWarpWindow, gear, usable, wearLocation,
+  createWarpWindow,
 } from "./ui/inventory.mjs"
 import { el } from "./ui/dom.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
@@ -274,7 +274,6 @@ async function start() {
   // The party and guild of the players nearby (client/player-names.mjs).
   const playerNames = createPlayerNames({ request: id => session.askName(id), ready: () => !game.hud?.root.hidden, inView: id => state.entities.has(id) })
   const nameOf = id => locale.item(id).name
-  let choosingArrowMaterial = false
   // Which quests are kept on screen, per character (client/quest-tracking.mjs).
   const tracking = createQuestTracking()
   // Guild emblems, asked for once per guild and drawn on name tags and in the Guild window.
@@ -487,7 +486,7 @@ async function start() {
       tracking.use(entry.name)
       state.reset(session.accountId)
       state.chooseCharacter(entry)
-    expTracker.reset(state.self)
+      expTracker.reset(state.self)
       session.select(entry.slot)
     },
     onCreate(name, look) {
@@ -521,24 +520,6 @@ async function start() {
       })
     },
   })
-
-  // A skill bar slot: a skill is aimed (or used at once on oneself), an item used or worn.
-  async function useHotkey(key) {
-    if (state.self.dead) return
-    if (key.skill) {
-      const known = state.skills.get(key.id)
-      if (!known?.level) return tell(ui.skills.failed(locale.skill(key.id).name))
-      game.controls.aim({ id: key.id, level: Math.min(known.level, key.count || known.level), kind: known.kind, range: known.range, name: locale.skill(key.id).name })
-      return
-    }
-    await locale.prepareItems([key.id])
-    const item = [...state.items.values()].find(entry => entry.id === key.id && !entry.equipped)
-      ?? [...state.items.values()].find(entry => entry.id === key.id)
-    if (!item) return tell(ui.skillbar.missing(nameOf(key.id)))
-    if (usable.has(item.kind)) session.use(item.index)
-    else if (item.equipped) session.unequip(item.index)
-    else if (gear.has(item.kind)) session.equip(item.index, wearLocation(item, locale.item(item.id)))
-  }
 
   const expTracker = createExpTracker()
   const { handleSlashCommand } = createCommands({
@@ -575,7 +556,7 @@ async function start() {
   })
   const {
     offerItem, dropItem, putInCart, takeFromCart, attachToMail, takeFromStorage, storeItem, storeFromCart,
-    takeStorageToCart, tidyAll, startCompound, compoundDirect, inspectItem, activateItem, itemMenu,
+    takeStorageToCart, tidyAll, startCompound, compoundDirect, inspectItem, activateItem, itemMenu, useHotkey,
   } = createItemActions({ locale, state, game, windows, tell, nameOf, session, skillbar })
   // The parts of the game that hear what happens, each by the event's name.
   const areas = [

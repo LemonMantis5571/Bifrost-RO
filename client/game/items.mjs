@@ -1,5 +1,5 @@
 // What the player does with an item from the bag, the cart, the storage or a menu: use or wear it, offer it in a trade,
-// put it away, drop it, mail it, or put a card into it.
+// put it away, drop it, mail it, put a card into it, or press its slot of the skill bar.
 import { TidyStopped, tidyStorages } from "../storage-tidy.mjs"
 import { ui } from "../strings.mjs"
 import { reviveTokenIds } from "../ui/death.mjs"
@@ -161,8 +161,26 @@ export function createItemActions({ locale, state, game, windows, tell, nameOf, 
     ], itemDisplayName(info, item))
   }
 
+  // A skill bar slot: a skill is aimed (or used at once on oneself), an item used or worn.
+  async function useHotkey(key) {
+    if (state.self.dead) return
+    if (key.skill) {
+      const known = state.skills.get(key.id)
+      if (!known?.level) return tell(ui.skills.failed(locale.skill(key.id).name))
+      game.controls.aim({ id: key.id, level: Math.min(known.level, key.count || known.level), kind: known.kind, range: known.range, name: locale.skill(key.id).name })
+      return
+    }
+    await locale.prepareItems([key.id])
+    const item = [...state.items.values()].find(entry => entry.id === key.id && !entry.equipped)
+      ?? [...state.items.values()].find(entry => entry.id === key.id)
+    if (!item) return tell(ui.skillbar.missing(nameOf(key.id)))
+    if (usable.has(item.kind)) session.use(item.index)
+    else if (item.equipped) session.unequip(item.index)
+    else if (gear.has(item.kind)) session.equip(item.index, wearLocation(item, locale.item(item.id)))
+  }
+
   return {
     offerItem, dropItem, putInCart, takeFromCart, attachToMail, takeFromStorage, storeItem, storeFromCart,
-    takeStorageToCart, tidyAll, startCompound, compoundDirect, inspectItem, activateItem, itemMenu,
+    takeStorageToCart, tidyAll, startCompound, compoundDirect, inspectItem, activateItem, itemMenu, useHotkey,
   }
 }

@@ -22,7 +22,7 @@ function game({ cartOpen = false, writing = false } = {}) {
   const windows = { cart: { isOpen: cartOpen }, mail: { writing }, storage: { setBusy() {}, show() {} }, itemHistory: { show() {} } }
   const actions = createItemActions(/** @type {any} */ ({
     state, session, game: later, windows, nameOf: id => `Item ${id}`, tell: text => told.push(text), skillbar: { put() {} },
-    locale: { prepareItems: async () => {}, item: id => ({ id, name: `Item ${id}` }), storages: 1 },
+    locale: { prepareItems: async () => {}, item: id => ({ id, name: `Item ${id}` }), skill: id => ({ id, name: `Skill ${id}` }), storages: 1 },
   }))
   return { state, sent, told, actions, later }
 }
@@ -81,6 +81,28 @@ test("nothing goes in or out by hand while the storages are being tidied, and a 
   assert.deepEqual(sent, [])
   await actions.tidyAll()
   assert.equal(later.tidying.stop, true)
+})
+
+test("a slot of the skill bar aims a skill at the level set for it, and uses the spare item before the worn one", async () => {
+  const { state, sent, told, actions, later } = game()
+  const aimed = []
+  later.controls = { aim: skill => aimed.push([skill.id, skill.level]) }
+  await actions.useHotkey({ skill: true, id: 19, count: 5 })
+  assert.deepEqual(told, [ui.skills.failed("Skill 19")])
+  state.skills.set(19, /** @type {any} */ ({ id: 19, level: 3 }))
+  await actions.useHotkey({ skill: true, id: 19, count: 5 })
+  await actions.useHotkey({ skill: true, id: 19, count: 2 })
+  assert.deepEqual(aimed, [[19, 3], [19, 2]])
+  state.items.set(3, { ...sword, equipped: 2 })
+  await actions.useHotkey({ id: 1101 })
+  state.items.set(9, { ...sword, index: 9 })
+  await actions.useHotkey({ id: 1101 })
+  assert.deepEqual(sent, [["unequip", 3], ["equip", 9, 2]])
+  await actions.useHotkey({ id: 501 })
+  assert.equal(told.at(-1), ui.skillbar.missing("Item 501"))
+  state.self.dead = true
+  await actions.useHotkey({ skill: true, id: 19, count: 2 })
+  assert.equal(aimed.length, 2)
 })
 
 test("a card goes only into gear that is not worn", () => {
