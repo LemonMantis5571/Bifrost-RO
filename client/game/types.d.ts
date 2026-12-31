@@ -14,6 +14,10 @@ import type { GameState } from "../state.mjs"
 import type { Locale } from "../i18n.mjs"
 import type { Scene } from "../render/scene.mjs"
 import type { createSkillbar } from "../ui/skillbar.mjs"
+import type { createCardWindow } from "../ui/card-window.mjs"
+import type { createWorldClient } from "../world-api.mjs"
+import type { createWorldNavigation } from "../world-navigation.mjs"
+import type { createItemActions } from "./items.mjs"
 import type { createServerQuestions } from "./questions.mjs"
 
 /** What the page has only later, or only for a while. */
@@ -45,6 +49,9 @@ export interface Parts {
   emblems: ReturnType<typeof createEmblems>
   expTracker: ReturnType<typeof createExpTracker>
   game: Later
+  /** The host's invite: the token of this page's links to it. */
+  invite: string
+  itemActions: ReturnType<typeof createItemActions>
   keys: ReturnType<typeof createKeys>
   locale: Locale
   /** An item's name by its number. */
@@ -63,10 +70,18 @@ export interface Parts {
   tell: (text: string) => void
   toggles: ReturnType<typeof createToggles>
   tracking: ReturnType<typeof createQuestTracking>
+  worldApi: ReturnType<typeof createWorldClient>
+  worldNavigation: ReturnType<typeof createWorldNavigation>
   /** Whether this is a spectator's page, without a character of its own (client/watch-session.mjs). */
   watching: boolean
   /** What became of the last whisper, by the server's result. */
   whisperAnswered: (result: number) => void
+  /** The install's interface skins to choose from (client/game/theme.mjs). */
+  skins: Promise<any[]>
+  /** Opens a card's window from a link in the chat (client/ui/card-window.mjs). */
+  cardWindow: ReturnType<typeof createCardWindow>
+  /** The canvas the world is drawn on. */
+  canvas: HTMLElement
   /** The windows by name (client/ui/). */
   windows: Record<string, any>
 }

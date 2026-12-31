@@ -12,7 +12,7 @@ export const turn = () => new Promise(resolve => setImmediate(resolve))
 export function parts(more = {}) {
   const state = new GameState()
   state.reset(me)
-  state.chooseCharacter({ name: "Me" })
+  state.chooseCharacter({ name: "Me", sex: "Male", job: 0, level: 1, hair: 1, hairColor: 0 })
   const sent = [], told = [], opened = [], sounds = []
   /** Anything may be called on it; each call is written down as [name, ...arguments]. */
   const recorder = calls => new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, ...args]) } })

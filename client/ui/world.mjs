@@ -27,7 +27,7 @@ function newsCategory(text = '') {
   return { icon: 'news', tone: 'story', label: 'Chronicle' }
 }
 
-export function createWorldWindow({state,session,locale,assets,api,costumes,selfLook,navigation,onNotice=()=>{}}){
+export function createWorldWindow({state,session,locale,assets,api,costumes,selfLook,navigation,onNotice=(..._)=>{}}){
   const art = (name, className = "world-ico") => gameIcon(assets, locale, name, className)
   const w=ui.world
   let tab='companions',selected,query='',roleFilter='all',jobFilter='',guildFilter='',minLevel='',maxLevel='',sortBy='level-desc',kind='',page=0,bots=[],requestId=0
