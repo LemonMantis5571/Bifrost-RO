@@ -24,6 +24,7 @@
     "server/bots/workshop.mjs",
     "server/bots/world.mjs",
     "server/bots/player/statuses.mjs",
+    "server/bots/player/place.mjs",
     "types/*.d.ts"
   ]
 }
