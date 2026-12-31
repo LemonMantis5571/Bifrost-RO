@@ -11,7 +11,7 @@ export function createAdventure({ locale, state, windows, tell, nameOf, tracking
     ranking: showRanking,
     characterName: showRanking,
     showEquip(event) {
-      tell(event.open ? ui.inspectEquip.shown : ui.inspectEquip.hidden)
+      if (event.changed) tell(event.open ? ui.inspectEquip.shown : ui.inspectEquip.hidden)
     },
     petCaptured(event) {
       tell(event.success ? ui.pet.tamed : ui.pet.notTamed)

@@ -327,9 +327,14 @@ export function decodeMapPacket(id, bytes) {
     // Pharmacy, cooking and mixing. Each pair has an even success and an odd failure.
     case 0x018f:
       return { type: "makingResult", ok: [0, 2, 4, 6].includes(data.getInt16(2, true)), itemId: data.getUint32(4, true) }
-    // ZC_CONFIG_NOTIFY (0x02da, 3B): whether others may inspect this character's equipment.
+    // Whether others may inspect this character's equipment: ZC_CONFIG_NOTIFY (0x02da, 3B) reminds of it on every map
+    // (clif_equipcheckbox), ZC_CONFIG (0x02d9, 10B) answers a change of it. Its other settings (the kind in bytes 2 to 5)
+    // are calls, feeding and costumes, which the client does not change.
     case 0x02da:
-      return { type: "showEquip", open: bytes[2] === 1 }
+      return { type: "showEquip", open: bytes[2] === 1, changed: false }
+    case 0x02d9:
+      if (data.getUint32(2, true) === 0) return { type: "showEquip", open: data.getUint32(6, true) !== 0, changed: true }
+      break
     // ZC_EQUIPWIN_MICROSCOPE_V7 (0x0b37, variable): another player's worn equipment (47B header + 68B items).
     case 0x0b37: {
       const items = []

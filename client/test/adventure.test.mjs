@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { me, parts, turn } from "./support/parts.mjs"
 
+const { decodeMapPacket } = await import("../map-events.mjs")
 const { createAdventure } = await import("../game/adventure.mjs")
 const { ui } = await import("../strings.mjs")
 
@@ -21,6 +22,26 @@ test("a skill that fails says why; Basic Skill's own limits only when it is Basi
   hear({ type: "skillFailed", skill: 544, cause: 1, detail: 0 })
   assert.deepEqual(told, [ui.skills.basicNeeded[0], ui.skills.failed("Skill 544"), ui.skills.failures[1]])
   assert.equal(opened.length, 3, "the crafting window hears of each, as it may be the one that waits")
+})
+
+test("/eq says what it did, and the server's reminder on every map says nothing", () => {
+  const { state, told, hear } = game()
+  const hears = bytes => {
+    const event = decodeMapPacket(bytes[0] | (bytes[1] << 8), Uint8Array.from(bytes))
+    if (!event) return
+    state.apply(event)
+    hear(event)
+  }
+  hears([0xda, 0x02, 0])
+  assert.deepEqual(told, [])
+  hears([0xd9, 0x02, 0, 0, 0, 0, 1, 0, 0, 0])
+  assert.equal(state.showEquip, true, "so that the next /eq asks for the opposite")
+  hears([0xda, 0x02, 1])
+  // Whether the character may be called, which has a number of its own.
+  hears([0xd9, 0x02, 1, 0, 0, 0, 0, 0, 0, 0])
+  hears([0xd9, 0x02, 0, 0, 0, 0, 0, 0, 0, 0])
+  assert.equal(state.showEquip, false)
+  assert.deepEqual(told, [ui.inspectEquip.shown, ui.inspectEquip.hidden])
 })
 
 test("only the character's own level and death are told, and leaving a map is no death", () => {
