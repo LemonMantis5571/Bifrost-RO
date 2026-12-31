@@ -1,0 +1,110 @@
+// The Party window (client/ui/party.mjs): forming a party, its settings and members, and the friends list on its
+// second tab. The game's state is the real one; the session writes down what it was asked to send.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { Node } from "./support/page.mjs"
+
+const { GameState } = await import("../state.mjs")
+const { ui } = await import("../strings.mjs")
+const { createParty } = await import("../ui/party.mjs")
+
+const me = 2000001, bob = 2000002, eve = 2000003
+const member = (accountId, name, over = {}) => ({ accountId, name, leader: false, online: true, map: "prontera", job: 1, level: 50, ...over })
+
+const fire = (node, type) => { for (const handler of node.listeners[type] ?? []) handler({ target: node, clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} }) }
+const textOf = node => (node instanceof Node ? node.textContent + node.children.map(textOf).join("") : String(node))
+
+function open() {
+  const state = new GameState()
+  state.reset(me)
+  state.apply({ type: "map", map: "prontera", position: { x: 1, y: 1 } })
+  const sent = [], whispered = [], told = []
+  const session = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
+  const locale = { jobName: job => `Job ${job}`, mapName: map => map }
+  const win = createParty({ state, locale, session, assets: undefined, onWhisper: name => whispered.push(name), onNotice: text => told.push(text) })
+  win.open()
+  const button = text => win.root.querySelectorAll("button").find(node => textOf(node) === text)
+  const rows = () => win.root.querySelectorAll("div").filter(node => /^member( |$)/.test(node.className))
+  const row = name => rows().find(node => textOf(node).includes(name))
+  const submit = text => { const form = win.root.querySelector("form"); form.querySelector("input").value = text; fire(form, "submit") }
+  // The labels of the menu a right click opens, and a press on one of them.
+  const menu = node => { document.body.children = []; fire(node, "contextmenu"); return document.body.querySelectorAll("button") }
+  return { state, win, sent, whispered, told, button, rows, row, submit, menu }
+}
+const party = (...members) => ({ type: "party", name: "Porings", members })
+
+test("a name founds a party, and the window then lists its members with the leader first", () => {
+  const { state, sent, rows, submit } = open()
+  submit("  ")
+  assert.deepEqual(sent, [], "a party needs a name")
+  submit(" Porings ")
+  assert.deepEqual(sent, [["partyCreate", "Porings"]])
+  state.apply(party(member(eve, "Eve", { online: false }), member(bob, "Bob"), member(me, "Me", { leader: true })))
+  assert.deepEqual(rows().map(node => ["Me", "Bob", "Eve"].find(name => textOf(node).includes(name))), ["Me", "Bob", "Eve"])
+  submit("Alice")
+  assert.deepEqual(sent.at(-1), ["partyInvite", "Alice"], "the same place now invites")
+})
+
+test("the leader changes how EXP is shared, one setting at a time, and nobody else can", () => {
+  const { state, win, sent } = open()
+  state.apply(party(member(me, "Me", { leader: true }), member(bob, "Bob")))
+  const option = text => win.root.querySelectorAll("button").find(node => textOf(node).startsWith(text))
+  state.apply({ type: "partyOption", expShare: 0, itemPickup: true, itemShare: false })
+  option(ui.party.expShare).click()
+  assert.deepEqual(sent, [["partyOption", { expShare: true, itemPickup: true, itemShare: false }]])
+  state.apply({ type: "partyOption", expShare: 1 })
+  option(ui.party.expShare).click()
+  assert.deepEqual(sent.at(-1), ["partyOption", { expShare: false, itemPickup: true, itemShare: false }], "what the server took is the next click's start")
+
+  sent.length = 0
+  state.apply(party(member(me, "Me"), member(bob, "Bob", { leader: true })))
+  option(ui.party.expShare).click()
+  assert.deepEqual(sent, [])
+})
+
+test("the leader hands the party over or removes a member from the menu, and an offline member can only be removed", () => {
+  const { state, sent, row, menu } = open()
+  state.apply(party(member(me, "Me", { leader: true }), member(bob, "Bob"), member(eve, "Eve", { online: false })))
+  const [lead, expel] = menu(row("Bob"))
+  assert.deepEqual([lead, expel].map(node => node.textContent), [ui.party.delegateLeader, ui.party.expel])
+  lead.click()
+  expel.click()
+  assert.deepEqual(sent, [["partyDelegateLeader", bob], ["partyExpel", bob, "Bob"]])
+  assert.deepEqual(menu(row("Eve")).map(node => node.textContent), [ui.party.expel])
+  assert.deepEqual(menu(row("Me")), [], "not on oneself")
+
+  state.apply(party(member(me, "Me"), member(bob, "Bob", { leader: true })))
+  assert.deepEqual(menu(row("Bob")), [], "and not for a member who does not lead")
+})
+
+test("a member's health changes on its own line, and leaves the name being typed below alone", () => {
+  const { state, win, row } = open()
+  state.apply(party(member(me, "Me"), member(bob, "Bob", { leader: true })))
+  const typed = win.root.querySelector("input")
+  typed.value = "Ali"
+  state.apply({ type: "partyHealth", accountId: bob, hp: 45, maxHp: 100 })
+  assert.ok(textOf(row("Bob")).includes("45%"))
+  state.apply({ type: "parameter", values: { hp: 80, maxHp: 100 } })
+  assert.ok(textOf(row("Me")).includes("80%"))
+  assert.equal(win.root.querySelector("input"), typed)
+  assert.equal(typed.value, "Ali")
+})
+
+test("friends who are online come first and are whispered with a double click; one is removed from the menu, and one asked by name", () => {
+  const { state, sent, whispered, told, button, rows, row, submit, menu } = open()
+  state.apply({ type: "friends", friends: [{ accountId: bob, charId: 12, name: "Bob" }, { accountId: eve, charId: 13, name: "Eve" }] })
+  button(ui.friends.tab).click()
+  state.apply({ type: "friendOnline", accountId: eve, charId: 13, online: true })
+  assert.deepEqual(rows().map(node => (textOf(node).includes("Eve") ? "Eve" : "Bob")), ["Eve", "Bob"])
+  fire(row("Eve"), "dblclick")
+  fire(row("Bob"), "dblclick")
+  assert.deepEqual(whispered, ["Eve"], "nobody can whisper to someone who is away")
+
+  const [remove] = menu(row("Bob"))
+  assert.equal(remove.textContent, ui.friends.remove)
+  remove.click()
+  assert.deepEqual(sent, [["friendRemove", bob, 12]])
+  submit("Alice")
+  assert.deepEqual(sent.at(-1), ["friendAdd", "Alice"])
+  assert.deepEqual(told, [ui.friends.asked("Alice")])
+})
