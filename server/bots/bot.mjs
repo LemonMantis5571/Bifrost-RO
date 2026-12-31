@@ -29,6 +29,11 @@ import { guildTick, resetGuild } from "./player/guild.mjs"
 import { roamTick, soloTick } from "./player/solo.mjs"
 import { hear } from "./player/events.mjs"
 
+/**
+ * What a bot does at each kind of event (player/hears/), by the event's name in client/map-events.mjs.
+ * @typedef {Record<string, (bot: Bot, event: any, now: number) => void>} Hears
+ */
+
 export class Bot {
   /** @type {Record<string, any> & { bots: Bot[] }} what the bots of this run share */
   crew

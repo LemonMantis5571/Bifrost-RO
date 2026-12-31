@@ -40,6 +40,12 @@
     "server/bots/player/guild.mjs",
     "server/bots/player/solo.mjs",
     "server/bots/player/events.mjs",
+    "server/bots/player/hears/battleground.mjs",
+    "server/bots/player/hears/belongings.mjs",
+    "server/bots/player/hears/company.mjs",
+    "server/bots/player/hears/fight.mjs",
+    "server/bots/player/hears/own.mjs",
+    "server/bots/player/hears/surroundings.mjs",
     "types/*.d.ts"
   ]
 }
