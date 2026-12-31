@@ -86,12 +86,12 @@ test("party options, leader transfer, storage-cart transfers, and guild storage 
   assert.deepEqual(state.party.options, { expShare: true, itemPickup: true, itemShare: true })
 
   const c2s = cartToStorage(4, 25)
-  assert.equal(view(c2s).getUint16(0, true), 0x0128)
+  assert.equal(view(c2s).getUint16(0, true), 0x0129)
   assert.equal(view(c2s).getUint16(2, true), 4)
   assert.equal(view(c2s).getUint32(4, true), 25)
 
   const s2c = storageToCart(9, 10)
-  assert.equal(view(s2c).getUint16(0, true), 0x0129)
+  assert.equal(view(s2c).getUint16(0, true), 0x0128)
   assert.equal(view(s2c).getUint16(2, true), 9)
   assert.equal(view(s2c).getUint32(4, true), 10)
 

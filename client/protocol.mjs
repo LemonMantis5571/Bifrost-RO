@@ -986,10 +986,10 @@ export const chatRoomLeave = () => packet(0x00e3, 2)
 // CZ_MOVE_ITEM_FROM_BODY_TO_CART and CZ_MOVE_ITEM_FROM_CART_TO_BODY: <index>.W <amount>.L, the bag's or the cart's index.
 export const cartPut = (index, amount) => moveItem(0x0126, index, amount)
 export const cartTake = (index, amount) => moveItem(0x0127, index, amount)
-// CZ_MOVE_ITEM_FROM_CART_TO_STORE (0x0128) and CZ_MOVE_ITEM_FROM_STORE_TO_CART (0x0129): direct transfer between
+// CZ_MOVE_ITEM_FROM_CART_TO_STORE (0x0129) and CZ_MOVE_ITEM_FROM_STORE_TO_CART (0x0128): direct transfer between
 // cart and open Kafra or Guild storage (rAthena clif_parse_MoveToKafraFromCart / clif_parse_MoveFromKafraToCart).
-export const cartToStorage = (index, amount) => moveItem(0x0128, index, amount)
-export const storageToCart = (index, amount) => moveItem(0x0129, index, amount)
+export const cartToStorage = (index, amount) => moveItem(0x0129, index, amount)
+export const storageToCart = (index, amount) => moveItem(0x0128, index, amount)
 
 // CZ_REQ_OPENSTORE2 (0x01b2): <length>.W <shop name>.80B <open>.B { <cart index>.W <amount>.W <price>.L }*. The
 // shop opens with 1; 0 with no name gives up the shop the Vending skill offered (rAthena stops at the empty name).
