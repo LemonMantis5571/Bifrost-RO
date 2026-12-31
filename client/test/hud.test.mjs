@@ -1,0 +1,125 @@
+// The interface that is always on screen (client/ui/hud.mjs): where a line typed in the chat goes, what the chat
+// shows, and the bar an NPC fills while the character works.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { Node } from "./support/page.mjs"
+
+// What the interface asks of a page beyond the stand-in: the map's canvas, parts found by class, badges that come
+// and go, and the size of the screen.
+const { querySelector } = Node.prototype
+const context = new Proxy({}, { get: () => () => {}, set: () => true })
+Object.assign(Node.prototype, {
+  getContext: () => context,
+  querySelector(what) { return what.startsWith(".") ? this.querySelectorAll("span").find(node => node.className === what.slice(1)) : querySelector.call(this, what) },
+  maxLength: 0,
+})
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} })
+
+const { GameState } = await import("../state.mjs")
+const { createHud } = await import("../ui/hud.mjs")
+const { ui } = await import("../strings.mjs")
+
+const me = 2000001
+const says = node => (typeof node === "string" ? node : node.textContent + node.children.map(says).join(""))
+
+// The interface draws itself on timers, so each test holds the clock.
+function game(t) {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 1_000_000 })
+  const state = new GameState()
+  state.reset(me)
+  const sent = []
+  const told = name => (...args) => { sent.push([name, ...args]) }
+  const locale = { jobName: () => "Novice", mapName: map => map, warps: () => [], status: id => ({ id, name: "" }), item: id => ({ id, name: `Item ${id}` }), prepareItems: async () => {} }
+  const hud = createHud(new Node("div"), {
+    state, scene: { actors: new Map() }, locale, assets: { image: async () => undefined }, windows: {}, questTracker: undefined, expTracker: undefined,
+    onChat: told("say"), onPartyChat: told("party"), onGuildChat: told("guild"), onChannelChat: told("channel"), onWhisper: told("whisper"),
+    onSlash: line => { sent.push(["slash", line]); return line === "/sit" }, onWalk: told("walk"), onProgressDone: told("progressDone"),
+    onItemLink: told("link"),
+  })
+  hud.show()
+  const form = hud.root.querySelector("form")
+  const input = form.querySelector("input")
+  const type = line => { input.value = line; form.listeners.submit[0]({ preventDefault() {} }) }
+  const key = name => { for (const handler of input.listeners.keydown) handler({ key: name, preventDefault() {}, stopPropagation() {} }) }
+  const part = kind => hud.root.querySelectorAll("section").concat(hud.root.querySelectorAll("div")).find(node => node.className.split(" ")[0] === kind)
+  const lines = () => part("chat-log").children.map(says)
+  const tab = name => part("tabs").children.find(node => node.dataset.tab === name).click()
+  const party = () => state.apply({ type: "party", name: "Fruits", members: [{ accountId: me, name: "Lemon", map: "prontera", online: true }] })
+  return { state, sent, input, type, key, part, lines, tab, party }
+}
+
+test("a typed line goes where it says: a whisper, a channel, the party, a command, or everyone near", t => {
+  const { sent, input, type, party } = game(t)
+  party()
+  type("hello there")
+  type("/w Mint are you on?")
+  type("%heal please")
+  type("/sit")
+  type("#trade S> Jur")
+  assert.deepEqual(sent, [
+    ["say", "hello there"], ["whisper", "Mint", "are you on?"], ["party", "heal please"], ["slash", "/sit"], ["channel", "#trade", "S> Jur"],
+  ])
+  assert.equal(input.value, "")
+  // The last channel typed to stays chosen for the lines after it, and so does the last one whispered to.
+  type("3k only")
+  type('/w "Red Mint" hi')
+  type("still there?")
+  assert.deepEqual(sent.slice(5), [["channel", "#trade", "3k only"], ["whisper", "Red Mint", "hi"], ["whisper", "Red Mint", "still there?"]])
+})
+
+test("an empty line is sent to nobody, and a whisper without a name says how one is written", t => {
+  const { state, sent, type } = game(t)
+  type("")
+  type("   ")
+  type("/w Mint")
+  type("  ")
+  type("#lfg")
+  type("/w")
+  assert.deepEqual(sent, [])
+  assert.equal(state.chat.at(-1).text, ui.chat.whisperHelp)
+})
+
+test("Tab goes to the party's chat, and leaving the party brings the next line back to everyone near", t => {
+  const { state, sent, type, key, party } = game(t)
+  party()
+  for (let i = 0; i < 5; i++) key("Tab")
+  type("for the party")
+  state.apply({ type: "partyLeave", accountId: me, name: "Lemon", result: 0 })
+  type("for everyone")
+  // Without the party five channels are left, so five times Tab is once around.
+  for (let i = 0; i < 5; i++) key("Tab")
+  type("around again")
+  assert.deepEqual(sent, [["party", "for the party"], ["say", "for everyone"], ["say", "around again"]])
+})
+
+test("a tab shows only its own lines, and a click on a whisper answers the one who wrote it", t => {
+  const { state, sent, part, lines, tab, type } = game(t)
+  state.apply({ type: "chat", text: "Poring : hi", id: 9 })
+  state.apply({ type: "whisper", from: "Mint", text: "psst" })
+  const whisper = `${ui.chat.whisperFrom("Mint")}: psst`
+  assert.deepEqual(lines(), ["Poring : hi", whisper])
+  tab("whisper")
+  state.apply({ type: "chat", text: "Poring : bye", id: 9 })
+  assert.deepEqual(lines(), [whisper])
+  tab("all")
+  assert.deepEqual(lines(), ["Poring : hi", whisper, "Poring : bye"])
+  type("/w Lime hello")
+  part("chat-log").children[1].click()
+  type("yes?")
+  assert.deepEqual(sent.at(-1), ["whisper", "Mint", "yes?"])
+})
+
+test("an NPC's progress bar tells the server when it is full, and not when it was broken off", t => {
+  const { state, sent, part } = game(t)
+  state.apply({ type: "progressStart", duration: 3000, color: 0 })
+  t.mock.timers.tick(2000)
+  assert.equal(part("quest-progress").hidden, false)
+  state.apply({ type: "progressCancel" })
+  assert.equal(part("quest-progress").hidden, true)
+  t.mock.timers.tick(5000)
+  assert.deepEqual(sent, [])
+  state.apply({ type: "progressStart", duration: 3000, color: 0 })
+  t.mock.timers.tick(3000)
+  assert.deepEqual(sent, [["progressDone"]])
+  assert.equal(part("quest-progress").hidden, true)
+})
