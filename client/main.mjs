@@ -238,19 +238,29 @@ async function start() {
   }, true)
   audio.music(locale.titleMusic)
 
-  let screens
-  let character
-  let entering
-  let controls
-  let hud
+  // What the page has only later, or only for a while, kept in one place for the parts of the game (client/game/).
+  const game = {
+    /** The screens before the game (client/ui/screens.mjs). @type {any} */
+    screens: undefined,
+    /** The interface that is always on screen (client/ui/hud.mjs). @type {any} */
+    hud: undefined,
+    /** What the mouse and the keys do in the world (client/controls.mjs). @type {any} */
+    controls: undefined,
+    /** The character chosen to play, as the character server listed it. @type {any} */
+    character: undefined,
+    /** Marks the map being entered until it is on screen, so that an earlier one still loading gives way. @type {symbol | undefined} */
+    entering: undefined,
+    /** While the storages are being tidied: `stop` set to true ends it after the load in hand. @type {{ stop: boolean } | undefined} */
+    tidying: undefined,
+    /** The name /ex or /in was typed with: the server answers without it. */
+    lastBlocked: "",
+  }
   let showOwnGear = () => {}
   let showVitals = () => {}
   const windows = {}
   const requests = []
 
   const tell = text => state.addChat({ channel: "system", text })
-  // While the storages are being tidied: { stop } (set to true to end it after the load in hand).
-  let tidying
   // Bifrost's own server says when the tabs of the Skill Tree open (client/skill-gates.mjs). Another
   // server has nobody of that name to ask and says so: after that the question is not asked again.
   const gatesAnswerMs = 5000
@@ -295,7 +305,7 @@ async function start() {
     }
   }
   function askPartyVitals() {
-    if (noPartyVitals || !state.party || hud?.root.hidden) return
+    if (noPartyVitals || !state.party || game.hud?.root.hidden) return
     try {
       session.askPartyVitals()
       partyVitalsAskedAt = performance.now()
@@ -304,7 +314,7 @@ async function start() {
     }
   }
   // The party and guild of the players nearby (client/player-names.mjs).
-  const playerNames = createPlayerNames({ request: id => session.askName(id), ready: () => !hud?.root.hidden, inView: id => state.entities.has(id) })
+  const playerNames = createPlayerNames({ request: id => session.askName(id), ready: () => !game.hud?.root.hidden, inView: id => state.entities.has(id) })
   // The server answers a whisper without saying whom it was for, so the last one is remembered.
   let lastWhisper = ""
   let lastWhisperAt = -Infinity
@@ -550,7 +560,7 @@ async function start() {
         break
       }
       case "itemAdded":
-        if (tidying) break // items only pass through the bag on their way between storages
+        if (game.tidying) break // items only pass through the bag on their way between storages
         locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(itemDisplayName(locale.item(event.item.id), event.item), event.item.count)))
         break
       // Bifrost's card-drop announcement: someone online got a card, and its name in the line is a link.
@@ -802,7 +812,7 @@ async function start() {
       case "whisperBlock":
         if (event.result !== 0) tell(ui.commands.blockFailed[event.result] ?? ui.commands.blockFailed[1])
         else if (event.all) tell(event.allow ? ui.commands.unblockedAll : ui.commands.blockedAll)
-        else tell(event.allow ? ui.commands.unblocked(lastBlocked) : ui.commands.blocked(lastBlocked))
+        else tell(event.allow ? ui.commands.unblocked(game.lastBlocked) : ui.commands.blocked(game.lastBlocked))
         break
       case "whisperBlockList":
         tell(ui.commands.blockList(event.names))
@@ -810,8 +820,6 @@ async function start() {
       default:
     }
   }
-  // The server answers /ex and /in without the name, so the last one is remembered.
-  let lastBlocked = ""
   // A trade request /notrade turned down, whose answer from the server is not told again.
   let refusedQuietly = false
 
@@ -960,16 +968,16 @@ async function start() {
         // Losing the game is the first sign of a host that has closed. The music stays as it is until the
         // host has answered: the music of the sign-in screen is for a host that can be signed in to.
         leaveGame({ music: false })
-        screens.showLogin(event.message, true)
+        game.screens.showLogin(event.message, true)
         host.check({ sure: true }).then(answer => {
-          if (answer === "here" && entering === undefined) titleMusic()
+          if (answer === "here" && game.entering === undefined) titleMusic()
         })
         break
       case "status":
-        screens.setStatus(event.message)
+        game.screens.setStatus(event.message)
         break
       case "characters":
-        screens.showCharacters(event.characters, event.canCreate, event.message, event.slots)
+        game.screens.showCharacters(event.characters, event.canCreate, event.message, event.slots)
         break
       case "map":
         enterMap(event)
@@ -978,7 +986,7 @@ async function start() {
         state.apply(event)
         // What is said in a chat room is the room's, shown in its window and not over heads (client/ui/chatroom.mjs).
         if (!(event.type === "chat" && state.chatRoom)) scene.handle(event)
-        controls.handle(event)
+        game.controls.handle(event)
         narrate(event)
         if (event.type === "equipResult" && event.ok) audio.play(uiSounds.equip, { volume: 0.8 })
         if (event.type === "unequipResult" && event.ok) audio.play(uiSounds.unequip, { volume: 0.8 })
@@ -1002,13 +1010,13 @@ async function start() {
     idle: () => session.idle,
     onChange(answer) {
       if (answer === "here") {
-        screens.showLogin(ui.host.back)
+        game.screens.showLogin(ui.host.back)
         titleMusic()
         return
       }
       session.close()
       leaveGame()
-      screens.showClosed(answer)
+      game.screens.showClosed(answer)
     },
   })
   function titleMusic() {
@@ -1020,7 +1028,7 @@ async function start() {
   addEventListener("pagehide", () => preferenceSync.flush())
 
   async function enterMap(event) {
-    const token = (entering = Symbol())
+    const token = (game.entering = Symbol())
     const sameMap = !boot.hidden ? false : scene.map !== undefined && scene.map === event.map.replace(/[.]gat$/i, "")
     state.accountId = session.accountId
     worldApi.request("quests").then(value => locale.addWorldQuests(value)).catch(() => {})
@@ -1028,13 +1036,13 @@ async function start() {
     scene.costumes.start()
     state.apply({ type: "changeMap", map: event.map })
     state.position = event.position
-    controls.reset()
+    game.controls.reset()
     audio.music(locale.music(state.map))
     if (sameMap) {
       // A warp inside the map that is already on screen: nothing to load. The server says who is near anew.
       scene.warp(event.position)
       playerNames.clear()
-      hud.renderLocation()
+      game.hud.renderLocation()
       return
     }
     // The first map is waited for behind the loading screen. A change of map usually takes a moment, and
@@ -1042,41 +1050,41 @@ async function start() {
     // the screen only comes up when the map is slow in coming.
     let said = ui.loading
     const cover = () => {
-      if (entering !== token) return
+      if (game.entering !== token) return
       boot.hidden = false
       boot.textContent = said
       if (document.documentElement.dataset.skin === "on") {
         pickLoadingArt(assets).then(url => {
-          if (url && entering === token) boot.style.setProperty("--skin-loading-art", `url("${url}")`)
+          if (url && game.entering === token) boot.style.setProperty("--skin-loading-art", `url("${url}")`)
         }).catch(() => {})
       } else {
         boot.style.removeProperty("--skin-loading-art")
       }
     }
     const slow = scene.map === undefined || !boot.hidden ? (cover(), undefined) : setTimeout(cover, loadingScreenAfterMs)
-    screens.hide()
+    game.screens.hide()
     windows.npc?.close()
     try {
       await scene.enter({
-        map: state.map, position: event.position, character, accountId: session.accountId,
+        map: state.map, position: event.position, character: game.character, accountId: session.accountId,
         progress: message => {
           said = message
-          if (entering === token && !boot.hidden) boot.textContent = message
+          if (game.entering === token && !boot.hidden) boot.textContent = message
         },
       })
     } catch (error) {
       clearTimeout(slow)
       console.error(error)
-      if (entering !== token) return
+      if (game.entering !== token) return
       session.close()
       leaveGame()
-      screens.showLogin(`${ui.errors.mapFailed} ${error.message}`, true)
+      game.screens.showLogin(`${ui.errors.mapFailed} ${error.message}`, true)
       return
     }
     clearTimeout(slow)
-    if (entering !== token) return
+    if (game.entering !== token) return
     boot.hidden = true
-    hud.show()
+    game.hud.show()
     canvas.focus()
     showOwnGear()
     showVitals()
@@ -1095,11 +1103,11 @@ async function start() {
     scene.costumes.stop()
     assets.invalidateGenerated()
     worldNavigation?.stop()
-    entering = undefined
+    game.entering = undefined
     scene.leave()
     graphicsLost.hidden = true
-    controls?.reset()
-    hud?.hide()
+    game.controls?.reset()
+    game.hud?.hide()
     playerNames.clear()
     noPartyVitals = false
     partyVitalsAskedAt = -Infinity
@@ -1119,29 +1127,29 @@ async function start() {
     if (music) titleMusic()
   }
 
-  screens = createScreens(uiRoot, {
+  game.screens = createScreens(uiRoot, {
     jobName: id => locale.jobName(id),
     mapName: map => locale.mapName(map),
     portrait: (canvas, entry, direction = 0) => drawPortrait(canvas, { assets, locale, look: lookOf(entry, entry.sex), direction }).catch(error => console.warn(error)),
     art: (file, className) => interfaceArt(assets, file, className),
     onLogin(username, password) {
-      screens.busy(ui.login.connecting)
+      game.screens.busy(ui.login.connecting)
       try {
         session.connect(invite, username, password)
       } catch (error) {
-        screens.showLogin(error.message, true)
+        game.screens.showLogin(error.message, true)
       }
     },
     onRegister(name, password, sex) {
-      screens.busy(ui.register.connecting)
+      game.screens.busy(ui.register.connecting)
       try {
         session.connect(invite, name, password, { register: sex })
       } catch (error) {
-        screens.showLogin(error.message, true)
+        game.screens.showLogin(error.message, true)
       }
     },
     onSelect(entry) {
-      character = entry
+      game.character = entry
       tracking.use(entry.name)
       state.reset(session.accountId)
       state.chooseCharacter(entry)
@@ -1151,9 +1159,9 @@ async function start() {
     onCreate(name, look) {
       try {
         session.create(name, look)
-        screens.setStatus(ui.characters.creating)
+        game.screens.setStatus(ui.characters.creating)
       } catch (error) {
-        screens.setStatus(error.message, true)
+        game.screens.setStatus(error.message, true)
       }
     },
     onDeleteReserve(entry) {
@@ -1168,14 +1176,14 @@ async function start() {
     onDisconnect() {
       session.close()
       leaveGame()
-      screens.showLogin()
+      game.screens.showLogin()
     },
     onRetry() {
       const before = host.state
-      screens.closedBusy(ui.host.checking)
+      game.screens.closedBusy(ui.host.checking)
       host.check().then(answer => {
         if (answer === "here") return
-        screens.showClosed(answer, answer !== before ? "" : answer === "refused" ? ui.host.stillRefused : ui.host.still)
+        game.screens.showClosed(answer, answer !== before ? "" : answer === "refused" ? ui.host.stillRefused : ui.host.still)
       })
     },
   })
@@ -1227,28 +1235,28 @@ async function start() {
   // ---- storage ----
 
   async function takeFromStorage(stored) {
-    if (tidying || !stored) return
+    if (game.tidying || !stored) return
     await locale.prepareItems([stored.id])
     const amount = stored.count > 1 ? await askAmount(ui.storage.takeHow(nameOf(stored.id)), stored.count) : 1
     if (amount && state.storage) session.storageTake(stored.index, amount)
   }
 
   async function storeItem(item) {
-    if (tidying || !item || item.equipped || !state.storage) return
+    if (game.tidying || !item || item.equipped || !state.storage) return
     await locale.prepareItems([item.id])
     const amount = item.count > 1 ? await askAmount(ui.storage.storeHow(nameOf(item.id)), item.count) : 1
     if (amount && state.storage) session.storagePut(item.index, amount)
   }
 
   async function storeFromCart(carted) {
-    if (tidying || !carted || !state.storage || !state.cart) return
+    if (game.tidying || !carted || !state.storage || !state.cart) return
     await locale.prepareItems([carted.id])
     const amount = carted.count > 1 ? await askAmount(ui.storage.storeHow(nameOf(carted.id)), carted.count) : 1
     if (amount && state.storage && state.cart) session.cartToStorage(carted.index, amount)
   }
 
   async function takeStorageToCart(stored) {
-    if (tidying || !stored || !state.storage || !state.cart) return
+    if (game.tidying || !stored || !state.storage || !state.cart) return
     await locale.prepareItems([stored.id])
     const amount = stored.count > 1 ? await askAmount(ui.cart.putHow(nameOf(stored.id)), stored.count) : 1
     if (amount && state.storage && state.cart) session.storageToCart(stored.index, amount)
@@ -1256,11 +1264,11 @@ async function start() {
 
   // Carries everything from the later storages into the earlier ones; pressed again, it stops.
   async function tidyAll() {
-    if (tidying) {
-      tidying.stop = true
+    if (game.tidying) {
+      game.tidying.stop = true
       return
     }
-    const run = (tidying = { stop: false })
+    const run = (game.tidying = { stop: false })
     const { tidying: words } = ui.storage
     windows.storage.setBusy(words.start)
     try {
@@ -1273,7 +1281,7 @@ async function start() {
     } catch (error) {
       tell(error instanceof TidyStopped ? words.stopped : words.failed(error.message))
     } finally {
-      tidying = undefined
+      game.tidying = undefined
       windows.storage.setBusy("")
       // The result is in the first storage, so that is the one to show.
       windows.storage.show(1)
@@ -1339,7 +1347,7 @@ async function start() {
     if (key.skill) {
       const known = state.skills.get(key.id)
       if (!known?.level) return tell(ui.skills.failed(locale.skill(key.id).name))
-      controls.aim({ id: key.id, level: Math.min(known.level, key.count || known.level), kind: known.kind, range: known.range, name: locale.skill(key.id).name })
+      game.controls.aim({ id: key.id, level: Math.min(known.level, key.count || known.level), kind: known.kind, range: known.range, name: locale.skill(key.id).name })
       return
     }
     await locale.prepareItems([key.id])
@@ -1353,15 +1361,15 @@ async function start() {
 
   // A right click in the world.
   function worldMenu(target, x, y) {
-    if (target.kind === "item") return openMenu(x, y, [{ label: ui.world.pickUp, action: () => controls.take(target.item) }], target.item.name)
+    if (target.kind === "item") return openMenu(x, y, [{ label: ui.world.pickUp, action: () => game.controls.take(target.item) }], target.item.name)
     if (target.kind !== "actor") return
     const { actor } = target
     const name = actor.name.split("#")[0]
-    if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => controls.talk(actor.id) }], name)
+    if (actor.kind === "npc") return openMenu(x, y, [{ label: ui.party.talk(name), action: () => game.controls.talk(actor.id) }], name)
     if (!actor.dead && ((actor.kind === "monster" && !state.isOwnDefender(actor.id)) || (actor.kind === "player" && !actor.self && state.isEnemy(actor.id)))) {
       const homun = state.homunculus
       return openMenu(x, y, [
-        { label: ui.world.attack(name), action: () => controls.attack(actor) },
+        { label: ui.world.attack(name), action: () => game.controls.attack(actor) },
         actor.kind === "monster" && homun?.gid && !homun.vaporized && homun.alive !== false && {
           label: ui.homunculus.attack(name), action: () => session.homunAttack(homun.gid, actor.id, true),
         },
@@ -1401,7 +1409,7 @@ async function start() {
     // in the asker's party; the server checks the rest (marriage, rings) and says why it refuses.
     const adoptable = state.party?.members.has(actor.id) && (state.self.level ?? 0) >= 70 && (entity?.job ?? actor.look?.job) <= 6
     openMenu(x, y, [
-      { label: ui.world.whisper(name), action: () => hud.whisperTo(name) },
+      { label: ui.world.whisper(name), action: () => game.hud.whisperTo(name) },
       { label: ui.inspectEquip.view, action: () => session.inspectEquipment(actor.id) },
       !state.trade && {
         label: ui.trade.request(name), action: () => {
@@ -1460,7 +1468,7 @@ async function start() {
       return true
     }
     if (cmd === "/clear") {
-      hud.clearChat()
+      game.hud.clearChat()
       return true
     }
     if (cmd === "/guide") {
@@ -1548,7 +1556,7 @@ async function start() {
       return true
     }
     if (cmd === "/ns" || cmd === "/noshift") {
-      const on = controls.setNoShift(!controls.noShift)
+      const on = game.controls.setNoShift(!game.controls.noShift)
       tell(on ? "No-shift (/ns) enabled: supportive skills can quick-cast onto locked enemies." : "No-shift (/ns) disabled.")
       return true
     }
@@ -1594,23 +1602,23 @@ async function start() {
         return true
       case "leave":
         if (state.party) session.partyLeave()
-        else if (character?.name) session.say(character.name, "@leave")
+        else if (game.character?.name) session.say(game.character.name, "@leave")
         else tell(ui.party.none)
         return true
       case "duel":
-        if (character?.name) session.say(character.name, "@duel")
+        if (game.character?.name) session.say(game.character.name, "@duel")
         return true
       case "duelinvite":
-        if (needs("/duelinvite and a character's name") && character?.name) session.say(character.name, `@invite ${name}`)
+        if (needs("/duelinvite and a character's name") && game.character?.name) session.say(game.character.name, `@invite ${name}`)
         return true
       case "accept":
-        if (character?.name) session.say(character.name, "@accept")
+        if (game.character?.name) session.say(game.character.name, "@accept")
         return true
       case "reject":
-        if (character?.name) session.say(character.name, "@reject")
+        if (game.character?.name) session.say(game.character.name, "@reject")
         return true
       case "duelleave":
-        if (character?.name) session.say(character.name, "@leave")
+        if (game.character?.name) session.say(game.character.name, "@leave")
         return true
       case "expel": {
         if (!needs("/expel and a party member's name")) return true
@@ -1650,13 +1658,13 @@ async function start() {
       case "ex":
         if (!name) session.whisperBlockList()
         else {
-          lastBlocked = name
+          game.lastBlocked = name
           session.whisperBlock(name, false)
         }
         return true
       case "in":
         if (needs("/in and a character's name")) {
-          lastBlocked = name
+          game.lastBlocked = name
           session.whisperBlock(name, true)
         }
         return true
@@ -1743,10 +1751,10 @@ async function start() {
     return false
   }
 
-  const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })
+  const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => game.controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })
   const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
-  hud = createHud(uiRoot, {
-    state, locale, assets, windows, scene, questTracker, expTracker, onCancelAim: () => controls?.cancelAim(),
+  game.hud = createHud(uiRoot, {
+    state, locale, assets, windows, scene, questTracker, expTracker, onCancelAim: () => game.controls?.cancelAim(),
     // @commands too: rAthena's SC_NOCHAT takes battle_config.manner_system as its first value, whose
     // MANNER_NOCOMMAND bit (on by default) makes is_atcommand drop them.
     onChat: text => unmuted() && session.say(state.self.name, text),
@@ -1754,45 +1762,45 @@ async function start() {
     onGuildChat: text => unmuted() && session.guildSay(state.self.name, text),
     onChannelChat: (target, text) => session.channelSay(target, text),
     onWhisper: sendWhisper,
-    onWalk: (x, y) => { controls.reset(); controls.walkTo({ x, y }) },
+    onWalk: (x, y) => { game.controls.reset(); game.controls.walkTo({ x, y }) },
     onSlash: handleSlashCommand,
     onProgressDone: () => session.progressDone(),
-    onTargetClick: id => controls?.selectActor(id),
+    onTargetClick: id => game.controls?.selectActor(id),
     onItemLink: cardWindow.open,
     onTouchAction: {
-      target: () => controls?.cycleTarget(),
-      attack: () => controls?.attackNearest(),
-      loot: () => controls?.lootNearest(),
-      sit: () => controls?.toggleSit(),
-      camera: () => controls?.resetCamera(),
+      target: () => game.controls?.cycleTarget(),
+      attack: () => game.controls?.attackNearest(),
+      loot: () => game.controls?.lootNearest(),
+      sit: () => game.controls?.toggleSit(),
+      camera: () => game.controls?.resetCamera(),
     },
   })
   const skillbar = createSkillbar({
     state, locale, assets, session, keys, onUse: key => useHotkey(key), onNotice: tell,
     pointedSkill: () => windows.skills?.pointedSkill(),
   })
-  hud.root.append(skillbar.root)
+  game.hud.root.append(skillbar.root)
   Object.assign(windows, {
     world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
     inventory: createInventory({
-      state, locale, assets, onActivate: activateItem, onMenu: itemMenu, onInspect: inspectItem, onShare: hud.linkItem,
+      state, locale, assets, onActivate: activateItem, onMenu: itemMenu, onInspect: inspectItem, onShare: game.hud.linkItem,
       onHistory: () => windows.itemHistory.show(),
       onCompoundDrop: (cardIndex, equipIndex) => compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
     }),
     equipment: createEquipment({
-      state, locale, assets, session, onInspect: inspectItem, onShare: hud.linkItem, onNotice: tell,
+      state, locale, assets, session, onInspect: inspectItem, onShare: game.hud.linkItem, onNotice: tell,
       drawSelf: canvas => {
-        const look = scene.selfLook ?? (character && lookOf(character, character.sex))
+        const look = scene.selfLook ?? (game.character && lookOf(game.character, game.character.sex))
         if (look) drawPortrait(canvas, { assets, locale, look, costume: scene.costumes.current(state.characterId) }).catch(error => console.warn(error))
       },
     }),
     status: createStatus({ state, session, locale }),
     skills: createSkills({
-      state, locale, assets, session, onUse: skill => { controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: askSkillGates,
+      state, locale, assets, session, onUse: skill => { game.controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: askSkillGates,
     }),
     quests: createQuests({ state, locale, session, tracking, assets }),
-    party: createParty({ state, locale, session, assets, onWhisper: name => hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => controls?.selectActor(id) }),
-    guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => hud.whisperTo(name), onNotice: tell }),
+    party: createParty({ state, locale, session, assets, onWhisper: name => game.hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id) }),
+    guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => game.hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: Boolean(watching) }),
     leveling: createLeveling({ state, locale }),
     npc: createNpcWindow({ state, session, locale, assets }),
@@ -1811,12 +1819,12 @@ async function start() {
       onTake: carted => takeFromCart(carted),
       onPut: index => putInCart(state.items.get(index)),
       onTakeFromStorage: index => takeStorageToCart(state.storage?.items.get(index)),
-      onInspect: inspectItem, onShare: hud.linkItem,
+      onInspect: inspectItem, onShare: game.hud.linkItem,
     }),
     crafting: createCrafting({ state, locale, assets, session, onNotice: tell }),
     homunculus: createHomunculus({
       state, session, locale, assets,
-      onCastSkill: sk => { controls.aim({ ...sk, id: sk.id, level: sk.level, kind: sk.kind }); canvas.focus() },
+      onCastSkill: sk => { game.controls.aim({ ...sk, id: sk.id, level: sk.level, kind: sk.kind }); canvas.focus() },
     }),
     pet: createPet({ state, session, locale }),
     ranking: createRanking({ session }),
@@ -1824,7 +1832,7 @@ async function start() {
     worldmap: createWorldMap({ state, locale, assets }),
     mercenary: createMercenary({
       state, session, locale, assets,
-      onCastSkill: skill => { controls.aim({ ...skill, name: locale.skill(skill.id)?.name || skill.name }); canvas.focus() },
+      onCastSkill: skill => { game.controls.aim({ ...skill, name: locale.skill(skill.id)?.name || skill.name }); canvas.focus() },
     }),
     equipInspect: createEquipInspect({ state, locale, assets, onInspect: inspectItem }),
     sense: createSense({ state, locale }),
@@ -1835,11 +1843,11 @@ async function start() {
     searchstore: createSearchStore({ state, locale, assets, session, worldApi, onInspect: inspectItem }),
     auction: createAuction({ state, locale, assets, session, onInspect: inspectItem }),
     mail: createMail({ state, locale, assets, session, onAttach: index => attachToMail(state.items.get(index)), onInspect: inspectItem }),
-    booking: createBooking({ state, locale, session, onWhisper: name => hud.whisperTo(name) }),
+    booking: createBooking({ state, locale, session, onWhisper: name => game.hud.whisperTo(name) }),
     storage: createStorage({
       state, locale, assets, session, onTake: takeFromStorage, onStore: index => storeItem(state.items.get(index)),
       onStoreFromCart: index => storeFromCart(state.cart?.items.get(index)),
-      onTidy: tidyAll, onInspect: inspectItem, onShare: hud.linkItem, onNotice: tell,
+      onTidy: tidyAll, onInspect: inspectItem, onShare: game.hud.linkItem, onNotice: tell,
     }),
   })
   state.on("self", () => expTracker.observe(state.self))
@@ -1854,8 +1862,8 @@ async function start() {
     else return
     event.preventDefault()
   })
-  controls = createControls({
-    canvas, scene, session, state, keys, onHint: text => hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
+  game.controls = createControls({
+    canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: dropItem,
   })
   // The windows that have a key say which in their title bar and on their button.
   // The guide opens only when the host has it on; otherwise its key and /guide say so.
@@ -1874,7 +1882,7 @@ async function start() {
   const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "pet", "mercenary", "booking", "worldmap"]
   const showKeys = bindings => {
     for (const name of keyedWindows) windows[name].setHint(bindings[name])
-    hud.setShortcuts(bindings)
+    game.hud.setShortcuts(bindings)
   }
   showKeys(keys.bindings)
   keys.onChange(showKeys)
@@ -1913,7 +1921,7 @@ async function start() {
   uiRoot.append(...Object.values(windows).map(window => window.root), windows.battleground.scoreboard)
 
   addEventListener("keydown", event => {
-    if (hud.chatFocused || hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
+    if (game.hud.chatFocused || game.hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
     const action = keys.actionFor(event)
     if (keyedWindows.includes(action)) {
       event.preventDefault()
@@ -1922,17 +1930,17 @@ async function start() {
     } else if (action?.startsWith("macro")) {
       // Alt+1 to Alt+0: the line set for it in the Emotions window, sent as if typed.
       event.preventDefault()
-      hud.send(windows.emotions.macro(Number(action.slice(5)) - 1))
+      game.hud.send(windows.emotions.macro(Number(action.slice(5)) - 1))
     } else if (event.key === "Enter") {
       event.preventDefault()
-      hud.focusChat()
+      game.hud.focusChat()
     }
   })
 
   // The original client saves a picture of the game with Print Screen. Windows hands the page only the key's
   // release, so the picture is taken then; it is the game world, without the page's windows and chat.
   addEventListener("keyup", event => {
-    if (hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    if (game.hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
     const action = keys.actionFor(event)
     if (action !== "screenshot" && action !== "screenshotWindows") return
     event.preventDefault()
@@ -1975,7 +1983,7 @@ async function start() {
 
   setInterval(() => {
     const cell = scene.selfCell
-    if (!cell || hud.root.hidden) return
+    if (!cell || game.hud.root.hidden) return
     const next = { x: Math.round(cell.x), y: Math.round(cell.y) }
     if (next.x !== state.position.x || next.y !== state.position.y) state.position = next
   }, 250)
@@ -1983,7 +1991,7 @@ async function start() {
 
   // A read-only view for automated checks; it never changes game state.
   window.bifrost = {
-    state, scene, locale, controls, audio, display, host,
+    state, scene, locale, controls: game.controls, audio, display, host,
     snapshot: () => ({
       map: state.map, position: state.position, self: state.self, skills: [...state.skills.values()],
       items: [...state.items.values()], actors: [...scene.actors.values()].map(actor => ({
@@ -2008,7 +2016,7 @@ async function start() {
     // player's own bars and buttons.
     document.documentElement.dataset.spectating = "on"
     scene.spectating = true
-    character = { name: "", sex: "Male", job: 0, hair: 1, hairColor: 0, clothesColor: 0 }
+    game.character = { name: "", sex: "Male", job: 0, hair: 1, hairColor: 0, clothesColor: 0 }
     spectatePanel = createSpectatePanel({ state, session })
     uiRoot.append(spectatePanel.root)
     boot.hidden = false
@@ -2017,7 +2025,7 @@ async function start() {
     return
   }
   boot.hidden = true
-  screens.showLogin()
+  game.screens.showLogin()
 
   // At the sign-in screen no connection is open that could tell of a host that has closed, so the host is
   // asked now and then. A host that did not answer is asked again only when the player comes back to the
