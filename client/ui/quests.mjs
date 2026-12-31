@@ -74,7 +74,7 @@ export function createQuests({ state, locale, session, tracking, assets }) {
     const time = questTimeLine(quest, words)
     const isHunt = (quest.objectives?.length ?? 0) > 0
     const isTimed = Boolean(quest.expires || time)
-    const isExpired = Boolean(quest.expires && Date.now() >= quest.expires)
+    const isExpired = Boolean(quest.expires && Date.now() >= quest.expires * 1000)
     const isTracked = Boolean(tracking?.has(quest.id))
     const crestKind = isHunt ? "sword" : isTimed ? "clock" : "scroll"
     const crestTone = isExpired ? "expired" : isHunt ? "hunt" : isTimed ? "timed" : "story"

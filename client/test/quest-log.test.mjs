@@ -85,10 +85,13 @@ test("a quest opened from elsewhere is shown in whichever list holds it", t => {
 })
 
 test("a quest with a time limit counts down while the window is open", t => {
-  const { texts } = open(t, [quest(1, { expires: now / 1000 + 120 })])
+  const { win, texts } = open(t, [quest(1, { expires: now / 1000 + 120 })])
+  const looksOver = () => win.root.querySelectorAll("section").some(node => / expired/.test(node.className))
   assert.ok(texts("span").includes(words.timeLeft("2m")))
+  assert.equal(looksOver(), false)
   t.mock.timers.tick(90_000)
   assert.ok(texts("span").includes(words.timeLeft("30s")))
   t.mock.timers.tick(30_000)
   assert.ok(texts("span").includes(words.timeUp))
+  assert.ok(looksOver())
 })
