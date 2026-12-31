@@ -56,14 +56,17 @@ test("with no file handles left a command is answered with an error, and the hos
   const script = `
     import { closeSync, openSync } from "node:fs"
     const { runDocker } = await import(${JSON.stringify(new URL("../docker.mjs", import.meta.url).href)})
+    const { defaultDumpDatabase, defaultRestoreDatabase } = await import(${JSON.stringify(new URL("../admin.mjs", import.meta.url).href)})
     const held = []
     try { for (;;) held.push(openSync("/dev/null")) } catch {}
     const { status, error } = await runDocker(["info"])
+    const backup = await defaultDumpDatabase(".")().catch(error => error.message)
+    const restored = await defaultRestoreDatabase(".")("backup.sql").catch(error => error.message)
     for (const file of held) closeSync(file)
-    console.log(status, error?.code)
+    console.log([status, error?.code, backup, restored].join("; "))
   `
   const { stdout, stderr } = await runDocker(["-c", 'ulimit -n 64 && exec "$0" --input-type=module -e "$1"', process.execPath, script], { command: "sh" })
-  assert.equal(stdout, "null EMFILE\n", stderr)
+  assert.match(stdout, /^; EMFILE; Backup failed: .*EMFILE; Restore failed: .*EMFILE\n$/, stderr)
 })
 
 test("what is written to a command reaches it whole, and one that ends without reading it all does no harm", async () => {

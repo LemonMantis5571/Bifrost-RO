@@ -570,7 +570,7 @@ function defaultReadLogs(projectDir) {
 const logTables = ["atcommandlog", "branchlog", "cashlog", "chatlog", "feedinglog", "loginlog", "mvplog", "npclog", "picklog", "zenylog"]
 
 // Stream mariadb-dump asynchronously so backups neither block the admin event loop nor hit a fixed buffer cap.
-function defaultDumpDatabase(projectDir) {
+export function defaultDumpDatabase(projectDir) {
   return () => new Promise((resolve, reject) => {
     const child = spawn("docker", [
       "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
@@ -578,13 +578,15 @@ function defaultDumpDatabase(projectDir) {
     ], { cwd: projectDir, stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
     let stderr = ""
     let settled = false
-    child.stderr.setEncoding("utf8")
-    child.stderr.on("data", chunk => { if (stderr.length < 16384) stderr += chunk })
     child.once("error", error => {
       if (settled) return
       settled = true
       reject(new AdminError(503, `Backup failed: ${error.message}`))
     })
+    // Without file handles left there are no pipes, only the error (see runDocker in docker.mjs).
+    if (!child.stdout) return
+    child.stderr.setEncoding("utf8")
+    child.stderr.on("data", chunk => { if (stderr.length < 16384) stderr += chunk })
     child.once("exit", code => {
       if (settled) return
       settled = true
@@ -623,7 +625,7 @@ function defaultDumpDatabase(projectDir) {
 }
 
 // Sends a file of SQL to mariadb. It is read as it is sent, so its size does not matter.
-function defaultRestoreDatabase(projectDir) {
+export function defaultRestoreDatabase(projectDir) {
   return file => /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     const child = spawn("docker", [
       "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
@@ -631,9 +633,10 @@ function defaultRestoreDatabase(projectDir) {
     ], { cwd: projectDir, stdio: ["pipe", "ignore", "pipe"], windowsHide: true })
     let stderr = ""
     let unread
+    child.once("error", error => reject(new AdminError(503, `Restore failed: ${error.message}`)))
+    if (!child.stdin) return
     child.stderr.setEncoding("utf8")
     child.stderr.on("data", chunk => { if (stderr.length < 16384) stderr += chunk })
-    child.once("error", error => reject(new AdminError(503, `Restore failed: ${error.message}`)))
     child.once("close", code => {
       if (code !== 0) reject(new AdminError(503, (stderr || "Could not restore database.").trim()))
       else if (unread) reject(new AdminError(503, `The backup could not be read: ${unread.message}`))
