@@ -11,6 +11,7 @@
     "client/protocol.mjs",
     "server/bots.mjs",
     "server/bots/biolab.mjs",
+    "server/bots/bot.mjs",
     "server/bots/careers.mjs",
     "server/bots/cities.mjs",
     "server/bots/events.mjs",

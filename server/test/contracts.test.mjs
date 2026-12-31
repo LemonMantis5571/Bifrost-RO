@@ -19,10 +19,18 @@ const hasSkillDb = existsSync(path.join(rathena, "db", "pre-re", "skill_db.yml")
 
 const botSources = [
   path.join(root, "server", "bots.mjs"),
-  ...readdirSync(path.join(root, "server", "bots"))
-    .filter(f => f.endsWith(".mjs"))
-    .map(f => path.join(root, "server", "bots", f)),
+  ...readdirSync(path.join(root, "server", "bots"), { recursive: true })
+    .filter(f => String(f).endsWith(".mjs"))
+    .map(f => path.join(root, "server", "bots", String(f))),
 ]
+
+// The text of one of the bots' functions, wherever it is.
+function botFunction(name) {
+  const start = new RegExp(`^( *)(?:export )?(?:async )?(?:function )?${name}\\([^)]*\\) \\{\\n[\\s\\S]*?\\n\\1\\}`, "m")
+  const found = botSources.map(file => start.exec(readFileSync(file, "utf8"))?.[0]).filter(Boolean)
+  assert.equal(found.length, 1, `${name} exists once`)
+  return found[0]
+}
 
 test("decoded map-events packets expose the exact fields bots consume (groundItem.item, npcInput.kind)", () => {
   // 0x0add ZC_ITEM_FALL_ENTRY: 24 bytes -> id(4), item(4), type(2), identified(1), x(2), y(2), subx(1), suby(1), count(2)
@@ -98,22 +106,16 @@ test("every useSkill vs useSkillAt action matches rAthena skill_db.yml TargetTyp
   assert.deepEqual(mismatches, [], `skill TargetType mismatches:\n${mismatches.join("\n")}`)
 })
 
-test("server/bots.mjs never calls Array methods directly on party.members Map and cleanly disbands all squad errand kinds", () => {
-  const src = readFileSync(path.join(root, "server", "bots.mjs"), "utf8")
+test("the bots never call Array methods directly on party.members Map and cleanly disband all squad errand kinds", () => {
+  const src = botSources.map(file => readFileSync(file, "utf8")).join("\n")
   const badMemberCalls = [...src.matchAll(/party\??\.members\??\.(some|filter|map|find|forEach|includes)\(/g)]
     .map(m => m[0])
   assert.deepEqual(badMemberCalls, [], `party.members is a Map; iterate .values() instead of: ${badMemberCalls.join(", ")}`)
 
   const squadKinds = ["party", "mvp", "biolab", "hocus", "branch"]
-  const endErrandMatch = /#endErrand\(\)\s*\{[\s\S]*?\n    \}/.exec(src)
-  assert.ok(endErrandMatch, "#endErrand exists")
-  for (const kind of squadKinds) {
-    assert.ok(endErrandMatch[0].includes(`"${kind}"`), `#endErrand handles squad kind "${kind}"`)
-  }
-  const memberTickMatch = /async #memberTick\(now\)\s*\{[\s\S]*?\n    \}/.exec(src)
-  assert.ok(memberTickMatch, "#memberTick exists")
-  for (const kind of squadKinds) {
-    assert.ok(memberTickMatch[0].includes(`"${kind}"`), `#memberTick handles squad kind "${kind}"`)
+  for (const name of ["endErrand", "memberTick"]) {
+    const text = botFunction(name)
+    for (const kind of squadKinds) assert.ok(text.includes(`"${kind}"`), `${name} handles squad kind "${kind}"`)
   }
 })
 

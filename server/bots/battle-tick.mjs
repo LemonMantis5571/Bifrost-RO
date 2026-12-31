@@ -1,5 +1,5 @@
 // Battleground bot decision loop: lobby queueing, Vintenar turn-ins, positioning, AoE dodging, retreats, and PvP moves.
-// Extracted from server/bots.mjs (`Bot.#battleTick`) so battleground AI is easier to read and maintain.
+// A bot takes this turn instead of its usual one while it plays for a battleground (bot.mjs battleTick).
 import {
   battleSpot, battleView, castWindowMs, dangerAt, defenderReach, dutyFor, dutyPoint, escapeCell, flankCell,
   hasObjectives, isBattlegroundMap, marchIndependently, nearestEnemy, nearestSighting, noteArea, noteOpened,
