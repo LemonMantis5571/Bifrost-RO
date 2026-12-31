@@ -25,12 +25,11 @@ EOF
 if [ -f conf/import/bifrost_inter.txt ]; then
     cat conf/import/bifrost_inter.txt >> conf/import/inter_conf.txt
 fi
-# rAthena writes a line to the database for every item anyone picks up, sells, uses or shoots, for good, so it grew far
-# past everything else in there, and faster with bots. Kept are the records a host may need to look something up: items
-# that went from one player to another (trades 0x1, vending 0x2, guild storage 0x1000, mail 0x2000, auctions 0x4000,
-# buying stores 0x8000), and those that came from an MVP (0x200), an administrator's command (0x400), cash points
-# (0x20000) or the bank (0x40000). The numbers are rAthena's own (e_log_pick_type in src/map/log.hpp).
-echo "enable_logs: 0x6F603" > conf/import/log_conf.txt
+# rAthena writes a line to its table picklog for every item a character gets or loses, which is how a player's Item
+# History (server/world/items.mjs) and a host can tell what became of a lost item. Left out is only what each monster
+# drops (0x8, LOG_TYPE_PICKDROP_MONSTER in src/map/log.hpp): those lines name the monster and nobody who picked it up,
+# and they were nine of ten. The table is cleared of old lines below.
+echo "enable_logs: 0xFFFFFFF7" > conf/import/log_conf.txt
 cat > conf/import/char_conf.txt <<'EOF'
 login_ip: 127.0.0.1
 char_ip: 127.0.0.1
@@ -452,6 +451,41 @@ SQL
     printf ";\n"
 } | MYSQL_PWD=ragnarok mariadb --host=db --user=ragnarok --skip-ssl ragnarok
 
+# The item log. rAthena's table has no index by character or by time, so reading one character's lines or clearing the
+# old ones meant reading all of it. A table without them is made anew, once and before anyone plays, with the lines that
+# are still kept: MyISAM gives no space back for lines that are only deleted. It stays MyISAM, as rAthena made it, so
+# that its INSERT DELAYED (LOG_QUERY in src/map/log.cpp) never makes the game wait for the disk. A failure here is no
+# reason to keep everyone out of the game.
+item_log_days=30
+log_sql() { MYSQL_PWD=ragnarok mariadb --host=db --user=ragnarok --skip-ssl --batch --skip-column-names ragnarok; }
+prepare_item_log() {
+    local indexed
+    indexed="$(log_sql <<'SQL'
+SELECT COUNT(*) FROM information_schema.statistics
+ WHERE table_schema = DATABASE() AND table_name = 'picklog' AND index_name = 'bifrost_time';
+SQL
+)" || return 1
+    [ "$indexed" = 0 ] || return 0
+    log_sql <<SQL
+DROP TABLE IF EXISTS bifrost_picklog;
+CREATE TABLE bifrost_picklog LIKE picklog;
+ALTER TABLE bifrost_picklog ADD INDEX bifrost_owner (char_id, id), ADD INDEX bifrost_time (time);
+INSERT INTO bifrost_picklog SELECT * FROM picklog WHERE type <> 'M' AND time >= NOW() - INTERVAL $item_log_days DAY;
+RENAME TABLE picklog TO bifrost_picklog_old, bifrost_picklog TO picklog;
+DROP TABLE bifrost_picklog_old;
+SQL
+}
+prepare_item_log || echo "[Bifrost] The item log could not be prepared; the game starts without its history." >&2
+
+# Lines older than item_log_days go, a few at a time: the table is locked while they do.
+clear_item_log() {
+    local gone=2000
+    while [ "$gone" = 2000 ]; do
+        gone="$(log_sql <<< "DELETE FROM picklog WHERE time < NOW() - INTERVAL $item_log_days DAY LIMIT 2000; SELECT ROW_COUNT();")" || return 0
+        sleep 1
+    done
+}
+
 children=()
 login_server="" char_server="" map_server=""
 stop_server() {
@@ -492,5 +526,12 @@ done
 EOF
 ) &
 
-# Only the three servers end the container; the note above is not waited for.
+(
+    while :; do
+        clear_item_log
+        sleep 3600
+    done
+) &
+
+# Only the three servers end the container; the note and the clearing above are not waited for.
 wait -n "${children[@]}"
