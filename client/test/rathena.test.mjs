@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 import path from "node:path"
 import { test } from "node:test"
 import { provisionAccount, setAccountGroup } from "../../scripts/account.mjs"
+import { bridgeAllow, publishedGamePorts } from "../../server/launcher.mjs"
 import { createPlayerPreferences } from "../../server/player-preferences.mjs"
 import { startWeb } from "../../server/web.mjs"
 import { approachCell } from "../controls.mjs"
@@ -25,6 +26,8 @@ async function startBridge(t) {
   t.after(() => web.close())
   const bridge = await startBridgeProcess({
     token,
+    // A stack beside another one has its game ports moved (AGENTS.md, "A second stack beside the user's").
+    allow: bridgeAllow(publishedGamePorts()),
     webUpstream: `127.0.0.1:${web.address().port}`,
   })
   t.after(() => bridge.child.kill())
