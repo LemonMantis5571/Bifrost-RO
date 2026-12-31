@@ -29,7 +29,11 @@ export class WatchSession {
   #EventSource
   #fetch
 
-  constructor(notify, { invite, EventSourceImpl = globalThis.EventSource, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
+  /**
+   * @param {(event: any) => void} notify
+   * @param {{ invite?: string, EventSourceImpl?: any, fetchImpl?: (url: string, options?: any) => Promise<any> }} [options]
+   */
+  constructor(notify, { invite, EventSourceImpl = globalThis.EventSource, fetchImpl = (url, options) => globalThis.fetch(url, options) } = {}) {
     this.#notify = notify
     this.#invite = invite
     this.#EventSource = EventSourceImpl
@@ -51,7 +55,10 @@ export class WatchSession {
   get idle() { return this.#phase === "idle" }
   get watching() { return true }
 
-  /** Starts watching an arena (`bat_c01`, ...) or a player by name; with neither, the lobby. */
+  /**
+   * Starts watching an arena (`bat_c01`, ...) or a player by name; with neither, the lobby.
+   * @param {{ arena?: string, follow?: string }} [what]
+   */
   start({ arena, follow } = {}) {
     this.close()
     this.#phase = "connecting"

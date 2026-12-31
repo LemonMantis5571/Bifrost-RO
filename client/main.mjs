@@ -90,7 +90,7 @@ addEventListener("hashchange", () => {
 // Keep the browser's native right-click menu from popping up over in-game right-click menus or camera drags,
 // while leaving normal copy/paste context menus intact inside text inputs.
 document.addEventListener("contextmenu", event => {
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target?.isContentEditable) return
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || /** @type {any} */ (event.target)?.isContentEditable) return
   event.preventDefault()
 })
 
@@ -234,7 +234,7 @@ async function start() {
   }
   for (const type of ["pointerdown", "pointerup", "keydown"]) addEventListener(type, switchOn, true)
   addEventListener("click", event => {
-    if (event.target.closest?.("button, [role=tab]")) audio.play(uiSounds.click, { volume: 0.5 })
+    if (/** @type {any} */ (event.target).closest?.("button, [role=tab]")) audio.play(uiSounds.click, { volume: 0.5 })
   }, true)
   audio.music(locale.titleMusic)
 
@@ -980,8 +980,10 @@ async function start() {
         if (event.type === "vanish") playerNames.gone(event.id)
     }
   }
-  // A viewer of a spectator link has no character: the host's hidden camera plays for it (server/spectate.mjs).
-  const session = watching ? new WatchSession(onSessionEvent, { invite }) : new GameSession(loginCodec, onSessionEvent, { comboGate })
+  // A viewer of a spectator link has no character: the host's hidden camera plays for it (server/spectate.mjs). Its
+  // session answers whatever a player's can be asked, so the rest of the client need not tell them apart.
+  const watch = watching ? new WatchSession(onSessionEvent, { invite }) : undefined
+  const session = /** @type {GameSession} */ (/** @type {any} */ (watch) ?? new GameSession(loginCodec, onSessionEvent, { comboGate }))
   let spectatePanel
 
   // The host that served this page may close while the page stays open (client/host-watch.mjs). Then there
@@ -2002,7 +2004,7 @@ async function start() {
     uiRoot.append(spectatePanel.root)
     boot.hidden = false
     boot.textContent = ui.spectate.connecting
-    session.start(watching)
+    watch?.start(watching)
     return
   }
   boot.hidden = true

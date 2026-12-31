@@ -42,6 +42,11 @@ export class GameSession {
   // `onFrame(id, bytes)`, when given, also hears every map server packet as it arrived, before it is decoded:
   // the host's spectator cameras pass them on to viewers unchanged (server/spectate.mjs). `comboGate`, when
   // given, keeps a combo skill pressed before its window opens (client/combos.mjs).
+  /**
+   * @param {any} codec
+   * @param {(event: any) => void} notify
+   * @param {{ onFrame?: (id: number, bytes: Uint8Array) => void, comboGate?: any }} [options]
+   */
   constructor(codec, notify, { onFrame, comboGate } = {}) {
     this.#codec = codec
     this.#notify = notify
@@ -49,7 +54,13 @@ export class GameSession {
     this.#comboGate = comboGate
   }
 
-  // With `register` ("Male" or "Female") the login server creates the account first and signs the player in.
+  /**
+   * With `register` ("Male" or "Female") the login server creates the account first and signs the player in.
+   * @param {string} token
+   * @param {string} username
+   * @param {string} password
+   * @param {{ register?: string }} [options]
+   */
   connect(token, username, password, { register } = {}) {
     const encoder = new TextEncoder()
     const name = register ? registrationName(username, register) : username
@@ -359,7 +370,7 @@ export class GameSession {
     const old = this.#socket
     const url = new URL("/ws", location.href)
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-    url.search = new URLSearchParams({ to: target, token: this.#token })
+    url.search = String(new URLSearchParams({ to: target, token: this.#token }))
     const socket = new WebSocket(url)
     const stream = new PacketStream(lengths[stage], accountId)
     this.#socket = socket
