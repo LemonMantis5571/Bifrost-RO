@@ -5,6 +5,7 @@ import { decodeMapPacket } from "../map-events.mjs"
 import { isMvpMob, monsterHealth } from "../mvp.mjs"
 import { PacketStream, lengths } from "../protocol.mjs"
 import { GameState } from "../state.mjs"
+import { ui } from "../strings.mjs"
 
 function replay() {
   const state = new GameState()
@@ -266,6 +267,9 @@ test("ZC_MVP (0x010c), ZC_MVP_GETTING_ITEM (0x010a), and ZC_MVP_GETTING_SPECIAL_
   assert.equal(state.bossMark, undefined)
   assert.ok(state.chat.some(c => /MVP! Turquita claimed the MVP!/.test(c.text)))
   assert.ok(state.chat.some(c => /MVP Bonus EXP: \+125,000/.test(c.text)))
+  // The reward's line needs the item's name, which the page loads first (client/main.mjs); the state has none to give.
+  assert.ok(!state.chat.some(c => /#607|Reward item/.test(c.text)))
+  assert.equal(ui.notices.mvpItem("Yggdrasil Berry"), "Congratulations! You are the MVP! Reward item: Yggdrasil Berry")
 
   // Key MVP powers and EF_MVP special effect must have visual & audio definitions.
   assert.equal(specialEffects[68].effect, "mvp")

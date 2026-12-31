@@ -908,6 +908,7 @@ export const ui = {
     equipDamaged: slot => `Your ${slot} was damaged.`,
     equipDamagedSome: "A piece of your equipment was damaged.",
     divorced: name => `You are now divorced from ${name}.`,
+    mvpItem: item => `Congratulations! You are the MVP! Reward item: ${item}`,
     mvpNoItem: "You are the MVP, but the reward fell to the ground because you are carrying too much.",
     // Gospel's effects on a party member or an enemy (clif_gospel_info in clif.cpp lists the ids).
     skillMessages: {

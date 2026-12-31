@@ -1193,11 +1193,6 @@ export class GameState {
         this.addChat({ channel: "system", text: `MVP! ${winner} claimed the MVP!` })
         return true
       }
-      case "mvpItem": {
-        const name = this.locale?.item?.(event.itemId)?.name || `Item #${event.itemId}`
-        this.addChat({ channel: "system", text: `Congratulations! You are the MVP! Reward item: ${name}` })
-        return true
-      }
       case "mvpExp": {
         if (event.exp > 0) this.addChat({ channel: "system", text: `MVP Bonus EXP: +${event.exp.toLocaleString("en-US")}` })
         return true

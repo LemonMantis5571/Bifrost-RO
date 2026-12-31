@@ -488,6 +488,9 @@ async function start() {
         if (line) tell(line)
         break
       }
+      case "mvpItem":
+        locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(ui.notices.mvpItem(nameOf(event.itemId))))
+        break
       case "mvpNoItem":
         tell(ui.notices.mvpNoItem)
         break
