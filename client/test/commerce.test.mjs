@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decodeMapPacket } from "../map-events.mjs"
 import {
-  auctionBid, auctionCancel, auctionCancelReg, auctionClose, auctionMyInfo, auctionRegister, auctionSearch, auctionSetItem,
+  PacketStream, auctionBid, auctionCancel, auctionCancelReg, auctionClose, auctionMyInfo, auctionRegister, auctionSearch, auctionSetItem,
   buyingStoreBrowse, buyingStoreCancel, buyingStoreClose, buyingStoreOpen, buyingStoreSell,
   cartToStorage, cashShopBuy, deleteCharacterAccept, deleteCharacterCancel, deleteCharacterReserve,
   lengths, mainCashShopBuy, mainCashShopClose, mainCashShopList, mainCashShopOpen,
@@ -277,6 +277,15 @@ test("search store, cash/market shops, and auction house packets and state", () 
   assert.equal(state.auction.items.length, 1)
   assert.equal(state.auction.items[0].auctionId, 88)
   assert.equal(state.auction.items[0].refine, 7)
+})
+
+test("the answer to ending an auction early is four bytes, and what follows it is read from the right place", () => {
+  // rAthena sends ZC_AUCTION_ACK_MY_SELL_STOP under the number of the request (clif_Auction_close).
+  const both = bytes(7, d => { d.setUint16(0, 0x025d, true); d.setUint16(2, 1, true); d.setUint16(4, 0x0250, true); d.setUint8(6, 2) })
+  const packets = [...new PacketStream(lengths.map).push(both)]
+  assert.deepEqual(packets.map(({ id, bytes: packet }) => decodeMapPacket(id, packet)), [
+    { type: "auctionEnded", result: 1 }, { type: "auctionResult", result: 2 },
+  ])
 })
 
 test("map weather table and original GRF cursor action map cover classic maps and states", () => {

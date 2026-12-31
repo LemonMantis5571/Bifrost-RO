@@ -1612,6 +1612,8 @@ function decodeCommercePacket(id, bytes, data) {
       return { type: "auctionOpen", flag: data.getUint32(2, true) }
     case 0x0250:
       return { type: "auctionResult", result: bytes[2] }
+    case 0x025d:
+      return { type: "auctionEnded", result: data.getUint16(2, true) }
     case 0x0256:
       return { type: "auctionItemAdded", index: data.getUint16(2, true), failed: bytes[4] !== 0 }
     case 0x0252: {

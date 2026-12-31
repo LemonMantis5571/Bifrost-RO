@@ -6,7 +6,7 @@ import { Node } from "./support/page.mjs"
 
 const { GameState } = await import("../state.mjs")
 const { ui } = await import("../strings.mjs")
-const { auctionResult, createAuction } = await import("../ui/auction.mjs")
+const { auctionAnswer, createAuction } = await import("../ui/auction.mjs")
 
 const words = ui.auction
 const money = ui.shop.price
@@ -111,7 +111,7 @@ test("an item is put up only after the server took it, with the prices and the h
 test("the server's answers are told for what they are, and an item put up is not called a bid", async () => {
   const { state } = await open()
   const told = []
-  state.on("auction", detail => { if (detail?.type === "result") told.push(auctionResult(detail)) })
+  state.on("auction", detail => { if (auctionAnswer(detail)) told.push(auctionAnswer(detail)) })
   const answer = result => state.apply({ type: "auctionResult", result })
   // clif_Auction_message: 1 a bid placed, 2 an auction cancelled, 3 one that has a bidder, 5 no Zeny for the fee.
   for (const result of [1, 2, 3, 5]) answer(result)
@@ -122,6 +122,8 @@ test("the server's answers are told for what they are, and an item put up is not
   state.apply({ type: "auctionItemAdded", index: 2, failed: false })
   answer(1)
   assert.equal(told.at(-1), words.listed)
+  state.apply({ type: "auctionEnded", result: 0 })
+  assert.equal(told.at(-1), words.ended[0])
 })
 
 test("closing the window tells the server once, and one the server closed is not answered", async () => {

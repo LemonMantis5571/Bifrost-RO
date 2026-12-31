@@ -1158,6 +1158,12 @@ export const ui = {
     buyNowPrice: "Buy-now price (0 = none)",
     hours: "Duration (hours, 1–48)",
     register: "List Auction",
+    // The answers to ending one's own auction early (clif_Auction_close).
+    ended: {
+      0: "You ended the auction: the item went to the highest bidder.",
+      1: "That auction cannot be ended.",
+      2: "There is no such auction.",
+    },
     // The answers of ZC_AUCTION_RESULT, as rAthena lists them (clif_Auction_message). The server says 1 for an item
     // put up as well.
     listed: "Your item is up for auction.",

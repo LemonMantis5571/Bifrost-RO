@@ -340,5 +340,6 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0250, 3], // ZC_AUCTION_RESULT
   [0x0252, -1], // ZC_AUCTION_ITEM_REQ_SEARCH
   [0x0256, 5], // ZC_ACK_AUCTION_ADD_ITEM
+  [0x025d, 4], // ZC_AUCTION_ACK_MY_SELL_STOP: rAthena sends 0x025e under this number (clif_Auction_close)
   [0x025f, 6], // ZC_AUCTION_WINDOWS
 ])

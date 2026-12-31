@@ -525,6 +525,7 @@ export class GameState {
       case "marketShopResult":
       case "auctionOpen":
       case "auctionResult":
+      case "auctionEnded":
       case "auctionItemAdded":
       case "auctionResults":
         return this.#commerceEvent(event)
@@ -1799,6 +1800,9 @@ export class GameState {
         this.#emit("auction", { type: "result", result: event.result, listed })
         return true
       }
+      case "auctionEnded":
+        this.#emit("auction", { type: "ended", result: event.result })
+        return true
       case "auctionItemAdded":
         if (this.auction) this.auction.selectedItem = event.failed ? undefined : { index: event.index }
         this.#emit("auction", { type: "itemAdded", index: event.index, failed: event.failed })

@@ -12,8 +12,12 @@ import { createWindow } from "./window.mjs"
 const money = zeny => ui.shop.price(zeny)
 const cardIds = item => (item.cards ?? []).filter(id => id > 0 && id !== 254 && id !== 255)
 
-/** What the server's answer to a bid, a listing or a cancellation says to the player. */
-export const auctionResult = ({ result, listed }) => (listed ? ui.auction.listed : ui.auction.results[result] ?? ui.auction.results[0])
+/** What the server's answer to a bid, a listing, a cancellation or an early end says to the player. */
+export function auctionAnswer(detail) {
+  if (detail?.type === "ended") return ui.auction.ended[detail.result] ?? ui.auction.ended[1]
+  if (detail?.type !== "result") return undefined
+  return detail.listed ? ui.auction.listed : ui.auction.results[detail.result] ?? ui.auction.results[0]
+}
 
 export function createAuction({ state, locale, assets, session, onInspect }) {
   const words = ui.auction
