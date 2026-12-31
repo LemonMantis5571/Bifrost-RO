@@ -24,12 +24,12 @@ import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
 import { ui } from "./strings.mjs"
-import { announcement, createCardWindow } from "./ui/card-window.mjs"
+import { createCardWindow } from "./ui/card-window.mjs"
 import { createDeathWindow } from "./ui/death.mjs"
 import { createHud } from "./ui/hud.mjs"
 import {
   createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory,
-  createWarpWindow, gear, itemDisplayName, usable, wearLocation,
+  createWarpWindow, gear, usable, wearLocation,
 } from "./ui/inventory.mjs"
 import { el } from "./ui/dom.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
@@ -74,6 +74,7 @@ import { createStorage } from "./ui/storage.mjs"
 import { readDrag } from "./ui/drag.mjs"
 import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
+import { createBelongings } from "./game/belongings.mjs"
 import { createCapture } from "./game/capture.mjs"
 import { createCompany } from "./game/company.mjs"
 import { createRequests } from "./game/requests.mjs"
@@ -317,15 +318,6 @@ async function start() {
       case "mapRefused":
         tell(ui.notices.mapRefused[event.reason] ?? ui.notices.mapRefused[0])
         break
-      case "equipDamaged": {
-        const worn = [...state.items.values()].find(item => item.equipped & event.location)
-        if (!worn) {
-          tell(ui.notices.equipDamagedSome)
-          break
-        }
-        locale.prepareItems([worn.id]).catch(() => {}).then(() => tell(ui.notices.equipDamaged(nameOf(worn.id))))
-        break
-      }
       case "divorced":
         tell(ui.notices.divorced(event.name))
         break
@@ -334,12 +326,6 @@ async function start() {
         if (line) tell(line)
         break
       }
-      case "mvpItem":
-        locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(ui.notices.mvpItem(nameOf(event.itemId))))
-        break
-      case "mvpNoItem":
-        tell(ui.notices.mvpNoItem)
-        break
       case "ranking":
       case "characterName":
         windows.ranking.handle(event)
@@ -355,43 +341,6 @@ async function start() {
       case "clientMessage": {
         const text = locale.message(event.id, event.value)
         tell(event.skill ? `${locale.skill(event.skill).name}: ${text}` : text)
-        break
-      }
-      case "itemAdded":
-        if (game.tidying) break // items only pass through the bag on their way between storages
-        locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(itemDisplayName(locale.item(event.item.id), event.item), event.item.count)))
-        break
-      // Bifrost's card-drop announcement: someone online got a card, and its name in the line is a link.
-      case "itemAnnounce":
-        locale.prepareItems([event.itemId, event.box].filter(Boolean)).catch(() => {})
-          .then(() => state.addChat(announcement(event, id => locale.item(id).name)))
-        break
-      case "cardCompounded": {
-        if (!event.ok) {
-          tell(ui.inventory.compoundFailed)
-          break
-        }
-        const equip = state.items.get(event.equipIndex)
-        const cardId = equip?.cards?.filter(id => id > 0).at(-1)
-        const ids = [equip?.id, cardId].filter(Boolean)
-        locale.prepareItems(ids).then(() => {
-          const cardName = cardId ? locale.item(cardId).name : "Card"
-          const equipName = equip ? itemDisplayName(locale.item(equip.id), equip) : "equipment"
-          tell(ui.inventory.compoundSuccess(cardName, equipName))
-        })
-        audio.play(uiSounds.equip, { volume: 0.9 })
-        break
-      }
-      case "itemIdentified": {
-        if (!event.ok) {
-          tell(ui.inventory.identifyFailed)
-          break
-        }
-        const item = state.items.get(event.index)
-        if (item) {
-          locale.prepareItems([item.id]).then(() => tell(ui.inventory.identified(itemDisplayName(locale.item(item.id), item))))
-        }
-        audio.play(uiSounds.equip, { volume: 0.7 })
         break
       }
       case "memoResult":
@@ -412,15 +361,6 @@ async function start() {
         break
       case "vanish":
         if (event.id === state.accountId && event.reason === 1) tell(ui.combat.died)
-        break
-      case "shopResult":
-        if (event.action === "buy") tell(ui.shop.buyResults[event.result] ?? ui.shop.buyFailed)
-        else tell(event.result === 0 ? ui.shop.sold : ui.shop.sellFailed)
-        if (event.action === "sell" && event.result === 0) windows.shop.close()
-        else windows.shop.renew()
-        break
-      case "guildStorageLog":
-        windows.storage.showLog(event.entries)
         break
       // ---- quests ----
       case "quests":
@@ -730,6 +670,7 @@ async function start() {
     createChoices({ locale, state, windows, requests, tell, nameOf, session }),
     createRequests({ state, toggles, requests, tell, session }),
     createCompany({ state, toggles, game, windows, tell, questions, emblems, session, whisperAnswered }),
+    createBelongings({ locale, state, audio, game, windows, tell, nameOf }),
   ]
   game.hud.root.append(skillbar.root)
   Object.assign(windows, {
