@@ -77,9 +77,8 @@ export function createSense({ state, locale }) {
     const m = state.sense
     if (!m) return
     const name = locale.entity(m.job)?.name || `Monster #${m.job}`
-    const elemType = m.element % 20
-    const elemLv = Math.floor(m.element / 20) + 1
-    const elemLabel = `${elementNames[elemType] ?? "Neutral"} ${elemLv}`
+    // Only the element is sent, not its level (clif_skill_estimation); the table below holds what the level does.
+    const elemLabel = elementNames[m.element] ?? "Neutral"
     const summary = el("div", { class: "sense-summary" },
       el("div", { class: "sense-title", textContent: `${name} (Lv. ${m.level})` }),
       el("div", { class: "sense-meta" },

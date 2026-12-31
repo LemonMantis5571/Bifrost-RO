@@ -64,6 +64,8 @@ test("Sense tells a monster's health, its defenses and what each element does to
   assert.ok(win.isOpen)
   assert.equal(win.root.querySelectorAll("div").find(node => node.className === "sense-title").textContent, "Poring (Lv. 1)")
   for (const fact of [/\b12,345\b/, /\b7\b/, /\b5\b/]) assert.match(facts(), fact)
+  const element = win.root.querySelectorAll("div").find(node => node.className === "sense-meta").children.at(-1)
+  assert.equal(element.textContent, "Water", "the server does not say of which level")
   assert.deepEqual(shares(), Object.values(table).map(share => `${share}%`))
 
   state.apply({ type: "monsterInfo", job: 1113, level: 9, size: 1, hp: 888, def: 0, race: 3, mdef: 0, element: 1, table: { ...table, wind: 200 } })
