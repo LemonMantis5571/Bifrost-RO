@@ -112,10 +112,10 @@ test("card compounding protocol packets and state update inventory and gear card
   assert.equal(state.items.get(12).count, 1)
 })
 
-test("0x0b09 normal inventory list never treats a card's compound location mask as equipped gear", () => {
+test("0x0b09 normal inventory list never treats where a card or an arrow could go as being worn", () => {
   // Build a 0x0b09 packet with 2 normal items (34 bytes each):
   // 1) Incubus Card (id 4279, kind 6) with WearState = 0x0301 (Upper/Mid/Lower headgear compound mask)
-  // 2) Arrow (id 1750, kind 10) with WearState = 0x8000 (equipped ammo)
+  // 2) Arrow (id 1750, kind 10) with WearState = 0x8000 (the ammunition's place, also while it is in the bag)
   const buf = new Uint8Array(5 + 34 * 2)
   const view = new DataView(buf.buffer)
   view.setUint16(0, 0x0b09, true)
@@ -128,19 +128,25 @@ test("0x0b09 normal inventory list never treats a card's compound location mask 
   view.setInt16(12, 1, true) // count
   view.setUint32(14, 0x0301, true) // compoundable headgear mask in WearState
   buf[38] = 1 // identified
-  // Equipped Arrow at offset 39
+  // Arrow at offset 39
   view.setUint16(39, 4, true) // index
   view.setUint32(41, 1750, true) // Arrow
   buf[45] = 10 // IT_AMMO
   view.setInt16(46, 500, true) // count
-  view.setUint32(48, 0x8000, true) // equipped ammo
+  view.setUint32(48, 0x8000, true) // the place for ammunition
   buf[72] = 1 // identified
 
   const decoded = decodeMapPacket(0x0b09, buf)
   assert.equal(decoded.items.length, 2)
   assert.equal(decoded.items[0].equipped, 0, "cards must never appear as equipped gear")
   assert.equal(decoded.items[0].location, 0x0301, "cards preserve their compound location mask")
-  assert.equal(decoded.items[1].equipped, 0x8000, "equipped ammunition keeps its equipped flag")
+  assert.equal(decoded.items[1].equipped, 0, "arrows nobody put on stay in the bag, where they can be put on")
+  assert.equal(decoded.items[1].location, 0x8000)
+  // The server names the arrows that are worn after the list.
+  const state = new GameState()
+  state.apply(decoded)
+  state.apply(decodeMapPacket(0x013c, Uint8Array.of(0x3c, 0x01, 4, 0)))
+  assert.equal(state.items.get(4).equipped, 0x8000)
 })
 
 test("identify, teleport/warp list, /memo, skill cooldown, and broken-gear packets work end to end", () => {

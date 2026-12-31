@@ -37,14 +37,14 @@ function item(data, bytes, start, equip) {
     index: data.getUint16(start, true), id: data.getUint32(start + 2, true), kind: bytes[start + 6],
   }
   if (!equip) {
-    // In 0x0b09 (NORMALITEM_INFO), offset +9 is WearState: for ammunition (kind 10) it reports whether the
-    // ammo is equipped (0x8000), while for cards (kind 6) rAthena puts the compoundable equip location mask
-    // there. Cards and other stackables are never worn as equipment.
+    // In 0x0b09 (NORMALITEM_INFO), offset +9 is WearState, where rAthena puts the place the item could go
+    // (id->equip in clif_item_normal, src/map/clif.cpp), not whether it is worn: the headgears a card fits, and
+    // 0x8000 for every arrow. Which arrows are worn comes after the list, in ZC_EQUIP_ARROW (0x013c).
     const wearState = data.getUint32(start + 9, true)
     return {
       ...base, count: data.getInt16(start + 7, true),
       location: base.kind === 10 ? 0x8000 : base.kind === 6 ? wearState : 0,
-      equipped: base.kind === 10 ? wearState : 0,
+      equipped: 0,
       cards: [0, 1, 2, 3].map(slot => data.getUint32(start + 13 + slot * 4, true)),
       identified: Boolean(bytes[start + 33] & 1),
       // The Flag byte's second bit is PlaceETCTab: the item sits in the inventory's favorites (pstruct.hpp).
