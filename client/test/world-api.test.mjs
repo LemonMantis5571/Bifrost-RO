@@ -30,3 +30,9 @@ test("a request the host refuses fails with the host's own reason, or with its s
   const silent = answering({}, { ok: false, status: 503 })
   await assert.rejects(silent.client.request("news"), /503/)
 })
+
+test("a page in place of an answer is told by its status, not by what the parser makes of it", async () => {
+  const page = over => createWorldClient("invite", { fetcher: async () => new Response("<html>Bad gateway</html>", over) })
+  await assert.rejects(page({ status: 502 }).request("news"), { message: "Request failed (502)" })
+  await assert.rejects(page({ status: 200 }).request("news"), { message: "The host sent an answer that cannot be read." })
+})
