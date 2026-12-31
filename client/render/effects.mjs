@@ -637,10 +637,10 @@ export class Effects {
    * @param {string} name
    * @param {any} at
    * @param {{ start?: number, delay?: number, to?: any, count?: number, duration?: number, element?: string, ground?: any,
-   *   appearance?: any, seen?: any, frameMs?: number, onLand?: (now: number) => void }} [options]
+   *   appearance?: any, seen?: any, frameMs?: number, onLand?: (now: number) => void, facing?: number }} [options]
    */
-  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen, frameMs, onLand } = {}) {
-    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, frameMs, onLand, landed: [], done: false }
+  playBuiltin(name, at, { start = performance.now(), delay = 0, to, count = 1, duration = 0, element = "neutral", ground, appearance, seen, frameMs, onLand, facing = 0 } = {}) {
+    const effect = { kind: "builtin", name, at, to, start: start + delay, count: Math.max(1, count), duration, element, ground, appearance, seen, frameMs, onLand, facing, landed: [], done: false }
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }
   }
@@ -727,9 +727,10 @@ export class Effects {
    * @param {number} age
    * @param {number} scale
    * @param {number[]} color
-   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean, evenly?: boolean }} [options]
+   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean, evenly?: boolean, soft?: boolean }} [options]
+   *   `soft` blurs its pixels, for a small picture of a light that is drawn several times larger.
    */
-  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot, evenly } = {}) {
+  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot, evenly, soft = false } = {}) {
     const path = name.startsWith("data/") ? name : `data/sprite/\uC774\uD329\uD2B8/${name}`
     if (!this.effectSprites.has(path)) {
       this.effectSprites.set(path, undefined)
@@ -751,7 +752,7 @@ export class Effects {
       // Sprite atlas pixels are premultiplied; attenuate RGB as well for additive effects.
       const fade = color[3] * quad.color[3]
       const out = {
-        texture: sheet.texture, sharp: true, corners: quad.corners, anchor: at, flat: false, blend: [2, normal ? 6 : 2],
+        texture: sheet.texture, sharp: !soft, corners: quad.corners, anchor: at, flat: false, blend: [2, normal ? 6 : 2],
         color: [quad.color[0] * color[0] * fade, quad.color[1] * color[1] * fade, quad.color[2] * color[2] * fade, fade],
         uvs: [left, v1, right, v1, left, v0, right, v0],
       }
@@ -1178,6 +1179,63 @@ export class Effects {
     }
   }
 
+  // A round wall of light in 20 parts that stands around a point. `height(i)` is how tall it is at its edge `i`, `turn` is where its
+  // picture starts, from 0 to 1, and `lean` is how many degrees it leans outwards: 90 lies flat. The character hides its
+  // far half, and of the near half all but the lowest part, as in the original client. With `under` they hide the whole wall.
+  #emitWall(quads, origin, camera, texture, { radius, height, turn = 0, lean = 0, color, blend = [5, 2], under = false }) {
+    if (!texture || color[3] <= 0) return
+    const [out, up] = [Math.sin(lean * Math.PI / 180), Math.cos(lean * Math.PI / 180)]
+    // Each edge from the foot to the top, and the share of it that stays in front of the character.
+    const edge = i => {
+      const angle = (turn + i / 20) * Math.PI * 2
+      const tall = height(i)
+      const at = share => [
+        origin[0] + Math.cos(angle) * (radius + tall * out * share), origin[1] + 0.04 + tall * up * share, origin[2] - Math.sin(angle) * (radius + tall * out * share),
+      ]
+      return { at, front: Math.min(1, 2.6 / Math.max(0.01, tall)) }
+    }
+    const { view } = camera
+    const part = (i, left, right, from, to, underfoot) => quads.push({
+      texture, underfoot, anchor: origin, flat: true, blend, discardBlack: false, glow: false, color,
+      uvs: [i / 20, 1 - to[0], (i + 1) / 20, 1 - to[1], i / 20, 1 - from[0], (i + 1) / 20, 1 - from[1]],
+      corners: [...left.at(to[0]), ...right.at(to[1]), ...left.at(from[0]), ...right.at(from[1])],
+    })
+    for (let i = 0; i < 20; i++) {
+      const [left, right] = [edge(i), edge(i + 1)]
+      const middle = (turn + (i + 0.5) / 20) * Math.PI * 2
+      const front = [left.front, right.front]
+      if (under || Math.cos(middle) * view[2] - Math.sin(middle) * view[10] < 0) part(i, left, right, [0, 0], [1, 1], true)
+      else {
+        part(i, left, right, [0, 0], front, false)
+        if (front[0] < 1 || front[1] < 1) part(i, left, right, front, [1, 1], true)
+      }
+    }
+  }
+
+  // A pillar whose upper edge moves in waves: it grows for 1.5 seconds, brightens at once and fades after `holds` ticks (60 a
+  // second). `wave` is how fast the edge moves.
+  #emitWaves(quads, origin, camera, texture, { radius, height, holds, turn, wave, lean = 0, ticks, color }) {
+    const grown = Math.sin(Math.min(90, ticks) * Math.PI / 180)
+    this.#emitWall(quads, origin, camera, texture, {
+      radius, turn, lean, color: [...color, (Math.min(15, ticks) * 5 - Math.max(0, ticks - holds) * 2) / 255],
+      height: i => height * (0.75 + 0.25 * Math.sin((i * 34 + ticks * wave) * Math.PI / 180)) * grown,
+    })
+  }
+
+  // The rings of a Warp Portal: three run outwards over the ground, a sixth of a second apart, and each starts again from the
+  // middle when it has faded. After `until` ticks no new one starts.
+  #emitRipples(quads, origin, camera, ticks, { color, until = Infinity }) {
+    for (let ring = 0; ring < 3; ring++) {
+      const lived = ticks - ring * 10
+      if (lived <= 0 || Math.floor(lived / 29) * 29 + ring * 10 > until) continue
+      const run = lived % 29
+      const width = 1.2 * Math.sin(Math.min(10, run) * 9 * Math.PI / 180)
+      this.#emitWall(quads, origin, camera, this.#effectTex("ring_blue.tga"), {
+        radius: run / 10, height: () => width, lean: 88 - ring, under: true, color: [...color, Math.max(0, Math.min(9, run) * 24 - Math.max(0, run - 14) * 15) / 255],
+      })
+    }
+  }
+
   // A thin shape that is widest at `waist` (0 to 1 of the way) and runs to a point at both ends. `angle` is its direction
   // as the camera sees it, and `half` is half its greatest width.
   #emitSpindle(quads, from, to, camera, texture, { half, waist, angle, color, blend }) {
@@ -1379,9 +1437,10 @@ export class Effects {
         return
       }
       case "aqua_benedicta": {
-        if (age >= 850) { effect.done = true; return }
-        this.#emitEffectSprite(quads, "\uC131\uC218\uB728\uAE30", [origin[0], origin[1] + 1.7, origin[2]],
-          camera, age, 1, [1, 1, 1, 1], { normal: true })
+        // Lights gather behind the character and burst, and the Holy Water is left for a moment. A picture stays for two ticks.
+        if (age >= 1400) { effect.done = true; return }
+        this.#emitEffectSprite(quads, "\uC131\uC218\uB728\uAE30", [origin[0], origin[1] + 3.8, origin[2]],
+          camera, age * 0.72, 1, [1, 1, 1, 1], { normal: true, glow: false, underfoot: true, soft: true })
         return
       }
       case "bash_column": {
@@ -1638,44 +1697,17 @@ export class Effects {
         return
       }
       case "warp_waiting": {
-        // Priest Warp Portal (opening): turning blue arcane circle underfoot.
-        const tex = this.#effectTex("magic_target.tga") ?? this.circle
-        this.#emitRing(quads, origin, tex, {
-          radius: 0.95, yOffset: 0.06, spin: age * 0.0012,
-          blend: [5, 6], discardBlack: false, underfoot: true, glow: false,
-          color: [0.65, 0.85, 1, 0.72],
-        })
+        // Warp Portal, opening: white rings for two seconds.
+        this.#emitRipples(quads, origin, camera, age * 0.06, { color: [1, 1, 1], until: 120 })
         return
       }
       case "warp_portal": {
-        // Priest Warp Portal (active): authentic inward-sweeping blue ring_blue cones + rising pok1 sparks.
-        const ringTex = this.#effectTex("ring_blue.tga") ?? this.swirl
-        const sparkTex = this.#effectTex("pok1.tga") ?? this.glow
-        const scale = 0.72
-        for (let wave = 0; wave < 3; wave++) {
-          const life = ((age + wave * 1200) % 3600) / 3600
-          const size = (1 - life) * scale
-          const height = 1.05 * (life < 0.5 ? life * 2 : (1 - life) * 2)
-          const strength = 0.44 * Math.min(1, life * 4, (1 - life) * 4)
-          if (strength <= 0.004 || size <= 0.01) continue
-          this.#emitCylinder(quads, origin, ringTex, {
-            bottomRadius: 1.9 * size, topRadius: 3.1 * size, height, yOffset: 0.05, sides: 16,
-            blend: [5, 6], discardBlack: false, glow: false, color: [0.5, 0.58, 1, strength],
-          })
-        }
-        for (let i = 0; i < 4; i++) {
-          const since = age + i * 260
-          const turnIdx = Math.floor(since / 1000)
-          const life = (since % 1000) / 1000
-          const strength = Math.min(1, life * 3, (1 - life) * 3)
-          const c = [
-            origin[0] + (scatter(i + 11, turnIdx) - 0.5) * 1.8,
-            origin[1] + 0.18 + life * 1.75,
-            origin[2] + (scatter(turnIdx, i + 23) - 0.5) * 1.8,
-          ]
-          this.#emitBillboard(quads, c, camera, sparkTex, {
-            hw: 0.2, blend: [5, 6], discardBlack: false, glow: false, color: [0.78, 0.9, 1, strength * 0.9],
-          })
+        // Warp Portal, open: blue rings, and three violet pillars inside one another.
+        const ticks = age * 0.06
+        const blue = [0.39, 0.39, 1]
+        this.#emitRipples(quads, origin, camera, ticks, { color: blue })
+        for (const [radius, wave] of [[0.8, 4], [0.6, 3], [0.4, 2]]) {
+          this.#emitWaves(quads, origin, camera, this.#effectTex("magic_violet.tga"), { radius, height: 10, holds: 1400, turn: scatter(wave, effect.start), wave, ticks, color: blue })
         }
         return
       }
@@ -1693,24 +1725,76 @@ export class Effects {
         }
         return
       }
-      case "sight_orbit":
       case "ruwach_orbit": {
+        // Ruwach: a blue light circles three cells away, once in 1.56 seconds, clockwise from below. Every 50 milliseconds it
+        // leaves a copy behind that shrinks and fades, with its shadow on the ground.
+        if (age >= (effect.duration || 12200)) { effect.done = true; return }
+        const ticks = age * 0.06
+        for (let i = Math.max(0, Math.ceil((ticks - 25) / 3)); i * 3 <= ticks; i++) {
+          const lived = ticks - i * 3
+          const angle = i * 3 / 1.3 * 5 * Math.PI / 180
+          const [x, z] = [origin[0] - Math.sin(angle) * 3, origin[2] + Math.cos(angle) * 3]
+          const base = effect.ground?.(x, z) ?? origin[1]
+          const fade = Math.min(1, (25 - lived) / 6)
+          this.#emitRing(quads, [x, base, z], this.shadow, { radius: 0.45 - lived * 0.018, color: [0, 0, 0, (0.59 - lived * 0.01) * fade], blend: [5, 6], discardBlack: false, glow: false, underfoot: true })
+          this.#emitEffectSprite(quads, "particle2", [x, origin[1] + 2, z], camera, age, 2.5 - lived * 0.083, [1, 1, 1, (0.98 - lived * 0.012) * fade], { normal: true, glow: false, soft: true })
+        }
+        return
+      }
+      case "sight_orbit": {
         const duration = effect.duration || 12200
         if (age >= duration) { effect.done = true; return }
-        const sight = effect.name === "sight_orbit"
-        const phase = age / (sight ? 1220 : 1525) * Math.PI * 2
-        for (let i = 0; i < (sight ? 8 : 6); i++) {
+        const phase = age / 1220 * Math.PI * 2
+        for (let i = 0; i < 8; i++) {
           const angle = phase - i * 0.18
           const x = origin[0] + Math.sin(angle) * 2.55
           const z = origin[2] + Math.cos(angle) * 2.55
           const base = effect.ground?.(x, z) ?? origin[1]
-          const at = [x, origin[1] + (sight ? 1.7 : 0.95), z]
-          const opacity = 0.92 * (1 - i / (sight ? 8 : 6))
-          const tint = sight ? [1, 0.95, 0.85, opacity] : [0.2, 1, 1, opacity]
-          if (!this.#emitEffectSprite(quads, sight ? "sight" : "particle2", at, camera, age, 1 - i * 0.085, tint)) {
+          const at = [x, origin[1] + 1.7, z]
+          const opacity = 0.92 * (1 - i / 8)
+          const tint = [1, 0.95, 0.85, opacity]
+          if (!this.#emitEffectSprite(quads, "sight", at, camera, age, 1 - i * 0.085, tint)) {
             this.#emitBillboard(quads, at, camera, this.glow, { hw: 0.45 - i * 0.035, color: tint })
           }
           if (i < 3) this.#emitRing(quads, [x, base, z], this.shadow, { radius: 0.38, color: [0, 0, 0, 0.4 * opacity], blend: [5, 6], discardBlack: false })
+        }
+        return
+      }
+      case "spell_hit": {
+        // A spell hits somebody: a ring of light opens behind the head, and eight coloured rays shoot outwards and grow thin.
+        const ticks = age * 0.06
+        if (ticks >= 30) { effect.done = true; return }
+        const ring = this.#effectTex("ring_blue.tga")
+        if (ring && ticks < 10) {
+          // It stands upright, seen from the side the target looks to, and drifts away from there.
+          const turn = effect.facing * Math.PI / 4
+          const [bx, bz] = [Math.sin(turn), -Math.cos(turn)]
+          const drift = 0.14 * (ticks - ticks * ticks / 40)
+          const point = (i, radius, back) => {
+            const angle = i * Math.PI / 10
+            const [across, up] = [Math.cos(angle) * radius, Math.sin(angle) * radius]
+            return [origin[0] + bx * back + bz * across, origin[1] + 2 + up, origin[2] + bz * back - bx * across]
+          }
+          const underfoot = bx * camera.view[2] + bz * camera.view[10] < 0
+          for (let i = 0; i < 20; i++) quads.push({
+            texture: ring, anchor: origin, flat: true, underfoot, blend: [5, 6], discardBlack: false, glow: false, color: [1, 1, 1, Math.min(1, (10 - ticks) / 5)],
+            uv: [i / 20, (i + 1) / 20], corners: [...point(i, 2, drift + 0.7), ...point(i + 1, 2, drift + 0.7), ...point(i, 1, drift), ...point(i + 1, 1, drift)],
+          })
+        }
+        const middle = lifted(origin, camera, 20 * spritePixelSize)
+        for (let i = 0; i < 8; i++) {
+          const chance = n => scatter(i * 7 + n, effect.start)
+          const lasts = 10 + chance(1) * 20
+          if (ticks >= lasts) continue
+          const heading = (i * 45 - 15 + chance(2) * 30) * Math.PI / 180
+          const speed = 0.5 + chance(3) * 4.5
+          const half = 20 + chance(4) * 20 + 1.5 * ticks + 0.125 * ticks * ticks
+          const away = chance(5) * 5 + speed * (ticks - ticks * ticks / (4 * lasts)) + half
+          this.#emitBillboard(quads, beside(middle, camera, Math.sin(heading) * away * spritePixelSize, Math.cos(heading) * away * spritePixelSize), camera,
+            this.#effectTex(i % 2 ? "lens2.tga" : "lens1.tga"), {
+              hw: (5 + chance(6) * 15) * (1 - ticks / lasts) * spritePixelSize, hh: half * spritePixelSize, angle: -heading,
+              color: [1, 1, 1, Math.min(1, ticks / 8)], blend: [5, 6], discardBlack: false, glow: false,
+            })
         }
         return
       }
@@ -1936,99 +2020,112 @@ export class Effects {
         return
       }
       case "blessing": {
-        const dur = 920
+        // Two angels turn behind the head and leave fading copies, blue light lies at the feet, and small blue stars sink.
+        const dur = 2500
         if (age >= dur) { effect.done = true; return }
-        const t = age / dur
-        const alpha = Math.sin(t * Math.PI) * 0.82
-        const ringYellow = this.#effectTex("ring_yellow.tga") ?? this.swirl
-        const spark = this.#effectTex("pok2.tga") ?? this.glow
-        this.#emitEffectSprite(quads, "\uCD95\uBCF5", [origin[0], origin[1] + 2.4, origin[2]], camera, age, 1,
-          [1, 1, 1, alpha], { normal: true })
-        // Soft descending golden halo pillar + rising golden sparkles (RO EF_BLESSING).
-        this.#emitCylinder(quads, origin, this.#effectTex("alpha_down.tga") ?? this.swirl, {
-          bottomRadius: 0.75, topRadius: 1.05, height: 2.9, spin: t * 2, color: [1, 0.92, 0.55, alpha * 0.62],
-        })
-        this.#emitCylinder(quads, origin, ringYellow, {
-          bottomRadius: 0.65 + t * 0.5, topRadius: 0.85 + t * 0.5, height: 0.9, yOffset: 2.2 * (1 - t) + 0.1,
-          spin: -t * 3, color: [1, 0.96, 0.72, alpha],
-        })
-        for (let i = 0; i < 6; i++) {
-          const ang = (i / 6) * Math.PI * 2 + t * 2.5
-          const r = 0.45 + (i % 2) * 0.25
-          const c = [origin[0] + Math.cos(ang) * r, origin[1] + 0.2 + t * 2.2 + (i % 3) * 0.2, origin[2] + Math.sin(ang) * r]
-          this.#emitBillboard(quads, c, camera, spark, { hw: 0.28, color: [1, 0.95, 0.68, alpha] })
+        const ticks = age * 0.06
+        const light = this.#effectTex("alpha_down.tga")
+        const seen = 0.39 * Math.min(1, ticks / 30, (150 - ticks) / 30)
+        if (light) for (let i = 0; i < 20; i++) {
+          const middle = [origin[0], origin[1] + 0.05, origin[2]]
+          const edge = at => [origin[0] + Math.cos(at * Math.PI / 10) * 2, origin[1] + 0.05, origin[2] + Math.sin(at * Math.PI / 10) * 2]
+          quads.push({
+            texture: light, anchor: origin, flat: true, underfoot: true, blend: [5, 6], discardBlack: false, glow: false, color: [0.13, 0.69, 0.91, seen],
+            corners: [...edge(i), ...edge(i + 1), ...middle, ...middle], uvs: [i / 20, 0, (i + 1) / 20, 0, i / 20, 1, (i + 1) / 20, 1],
+          })
+        }
+        for (let copy = 0; copy < 4; copy++) {
+          const lived = age - copy * 50
+          if (lived > 0) this.#emitEffectSprite(quads, "\uCD95\uBCF5", [origin[0], origin[1] + 5, origin[2]], camera, lived * 3, 1, [1, 1, 1, 0.78 - copy * 0.07], { normal: true, glow: false, underfoot: true })
+        }
+        for (let i = 0; i * 8 < ticks; i++) {
+          const lived = ticks - i * 8
+          if (lived >= 80) continue
+          const angle = i * 2.4 + scatter(i, 1)
+          const reach = 0.5 + scatter(i, 2) * 1.6
+          const speed = 0.04 + scatter(i, 3) * 0.04
+          this.#emitEffectSprite(quads, "particle6", [origin[0] + Math.cos(angle) * reach, origin[1] + 5 - speed * (lived - lived * lived / 320), origin[2] + Math.sin(angle) * reach],
+            camera, age, 0.5, [1, 1, 1, Math.min(1, lived / 10, (80 - lived) / 16, (dur - age) / 160)], { normal: true, glow: false })
         }
         return
       }
       case "incagi": {
-        if (age >= 1500) { effect.done = true; return }
-        const streak = this.#effectTex("ac_center2.tga") ?? this.beam
-        for (let i = 0; i < 20; i++) {
-          const delay = i < 10 ? 0 : i < 13 ? 400 : 500
-          const t = (age - delay) / 1000
-          if (t < 0 || t >= 1) continue
-          const angle = i * 2.39996
-          const radius = 0.35 + (i % 7) * 0.16
-          const height = 0.25 + Math.sin(t * Math.PI * 0.5) * (2 + (i % 5) * 0.65)
-          const at = [origin[0] + Math.cos(angle) * radius, origin[1] + height, origin[2] + Math.sin(angle) * radius * 0.7]
-          this.#emitBillboard(quads, at, camera, streak, {
-            hw: 0.06, hh: 0.2 + (i % 4) * 0.08 + 0.32 * Math.sin(t * Math.PI),
-            color: [1, 1, 1, (1 - t) * (i < 13 ? 0.75 : 0.55)],
-          })
-        }
-        if (age < 1000) {
-          const t = age / 1000
-          this.#emitBillboard(quads, [origin[0], origin[1] + 0.4 + t * 2.6, origin[2]], camera, this.#effectTex("agi_up.bmp"), {
-            hw: 1.2, hh: 0.54, color: [1, 1, 1, Math.min(1, t * 6, (1 - t) * 3)],
-          })
-        }
-        return
-      }
-      case "decagi": {
-        const dur = 860
+        // Increase AGI: the word AGI UP! rises up the body, among white streaks.
+        const dur = 1670
         if (age >= dur) { effect.done = true; return }
-        const t = age / dur
-        const alpha = Math.sin(t * Math.PI) * 0.9
-        const ringTex = this.#effectTex("ring2.bmp") ?? this.#effectTex("ring_b.bmp") ?? this.ring
-        const badgeTex = this.#effectTex("slow.bmp")
-        for (let i = 0; i < 3; i++) {
-          const lt = (age - i * 110) / 620
-          if (lt <= 0 || lt >= 1) continue
-          this.#emitRing(quads, origin, ringTex, {
-            radius: 0.88 + lt * 0.28, yOffset: 2.1 * (1 - lt) + 0.1, spin: -lt * 3,
-            color: [0.55, 0.65, 1, Math.sin(lt * Math.PI) * 0.75],
-          })
-        }
-        if (badgeTex) {
-          const y = 2.1 - t * 0.7
-          this.#emitBillboard(quads, [origin[0], origin[1] + y, origin[2]], camera, badgeTex, {
-            hw: 0.82, hh: 0.36, color: [1, 1, 1, alpha], blend: [5, 2],
-          })
-        }
+        this.#emitStreaks(quads, origin, camera, age, {
+          from: 0, until: dur, every: 33, lasts: 830, strength: 0.78 * Math.min(1, (dur - age) / 330), color: [1, 1, 1],
+          height: (seconds, chance) => (2.4 + chance * 6) * seconds,
+        })
+        const ticks = age * 0.06
+        const word = this.#effectTex("agi_up.bmp")
+        if (word) this.#emitBillboard(quads, lifted(origin, camera, (1.5 * ticks - 0.009 * ticks * ticks) * spritePixelSize), camera, word, {
+          hw: 1.09, hh: 0.545, color: [1, 1, 1, 0.78 * Math.min(1, age / 250, (dur - age) / 250)], blend: [5, 6], glow: false,
+        })
         return
       }
+      // Heal, by how much it heals (skill-effects.mjs): a soft green pillar, then with a ring around the feet, and then also taller
+      // and brighter. On the undead it is white.
       case "heal":
+      case "heal_ring":
+      case "heal_tall":
       case "offensive_heal": {
-        const offensive = effect.name === "offensive_heal"
-        const dur = offensive ? 1000 : 1500
+        const dur = 1670
         if (age >= dur) { effect.done = true; return }
-        const t = age / dur
-        const alpha = Math.sin(t * Math.PI) * 0.85
-        const pillar = this.#effectTex("ring_white.tga") ?? this.swirl
-        const spark = this.#effectTex("pok3.tga") ?? this.glow
-        const tint = offensive ? [1, 1, 1] : [0.7, 1, 0.7]
-        for (const [radius, spin] of [[0.8, 1], [1.04, -1]]) this.#emitCylinder(quads, origin, pillar, {
-          bottomRadius: radius, topRadius: radius, height: (offensive ? 5 : 4) * Math.min(1, t * 3),
-          spin: spin * t * 4, color: [...tint, alpha * 0.31],
+        const ticks = age * 0.06
+        const green = effect.name === "offensive_heal" ? [1, 1, 1] : [0.55, 0.82, 0.55]
+        const soft = this.#effectTex("alpha_down.tga")
+        const ring = this.#effectTex("ring_white.tga")
+        const tall = effect.name === "heal_tall"
+        const shaped = (texture, radius, height, holds, turn, wave, lean = 0) => this.#emitWaves(quads, origin, camera, texture, { radius, height, holds, turn, wave, lean, ticks, color: green })
+        if (effect.name === "heal" || effect.name === "offensive_heal") {
+          const holds = effect.name === "heal" ? 60 : 30
+          shaped(soft, 0.92, 8, holds, scatter(1, effect.start), 4)
+          shaped(soft, 0.96, 8, holds, scatter(2, effect.start), 3)
+        } else {
+          const holds = tall ? 40 : 60
+          shaped(ring, 0.92, 12, holds, 0, 4)
+          shaped(ring, 1, 12, holds, 0.5, 3)
+          shaped(ring, 1, tall ? 3.6 : 2.4, holds, scatter(1, effect.start), 2, 40)
+          shaped(ring, 1.04, tall ? 3.6 : 2.4, holds, scatter(2, effect.start), 2, 42)
+          if (tall) {
+            shaped(soft, 0.84, 18, holds, 0, 4)
+            shaped(soft, 0.86, 18, holds, 0.25, 3)
+          }
+        }
+        const spark = this.#effectTex("pok1.tga")
+        const quick = tall ? 0.12 : effect.name === "heal_ring" ? 0.08 : 0.06
+        for (let i = 0; i < 32; i++) {
+          const lived = ticks - 6 - Math.floor(i / 4) * 6
+          if (lived <= 0 || lived >= 55) continue
+          const at = [origin[0] + (scatter(i, 1) - 0.5) * 2.6, origin[1] + lived * (quick + scatter(i, 3) * 0.08), origin[2] + (scatter(i, 2) - 0.5) * 2.6]
+          this.#emitBillboard(quads, at, camera, spark, {
+            hw: 0.28 + scatter(i, 4) * 0.13, color: [0.8, 1, 0.8, lived <= 10 ? lived * 0.053 : 0.53 - (lived - 10) * 0.012], blend: [5, 2], discardBlack: false, glow: false,
+          })
+        }
+        return
+      }
+      case "signum_rays": {
+        // Signum Crucis: half a second after its cross, a white disc and twenty turning rays burst out above the caster.
+        if (age >= 667) { effect.done = true; return }
+        const ticks = age * 0.06
+        const middle = lifted(origin, camera, 40 * spritePixelSize)
+        const ray = this.#effectTex("alpha_center.tga")
+        const disc = this.#effectTex("alpha_down.tga")
+        const towards = (degrees, reach) => beside(middle, camera, Math.cos(degrees * Math.PI / 180) * reach, Math.sin(degrees * Math.PI / 180) * reach)
+        if (disc) for (let i = 0; i < 20; i++) quads.push({
+          texture: disc, anchor: middle, flat: false, blend: [5, 6], discardBlack: false, glow: false, color: [1, 1, 1, 0.67 * Math.min(1, ticks / 6, (40 - ticks) / 13)],
+          corners: [...towards(i * 18, 100 * spritePixelSize), ...towards(i * 18 + 18, 100 * spritePixelSize), ...middle, ...middle], uvs: [i / 20, 0, (i + 1) / 20, 0, i / 20, 1, (i + 1) / 20, 1],
         })
-        this.#emitCylinder(quads, origin, this.#effectTex("ring_white.tga") ?? this.swirl, {
-          bottomRadius: 0.45 + t * 0.55, topRadius: 0.55 + t * 0.65, height: 0.8, yOffset: 0.1 + t * 1.9,
-          spin: -t * 3, color: [0.65, 1, 0.8, alpha * 0.85],
-        })
-        for (let i = 0; i < 6; i++) {
-          const ang = (i / 6) * Math.PI * 2 + t * 3.5
-          const c = [origin[0] + Math.cos(ang) * 0.65, origin[1] + 0.15 + t * 2.3 + (i % 2) * 0.35, origin[2] + Math.sin(ang) * 0.65]
-          this.#emitBillboard(quads, c, camera, spark, { hw: 0.25, color: [0.55, 1, 0.72, alpha] })
+        if (ray && ticks < 35) for (let i = 0; i < 20; i++) {
+          const speed = 1 + scatter(i, 2) * 6
+          const angle = scatter(i, 1 + effect.start) * 360 + speed * (ticks - ticks * ticks / 105)
+          const half = 0.75 + scatter(i, 3) * 1.25
+          const long = (30 + scatter(i, 4) * 60 + ticks * (9.5 + scatter(i, 5) * 3.5)) * spritePixelSize
+          quads.push({
+            texture: ray, anchor: middle, flat: false, blend: [5, 6], discardBlack: false, glow: false, color: [1, 1, 1, 0.78 * Math.min(1, ticks / 10)],
+            corners: [...middle, ...middle, ...towards(angle + half, long), ...towards(angle - half, long)], uvs: [0.5, 0, 0.5, 0, 0, 1, 1, 1],
+          })
         }
         return
       }

@@ -233,7 +233,7 @@ test("performance and reveal effects follow server unit and option lifetimes", t
   scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0x2001 }, 2000)
   scene.handle({ type: "specialEffect", id: 1, effect: 22 }, 2001)
   scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 1, option: 0x2001 }, 3000)
-  assert.deepEqual(sounds.slice(1), ["effect/ef_sight.wav", "effect/ef_ruwach.wav", "_poison.wav"], "the opt2 of 1 is poison, which has its sound")
+  assert.deepEqual(sounds.slice(1), ["effect/ef_sight.wav", "effect/ef_sight.wav", "_poison.wav"], "the opt2 of 1 is poison, which has its sound")
   assert.ok(scene.effects.quads(scene.camera, 3001).length > 0)
   scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0, option: 0 }, 3100)
   assert.equal(scene.effects.quads(scene.camera, 3101).length, 0)
@@ -253,6 +253,25 @@ test("an ailment shows the original client's picture over the head while it last
   scene.handle({ type: "vanish", id: 2, reason: 1 }, 4000)
   assert.deepEqual(pictures(), [], "they end with the one who has them")
   assert.equal(scene.floaters.length, 0)
+})
+
+test("Heal's light goes by the amount healed", t => {
+  const { scene } = skillScene(t)
+  const light = amount => {
+    scene.effects.playing = []
+    scene.handle({ type: "skillEffect", skill: 28, source: 1, target: 1, ok: true, amount }, 1000)
+    return scene.effects.playing.map(effect => effect.name)
+  }
+  assert.deepEqual([199, 200, 1999, 2000, 3999, 4000].map(amount => light(amount).join()), ["food", "heal", "heal", "heal_ring", "heal_ring", "heal_tall"])
+})
+
+test("Signum Crucis flashes and sounds half a second after its cross", t => {
+  const { scene, sounds } = skillScene(t)
+  scene.handle({ type: "skillEffect", skill: 32, source: 1, target: 1, ok: true, amount: 10 }, 1000)
+  assert.deepEqual([scene.effects.playing.map(effect => [effect.name, effect.drop]), sounds], [[["cross", 0]], []])
+  assert.deepEqual(scene.later.map(entry => entry.at), [1500])
+  scene.later[0].run(1500)
+  assert.deepEqual([scene.effects.playing.at(-1).name, sounds], ["signum_rays", ["effect/ef_signum.wav", "effect/ef_bash.wav"]])
 })
 
 test("someone frozen stands in the install's ice, which breaks with its sound when the freeze ends", t => {
@@ -381,6 +400,52 @@ test("effect sprites such as emotes keep crisp pixels with the same switch, and 
   assert.deepEqual(quads.map(quad => [quad.texture === sheet.texture, quad.sharp]), [[true, true]])
   effects.playBuiltin("teleport", () => [1, 0, 1], { start: 5000 })
   assert.ok(effects.quads(scene.camera, 5100).every(quad => !quad.sharp))
+})
+
+test("Holy Light lands with one of four hit sounds", t => {
+  const { scene } = skillScene(t)
+  const sounds = []
+  scene.audio = { unlocked: true, play: filename => sounds.push(filename) }
+  const random = t.mock.method(Math, "random", () => 0.3)
+  const cast = at => {
+    scene.handle({ type: "attack", skill: 156, source: 1, target: 2, damage: 10, hits: 1, attackMotion: 0, damageMotion: 300 }, at)
+    runLater(scene, at + 900)
+  }
+  cast(1000)
+  random.mock.mockImplementation(() => 0.99)
+  cast(3000)
+  assert.deepEqual(sounds.filter(name => name.startsWith("_enemy_hit")), ["_enemy_hit_normal2.wav", "_enemy_hit_normal4.wav"])
+  assert.ok(!sounds.some(name => name.includes("soulstrike")))
+})
+
+test("Heal on the undead shows its light at once and hits afterwards", t => {
+  const { scene } = skillScene(t)
+  const sounds = []
+  scene.audio = { unlocked: true, play: filename => sounds.push(filename) }
+  const drawn = () => scene.effects.playing.filter(effect => !effect.done).map(effect => effect.name)
+  scene.handle({ type: "attack", skill: 28, source: 1, target: 2, damage: 100, hits: 1, attackMotion: 250, damageMotion: 300 }, 1000)
+  assert.ok(drawn().includes("offensive_heal") && !drawn().includes("spell_hit"))
+  assert.equal(sounds.filter(name => name === "_heal_effect.wav").length, 1)
+  runLater(scene, 1900)
+  assert.ok(drawn().includes("spell_hit"))
+  assert.equal(sounds.filter(name => name === "effect/ef_hit2.wav").length, 1)
+  assert.equal(sounds.filter(name => name.startsWith("_enemy_hit_normal")).length, 1)
+})
+
+test("a Warp Portal opens when the server changes its look", t => {
+  const { scene } = skillScene(t)
+  const sounds = []
+  scene.audio = { unlocked: true, play: filename => sounds.push(filename) }
+  const drawn = () => scene.effects.playing.filter(effect => !effect.done && effect.name.startsWith("warp_")).map(effect => effect.name)
+  scene.handle({ type: "skillUnit", id: 44, creator: 1, unit: 0x81, x: 2, y: 1, visible: true }, 1000)
+  assert.deepEqual(drawn(), ["warp_waiting"])
+  runLater(scene, 2000)
+  assert.equal(sounds.filter(name => name.endsWith("ef_readyportal.wav")).length, 5)
+  scene.handle({ type: "look", id: 44, part: 0, value: 0x80, value2: 0 }, 3000)
+  assert.deepEqual(drawn(), ["warp_portal"])
+  assert.equal(sounds.filter(name => name.endsWith("ef_portal.wav")).length, 1)
+  scene.handle({ type: "skillUnitGone", id: 44 }, 3100)
+  assert.deepEqual(drawn(), [])
 })
 
 test("a Miss goes over the one who swung, and a lucky dodge over the one who dodged", t => {

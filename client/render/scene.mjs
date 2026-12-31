@@ -1083,6 +1083,14 @@ export class Scene {
         break
       }
       case "look": {
+        // A Warp Portal that has opened: the same unit with another look (clif_changelook, called by rAthena's skill_unit_timer_sub).
+        const unit = event.part === 0 ? this.units.get(event.id) : undefined
+        const opened = unit && unitEffects[event.value]
+        if (opened) {
+          this.handle({ type: "skillUnit", id: event.id, creator: unit.performer, unit: event.value, x: unit.x, y: unit.y, visible: true }, now)
+          if (opened.opened) this.#sound(`${opened.opened}.wav`, this.#worldOf(unit), now)
+          break
+        }
         const actor = this.actors.get(event.id)
         const part = lookParts[event.part]
         if (!actor?.look || !part) break
@@ -1134,6 +1142,7 @@ export class Scene {
           playBuiltin(effect.releaseBuiltin, () => from, { start: now, to: () => to, ground: this.#groundAt })
         }
         if (effect?.targetBuiltin && !effect.targetOnUse && target) playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits })
+        if (effect?.enemyBuiltin && target && event.damage > 0) playBuiltin(effect.enemyBuiltin, this.#follow(target), { start: now })
         const weapon = source?.kind === "player" ? this.locale.weaponKind(source.look?.weapon ?? 0) : undefined
         const projectile = effect?.projectile ?? ((!event.skill || event.skill === 499) && weapon === 11 ? "projectile_arrow" : undefined)
         let delay = Math.max(hitDelay(event.attackMotion), effect?.hitDelay ?? 0)
@@ -1167,6 +1176,7 @@ export class Scene {
           if (event.damage <= 0 && !effect?.impactOnly) return
           if (effect?.hitTurn) target.direction = (target.direction + effect.hitTurn) % 8
           if (effect?.hitSound) this.#sound(`${effect.hitSound}.wav`, target, time)
+          if (effect?.hitSounds) this.#sound(`${effect.hitSounds[Math.floor(Math.random() * effect.hitSounds.length)]}.wav`, target, time)
           if (first && effect?.firstHitSound) {
             this.#sound(`${effect.firstHitSound}.wav`, target, time)
             const at = target.anchorPoint(this.heightAt, time)
@@ -1174,7 +1184,7 @@ export class Scene {
           }
           if (effect?.hitBuiltin) {
             const point = effect.hitBuiltin === "grimtooth_spikes" ? target.anchorPoint(this.heightAt, time) : undefined
-            playBuiltin(effect.hitBuiltin, point ? () => point : this.#follow(target), { start: time, ground: this.#groundAt })
+            playBuiltin(effect.hitBuiltin, point ? () => point : this.#follow(target), { start: time, ground: this.#groundAt, facing: target.direction })
           }
           if (effect?.hit) {
             const at = effect.impactOnly ? this.#spot(this.units.get(event.source) ?? target.position(time)) : this.#follow(target)
@@ -1279,15 +1289,16 @@ export class Scene {
         if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#heal(target, event.amount, false, now)
         const isChamp = source?.look?.job === 4016
         const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, { start: now, ...extra })
-        if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now })
-        else if (effect?.target && unit) this.effects.play(effect.target, this.#spot(unit), { start: now })
+        if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now, drop: effect.drop })
+        else if (effect?.target && unit) this.effects.play(effect.target, this.#spot(unit), { start: now, drop: effect.drop })
         if (effect?.impactOnly && !effect.groundSound && target && event.ok !== false) {
           const point = this.units.get(event.source) ?? target.position(now)
           if (effect.hit) this.effects.play(effect.hit, this.#spot(point), { start: now })
           if (effect.hitSound) this.#sound(`${effect.hitSound}.wav`, this.#worldOf(point), now)
         }
-        if (effect?.targetBuiltin && target && (!effect.selfBuiltin || target !== source)) playBuiltin(effect.targetBuiltin, this.#follow(target))
-        if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) this.effects.play(effect.self, this.#follow(source), { start: now })
+        if (effect?.targetBuiltin && target && (!effect.selfBuiltin || target !== source)) playBuiltin(effect.bySize?.find(([least]) => event.amount >= least)?.[1] ?? effect.targetBuiltin, this.#follow(target))
+        if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) this.effects.play(effect.self, this.#follow(source), { start: now, drop: effect.drop })
+        if (effect?.later && (target ?? source)) this.#afterwards(effect.later, target ?? source, now)
         if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
           playBuiltin(effect.selfBuiltin, this.#follow(source), { to: target && target !== source ? this.#follow(target) : undefined })
         }
@@ -1353,6 +1364,7 @@ export class Scene {
         if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now, drop: look.drop })
         if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
         if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
+        if (look.later && actor) this.#afterwards(look.later, actor, now)
         if (look.soundLater) this.later.push({ at: now + look.soundLater[0], run: time => this.#sound(`${look.soundLater[1]}.wav`, soundAt, time) })
         if (look.quake) this.camera.shake(look.quake, 380, now)
         if (look.sound) this.#sound(`${look.sound}.wav`, soundAt, now)
@@ -1505,6 +1517,9 @@ export class Scene {
           : this.effects.castCircle(at, Infinity, look.circle, { start: now, size: look.glow ? 0.95 : 0.7 })
         const performer = look.skill ? event.creator : undefined
         this.units.set(event.id, { effect, performer, kind: event.unit, x: event.x, y: event.y })
+        if (look.pulse) for (let i = 0; i < look.pulse.times; i++) {
+          this.later.push({ at: now + i * look.pulse.every, run: time => { if (this.units.has(event.id)) this.#sound(`${look.pulse.sound}.wav`, this.#worldOf(event), time) } })
+        }
         if (performer) {
           this.performanceCells.set(performer, (this.performanceCells.get(performer) ?? 0) + 1)
           this.actors.get(performer)?.startPerformance(now)
@@ -1740,6 +1755,14 @@ export class Scene {
       volume: Math.max(0, 1 - (distance / earshot) ** 2),
       pan: onScreen ? Math.max(-1, Math.min(1, onScreen.x - 1)) * widestPan : 0,
     }
+  }
+
+  // The second part of an effect, `after` milliseconds later: a drawing and its sounds.
+  #afterwards({ after, builtin, sounds }, actor, now) {
+    this.later.push({ at: now + after, run: time => {
+      this.effects.playBuiltin(builtin, this.#follow(actor), { start: time })
+      for (const sound of sounds) this.#sound(`${sound}.wav`, actor, time)
+    } })
   }
 
   // Plays a file of data/wav/ at an actor or a world point; nothing when neither is known (out of sight).
