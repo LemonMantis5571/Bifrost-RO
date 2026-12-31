@@ -17,7 +17,10 @@ function open(pet) {
   state.reset(2000001)
   const sent = []
   const session = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
-  const win = createPet({ state, session, locale: { item: id => ({ id, name: `Item ${id}` }) } })
+  // An item has its name only once its part of the table is there, as in client/i18n.mjs.
+  const loaded = new Set()
+  const locale = { prepareItems: async ids => { for (const id of ids) loaded.add(id) }, item: id => ({ id, name: loaded.has(id) ? `Item ${id}` : `Unknown Item #${id}` }) }
+  const win = createPet({ state, session, locale })
   if (pet) {
     state.apply({ type: "petState", kind: 0, id: petGid, value: 0 })
     state.apply({ type: "petInfo", name: "Poring", renamed: false, level: 12, hunger: 60, intimacy: 300, accessory: 0, job: 1002, ...pet })
@@ -45,6 +48,12 @@ test("feeding and performing are asked for at once, and the accessory can come o
   state.apply({ type: "petInfo", ...state.pet, accessory: 10013 })
   button(ui.pet.unequip).click()
   assert.deepEqual(sent, [["petFeed"], ["petPerform"], ["petUnequip"]])
+})
+
+test("what the pet wears is named, also when nothing else has loaded that item yet", async () => {
+  const { says } = open({ accessory: 10013 })
+  await answered()
+  assert.ok(says("Item 10013"))
 })
 
 test("the pet goes back into its egg only after a yes, and the window then says that none is out", () => {

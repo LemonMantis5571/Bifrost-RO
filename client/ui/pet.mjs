@@ -27,9 +27,15 @@ export function createPet({ state, session, locale }) {
     },
   })
 
+  // The accessory whose name has been fetched: items load by the thousand, and nothing else may have needed this one.
+  let named
   function render() {
     if (!win.isOpen) return
     const pet = state.pet
+    if (pet?.accessory && pet.accessory !== named) {
+      named = pet.accessory
+      locale?.prepareItems([named]).then(render).catch(() => {})
+    }
     if (!pet?.name) {
       body.replaceChildren(el("p", { class: "empty-note", textContent: ui.pet.none }))
       return
