@@ -13,19 +13,23 @@ import { spawn } from "node:child_process"
 export function runDocker(args, { cwd, input, timeout = 30_000, command = "docker" } = {}) {
   return new Promise(resolve => {
     const out = [], err = []
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer
     const finish = result => {
       clearTimeout(timer)
       resolve({ stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8"), ...result })
     }
     const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
+    // Heard before anything else is touched: with no file handles left there are no pipes at all, only this error,
+    // and an error nobody hears ends the host.
+    child.once("error", error => finish({ status: null, error }))
+    if (!child.stdout) return
     timer = setTimeout(() => {
       child.kill("SIGKILL")
       finish({ status: null, error: new Error(`Docker did not answer within ${Math.round(timeout / 1000)} seconds.`) })
     }, timeout)
     child.stdout.on("data", chunk => out.push(chunk))
     child.stderr.on("data", chunk => err.push(chunk))
-    child.once("error", error => finish({ status: null, error }))
     child.once("close", status => finish({ status }))
     // A command that ends before it has read everything closes the pipe; its status says what went wrong.
     child.stdin.on("error", () => {})

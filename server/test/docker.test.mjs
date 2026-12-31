@@ -51,6 +51,21 @@ test("a command that fails answers with its status and what it said, and one tha
   assert.equal(missing.error.code, "ENOENT")
 })
 
+test("with no file handles left a command is answered with an error, and the host lives on", { skip: process.platform === "win32" }, async () => {
+  // A host of its own, allowed few files, opens them all before it asks for Docker.
+  const script = `
+    import { closeSync, openSync } from "node:fs"
+    const { runDocker } = await import(${JSON.stringify(new URL("../docker.mjs", import.meta.url).href)})
+    const held = []
+    try { for (;;) held.push(openSync("/dev/null")) } catch {}
+    const { status, error } = await runDocker(["info"])
+    for (const file of held) closeSync(file)
+    console.log(status, error?.code)
+  `
+  const { stdout, stderr } = await runDocker(["-c", 'ulimit -n 64 && exec "$0" --input-type=module -e "$1"', process.execPath, script], { command: "sh" })
+  assert.equal(stdout, "null EMFILE\n", stderr)
+})
+
 test("what is written to a command reaches it whole, and one that ends without reading it all does no harm", async () => {
   // A backup being restored is far larger than what a pipe holds, and its letters may be split between two chunks.
   const input = "Gl\u00f3ria\n".repeat(200_000)
