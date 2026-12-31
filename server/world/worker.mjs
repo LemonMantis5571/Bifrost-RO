@@ -4,7 +4,7 @@ import path from 'node:path'
 import { loadMarketPrices } from './economy.mjs'
 import { askedForMs, atomicJson, modifiedAt, readJson } from './store.mjs'
 import { botGuildIds } from '../bots/guilds.mjs'
-export async function createWorldWorker({root,bots,log=()=>{},onTopology=()=>{}}) {
+export async function createWorldWorker({root,bots,log=(..._)=>{},onTopology=(..._)=>{}}) {
   const folder=path.join(root,'.bifrost','world')
   const lives=await readJson(path.join(folder,'lives.json'),{})
   const prices=await loadMarketPrices(root)

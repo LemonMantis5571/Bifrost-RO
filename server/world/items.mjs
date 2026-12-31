@@ -28,6 +28,9 @@ function wholeNumber(text) {
 /**
  * The newest lines of one character, from line `before` back when it is given. `item` keeps one item's lines and
  * `side` what was "gained" or "lost". `query` answers rows of text (server/world/database.mjs).
+ * @param {(sql: string) => Promise<any[]>} query
+ * @param {number} characterId
+ * @param {{ before?: number, item?: number, side?: string }} [filters]
  */
 export async function itemHistory(query, characterId, { before, item, side } = {}) {
   if (!Number.isSafeInteger(characterId) || characterId < 1) throw refusal(425, "Waiting for character verification")

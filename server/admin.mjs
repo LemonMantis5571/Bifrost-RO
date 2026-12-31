@@ -598,14 +598,14 @@ function defaultDumpDatabase(projectDir) {
       const stream = Readable.from((async function* () {
         yield chunk
         for await (const next of child.stdout) yield next
-        await new Promise((res, rej) => {
+        await /** @type {Promise<void>} */ (new Promise((res, rej) => {
           if (child.exitCode !== null) {
             if (child.exitCode === 0) res()
             else rej(new AdminError(503, (stderr || "Could not dump database.").trim()))
             return
           }
           child.once("exit", code => (code === 0 ? res() : rej(new AdminError(503, (stderr || "Could not dump database.").trim()))))
-        })
+        }))
       })())
       resolve(stream)
     }
@@ -624,7 +624,7 @@ function defaultDumpDatabase(projectDir) {
 
 // Sends a file of SQL to mariadb. It is read as it is sent, so its size does not matter.
 function defaultRestoreDatabase(projectDir) {
-  return file => new Promise((resolve, reject) => {
+  return file => /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     const child = spawn("docker", [
       "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db",
       "mariadb", "--user=ragnarok", "ragnarok",
@@ -641,7 +641,7 @@ function defaultRestoreDatabase(projectDir) {
     })
     // When mariadb stops at a mistake it closes the pipe, and what it printed says more than that.
     pipeline(createReadStream(file), child.stdin).catch(error => { if (error.code !== "EPIPE") unread = error })
-  })
+  }))
 }
 
 /**
@@ -749,6 +749,7 @@ function createItemCatalog(root) {
   }
 }
 
+/** @param {Record<string, any>} [options] what it works with, which a test replaces */
 export function createAdminBackend({
   root,
   projectDir = root,
@@ -1379,6 +1380,7 @@ export async function findRunningAdmin(root, { fetchImpl = fetch } = {}) {
 /**
  * Starts the admin-only HTTP server on 127.0.0.1.
  * Returns { server, port, token, url, close() }.
+ * @param {Record<string, any>} [options]
  */
 export async function startAdmin({
   root,

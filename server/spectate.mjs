@@ -59,6 +59,7 @@ export function pickSubject(units, camps, from) {
 /**
  * The hub. `root` is the checkout (for the camera accounts and the database), `maxViewers` how many cameras
  * may be signed in at once. `connect({ url, token })` is called when the bridge is up.
+ * @param {{ root: string, maxViewers?: number, log?: (message: string) => void, now?: () => number, provisionCameras?: any, connectCamera?: any }} options
  */
 export function createSpectateHub({ root, maxViewers = 8, log = (..._) => {}, now = () => Date.now(), provisionCameras, connectCamera }) {
   const file = path.join(root, ".bifrost", "cameras.json")
@@ -308,6 +309,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = (..._) => {}, no
     }
   }
 
+  /** @param {any} viewer @param {{ arena?: string, follow?: string, arenas?: boolean }} wish */
   function control(viewer, { arena, follow, arenas }) {
     if (!viewer.session) return false
     if (arenas) viewer.order("arenas")
@@ -353,7 +355,7 @@ export function createSpectateHub({ root, maxViewers = 8, log = (..._) => {}, no
     connect(address) {
       bridge = address
       // GameSession reaches the bridge through location, as in a browser.
-      globalThis.location = new URL(address.url)
+      globalThis.location = /** @type {any} */ (new URL(address.url))
     },
     // Answers /watch/<invite>/... ; `rest` is what follows the invite.
     async handle(request, response, rest, url) {

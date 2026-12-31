@@ -175,6 +175,7 @@ export async function openAssets(root, { log = (..._) => {} } = {}) {
     archives,
     // Files that live next to the executable (System/, SystemEN/) are not part of any archive.
     hasLoose: name => loose.has(normalizeName(name)),
+    /** @param {string} name @param {{ from?: any }} [options] */
     async read(name, { from } = {}) {
       name = normalizeName(name)
       if (name.split("/").some(part => part === ".." || part === "." || !part)) return undefined
