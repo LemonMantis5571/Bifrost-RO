@@ -2,7 +2,7 @@
 // One bot player: an ordinary character that a script plays. It runs the browser client's own GameSession
 // (client/session.mjs) in Node, keeps what the server tells it, and decides a few times a second what to do next.
 // What the bots of a run share (settings, maps, news, each other) is `crew`, made by runBots in ../bots.mjs.
-import { battleLine, expeditionGround, levelingParty, squadAction } from "./squads.mjs"
+import { squadAction } from "./squads.mjs"
 import { runBattleTick } from "./battle-tick.mjs"
 import { applyWorldCommand, buildWorldView, handleWorldTradeEvent } from "./companion.mjs"
 import { workshop, workshopEvent, workshopTick } from "./workshop.mjs"
@@ -13,8 +13,8 @@ import { isWalkableType } from "../../client/formats/gat.mjs"
 import { isMvpMob } from "../../client/mvp.mjs"
 import { mapProperty, nonStackableKinds } from "../../client/state.mjs"
 import {
-  consumables, efst, emotes, fitsLevel, gearScore, huntZones, isTranscendent, jobOf, levelOf, places, seeded, skills,
-  townZones, wear,
+  consumables, efst, emotes, gearScore, huntZones, isTranscendent, jobOf, levelOf, places, seeded, skills, townZones,
+  wear,
 } from "./builds.mjs"
 import { freshFieldState, hasObjectives, isBattlegroundMap, noteAnnouncement, noteDanger } from "./battle.mjs"
 import { noteDeath } from "./recovery.mjs"
@@ -22,11 +22,10 @@ import {
   applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor,
 } from "./progression.mjs"
 import {
-  companionRecovery, decideAction, decideSurvival, findItem, missingItemCauses, regroupAfterDefeat, visibleMonsters,
+  companionRecovery, decideAction, decideSurvival, findItem, missingItemCauses, visibleMonsters,
 } from "./combat.mjs"
 import {
-  canReach, distance, facingAfter, findNamedNpc, findReachablePortal, formationSpot, isTowerMap, isWalkable,
-  normalizeMapName, towerGateFor, trackWalks, walkDurationMs,
+  distance, facingAfter, findNamedNpc, isTowerMap, isWalkable, normalizeMapName, trackWalks, walkDurationMs,
 } from "./navigation.mjs"
 import { partyName, pickCompanions, potionCount, toolDealers } from "./errands.mjs"
 import { applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, sparedMonsters } from "./quests.mjs"
@@ -46,8 +45,8 @@ import { npcSprites, planWorldRoute, worldCostsFrom } from "./travel.mjs"
 import { biolabCamps, canEnterBiolab3, chooseBiolabSquad, isBiolab3, noteGroundProtection } from "./biolab.mjs"
 import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell } from "./cities.mjs"
 import {
-  branchRules, canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad, decideHocusMemberAction,
-  hasAbracadabra, hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
+  branchRules, canCastAbracadabra, canPopNextBranch, chooseBranchSquad, chooseHocusSquad, hasAbracadabra,
+  hasBloodyBranch, hasDeadBranch, hocusRules, pickEventField,
 } from "./events.mjs"
 import { adaptiveTickScale, pruneTimedMap, signInWait } from "./scale.mjs"
 import {
@@ -60,18 +59,15 @@ import {
   partyLeader, withParty,
 } from "./player/chat.mjs"
 import { canGive, forStranger, orderBuffs, serveBuffOrder, shareOf } from "./player/help.mjs"
-import {
-  dodgeArea, escapeWhenCornered, face, intoArea, landingCell, walkRandom, walkToward,
-} from "./player/walking.mjs"
+import { dodgeArea, face, intoArea, landingCell, walkRandom, walkToward } from "./player/walking.mjs"
 import {
   combatContext, executeAction, isEnemy, maybeLoot, startActDelay, talkTo, tickHomunculus,
 } from "./player/actions.mjs"
-import {
-  avoids, blocked, needsMapTravel, reachableHome, strandedRescue, travelStep, travelToLeader, visibleWarper,
-} from "./player/travelling.mjs"
+import { avoids, blocked, reachableHome, strandedRescue, travelStep, visibleWarper } from "./player/travelling.mjs"
 import {
   atShop, defendOnTheWay, endErrand, errandTick, freeNear, isFree, keptItems, startErrand,
 } from "./player/errands.mjs"
+import { companionsAbout, partyLagging, partyTick } from "./player/party.mjs"
 
 export class Bot {
   /** @type {Record<string, any> & { bots: Bot[] }} what the bots of this run share */
@@ -1634,213 +1630,7 @@ export class Bot {
     return this.pause(650)
   }
 
-  /** One responsive tick (~400ms) while in Party Mode (Endless Tower, MVP hunting, or dungeon co-op). */
-  async partyTick() {
-    const now = Date.now()
-    if (!this.position) return this.pause(500)
-
-    const leader = partyLeader(this)
-    const leaderUnit = leader ? this.units.get(leader.accountId) : undefined
-    // In a squad led by a bot, the leader's own place: what a player's party map shows every second. The party
-    // packets this bot holds went stale when the leader hopped a warp in the Prontera maze, and Leif2 stood
-    // "beside" a leader 128 cells away.
-    const leaderBot = this.errand?.kind === "member" ? this.errand.leader : undefined
-    const leaderPos = leaderBot && leaderBot.map === this.map && leader?.accountId === leaderBot.accountId
-      ? livePosition(leaderBot, now) ?? leaderBot.position
-      : leader && leader.map === this.map
-        ? (leaderUnit?.position ?? (leader.x || leader.y ? { x: leader.x, y: leader.y } : undefined))
-        : undefined
-
-    // Pinned: hit in the last moments with a monster at arm's reach. Each hit stops a walk (rAthena's damage
-    // motion), so a bot that only walks on is held in place until it dies: Bjorn and Ingrid in the Prontera maze,
-    // walking after their leader through a dozen monsters without striking back. A pinned bot fights first.
-    // A healer has nothing to strike back with: standing to fight, it only drinks potions until they run out
-    // (Ragnhild, alone in a maze room with nine monsters). It keeps walking to the squad instead.
-    const pinned = !this.dead && this.job.archetype !== "support" && now - this.lastHitAt < 2500
-      && visibleMonsters(combatContext(this, now, this.position), 2).length > 0
-    if (escapeWhenCornered(this, now)) return this.pause(700)
-
-    if (!this.dead && now < this.recoverUntil) {
-      if (now < this.castingUntil) return this.pause(250)
-      const recovery = regroupAfterDefeat(combatContext(this, now, this.position), this.recoverUntil)
-      if (recovery) {
-        executeAction(this, recovery, now)
-        return this.pause(400)
-      }
-      this.recoverUntil = 0
-    }
-
-    // Priority 1: Rejoin the party leader when on another map (or entering Endless Tower from `e_tower`).
-    // Run survival checks (potions / respawn if dead) first, then travel immediately instead of stalling on local mobs/buffs.
-    if (!pinned && needsMapTravel(this, leader, now)) {
-      const survival = decideSurvival({ ...combatContext(this, now, this.position), traveling: true })
-      if (survival) {
-        executeAction(this, survival, now)
-        return this.pause(survival.type === "useItem" ? 300 : 750)
-      }
-      if (this.dead) return this.pause(900)
-      this.tickBranch = "travel"
-      if (await travelToLeader(this, leader, now)) return this.pause(650)
-      this.tickBranch = "travel: nothing to do"
-    }
-
-    // Priority 2: Inside Endless Tower when the leader already crossed into the next room/floor, head straight
-    // through this room's exit gate (even if the gate is outside the 14-cell client view radius!).
-    const leaderFarRoom = Boolean(isTowerMap(this.map) && leaderPos && this.grid && !canReach(this.grid, this.position, leaderPos, 3500))
-    if (leaderFarRoom) {
-      const survival = decideSurvival(combatContext(this, now, this.position))
-      if (survival) {
-        executeAction(this, survival, now)
-        return this.pause(survival.type === "useItem" ? 300 : 750)
-      }
-      if (this.dead) return this.pause(900)
-      const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
-      const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
-      if (gatePos && walkToward(this, gatePos, { exact: true })) return this.pause(600)
-    }
-
-    // Priority 2.5: Catch up to a far-away party leader on the same map instead of stalling on corridor trash mobs.
-    // Hysteresis (enter >18 cells, finish <=10 cells) keeps bots moving smoothly around dungeon mazes like ama_dun03,
-    // while still letting them finish an MVP fight already happening beside them.
-    const here = livePosition(this, now) ?? this.position
-    const awayToLeader = leaderPos ? distance(here, leaderPos) : 0
-    const mvpRightHere = !this.dead && [...this.units.values()].some(
-      u => u.kind === 5 && !u.dead && u.position && isMvpMob(u.job, u.maxHp) && distance(here, u.position) <= 13,
-    )
-    if (!leaderPos || this.partyOrder !== "follow" || awayToLeader <= 10 || (mvpRightHere && awayToLeader <= 26)) {
-      this.catchingUp = false
-    } else if (awayToLeader > 18 && (!mvpRightHere || awayToLeader > 26)) {
-      this.catchingUp = true
-    }
-    if (this.catchingUp && leaderPos && !pinned) {
-      const survival = decideSurvival({ ...combatContext(this, now, here), traveling: true })
-      if (survival) {
-        executeAction(this, survival, now)
-        return this.pause(survival.type === "useItem" ? 300 : 750)
-      }
-      if (this.dead) return this.pause(900)
-      // Cancel an active Bard/Dancer song so movement speed returns to normal while catching up.
-      if (this.performingUntil && now < this.performingUntil && now - this.lastSongAt >= 5500
-        && this.learnedSkills.has(skills.adaptation) && now >= this.castingUntil) {
-        executeAction(this, { type: "useSkill", skill: skills.adaptation, level: 1, targetId: this.accountId, tag: "cancelSong" }, now)
-        return this.pause(400)
-      }
-      this.tickBranch = "catch up"
-      if (walkToward(this, leaderPos)) return this.pause(500)
-      this.tickBranch = "catch up: no walk"
-    }
-
-    // Priority 2.8: out of a monster's area spell while it is cast (Earthquake, Lord of Vermilion).
-    if (dodgeArea(this, now, here, leaderPos)) return this.pause(between(300, 450, this.random))
-
-    // Priority 3: Survival, Homunculus, & class tactical AI (healing, res, buffs, kiting, spells, tanking).
-    tickHomunculus(this, now, leaderPos ?? this.position)
-    if (now >= this.castingUntil) {
-      // A pinned bot fights what holds it, wherever its leader is.
-      const ctx = combatContext(this, now, pinned ? here : leaderPos ?? this.position)
-      const action = squadAction(ctx, this.crew.controls, now)
-      if (action && intoArea(this, action, now)) {
-        this.tickBranch = "hold: outside a monster's spell"
-        return this.pause(300)
-      }
-      if (action) {
-        this.tickBranch = `${pinned ? "pinned, " : ""}fight: ${action.type}`
-        executeAction(this, action, now)
-        return this.pause(action.type === "useItem" ? 300 : 450)
-      }
-    } else {
-      return this.pause(250)
-    }
-
-    if (this.dead) return this.pause(1000)
-
-    // Inside Endless Tower: step through the unlocked floor gate once the room is cleared or commanded.
-    if (isTowerMap(this.map)) {
-      const roomMobs = visibleMonsters(combatContext(this, now, this.position), 22)
-      if ((this.floorCleared || this.portalRequested) && roomMobs.length === 0) {
-        if (this.map === "5@tower" && this.portalRequested) {
-          const crystalSpot = { x: 106, y: 109 }
-          const crystal = findNamedNpc(this.units.values(), {
-            sprites: [npcSprites.invisibleNpc],
-            namePattern: /lucid crystal/i,
-            near: crystalSpot,
-            maxDist: 4,
-          })
-          if (distance(this.position, crystalSpot) > 5) {
-            walkToward(this, crystalSpot)
-            return this.pause(650)
-          }
-          if (crystal && now >= this.nextNpcAttemptAt) {
-            this.nextNpcAttemptAt = now + 4000
-            await talkTo(this, crystal.id, [])
-            this.portalRequested = false
-            return this.pause(800)
-          }
-        }
-        const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
-        const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
-        if (gatePos && walkToward(this, gatePos, { exact: true })) return this.pause(600)
-      }
-    }
-
-    // Recruited companions have their own rest thresholds. Ordinary party members who sat
-    // for SP can finish recovering even when their leader never takes another step.
-    if (!this.companion?.settings && this.partyOrder !== "sit" && this.sitting && this.maxSp > 0 && this.sp / this.maxSp >= 0.9) {
-      this.session.sit(false)
-      return this.pause(300)
-    }
-    // Told to sit, it sits back down whenever nothing else needs doing, until told to stand or follow.
-    if (this.partyOrder === "sit") {
-      if (!this.sitting) this.session.sit(true)
-      return this.pause(1000)
-    }
-    if (this.partyOrder === "stay") {
-      if (!this.companion?.settings && !this.sitting && this.maxSp > 0 && this.sp / this.maxSp < 0.85) this.session.sit(true)
-      return this.pause(1000)
-    }
-
-    // Follow the leader in a natural non-overlapping formation when on the same map & room.
-    this.tickBranch = leaderPos ? "follow" : leader?.map === this.map ? "idle: the leader's place is unknown" : "idle"
-    if (leaderPos && now - this.lastMoveAt > 900) {
-      const away = distance(here, leaderPos)
-      const leash = this.job.archetype === "tank" ? 4.5 : this.job.archetype === "support" ? 5 : 6.5
-      if (away > leash) {
-        // Walk straight to the leader until close so random formation cells don't thrash longWalk around walls.
-        let spot = leaderPos
-        if (away <= 12) {
-          const occupied = [...this.party.members.values()]
-            .filter(m => m.accountId !== this.accountId && m.map === this.map)
-            .map(m => this.units.get(m.accountId)?.position ?? { x: m.x, y: m.y })
-          const threat = visibleMonsters(combatContext(this, now, leaderPos), 14)[0]
-          const line = threat && battleLine(this.walkGrid ?? this.grid, leaderPos, threat.position, this.job.archetype, occupied)
-          spot = line ?? formationSpot(this.walkGrid ?? this.grid, leaderPos, this.job.archetype, occupied, this.random) ?? leaderPos
-        }
-        walkToward(this, spot)
-        return this.pause(650)
-      }
-      // When standing quietly beside the leader with low SP, sit for a moment like a real player.
-      if (!this.companion?.settings && this.maxSp > 0 && this.sp / this.maxSp < 0.65 && !this.sitting && visibleMonsters(combatContext(this, now, this.position), 14).length === 0) {
-        this.session.sit(true)
-        return this.pause(1200)
-      }
-    }
-
-    return this.pause(450)
-  }
-
   // ---- errands (bots/errands.mjs) ----
-
-  /** Whether this bot may put a hunting party together now: one party at a time per town, a few in the world. */
-  mayLeadParty() {
-    if (!isFree(this) || this.plan.role === "hunter" || this.plan.role === "buffer" || this.party || !this.position) return false
-    if (this.crew.population.count("party") >= Math.max(1, Math.floor(this.crew.bots.length / 40)) || this.crew.population.activeOnMap("party", this.map)) return false
-    return this.levelingCandidates().length >= 2
-  }
-
-  levelingCandidates() {
-    return this.crew.population.onMap(this.map).filter(bot => bot !== this && isFree(bot) && bot.plan.role !== "buffer"
-      && Math.abs(bot.plan.level - this.plan.level) <= 15 && potionCount(bot.inventory) >= 10)
-  }
 
   /**
    * Sets out on an MVP hunt of the world's own (bots/mvps.mjs worldHuntRules) when it is time for one: this bot
@@ -2121,237 +1911,6 @@ export class Bot {
     }
   }
 
-  /** The bots of this bot's hunting party that are still with it. */
-  companionsAbout() {
-    const errand = this.errand
-    return (errand?.members ?? []).filter(bot => bot.errand?.kind === "member" && bot.errand.leader === this)
-  }
-
-  /** Whether a member of this bot's party is still on another map or far behind, and has not been for long. */
-  partyLagging(now) {
-    const here = livePosition(this, now)
-    // An MVP squad of ten spreads out as it fights its way along; a member twenty cells off swinging at a
-    // monster is with the squad. Twelve cells held the leader in gl_step for most of twelve minutes, waiting on
-    // one member or another a few cells too far. Its members start catching up from eighteen (partyTick).
-    const far = ["mvp", "biolab", "hocus", "branch"].includes(this.errand.kind) ? 20 : 12
-    const behind = this.companionsAbout().some(bot => !bot.dead && !(this.crew.activeHunt && bot.sittingOut === this.crew.activeHunt.id && bot.map !== this.map) && (bot.map !== this.map || !bot.position || distance(livePosition(bot, now), here) > far))
-    if (!behind) {
-      this.errand.waitSince = 0
-      return false
-    }
-    this.errand.waitSince ||= now
-    // A minute is long enough for a party near town: whoever is still behind follows the party's leader on its
-    // own (partyTick). An MVP squad waits three: on a long march (Prontera to the Glast Heim churchyard is a
-    // dozen maps) a member left a map behind walks the rest alone and dies on the way. And it waits again after
-    // a minute on the move, or a maze sweep strings the squad out across every room.
-    if (this.errand.kind === "mvp") {
-      if (now - this.errand.waitSince >= 240000) this.errand.waitSince = now
-      return now - this.errand.waitSince < 180000
-    }
-    return now - this.errand.waitSince < 60000
-  }
-
-  /**
-   * Leads a hunting party of bots: asks two or three free bots nearby along (a healer and a front line first),
-   * makes the party, walks it to a hunting ground near town, hunts there a while and brings it back.
-   */
-  async leadPartyTick(now) {
-    const errand = this.errand
-    const town = normalizeMapName(this.plan.home?.map)
-    if (now - errand.since > 40 * 60000 && errand.stage !== "back" && errand.stage !== "disband") errand.stage = "back"
-    switch (errand.stage) {
-      case "recruit": {
-        const chosen = levelingParty(this, this.levelingCandidates(), 2 + Math.floor(this.random() * 2))
-        // Ground the party's weakest can hold: monsters not far above its level (world.mjs fitsLevel).
-        const weakest = Math.min(levelOf(this.plan), ...chosen.map(bot => levelOf(bot.plan)))
-        const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 7 })
-        const grounds = huntZones.filter(zone => fitsLevel(zone.map, weakest)).map(zone => ({ ...zone, cost: cost(zone.map) }))
-        const ground = expeditionGround([this, ...chosen], grounds, this.random)
-        if (!chosen.length || !ground) return endErrand(this)
-        errand.ground = ground
-        errand.name = partyName(this.plan.name, this.random)
-        errand.members = chosen
-        for (const bot of errand.members) {
-          bot.errand = { kind: "member", party: errand.name, leader: this, since: now }
-          bot.invitedTo = errand.name
-          bot.route = undefined
-          bot.townGoal = undefined
-          if (bot.sitting) bot.session.sit(false)
-        }
-        const named = errand.members.map(bot => bot.plan.name)
-        const who = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0]
-        this.say(pick(lines.partyRecruit, this.random).replace("%s", this.crew.mapName(ground.map)).replace("%n", who))
-        const created = this.until(event => event.type === "partyCreated", "the new party", 8000).catch(() => undefined)
-        this.session.partyCreate(errand.name)
-        errand.stage = "create"
-        const result = await created
-        // 0 is made; anything else (the name taken, already in a party) gives the hunt up.
-        if (result?.result !== 0) return endErrand(this)
-        errand.stage = "invite"
-        return this.pause(between(1200, 2500, this.random))
-      }
-      case "create":
-        return this.pause(500)
-      case "invite":
-        for (const bot of this.companionsAbout()) {
-          this.session.partyInvite(bot.plan.name)
-          await this.pause(between(600, 1400, this.random))
-        }
-        errand.stage = "gather"
-        errand.stageAt = Date.now()
-        return this.pause(1500)
-      case "gather": {
-        const companions = this.companionsAbout()
-        const joined = companions.filter(bot => bot.party?.name === errand.name)
-        if (joined.length < companions.length && now - errand.stageAt < 20000) return this.pause(800)
-        if (!joined.length) return endErrand(this)
-        for (const bot of companions) if (!joined.includes(bot)) endErrand(bot)
-        errand.members = joined
-        this.session.partyOption({ expShare: true, itemPickup: true, itemShare: true })
-        this.questNews("formed a leveling party for " + this.crew.mapName(errand.ground.map) + " with " + joined.map(bot => bot.plan.name).join(", ") + ".")
-        const voice = pick(joined, this.random)
-        this.crew.later(() => voice.say(pick(lines.partyAccept, voice.random)), between(800, 2000, this.random))
-        this.crew.later(() => this.errand === errand && this.say(pick(lines.partyOff, this.random).replace("%s", this.crew.mapName(errand.ground.map))), between(3000, 4500, this.random))
-        errand.stage = "out"
-        return this.pause(4500)
-      }
-      case "out":
-      case "back": {
-        const goal = errand.stage === "out" ? errand.ground.map : town
-        if (this.dead) return this.pause(1000)
-        if (this.map === goal) {
-          if (errand.stage === "out") {
-            errand.stage = "hunt"
-            for (const member of this.companionsAbout()) {
-              if (member.map !== this.map || !member.life || !this.life) continue
-              remember(this.life, { kind: "expedition", who: member.plan.name, map: this.map }, now)
-              remember(member.life, { kind: "expedition", who: this.plan.name, map: this.map }, now)
-            }
-            errand.huntUntil ||= now + between(6 * 60000, 12 * 60000, this.random)
-          } else {
-            // Home: the thanks wait for the party to come in (a Butterfly Wing is quicker for some than others).
-            if (this.partyLagging(now)) return this.pause(1500)
-            errand.stage = "disband"
-            errand.stageAt = now
-            this.say(pick(lines.partyThanks, this.random))
-          }
-          return this.pause(800)
-        }
-        if (defendOnTheWay(this, now)) return this.pause(600)
-        if (this.partyLagging(now)) return this.pause(1200)
-        if (await travelStep(this, goal, now)) return this.pause(between(700, 1000, this.random))
-        // No way there after all: home again, or straight to the end when home itself cannot be reached.
-        if (errand.stage === "out") errand.stage = "back"
-        else return endErrand(this)
-        return this.pause(800)
-      }
-      case "hunt": {
-        const ground = errand.ground
-        if (this.dead) errand.died = true
-        // The party is gone, or the leader died and is back at its save point: the hunt is over. Off the ground
-        // any other way (a step onto the field's exit in a fight), it leads the party back in.
-        if (this.map !== ground.map || !this.companionsAbout().length) {
-          // A party pulled out three times gives that ground up and goes home.
-          const pulledOut = !errand.died && this.companionsAbout().length && ++errand.reentries <= 3
-          errand.stage = pulledOut ? "out" : "back"
-          errand.died = false
-          errand.settled = false
-          errand.settleTries = 0
-          return this.pause(800)
-        }
-        const heavy = this.maxWeight > 0 && this.weight / this.maxWeight >= 0.45
-        if (now >= errand.huntUntil || heavy || potionCount(this.inventory) < 10) {
-          this.say(pick(lines.partyReturn, this.random))
-          errand.stage = "back"
-          return this.pause(1500)
-        }
-        const anchor = { x: ground.x, y: ground.y }
-        // In from the edge first: a party arrives beside the field's exit, and the server walks a bot that
-        // attacks straight to its target, over the exit if that is the way. Only what attacks it is fought.
-        const here = livePosition(this, now)
-        if (!errand.settled) {
-          if (distance(here, anchor) <= 10 || ++errand.settleTries > 60) errand.settled = true
-          else {
-            if (defendOnTheWay(this, now)) return this.pause(600)
-            if (this.partyLagging(now)) return this.pause(1000)
-            if (!walkToward(this, anchor)) errand.settled = true
-            return this.pause(between(700, 1000, this.random))
-          }
-        }
-        tickHomunculus(this, now, anchor)
-        if (now < this.castingUntil) return this.pause(300)
-        const action = decideAction(combatContext(this, now, anchor))
-        if (action) {
-          executeAction(this, action, now)
-          return this.pause(action.type === "useItem" ? 350 : between(600, 1000, this.random))
-        }
-        if (maybeLoot(this)) return this.pause(800)
-        if (this.partyLagging(now)) return this.pause(1000)
-        if (this.maxSp > 0 && this.sp / this.maxSp < 0.4 && !this.sitting) {
-          this.session.sit(true)
-          await this.pause(between(4000, 7000, this.random))
-          if (!this.crew.stopping) this.session.sit(false)
-          return
-        }
-        walkRandom(this, this.random() < 0.6 ? anchor : this.position, Math.min(14, ground.radius ?? 14))
-        if (this.random() < 0.05 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.partyHunt, this.random))
-        return this.pause(between(2500, 4500, this.random))
-      }
-      case "disband":
-        if (now - errand.stageAt > 4000) return endErrand(this)
-        return this.pause(1000)
-    }
-    return this.pause(800)
-  }
-
-  /** A bot in a hunting party led by another bot: it follows and fights as in a player's party (partyTick). */
-  async memberTick(now) {
-    const errand = this.errand
-    const lead = errand.leader.errand
-    if (!["party", "mvp", "biolab", "hocus", "branch"].includes(lead?.kind) || lead.name !== errand.party || lead.stage === "disband") return endErrand(this)
-    if (this.party?.name !== errand.party) {
-      // Still waiting for the invitation.
-      if (now - errand.since > 30000) return endErrand(this)
-      return this.pause(600)
-    }
-    // An MVP squad picks up what the MVP dropped, once it is dead.
-    if (lead.kind === "mvp" && lead.stage === "loot" && !this.dead && maybeLoot(this)) return this.pause(800)
-    // During a Hocus Pocus rolling phase on the event field, Tanks lure & hold live bait mobs at the Professor's
-    // feet for SA_CLASSCHANGE while Bard/Dancer keep Bragi/SFY up and DPS hold fire until an MVP spawns!
-    if (lead.kind === "hocus" && lead.stage === "roll" && !this.dead && this.map === errand.leader.map && this.position && errand.leader.position) {
-      const leaderPos = livePosition(errand.leader, now) ?? errand.leader.position
-      const ctx = combatContext(this, now, leaderPos)
-      const survival = decideSurvival(ctx)
-      if (survival && survival.type !== "waitDead") {
-        executeAction(this, survival, now)
-        return this.pause(survival.type === "useItem" ? 300 : 650)
-      }
-      const mobs = visibleMonsters(ctx, 28)
-      const hocusAction = decideHocusMemberAction(ctx, {
-        leaderPos,
-        mobs,
-        isTank: this.job.archetype === "tank",
-        random: this.random,
-      })
-      if (hocusAction) {
-        if (hocusAction.type !== "wait") executeAction(this, hocusAction, now)
-        return this.pause(hocusAction.type === "wait" ? 900 : between(600, 950, this.random))
-      }
-    }
-    // A healer that died twice in this hunt and is back in town sits the rest of it out: walking alone through
-    // the Prontera maze to the squad, Ragnhild died there three times in five minutes. It rejoins for the next.
-    if (lead.kind === "mvp" && this.crew.activeHunt && this.job.archetype === "support" && !this.dead
-      && (this.huntDeaths?.hunt === this.crew.activeHunt.id ? this.huntDeaths.count : 0) >= 2 && this.map !== errand.leader.map) {
-      if (this.sittingOut !== this.crew.activeHunt.id) {
-        this.sittingOut = this.crew.activeHunt.id
-        this.crew.trace("sitout", this.plan.name, { map: this.map, deaths: this.huntDeaths.count })
-      }
-      if (!this.sitting) this.session.sit(true)
-      return this.pause(2000)
-    }
-    return this.partyTick()
-  }
-
   // ---- MVP hunting (bots/mvps.mjs; Bifrost's own) ----
 
   /** The living MVP of the hunt under way, as this bot sees it, or undefined while it is out of view. */
@@ -2387,7 +1946,7 @@ export class Bot {
   async mvpTick(now) {
     const errand = this.errand
     if (this.crew.activeHunt) this.crew.activeHunt.waiting = false
-    const squad = [this, ...this.companionsAbout().filter(bot => !bot.session.idle)]
+    const squad = [this, ...companionsAbout(this).filter(bot => !bot.session.idle)]
     const here = livePosition(this, now) ?? this.position
     const stage = name => {
       errand.stage = name
@@ -2444,7 +2003,7 @@ export class Bot {
           return this.pause(800)
         }
         if (!errand.invited) {
-          for (const bot of this.companionsAbout()) {
+          for (const bot of companionsAbout(this)) {
             this.session.partyInvite(bot.plan.name)
             await this.pause(between(500, 900, this.random))
           }
@@ -2452,7 +2011,7 @@ export class Bot {
           errand.stageAt = now
           return this.pause(1500)
         }
-        const companions = this.companionsAbout()
+        const companions = companionsAbout(this)
         const joined = companions.filter(bot => bot.party?.name === errand.name)
         if (joined.length < companions.length && now - errand.stageAt < 30000) return this.pause(800)
         for (const bot of companions) if (!joined.includes(bot)) endErrand(bot)
@@ -2493,7 +2052,7 @@ export class Bot {
         }
         if (now - errand.stageAt > 25 * 60000) return this.finishHunt("timeout", `${this.map} is still not ${goal} after 25 minutes of travel`)
         if (defendOnTheWay(this, now)) return this.pause(600)
-        if (this.partyLagging(now)) {
+        if (partyLagging(this, now)) {
           this.crew.activeHunt.waiting = true
           return this.pause(1200)
         }
@@ -2559,7 +2118,7 @@ export class Bot {
           this.crew.trace("hunt.lap", this.plan.name, { lap: search.lap })
           return this.pause(500)
         }
-        if (this.partyLagging(now)) {
+        if (partyLagging(this, now)) {
           this.crew.activeHunt.waiting = true
           return this.pause(1000)
         }
@@ -3020,7 +2579,7 @@ export class Bot {
     }
     if (errand.stage === "creating") return this.pause(500)
     if (errand.stage === "invite") {
-      for (const bot of this.companionsAbout()) {
+      for (const bot of companionsAbout(this)) {
         this.session.partyInvite(bot.plan.name)
         await this.pause(between(500, 1200, this.random))
       }
@@ -3029,7 +2588,7 @@ export class Bot {
       return this.pause(1200)
     }
     if (errand.stage === "gather") {
-      const companions = this.companionsAbout()
+      const companions = companionsAbout(this)
       const joined = companions.filter(bot => bot.party?.name === errand.name)
       if (joined.length < companions.length && now - errand.stageAt < 25000) return this.pause(800)
       if (joined.length < 2) return endErrand(this)
@@ -3080,7 +2639,7 @@ export class Bot {
             errand.nextRotateAt = now + between(3 * 60000, 5 * 60000, this.random)
             this.partySay(pick(lines.biolabCamp, this.random))
           } else {
-            if (this.partyLagging(now)) return this.pause(1200)
+            if (partyLagging(this, now)) return this.pause(1200)
             this.say(pick(lines.biolabReturn, this.random))
             errand.stage = "disband"
             errand.stageAt = now
@@ -3088,14 +2647,14 @@ export class Bot {
           return this.pause(800)
         }
         if (defendOnTheWay(this, now)) return this.pause(550)
-        if (this.partyLagging(now)) return this.pause(1100)
+        if (partyLagging(this, now)) return this.pause(1100)
         if (await travelStep(this, goal, now)) return this.pause(between(650, 950, this.random))
         if (errand.stage === "out") errand.stage = "back"
         else return endErrand(this)
         return this.pause(800)
       }
       case "camp": {
-        const companions = this.companionsAbout()
+        const companions = companionsAbout(this)
         if (!isBiolab3(this.map) || companions.length < 2) {
           errand.stage = "back"
           return this.pause(800)
@@ -3120,7 +2679,7 @@ export class Bot {
           return this.pause(action.type === "useItem" ? 300 : between(450, 750, this.random))
         }
         if (maybeLoot(this)) return this.pause(700)
-        if (this.partyLagging(now)) return this.pause(900)
+        if (partyLagging(this, now)) return this.pause(900)
         if (distance(here, camp) > 8) {
           walkToward(this, camp)
           return this.pause(between(700, 1000, this.random))
@@ -3169,7 +2728,7 @@ export class Bot {
             errand.stage = "roll"
             errand.stageAt = now
           } else {
-            if (this.partyLagging(now)) return this.pause(1200)
+            if (partyLagging(this, now)) return this.pause(1200)
             this.say(pick(lines.partyThanks, this.random))
             errand.stage = "disband"
             errand.stageAt = now
@@ -3177,14 +2736,14 @@ export class Bot {
           return this.pause(800)
         }
         if (defendOnTheWay(this, now)) return this.pause(550)
-        if (this.partyLagging(now)) return this.pause(1100)
+        if (partyLagging(this, now)) return this.pause(1100)
         if (await travelStep(this, goal, now)) return this.pause(between(650, 950, this.random))
         if (errand.stage === "out") errand.stage = "back"
         else return endErrand(this)
         return this.pause(800)
       }
       case "roll": {
-        const companions = this.companionsAbout()
+        const companions = companionsAbout(this)
         if (this.map !== errand.field.map || companions.length < 2) {
           errand.stage = "back"
           return this.pause(800)
@@ -3287,7 +2846,7 @@ export class Bot {
             errand.stage = "pop"
             errand.stageAt = now
           } else {
-            if (this.partyLagging(now)) return this.pause(1200)
+            if (partyLagging(this, now)) return this.pause(1200)
             this.say(pick(lines.partyThanks, this.random))
             errand.stage = "disband"
             errand.stageAt = now
@@ -3295,14 +2854,14 @@ export class Bot {
           return this.pause(800)
         }
         if (defendOnTheWay(this, now)) return this.pause(550)
-        if (this.partyLagging(now)) return this.pause(1100)
+        if (partyLagging(this, now)) return this.pause(1100)
         if (await travelStep(this, goal, now)) return this.pause(between(650, 950, this.random))
         if (errand.stage === "out") errand.stage = "back"
         else return endErrand(this)
         return this.pause(800)
       }
       case "pop": {
-        const companions = this.companionsAbout()
+        const companions = companionsAbout(this)
         if (this.map !== errand.field.map || companions.length < 2) {
           errand.stage = "back"
           return this.pause(800)
@@ -3392,7 +2951,7 @@ export class Bot {
   /** Human-like solo routines when not in a party (world-wide towns, fountain buffs, and dungeon/field hunting). */
   async roamTick(){
     const leader=partyLeader(this)
-    if(!leader || normalizeMapName(leader.map)!==this.map)return this.partyTick()
+    if(!leader || normalizeMapName(leader.map)!==this.map)return partyTick(this)
     const now=Date.now(),ctx=combatContext(this, now,this.position)
     const action=decideAction(ctx)
     if(action)executeAction(this, action,now)
@@ -3663,7 +3222,7 @@ export class Bot {
               this.session.sit(false)
               await this.pause(250)
             } else if (settings?.movement === "roam" && !this.dead) await this.roamTick()
-            else await this.partyTick()
+            else await partyTick(this)
           }
         } else {
           // Periodically prune timed maps so long 1,000-bot sessions stay flat in memory.

@@ -20,6 +20,7 @@ import { combatContext, executeAction, talkTo } from "./actions.mjs"
 import { livePosition } from "./place.mjs"
 import { travelStep, visibleWarper } from "./travelling.mjs"
 import { face, walkToward } from "./walking.mjs"
+import { leadPartyTick, mayLeadParty, memberTick } from "./party.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -156,7 +157,7 @@ export function startErrand(bot, now) {
     cards: storable(bot.inventory, keep, bot.companion?.owner || bot.companion?.pending ? undefined : supplyLimits(bot.job)).length,
     huntedMs: now - bot.huntStartedAt,
     huntLengthMs: bot.huntLengthMs,
-    partyOk: bot.mayLeadParty(),
+    partyOk: mayLeadParty(bot),
     questOk: Boolean(quest),
     questOpen: Boolean(quest?.resume),
   }, bot.random)
@@ -235,14 +236,14 @@ export async function errandTick(bot, now) {
   }
   if (bot.errand.kind === "gear") return bot.gearHuntTick(now)
   if (bot.errand.kind === "town") return townErrandTick(bot, now)
-  if (bot.errand.kind === "party") return bot.leadPartyTick(now)
+  if (bot.errand.kind === "party") return leadPartyTick(bot, now)
   if (bot.errand.kind === "mvp") return bot.mvpTick(now)
   if (bot.errand.kind === "biolab") return bot.biolabTick(now)
   if (bot.errand.kind === "hocus") return bot.hocusTick(now)
   if (bot.errand.kind === "branch") return bot.branchTick(now)
   if (bot.errand.kind === "quest") return bot.questTick(now)
   if (bot.errand.kind === "adventure") return bot.adventureTick(now)
-  return bot.memberTick(now)
+  return memberTick(bot, now)
 }
 
 /**
