@@ -23,6 +23,6 @@ repository.
 - [ ] No game data, screenshots, videos or generated files are committed.
 - [ ] Player-facing text is English and comes from the locale tables or `client/strings.mjs`.
 - [ ] Comments name their source as rAthena at the pinned commit, the install's own files, or the original client.
-- [ ] Commit messages start with `feat:`, `fix:`, `docs:`, `test:` or `chore:`.
+- [ ] Commit messages start with `feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `test:`, `ci:` or `chore:`.
 - [ ] If this adds packet ids, they are confirmed against a live server (`npm run test:rathena`).
 - [ ] If this changes Go sources in `host/` (not only tests), it says so above: hosts without Go can start only after the next release.

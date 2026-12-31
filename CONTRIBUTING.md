@@ -33,7 +33,7 @@ The first start gets the bridge and the rAthena image and asks for the install f
 - [ ] No game data, screenshots, videos or generated files are committed (the README's `docs/media/` is the maintainer's).
 - [ ] Player-facing text is English and comes from the locale tables or `client/strings.mjs`.
 - [ ] Behaviour taken from the original game or rAthena names its source in a comment.
-- [ ] The commit messages start with `feat:`, `fix:`, `docs:`, `test:` or `chore:`.
+- [ ] The commit messages start with `feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `test:`, `ci:` or `chore:`.
 
 ## Cut a release
 
