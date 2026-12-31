@@ -404,7 +404,7 @@ Releases are version tags. Pushing a tag such as `v0.2.0` runs `.github/workflow
 
 | Folder | Contents |
 |---|---|
-| `client/` | Browser client: protocol and session (`protocol.mjs`, `session.mjs`), state, file formats (`formats/`), renderer (`render/`), windows (`ui/`) and tests (`test/`). |
+| `client/` | Browser client: protocol and session (`protocol.mjs`, `session.mjs`), state, file formats (`formats/`), renderer (`render/`), windows (`ui/`), what the parts of a running game do together (`game/`) and tests (`test/`). |
 | `host/` | Go bridge (`cmd/bifrost-host`, `internal/bridge`). |
 | `launcher/` | Desktop app: Electron main process (`src/main/`), the window (`src/renderer/`, React with shadcn/ui), the worker that runs Bifrost (`worker/`), packaging scripts and tests. |
 | `server/` | Web server, GRF and Lua readers, text table builder (`locale/`), admin page, bots and tests. |

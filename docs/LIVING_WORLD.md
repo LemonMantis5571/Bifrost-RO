@@ -44,7 +44,7 @@ Live native NPC execution, window appearance, vending, trades and custom-map ent
 
 ### Where bot behavior lives
 
-`server/bots.mjs` owns sign-in, packet dispatch and scheduling. Follow a decision into these modules under `server/bots/` to change it.
+`server/bots.mjs` starts a crew: the roster, the shared maps and the line the bots sign in through. `bot.mjs` is one bot, with its sign-in, its state and its tick. Follow a decision into these modules under `server/bots/` to change it.
 
 | Task | Modules |
 | --- | --- |
@@ -53,6 +53,9 @@ Live native NPC execution, window appearance, vending, trades and custom-map ent
 | Run stalls and craft orders | `market.mjs`, `workshop.mjs`, `../world/economy.mjs` |
 | Choose allies, targets and guild orders | `strategy.mjs`, `guilds.mjs` |
 | Pick party members, routes and combat actions | `squads.mjs`, `travel.mjs`, `combat.mjs` |
+| Hear what the server tells, by kind of event | `player/events.mjs`, `player/hears/` |
+| Act as one bot: walk, travel, fight, help, chat, do errands | `player/` |
+| Take turns in the battleground queues | `battle-turns.mjs`, `battle-news.mjs` |
 | Store relationships, occupation goals and campaign history | `../world/life.mjs`, `../world/worker.mjs` |
 
 The map server owns item creation, payments, guild storage, castle ownership and job changes. The Hall's scripts live in `rathena/npc/bifrost_hall.txt`. Rebuild the game image to pick up both the scripts and the instance definitions.
