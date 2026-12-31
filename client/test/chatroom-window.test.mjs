@@ -56,6 +56,27 @@ test("a room needs a title, holds 2 to 20 people, and has a password only when n
   assert.deepEqual(sent.at(-1), ["chatRoomCreate", { title: "Trade here", limit: 20, pub: false, password: "secret" }])
 })
 
+test("a room with a password keeps it when its owner changes something else, and never goes without one", () => {
+  const { state, win, sent, button, field, submit, anyone } = open()
+  win.open()
+  field(words.roomTitle).value = "Trade here"
+  anyone(false)
+  submit()
+  assert.deepEqual(sent, [], "a closed room needs a password")
+  field(words.password).value = "secret"
+  submit()
+  state.apply({ type: "chatRoomCreated", result: 0 })
+  button(words.change).click()
+  field(words.roomTitle).value = "Closed soon"
+  submit()
+  assert.deepEqual(sent.at(-1), ["chatRoomChange", { title: "Closed soon", limit: 20, pub: false, password: "secret" }])
+  button(words.change).click()
+  field(words.password).value = ""
+  const before = sent.length
+  submit()
+  assert.equal(sent.length, before)
+})
+
 test("a room that could not open keeps what was typed, and one that did shows its owner in it", () => {
   const { state, win, field, submit, texts } = open()
   win.open()

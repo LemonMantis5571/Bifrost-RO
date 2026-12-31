@@ -18,6 +18,8 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
   let editing = false
   // The form on show, with what is typed in it: the room changes while it is filled in, with every line said.
   let form
+  // The password this player gave the room. The server never repeats it, and a change of the settings sends it again.
+  let secret = ""
   const content = el("div", { class: "chatroom-window" })
   const win = createWindow({
     name: "chatroom", title: words.title, hint: ui.windows.shortcuts.chatroom, x: Math.max(20, Math.round(innerWidth / 2 - 190)), y: 140, width: 380, content,
@@ -33,7 +35,7 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
     const title = el("input", { class: "input", maxLength: 36, value: room?.title ?? "", placeholder: words.roomTitle, "aria-label": words.roomTitle, autocomplete: "off", spellcheck: false, required: true })
     const limit = el("input", { class: "input num", type: "number", min: 2, max: maxMembers, value: room?.limit ?? maxMembers, "aria-label": words.limit })
     const pub = el("input", { type: "checkbox", checked: room ? room.kind !== 0 : true })
-    const password = el("input", { class: "input", maxLength: 8, placeholder: words.password, "aria-label": words.password, autocomplete: "off", spellcheck: false, disabled: room ? room.kind !== 0 : true })
+    const password = el("input", { class: "input", maxLength: 8, value: room ? secret : "", placeholder: words.password, "aria-label": words.password, autocomplete: "off", spellcheck: false, disabled: room ? room.kind !== 0 : true })
     pub.addEventListener("change", () => { password.disabled = pub.checked })
     for (const input of [title, limit, password]) input.addEventListener("keydown", event => event.stopPropagation())
     const cancel = room ? el("button", { class: "btn", type: "button", textContent: ui.dialog.cancel, onClick: () => { editing = false; render() } }) : null
@@ -46,6 +48,9 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
           pub: pub.checked, password: pub.checked ? "" : password.value,
         }
         if (!settings.title) return title.focus()
+        // Without a password a closed room would let everyone in who gives none.
+        if (!settings.pub && !settings.password) return password.focus()
+        secret = settings.password
         if (room) {
           session.chatRoomChange(settings)
           editing = false
@@ -133,6 +138,7 @@ export function createChatRoom({ state, session, locale, onItemLink }) {
       win.open()
     }
     if (!state.chatRoom) editing = false
+    if (detail?.type === "left" || detail?.type === "kicked") secret = ""
     if (detail?.type === "left" || detail?.type === "kicked") win.close()
     else if (win.isOpen) render()
   })
