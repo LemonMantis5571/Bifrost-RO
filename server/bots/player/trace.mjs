@@ -6,6 +6,7 @@ import { visibleMonsters } from "../combat.mjs"
 import { distance, hasLineOfSight } from "../navigation.mjs"
 import { stillness } from "../telemetry.mjs"
 import { livePosition } from "./place.mjs"
+import { combatContext } from "./actions.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -119,7 +120,7 @@ export function sample(bot, now) {
       // What the bot was trying when it stood still: the last branch of its turn (partyTick, travelStep).
       branch: bot.tickBranch, route: bot.routeNote, grid: bot.grid ? undefined : "not loaded",
       // For finding the cause: monsters close by, failed walks in a row, whether the last walk was confirmed.
-      foes: visibleMonsters(bot.combatContext(now, here), 10).length, misses: bot.moveMisses, walking: bot.walkConfirmed || undefined, idleMs: bot.lastActionAt ? now - bot.lastActionAt : undefined,
+      foes: visibleMonsters(combatContext(bot, now, here), 10).length, misses: bot.moveMisses, walking: bot.walkConfirmed || undefined, idleMs: bot.lastActionAt ? now - bot.lastActionAt : undefined,
     })
   }
   if (leaderBot && leaderBot !== bot && leaderPos && away > 20 && !bot.dead) {

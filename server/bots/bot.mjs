@@ -10,7 +10,6 @@ import { careerJob, train, trainingGround } from "./careers.mjs"
 import { marketEvent, marketTick, merchants, purchaseReceipt } from "./market.mjs"
 import { chooseLifeGoal, createLife, remember } from "../world/life.mjs"
 import { kafra, shop } from "./services.mjs"
-import { talkNpc } from "./dialogue.mjs"
 import { isWalkableType } from "../../client/formats/gat.mjs"
 import { isMvpMob } from "../../client/mvp.mjs"
 import { mapProperty, nonStackableKinds } from "../../client/state.mjs"
@@ -24,8 +23,7 @@ import {
   applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor,
 } from "./progression.mjs"
 import {
-  afterCastDelays, companionRecovery, decideAction, decideHomunculus, decideSurvival, findItem, missingItemCauses,
-  regroupAfterDefeat, reuseDelays, visibleMonsters,
+  companionRecovery, decideAction, decideSurvival, findItem, missingItemCauses, regroupAfterDefeat, visibleMonsters,
 } from "./combat.mjs"
 import {
   canReach, distance, facingAfter, findNamedNpc, findReachablePortal, formationSpot, isTowerMap, isWalkable,
@@ -48,7 +46,7 @@ import {
 } from "./mvps.mjs"
 import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
-import { emperiumId, isCastleMap, siegeEnemy, siegeView } from "./siege.mjs"
+import { emperiumId, isCastleMap } from "./siege.mjs"
 import { castleWaypoint } from "./castles.mjs"
 import {
   blockedForMs, edgeKey, nearestSpot, planWorldRoute, renewRoute, stepFailing, worldCostsFrom,
@@ -61,18 +59,21 @@ import {
 } from "./events.mjs"
 import { adaptiveTickScale, pruneTimedMap, signInWait } from "./scale.mjs"
 import {
-  confirmMark, forgetStatuses, holdUntilRestocked, markBuff, namedForTarget, restocked, setStatus, takeBackMark,
+  confirmMark, forgetStatuses, holdUntilRestocked, namedForTarget, restocked, setStatus, takeBackMark,
 } from "./player/statuses.mjs"
 import { clearWalk, livePosition, onMapEntered, raiseWalls, setGrid } from "./player/place.mjs"
-import { sample, traceAction, traceEvent } from "./player/trace.mjs"
+import { sample, traceEvent } from "./player/trace.mjs"
 import {
   chat, greet, handleCommand, onGuildChat, onGuildInvite, onPartyChat, onPartyInvite, onPublicChat, onWhisper,
   partyLeader, withParty,
 } from "./player/chat.mjs"
-import { canGive, forStranger, openBuffOrder, orderBuffs, serveBuffOrder, shareOf } from "./player/help.mjs"
+import { canGive, forStranger, orderBuffs, serveBuffOrder, shareOf } from "./player/help.mjs"
 import {
   dodgeArea, escapeWhenCornered, face, intoArea, landingCell, walkRandom, walkToward,
 } from "./player/walking.mjs"
+import {
+  combatContext, executeAction, isEnemy, maybeLoot, startActDelay, talkTo, tickHomunculus,
+} from "./player/actions.mjs"
 
 // Landmark NPC sprites in Prontera / Alberta / Endless Tower.
 const npcSprites = {
@@ -880,7 +881,7 @@ export class Bot {
             unit.castingSkill = event.skill
           }
           // An enemy's casting circle on the ground: step out before the spell lands.
-          if (!event.target && (this.isEnemy(event.source) || unit?.kind === 5)) {
+          if (!event.target && (isEnemy(this, event.source) || unit?.kind === 5)) {
             noteDanger(this.dangers, { ...event, now, castMs: event.duration || 0, seen: now + this.reactionMs })
           }
           // A monster's own big spell (Baphomet's Earthquake, its Brandish Spear): step out while it casts.
@@ -951,7 +952,7 @@ export class Bot {
         if (event.source === this.accountId || namedForTarget(this, event)) {
           const landing = landingCell(this, event.skill, now)
           if (landing) this.castingUntil = 0
-          this.startActDelay(event.skill, now)
+          startActDelay(this, event.skill, now)
           // The field lasts 4 s plus 1 s a level (skill_db HW_GRAVITATION Duration1); the bot casts level 5.
           if (event.type === "groundSkill" && event.skill === skills.gravitationField) this.anchoredUntil = now + 4000 + 1000 * (event.level || 5)
           if (event.skill === this.pendingMark?.skill) confirmMark(this, true)
@@ -960,7 +961,7 @@ export class Bot {
         } else {
           const unit = this.units.get(event.source)
           if (unit) unit.castingUntil = 0
-          if (event.type === "groundSkill" && (this.isEnemy(event.source) || unit?.kind === 5)) {
+          if (event.type === "groundSkill" && (isEnemy(this, event.source) || unit?.kind === 5)) {
             noteDanger(this.dangers, { ...event, now, seen: now + this.reactionMs })
           }
         }
@@ -969,7 +970,7 @@ export class Bot {
         if (event.source === this.accountId && event.skill) {
           const landing = landingCell(this, event.skill, now)
           if (landing) this.castingUntil = 0
-          this.startActDelay(event.skill, now)
+          startActDelay(this, event.skill, now)
           if (event.skill === this.pendingMark?.skill) confirmMark(this, true)
           if (landing && event.skill !== skills.magicPower) this.statuses.get(this.accountId)?.delete(efst.magicPower)
           // Asura Strike spends Explosion Spirits (rAthena's MO_EXTREMITYFIST ends SC_EXPLOSIONSPIRITS). A bot that
@@ -991,7 +992,7 @@ export class Bot {
           remember(this.life, { kind: "rival", who: attacker.name, map: this.map }, now)
         }
         // Whom each monster, or in a battleground each enemy player, is hitting, so tanks can peel it off.
-        if ((attacker?.kind === 5 || this.isEnemy(event.source)) && event.target) this.aggroTargets.set(event.source, event.target)
+        if ((attacker?.kind === 5 || isEnemy(this, event.source)) && event.target) this.aggroTargets.set(event.source, event.target)
         break
       }
       case "vanish":
@@ -1584,288 +1585,6 @@ export class Bot {
     if (!quiet) this.crew.log(`${plan.name} the ${plan.job} is in ${this.map} at ${this.position.x},${this.position.y} (${plan.role}/${this.job.archetype}).`)
   }
 
-  /** Executes a single tactical action produced by `decideAction()`. */
-  executeAction(action, now) {
-    if (!action) return false
-    if (this.plan.career && (action.type === "useSkill" || action.type === "useSkillAt")) {
-      const learned = this.learnedSkills.get(action.skill)
-      if (!learned) return false
-      action = { ...action, level: Math.min(action.level, learned) }
-    }
-    if (this.crew.telemetry && this.crew.activeHunt) traceAction(this, action)
-    switch (action.type) {
-      case "wait":
-      case "waitDead":
-        return true
-      case "autoRevive":
-        this.session.autoRevive()
-        this.crew.aid.sent(this.party, this.accountId, action, now)
-        if (action.emote !== undefined) this.crew.later(() => this.session.emote(action.emote), 400)
-        this.lastActionAt = now
-        return true
-      case "respawn":
-        this.session.respawn()
-        this.lastActionAt = now
-        return true
-      case "useItem":
-        this.session.use(action.index)
-        this.lastItemAt = now
-        if (action.urgent && this.party && this.crew.partyPacer.take(this.plan.name)) {
-          this.session.emote(emotes.sweat)
-          this.partySay(pick(lines.lowHp, this.random))
-        }
-        return true
-      case "useItemOn":
-        if (this.sitting) this.session.sit(false)
-        this.pendingItemSkillTarget = { targetId: action.targetId, expiresAt: now + 3500 }
-        this.session.use(action.index)
-        this.crew.aid.sent(this.party, this.accountId, action, now)
-        this.lastItemAt = now
-        this.lastActionAt = now
-        if (action.callout === "resurrecting" && this.party && this.crew.partyPacer.take(this.plan.name)) {
-          this.partySay(pick(lines.resurrecting, this.random).replace("%s", action.targetName || "teammate"))
-        }
-        return true
-      case "equip":
-        if (action.location === wear.arrow) this.nextAmmoAt = now + 1500
-        this.session.equip(action.index, action.location)
-        this.lastActionAt = now
-        return true
-      case "move":
-        if (this.opt1 === 1 || this.opt1 === 2 || this.opt1 === 3 || this.opt1 === 4 || this.opt1 === 6) return true
-        // rAthena moves no one who is casting or held by Gravitation Field (unit_can_move); wait for it to end.
-        if (now < this.castingUntil) return true
-        if (this.sitting) this.session.sit(false)
-        if (this.walkConfirmed && this.walkTo && now < this.walkEnd - 250 && distance(this.walkTo, action) <= 2) {
-          return true
-        }
-        this.walkConfirmed = false
-        this.pendingMoveAt = now
-        this.session.move(action.x, action.y)
-        this.lastMoveAt = now
-        return true
-      case "useSkill": {
-        if (this.sitting) this.session.sit(false)
-        const unit = this.units.get(action.targetId)
-        if (unit?.position) face(this, unit.position)
-        this.session.useSkill(action.skill, action.level, action.targetId)
-        this.crew.aid.sent(this.party, this.accountId, action, now)
-        this.lastSkillSent = { skill: action.skill, targetId: action.targetId, at: now }
-        const reuse = reuseDelays.get(action.skill)
-        if (reuse) this.cooldowns.set(action.skill, Math.max(this.cooldowns.get(action.skill) ?? 0, now + reuse))
-        this.lastActionAt = now
-        if (action.tracksStatus !== undefined || action.ordered) markBuff(this, action)
-        if (action.ordered && action.tag === "song") this.encoreUntil = now + 60000
-        if (action.tag === "magnificat") this.lastMagniAt = now
-        if (action.tag === "lex") this.lastLexAt = now
-        if (action.tag === "exhale") this.lastExhaleAt = now
-        if (action.tag === "song") {
-          this.lastSongAt = now
-          this.performingUntil = now + 180000
-        }
-        if (action.tag === "cancelSong") this.performingUntil = 0
-        if (action.tag === "dispell") this.lastDispellAt = now
-        if (action.tag === "spiderWeb") this.lastWebAt = now
-        if (action.tag === "joke") this.lastJokeAt = now
-        if (action.tag === "memorize") this.lastMemorizeAt = now
-        if (action.tag === "gloria") this.lastGloriaAt = now
-        if (action.tag === "pressure") this.lastPressureAt = now
-        if (action.tag === "grandCross") this.lastGrandCrossAt = now
-        if (action.tag === "headCrush") this.lastHeadCrushAt = now
-        if (action.tag === "pitcher") this.lastPitcherAt = now
-        if (action.tag === "coat") this.lastCoatAt = now
-        if (action.tag === "aoe") this.aoeCycle++
-        if (action.callout === "resurrecting" && this.party && this.crew.partyPacer.take(this.plan.name)) {
-          this.partySay(pick(lines.resurrecting, this.random).replace("%s", action.targetName || "teammate"))
-        }
-        return true
-      }
-      case "useSkillAt": {
-        if (action.skill === skills.bodyRelocation) {
-          // The last Snap left the bot where it stood (the server would not move it there): leave Snap alone
-          // for a while instead of trying it every turn.
-          const tried = this.snapTried
-          if (tried && now - tried.at < 6000 && this.position && distance(tried.from, this.position) < 1) {
-            this.cooldowns.set(action.skill, now + 10000)
-            this.snapTried = undefined
-            return false
-          }
-          if (this.position) this.snapTried = { at: now, from: { ...this.position } }
-        }
-        if (this.sitting) this.session.sit(false)
-        face(this, action)
-        this.session.useSkillAt(action.skill, action.level, action.x, action.y)
-        this.lastSkillSent = { skill: action.skill, at: now }
-        this.lastActionAt = now
-        if (action.tag === "safetyWall" || action.skill === skills.safetyWall) {
-          this.lastSafetyWallAt = now
-          noteGroundProtection(this.crew.groundCellsFor(this.map), { kind: "sw", x: action.x, y: action.y, now, casting: true })
-        }
-        if (action.tag === "pneuma" || action.skill === skills.pneuma) {
-          this.lastPneumaAt = now
-          noteGroundProtection(this.crew.groundCellsFor(this.map), { kind: "pneuma", x: action.x, y: action.y, now, casting: true })
-        }
-        if (action.tag === "sanctuary") this.lastSanctuaryAt = now
-        if (action.tag === "lp") this.lastLpAt = now
-        if (action.tag === "quagmire") this.lastQuagAt = now
-        if (action.tag === "fogWall") this.lastFogAt = now
-        if (action.tag === "hammer") this.lastHammerAt = now
-        if (action.tag === "demo") this.lastDemoAt = now
-        if (action.tag === "pitcher") this.lastPitcherAt = now
-        if (action.tag === "aoe") this.aoeCycle++
-        return true
-      }
-      case "attack":
-        if (this.sitting) this.session.sit(false)
-        this.target = action.targetId
-        if (now - this.lastAttack > 1800) {
-          this.session.attack(action.targetId)
-          this.lastAttack = now
-        }
-        this.lastActionAt = now
-        return true
-    }
-    return false
-  }
-
-  talkTo(npcId, matchers, options) {
-    return talkNpc(this, () => this.crew.stopping, npcId, matchers, options)
-  }
-
-  /** The after-cast delay starts when the skill the bot last sent lands (rAthena skill_castend sets canact_tick). */
-  startActDelay(skill, now) {
-    const sent = this.lastSkillSent
-    const delay = afterCastDelays.get(skill)
-    if (!delay || sent?.skill !== skill || this.actDelayFor === sent.at || now - sent.at > 20000) return
-    this.actDelayFor = sent.at
-    this.actDelayUntil = now + delay
-    if (this.crew.activeHunt) this.crew.trace("delay", this.plan.name, { skill, ms: delay })
-  }
-
-  siegeAllies() {
-    return (this.guildOrder?.automatic ? this.crew.guilds?.alliesFor(this.guildId) : undefined) ?? this.guildAllies
-  }
-
-  isEnemy(id) {
-    if (this.siege && id !== this.accountId) {
-      return siegeEnemy(this.units.get(id), { guildId: this.guildId, allies: this.siegeAllies(), party: this.party?.members })
-    }
-    if (!this.camp || !isBattlegroundMap(this.map)) return false
-    const side = this.camps.get(id)
-    return Boolean(side) && side !== this.camp
-  }
-
-  combatContext(now, anchor) {
-    const livePos = livePosition(this, now) ?? this.position
-    const ctx = {
-      now,
-      map: this.map,
-      // An MVP / Bio Lab / social event squad keeps off the map's portals when stepping in combat (walkGrid).
-      grid: ["mvp", "biolab", "hocus", "branch"].includes(this.errand?.kind)
-        || (this.errand?.kind === "member" && ["mvp", "biolab", "hocus", "branch"].includes(this.errand.leader?.errand?.kind))
-        ? this.walkGrid ?? this.grid : this.grid,
-      groundCells: this.crew.groundCellsFor(this.map),
-      damageRates: this.crew.combatData.rates,
-      aid: this.crew.battleground ? undefined : this.crew.aid,
-      holdPosition: this.partyOrder !== "follow",
-      nextAmmoAt: this.nextAmmoAt,
-      job: this.job,
-      anchor: anchor ?? livePos,
-      stance: this.stance,
-      self: {
-        accountId: this.accountId,
-        name: this.plan.name,
-        jobId: this.job.id,
-        position: livePos,
-        hp: this.hp,
-        maxHp: this.maxHp,
-        sp: this.sp,
-        maxSp: this.maxSp,
-        spirits: this.spirits,
-        dead: this.dead,
-        opt1: this.opt1,
-        opt2: this.opt2,
-      },
-      party: this.party,
-      units: this.units,
-      inventory: this.inventory,
-      learnedSkills: this.companion?.settings?.disabledSkills?.length ? new Map([...this.learnedSkills].filter(([id]) => !this.companion.settings.disabledSkills.includes(id))) : this.learnedSkills,
-      companionDuty: this.companion?.settings?.duty,
-      healAt: (this.companion?.settings?.healAt ?? 86) / 100,
-      statuses: this.statuses,
-      cooldowns: this.cooldowns,
-      aggroTargets: this.aggroTargets,
-      failedResTargets: this.failedResTargets,
-      homun: this.homun,
-      homunReady: this.enteredMapAt > 0 && now - this.enteredMapAt > 4000,
-      deadSince: this.deadSince,
-      lastItemAt: this.lastItemAt,
-      lastSafetyWallAt: this.lastSafetyWallAt,
-      lastPneumaAt: this.lastPneumaAt,
-      lastWebAt: this.lastWebAt,
-      lastSanctuaryAt: this.lastSanctuaryAt,
-      lastMagniAt: this.lastMagniAt,
-      lastLexAt: this.lastLexAt,
-      lastExhaleAt: this.lastExhaleAt,
-      lastLpAt: this.lastLpAt,
-      lastSongAt: this.lastSongAt,
-      performingUntil: this.performingUntil,
-      encoreUntil: this.encoreUntil,
-      actDelayUntil: this.actDelayUntil,
-      // A squad on the move leaves a High Wizard behind while its Gravitation Field holds it in place.
-      mayAnchor: !this.crew.activeHunt || this.crew.activeHunt.stage === "engage",
-      lastQuagAt: this.lastQuagAt,
-      lastFogAt: this.lastFogAt,
-      lastDispellAt: this.lastDispellAt,
-      lastJokeAt: this.lastJokeAt,
-      lastMemorizeAt: this.lastMemorizeAt,
-      lastGloriaAt: this.lastGloriaAt,
-      lastPressureAt: this.lastPressureAt,
-      lastGrandCrossAt: this.lastGrandCrossAt,
-      lastHeadCrushAt: this.lastHeadCrushAt,
-      lastHammerAt: this.lastHammerAt,
-      lastDemoAt: this.lastDemoAt,
-      lastPitcherAt: this.lastPitcherAt,
-      lastCoatAt: this.lastCoatAt,
-      aoeCycle: this.aoeCycle,
-      forceHeal: now < this.forceHealUntil,
-      forceRes: now < this.forceResUntil,
-      forceSp: now < this.forceSpUntil,
-      // A hunting quest (bots/quests.mjs): monsters it forbids, and while its hunt is on, the one it counts.
-      spare: this.spared.size ? this.spared : undefined,
-      quarry: ["quest", "adventure", "gear"].includes(this.errand?.kind) && this.errand.stage === "hunt" ? this.errand.quarry : undefined,
-    }
-    ctx.buffOrder = openBuffOrder(this, ctx)
-    ctx.forceBuff = Boolean(ctx.buffOrder?.coats)
-    // In a castle during the War of Emperium, other guilds are the enemy (bots/siege.mjs).
-    return siegeView(ctx, { guildId: this.guildId, allies: this.siegeAllies(), siege: this.siege })
-  }
-
-  /** Runs the Alchemist/Creator's active Homunculus independently alongside the master's turn. */
-  tickHomunculus(now, anchor) {
-    if (!this.job.homunculus || this.dead || !this.homun?.gid || !this.homun.alive || this.homun.vaporized) return
-    const action = decideHomunculus(this.combatContext(now, anchor))
-    if (!action) return
-    switch (action.type) {
-      case "homunSkill":
-        this.session.useSkill(action.skill, action.level, action.targetId)
-        this.homun.lastSkillAt = now
-        if (action.isBuff) this.homun.lastBuffAt = now
-        if (action.isBloodlust) this.homun.lastBloodlustAt = now
-        break
-      case "homunAttack":
-        this.session.homunAttack(action.gid, action.targetId, true)
-        this.homun.lastAttackAt = now
-        this.homun.target = action.targetId
-        break
-      case "homunFollow":
-        this.session.homunFollow(action.gid)
-        this.homun.lastFollowAt = now
-        this.homun.target = undefined
-        break
-    }
-  }
-
   /** A Warper NPC standing in view right now, as `planWorldRoute` takes it (only when the host allows them). */
   visibleWarper() {
     if (!this.crew.warperConfig.enabled) return undefined
@@ -2007,7 +1726,7 @@ export class Bot {
     }
     if (now < this.nextNpcAttemptAt) return true
     this.nextNpcAttemptAt = now + 4000
-    const result = await this.talkTo(npc.id, step.matchers, { repeatLast: Boolean(step.multiTalk) })
+    const result = await talkTo(this, npc.id, step.matchers, { repeatLast: Boolean(step.multiTalk) })
     // Captain Janssen's first trip takes four talks in a row (donation, story, the question, the boat), each
     // a full conversation that ends without a warp; advance quickly without counting completed chapters as failures.
     if (!result.warped) {
@@ -2147,7 +1866,7 @@ export class Bot {
       }
       if (stone && now >= this.nextNpcAttemptAt) {
         this.nextNpcAttemptAt = now + 4500
-        const res = await this.talkTo(stone.id, [/Enter the/i])
+        const res = await talkTo(this, stone.id, [/Enter the/i])
         if (/aftereffects/i.test(res.text)) {
           this.towerCooldownUntil = now + 600000
           this.wantTower = false
@@ -2179,7 +1898,7 @@ export class Bot {
         }
         if (crystal && now >= this.nextNpcAttemptAt) {
           this.nextNpcAttemptAt = now + 4000
-          await this.talkTo(crystal.id, [])
+          await talkTo(this, crystal.id, [])
           return true
         }
         return true
@@ -2217,11 +1936,11 @@ export class Bot {
     }
     if (!this.position) return this.pause(500)
     const traveling = this.map !== order.map || order.action === "retreat"
-    const context = this.combatContext(now, this.position)
+    const context = combatContext(this, now, this.position)
     if (order.action === "retreat") context.stance = "passive"
     const survival = decideSurvival({ ...context, traveling })
     if (survival) {
-      this.executeAction(survival, now)
+      executeAction(this, survival, now)
       return this.pause(500)
     }
     if (this.dead || now < this.castingUntil) return this.pause(500)
@@ -2239,15 +1958,15 @@ export class Bot {
     // keep combat near the ordered point instead of chasing enemies around the castle.
     const atGoal = distance(this.position, order.point) <= 6
     if (order.action !== "retreat" && (order.action === "siege" || atGoal)) {
-      this.tickHomunculus(now, order.point)
-      const view = this.combatContext(now, order.point)
+      tickHomunculus(this, now, order.point)
+      const view = combatContext(this, now, order.point)
       if (order.action !== "siege") {
         view.units = new Map([...view.units].filter(([, unit]) => unit.job !== emperiumId
           && (unit.kind !== 5 || (unit.position && distance(unit.position, order.point) <= 10))))
       }
       const action = decideAction(view)
       if (action) {
-        this.executeAction(action, now)
+        executeAction(this, action, now)
         return this.pause(450)
       }
     }
@@ -2278,14 +1997,14 @@ export class Bot {
     // A healer has nothing to strike back with: standing to fight, it only drinks potions until they run out
     // (Ragnhild, alone in a maze room with nine monsters). It keeps walking to the squad instead.
     const pinned = !this.dead && this.job.archetype !== "support" && now - this.lastHitAt < 2500
-      && visibleMonsters(this.combatContext(now, this.position), 2).length > 0
+      && visibleMonsters(combatContext(this, now, this.position), 2).length > 0
     if (escapeWhenCornered(this, now)) return this.pause(700)
 
     if (!this.dead && now < this.recoverUntil) {
       if (now < this.castingUntil) return this.pause(250)
-      const recovery = regroupAfterDefeat(this.combatContext(now, this.position), this.recoverUntil)
+      const recovery = regroupAfterDefeat(combatContext(this, now, this.position), this.recoverUntil)
       if (recovery) {
-        this.executeAction(recovery, now)
+        executeAction(this, recovery, now)
         return this.pause(400)
       }
       this.recoverUntil = 0
@@ -2294,9 +2013,9 @@ export class Bot {
     // Priority 1: Rejoin the party leader when on another map (or entering Endless Tower from `e_tower`).
     // Run survival checks (potions / respawn if dead) first, then travel immediately instead of stalling on local mobs/buffs.
     if (!pinned && this.needsMapTravel(leader, now)) {
-      const survival = decideSurvival({ ...this.combatContext(now, this.position), traveling: true })
+      const survival = decideSurvival({ ...combatContext(this, now, this.position), traveling: true })
       if (survival) {
-        this.executeAction(survival, now)
+        executeAction(this, survival, now)
         return this.pause(survival.type === "useItem" ? 300 : 750)
       }
       if (this.dead) return this.pause(900)
@@ -2309,9 +2028,9 @@ export class Bot {
     // through this room's exit gate (even if the gate is outside the 14-cell client view radius!).
     const leaderFarRoom = Boolean(isTowerMap(this.map) && leaderPos && this.grid && !canReach(this.grid, this.position, leaderPos, 3500))
     if (leaderFarRoom) {
-      const survival = decideSurvival(this.combatContext(now, this.position))
+      const survival = decideSurvival(combatContext(this, now, this.position))
       if (survival) {
-        this.executeAction(survival, now)
+        executeAction(this, survival, now)
         return this.pause(survival.type === "useItem" ? 300 : 750)
       }
       if (this.dead) return this.pause(900)
@@ -2334,16 +2053,16 @@ export class Bot {
       this.catchingUp = true
     }
     if (this.catchingUp && leaderPos && !pinned) {
-      const survival = decideSurvival({ ...this.combatContext(now, here), traveling: true })
+      const survival = decideSurvival({ ...combatContext(this, now, here), traveling: true })
       if (survival) {
-        this.executeAction(survival, now)
+        executeAction(this, survival, now)
         return this.pause(survival.type === "useItem" ? 300 : 750)
       }
       if (this.dead) return this.pause(900)
       // Cancel an active Bard/Dancer song so movement speed returns to normal while catching up.
       if (this.performingUntil && now < this.performingUntil && now - this.lastSongAt >= 5500
         && this.learnedSkills.has(skills.adaptation) && now >= this.castingUntil) {
-        this.executeAction({ type: "useSkill", skill: skills.adaptation, level: 1, targetId: this.accountId, tag: "cancelSong" }, now)
+        executeAction(this, { type: "useSkill", skill: skills.adaptation, level: 1, targetId: this.accountId, tag: "cancelSong" }, now)
         return this.pause(400)
       }
       this.tickBranch = "catch up"
@@ -2355,10 +2074,10 @@ export class Bot {
     if (dodgeArea(this, now, here, leaderPos)) return this.pause(between(300, 450, this.random))
 
     // Priority 3: Survival, Homunculus, & class tactical AI (healing, res, buffs, kiting, spells, tanking).
-    this.tickHomunculus(now, leaderPos ?? this.position)
+    tickHomunculus(this, now, leaderPos ?? this.position)
     if (now >= this.castingUntil) {
       // A pinned bot fights what holds it, wherever its leader is.
-      const ctx = this.combatContext(now, pinned ? here : leaderPos ?? this.position)
+      const ctx = combatContext(this, now, pinned ? here : leaderPos ?? this.position)
       const action = squadAction(ctx, this.crew.controls, now)
       if (action && intoArea(this, action, now)) {
         this.tickBranch = "hold: outside a monster's spell"
@@ -2366,7 +2085,7 @@ export class Bot {
       }
       if (action) {
         this.tickBranch = `${pinned ? "pinned, " : ""}fight: ${action.type}`
-        this.executeAction(action, now)
+        executeAction(this, action, now)
         return this.pause(action.type === "useItem" ? 300 : 450)
       }
     } else {
@@ -2377,7 +2096,7 @@ export class Bot {
 
     // Inside Endless Tower: step through the unlocked floor gate once the room is cleared or commanded.
     if (isTowerMap(this.map)) {
-      const roomMobs = visibleMonsters(this.combatContext(now, this.position), 22)
+      const roomMobs = visibleMonsters(combatContext(this, now, this.position), 22)
       if ((this.floorCleared || this.portalRequested) && roomMobs.length === 0) {
         if (this.map === "5@tower" && this.portalRequested) {
           const crystalSpot = { x: 106, y: 109 }
@@ -2393,7 +2112,7 @@ export class Bot {
           }
           if (crystal && now >= this.nextNpcAttemptAt) {
             this.nextNpcAttemptAt = now + 4000
-            await this.talkTo(crystal.id, [])
+            await talkTo(this, crystal.id, [])
             this.portalRequested = false
             return this.pause(800)
           }
@@ -2432,7 +2151,7 @@ export class Bot {
           const occupied = [...this.party.members.values()]
             .filter(m => m.accountId !== this.accountId && m.map === this.map)
             .map(m => this.units.get(m.accountId)?.position ?? { x: m.x, y: m.y })
-          const threat = visibleMonsters(this.combatContext(now, leaderPos), 14)[0]
+          const threat = visibleMonsters(combatContext(this, now, leaderPos), 14)[0]
           const line = threat && battleLine(this.walkGrid ?? this.grid, leaderPos, threat.position, this.job.archetype, occupied)
           spot = line ?? formationSpot(this.walkGrid ?? this.grid, leaderPos, this.job.archetype, occupied, this.random) ?? leaderPos
         }
@@ -2440,58 +2159,13 @@ export class Bot {
         return this.pause(650)
       }
       // When standing quietly beside the leader with low SP, sit for a moment like a real player.
-      if (!this.companion?.settings && this.maxSp > 0 && this.sp / this.maxSp < 0.65 && !this.sitting && visibleMonsters(this.combatContext(now, this.position), 14).length === 0) {
+      if (!this.companion?.settings && this.maxSp > 0 && this.sp / this.maxSp < 0.65 && !this.sitting && visibleMonsters(combatContext(this, now, this.position), 14).length === 0) {
         this.session.sit(true)
         return this.pause(1200)
       }
     }
 
     return this.pause(450)
-  }
-
-  /** Picks up a nearby ground item when safe and not in combat. */
-  maybeLoot() {
-    if (!this.position || this.groundItems.size === 0) return false
-    const now = Date.now()
-    const here = livePosition(this, now)
-    let best
-    let bestScore = Infinity
-    let bestDist = Infinity
-    for (const drop of this.groundItems.values()) {
-      if ((this.lootAttempts.get(drop.id)?.after ?? 0) > now) continue
-      const d = distance(here, drop)
-      // Prioritize cards (4001-4699) and rare drops over common trash, stretching search range to 10 cells.
-      const itemId = drop.item ?? drop.nameId ?? 0
-      const isCard = itemId >= 4001 && itemId <= 4699
-      const maxRange = isCard ? 11 : 8
-      if (d >= maxRange) continue
-      const score = this.errand?.target?.id === itemId ? d - 15 : isCard ? d - 6 : d
-      if (score < bestScore) {
-        best = drop
-        bestScore = score
-        bestDist = d
-      }
-    }
-    if (!best) return false
-    if (bestDist <= 2) {
-      if (now - (this.lastLootAt ?? 0) >= 800) {
-        if (this.sitting) this.session.sit(false)
-        this.session.pickUp(best.id)
-        this.lastLootAt = now
-        const bestItemId = best.item ?? best.nameId ?? 0
-        if (bestItemId >= 4001 && bestItemId <= 4699 && this.random() < 0.6 && this.crew.pacerFor(this.map).take(this.plan.name)) {
-          this.session.emote(emotes.surprise)
-          this.say(pick(lines.huntRareDrop, this.random))
-        }
-        const attempts = (this.lootAttempts.get(best.id)?.count ?? 0) + 1
-        // Another player's drop may still be protected. Try other work before coming back to it.
-        this.lootAttempts.set(best.id, { count: attempts % 4, after: now + (attempts >= 4 ? 10000 : 800) })
-      }
-      // Keep the drop until ZC_ITEM_DISAPPEAR confirms pickup; a request can be refused while walking.
-      return true
-    }
-    walkToward(this, best)
-    return true
   }
 
   // ---- errands (bots/errands.mjs) ----
@@ -2766,7 +2440,7 @@ export class Bot {
   async upgradeEquipment(now) {
     this.nextUpgradeAt = now + between(20000, 40000, this.random)
     const action = this.gearPlan()?.action
-    if (!action || visibleMonsters(this.combatContext(now, this.position), 14).length) return false
+    if (!action || visibleMonsters(combatContext(this, now, this.position), 14).length) return false
     if (this.sitting) {
       this.session.sit(false)
       this.nextUpgradeAt = now + 600
@@ -2837,7 +2511,7 @@ export class Bot {
     const piece = this.gearPlan()?.refine
     if (!piece || piece.id !== original.id || piece.index !== original.index || this.zeny < 2000) return
     const before = piece.refine
-    await refineArmor(matchers => this.talkTo(npc.id, matchers), piece,
+    await refineArmor(matchers => talkTo(this, npc.id, matchers), piece,
       () => !this.crew.stopping && independent(this) && this.zeny >= 2000 && this.gearPlan()?.refine === piece)
     const after = this.inventory.get(piece.index)
     if (after?.id === piece.id && after.refine === before + 1) {
@@ -2995,15 +2669,15 @@ export class Bot {
 
   /** Survival on the way somewhere, and fighting back what picks on this bot. True when it did something. */
   defendOnTheWay(now) {
-    const survival = decideSurvival({ ...this.combatContext(now, this.position), traveling: true })
+    const survival = decideSurvival({ ...combatContext(this, now, this.position), traveling: true })
     if (survival && survival.type !== "waitDead") {
-      this.executeAction(survival, now)
+      executeAction(this, survival, now)
       return true
     }
     const attacked = [...this.aggroTargets].some(([mob, victim]) => victim === this.accountId && this.units.has(mob))
     if (attacked && now >= this.castingUntil) {
-      const action = decideAction(this.combatContext(now, this.position))
-      if (action) return this.executeAction(action, now)
+      const action = decideAction(combatContext(this, now, this.position))
+      if (action) return executeAction(this, action, now)
     }
     return false
   }
@@ -3084,7 +2758,7 @@ export class Bot {
 
   atKafra(npc, step) {
     return kafra(this, npc, step, {
-      keep: () => this.keptItems(), talk: (id, menus) => this.talkTo(id, menus), pause: ms => this.pause(ms), saveSoon: this.crew.saveSoon,
+      keep: () => this.keptItems(), talk: (id, menus) => talkTo(this, id, menus), pause: ms => this.pause(ms), saveSoon: this.crew.saveSoon,
     })
   }
 
@@ -3245,14 +2919,14 @@ export class Bot {
             return this.pause(between(700, 1000, this.random))
           }
         }
-        this.tickHomunculus(now, anchor)
+        tickHomunculus(this, now, anchor)
         if (now < this.castingUntil) return this.pause(300)
-        const action = decideAction(this.combatContext(now, anchor))
+        const action = decideAction(combatContext(this, now, anchor))
         if (action) {
-          this.executeAction(action, now)
+          executeAction(this, action, now)
           return this.pause(action.type === "useItem" ? 350 : between(600, 1000, this.random))
         }
-        if (this.maybeLoot()) return this.pause(800)
+        if (maybeLoot(this)) return this.pause(800)
         if (this.partyLagging(now)) return this.pause(1000)
         if (this.maxSp > 0 && this.sp / this.maxSp < 0.4 && !this.sitting) {
           this.session.sit(true)
@@ -3282,15 +2956,15 @@ export class Bot {
       return this.pause(600)
     }
     // An MVP squad picks up what the MVP dropped, once it is dead.
-    if (lead.kind === "mvp" && lead.stage === "loot" && !this.dead && this.maybeLoot()) return this.pause(800)
+    if (lead.kind === "mvp" && lead.stage === "loot" && !this.dead && maybeLoot(this)) return this.pause(800)
     // During a Hocus Pocus rolling phase on the event field, Tanks lure & hold live bait mobs at the Professor's
     // feet for SA_CLASSCHANGE while Bard/Dancer keep Bragi/SFY up and DPS hold fire until an MVP spawns!
     if (lead.kind === "hocus" && lead.stage === "roll" && !this.dead && this.map === errand.leader.map && this.position && errand.leader.position) {
       const leaderPos = livePosition(errand.leader, now) ?? errand.leader.position
-      const ctx = this.combatContext(now, leaderPos)
+      const ctx = combatContext(this, now, leaderPos)
       const survival = decideSurvival(ctx)
       if (survival && survival.type !== "waitDead") {
-        this.executeAction(survival, now)
+        executeAction(this, survival, now)
         return this.pause(survival.type === "useItem" ? 300 : 650)
       }
       const mobs = visibleMonsters(ctx, 28)
@@ -3301,7 +2975,7 @@ export class Bot {
         random: this.random,
       })
       if (hocusAction) {
-        if (hocusAction.type !== "wait") this.executeAction(hocusAction, now)
+        if (hocusAction.type !== "wait") executeAction(this, hocusAction, now)
         return this.pause(hocusAction.type === "wait" ? 900 : between(600, 950, this.random))
       }
     }
@@ -3444,7 +3118,7 @@ export class Bot {
         const healer = squad.some(bot => !bot.dead && bot.job.archetype === "support")
         if ((weak.length || (down.length && healer)) && now - errand.stageAt < 90000) {
           this.crew.activeHunt.waiting = true
-          if (this.maxSp > 0 && this.sp / this.maxSp < 0.6 && !this.sitting && !visibleMonsters(this.combatContext(now, here), 12).length) this.session.sit(true)
+          if (this.maxSp > 0 && this.sp / this.maxSp < 0.6 && !this.sitting && !visibleMonsters(combatContext(this, now, here), 12).length) this.session.sit(true)
           return this.pause(1500)
         }
         if (this.sitting) this.session.sit(false)
@@ -3591,18 +3265,18 @@ export class Bot {
           this.crew.trace("mvp.state", this.plan.name, { hp: mvp.hp, maxHp: mvp.maxHp, x: mvp.position.x, y: mvp.position.y, casting: mvp.castingUntil > now || undefined })
         }
         if (dodgeArea(this, now, here, undefined)) return this.pause(between(300, 450, this.random))
-        this.tickHomunculus(now, mvp?.position ?? here)
+        tickHomunculus(this, now, mvp?.position ?? here)
         if (now < this.castingUntil) return this.pause(250)
-        const action = squadAction(this.combatContext(now, mvp?.position ?? here), this.crew.controls, now)
+        const action = squadAction(combatContext(this, now, mvp?.position ?? here), this.crew.controls, now)
         if (action && intoArea(this, action, now)) {
           this.tickBranch = "hold: outside a monster's spell"
           return this.pause(300)
         }
         if (action) {
-          this.executeAction(action, now)
+          executeAction(this, action, now)
           return this.pause(action.type === "useItem" ? 300 : between(450, 700, this.random))
         }
-        if (this.maybeLoot()) return this.pause(800)
+        if (maybeLoot(this)) return this.pause(800)
         const toward = engageWalk(here, mvp?.position, this.crew.activeHunt.lastSeen)
         if (toward) {
           if (!mvp) this.tickBranch = "engage: to where the MVP was last seen"
@@ -3612,7 +3286,7 @@ export class Bot {
       }
       case "loot": {
         if (now - errand.stageAt < 25000) {
-          if (this.maybeLoot()) return this.pause(800)
+          if (maybeLoot(this)) return this.pause(800)
           this.crew.activeHunt.waiting = true
           return this.pause(1000)
         }
@@ -3715,7 +3389,7 @@ export class Bot {
     const failed = questFailed(giver, this.questLog)
     if (entry && (questDone(entry) || failed)) {
       // Its reward (EXP; Myu's hairpin) and the quest leaves the Quest Log; a spoiled favor only leaves it.
-      await this.talkTo(npc.id, giver.turnIn ? [giver.turnIn] : [], { repeatLast: true })
+      await talkTo(this, npc.id, giver.turnIn ? [giver.turnIn] : [], { repeatLast: true })
       await this.pause(1200)
       if (this.questLog.has(errand.id)) {
         if (++errand.tries > 3) return this.questGiveUp(now, "it did not take the quest back")
@@ -3738,7 +3412,7 @@ export class Bot {
     const item = giver.item
     const carried = item ? [...this.inventory.values()].reduce((sum, stack) => sum + (stack.id === item.id ? stack.count : 0), 0) : 0
     if (offered && item && carried >= item.count) {
-      await this.talkTo(npc.id, [giver.gather], { repeatLast: true })
+      await talkTo(this, npc.id, [giver.gather], { repeatLast: true })
       this.questNews(`gave ${name} ${item.count} of item ${item.id} for EXP.`)
       await this.pause(between(1000, 2000, this.random))
     }
@@ -3751,7 +3425,7 @@ export class Bot {
       errand.id = giver.quests[errand.count]
       errand.huntUntil = now + between(25 * 60000, 50 * 60000, this.random)
     }
-    await this.talkTo(npc.id, [giver.take(errand.count)], { repeatLast: true })
+    await talkTo(this, npc.id, [giver.take(errand.count)], { repeatLast: true })
     await this.pause(1200)
     if (!this.questLog.has(errand.id)) {
       if (++errand.tries > 2) return this.questGiveUp(now, `it gave no quest ${errand.id}`)
@@ -3774,10 +3448,10 @@ export class Bot {
     if (now - this.enteredMapAt < 2500) return this.pause(700)
     if (this.touchedNpc) return this.pause(500)
     if (this.map === "mosk_ship") {
-      const ctx = this.combatContext(now, this.position)
+      const ctx = combatContext(this, now, this.position)
       if (visibleMonsters(ctx, 22).length) {
         const action = decideAction(ctx)
-        if (action) this.executeAction(action, now)
+        if (action) executeAction(this, action, now)
         errand.query = true
         return this.pause(600)
       }
@@ -3874,10 +3548,10 @@ export class Bot {
     }
     if (step.type === "gather") {
       // Pick up drops before chasing another monster, or the bot leaves its quest materials behind.
-      if (this.maybeLoot()) return this.pause(800)
+      if (maybeLoot(this)) return this.pause(800)
       if (now < this.castingUntil) return this.pause(350)
-      const action = decideAction(this.combatContext(now, this.position))
-      if (action) { this.executeAction(action, now); return this.pause(between(650, 1000, this.random)) }
+      const action = decideAction(combatContext(this, now, this.position))
+      if (action) { executeAction(this, action, now); return this.pause(between(650, 1000, this.random)) }
       if (distance(livePosition(this, now), step) > 18 && walkToward(this, step)) return this.pause(800)
       walkRandom(this, this.random() < 0.5 ? step : this.position, 28)
       return this.pause(between(1000, 2200, this.random))
@@ -3896,7 +3570,7 @@ export class Bot {
       return this.pause(1000)
     }
     const before = this.adventureProgress[errand.story.key]
-    const result = await this.talkTo(npc.id, step.menus, { repeatLast: true, readDelay: true, inputs: step.inputs ?? [] })
+    const result = await talkTo(this, npc.id, step.menus, { repeatLast: true, readDelay: true, inputs: step.inputs ?? [] })
     errand.query = true
     if (!result.ok && errand.tries > (step.retryable ? 8 : 3)) return this.endErrand()
     // The first trip home includes a twenty-second sleep2 in quests_moscovia.txt.
@@ -3952,14 +3626,14 @@ export class Bot {
   }
 
   async huntField(now, anchor, giver) {
-    this.tickHomunculus(now, anchor)
+    tickHomunculus(this, now, anchor)
     if (now < this.castingUntil) return this.pause(300)
-    const action = decideAction(this.combatContext(now, anchor))
+    const action = decideAction(combatContext(this, now, anchor))
     if (action) {
-      this.executeAction(action, now)
+      executeAction(this, action, now)
       return this.pause(action.type === "useItem" ? 350 : between(600, 1000, this.random))
     }
-    if (this.maybeLoot()) return this.pause(800)
+    if (maybeLoot(this)) return this.pause(800)
     if (this.maxSp > 0 && this.sp / this.maxSp < 0.4 && !this.sitting) {
       this.session.sit(true)
       await this.pause(between(4000, 7000, this.random))
@@ -4079,14 +3753,14 @@ export class Bot {
           this.partySay(pick(lines.biolabCamp, this.random))
         }
         const camp = biolabCamps[errand.campIndex % biolabCamps.length]
-        this.tickHomunculus(now, camp)
+        tickHomunculus(this, now, camp)
         if (now < this.castingUntil) return this.pause(300)
-        const action = decideAction(this.combatContext(now, camp))
+        const action = decideAction(combatContext(this, now, camp))
         if (action) {
-          this.executeAction(action, now)
+          executeAction(this, action, now)
           return this.pause(action.type === "useItem" ? 300 : between(450, 750, this.random))
         }
-        if (this.maybeLoot()) return this.pause(700)
+        if (maybeLoot(this)) return this.pause(700)
         if (this.partyLagging(now)) return this.pause(900)
         if (distance(here, camp) > 8) {
           walkToward(this, camp)
@@ -4162,7 +3836,7 @@ export class Bot {
           walkToward(this, spot)
           return this.pause(between(700, 1000, this.random))
         }
-        const ctx = this.combatContext(now, spot)
+        const ctx = combatContext(this, now, spot)
         const mobs = visibleMonsters(ctx, 22)
         const mvp = mobs.find(m => isMvpMob(m.job))
         // Keep 1-2 normal bait mobs held by the Tank alive for SA_CLASSCHANGE; only pause Abracadabra for an MVP or 3+ mobs swarming camp!
@@ -4181,14 +3855,14 @@ export class Bot {
           if (now < this.castingUntil) return this.pause(300)
           const action = decideAction(ctx)
           if (action) {
-            this.executeAction(action, now)
+            executeAction(this, action, now)
             return this.pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
           }
           const nearestThreat = threats.sort((a, b) => distance(here, a.position) - distance(here, b.position))[0]
           if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) walkToward(this, nearestThreat.position)
           return this.pause(600)
         }
-        if (this.maybeLoot()) return this.pause(700)
+        if (maybeLoot(this)) return this.pause(700)
         const yellowGems = findItem(this.inventory, consumables.yellowGem)?.count ?? 0
         if (errand.casts >= hocusRules.maxCasts || yellowGems < 1) {
           this.partySay(pick(lines.partyReturn, this.random))
@@ -4203,14 +3877,14 @@ export class Bot {
             this.partySay(pick(lines.hocusStart, this.random))
           }
           const skillLv = Math.min(10, this.learnedSkills.get(skills.abracadabra) ?? 10)
-          this.executeAction({ type: "useSkill", skill: skills.abracadabra, level: skillLv, targetId: this.accountId }, now)
+          executeAction(this, { type: "useSkill", skill: skills.abracadabra, level: skillLv, targetId: this.accountId }, now)
           errand.casts++
           errand.lastRollAt = now
           return this.pause(between(1100, 1600, this.random))
         }
         // Let SP recover / teammates gather cleanly between rolls.
         const support = decideAction(ctx)
-        if (support) this.executeAction(support, now)
+        if (support) executeAction(this, support, now)
         return this.pause(1000)
       }
       case "disband":
@@ -4280,7 +3954,7 @@ export class Bot {
           walkToward(this, spot)
           return this.pause(between(700, 1000, this.random))
         }
-        const ctx = this.combatContext(now, spot)
+        const ctx = combatContext(this, now, spot)
         const mobs = visibleMonsters(ctx, 18)
         const threats = mobs.filter(m => isMvpMob(m.job) || distance(here, m.position) <= 10 || this.aggroTargets.has(m.id))
         if (threats.length) {
@@ -4288,7 +3962,7 @@ export class Bot {
           if (now < this.castingUntil) return this.pause(300)
           const action = decideAction(ctx)
           if (action) {
-            this.executeAction(action, now)
+            executeAction(this, action, now)
             return this.pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
           }
           const nearestThreat = threats.sort((a, b) => distance(here, a.position) - distance(here, b.position))[0]
@@ -4299,7 +3973,7 @@ export class Bot {
           errand.fightingSummon = false
           this.partySay(pick(lines.branchDown, this.random))
         }
-        if (this.maybeLoot()) return this.pause(750)
+        if (maybeLoot(this)) return this.pause(750)
         const itemId = errand.branchKind === "bloody" ? consumables.bloodyBranch : consumables.deadBranch
         const branchItem = findItem(this.inventory, itemId)
         if (errand.popped >= errand.maxPops || !branchItem) {
@@ -4310,13 +3984,13 @@ export class Bot {
         const squad = [this, ...companions]
         if (now - errand.lastPopAt >= 6000 && canPopNextBranch(ctx, mobs, squad, errand.branchKind)) {
           this.partySay(pick(lines.branchPop, this.random).replace("%b", errand.label))
-          this.executeAction({ type: "useItem", index: branchItem.index }, now)
+          executeAction(this, { type: "useItem", index: branchItem.index }, now)
           errand.popped++
           errand.lastPopAt = now
           return this.pause(2200)
         }
         const support = decideAction(ctx)
-        if (support) this.executeAction(support, now)
+        if (support) executeAction(this, support, now)
         return this.pause(1000)
       }
       case "disband":
@@ -4360,9 +4034,9 @@ export class Bot {
   async roamTick(){
     const leader=partyLeader(this)
     if(!leader || normalizeMapName(leader.map)!==this.map)return this.partyTick()
-    const now=Date.now(),ctx=this.combatContext(now,this.position)
+    const now=Date.now(),ctx=combatContext(this, now,this.position)
     const action=decideAction(ctx)
-    if(action)this.executeAction(action,now)
+    if(action)executeAction(this, action,now)
     else if(this.position && !this.sitting)walkRandom(this, this.position,12)
     return this.pause(1000)
   }
@@ -4377,7 +4051,7 @@ export class Bot {
       keep: () => this.keptItems(), occupied: () => this.occupiedPlayerPositions(),
       walk: spot => walkToward(this, spot), stopped: () => this.crew.stopping, later: this.crew.later,
     })) return this.pause(1200)
-    if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(this.combatContext(now,this.position),10).length) {
+    if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(combatContext(this, now,this.position),10).length) {
       // Not on the cell it came in on: bots arrive on the same few cells (the save point, a Warper's landing),
       // and every resting bot sat down where it stood, a dozen to a cell. It picks a free cell close by first.
       if (!this.sitting && this.position && this.findRestSpot(now)) return this.pause(700)
@@ -4400,15 +4074,15 @@ export class Bot {
     if (this.position && !this.dead && this.map !== normalizeMapName(homeZone.map) && now >= this.homeUnreachableUntil) {
       const attacker = [...this.aggroTargets].some(([mob, victim]) => victim === this.accountId && this.units.has(mob))
       if (attacker && now >= this.castingUntil) {
-        const action = decideAction(this.combatContext(now, this.position))
+        const action = decideAction(combatContext(this, now, this.position))
         if (action) {
-          this.executeAction(action, now)
+          executeAction(this, action, now)
           return this.pause(action.type === "useItem" ? 350 : 700)
         }
       }
-      const survival = decideSurvival({ ...this.combatContext(now, this.position), traveling: true })
+      const survival = decideSurvival({ ...combatContext(this, now, this.position), traveling: true })
       if (survival && survival.type !== "waitDead" && survival.type !== "respawn") {
-        this.executeAction(survival, now)
+        executeAction(this, survival, now)
         return this.pause(400)
       }
       if (await this.travelStep(homeZone.map, now)) return this.pause(between(600, 900, this.random))
@@ -4429,20 +4103,20 @@ export class Bot {
       // Real tactical Pre-Renewal hunting loop across all 59 fields & dungeons:
       // engages targets/clusters cleanly, loots promptly, sits safely when low SP, and pops Fly Wing
       // when a sector goes dry — just like a real RO player farming a map.
-      this.tickHomunculus(now, homeAnchor)
-      const combatCtx = this.combatContext(now, homeAnchor)
+      tickHomunculus(this, now, homeAnchor)
+      const combatCtx = combatContext(this, now, homeAnchor)
       const nearbyMobs = visibleMonsters(combatCtx, 15)
       if (nearbyMobs.length) this.lastMobSeenAt = now
       if (now >= this.castingUntil) {
         const action = decideAction(combatCtx)
         if (action) {
-          this.executeAction(action, now)
+          executeAction(this, action, now)
           return this.pause(action.type === "useItem" ? 350 : between(700, 1150, this.random))
         }
       } else {
         return this.pause(350)
       }
-      if (this.maybeLoot()) return this.pause(850)
+      if (maybeLoot(this)) return this.pause(850)
       // Sit briefly if low on SP between fights, standing right back up if a mob walks close.
       if (this.maxSp > 0 && this.sp / this.maxSp < 0.45 && !this.sitting && !visibleMonsters(combatCtx, 7).length) {
         this.session.sit(true)
@@ -4457,7 +4131,7 @@ export class Bot {
         this.lastFlyWingAt = now
         this.lastMobSeenAt = now
         if (this.random() < 0.25 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.huntFlyWing, this.random))
-        this.executeAction({ type: "useItem", index: flyWing.index }, now)
+        executeAction(this, { type: "useItem", index: flyWing.index }, now)
         return this.pause(between(1200, 2000, this.random))
       }
       const anchor = this.random() >= 0.45 ? homeAnchor : this.position
@@ -4558,9 +4232,9 @@ export class Bot {
       sightingsFor: this.crew.sightingsFor,
       pause: ms => this.pause(ms),
       livePosition: now => livePosition(this, now),
-      talkNpc: id => this.talkTo(id),
-      combatContext: (now, here) => this.combatContext(now, here),
-      executeAction: (action, now) => this.executeAction(action, now),
+      talkNpc: id => talkTo(this, id),
+      combatContext: (now, here) => combatContext(this, now, here),
+      executeAction: (action, now) => executeAction(this, action, now),
       walkRandom: (center, radius) => walkRandom(this, center, radius),
       walkToward: goal => walkToward(this, goal),
     })
@@ -4610,7 +4284,7 @@ export class Bot {
           const settings = this.companion?.settings
           const now = Date.now()
           const owner = partyLeader(this)
-          const recovery = settings && companionRecovery(this.combatContext(now, this.position), {
+          const recovery = settings && companionRecovery(combatContext(this, now, this.position), {
             settings, owner, besideOwner: Boolean(owner && normalizeMapName(owner.map) === this.map),
             resting: this.worldResting, castingUntil: this.castingUntil,
           })
@@ -4622,7 +4296,7 @@ export class Bot {
             await this.pause(900)
           } else if (recovery) {
             this.worldResting = true
-            this.executeAction(recovery, now)
+            executeAction(this, recovery, now)
             await this.pause(450)
           } else {
             this.worldResting = false

@@ -12,6 +12,7 @@ import {
 } from "../navigation.mjs"
 import { isCastleMap } from "../siege.mjs"
 import { livePosition } from "./place.mjs"
+import { combatContext, executeAction } from "./actions.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -186,7 +187,7 @@ export function escapeWhenCornered(bot, now) {
   if (bot.dead || bot.job.archetype !== "support" || now - bot.lastHitAt > 2500 || now - (bot.lastEscapeAt ?? 0) < 12000) return false
   if (now < bot.castingUntil || !bot.position) return false
   const here = livePosition(bot, now) ?? bot.position
-  if (visibleMonsters(bot.combatContext(now, here), 2).length < 2) return false
+  if (visibleMonsters(combatContext(bot, now, here), 2).length < 2) return false
   const friendNear = [...(bot.party?.members.values() ?? [])].some(member => {
     if (member.accountId === bot.accountId || member.dead || member.map !== bot.map) return false
     const at = bot.units.get(member.accountId)?.position ?? (member.x || member.y ? member : undefined)
@@ -204,7 +205,7 @@ export function escapeWhenCornered(bot, now) {
   bot.lastEscapeAt = now
   if (bot.crew.activeHunt) bot.crew.trace("escape", bot.plan.name, { map: bot.map, x: Math.round(here.x), y: Math.round(here.y), by: action.skill === skills.teleport ? "teleport" : action.type === "useItem" ? "fly wing" : "safety wall" })
   bot.tickBranch = "cornered: escape"
-  bot.executeAction(action, now)
+  executeAction(bot, action, now)
   return true
 }
 
@@ -250,7 +251,7 @@ export function dodgeArea(bot, now, here, towards) {
     if (crew.activeHunt) crew.trace("dodge", bot.plan.name, { skill: danger.skill, map: bot.map, x: Math.round(here.x), y: Math.round(here.y), to: `${safe.x},${safe.y}`, ms: Math.max(0, danger.until - now) })
   }
   bot.tickBranch = "dodge"
-  bot.executeAction({ type: "move", x: safe.x, y: safe.y }, now)
+  executeAction(bot, { type: "move", x: safe.x, y: safe.y }, now)
   return true
 }
 

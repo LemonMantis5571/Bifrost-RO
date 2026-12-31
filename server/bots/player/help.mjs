@@ -8,6 +8,7 @@ import { distance } from "../navigation.mjs"
 import { between } from "../random.mjs"
 import { forbiddenInCastle, isCastleMap } from "../siege.mjs"
 import { handleCommand, withParty } from "./chat.mjs"
+import { combatContext, executeAction } from "./actions.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -153,11 +154,11 @@ export function openBuffOrder(bot, ctx) {
  * @param {Bot} bot
  */
 export function playOn(bot, now) {
-  if (!bot.encoreUntil || visibleMonsters(bot.combatContext(now, bot.position), 7).length) return false
+  if (!bot.encoreUntil || visibleMonsters(combatContext(bot, now, bot.position), 7).length) return false
   const performing = now < bot.performingUntil
   if (performing && now < bot.encoreUntil) return true
   bot.encoreUntil = 0
-  if (performing && bot.learnedSkills.has(skills.adaptation)) bot.executeAction({ type: "useSkill", skill: skills.adaptation, level: 1, targetId: bot.accountId, tag: "cancelSong" }, now)
+  if (performing && bot.learnedSkills.has(skills.adaptation)) executeAction(bot, { type: "useSkill", skill: skills.adaptation, level: 1, targetId: bot.accountId, tag: "cancelSong" }, now)
   return performing
 }
 
@@ -168,9 +169,9 @@ export function playOn(bot, now) {
 export function serveBuffOrder(bot, now) {
   if (!bot.position || bot.dead) return false
   if (!bot.buffOrders.length) return playOn(bot, now)
-  const ctx = bot.combatContext(now, bot.position)
+  const ctx = combatContext(bot, now, bot.position)
   if (!ctx.buffOrder) return playOn(bot, now)
   const action = now >= bot.castingUntil && orderedBuff(ctx, partyAllies(ctx))
-  if (action) bot.executeAction(action, now)
+  if (action) executeAction(bot, action, now)
   return true
 }
