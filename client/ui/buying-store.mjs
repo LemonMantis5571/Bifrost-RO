@@ -281,7 +281,8 @@ export function createSearchStore({ state, locale, assets, session, worldApi, on
       return
     }
     statusNote = ""
-    session.searchStore({ searchType, minPrice, maxPrice, items: ids })
+    // A maximum of 0 means none here, but rAthena swaps the two when the maximum is the lower one (searchstore_query).
+    session.searchStore({ searchType, minPrice, maxPrice: minPrice && !maxPrice ? highestPrice : maxPrice, items: ids })
   }
 
   async function render() {

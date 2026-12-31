@@ -131,6 +131,10 @@ test("the catalog finds an item by its name, which it looks up in the Atlas", as
   await drawn()
   assert.deepEqual(asked, ["search?q=red%20%26&kind=item&offset=0"])
   assert.deepEqual(sent, [["searchStore", { searchType: 0, minPrice: 0, maxPrice: 0, items: [501, 502] }]])
+  enter(fields(ui.searchStore.minPrice)[0], "10")
+  button(ui.searchStore.search).click()
+  await drawn()
+  assert.deepEqual(sent.at(-1), ["searchStore", { searchType: 0, minPrice: 10, maxPrice: 99990000, items: [501, 502] }], "or the server would take the 10 for the highest price")
 })
 
 test("a store the catalog found is located, more are asked for while there are more, and closing ends the search once", async () => {
