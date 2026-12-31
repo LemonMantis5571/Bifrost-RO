@@ -12,6 +12,7 @@ import type { GameSession } from "../session.mjs"
 import type { GameState } from "../state.mjs"
 import type { Locale } from "../i18n.mjs"
 import type { Scene } from "../render/scene.mjs"
+import type { createSkillbar } from "../ui/skillbar.mjs"
 
 /** What the page has only later, or only for a while. */
 export interface Later {
@@ -46,6 +47,7 @@ export interface Parts {
   requests: any[]
   scene: Scene
   session: GameSession
+  skillbar: ReturnType<typeof createSkillbar>
   state: GameState
   /** Says something to the player in the chat. */
   tell: (text: string) => void
