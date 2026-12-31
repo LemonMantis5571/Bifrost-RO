@@ -97,4 +97,8 @@ test("what the player is filling in stays while others post to the board", async
   state.apply({ type: "bookingAdded", ad: ad(6, "Bob") })
   assert.notEqual(field("job2"), before, "the board was drawn anew")
   assert.deepEqual(["searchLevel", "searchJob", "postLevel", "job2"].map(name => field(name).value), ["70", "8", "65", "7"])
+  choose("postPlace", payon)
+  choose("job0", 9)
+  state.apply({ type: "bookingRemoved", index: 6 })
+  assert.deepEqual(["postLevel", "postPlace", "job0", "job2"].map(name => field(name).value), ["65", String(payon), "9", "7"], "in whichever order it was filled in")
 })

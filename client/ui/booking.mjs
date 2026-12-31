@@ -93,8 +93,9 @@ export function createBooking({ state, locale, session, onWhisper }) {
     const jobs = Array.from({ length: bookingJobLimit }, (_, slot) => select(jobOptions(words.noJob), editing.jobs[slot] ?? -1, words.wanted(slot + 1), `job${slot}`))
     const chosenJobs = () => jobs.map(choose => Number(choose.value)).filter(job => job >= 0)
     // What is chosen is kept while the board redraws under it (others post and take down all the time).
-    for (const choose of jobs) choose.addEventListener("change", () => { draft = { ...editing, jobs: jobs.map(entry => Number(entry.value)) } })
+    const wanted = () => jobs.map(entry => Number(entry.value))
     if (mine) {
+      for (const choose of jobs) choose.addEventListener("change", () => { draft = { ...editing, jobs: wanted() } })
       return el("section", { class: "booking-own" },
         el("h4", { textContent: words.yourEntry }),
         el("p", { textContent: words.entryLine(mine.level, mapOf(mine.map)) }),
@@ -106,9 +107,9 @@ export function createBooking({ state, locale, session, onWhisper }) {
     const level = el("input", { name: "postLevel", class: "input num small", type: "number", min: 1, max: 99, value: editing.level, "aria-label": words.partyLevel })
     level.addEventListener("keydown", event => event.stopPropagation())
     const place = select(placeOptions(), editing.map, words.place, "postPlace")
-    const keep = () => { draft = { level: Number(level.value), map: Number(place.value), jobs: jobs.map(entry => Number(entry.value)) } }
+    const keep = () => { draft = { level: Number(level.value), map: Number(place.value), jobs: wanted() } }
     level.addEventListener("input", keep)
-    place.addEventListener("change", keep)
+    for (const choose of [place, ...jobs]) choose.addEventListener("change", keep)
     return el("section", { class: "booking-own" },
       el("h4", { textContent: words.post }),
       el("div", { class: "booking-post" },
