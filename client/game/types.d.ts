@@ -66,6 +66,8 @@ export interface Parts {
   showEmotion: (id: number) => void
   skillbar: ReturnType<typeof createSkillbar>
   state: GameState
+  /** Saves a picture of the game, or of the whole page (client/game/capture.mjs). */
+  takeScreenshot: (withWindows?: boolean) => void
   /** Says something to the player in the chat. */
   tell: (text: string) => void
   toggles: ReturnType<typeof createToggles>

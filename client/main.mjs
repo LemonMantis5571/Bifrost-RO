@@ -46,6 +46,7 @@ import { createRequests } from "./game/requests.mjs"
 import { showSigns } from "./game/signs.mjs"
 import { tellFeedback } from "./game/feedback.mjs"
 import { createItemActions } from "./game/items.mjs"
+import { listenToKeys } from "./game/keyboard.mjs"
 import { createServerQuestions } from "./game/questions.mjs"
 import { snapshot } from "./game/snapshot.mjs"
 import { createSpeech } from "./game/speech.mjs"
@@ -490,42 +491,8 @@ async function start() {
   game.controls = createControls({
     canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem,
   })
-  // The windows that have a key say which in their title bar and on their button.
-  const keyedWindows = ["inventory", "equipment", "status", "skills", "quests", "party", "guild", "battleground", "leveling", "options", "emotions", "chatroom", "cart", "homunculus", "pet", "mercenary", "booking", "worldmap"]
-  const showKeys = bindings => {
-    for (const name of keyedWindows) windows[name].setHint(bindings[name])
-    game.hud.setShortcuts(bindings)
-  }
-  showKeys(keys.bindings)
-  keys.onChange(showKeys)
+  listenToKeys({ state, keys, game, windows, tell, takeScreenshot })
   uiRoot.append(...Object.values(windows).map(window => window.root), windows.battleground.scoreboard)
-
-  addEventListener("keydown", event => {
-    if (game.hud.chatFocused || game.hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
-    const action = keys.actionFor(event)
-    if (keyedWindows.includes(action)) {
-      event.preventDefault()
-      if (action === "cart" && !state.cart && !windows.cart.isOpen) tell(ui.cart.none)
-      else windows[action].toggle()
-    } else if (action?.startsWith("macro")) {
-      // Alt+1 to Alt+0: the line set for it in the Emotions window, sent as if typed.
-      event.preventDefault()
-      game.hud.send(windows.emotions.macro(Number(action.slice(5)) - 1))
-    } else if (event.key === "Enter") {
-      event.preventDefault()
-      game.hud.focusChat()
-    }
-  })
-
-  // The original client saves a picture of the game with Print Screen. Windows hands the page only the key's
-  // release, so the picture is taken then; it is the game world, without the page's windows and chat.
-  addEventListener("keyup", event => {
-    if (game.hud.root.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
-    const action = keys.actionFor(event)
-    if (action !== "screenshot" && action !== "screenshotWindows") return
-    event.preventDefault()
-    takeScreenshot(action === "screenshotWindows")
-  })
 
   setInterval(() => {
     const cell = scene.selfCell
