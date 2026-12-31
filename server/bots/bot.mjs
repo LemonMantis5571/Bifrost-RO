@@ -8,7 +8,7 @@ import { applyWorldCommand, buildWorldView, handleWorldTradeEvent } from "./comp
 import { workshop, workshopEvent, workshopTick, workshopTrip } from "./workshop.mjs"
 import { careerJob, train, trainingGround } from "./careers.mjs"
 import { marketEvent, marketTick, merchants, purchaseReceipt } from "./market.mjs"
-import { chooseLifeGoal, createLife, memoryGreeting, remember } from "../world/life.mjs"
+import { chooseLifeGoal, createLife, remember } from "../world/life.mjs"
 import { kafra, shop } from "./services.mjs"
 import { talkNpc } from "./dialogue.mjs"
 import { isWalkableType } from "../../client/formats/gat.mjs"
@@ -43,8 +43,8 @@ import {
 } from "./quests.mjs"
 import { routineRole } from "./world.mjs"
 import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdventureProgress } from "./adventures.mjs"
-import { lines, parseCommand, readableChat, socialReply } from "./social.mjs"
-import { buffOrder, listBuffs, readBuffRequest, shareBuffs, supportBuffs } from "./buffs.mjs"
+import { lines, readableChat } from "./social.mjs"
+import { buffOrder, listBuffs, shareBuffs, supportBuffs } from "./buffs.mjs"
 import {
   canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, searchWaypoints,
   spawnArea, worldHuntRules,
@@ -52,7 +52,7 @@ import {
 import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
 import { emperiumId, forbiddenInCastle, isCastleMap, siegeEnemy, siegeView } from "./siege.mjs"
-import { castleWaypoint, emperiumSpots, parseGuildOrder } from "./castles.mjs"
+import { castleWaypoint } from "./castles.mjs"
 import {
   blockedForMs, edgeKey, nearestSpot, planWorldRoute, renewRoute, stepFailing, worldCostsFrom,
 } from "./travel.mjs"
@@ -68,6 +68,10 @@ import {
 } from "./player/statuses.mjs"
 import { clearWalk, livePosition, onMapEntered, raiseWalls, setGrid } from "./player/place.mjs"
 import { sample, traceAction, traceEvent } from "./player/trace.mjs"
+import {
+  chat, greet, handleCommand, onGuildChat, onGuildInvite, onPartyChat, onPartyInvite, onPublicChat, onWhisper,
+  partyLeader, withParty,
+} from "./player/chat.mjs"
 
 // Landmark NPC sprites in Prontera / Alberta / Endless Tower.
 const npcSprites = {
@@ -442,7 +446,7 @@ export class Bot {
   pause(ms, { fixed = false } = {}) {
     const scale = fixed ? 1 : adaptiveTickScale({
       hasHuman: Boolean(this.map && this.crew.humanMaps.has(this.map)),
-      inHumanParty: this.withParty(),
+      inHumanParty: withParty(this),
       inActiveEvent: this.plan.role === "battleground"
         || Boolean(this.guildOrder)
         || ["mvp", "biolab", "hocus", "branch"].includes(this.errand?.kind)
@@ -627,7 +631,7 @@ export class Bot {
       case "tradeLocked":
       case "tradeCancelled":
       case "tradeDone":
-        handleWorldTradeEvent(this, event, now, this.partyLeader())
+        handleWorldTradeEvent(this, event, now, partyLeader(this))
         break
       case "makingResult":
       case "makableItems": workshopEvent(this, event, now); break
@@ -807,7 +811,7 @@ export class Bot {
               member.y = pos.y
             }
           }
-          if (event.name) this.greet(event)
+          if (event.name) greet(this, event)
         }
         if (event.kind === 8 && this.homun && this.homun.gid === event.id && pos) {
           this.homun.position = pos
@@ -1074,7 +1078,7 @@ export class Bot {
         }
         break
       case "party": {
-        const prevLeader = this.partyLeader()
+        const prevLeader = partyLeader(this)
         const prev = this.party?.members ?? new Map()
         const members = new Map()
         for (const m of event.members) {
@@ -1092,7 +1096,7 @@ export class Bot {
         }
         const wasInParty = Boolean(this.party)
         this.party = { name: event.name, members }
-        const nextLeader = this.partyLeader()
+        const nextLeader = partyLeader(this)
         if (!wasInParty || prevLeader?.map !== nextLeader?.map) this.wake()
         // rAthena keeps a party over a sign-out: a hunting party of bots that a stopped host left behind is
         // left at sign-in. A party with a player in it is kept, online or not.
@@ -1104,7 +1108,7 @@ export class Bot {
         break
       }
       case "partyMember": {
-        const prevLeader = this.partyLeader()
+        const prevLeader = partyLeader(this)
         if (!this.party) this.party = { name: event.name, members: new Map() }
         const m = event.member
         const old = this.party.members.get(m.accountId)
@@ -1118,7 +1122,7 @@ export class Bot {
           x: m.x || m.y ? m.x : (sameMap ? (old.x ?? 0) : 0),
           y: m.x || m.y ? m.y : (sameMap ? (old.y ?? 0) : 0),
         })
-        const nextLeader = this.partyLeader()
+        const nextLeader = partyLeader(this)
         if (prevLeader?.map !== nextLeader?.map) this.wake()
         break
       }
@@ -1260,10 +1264,10 @@ export class Bot {
         }
         break
       case "guildChat":
-        this.onGuildChat(event)
+        onGuildChat(this, event)
         break
       case "guildInvite":
-        this.onGuildInvite(event)
+        onGuildInvite(this, event)
         break
       case "guildInfo":
       case "guildBelong":
@@ -1289,16 +1293,16 @@ export class Bot {
         }
         break
       case "partyInvite":
-        this.onPartyInvite(event)
+        onPartyInvite(this, event)
         break
       case "partyChat":
-        this.onPartyChat(event)
+        onPartyChat(this, event)
         break
       case "whisper":
-        this.onWhisper(event)
+        onWhisper(this, event)
         break
       case "chat":
-        if (!event.self) this.onPublicChat(event)
+        if (!event.self) onPublicChat(this, event)
         break
       case "message": {
         if (event.channel === "system" && event.text === "Wait for your party leader to open this challenge.") this.hallUnavailable = true
@@ -1414,75 +1418,9 @@ export class Bot {
     this.session.turn(facingDirection(this.position, targetPos))
   }
 
-  greet(unit) {
-    if (this.plan.role === "battleground") return
-    if (this.crew.names.has(unit.name) || this.crew.greeted.has(unit.name) || this.plan.role === "hunter" || this.withParty()) return
-    if (!this.position || !unit.to || distance(this.position, unit.to) > 10 || this.random() > 0.55) return
-    if (!this.crew.pacerFor(this.map).take(this.plan.name)) return
-    this.crew.greeted.add(unit.name)
-    this.crew.later(() => {
-      if (this.withParty()) return
-      this.face(unit.to)
-      this.session.emote(emotes.music)
-      this.say(pick(lines.greetings, this.random).replace("%s", unit.name))
-    }, between(1200, 3500, this.random))
-  }
-
-  // A player's guild invitation: a bot in no guild joins and fights for it in the War of Emperium. Battleground
-  // bots fight for whichever team the queue gives them, so they stay out of guilds as they do of parties.
-  onGuildInvite(event) {
-    const accept = this.plan.role !== "battleground" && !this.guildId
-      && (!this.crew.guilds?.isBotGuild(event.guildId) || (!this.companion?.owner && !this.companion?.pending && !this.party))
-    this.session.guildReply(event.guildId, accept)
-    // rAthena's guild_member_added sends belonginfo before its cached member position is always ready.
-    // Ask for confirmed guild information after the join rather than treating an accepted invite as proof.
-    if (accept) this.crew.later(() => {
-      this.session.guildMenu()
-      this.session.guildPage(0)
-    }, 1000)
-
-    if (accept) this.crew.later(() => this.say(pick(lines.guildJoin, this.random)), between(1500, 3500, this.random))
-  }
-
-  onPartyInvite(event) {
-    // Battleground bots fight for whichever team the queue gives them, so they stay out of parties.
-    if (this.plan.role === "battleground") {
-      this.session.partyReply(event.partyId, false)
-      return
-    }
-    // A hunting party of bots this bot was asked into (`#leadParty`).
-    if (this.invitedTo && event.name === this.invitedTo && this.errand?.kind === "member") {
-      this.invitedTo = undefined
-      if (this.party) this.session.partyLeave()
-      this.session.partyReply(event.partyId, true)
-      this.crew.later(() => this.session.emote(emotes.ok), between(500, 1500, this.random))
-      return
-    }
-    // Any other invitation is a player's: it comes before a hunt with bots.
-    if (this.errand?.kind === "party" || this.errand?.kind === "member") this.endErrand()
-    // Accept party invites from players! If already in a party, leave the old one only if leader is offline.
-    if (this.party) {
-      const leader = this.partyLeader()
-      if (leader && leader.online && !this.crew.names.has(leader.name)) {
-        this.session.partyReply(event.partyId, false)
-        return
-      }
-      this.session.partyLeave()
-    }
-    this.session.partyReply(event.partyId, true)
-    this.partyOrder = "follow"
-    this.stance = "balanced"
-    this.wake()
-    this.crew.later(() => {
-      if (!this.party) return
-      this.session.emote(emotes.ok)
-      if (this.crew.partyPacer.take(this.plan.name)) this.partySay(pick(lines.partyJoin, this.random))
-    }, between(700, 1800, this.random))
-  }
-
   // Bifrost's host-side controls operate through this bot's ordinary packets, never by editing live inventory rows.
   worldView() {
-    return buildWorldView(this, this.partyLeader())
+    return buildWorldView(this, partyLeader(this))
   }
 
   worldPulse(companion, savedLife) {
@@ -1498,7 +1436,7 @@ export class Bot {
       this.worldLeaveAt = Date.now()
       this.session.partyLeave()
     }
-    const actualLeader = this.partyLeader()
+    const actualLeader = partyLeader(this)
     if (companion?.owner && actualLeader && !this.crew.names.has(actualLeader.name) && actualLeader.accountId !== companion.owner.accountId && Date.now() - (this.worldLeaveAt ?? 0) > 3000) {
       this.worldLeaveAt = Date.now()
       this.session.partyLeave()
@@ -1515,9 +1453,9 @@ export class Bot {
       inTown,
       resting: this.sitting,
       bagFull: this.maxWeight > 0 && this.weight / this.maxWeight > 0.45,
-      canQuest: !this.withParty(),
+      canQuest: !withParty(this),
     }, now)
-    if (this.withParty()) this.worldExplore = undefined
+    if (withParty(this)) this.worldExplore = undefined
     if (now >= this.foundingUntil && goal !== previousGoal && goal === "explore" && !this.party && !this.errand && this.hp > this.maxHp * 0.6 && this.weight < this.maxWeight * 0.45) {
       const cost = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 4 })
       // Never without potions, and never where it keeps dying: Lighthalzen's bots set out with none and died over and over.
@@ -1544,7 +1482,7 @@ export class Bot {
         this.worldNews.push({ kind: "discovery", map: this.map, text: `reached ${this.crew.mapName(this.map)} for the first time.` })
       }
     }
-    const leader = this.partyLeader()
+    const leader = partyLeader(this)
     if (!leader) this.lastRememberedLeader = undefined
     if (leader && leader.name !== this.plan.name && leader.name !== this.lastRememberedLeader) {
       remember(this.life, { kind: "party", who: leader.name, map: this.map }, now)
@@ -1553,142 +1491,7 @@ export class Bot {
   }
 
   async worldCommand(command) {
-    return applyWorldCommand(this, command, this.partyLeader(), (order, from) => this.handleCommand(order, from))
-  }
-
-  llmContext() {
-    return {
-      name: this.plan.name,
-      job: this.plan.job,
-      level: this.plan.level ?? 85,
-      map: this.map,
-      role: this.plan.role,
-      inParty: Boolean(this.withParty()),
-      inBattleground: isBattlegroundMap(this.map),
-      summary: this.life?.memories?.slice(-2).map(m => `${m.kind}${m.map ? ` in ${m.map}` : ""}`).join(", "),
-    }
-  }
-
-  onGuildChat(event) {
-    if (!this.guildId || this.plan.role === "battleground") return
-    const order = parseGuildOrder(event.text, this.plan.name, [...this.crew.names])
-    if (!order) {
-      const stripped = event.text.includes(" : ") ? event.text.slice(event.text.indexOf(" : ") + 3).trim() : event.text.trim()
-      const speaker = event.text.includes(" : ") ? event.text.slice(0, event.text.indexOf(" : ")).trim() : "Guildmate"
-      if (!this.crew.names.has(speaker) && this.crew.llmConfig.enabled && stripped && (stripped.toLowerCase().includes(this.plan.name.toLowerCase()) || this.random() < 0.25)) {
-        this.crew.llm.ask({ bot: this.llmContext(), speaker, text: stripped, channel: "guild" }).then(reply => {
-          if (reply && !this.crew.stopping && this.crew.partyPacer.take(this.plan.name)) this.session.guildSay(this.plan.name, reply)
-        }).catch(() => {})
-      }
-      return
-    }
-    if (order.action === "cancel") {
-      if (this.guildOrder?.automatic || this.crew.guilds?.isBotGuild(this.guildId)) this.declinedWar = true
-      this.guildOrder = undefined
-    } else if (order.action === "retreat") {
-      this.guildOrder = { action: "retreat", map: "prontera", point: { x: 156, y: 185 } }
-    } else {
-      const sender = [...this.units.values()].find(unit => unit.name === order.sender && unit.guildId === this.guildId)
-      const previousMap = order.action === "rally" && sender ? this.map : this.guildOrder?.map
-      const map = order.map ?? previousMap ?? (sender ? this.map : undefined)
-      const point = order.point ?? (order.action === "rally" ? sender?.position : emperiumSpots[map])
-      if (!isCastleMap(map) || !point || (order.action === "rally" && !order.point && map !== this.map)) {
-        this.session.guildSay(this.plan.name, "Use siege <castle>, defend <castle>, rally <castle> <x> <y>, retreat, or cancel.")
-        return
-      }
-      this.guildOrder = { action: order.action, map, point: { ...point } }
-    }
-    this.route = undefined
-    this.target = undefined
-    if (this.position && !this.dead) this.session.move(this.position.x, this.position.y)
-    if (this.sitting) this.session.sit(false)
-    if (this.crew.partyPacer.take(this.plan.name)) this.session.guildSay(this.plan.name, this.guildOrder
-      ? `${this.guildOrder.action}: ${this.guildOrder.map}.` : "Guild order cancelled.")
-    this.crew.log(`${this.plan.name}: guild order ${order.action}${this.guildOrder ? ` ${this.guildOrder.map}` : ""}.`)
-    this.wake()
-  }
-
-  onPartyChat(event) {
-    if (event.accountId === this.accountId) return
-    const sender = this.party?.members.get(event.accountId)
-    if (sender && this.crew.names.has(sender.name)) return
-    // Orders are the leader's; a buff anyone in the party may ask for.
-    const cmd = parseCommand(event.text, [...this.crew.names])
-    if (cmd && (cmd.action === "buff" || event.accountId === this.partyLeader()?.accountId)) {
-      if (cmd.targetBot && cmd.targetBot.toLowerCase() !== this.plan.name.toLowerCase()) return
-      this.handleCommand(cmd, sender?.name)
-      return
-    }
-    if (!this.crew.llmConfig.enabled) return
-    const stripped = event.text.includes(" : ") ? event.text.slice(event.text.indexOf(" : ") + 3).trim() : event.text.trim()
-    const speaker = sender?.name || (event.text.includes(" : ") ? event.text.slice(0, event.text.indexOf(" : ")).trim() : "Teammate")
-    const mentionsMe = stripped.toLowerCase().includes(this.plan.name.toLowerCase())
-    if (stripped && (mentionsMe || this.random() < 0.35)) {
-      this.crew.llm.ask({ bot: this.llmContext(), speaker, text: stripped, channel: "party" }).then(reply => {
-        if (reply && !this.crew.stopping && (mentionsMe || this.crew.partyPacer.take(this.plan.name))) this.partySay(reply)
-      }).catch(() => {})
-    }
-  }
-
-  onWhisper(event) {
-    if (this.crew.names.has(event.from)) return
-    const cmd = parseCommand(event.text, [...this.crew.names])
-    const member = cmd?.action === "buff" && [...this.party?.members.values() ?? []].some(m => m.name === event.from)
-    if (cmd && this.party && (member || event.from === this.partyLeader()?.name)) {
-      this.handleCommand(cmd, event.from, true)
-      return
-    }
-    if (cmd?.action === "buff") {
-      const asker = [...this.units.values()].find(unit => unit.kind === 0 && unit.name === event.from)
-      this.session.whisper(event.from, this.helpWhisperer(readBuffRequest(event.text, this.crew.names), asker))
-      return
-    }
-    if (cmd?.action === "help") {
-      this.session.whisper(event.from, lines.helpReply)
-      return
-    }
-    const fallback = () => (this.life && memoryGreeting(this.life, event.from)) || socialReply(event.text, this.plan.name, this.plan.job, this.random)
-    if (this.crew.llmConfig.enabled) {
-      this.crew.llm.ask({ bot: this.llmContext(), speaker: event.from, text: event.text, channel: "whisper" }).then(reply => {
-        const text = reply || fallback()
-        if (text && !this.crew.stopping) this.session.whisper(event.from, text)
-      }).catch(() => {
-        const text = fallback()
-        if (text && !this.crew.stopping) this.session.whisper(event.from, text)
-      })
-      return
-    }
-    const reply = fallback()
-    if (reply) {
-      this.crew.later(() => this.session.whisper(event.from, reply), between(800, 2000, this.random))
-    }
-  }
-
-  onPublicChat(event) {
-    const speaker = this.units.get(event.id)
-    if (!speaker || speaker.kind !== 0 || this.crew.names.has(speaker.name)) return
-    if (!this.position || !speaker.position || distance(this.position, speaker.position) > 7) return
-    if (this.onBuffRequest(event, speaker) || this.withParty()) return
-    const mentionsMe = event.text.toLowerCase().includes(this.plan.name.toLowerCase())
-    if (!mentionsMe && this.random() > 0.35) return
-    if (this.crew.llmConfig.enabled) {
-      if (!this.crew.pacerFor(this.map).take(this.plan.name)) return
-      const stripped = event.text.includes(" : ") ? event.text.slice(event.text.indexOf(" : ") + 3).trim() : event.text.trim()
-      this.crew.llm.ask({ bot: this.llmContext(), speaker: speaker.name, text: stripped, channel: "public" }).then(reply => {
-        const text = reply || socialReply(event.text, this.plan.name, this.plan.job, this.random)
-        if (!text || this.crew.stopping || this.withParty()) return
-        this.face(speaker.position)
-        this.say(text)
-      }).catch(() => {})
-      return
-    }
-    const reply = socialReply(event.text, this.plan.name, this.plan.job, this.random)
-    if (!reply || !this.crew.pacerFor(this.map).take(this.plan.name)) return
-    this.crew.later(() => {
-      if (this.withParty()) return
-      this.face(speaker.position)
-      this.say(reply)
-    }, between(1000, 2600, this.random))
+    return applyWorldCommand(this, command, partyLeader(this), (order, from) => handleCommand(this, order, from))
   }
 
   /** Whether this bot has one of the buffs players ask for: it knows it, its owner allows it and so does the map. */
@@ -1737,7 +1540,7 @@ export class Bot {
 
   /** Whether this bot can stop for a player outside its party. */
   freeToHelp() {
-    return !this.dead && !this.session.idle && Boolean(this.position) && !this.withParty() && !this.errand && !this.guildOrder
+    return !this.dead && !this.session.idle && Boolean(this.position) && !withParty(this) && !this.errand && !this.guildOrder
       && !this.busyDialog && !this.marketOpen && !this.worldTrade && this.plan.role !== "battleground"
       && !isCastleMap(this.map) && Date.now() - this.lastHitAt > 5000
   }
@@ -1758,7 +1561,7 @@ export class Bot {
     const { request, named } = heard
     if (this.party?.members.has(speaker.id)) {
       if (named && named !== this.plan.name) return true
-      this.handleCommand({ action: "buff", targetBot: named, raw: heard.line }, speaker.name)
+      handleCommand(this, { action: "buff", targetBot: named, raw: heard.line }, speaker.name)
       return true
     }
     heard.handled ??= this.findHelper(request, speaker, named)
@@ -1792,148 +1595,6 @@ export class Bot {
     if (!asker?.position || distance(asker.position, this.position) > 9) return "Come and stand by me, then ask again."
     this.orderBuffs(buffs, { askerId: asker.id })
     return `${listBuffs(buffs)}, coming up!`
-  }
-
-  handleCommand(cmd, fromName, viaWhisper = false) {
-    const now = Date.now()
-    const reply = text => {
-      if (viaWhisper && fromName) this.session.whisper(fromName, text)
-      else if (this.crew.partyPacer.take(this.plan.name) || cmd.targetBot) this.partySay(text)
-    }
-    switch (cmd.action) {
-      case "follow":
-        this.partyOrder = "follow"
-        this.portalRequested = false
-        if (this.sitting) this.session.sit(false)
-        this.session.emote(emotes.ok)
-        reply("Following!")
-        break
-      case "stay":
-        this.partyOrder = "stay"
-        this.portalRequested = false
-        this.session.emote(emotes.nod)
-        reply("Holding position here.")
-        break
-      case "sit":
-        this.partyOrder = "sit"
-        this.portalRequested = false
-        if (!this.sitting) this.session.sit(true)
-        reply("Taking a seat.")
-        break
-      case "stand":
-        this.partyOrder = "stay"
-        if (this.sitting) this.session.sit(false)
-        this.session.emote(emotes.ok)
-        break
-      case "portal":
-        this.partyOrder = "follow"
-        this.portalRequested = true
-        if (this.map === "prontera" || this.map === "e_tower") this.wantTower = true
-        this.session.emote(emotes.go)
-        reply("Heading through the portal!")
-        break
-      case "tower":
-        this.partyOrder = "follow"
-        this.wantTower = true
-        this.portalRequested = true
-        this.session.emote(emotes.go)
-        reply("On my way to Endless Tower!")
-        break
-      case "buff": {
-        const request = readBuffRequest(cmd.raw, this.crew.names)
-        const asker = [...this.party.members.values()].find(member => member.name === fromName)
-        if (!request || !asker) break
-        const asked = cmd.targetBot || viaWhisper
-        const helpers = asked ? [this] : this.crew.bots.filter(bot => bot.map === this.map && !bot.dead && !bot.session.idle && this.party.members.has(bot.accountId))
-        const buffs = this.shareOf(request, helpers)
-        const coats = Boolean(this.job.coats) && request.common
-        if (buffs.length || coats) this.orderBuffs(buffs, { askerId: asker.accountId, everyone: request.everyone, coats })
-        if (!buffs.length) {
-          if (coats) reply("Coating up!")
-          // With nobody to cast it, the first bot that would otherwise have it says so for the party.
-          else if (asked || (!shareBuffs(request, helpers.map(bot => ({ knows: buff => bot.canGive(buff) }))).size
-            && [...shareBuffs(request, helpers.map(bot => ({ bot, knows: buff => bot.knowsBuff(buff) }))).keys()][0]?.bot === this)) reply(this.excuse(request))
-        } else reply(request.common ? "Buffs coming right up!" : `${listBuffs(buffs)}, coming up!`)
-        break
-      }
-      case "heal":
-        this.forceHealUntil = now + 8000
-        if (this.job.archetype === "support" || this.job.name === "Monk" || this.job.name === "Champion") reply("Healing now!")
-        else if (this.job.bottles) reply("Pitching potions now!")
-        break
-      case "res":
-        this.forceResUntil = now + 10000
-        if (this.job.archetype === "support") reply("Looking for fallen teammates!")
-        break
-      case "sp":
-        this.forceSpUntil = now + 8000
-        if (this.job.name === "Professor") reply("Sending SP your way!")
-        break
-      case "aggressive":
-        this.stance = "aggressive"
-        this.partyOrder = "follow"
-        this.session.emote(emotes.go)
-        reply("Going all in!")
-        break
-      case "defensive":
-        this.stance = "passive"
-        reply("Playing it safe, holding fire.")
-        break
-      case "reset":
-        this.wantTower = false
-        this.portalRequested = false
-        if (this.dead) {
-          this.session.respawn()
-        } else {
-          const bwing = findItem(this.inventory, consumables.butterflyWing)
-          if (bwing) this.session.use(bwing.index)
-        }
-        reply("Heading back to Prontera.")
-        break
-      case "leave":
-        reply(pick(lines.partyLeave, this.random))
-        this.crew.later(() => this.session.partyLeave(), 600)
-        break
-      case "status": {
-        const hpP = this.maxHp ? Math.round((this.hp / this.maxHp) * 100) : 100
-        const spP = this.maxSp ? Math.round((this.sp / this.maxSp) * 100) : 100
-        const pots = findItem(this.inventory, consumables.whitePot)?.count ?? 0
-        const gems = findItem(this.inventory, consumables.blueGem)?.count
-        const extra = gems !== undefined ? `, ${gems} gems` : ""
-        const msg = `${this.plan.job} | ${this.map} | HP ${hpP}% SP ${spP}% | ${pots} pots${extra} (${this.partyOrder}/${this.stance})`
-        if (viaWhisper && fromName) this.session.whisper(fromName, msg)
-        else this.partySay(msg)
-        break
-      }
-      case "help":
-        reply(lines.helpReply)
-        break
-    }
-    this.wake()
-  }
-
-  /**
-   * Whether this bot plays as part of its party right now: a player (not another bot) of the party is online.
-   * A party whose players have all signed off leaves its bots to carry on alone until one comes back.
-   */
-  withParty() {
-    if (!this.party) return false
-    for (const member of this.party.members.values()) {
-      if (member.online && member.accountId !== this.accountId && !this.crew.names.has(member.name)) return true
-    }
-    return false
-  }
-
-  partyLeader() {
-    if (!this.party) return undefined
-    const members = [...this.party.members.values()]
-    return members.find(m => m.leader && !this.crew.names.has(m.name))
-      ?? members.find(m => !this.crew.names.has(m.name) && m.online)
-      ?? members.find(m => m.leader)
-  }
-
-  chat(chance = 0.25) {
-    if (this.random() < chance && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines[this.plan.role], this.random))
   }
 
   resetGuild() {
@@ -2982,7 +2643,7 @@ export class Bot {
     const now = Date.now()
     if (!this.position) return this.pause(500)
 
-    const leader = this.partyLeader()
+    const leader = partyLeader(this)
     const leaderUnit = leader ? this.units.get(leader.accountId) : undefined
     // In a squad led by a bot, the leader's own place: what a player's party map shows every second. The party
     // packets this bot holds went stale when the leader hopped a warp in the Prontera maze, and Leif2 stood
@@ -5080,7 +4741,7 @@ export class Bot {
 
   /** Human-like solo routines when not in a party (world-wide towns, fountain buffs, and dungeon/field hunting). */
   async roamTick(){
-    const leader=this.partyLeader()
+    const leader=partyLeader(this)
     if(!leader || normalizeMapName(leader.map)!==this.map)return this.partyTick()
     const now=Date.now(),ctx=this.combatContext(now,this.position)
     const action=decideAction(ctx)
@@ -5169,7 +4830,7 @@ export class Bot {
       if (this.maxSp > 0 && this.sp / this.maxSp < 0.45 && !this.sitting && !visibleMonsters(combatCtx, 7).length) {
         this.session.sit(true)
         await this.pause(between(4000, 8000, this.random))
-        if (!this.withParty() && !this.crew.stopping) this.session.sit(false)
+        if (!withParty(this) && !this.crew.stopping) this.session.sit(false)
         return
       }
       // Sector dry for 16-22s? Pop a Fly Wing to hop to a fresh active spawn area instead of walking empty halls.
@@ -5184,7 +4845,7 @@ export class Bot {
       }
       const anchor = this.random() >= 0.45 ? homeAnchor : this.position
       this.walkRandom(anchor, Math.min(22, homeZone.radius ?? 18))
-      this.chat(0.08)
+      chat(this, 0.08)
       return this.pause(between(1000, 2200, this.random))
     }
 
@@ -5204,7 +4865,7 @@ export class Bot {
       const hurt = target.maxHp > 0 && target.hp < target.maxHp
       const heal = supportBuffs.filter(buff => hurt && buff.id === "heal" && this.canGive(buff))
       this.orderBuffs([...heal, ...this.forStranger({ buffs: [], common: true })], { askerId: target.id, refresh: false })
-      this.chat(0.12)
+      chat(this, 0.12)
       return this.pause(between(9000, 20000, this.random))
     }
 
@@ -5215,16 +4876,16 @@ export class Bot {
       const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, district ?? homeAnchor, district?.radius ?? 12, occupied, this.random) ?? homeAnchor
       if (spot) this.walkToward(spot)
       await this.pause(between(2500, 5500, this.random))
-      if (this.withParty() || this.crew.stopping) return
+      if (withParty(this) || this.crew.stopping) return
       this.face(district ?? homeAnchor)
       this.session.sit(true)
       const end = Date.now() + between(30000, 85000, this.random)
-      while (!this.crew.stopping && !this.withParty() && Date.now() < end && !this.session.idle && !this.buffOrders.length) {
-        this.chat(0.25)
+      while (!this.crew.stopping && !withParty(this) && Date.now() < end && !this.session.idle && !this.buffOrders.length) {
+        chat(this, 0.25)
         if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.think, emotes.music], this.random))
         await this.pause(between(8000, 15000, this.random))
       }
-      if (!this.withParty()) this.session.sit(false)
+      if (!withParty(this)) this.session.sit(false)
       return this.pause(1500)
     }
 
@@ -5264,7 +4925,7 @@ export class Bot {
           this.session.talkToNpc(healer.id)
         }
       }
-      this.chat(0.14)
+      chat(this, 0.14)
       if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.music, emotes.nod], this.random))
       return this.pause(between(4500, 12000, this.random))
     }
@@ -5328,10 +4989,10 @@ export class Bot {
           await this.battleTick()
         } else if (this.guildOrder && this.guildId) {
           await this.guildTick()
-        } else if (this.withParty()) {
+        } else if (withParty(this)) {
           const settings = this.companion?.settings
           const now = Date.now()
-          const owner = this.partyLeader()
+          const owner = partyLeader(this)
           const recovery = settings && companionRecovery(this.combatContext(now, this.position), {
             settings, owner, besideOwner: Boolean(owner && normalizeMapName(owner.map) === this.map),
             resting: this.worldResting, castingUntil: this.castingUntil,
