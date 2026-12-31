@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.17 — 2026-12-31
+
+- **What Became of That Item?** The new **History** button in the Inventory lists what your character got and lost in the last 30 days: how, where and when. Pick a line, or **History of this item** in an item's menu, to follow that item alone. You see only your own character's. Moving things between bag and cart is not recorded. This is Bifrost's own addition.
+- **Arrows Can Be Put On Again.** Arrows you had not equipped were shown as worn after a map change: they left the bag, and you could not shoot.
+- **Storm Gust Without the Glare.** Bright skills no longer burn out light ground such as the desert. On dark maps they glow as before.
+- **A Still Camera, If You Like.** **Options → Display → Screen shake from strong skills** turns the shaking off.
+- **Your HP Stays in View on a Phone.** The enemy's health bar goes under your HP and SP instead of over them.
+- **The Party Share Gap Works.** The level gap a host sets in the admin page now takes effect. Before, every server kept 15 levels.
+- **The Linux App Starts Without libfuse2.** It did not open at all on newer distributions, which have only fuse3.
+- **A Smaller Database for Hosts.** The game server's item log grew without end. It now writes one line a minute for what a character uses up instead of one for each arrow, leaves out what monsters drop and what bots do on their own, and clears lines older than 30 days. The first start after the update tidies the existing log in the same way, so its older lines are gone for good.
+
 ## v0.11.16 — 2026-12-30
 
 - **The Foe You Choose Stays Chosen.** The target button goes round the foes near you by distance, and the attack button and quick casts keep to the one you chose, also after a skill. Quick casts wait out a slow connection before they try again.
