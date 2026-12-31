@@ -122,6 +122,37 @@ test("an order shows the bot's own answer, and one the bot never answers is not 
   assert.equal(asked.length, questions)
 })
 
+test("an atlas page that cannot be fetched says why, whichever button asked for it", async t => {
+  let down = false
+  const { win, press, status } = await open(t, async path => {
+    if (path === "companions") return { bots: [] }
+    if (down) throw new Error("Request failed (502)")
+    return { entries: [{ kind: "monster", name: "Poring", id: 1002, level: 1, drops: [{ id: 909, name: "Jellopy", rate: 70 }] }], total: 100 }
+  })
+  const kind = value => { const list = win.root.querySelector("select"); list.value = value; list.onchange() }
+  const fails = async act => {
+    down = true
+    await act()
+    await turns()
+    assert.equal(status(), "Request failed (502)")
+    down = false
+    // An entry has a way back, a list its kinds.
+    if (win.root.querySelector("select")) kind("monster")
+    else await press(words.back)
+    await turns()
+    assert.equal(status(), "", "the next page that comes takes the message away")
+  }
+  await press(words.atlas)
+  await fails(() => press(words.next))
+  await press(words.next)
+  await fails(() => press(words.previous))
+  await fails(() => kind("item"))
+  await press("Poring")
+  await fails(() => press("Jellopy (70%)"))
+  await press("Poring")
+  await fails(() => press(words.back))
+})
+
 test("the atlas shows the answer to the last search, even when an older one comes later, and marks a route from it", async t => {
   const waiting = new Map()
   const { win, routes, press, asked } = await open(t, path => (path === "companions" ? { bots: [] } : new Promise(resolve => waiting.set(path, resolve))))

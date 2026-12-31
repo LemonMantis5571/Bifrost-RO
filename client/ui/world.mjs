@@ -348,15 +348,21 @@ export function createWorldWindow({state,session,locale,assets,api,costumes,self
     }
     return badge
   }
+  // The Atlas after a click or a word typed in it: what goes wrong is told below it.
+  const showAtlas=()=>{
+    status.textContent=''
+    const drawn=atlas(),run=requestId
+    drawn.catch(error=>{if(run===requestId)status.textContent=error.message})
+  }
   async function atlas(){
     observer?.disconnect()
     const run=++requestId
     const result=await api.request(`search?q=${encodeURIComponent(query)}&kind=${kind}&offset=${page*40}`)
     if(run!==requestId||tab!=='atlas'||!win.isOpen)return
     const search=el('input',{class:'input',value:query,placeholder:w.searchAtlas,'aria-label':w.searchAtlas})
-    search.onchange=()=>{query=search.value;page=0;atlas().catch(error=>status.textContent=error.message)}
+    search.onchange=()=>{query=search.value;page=0;showAtlas()}
     const types=el('select',{class:'input','aria-label':w.kind},...['','npc','monster','item','map'].map(value=>el('option',{value,textContent:w[value]??w.all})))
-    types.value=kind;types.onchange=()=>{kind=types.value;page=0;atlas()}
+    types.value=kind;types.onchange=()=>{kind=types.value;page=0;showAtlas()}
     const itemIds=result.entries.filter(entry=>entry.kind==='item'&&entry.id).map(entry=>entry.id)
     if(itemIds.length)await locale.prepareItems(itemIds)
     if(run!==requestId||tab!=='atlas'||!win.isOpen)return
@@ -377,8 +383,8 @@ export function createWorldWindow({state,session,locale,assets,api,costumes,self
         art('pin','world-ico tiny'),el('span',{textContent:w.navigate})):null
       list.append(el('article',{class:'world-card atlas-card'},badge,mainBtn,navBtn))
     }
-    const next=button(w.next,()=>{page++;atlas()});next.disabled=(page+1)*40>=result.total
-    const previous=button(w.previous,()=>{page=Math.max(0,page-1);atlas()});previous.disabled=page===0
+    const next=button(w.next,()=>{page++;showAtlas()});next.disabled=(page+1)*40>=result.total
+    const previous=button(w.previous,()=>{page=Math.max(0,page-1);showAtlas()});previous.disabled=page===0
     const toolbar=el('div',{class:'atlas-toolbar'},search,types,el('span',{class:'atlas-count',textContent:`${result.total} ${w.results}`}))
     const foot=el('div',{class:'atlas-foot'},
       el('div',{class:'atlas-pager'},previous,next),
@@ -416,7 +422,7 @@ export function createWorldWindow({state,session,locale,assets,api,costumes,self
       if(entry.drops?.length){
         detail.append(el('div',{class:'atlas-section'},
           el('h4',{textContent:'Drops'}),
-          el('div',{class:'atlas-pill-grid'},...entry.drops.map(drop=>el('button',{type:'button',class:'btn small atlas-drop-btn',onClick:()=>{query=String(drop.id??drop.name);kind='item';page=0;atlas()}},
+          el('div',{class:'atlas-pill-grid'},...entry.drops.map(drop=>el('button',{type:'button',class:'btn small atlas-drop-btn',onClick:()=>{query=String(drop.id??drop.name);kind='item';page=0;showAtlas()}},
             drop.id && locale.item(drop.id)?.icon ? icon(assets,locale.item(drop.id).icon,'world-ico') : art('item'),el('span',{textContent:`${drop.name} (${drop.rate}%)`}))))))
       }
       if(entry.locations?.length){
@@ -427,7 +433,7 @@ export function createWorldWindow({state,session,locale,assets,api,costumes,self
       }
     }
     if(entry.map)detail.append(el('button',{type:'button',class:'btn primary small atlas-nav',onClick:()=>navigation.navigate(entry)},art('pin','world-ico tiny'),el('span',{textContent:w.navigate})))
-    const backBtn=el('button',{type:'button',class:'btn small atlas-back',onClick:()=>atlas()},art('back','world-ico tiny'),el('span',{textContent:w.back}))
+    const backBtn=el('button',{type:'button',class:'btn small atlas-back',onClick:showAtlas},art('back','world-ico tiny'),el('span',{textContent:w.back}))
     content.replaceChildren(backBtn,detail)
   }
   async function refresh(clear=true){
