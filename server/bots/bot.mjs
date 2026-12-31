@@ -31,8 +31,8 @@ import {
 } from "./combat.mjs"
 import {
   canReach, cutOff, distance, facingAfter, facingDirection, findNamedNpc, findReachablePortal, followRoute,
-  formationSpot, hasLineOfSight, isTowerMap, isWalkable, normalizeMapName, planPortalWalk, planWalk, portalSprites,
-  stepToward, towerGateFor, trackWalks, walkDurationMs, wanderTarget,
+  formationSpot, isTowerMap, isWalkable, normalizeMapName, planPortalWalk, planWalk, portalSprites, stepToward,
+  towerGateFor, trackWalks, walkDurationMs, wanderTarget,
 } from "./navigation.mjs"
 import {
   baseTownFor, canRestock, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyName, pickCompanions,
@@ -67,6 +67,7 @@ import {
   confirmMark, forgetStatuses, holdUntilRestocked, markBuff, namedForTarget, restocked, setStatus, takeBackMark,
 } from "./player/statuses.mjs"
 import { clearWalk, livePosition, onMapEntered, raiseWalls, setGrid } from "./player/place.mjs"
+import { sample, traceAction, traceEvent } from "./player/trace.mjs"
 
 // Landmark NPC sprites in Prontera / Alberta / Endless Tower.
 const npcSprites = {
@@ -467,127 +468,9 @@ export class Bot {
     this.sleepWake?.()
   }
 
-  /**
-   * Hunt telemetry for one packet (bots/telemetry.mjs). Each bot writes only what it did or suffered itself, so
-   * a hit seen by ten bots is still one event; the MVP's own casts come from the leader's view alone.
-   */
-  traceEvent(event, now) {
-    const who = this.plan.name
-    const mvp = this.crew.activeHunt.mvpGid
-    switch (event.type) {
-      case "attack":
-        if (mvp !== undefined && event.source === this.accountId && event.target === mvp) {
-          this.crew.trace("dmg", who, { target: "mvp", skill: event.skill, amount: event.damage, critical: event.critical || undefined })
-        } else if (mvp !== undefined && event.source === mvp && event.target === this.accountId) {
-          this.crew.trace("mvp.hit", who, { target: who, skill: event.skill, amount: event.damage })
-        } else if (mvp !== undefined && event.target === mvp && this.errand?.kind === "mvp" && event.source !== this.accountId && !this.party?.members.has(event.source)) {
-          // A ground spell (Storm Gust, Meteor Storm, Lord of Vermilion) hits as the skill unit it made, not as the
-          // caster, so the leader's view is where its damage is seen once; the report counts it as "area".
-          // The MVP's own Heal (Baphomet's skill 28) comes as a hit on itself with a negative amount; it is a
-          // heal, not damage, and the report adds it up apart.
-          if (event.damage > 0) this.crew.trace("dmg", "area", { target: "mvp", skill: event.skill, amount: event.damage })
-          else if (event.damage < 0) this.crew.trace("mvp.heal", who, { skill: event.skill, amount: -event.damage })
-        }
-        break
-      case "cast":
-        if (event.source === this.accountId) this.crew.trace("cast", who, { skill: event.skill, duration: event.duration })
-        if (mvp !== undefined && event.source === mvp && this.errand?.kind === "mvp") {
-          this.crew.trace("mvp.cast", who, { skill: event.skill, ground: !event.target || undefined, duration: event.duration, x: event.x, y: event.y, target: event.target ? this.units.get(event.target)?.name || event.target : undefined })
-        }
-        break
-      case "skillFailed":
-        this.crew.trace("skill.fail", who, { skill: event.skill, cause: event.cause })
-        break
-      case "groundSkill":
-        if (event.source === this.accountId && event.skill === skills.gravitationField) this.crew.trace("anchor", who, { skill: event.skill, ms: 4000 + 1000 * (event.level || 5) })
-        break
-      case "vanish":
-        if (event.id === this.accountId && event.reason === 1) this.crew.trace("death", who, { map: this.map, x: this.position?.x, y: this.position?.y })
-        break
-      case "revive":
-        if (event.id === this.accountId) this.crew.trace("revive", who, { map: this.map })
-        break
-      case "mvp":
-        this.crew.trace("mvp.exp", who, {})
-        break
-      case "itemAdded":
-        this.crew.trace("loot", who, { item: event.item?.id, amount: event.item?.count })
-        break
-    }
-  }
-
-  /** Hunt telemetry for an action the class AI chose, other than walking and waiting. */
-  traceAction(action) {
-    if (action.type === "move" || action.type === "waitDead") return
-    const target = action.targetId === undefined ? undefined : action.targetId === this.crew.activeHunt.mvpGid ? "mvp" : this.units.get(action.targetId)?.name || this.party?.members.get(action.targetId)?.name || undefined
-    // How far the target or the spot is from where the bot stands, and whether a straight line reaches it: a
-    // spell that never shows a cast bar was dropped by the server for one or the other (battle_check_range).
-    const here = livePosition(this, Date.now())
-    const spot = action.x !== undefined ? action : action.targetId !== undefined && action.targetId !== this.accountId ? this.units.get(action.targetId)?.position : undefined
-    const reach = here && spot ? { dist: Math.round(Math.max(Math.abs(spot.x - here.x), Math.abs(spot.y - here.y))), los: this.grid ? hasLineOfSight(this.grid, here, spot) : undefined } : {}
-    this.crew.trace("act", this.plan.name, { action: action.type, skill: action.skill, level: action.level, target, tag: action.tag, item: action.itemId, ...reach })
-  }
-
-  /**
-   * Every few seconds, while a hunt is on: this bot's vitals and place, and whether it has stood still too long
-   * (a stuck walker) or trails its leader too far (a straggler). A bot is "stuck" only where it should be moving:
-   * the leader on the march, a member more than twenty cells from the leader, or anyone dead-still on a walk.
-   */
-  sample(now) {
-    if (!this.position || this.session.idle) return
-    const who = this.plan.name
-    const here = livePosition(this, now) ?? this.position
-    const fighting = this.crew.activeHunt.stage === "engage"
-    if (now - this.lastSampleAt >= (fighting ? 2000 : 5000)) {
-      this.lastSampleAt = now
-      // opt1 (stone, frozen, stunned, asleep) and the turn's last branch say why a bot that did nothing stood by.
-      this.crew.trace("vitals", who, { hp: this.hp, maxHp: this.maxHp, sp: this.sp, maxSp: this.maxSp, map: this.map, x: Math.round(here.x), y: Math.round(here.y), dead: this.dead || undefined, opt1: this.opt1 || undefined, branch: this.tickBranch || undefined })
-    }
-    const leaderBot = this.errand?.kind === "mvp" ? this : this.errand?.leader
-    // How long the leader has stood waiting for its squad in this hunt (hunt.end's `waitedMs`).
-    if (leaderBot === this) {
-      if (this.crew.activeHunt.waiting && this.lastWaitSample) this.crew.activeHunt.waitedMs = (this.crew.activeHunt.waitedMs ?? 0) + Math.min(5000, now - this.lastWaitSample)
-      this.lastWaitSample = now
-    }
-    const leaderPos = leaderBot && leaderBot !== this && leaderBot.map === this.map ? livePosition(leaderBot, now) : undefined
-    const away = leaderPos ? distance(here, leaderPos) : 0
-    // A member a map behind its leader has somewhere to go as surely as one far behind on the same map: the
-    // Dark Lord hunt lost Thorgrim for ten minutes on gef_fild05 without a word, because only same-map stalls counted.
-    const elsewhere = Boolean(leaderBot && leaderBot !== this && leaderBot.map !== this.map)
-    // A bot that attacked or cast in the last few seconds is fighting, not stuck.
-    const busy = now - this.lastActionAt < 5000
-    const mustMove = !this.dead && !this.sitting && !busy && now >= this.castingUntil && (leaderBot === this ? ["travel", "search"].includes(this.crew.activeHunt.stage) && !this.crew.activeHunt.waiting : away > 14 || elsewhere)
-    // Standing still counts only from when the bot was meant to move: a leader that looted or recovered for two
-    // minutes has not been stuck for two minutes the moment it sets out.
-    if (!mustMove) this.stillFor = stillness()
-    const stillMs = mustMove ? this.stillFor(here, now) : 0
-    if (!mustMove || stillMs === 0) this.stuckMark = 12000
-    else if (stillMs >= this.stuckMark) {
-      this.stuckMark = stillMs * 3
-      this.crew.trace("stuck", who, {
-        ms: stillMs, map: this.map, x: Math.round(here.x), y: Math.round(here.y),
-        why: leaderBot === this ? `leader in ${this.crew.activeHunt.stage}` : elsewhere ? `the leader is on ${leaderBot.map}` : `${Math.round(away)} cells from the leader`,
-        // What the bot was trying when it stood still: the last branch of its turn (partyTick, travelStep).
-        branch: this.tickBranch, route: this.routeNote, grid: this.grid ? undefined : "not loaded",
-        // For finding the cause: monsters close by, failed walks in a row, whether the last walk was confirmed.
-        foes: visibleMonsters(this.combatContext(now, here), 10).length, misses: this.moveMisses, walking: this.walkConfirmed || undefined, idleMs: this.lastActionAt ? now - this.lastActionAt : undefined,
-      })
-    }
-    if (leaderBot && leaderBot !== this && leaderPos && away > 20 && !this.dead) {
-      this.lagSince ||= now
-      if (now - this.lagSince >= this.lagMark) {
-        this.lagMark = (now - this.lagSince) * 2
-        this.crew.trace("lag", who, { away, ms: now - this.lagSince })
-      }
-    } else {
-      this.lagSince = 0
-      this.lagMark = 20000
-    }
-  }
-
   hear(event) {
     const now = Date.now()
-    if (this.crew.telemetry && this.crew.activeHunt) this.traceEvent(event, now)
+    if (this.crew.telemetry && this.crew.activeHunt) traceEvent(this, event, now)
     if (event.text?.includes?.("<ITEML>")) event = { ...event, text: readableChat(event.text, this.crew.combatData?.equipment?.items) }
     switch (event.type) {
       case "map":
@@ -2149,7 +2032,7 @@ export class Bot {
       if (!learned) return false
       action = { ...action, level: Math.min(action.level, learned) }
     }
-    if (this.crew.telemetry && this.crew.activeHunt) this.traceAction(action)
+    if (this.crew.telemetry && this.crew.activeHunt) traceAction(this, action)
     switch (action.type) {
       case "wait":
       case "waitDead":
@@ -5432,7 +5315,7 @@ export class Bot {
             continue
           }
         }
-        if (this.crew.telemetry && this.crew.activeHunt && (this.errand?.kind === "mvp" || this.errand?.kind === "member")) this.sample(Date.now())
+        if (this.crew.telemetry && this.crew.activeHunt && (this.errand?.kind === "mvp" || this.errand?.kind === "member")) sample(this, Date.now())
         if (this.plan.role === "battleground") {
           if (this.dead) {
             // Back on the feet at the team's base; KVM has already counted the loss.

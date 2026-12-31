@@ -25,6 +25,7 @@
     "server/bots/world.mjs",
     "server/bots/player/statuses.mjs",
     "server/bots/player/place.mjs",
+    "server/bots/player/trace.mjs",
     "types/*.d.ts"
   ]
 }
