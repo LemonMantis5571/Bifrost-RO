@@ -18,7 +18,7 @@ import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
 import { GameSession } from "./session.mjs"
 import { WatchSession } from "./watch-session.mjs"
-import { createSpectatePanel, sideOfCamp } from "./ui/spectate.mjs"
+import { createSpectatePanel } from "./ui/spectate.mjs"
 import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
@@ -75,6 +75,7 @@ import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
 import { createAdventure } from "./game/adventure.mjs"
 import { createBelongings } from "./game/belongings.mjs"
+import { createAppearance } from "./game/appearance.mjs"
 import { createCapture } from "./game/capture.mjs"
 import { createCompany } from "./game/company.mjs"
 import { createRequests } from "./game/requests.mjs"
@@ -252,8 +253,6 @@ async function start() {
 
   /** @type {import("./game/types.d.ts").Later} */
   const game = { screens: undefined, hud: undefined, controls: undefined, character: undefined, entering: undefined, tidying: undefined, lastBlocked: "" }
-  let showOwnGear = () => {}
-  let showVitals = () => {}
   const windows = {}
   const requests = []
 
@@ -267,7 +266,6 @@ async function start() {
     leveling: () => session.askLeveling(),
     battleground: (kind, name, waiting = 0) => session.battlegroundAnnounce(kind, name, waiting),
   }, { answered: name => Boolean(name !== "battleground" && state[name]) })
-  let lastPartyMemberCount = 0
   function askPartyVitals() {
     if (state.party && !game.hud?.root.hidden) questions.ask("partyVitals")
   }
@@ -339,6 +337,7 @@ async function start() {
   const session = /** @type {GameSession} */ (/** @type {any} */ (watch) ?? new GameSession(loginCodec, onSessionEvent, { comboGate }))
   const { worldMenu } = createWorldMenu({ state, game, windows, tell, session })
   const { unmuted, sendWhisper, whisperAnswered, showEmotion } = createSpeech({ state, tell, questions, session })
+  const { showCharacter } = createAppearance({ state, scene, watching: Boolean(watching), askPartyVitals })
   showSigns({ locale, state, scene, windows, tell, session })
   let spectatePanel
 
@@ -425,13 +424,11 @@ async function start() {
     boot.hidden = true
     game.hud.show()
     canvas.focus()
-    showOwnGear()
-    showVitals()
+    showCharacter()
     playerNames.clear()
     for (const entity of state.entities.values()) {
       if (entity.kind === 0 && entity.id !== state.accountId) playerNames.seen(entity.id)
     }
-    scene.setParty(state.party)
     askPartyVitals()
     if (!state.leveling) questions.ask("leveling")
     if (!watching) preferenceSync.start(session.accountId, { characterId: session.characterId })
@@ -449,7 +446,6 @@ async function start() {
     game.hud?.hide()
     playerNames.clear()
     questions.forget()
-    lastPartyMemberCount = 0
     narrate({ type: "leftGame" })
     scene.setSelfGuild(undefined)
     for (const request of requests.splice(0)) request.dismiss()
@@ -674,38 +670,6 @@ async function start() {
   }
   showKeys(keys.bindings)
   keys.onChange(showKeys)
-  showVitals = () => scene.setSelfHealth(state.self.hp, state.self.maxHp, state.self.sp, state.self.maxSp)
-  state.on("self", showVitals)
-  // The weapon and shield in the character's hands, from what the inventory says is worn (2 is the
-  // weapon hand, 32 the shield hand; a two-handed weapon fills both).
-  showOwnGear = () => {
-    if (!state.inventoryReady) return
-    const worn = [...state.items.values()].filter(item => item.equipped)
-    const weapon = worn.find(item => item.equipped & 2)
-    const shield = worn.find(item => item.equipped & 32 && item !== weapon)
-    scene.setSelfGear({ weapon: weapon?.id ?? 0, shield: shield?.id ?? 0 })
-  }
-  state.on("inventory", showOwnGear)
-  // Battleground and War of Emperium sides on the name tags (Bifrost's own colours); the team of a character can arrive before or after it appears.
-  const showTeams = () => scene.setTeams(id => {
-    // A spectator sees the two sides in their own colours; a player sees friend and foe.
-    if (watching) {
-      const side = sideOfCamp(state.battleground.camps, id)
-      return side && `team-${side}`
-    }
-    return state.isEnemy(id) ? "enemy" : state.isTeammate(id) ? "ally" : undefined
-  })
-  state.on("battleground", showTeams)
-  state.on("mapProperty", showTeams)
-  state.on("guild", () => { if (state.mapProperty) showTeams() })
-  state.on("entities", entity => { if (entity && (state.battleground.camp || state.mapProperty || watching)) showTeams() })
-  state.on("party", () => {
-    scene.setParty(state.party)
-    if (state.mapProperty) showTeams()
-    const count = state.party?.members.size ?? 0
-    if (count > 0 && count !== lastPartyMemberCount) askPartyVitals()
-    lastPartyMemberCount = count
-  })
   uiRoot.append(...Object.values(windows).map(window => window.root), windows.battleground.scoreboard)
 
   addEventListener("keydown", event => {

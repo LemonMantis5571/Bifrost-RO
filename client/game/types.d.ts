@@ -35,6 +35,8 @@ export interface Later {
 }
 
 export interface Parts {
+  /** Asks the server for the party's HP and SP, while in a party. */
+  askPartyVitals: () => void
   assets: Assets
   audio: ReturnType<typeof createAudio>
   /** Keeps a combo skill pressed before its window opens. */
@@ -61,6 +63,8 @@ export interface Parts {
   tell: (text: string) => void
   toggles: ReturnType<typeof createToggles>
   tracking: ReturnType<typeof createQuestTracking>
+  /** Whether this is a spectator's page, without a character of its own (client/watch-session.mjs). */
+  watching: boolean
   /** What became of the last whisper, by the server's result. */
   whisperAnswered: (result: number) => void
   /** The windows by name (client/ui/). */
