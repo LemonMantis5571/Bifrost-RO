@@ -38,6 +38,7 @@
     "server/bots/player/questing.mjs",
     "server/bots/player/squads.mjs",
     "server/bots/player/guild.mjs",
+    "server/bots/player/solo.mjs",
     "types/*.d.ts"
   ]
 }

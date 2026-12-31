@@ -4,38 +4,31 @@
 // What the bots of a run share (settings, maps, news, each other) is `crew`, made by runBots in ../bots.mjs.
 import { runBattleTick } from "./battle-tick.mjs"
 import { applyWorldCommand, buildWorldView, handleWorldTradeEvent } from "./companion.mjs"
-import { workshopEvent, workshopTick } from "./workshop.mjs"
-import { careerJob, train, trainingGround } from "./careers.mjs"
-import { marketEvent, marketTick, merchants, purchaseReceipt } from "./market.mjs"
+import { workshopEvent } from "./workshop.mjs"
+import { careerJob, trainingGround } from "./careers.mjs"
+import { marketEvent, merchants, purchaseReceipt } from "./market.mjs"
 import { chooseLifeGoal, createLife, remember } from "../world/life.mjs"
 import { isWalkableType } from "../../client/formats/gat.mjs"
 import { isMvpMob } from "../../client/mvp.mjs"
 import { mapProperty, nonStackableKinds } from "../../client/state.mjs"
-import {
-  consumables, efst, emotes, huntZones, jobOf, levelOf, places, seeded, skills, townZones, wear,
-} from "./builds.mjs"
+import { efst, emotes, huntZones, jobOf, levelOf, seeded, skills, wear } from "./builds.mjs"
 import { freshFieldState, hasObjectives, isBattlegroundMap, noteAnnouncement, noteDanger } from "./battle.mjs"
 import { noteDeath } from "./recovery.mjs"
 import { equipmentResult } from "./progression.mjs"
+import { companionRecovery, missingItemCauses } from "./combat.mjs"
 import {
-  companionRecovery, decideAction, decideSurvival, findItem, missingItemCauses, visibleMonsters,
-} from "./combat.mjs"
-import {
-  distance, facingAfter, findNamedNpc, isTowerMap, isWalkable, normalizeMapName, trackWalks, walkDurationMs,
+  distance, facingAfter, isTowerMap, isWalkable, normalizeMapName, trackWalks, walkDurationMs,
 } from "./navigation.mjs"
 import { potionCount } from "./errands.mjs"
 import { applyQuestEvent, sparedMonsters } from "./quests.mjs"
-import { routineRole } from "./world.mjs"
 import { parseAdventureProgress } from "./adventures.mjs"
 import { lines, readableChat } from "./social.mjs"
-import { supportBuffs } from "./buffs.mjs"
 import { noteBossDanger } from "./mvps.mjs"
 import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
 import { isCastleMap } from "./siege.mjs"
-import { npcSprites, planWorldRoute, worldCostsFrom } from "./travel.mjs"
+import { worldCostsFrom } from "./travel.mjs"
 import { noteGroundProtection } from "./biolab.mjs"
-import { districtsFor, pickCityDistrict, pickNeighborCity, pickUncrowdedCell } from "./cities.mjs"
 import { adaptiveTickScale, pruneTimedMap, signInWait } from "./scale.mjs"
 import {
   confirmMark, forgetStatuses, holdUntilRestocked, namedForTarget, restocked, setStatus, takeBackMark,
@@ -43,20 +36,19 @@ import {
 import { clearWalk, livePosition, onMapEntered, raiseWalls, setGrid } from "./player/place.mjs"
 import { sample, traceEvent } from "./player/trace.mjs"
 import {
-  chat, greet, handleCommand, onGuildChat, onGuildInvite, onPartyChat, onPartyInvite, onPublicChat, onWhisper,
-  partyLeader, withParty,
+  greet, handleCommand, onGuildChat, onGuildInvite, onPartyChat, onPartyInvite, onPublicChat, onWhisper, partyLeader,
+  withParty,
 } from "./player/chat.mjs"
-import { canGive, forStranger, orderBuffs, serveBuffOrder, shareOf } from "./player/help.mjs"
-import { face, landingCell, walkRandom, walkToward } from "./player/walking.mjs"
-import {
-  combatContext, executeAction, isEnemy, maybeLoot, startActDelay, talkTo, tickHomunculus,
-} from "./player/actions.mjs"
-import { avoids, reachableHome, strandedRescue, travelStep, visibleWarper } from "./player/travelling.mjs"
-import { endErrand, errandTick, keptItems, startErrand } from "./player/errands.mjs"
+import { orderBuffs, shareOf } from "./player/help.mjs"
+import { landingCell, walkRandom, walkToward } from "./player/walking.mjs"
+import { combatContext, executeAction, isEnemy, startActDelay, talkTo } from "./player/actions.mjs"
+import { avoids } from "./player/travelling.mjs"
+import { endErrand } from "./player/errands.mjs"
 import { partyTick } from "./player/party.mjs"
-import { gearPlan, upgradeEquipment } from "./player/gear.mjs"
+import { gearPlan } from "./player/gear.mjs"
 import { questNews } from "./player/questing.mjs"
 import { guildTick, resetGuild } from "./player/guild.mjs"
+import { roamTick, soloTick } from "./player/solo.mjs"
 
 export class Bot {
   /** @type {Record<string, any> & { bots: Bot[] }} what the bots of this run share */
@@ -1558,230 +1550,6 @@ export class Bot {
 
   // ---- hunting quests (bots/quests.mjs) ----
 
-  /**
-   * Walks a resting bot to a free cell within five of where it stands when another character is within a cell
-   * of it. True while it is on its way; false once it is there, or after eight seconds of trying.
-   */
-  findRestSpot(now) {
-    if (this.restSpot && this.restSpot.map === this.map && now < this.restSpot.until) {
-      if (distance(livePosition(this, now), this.restSpot) <= 1.2) {
-        this.restSpot.until = 0
-        return false
-      }
-      return walkToward(this, this.restSpot)
-    }
-    if (this.restSpot?.map === this.map && now - this.restSpot.chosenAt < 60000) return false
-    const occupied = this.occupiedPlayerPositions()
-    if (!occupied.some(pos => distance(pos, this.position) < 1.5)) return false
-    const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, this.position, 5, occupied, this.random)
-    if (!spot || distance(spot, this.position) < 1.5) return false
-    this.restSpot = { map: this.map, x: spot.x, y: spot.y, until: now + 8000, chosenAt: now }
-    return walkToward(this, this.restSpot)
-  }
-
-  /** Positions of other standing/sitting/vending characters on this map, used to avoid clumping in cities. */
-  occupiedPlayerPositions() {
-    const positions = []
-    for (const u of this.units.values()) {
-      if (u.kind === 0 && u.id !== this.accountId && !u.dead && u.position) positions.push(u.position)
-    }
-    return positions
-  }
-
-  /** Human-like solo routines when not in a party (world-wide towns, fountain buffs, and dungeon/field hunting). */
-  async roamTick(){
-    const leader=partyLeader(this)
-    if(!leader || normalizeMapName(leader.map)!==this.map)return partyTick(this)
-    const now=Date.now(),ctx=combatContext(this, now,this.position)
-    const action=decideAction(ctx)
-    if(action)executeAction(this, action,now)
-    else if(this.position && !this.sitting)walkRandom(this, this.position,12)
-    return this.pause(1000)
-  }
-
-  async soloTick() {
-    const now = Date.now()
-    train(this, now)
-    if (strandedRescue(this, now)) return this.pause(1500)
-    if (serveBuffOrder(this, now)) return this.pause(450)
-    if (workshopTick(this, now)) return this.pause(1200)
-    if (now >= this.foundingUntil && marketTick(this, now, {
-      keep: () => keptItems(this), occupied: () => this.occupiedPlayerPositions(),
-      walk: spot => walkToward(this, spot), stopped: () => this.crew.stopping, later: this.crew.later,
-    })) return this.pause(1200)
-    if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(combatContext(this, now,this.position),10).length) {
-      // Not on the cell it came in on: bots arrive on the same few cells (the save point, a Warper's landing),
-      // and every resting bot sat down where it stood, a dozen to a cell. It picks a free cell close by first.
-      if (!this.sitting && this.position && this.findRestSpot(now)) return this.pause(700)
-      if(!this.sitting)this.session.sit(true)
-      return this.pause(3000)
-    }
-    // Errands come first: a trip to town, or a hunting party (bots/errands.mjs).
-    if (this.errand) return errandTick(this, now)
-    if (this.crew.combatData.equipment && this.position && now > this.enteredMapAt + 2500 && now > this.walkEnd
-      && now >= (this.nextUpgradeAt ?? 0) && now >= this.castingUntil
-      && await upgradeEquipment(this, now)) return this.pause(700)
-    if(this.worldExplore && now>=this.worldExplore.until)this.worldExplore=undefined
-    if (!this.worldExplore && now >= this.nextErrandAt && !this.dead && this.position && this.grid && startErrand(this, now)) return this.pause(300)
-    if (this.worldExplore && avoids(this, this.worldExplore.zone.map, now)) this.worldExplore = undefined
-    const homeZone = this.worldExplore?.zone ?? this.plan.home ?? (this.plan.role === "hunter" ? { map: places.field.map, ...places.field.home, radius: 28 } : { map: places.town.map, ...places.town.home, radius: 14 })
-    const homeAnchor = this.map === homeZone.map ? { x: homeZone.x, y: homeZone.y } : (this.position ?? places.town.home)
-
-    // Away from home (after a respawn at the save point, say): head back on foot, by Kafra or by ship, and fight
-    // back on the way when something picks on this bot. Without a known way home it lives where it is.
-    if (this.position && !this.dead && this.map !== normalizeMapName(homeZone.map) && now >= this.homeUnreachableUntil) {
-      const attacker = [...this.aggroTargets].some(([mob, victim]) => victim === this.accountId && this.units.has(mob))
-      if (attacker && now >= this.castingUntil) {
-        const action = decideAction(combatContext(this, now, this.position))
-        if (action) {
-          executeAction(this, action, now)
-          return this.pause(action.type === "useItem" ? 350 : 700)
-        }
-      }
-      const survival = decideSurvival({ ...combatContext(this, now, this.position), traveling: true })
-      if (survival && survival.type !== "waitDead" && survival.type !== "respawn") {
-        executeAction(this, survival, now)
-        return this.pause(400)
-      }
-      if (await travelStep(this, homeZone.map, now)) return this.pause(between(600, 900, this.random))
-      // Home sits behind a door this character has not opened (a quest-locked dungeon): settle somewhere it can reach.
-      const nextHome = reachableHome(this)
-      if (nextHome) {
-        this.plan.home = nextHome
-        this.route = undefined
-        return this.pause(500)
-      }
-      this.homeUnreachableUntil = now + 300000
-    }
-    // A hunter between homes, or a town wanderer who reached a field, still fights there. The old
-    // role switch made an unreachable home turn a field bot into a permanent peaceful wanderer.
-    const role = this.life?.goal==="help" && this.job.archetype==="support" && townZones.some(zone=>zone.map===this.map) ? "buffer" : routineRole(this.plan.role, this.map)
-
-    if (role === "hunter") {
-      // Real tactical Pre-Renewal hunting loop across all 59 fields & dungeons:
-      // engages targets/clusters cleanly, loots promptly, sits safely when low SP, and pops Fly Wing
-      // when a sector goes dry — just like a real RO player farming a map.
-      tickHomunculus(this, now, homeAnchor)
-      const combatCtx = combatContext(this, now, homeAnchor)
-      const nearbyMobs = visibleMonsters(combatCtx, 15)
-      if (nearbyMobs.length) this.lastMobSeenAt = now
-      if (now >= this.castingUntil) {
-        const action = decideAction(combatCtx)
-        if (action) {
-          executeAction(this, action, now)
-          return this.pause(action.type === "useItem" ? 350 : between(700, 1150, this.random))
-        }
-      } else {
-        return this.pause(350)
-      }
-      if (maybeLoot(this)) return this.pause(850)
-      // Sit briefly if low on SP between fights, standing right back up if a mob walks close.
-      if (this.maxSp > 0 && this.sp / this.maxSp < 0.45 && !this.sitting && !visibleMonsters(combatCtx, 7).length) {
-        this.session.sit(true)
-        await this.pause(between(4000, 8000, this.random))
-        if (!withParty(this) && !this.crew.stopping) this.session.sit(false)
-        return
-      }
-      // Sector dry for 16-22s? Pop a Fly Wing to hop to a fresh active spawn area instead of walking empty halls.
-      const dryMs = this.lastMobSeenAt ? now - this.lastMobSeenAt : now - this.enteredMapAt
-      const flyWing = findItem(this.inventory, consumables.flyWing)
-      if (dryMs > 18000 && now - this.lastFlyWingAt > 25000 && flyWing && !nearbyMobs.length && this.random() < 0.45) {
-        this.lastFlyWingAt = now
-        this.lastMobSeenAt = now
-        if (this.random() < 0.25 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.huntFlyWing, this.random))
-        executeAction(this, { type: "useItem", index: flyWing.index }, now)
-        return this.pause(between(1200, 2000, this.random))
-      }
-      const anchor = this.random() >= 0.45 ? homeAnchor : this.position
-      walkRandom(this, anchor, Math.min(22, homeZone.radius ?? 18))
-      chat(this, 0.08)
-      return this.pause(between(1000, 2200, this.random))
-    }
-
-    if (role === "buffer") {
-      // Town Priest: roams across city districts, keeps personal space, heals & buffs nearby players.
-      const occupied = this.occupiedPlayerPositions()
-      if (this.random() < 0.35) {
-        const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, preferKinds: ["plaza", "avenue", "gate"], random: this.random })
-        const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, district ?? homeAnchor, district?.radius ?? 10, occupied, this.random)
-        if (spot) walkToward(this, spot)
-      }
-      const players = [...this.units.values()].filter(u => u.kind === 0 && !u.dead && u.position && distance(u.position, this.position) <= 9)
-      const familiar=players.filter(player=>(this.life?.relationships[player.name]?.trust??0)>0)
-      const target = players.length && this.random() < 0.85 ? pick(familiar.length&&this.random()<0.7?familiar:players, this.random) : { id: this.accountId, position: this.position }
-      // As players expect of a Priest: every common buff that one person lacks, and a Heal for the hurt. Someone
-      // who has them all is left alone.
-      const hurt = target.maxHp > 0 && target.hp < target.maxHp
-      const heal = supportBuffs.filter(buff => hurt && buff.id === "heal" && canGive(this, buff))
-      orderBuffs(this, [...heal, ...forStranger(this, { buffs: [], common: true })], { askerId: target.id, refresh: false })
-      chat(this, 0.12)
-      return this.pause(between(9000, 20000, this.random))
-    }
-
-    if (role === "sitter") {
-      // Pick an uncrowded spot across ANY district of this city (never clumping on top of Prontera fountain), sit & chat!
-      const occupied = this.occupiedPlayerPositions()
-      const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, random: this.random })
-      const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, district ?? homeAnchor, district?.radius ?? 12, occupied, this.random) ?? homeAnchor
-      if (spot) walkToward(this, spot)
-      await this.pause(between(2500, 5500, this.random))
-      if (withParty(this) || this.crew.stopping) return
-      face(this, district ?? homeAnchor)
-      this.session.sit(true)
-      const end = Date.now() + between(30000, 85000, this.random)
-      while (!this.crew.stopping && !withParty(this) && Date.now() < end && !this.session.idle && !this.buffOrders.length) {
-        chat(this, 0.25)
-        if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.think, emotes.music], this.random))
-        await this.pause(between(8000, 15000, this.random))
-      }
-      if (!withParty(this)) this.session.sit(false)
-      return this.pause(1500)
-    }
-
-    // Wanderer: actively explores ALL districts of its city (avenues, markets, docks, sanctuaries, gates)
-    // with anti-clumping cell dispersion, and occasionally takes sightseeing trips to neighboring cities!
-    if (!this.townGoal || (this.position && distance(this.position, this.townGoal) <= 4)) {
-      // Occasionally visit another Pre-Renewal city for 6-12 minutes so towns circulate naturally.
-      if (!this.worldExplore && this.crew.townMapSet.has(this.map) && this.random() < 0.06 && now >= this.cityTourEndsAt) {
-        const visitMap = pickNeighborCity(this.map, this.random)
-        const visitDistricts = districtsFor(visitMap)
-        if (visitDistricts.length && planWorldRoute(this.crew.travelGraph, this.map, visitMap, { maxCost: 8, visibleWarper: visibleWarper(this) })) {
-          const targetDistrict = pick(visitDistricts, this.random)
-          this.worldExplore = {
-            zone: { map: visitMap, x: targetDistrict.x, y: targetDistrict.y, radius: targetDistrict.radius ?? 14 },
-            until: now + between(6 * 60000, 12 * 60000, this.random),
-          }
-          this.cityTourEndsAt = this.worldExplore.until + between(10 * 60000, 20 * 60000, this.random)
-          this.townGoal = undefined
-          return this.pause(1200)
-        }
-      }
-      const occupied = this.occupiedPlayerPositions()
-      const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, random: this.random })
-      if (district) {
-        this.cityDistrict = district
-        this.townGoal = pickUncrowdedCell(this.walkGrid ?? this.grid, district, district.radius ?? 12, occupied, this.random) ?? district
-        if (this.random() < 0.14 && this.crew.pacerFor(this.map).take(this.plan.name)) {
-          this.say(pick(lines.cityExplore, this.random).replace("%s", district.name))
-        }
-      } else {
-        this.townGoal = pickUncrowdedCell(this.walkGrid ?? this.grid, homeAnchor, homeZone.radius ?? 14, occupied, this.random) ?? homeAnchor
-      }
-      if (this.map === "prontera" && this.random() < 0.15 && now >= this.nextNpcAttemptAt) {
-        const healer = findNamedNpc(this.units.values(), { sprites: [npcSprites.healer], namePattern: /healer/i })
-        if (healer && distance(this.position, healer.position) <= 6) {
-          this.nextNpcAttemptAt = now + 30000
-          this.session.talkToNpc(healer.id)
-        }
-      }
-      chat(this, 0.14)
-      if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.music, emotes.nod], this.random))
-      return this.pause(between(4500, 12000, this.random))
-    }
-    walkToward(this, this.townGoal)
-    return this.pause(between(2000, 4000, this.random))
-  }
-
   /** A battleground bot: waits in the lobby queue, and in a match fights the other team with its class AI. */
   async battleTick() {
     return runBattleTick(this, {
@@ -1861,7 +1629,7 @@ export class Bot {
             if (this.sitting && !this.dead && settings && this.partyOrder !== "sit") {
               this.session.sit(false)
               await this.pause(250)
-            } else if (settings?.movement === "roam" && !this.dead) await this.roamTick()
+            } else if (settings?.movement === "roam" && !this.dead) await roamTick(this)
             else await partyTick(this)
           }
         } else {
@@ -1882,7 +1650,7 @@ export class Bot {
             await this.until(event => event.type === "changeMap" || event.type === "map", "the save point", 10000).catch(() => {})
             continue
           }
-          await this.soloTick()
+          await soloTick(this)
         }
       } catch (error) {
         if (!this.crew.stopping) this.crew.log(`${this.plan.name}: ${error.message}`)
