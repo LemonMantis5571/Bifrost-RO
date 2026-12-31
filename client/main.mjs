@@ -12,7 +12,7 @@ import { Locale } from "./i18n.mjs"
 import { itemLinkText } from "./item-links.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
-import { nothingChosen, rankings } from "./protocol.mjs"
+import { rankings } from "./protocol.mjs"
 import { comboGraceMs, createComboGate, nextInCombo } from "./combos.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
@@ -31,7 +31,7 @@ import {
   createCardCompoundWindow, createEquipment, createIdentifyWindow, createInspectWindow, createInventory,
   createWarpWindow, gear, itemDisplayName, usable, wearLocation,
 } from "./ui/inventory.mjs"
-import { ask, chooseOption } from "./ui/menu.mjs"
+import { ask } from "./ui/menu.mjs"
 import { el } from "./ui/dom.mjs"
 import { createNpcWindow } from "./ui/npc.mjs"
 import { createCostumes } from "./render/costumes.mjs"
@@ -81,6 +81,7 @@ import { tellFeedback } from "./game/feedback.mjs"
 import { createItemActions } from "./game/items.mjs"
 import { createServerQuestions } from "./game/questions.mjs"
 import { createSpeech } from "./game/speech.mjs"
+import { createChoices } from "./game/choices.mjs"
 import { createCommands } from "./game/commands.mjs"
 import { createWorldMenu } from "./game/world-menu.mjs"
 
@@ -270,10 +271,6 @@ async function start() {
   // The party and guild of the players nearby (client/player-names.mjs).
   const playerNames = createPlayerNames({ request: id => session.askName(id), ready: () => !game.hud?.root.hidden, inView: id => state.entities.has(id) })
   const nameOf = id => locale.item(id).name
-  // MC_CHANGECART, and the base level each cart needs to be above, from rAthena's clif_parse_ChangeCart
-  // (Pre-Renewal: carts 1 to 5).
-  const changeCartSkill = 154
-  const cartLevels = [0, 40, 65, 80, 90]
   let choosingArrowMaterial = false
   // Which quests are kept on screen, per character (client/quest-tracking.mjs).
   const tracking = createQuestTracking()
@@ -304,33 +301,10 @@ async function start() {
     skillbar.showCombo(skills, delay + comboGraceMs)
   }
 
-  // Change Cart: rAthena only shows the skill; the original client then offers the carts the character's base
-  // level allows, and rAthena's clif_parse_ChangeCart checks the same levels.
-  function changeCartChoice(event) {
-    if (event.skill !== changeCartSkill || event.source !== state.accountId || !event.ok) return
-    const carts = cartLevels.map((level, n) => ({ label: ui.choose.cartStyle(n + 1, level), value: n + 1, level }))
-      .filter(cart => (state.self.level ?? 1) > cart.level)
-    chooseOption(ui.choose.cart, carts).then(type => { if (type !== undefined) session.changeCart(type) })
-  }
-
   // Things that happen to the player and deserve a line in the chat log, or a question.
   function narrate(event) {
+    for (const area of areas) area[event.type]?.(event)
     switch (event.type) {
-      case "arrowMaterials":
-        windows.crafting.openArrowMaterials(event.items)
-        break
-      case "makableItems":
-        windows.crafting.openRecipes(event.items)
-        break
-      case "cookingList":
-        windows.crafting.openDishes(event.kind, event.items)
-        break
-      case "makingResult":
-        locale.prepareItems([event.itemId]).catch(() => {}).then(() => {
-          const itemName = nameOf(event.itemId)
-          tell(event.ok ? ui.crafting.ok(itemName) : ui.crafting.fail(itemName))
-        })
-        break
       case "showEquip":
         tell(event.open ? ui.inspectEquip.shown : ui.inspectEquip.hidden)
         break
@@ -347,69 +321,12 @@ async function start() {
           tell(event.success ? ui.homunculus.fed(nameOf(event.itemId)) : ui.homunculus.noFood(nameOf(event.itemId)))
         })
         break
-      case "petEggs": {
-        // A Pet Incubator was used: the eggs to choose from, as the original client's egg list.
-        const eggs = event.indexes.map(index => state.items.get(index)).filter(Boolean)
-        if (!eggs.length) {
-          tell(ui.pet.noEggs)
-          break
-        }
-        locale.prepareItems(eggs.map(egg => egg.id)).catch(() => {}).then(() =>
-          chooseOption(ui.pet.chooseEgg, eggs.map(egg => ({ label: nameOf(egg.id), value: egg.index }))))
-          .then(index => { if (index !== undefined) session.hatchEgg(index) })
-        break
-      }
       case "petState":
         // The pet's unit is named on every map entered, without its details: those are asked for.
         if (event.kind === 0 && state.pet && !state.pet.name) session.petStatus()
         // An accessory put on or taken off comes as a look, not an item: the item is asked for.
         if (event.kind === 3 && event.id === state.pet?.gid) session.petStatus()
         break
-      case "autoSpellList":
-        if (event.skills.length) {
-          chooseOption(ui.choose.autoSpell, event.skills.map(id => ({ label: locale.skill(id)?.name ?? `#${id}`, value: id })))
-            .then(id => { if (id !== undefined) session.selectAutoSpell(id) })
-        }
-        break
-      case "refineList":
-      case "repairList": {
-        if (!event.items.length) {
-          if (event.type === "refineList") tell(ui.choose.noRefine)
-          break
-        }
-        const label = item => `${item.refine ? `+${item.refine} ` : ""}${nameOf(item.id)}`
-        locale.prepareItems(event.items.map(item => item.id)).catch(() => {}).then(() =>
-          chooseOption(event.type === "refineList" ? ui.choose.refine : ui.choose.repair, event.items.map((item, n) => ({ label: label(item), value: n }))))
-          .then(n => {
-            const item = event.items[n] ?? { index: nothingChosen.index, id: nothingChosen.item }
-            if (event.type === "refineList") session.refineWeapon(item.index)
-            else session.repairItem(item)
-          })
-        break
-      }
-      case "refineResult": {
-        const line = ui.choose.refineResult[event.result]
-        if (line) locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(line(nameOf(event.itemId))))
-        break
-      }
-      case "starPlaceAsk": {
-        const map = locale.mapName(state.map) || state.map
-        ask(ui.choose.savePlace(ui.choose.stars[event.star] ?? "", map), {
-          accept: ui.dialog.ok, decline: ui.dialog.cancel, onAccept: () => session.saveStarPlace(event.star),
-        })
-        break
-      }
-      case "starSkill": {
-        const star = ui.choose.stars[event.star] ?? ""
-        const map = () => { const name = event.name.replace(/\.gat$/i, ""); return locale.mapName(name) || name }
-        const line = {
-          0: () => ui.choose.placeSaved(star, map()), 1: () => ui.choose.place(star, map()),
-          10: () => ui.choose.targetSaved(star, event.name), 11: () => ui.choose.target(star, event.name),
-          20: () => ui.choose.mission(event.name, event.star), 30: () => ui.choose.starsReset,
-        }[event.result]
-        if (line) tell(line())
-        break
-      }
       case "adoptAsk":
         ask(ui.adoption.ask(event.name), {
           accept: ui.adoption.accept, decline: ui.adoption.decline,
@@ -459,7 +376,6 @@ async function start() {
             pendingCombo = undefined
           }
         }
-        if (event.type === "skillEffect") changeCartChoice(event)
         break
       case "comboDelay":
         if (event.id !== state.accountId) break
@@ -1022,6 +938,10 @@ async function start() {
     offerItem, dropItem, putInCart, takeFromCart, attachToMail, takeFromStorage, storeItem, storeFromCart,
     takeStorageToCart, tidyAll, startCompound, compoundDirect, inspectItem, activateItem, itemMenu,
   } = createItemActions({ locale, state, game, windows, tell, nameOf, session, skillbar })
+  // The parts of the game that hear what happens, each by the event's name.
+  const areas = [
+    createChoices({ locale, state, windows, tell, nameOf, session }),
+  ]
   game.hud.root.append(skillbar.root)
   Object.assign(windows, {
     world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
