@@ -11,6 +11,7 @@ import { workshop } from "../workshop.mjs"
 import { combatContext, talkTo } from "./actions.mjs"
 import { defendOnTheWay, endErrand } from "./errands.mjs"
 import { blocked, travelStep, visibleWarper } from "./travelling.mjs"
+import { huntField, questNews } from "./questing.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -33,8 +34,8 @@ export async function upgradeEquipment(bot, now) {
   const ok = await applyEquipment(bot, action, () => !bot.crew.stopping && independent(bot) && !bot.errand)
   if (ok) {
     const name = id => bot.crew.combatData.equipment.items.get(id)?.name
-    if (action.card) bot.questNews(`put ${name(action.card.id)} in ${name(action.piece.id)}.`)
-    else if (action.type === "equip") bot.questNews(`equipped ${name(action.piece.id)}.`)
+    if (action.card) questNews(bot, `put ${name(action.card.id)} in ${name(action.piece.id)}.`)
+    else if (action.type === "equip") questNews(bot, `equipped ${name(action.piece.id)}.`)
     // Finish identification, card insertion and equipping on successive solo ticks before taking a trip.
     bot.nextUpgradeAt = now + 600
   }
@@ -79,7 +80,7 @@ export async function gearHuntTick(bot, now) {
   const { target, since } = bot.errand
   if (!independent(bot)) return endErrand(bot)
   if ((findItem(bot.inventory, target.id)?.count ?? 0) >= target.needed) {
-    bot.questNews(`found ${bot.crew.combatData.equipment.items.get(target.id).name}.`)
+    questNews(bot, `found ${bot.crew.combatData.equipment.items.get(target.id).name}.`)
     bot.nextUpgradeAt = now
     bot.nextGearAt = now
     return endErrand(bot)
@@ -90,7 +91,7 @@ export async function gearHuntTick(bot, now) {
     if (await travelStep(bot, target.map, now)) return bot.pause(800)
     return endErrand(bot)
   }
-  return bot.huntField(now, bot.position)
+  return huntField(bot, now, bot.position)
 }
 
 /** @param {Bot} bot */
@@ -103,6 +104,6 @@ export async function refineOwnArmor(bot, npc, original) {
     () => !bot.crew.stopping && independent(bot) && bot.zeny >= 2000 && gearPlan(bot)?.refine === piece)
   const after = bot.inventory.get(piece.index)
   if (after?.id === piece.id && after.refine === before + 1) {
-    bot.questNews(`refined ${bot.crew.combatData.equipment.items.get(piece.id).name} to +${after.refine}.`)
+    questNews(bot, `refined ${bot.crew.combatData.equipment.items.get(piece.id).name} to +${after.refine}.`)
   }
 }

@@ -23,6 +23,7 @@ import { face, walkToward } from "./walking.mjs"
 import { leadPartyTick, mayLeadParty, memberTick } from "./party.mjs"
 import { gearHuntTick, gearPlan, refineOwnArmor, startGearTrip } from "./gear.mjs"
 import { mvpTick, startWorldHunt } from "./mvp-hunts.mjs"
+import { adventureTick, questNews, questOffer, questTick } from "./questing.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -139,13 +140,13 @@ export function startErrand(bot, now) {
       bot.errand = { kind: "adventure", story, since: now, query: true, tries: 0 }
       bot.route = undefined
       if (bot.sitting) bot.session.sit(false)
-      bot.questNews(`sets out for ${story.title}.`)
+      questNews(bot, `sets out for ${story.title}.`)
       return true
     }
   }
   const town = errandTown(bot)
   const keep = keptItems(bot)
-  const quest = bot.questOffer(now)
+  const quest = questOffer(bot, now)
   const errand = (town || quest) && chooseErrand({
     role: bot.plan.role,
     town,
@@ -179,7 +180,7 @@ export function startErrand(bot, now) {
       stage: open && !questDone(open) && !questFailed(quest.giver, bot.questLog) ? "hunt" : "go",
       huntUntil: now + between(25 * 60000, 50 * 60000, bot.random),
     })
-    bot.questNews(quest.resume ? `goes back to ${quest.giver.npc}'s hunt (quest ${quest.id}).` : `heads for ${quest.giver.npc} on ${quest.giver.map} (${quest.count} ${quest.giver.monster}).`)
+    questNews(bot, quest.resume ? `goes back to ${quest.giver.npc}'s hunt (quest ${quest.id}).` : `heads for ${quest.giver.npc} on ${quest.giver.map} (${quest.count} ${quest.giver.monster}).`)
     if (!quest.resume && bot.random() < 0.4 && crew.pacerFor(bot.map).take(bot.plan.name)) bot.say(pick(lines.questOff, bot.random).replace("%s", quest.giver.npc))
   }
   bot.route = undefined
@@ -243,8 +244,8 @@ export async function errandTick(bot, now) {
   if (bot.errand.kind === "biolab") return bot.biolabTick(now)
   if (bot.errand.kind === "hocus") return bot.hocusTick(now)
   if (bot.errand.kind === "branch") return bot.branchTick(now)
-  if (bot.errand.kind === "quest") return bot.questTick(now)
-  if (bot.errand.kind === "adventure") return bot.adventureTick(now)
+  if (bot.errand.kind === "quest") return questTick(bot, now)
+  if (bot.errand.kind === "adventure") return adventureTick(bot, now)
   return memberTick(bot, now)
 }
 

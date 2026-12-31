@@ -19,6 +19,7 @@ import { companionsAbout, partyLagging } from "./party.mjs"
 import { livePosition } from "./place.mjs"
 import { travelStep, visibleWarper } from "./travelling.mjs"
 import { dodgeArea, intoArea, walkToward } from "./walking.mjs"
+import { questNews } from "./questing.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -82,7 +83,7 @@ export function startWorldHunt(bot, now) {
       if (crew.roster.length <= 16) crew.log(`${bot.plan.name}'s MVP hunt for ${target.mob.name}: ${results.map(entry => entry.outcome).join(", ")}.`)
     },
   }
-  bot.questNews(`leads ${named.length} bots after ${target.mob.name} on ${crew.mapName(target.spawn.map)}.`)
+  questNews(bot, `leads ${named.length} bots after ${target.mob.name} on ${crew.mapName(target.spawn.map)}.`)
   return true
 }
 

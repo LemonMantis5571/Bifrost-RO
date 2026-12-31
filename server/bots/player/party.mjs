@@ -20,6 +20,7 @@ import { defendOnTheWay, endErrand, isFree } from "./errands.mjs"
 import { livePosition } from "./place.mjs"
 import { needsMapTravel, travelStep, travelToLeader } from "./travelling.mjs"
 import { dodgeArea, escapeWhenCornered, intoArea, walkRandom, walkToward } from "./walking.mjs"
+import { questNews } from "./questing.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -135,7 +136,7 @@ export async function leadPartyTick(bot, now) {
       for (const other of companions) if (!joined.includes(other)) endErrand(other)
       errand.members = joined
       bot.session.partyOption({ expShare: true, itemPickup: true, itemShare: true })
-      bot.questNews("formed a leveling party for " + crew.mapName(errand.ground.map) + " with " + joined.map(other => other.plan.name).join(", ") + ".")
+      questNews(bot, "formed a leveling party for " + crew.mapName(errand.ground.map) + " with " + joined.map(other => other.plan.name).join(", ") + ".")
       const voice = pick(joined, bot.random)
       crew.later(() => voice.say(pick(lines.partyAccept, voice.random)), between(800, 2000, bot.random))
       crew.later(() => bot.errand === errand && bot.say(pick(lines.partyOff, bot.random).replace("%s", crew.mapName(errand.ground.map))), between(3000, 4500, bot.random))

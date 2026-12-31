@@ -24,9 +24,9 @@ import {
   distance, facingAfter, findNamedNpc, isTowerMap, isWalkable, normalizeMapName, trackWalks, walkDurationMs,
 } from "./navigation.mjs"
 import { partyName, potionCount } from "./errands.mjs"
-import { applyQuestEvent, chooseQuest, huntFor, pickCount, questDone, questFailed, sparedMonsters } from "./quests.mjs"
+import { applyQuestEvent, sparedMonsters } from "./quests.mjs"
 import { routineRole } from "./world.mjs"
-import { adventureLine, adventureStep, parseAdventureProgress } from "./adventures.mjs"
+import { parseAdventureProgress } from "./adventures.mjs"
 import { lines, readableChat } from "./social.mjs"
 import { supportBuffs } from "./buffs.mjs"
 import { noteBossDanger } from "./mvps.mjs"
@@ -55,10 +55,11 @@ import { face, landingCell, walkRandom, walkToward } from "./player/walking.mjs"
 import {
   combatContext, executeAction, isEnemy, maybeLoot, startActDelay, talkTo, tickHomunculus,
 } from "./player/actions.mjs"
-import { avoids, blocked, reachableHome, strandedRescue, travelStep, visibleWarper } from "./player/travelling.mjs"
-import { atShop, defendOnTheWay, endErrand, errandTick, isFree, keptItems, startErrand } from "./player/errands.mjs"
+import { avoids, reachableHome, strandedRescue, travelStep, visibleWarper } from "./player/travelling.mjs"
+import { defendOnTheWay, endErrand, errandTick, isFree, keptItems, startErrand } from "./player/errands.mjs"
 import { companionsAbout, partyLagging, partyTick } from "./player/party.mjs"
 import { gearPlan, upgradeEquipment } from "./player/gear.mjs"
+import { questNews } from "./player/questing.mjs"
 
 export class Bot {
   /** @type {Record<string, any> & { bots: Bot[] }} what the bots of this run share */
@@ -1291,7 +1292,7 @@ export class Bot {
           this.plan.level = Number(career[2])
           this.jobLevel = Number(career[3])
           this.plan.home = trainingGround(this.plan.level, huntZones)
-          this.questNews("became a " + this.job.name + ".")
+          questNews(this, "became a " + this.job.name + ".")
           this.crew.saveSoon()
           break
         }
@@ -1662,7 +1663,7 @@ export class Bot {
       campIndex: Math.floor(this.random() * biolabCamps.length),
       nextRotateAt: 0, huntUntil: 0, town: normalizeMapName(this.plan.home?.map) || "lighthalzen",
     }
-    this.questNews(`leads a pro Bio Lab 3 squad (${named.length + 1} bots) into Somatology Lab F3.`)
+    questNews(this, `leads a pro Bio Lab 3 squad (${named.length + 1} bots) into Somatology Lab F3.`)
     return true
   }
 
@@ -1705,7 +1706,7 @@ export class Bot {
       casts: 0, lastRollAt: 0, sawBoss: false, startedRoll: false,
       town: normalizeMapName(this.plan.home?.map) || "prontera",
     }
-    this.questNews(`organized a Hocus Pocus party (${named.length + 1} bots) at ${this.crew.mapName(field.map)}.`)
+    questNews(this, `organized a Hocus Pocus party (${named.length + 1} bots) at ${this.crew.mapName(field.map)}.`)
     return true
   }
 
@@ -1749,351 +1750,13 @@ export class Bot {
       lastPopAt: 0, fightingSummon: false,
       town: normalizeMapName(this.plan.home?.map) || "prontera",
     }
-    this.questNews(`organized a ${label} party (${named.length + 1} bots) at ${this.crew.mapName(field.map)}.`)
+    questNews(this, `organized a ${label} party (${named.length + 1} bots) at ${this.crew.mapName(field.map)}.`)
     return true
   }
 
   // ---- MVP hunting (bots/mvps.mjs; Bifrost's own) ----
 
   // ---- hunting quests (bots/quests.mjs) ----
-
-  /** A line for the host's terminal about this bot's quests, when there are few enough bots to follow. */
-  questNews(text) {
-    this.worldNews.push({kind:"quest",map:this.map,text})
-    this.worldNews=this.worldNews.slice(-32)
-    if(this.life)remember(this.life,{kind:"quest",map:this.map})
-    if (!this.crew.stopping && this.crew.roster.length <= 16) this.crew.log(`${this.plan.name} (Lv ${levelOf(this.plan)} ${this.plan.job}) ${text}`)
-  }
-
-  /** The quest this bot would go for now (bots/quests.mjs chooseQuest), or undefined; looked for every few minutes. */
-  questOffer(now) {
-    if (now < this.nextQuestAt || this.plan.role === "buffer" || this.plan.role === "battleground") return undefined
-    if (this.party || this.guildOrder || !this.position || this.dead) return undefined
-    const costTo = worldCostsFrom(this.crew.travelGraph, this.map, { maxCost: 8, ...blocked(this) })
-    const cost = (map, giver) => {
-      if ((this.giversOff.get(giver) ?? 0) > now) return undefined
-      if (map === this.map) return 0
-      return costTo(map)
-    }
-    const reach = (from, to) => Boolean(planWorldRoute(this.crew.travelGraph, from, to, { maxCost: 8 }))
-    const full = giver => this.crew.bots.filter(bot => bot !== this && bot.errand?.kind === "quest" && bot.errand.giver === giver).length >= 12
-    const offer = chooseQuest({ level: levelOf(this.plan), log: this.questLog, cost, reach, random: this.random, full })
-    if (!offer) this.nextQuestAt = now + between(8 * 60000, 15 * 60000, this.random)
-    return offer
-  }
-
-  /** Leaves a quest giver alone for half an hour (no way there, not in its place, or no quest from it), and ends the errand. */
-  questGiveUp(now, why) {
-    this.giversOff.set(this.errand.giver, now + 30 * 60000)
-    this.questNews(`gives up on ${this.errand.giver.npc}: ${why}.`)
-    return endErrand(this)
-  }
-
-  /**
-   * A hunting quest: to its giver's field, take the quest there (or hand in one that is done), hunt its monster
-   * where it lives while the server counts the kills in the Quest Log, and back for the reward; most times the
-   * same again. A hunt broken off (a heavy bag, low potions, enough for now) stays in the Quest Log, and the next
-   * quest errand takes it up where it was.
-   */
-  async questTick(now) {
-    const errand = this.errand
-    if (this.companion?.owner || this.companion?.pending || this.party) return endErrand(this)
-    if (now - errand.since > 90 * 60000) return endErrand(this)
-    if (this.dead) return this.pause(1000)
-    if (errand.stage === "hunt") return this.questHunt(now)
-    if (errand.stage === "talk") return this.questTalk(now)
-    const { giver } = errand
-    if (defendOnTheWay(this, now)) return this.pause(600)
-    if (this.map !== giver.map) {
-      if (await travelStep(this, giver.map, now)) return this.pause(between(600, 900, this.random))
-      return this.questGiveUp(now, `no way to ${giver.map}`)
-    }
-    const spot = { x: giver.x, y: giver.y }
-    if (distance(livePosition(this, now), spot) > 4) {
-      if (walkToward(this, spot)) {
-        errand.stuck = 0
-        return this.pause(between(700, 1100, this.random))
-      }
-      if (++errand.stuck > 10) return this.questGiveUp(now, "cannot walk to the quest giver")
-      return this.pause(800)
-    }
-    if (this.walkConfirmed && now < this.walkEnd) return this.pause(300)
-    errand.stage = "talk"
-    errand.tries = 0
-    return this.pause(between(600, 1400, this.random))
-  }
-
-  /** At the quest giver: hand in a finished quest, the items it takes, and take its quest (again). */
-  async questTalk(now) {
-    const errand = this.errand
-    const { giver } = errand
-    const npc = findNamedNpc(this.units.values(), { namePattern: errand.npcPattern, near: { x: giver.x, y: giver.y }, maxDist: 8 })
-    if (!npc) {
-      if (++errand.tries > 6) return this.questGiveUp(now, "not at its place")
-      return this.pause(1000)
-    }
-    face(this, npc.position)
-    const name = giver.npc
-    const entry = this.questLog.get(errand.id)
-    const failed = questFailed(giver, this.questLog)
-    if (entry && (questDone(entry) || failed)) {
-      // Its reward (EXP; Myu's hairpin) and the quest leaves the Quest Log; a spoiled favor only leaves it.
-      await talkTo(this, npc.id, giver.turnIn ? [giver.turnIn] : [], { repeatLast: true })
-      await this.pause(1200)
-      if (this.questLog.has(errand.id)) {
-        if (++errand.tries > 3) return this.questGiveUp(now, "it did not take the quest back")
-        return this.pause(1500)
-      }
-      if (!failed) {
-        errand.handedIn++
-        this.questNews(`handed in quest ${errand.id} to ${name} (${errand.count} ${giver.monster}).`)
-        if (this.random() < 0.6 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questThanks, this.random).replace("%s", name))
-      } else {
-        this.questNews(`spoiled ${name}'s favor and starts over.`)
-      }
-    } else if (entry) {
-      errand.stage = "hunt"
-      return this.pause(500)
-    }
-    const level = levelOf(this.plan)
-    const offered = level >= giver.levels[0] && level <= giver.levels[1]
-    // Items the giver takes for EXP, picked up on the way ("Gather Items"); the quest log kept them from the Tool Dealer.
-    const item = giver.item
-    const carried = item ? [...this.inventory.values()].reduce((sum, stack) => sum + (stack.id === item.id ? stack.count : 0), 0) : 0
-    if (offered && item && carried >= item.count) {
-      await talkTo(this, npc.id, [giver.gather], { repeatLast: true })
-      this.questNews(`gave ${name} ${item.count} of item ${item.id} for EXP.`)
-      await this.pause(between(1000, 2000, this.random))
-    }
-    // Again, most times: a bot comes back for a few rounds, as a player who found a good spot does.
-    const heavy = this.maxWeight > 0 && this.weight / this.maxWeight >= 0.42
-    const again = errand.handedIn === 0 || (errand.handedIn < 3 && this.random() < 0.6)
-    if (!offered || !again || heavy || potionCount(this.inventory) < 15) return endErrand(this)
-    if (errand.handedIn) {
-      errand.count = pickCount(giver, this.random)
-      errand.id = giver.quests[errand.count]
-      errand.huntUntil = now + between(25 * 60000, 50 * 60000, this.random)
-    }
-    await talkTo(this, npc.id, [giver.take(errand.count)], { repeatLast: true })
-    await this.pause(1200)
-    if (!this.questLog.has(errand.id)) {
-      if (++errand.tries > 2) return this.questGiveUp(now, `it gave no quest ${errand.id}`)
-      return this.pause(2000)
-    }
-    this.questNews(`took quest ${errand.id} from ${name}: ${errand.count} ${giver.monster}.`)
-    if (this.random() < 0.5 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questTaken, this.random).replace("%s", name).replace("%m", giver.monster))
-    errand.stage = "hunt"
-    errand.spot = undefined
-    errand.settled = false
-    errand.settleTries = 0
-    return this.pause(between(1000, 2500, this.random))
-  }
-
-  /** A native story chapter: its NPC conversations and real drop requirements, persisted by rAthena. */
-  async adventureTick(now) {
-    const errand = this.errand
-    if (now - errand.since > 90 * 60000 || this.dead || potionCount(this.inventory) < 10) return endErrand(this)
-    // Login NPCs briefly own the character after every map change, so do not whisper into their script.
-    if (now - this.enteredMapAt < 2500) return this.pause(700)
-    if (this.touchedNpc) return this.pause(500)
-    if (this.map === "mosk_ship") {
-      const ctx = combatContext(this, now, this.position)
-      if (visibleMonsters(ctx, 22).length) {
-        const action = decideAction(ctx)
-        if (action) executeAction(this, action, now)
-        errand.query = true
-        return this.pause(600)
-      }
-    }
-    if (errand.query || !this.adventureProgress || errand.observedMap !== this.map) {
-      const previous = this.adventureProgress?.[errand.story.key]
-      const reply = this.until(event => event.type === "message" && parseAdventureProgress(event.text), "native quest progress", 6000)
-      this.session.whisper("npc:BifrostAdventure", "state")
-      try { await reply } catch { return endErrand(this) }
-      errand.query = false
-      errand.observedMap = this.map
-      const current = this.adventureProgress[errand.story.key]
-      const said = current > previous && adventureLine(errand.story.key, current)
-      if (said && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(said)
-      errand.startedProgress ??= current
-    }
-    const here = livePosition(this, now)
-    const step = adventureStep(errand.story.key, this.adventureProgress, this.inventory, { map: this.map, position: here })
-    if (step.type === "defer") return endErrand(this)
-    if (step.type === "gusli") {
-      if (++errand.tries > 5) return endErrand(this)
-      errand.accessory ??= [...this.inventory.values()].find(item => item.equipped === wear.accRight)
-      this.session.equip(step.item.index, wear.accRight)
-      return this.pause(900)
-    }
-    const key = `${this.adventureProgress[errand.story.key]}:${step.type}:${step.npc ?? step.item ?? `${step.x},${step.y}`}`
-    if (key !== errand.step) {
-      errand.step = key
-      errand.tries = 0
-      this.route = undefined
-      if (step.type === "gather" && this.crew.pacerFor(this.map).take(this.plan.name)) {
-        this.say(`I need ${step.needed} ${step.name} for ${errand.story.title}. Time to hunt.`)
-      }
-    }
-    if (step.type === "complete") {
-      if (errand.story.key === "abyss") this.abyssStarted = false
-      errand.finished = true
-      const progressed = errand.story.key === "abyss" ? this.map === "abyss_01"
-        : errand.story.key === "biolab"
-        ? this.adventureProgress.laboratoryAccess
-        : errand.story.key === "culvert"
-          ? this.adventureProgress.culvertAccess
-          : errand.story.key === "turtle"
-            ? this.adventureProgress.turtleAccess
-            : errand.story.key === "mrsmile"
-              ? Boolean(findItem(this.inventory, 2278))
-              : this.adventureProgress[errand.story.key] !== errand.startedProgress
-      if (!progressed) return endErrand(this)
-      this.questNews(`completed ${errand.story.title}.`)
-      if (this.crew.pacerFor(this.map).take(this.plan.name)) {
-        const doneLine = {
-          biolab: "Regenschirm's secret passage is open! I can enter Bio Lab through the Sewer Pipe now.",
-          moscovia: "The Csar heard my story about Whale Island. I can return with the Gusli!",
-          brasilis: "The ghost is at peace. The passage to the waterfall is open!",
-          abyss: "The dragon relics opened the passage. We made it into Abyss Lake!",
-          culvert: "Signed up for the Prontera Culvert campaign. Ready to clear the sewers!",
-          turtle: "Grandpa Turtle pointed me to Gotanblue on the Alberta docks for Turtle Island.",
-          ayothaya: "Boonthom wove the Holy Threads. Now I can cross into Ayothaya's Ancient Shrine!",
-          amatsu: "Lord Ishida granted me the Transit Permit for Amatsu Dungeon!",
-          mrsmile: "Got my very own Mr. Smile mask from Smile Assistance!",
-        }[errand.story.key]
-        if (doneLine) this.say(doneLine)
-      }
-      return endErrand(this)
-    }
-    errand.stage = step.type === "gather" ? "hunt" : "talk"
-    errand.quarry = step.type === "gather" ? new Set([step.mob]) : undefined
-    if (this.map !== step.map) {
-      if (defendOnTheWay(this, now)) return this.pause(600)
-      // Indoor quest NPCs specify the town/field door warp so bots walk straight through it.
-      if (step.door && this.map === step.door.map) {
-        if (walkToward(this, step.door, { exact: true })) return this.pause(between(650, 950, this.random))
-        if (distance(here, step.door) <= 1.5 && now - this.lastMoveAt > 2500) {
-          this.session.move(step.door.x, step.door.y)
-          this.lastMoveAt = now
-        }
-        if (++errand.tries > 10) return endErrand(this)
-        return this.pause(850)
-      }
-      const travelGoal = step.door ? step.door.map : step.map
-      if (await travelStep(this, travelGoal, now)) return this.pause(between(600, 1000, this.random))
-      return endErrand(this)
-    }
-    if (step.type === "warp") {
-      errand.query = this.map === "mosk_ship"
-      // Exact portal step (e.g. navigating the deterministic Bio Lab Cube Room maze rooms).
-      if (walkToward(this, step, { exact: true })) return this.pause(between(600, 900, this.random))
-      if (distance(here, step) <= 1.5 && now - this.lastMoveAt > 2500) {
-        this.session.move(step.x, step.y)
-        this.lastMoveAt = now
-      }
-      if (++errand.tries > 12) return endErrand(this)
-      return this.pause(800)
-    }
-    if (step.type === "gather") {
-      // Pick up drops before chasing another monster, or the bot leaves its quest materials behind.
-      if (maybeLoot(this)) return this.pause(800)
-      if (now < this.castingUntil) return this.pause(350)
-      const action = decideAction(combatContext(this, now, this.position))
-      if (action) { executeAction(this, action, now); return this.pause(between(650, 1000, this.random)) }
-      if (distance(livePosition(this, now), step) > 18 && walkToward(this, step)) return this.pause(800)
-      walkRandom(this, this.random() < 0.5 ? step : this.position, 28)
-      return this.pause(between(1000, 2200, this.random))
-    }
-    const npc = findNamedNpc(this.units.values(), { namePattern: new RegExp(`^${step.npc.split("#")[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(#|$)`), near: /** @type {any} */ (step), maxDist: 8 })
-    if (distance(livePosition(this, now), step) > 3) {
-      if (!walkToward(this, step) && ++errand.tries > 10) return endErrand(this)
-      return this.pause(700)
-    }
-    if (!npc) return ++errand.tries > 6 ? endErrand(this) : this.pause(1000)
-    if (this.walkConfirmed && now < this.walkEnd) return this.pause(300)
-    const maxTries = step.retryable ? 30 : 12
-    if (++errand.tries > maxTries) return endErrand(this)
-    if (step.type === "buy") {
-      await atShop(this, npc, true, step.item)
-      return this.pause(1000)
-    }
-    const before = this.adventureProgress[errand.story.key]
-    const result = await talkTo(this, npc.id, step.menus, { repeatLast: true, readDelay: true, inputs: step.inputs ?? [] })
-    errand.query = true
-    if (!result.ok && errand.tries > (step.retryable ? 8 : 3)) return endErrand(this)
-    // The first trip home includes a twenty-second sleep2 in quests_moscovia.txt.
-    if (before === 13 && this.map === "mosk_fild01") return this.pause(21000)
-    if (result.ok && errand.tries === 1) this.questNews(`spoke to ${step.npc} for ${errand.story.title} (stage ${before}).`)
-    return this.pause(between(1000, 2200, this.random))
-  }
-
-  /** Hunting the quest's monster where it lives, until the Quest Log counts them all. */
-  async questHunt(now) {
-    const errand = this.errand
-    const { giver } = errand
-    const entry = this.questLog.get(errand.id)
-    // Gone from the Quest Log (given up at the NPC by a player's hand, or the server forgot it): nothing to hunt for.
-    if (!entry) return endErrand(this)
-    if (questDone(entry) || questFailed(giver, this.questLog)) {
-      if (questDone(entry)) {
-        this.questNews(`has all ${errand.count} ${giver.monster} for ${giver.npc}.`)
-        if (this.random() < 0.5 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questDone, this.random).replace("%s", giver.npc).replace("%m", giver.monster))
-      }
-      errand.stage = "go"
-      errand.stuck = 0
-      this.route = undefined
-      return this.pause(800)
-    }
-    // A heavy bag, low potions, or enough for now: the quest waits in the Quest Log while the bot sees to the rest.
-    const heavy = this.maxWeight > 0 && this.weight / this.maxWeight >= 0.45
-    if (now >= errand.huntUntil || heavy || potionCount(this.inventory) < 10) {
-      this.questNews(`breaks off ${giver.npc}'s hunt for now.`)
-      return endErrand(this)
-    }
-    errand.spot ??= huntFor(giver, (from, to) => Boolean(planWorldRoute(this.crew.travelGraph, from, to, { maxCost: 8 })))
-    const spot = errand.spot
-    if (!spot) return this.questGiveUp(now, `no way to where the ${giver.monster} live`)
-    if (this.map !== spot.map) {
-      errand.settled = false
-      errand.settleTries = 0
-      if (defendOnTheWay(this, now)) return this.pause(600)
-      if (await travelStep(this, spot.map, now)) return this.pause(between(600, 900, this.random))
-      return this.questGiveUp(now, `no way to ${spot.map}`)
-    }
-    const anchor = { x: spot.x, y: spot.y }
-    // Out into the field first, away from the edge it came in by.
-    if (!errand.settled) {
-      if (distance(livePosition(this, now), anchor) <= 12 || ++errand.settleTries > 80) errand.settled = true
-      else {
-        if (defendOnTheWay(this, now)) return this.pause(600)
-        if (!walkToward(this, anchor)) errand.settled = true
-        return this.pause(between(700, 1000, this.random))
-      }
-    }
-    return this.huntField(now, anchor, giver)
-  }
-
-  async huntField(now, anchor, giver) {
-    tickHomunculus(this, now, anchor)
-    if (now < this.castingUntil) return this.pause(300)
-    const action = decideAction(combatContext(this, now, anchor))
-    if (action) {
-      executeAction(this, action, now)
-      return this.pause(action.type === "useItem" ? 350 : between(600, 1000, this.random))
-    }
-    if (maybeLoot(this)) return this.pause(800)
-    if (this.maxSp > 0 && this.sp / this.maxSp < 0.4 && !this.sitting) {
-      this.session.sit(true)
-      await this.pause(between(4000, 7000, this.random))
-      if (!this.crew.stopping) this.session.sit(false)
-      return
-    }
-    // None of its monsters in sight: look further, round the spot where they live.
-    walkRandom(this, this.random() < 0.5 ? anchor : this.position, 30)
-    if (giver && this.random() < 0.03 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questHunt, this.random).replace("%m", giver.monster))
-    return this.pause(between(2000, 3500, this.random))
-  }
 
   /** Shared party setup state machine (create -> invite -> gather) for Bio Lab 3, Hocus Pocus, and Branch squads. */
   async advanceSquadSetup(errand, now, nextStage) {
@@ -2294,7 +1957,7 @@ export class Bot {
         if (mvp && !errand.sawBoss) {
           errand.sawBoss = true
           this.partySay(pick(lines.hocusBoss, this.random))
-          if (mvp.name) this.questNews(`summoned ${mvp.name} with Hocus Pocus on ${this.crew.mapName(this.map)}!`)
+          if (mvp.name) questNews(this, `summoned ${mvp.name} with Hocus Pocus on ${this.crew.mapName(this.map)}!`)
         } else if (!mvp && errand.sawBoss) {
           errand.sawBoss = false
           this.partySay(pick(lines.mvpDown, this.random))
