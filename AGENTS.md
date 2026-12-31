@@ -21,7 +21,7 @@ Guidance for coding agents working on Bifrost. Read [README.md](README.md) first
 ## Testing
 
 - `npm test` is the gate, and CI (`.github/workflows/ci.yml`) is the source of truth: it also starts the Compose stack and runs `npm run test:rathena` with two live players.
-- **A new client test file must be added to the `test:client` list in `package.json`**; that list is explicit. Server tests are picked up by the `server/test/*.test.mjs` glob, and Go tests by `go -C host test ./...`. The desktop app's tests run apart: `npm test --prefix launcher` (vitest), with `npm run typecheck --prefix launcher`; CI runs both.
+- **A new client test file must be added to the `test:client` list in `package.json`**; that list is explicit, and `server/test/test-lists.test.mjs` fails for a file on no list. Server tests are picked up by the `server/test/*.test.mjs` glob, and Go tests by `go -C host test ./...`. The desktop app's tests run apart: `npm test --prefix launcher` (vitest), with `npm run typecheck --prefix launcher`; CI runs both.
 - Tests that read real game files run only when `BIFROST_GAME_ASSETS` points at an install; otherwise they skip.
 - Behaviour that needs the game (rendering, effects, windows) is verified in the running game, not only in tests: start a host, open the invite, and look. The `bifrost-director` MCP server in `.mcp.json` drives and films the game; in the page, `window.bifrost` exposes `state`, `scene`, `controls`, `display` and `snapshot()` for inspection.
 
