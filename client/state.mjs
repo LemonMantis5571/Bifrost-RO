@@ -1293,6 +1293,9 @@ export class GameState {
         this.#emit("homunculus")
         return true
       }
+      case "homunFed":
+        this.#emit("homunculus", { type: "fed", success: event.success, itemId: event.itemId })
+        return true
       case "homunState": {
         if (event.kind !== 0) return false
         if (event.state === 2 || event.state === 4) {

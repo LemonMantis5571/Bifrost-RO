@@ -295,6 +295,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x01a0, 3], // ZC_TRYCAPTURE_MONSTER
   [0x01a2, 37], // ZC_PROPERTY_PET
   [0x01a3, 7], // ZC_FEED_PET
+  [0x022f, 7], // ZC_FEED_MER: how feeding the homunculus went
   [0x01a4, 11], // ZC_CHANGESTATE_PET
   [0x01a6, -1], // ZC_PETEGG_LIST
   [0x01aa, 10], // ZC_PET_ACT

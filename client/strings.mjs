@@ -820,7 +820,8 @@ export const ui = {
   homunculus: {
     none: "You do not have an active Homunculus.",
     feed: "Feed",
-    fed: "Feeding your Homunculus.",
+    fed: name => `You fed your Homunculus ${name}.`,
+    noFood: name => `You have no ${name} to feed your Homunculus.`,
     follow: "Follow",
     rename: "Rename",
     renamePrompt: "Enter a new name for your Homunculus (can only be renamed once):",

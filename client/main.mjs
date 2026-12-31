@@ -395,6 +395,11 @@ async function start() {
           tell(event.success ? ui.pet.fed(nameOf(event.itemId)) : ui.pet.noFood(nameOf(event.itemId)))
         })
         break
+      case "homunFed":
+        locale.prepareItems([event.itemId]).catch(() => {}).then(() => {
+          tell(event.success ? ui.homunculus.fed(nameOf(event.itemId)) : ui.homunculus.noFood(nameOf(event.itemId)))
+        })
+        break
       case "petEggs": {
         // A Pet Incubator was used: the eggs to choose from, as the original client's egg list.
         const eggs = event.indexes.map(index => state.items.get(index)).filter(Boolean)
@@ -1810,7 +1815,7 @@ async function start() {
     }),
     crafting: createCrafting({ state, locale, assets, session, onNotice: tell }),
     homunculus: createHomunculus({
-      state, session, locale, assets, onNotice: tell,
+      state, session, locale, assets,
       onCastSkill: sk => { controls.aim({ ...sk, id: sk.id, level: sk.level, kind: sk.kind }); canvas.focus() },
     }),
     pet: createPet({ state, session, locale }),

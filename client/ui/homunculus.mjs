@@ -54,7 +54,7 @@ function saveAiPrefs(prefs) {
 
 export { pickHomunculusStep }
 
-export function createHomunculus({ state, session, locale, assets, onNotice, onCastSkill }) {
+export function createHomunculus({ state, session, locale, assets, onCastSkill }) {
   const body = el("div", { class: "homun-window" })
   const prefs = loadAiPrefs()
   let lastFeedAt = 0
@@ -73,6 +73,11 @@ export function createHomunculus({ state, session, locale, assets, onNotice, onC
     if (win.isOpen) render()
   })
 
+  // The food the last meal failed for: while the bag holds none, it is not asked for again.
+  let missingFood
+  const outOfFood = () => missingFood !== undefined && ![...state.items.values()].some(item => item.id === missingFood)
+  state.on("homunculus", detail => { if (detail?.type === "fed") missingFood = detail.success ? undefined : detail.itemId })
+
   // Lightweight client-side AI loop (replaces manual Lua USER_AI files).
   setInterval(() => {
     const h = state.homunculus
@@ -80,14 +85,13 @@ export function createHomunculus({ state, session, locale, assets, onNotice, onC
     const now = Date.now()
     const step = pickHomunculusStep({
       homunculus: h, selfPos: state.position, entities: state.entities,
-      prefs, now, lastFeedAt, lastSkillAt, lastTargetId, lastAttackAt,
+      prefs: { ...prefs, autoFeed: prefs.autoFeed && !outOfFood() }, now, lastFeedAt, lastSkillAt, lastTargetId, lastAttackAt,
     })
     if (!step) return
     try {
       if (step.type === "feed") {
         lastFeedAt = now
         session.homunFeed()
-        onNotice?.("Auto-fed your Homunculus.")
       } else if (step.type === "follow") {
         lastTargetId = 0
         session.homunFollow(step.gid)
@@ -157,7 +161,7 @@ export function createHomunculus({ state, session, locale, assets, onNotice, onC
       el("button", {
         type: "button", class: "btn small primary", textContent: ui.homunculus.feed,
         disabled: Boolean(h.vaporized),
-        onClick: () => { lastFeedAt = Date.now(); session.homunFeed(); onNotice?.(ui.homunculus.fed) },
+        onClick: () => { lastFeedAt = Date.now(); session.homunFeed() },
       }),
       el("button", {
         type: "button", class: "btn small", textContent: ui.homunculus.follow,

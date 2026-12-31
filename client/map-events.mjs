@@ -894,6 +894,8 @@ export function decodeMapPacket(id, bytes) {
     // ZC_FEED_PET (0x01a3): the item id is 4 bytes from PACKETVER 20181121; it names the food the pet wanted.
     case 0x01a3:
       return { type: "petFed", success: bytes[2] === 1, itemId: data.getUint32(3, true) }
+    case 0x022f:
+      return { type: "homunFed", success: bytes[2] === 1, itemId: data.getUint32(3, true) }
     // ZC_CHANGESTATE_PET (0x01a4): 0 = the pet is (re)born and `id` is its unit, 1 = intimacy, 2 = hunger,
     // 3 = accessory, 4 = performance (1 to 3, or 4 for the special one), 5 = hair style, 6 = the egg list closes.
     case 0x01a4:

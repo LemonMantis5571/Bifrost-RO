@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import "./support/page.mjs"
 
+const { decodeMapPacket } = await import("../map-events.mjs")
 const { preferences } = await import("../preferences.mjs")
 const { GameState } = await import("../state.mjs")
 const { createHomunculus } = await import("../ui/homunculus.mjs")
@@ -28,23 +29,22 @@ function open(t, { homunculus = {}, saved } = {}) {
     hp: 200, maxHp: 200, sp: 40, maxSp: 40, skillPoints: 1, ...homunculus,
   })
   state.apply({ type: "homunSkills", skills: [moonlight, guard] })
-  const sent = [], cast = [], notices = []
+  const sent = [], cast = []
   const session = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
-  const win = createHomunculus({ state, session, onNotice: text => notices.push(text), onCastSkill: skill => cast.push(skill) })
+  const win = createHomunculus({ state, session, onCastSkill: skill => cast.push(skill) })
   win.open()
   const buttons = text => win.root.querySelectorAll("button").filter(node => node.textContent === text)
   // One order at a time: the mocked clock stands at the end of a tick for everything that runs in it.
   const wait = orders => { for (let i = 0; i < orders; i++) t.mock.timers.tick(950) }
-  return { state, win, sent, cast, notices, buttons, wait, press: text => buttons(text)[0].click() }
+  return { state, win, sent, cast, buttons, wait, press: text => buttons(text)[0].click() }
 }
 const monster = { id: poring, kind: 5, job: 1002, name: "Poring", to: { x: 52, y: 50 } }
 
 test("Feed and Follow reach the homunculus that is out, and are off while it is vaporized", t => {
-  const { state, sent, notices, buttons, press } = open(t)
+  const { state, sent, buttons, press } = open(t)
   press(ui.homunculus.feed)
   press(ui.homunculus.follow)
   assert.deepEqual(sent, [["homunFeed"], ["homunFollow", gid]])
-  assert.deepEqual(notices, [ui.homunculus.fed])
   state.apply({ type: "homunState", kind: 0, state: 2, gid, value: 0 })
   assert.deepEqual([ui.homunculus.feed, ui.homunculus.follow].map(text => buttons(text)[0].disabled), [true, true])
 })
@@ -103,4 +103,20 @@ test("a hungry homunculus is fed by itself, not twice in a row, and not at all o
   state.apply({ type: "homunParam", stat: 3, value: 20 })
   wait(20)
   assert.equal(sent.length, 1)
+})
+
+test("without its food in the bag a homunculus is not fed over and over, and is fed again once there is some", t => {
+  const { state, sent, wait } = open(t, { homunculus: { hunger: 20 } })
+  wait(2)
+  const answer = new Uint8Array(7)
+  new DataView(answer.buffer).setUint32(3, 537, true)
+  // ZC_FEED_MER, as clif_hom_food sends it: 0 is no food, then the food's number.
+  const refused = decodeMapPacket(0x022f, answer)
+  assert.deepEqual(refused, { type: "homunFed", success: false, itemId: 537 })
+  state.apply(refused)
+  wait(60)
+  assert.deepEqual(sent, [["homunFeed"]])
+  state.apply({ type: "itemAdded", item: { index: 4, id: 537, count: 5, kind: 0 } })
+  wait(2)
+  assert.deepEqual(sent, [["homunFeed"], ["homunFeed"]])
 })
