@@ -2,6 +2,13 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.18 — 2026-12-31
+
+Thank you, @onlynyans, for both changes in this release, each checked against recordings of the original client or in the game itself.
+
+- **Storage and Cart Move the Right Item.** Dragging an item straight from the storage into the cart, or back, moved a different item or none at all.
+- **55 More Items Show Their Effect.** Firecrackers, Angel and Goddess Of Blessing, Snow Powder, the mood boxes such as Box of Thunder, Holy Water and others show their picture or play their sound when someone uses them. So do scrolls, Gift Boxes, and gear and cards when they trigger, such as Ixion Wings and Glorious Tablet. Shadow Armor Scroll hides your figure for about four seconds, as in the original game.
+
 ## v0.11.17 — 2026-12-31
 
 - **What Became of That Item?** The new **History** button in the Inventory lists what your character got and lost in the last 30 days: how, where and when. Pick a line, or **History of this item** in an item's menu, to follow that item alone. You see only your own character's. Moving things between bag and cart is not recorded. This is Bifrost's own addition.
