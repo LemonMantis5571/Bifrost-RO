@@ -31,6 +31,7 @@
     "server/bots/player/walking.mjs",
     "server/bots/player/actions.mjs",
     "server/bots/player/travelling.mjs",
+    "server/bots/player/errands.mjs",
     "types/*.d.ts"
   ]
 }

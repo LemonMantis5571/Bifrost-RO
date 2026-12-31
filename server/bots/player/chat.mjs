@@ -13,6 +13,7 @@ import { isCastleMap } from "../siege.mjs"
 import { lines, parseCommand, socialReply } from "../social.mjs"
 import { canGive, excuse, helpWhisperer, knowsBuff, onBuffRequest, orderBuffs, shareOf } from "./help.mjs"
 import { face } from "./walking.mjs"
+import { endErrand } from "./errands.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -69,7 +70,7 @@ export function onPartyInvite(bot, event) {
     return
   }
   // Any other invitation is a player's: it comes before a hunt with bots.
-  if (bot.errand?.kind === "party" || bot.errand?.kind === "member") bot.endErrand()
+  if (bot.errand?.kind === "party" || bot.errand?.kind === "member") endErrand(bot)
   // Accept party invites from players! If already in a party, leave the old one only if leader is offline.
   if (bot.party) {
     const leader = partyLeader(bot)

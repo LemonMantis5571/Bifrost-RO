@@ -19,6 +19,7 @@ import {
 import { talkTo } from "./actions.mjs"
 import { livePosition } from "./place.mjs"
 import { walkToward } from "./walking.mjs"
+import { endErrand } from "./errands.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -259,7 +260,7 @@ export function strandedRescue(bot, now) {
   // No wing to leave by: drop the goal it could not reach and stay away from it for a while.
   bot.worldExplore = undefined
   bot.homeUnreachableUntil = now + 300000
-  if (bot.errand && bot.errand.kind !== "member" && bot.errand.kind !== "mvp") bot.endErrand()
+  if (bot.errand && bot.errand.kind !== "member" && bot.errand.kind !== "mvp") endErrand(bot)
   return true
 }
 
