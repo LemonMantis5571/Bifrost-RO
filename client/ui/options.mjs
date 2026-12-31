@@ -9,7 +9,7 @@ import { el } from "./dom.mjs"
 import { createWindow } from "./window.mjs"
 
 const kinds = ["master", "music", "effects"]
-const switches = ["sharp", "shadows", "glow", "weather", "hd"]
+const switches = ["sharp", "shadows", "glow", "weather", "shake", "hd"]
 const parts = ["sound", "display", "keys"]
 
 // `skins` resolves to the install's interface skins ({ name } each); the Skin choice shows only when there are some.
@@ -79,6 +79,7 @@ export function createOptions({ audio, display, keys, skins = Promise.resolve([]
     flip("shadows"),
     flip("glow"),
     flip("weather"),
+    flip("shake"),
     el("label", { class: "option-choice" }, el("span", { textContent: ui.display.effects }), effectsMode),
     flip("hd"),
     el("p", { class: "option-note", textContent: ui.display.hdNote }))

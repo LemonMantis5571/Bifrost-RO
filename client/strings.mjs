@@ -1347,6 +1347,7 @@ export const ui = {
     shadows: "Shadows under characters",
     glow: "Glow on skill effects",
     weather: "Map weather effects",
+    shake: "Screen shake from strong skills",
     effects: "Effects clarity",
     effectChoices: { full: "Full (classic)", clean: "Clean PvP (capped glow & team AoEs)", minimal: "Minimal (cast circles & key hits)" },
     hd: "Sharper map textures",

@@ -347,6 +347,25 @@ test("damage numbers keep crisp pixels with the Options window's Sharp switch, a
   assert.equal(scene.damage.crisp, true)
 })
 
+test("strong skills shake the picture, and leave it still without the Options window's Screen shake", t => {
+  const { scene } = skillScene(t)
+  // How far from its place the camera stands 40 milliseconds into the shake of a Storm Gust.
+  const moved = now => {
+    scene.camera.update(now)
+    const still = [...scene.camera.eye]
+    scene.handle({ type: "groundSkill", source: 1, skill: 89, level: 10, x: 5, y: 5 }, now)
+    scene.camera.update(now + 40)
+    return Math.hypot(...scene.camera.eye.map((value, axis) => value - still[axis]))
+  }
+  assert.ok(moved(1000) > 0.05)
+  scene.setDisplay({ ...scene.display, shake: false })
+  assert.equal(moved(5000), 0)
+  // A player whose settings are from before there was a switch still sees it.
+  const { shake, ...older } = scene.display
+  scene.setDisplay(older)
+  assert.ok(moved(9000) > 0.05)
+})
+
 test("effect sprites such as emotes keep crisp pixels with the same switch, and effects of plain pictures do not", t => {
   const { scene } = skillScene(t)
   const { effects } = scene

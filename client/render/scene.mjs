@@ -391,6 +391,7 @@ export class Scene {
     this.display = { ...display }
     this.sprites.sharp = display.sharp
     this.damage.sharp = display.sharp
+    this.camera.shakes = display.shake !== false
     if (this.effects) {
       this.effects.clarity = display.effects ?? "full"
       this.effects.renderer.sharp = display.sharp

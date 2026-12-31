@@ -18,9 +18,12 @@ export class Camera {
   viewProjection = new Float32Array(16)
   inverse = new Float32Array(16)
   eye = [0, 0, 0]
+  // The Options window's "Screen shake" (display.mjs). Without it the strongest skills leave the picture still.
+  shakes = true
   #shake = undefined
 
   shake(intensity = 0.25, duration = 360, now = performance.now()) {
+    if (!this.shakes) return
     const next = { start: now, duration, intensity }
     if (!this.#shake || intensity >= this.#shake.intensity) this.#shake = next
   }

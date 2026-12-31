@@ -4,6 +4,7 @@
 //   smooth   1 = sprites as they are; 2 or 4 = kept that many times larger with their steps smoothed
 //   shadows  a soft shadow under every character and monster
 //   glow     the light of skill effects spills over what is around them
+//   shake    the picture shakes with the strongest skills; off keeps it still, for whom that is unpleasant
 //   hd       map textures the host has made sharper are used where it has them
 //   theme    how the windows look: "night" (Bifrost's dark glass, the default) or "original" (built from the
 //            game's own interface pictures in the host's install, ui/skin.mjs, laid out like the game client)
@@ -12,7 +13,7 @@
 import { preferences } from "./preferences.mjs"
 const storageKey = "bifrost.display"
 
-export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, weather: true, hd: true, effects: "full", theme: "night", skin: "" })
+export const defaultDisplay = Object.freeze({ sharp: true, smooth: 1, shadows: true, glow: true, weather: true, shake: true, hd: true, effects: "full", theme: "night", skin: "" })
 export const smoothings = Object.freeze([1, 2, 4])
 export const effectModes = Object.freeze(["full", "clean", "minimal"])
 export const themes = Object.freeze(["night", "prerenewal", "original"])
@@ -23,6 +24,7 @@ const valid = {
   shadows: value => typeof value === "boolean",
   glow: value => typeof value === "boolean",
   weather: value => typeof value === "boolean",
+  shake: value => typeof value === "boolean",
   hd: value => typeof value === "boolean",
   effects: value => effectModes.includes(value),
   theme: value => themes.includes(value),
