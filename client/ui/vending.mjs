@@ -140,7 +140,8 @@ export function createVending({ state, locale, assets, session, onInspect }) {
       win.close()
       return
     }
-    render()
+    // Without a detail it is about another's shop, such as a sign put up nearby; drawing anew would undo what is typed.
+    if (detail) render()
   })
   state.on("cart", () => { if (state.vending?.phase === "setup") render() })
   return win

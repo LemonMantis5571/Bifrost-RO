@@ -65,6 +65,18 @@ test("a shop opens with a name, what was picked from the cart and its prices, an
   assert.deepEqual(sent, [["vendingOpen", "Cheap loot", [{ index: 2, amount: 30, price: 20 }, { index: 3, amount: 5, price: 45 }]]])
 })
 
+test("a shop that opens or closes nearby leaves the one being set up as it is", async () => {
+  const { state, fields } = await merchant(3)
+  const [price] = fields(words.price)
+  price.value = "12"
+  state.apply({ type: "vendingSign", owner: vendor, title: "Potions" })
+  await drawn()
+  state.apply({ type: "vendingSignGone", owner: vendor })
+  await drawn()
+  assert.equal(fields(words.price)[0], price)
+  assert.equal(price.value, "12")
+})
+
 test("no more kinds are put on sale than the Vending skill's level allows", async () => {
   const { sent, button, fields, texts } = await merchant(1)
   const tick = fields(words.sell)[0]
