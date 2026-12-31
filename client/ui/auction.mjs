@@ -12,6 +12,9 @@ import { createWindow } from "./window.mjs"
 const money = zeny => ui.shop.price(zeny)
 const cardIds = item => (item.cards ?? []).filter(id => id > 0 && id !== 254 && id !== 255)
 
+/** What the server's answer to a bid, a listing or a cancellation says to the player. */
+export const auctionResult = ({ result, listed }) => (listed ? ui.auction.listed : ui.auction.results[result] ?? ui.auction.results[0])
+
 export function createAuction({ state, locale, assets, session, onInspect }) {
   const words = ui.auction
   const content = el("div", { class: "auction-window" })

@@ -1158,15 +1158,20 @@ export const ui = {
     buyNowPrice: "Buy-now price (0 = none)",
     hours: "Duration (hours, 1–48)",
     register: "List Auction",
+    // The answers of ZC_AUCTION_RESULT, as rAthena lists them (clif_Auction_message). The server says 1 for an item
+    // put up as well.
+    listed: "Your item is up for auction.",
     results: {
-      0: "Auction updated.",
-      1: "Auction registered.",
-      2: "Auction request failed.",
-      3: "You do not have enough Zeny.",
-      4: "Cannot auction that item.",
-      5: "Bid placed.",
+      0: "Your bid failed.",
+      1: "Your bid is placed.",
+      2: "The auction has been cancelled.",
+      3: "An auction with a bidder cannot be cancelled.",
+      4: "You cannot have more than 5 items up for auction.",
+      5: "You do not have enough Zeny for the auction fee.",
       6: "You won the auction!",
-      7: "You cannot cancel an auction that already has bids.",
+      7: "You did not win the auction.",
+      8: "You do not have enough Zeny.",
+      9: "You cannot have more than 5 bids at a time.",
     },
   },
   // Chat rooms (client/ui/chatroom.mjs), as rAthena runs them (chat.cpp).

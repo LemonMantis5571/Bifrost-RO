@@ -6,7 +6,7 @@ import { Node } from "./support/page.mjs"
 
 const { GameState } = await import("../state.mjs")
 const { ui } = await import("../strings.mjs")
-const { createAuction } = await import("../ui/auction.mjs")
+const { auctionResult, createAuction } = await import("../ui/auction.mjs")
 
 const words = ui.auction
 const money = ui.shop.price
@@ -106,6 +106,22 @@ test("an item is put up only after the server took it, with the prices and the h
   await drawn()
   await press(words.register)
   assert.deepEqual(sent.at(-1), ["auctionRegister", 2000, 9000, 48])
+})
+
+test("the server's answers are told for what they are, and an item put up is not called a bid", async () => {
+  const { state } = await open()
+  const told = []
+  state.on("auction", detail => { if (detail?.type === "result") told.push(auctionResult(detail)) })
+  const answer = result => state.apply({ type: "auctionResult", result })
+  // clif_Auction_message: 1 a bid placed, 2 an auction cancelled, 3 one that has a bidder, 5 no Zeny for the fee.
+  for (const result of [1, 2, 3, 5]) answer(result)
+  assert.deepEqual(told, [words.results[1], words.results[2], words.results[3], words.results[5]])
+  assert.match(told[0], /bid/)
+  assert.match(told[1], /has been cancelled/)
+  assert.match(told[3], /fee/)
+  state.apply({ type: "auctionItemAdded", index: 2, failed: false })
+  answer(1)
+  assert.equal(told.at(-1), words.listed)
 })
 
 test("closing the window tells the server once, and one the server closed is not answered", async () => {

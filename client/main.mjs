@@ -61,7 +61,7 @@ import { createMercenary } from "./ui/mercenary.mjs"
 import { createEquipInspect, createSense } from "./ui/inspect.mjs"
 import { createShopBrowser, createVending } from "./ui/vending.mjs"
 import { createBuyingBrowser, createBuyingStore, createSearchStore } from "./ui/buying-store.mjs"
-import { createAuction } from "./ui/auction.mjs"
+import { auctionResult, createAuction } from "./ui/auction.mjs"
 import { createMail } from "./ui/mail.mjs"
 import { createBooking } from "./ui/booking.mjs"
 import { createShop } from "./ui/shop.mjs"
@@ -897,7 +897,7 @@ async function start() {
     else if (detail?.type === "marketResult") tell(detail.result === 0 ? ui.shop.buyResults[0] : ui.shop.marketFailed)
   })
   state.on("auction", detail => {
-    if (detail?.type === "result") tell(ui.auction.results[detail.result] ?? ui.auction.results[2])
+    if (detail?.type === "result") tell(auctionResult(detail))
   })
   state.on("cart", detail => { if (detail?.type === "refused") tell(ui.cart.refused[detail.result] ?? ui.cart.refused[0]) })
   // The party booking board: what happened to this character's own entry.

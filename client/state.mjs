@@ -1792,10 +1792,13 @@ export class GameState {
         this.auction = event.flag === 0 ? { open: true, pages: 0, count: 0, items: [], selectedItem: undefined } : undefined
         this.#emit("auction", { type: event.flag === 0 ? "open" : "closed" })
         return true
-      case "auctionResult":
+      case "auctionResult": {
+        // Result 1 answers a bid and an item put up alike; only the second one has an item waiting.
+        const listed = event.result === 1 && Boolean(this.auction?.selectedItem)
         if (this.auction && (event.result === 0 || event.result === 1)) this.auction.selectedItem = undefined
-        this.#emit("auction", { type: "result", result: event.result })
+        this.#emit("auction", { type: "result", result: event.result, listed })
         return true
+      }
       case "auctionItemAdded":
         if (this.auction) this.auction.selectedItem = event.failed ? undefined : { index: event.index }
         this.#emit("auction", { type: "itemAdded", index: event.index, failed: event.failed })
