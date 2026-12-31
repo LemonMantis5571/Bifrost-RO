@@ -261,7 +261,7 @@ async function start() {
     partyVitals: () => session.askPartyVitals(),
     leveling: () => session.askLeveling(),
     battleground: (kind, name, waiting = 0) => session.battlegroundAnnounce(kind, name, waiting),
-  })
+  }, { answered: name => Boolean(name !== "battleground" && state[name]) })
   let lastPartyMemberCount = 0
   function askPartyVitals() {
     if (state.party && !game.hud?.root.hidden) questions.ask("partyVitals")

@@ -9,9 +9,10 @@ const answerMs = 5000
 /**
  * @template {string} Name
  * @param {Record<Name, (..._: any[]) => void>} questions how each question is sent
- * @param {{ now?: () => number }} [options]
+ * @param {{ answered?: (name: Name) => boolean, now?: () => number }} [options] whether the server has answered that one
+ * since the sign-in: then the script is there, and a whisper that found nobody is never the question's
  */
-export function createServerQuestions(questions, { now = () => performance.now() } = {}) {
+export function createServerQuestions(questions, { answered = _ => false, now = () => performance.now() } = {}) {
   const asked = Object.entries(questions).map(([name, send]) => ({ name, send, at: -Infinity, missing: false }))
   let whisperedAt = -Infinity
   return {
@@ -30,7 +31,7 @@ export function createServerQuestions(questions, { now = () => performance.now()
     whispered() { whisperedAt = now() },
     /** A whisper found nobody. True when it was a question's, which nobody will answer on this server. */
     refused() {
-      const question = asked.find(one => !one.missing && one.at > whisperedAt && now() - one.at < answerMs)
+      const question = asked.find(one => !one.missing && one.at > whisperedAt && now() - one.at < answerMs && !answered(/** @type {Name} */ (one.name)))
       if (!question) return false
       question.missing = true
       return true

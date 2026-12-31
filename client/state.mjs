@@ -97,6 +97,8 @@ export class GameState {
   skills = new Map()
   // When the tabs of the Skill Tree open, as the server last said: { job, steps } (client/skill-gates.mjs).
   skillGates = undefined
+  // Whether the server has told the party's HP and SP since the sign-in (client/party-vitals.mjs).
+  partyVitals = false
   questMarkers = new Map()
   quests = new Map()
   chat = []
@@ -245,6 +247,7 @@ export class GameState {
     this.items = new Map()
     this.skills = new Map()
     this.skillGates = undefined
+    this.partyVitals = false
     this.questMarkers = new Map()
     this.quests = new Map()
     this.chat = []
@@ -997,6 +1000,7 @@ export class GameState {
         // Bifrost's party vitals script sends live HP and SP for party members in hidden system lines.
         const partyVitals = parsePartyVitals(event.text)
         if (partyVitals) {
+          this.partyVitals = true
           if (this.party) {
             let changed = false
             for (const entry of partyVitals) {

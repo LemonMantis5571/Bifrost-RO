@@ -3,6 +3,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createServerQuestions } from "../game/questions.mjs"
+import { GameState } from "../state.mjs"
 
 function questions() {
   const sent = [], clock = { now: 1000 }
@@ -41,6 +42,22 @@ test("a player's own whisper that found nobody is theirs, and so is one long aft
   asked.ask("skillGates")
   clock.now += 6000
   assert.equal(asked.refused(), false)
+})
+
+// In a party the question goes out every second: one asked just after a whisper to someone who is offline took that
+// whisper's answer for its own, so the player was told nothing and the party's SP stood still until the next sign-in.
+test("once the server has answered a question, a whisper that found nobody is the player's", () => {
+  const state = new GameState()
+  state.reset(1)
+  const sent = []
+  const asked = createServerQuestions({ partyVitals: () => sent.push("asked") }, { answered: name => state[name] })
+  asked.ask("partyVitals")
+  state.apply({ type: "message", channel: "system", text: "bifrost:party 1:40/40:11/11" })
+  asked.whispered()
+  asked.ask("partyVitals")
+  assert.equal(asked.refused(), false)
+  asked.ask("partyVitals")
+  assert.equal(sent.length, 3)
 })
 
 test("a question that could not be sent waits for no answer", () => {
