@@ -10,11 +10,11 @@ export function createRequests({ state, toggles, requests, tell, session }) {
 
   return {
     adoptAsk(event) {
-      ask(ui.adoption.ask(event.name), {
+      requests.push(ask(ui.adoption.ask(event.name), {
         accept: ui.adoption.accept, decline: ui.adoption.decline,
         onAccept: () => session.adoptReply(event.account, event.partner, true),
         onDecline: () => session.adoptReply(event.account, event.partner, false),
-      })
+      }))
     },
     adoptRefused(event) {
       tell(ui.adoption.refused[event.reason] ?? ui.adoption.refused[0])

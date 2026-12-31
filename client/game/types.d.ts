@@ -49,8 +49,8 @@ export interface Parts {
   nameOf: (id: number) => string
   /** What only Bifrost's own scripts on the server can tell. */
   questions: ReturnType<typeof createServerQuestions>
-  /** Requests on show that the server can withdraw: a trade, an invitation. */
-  requests: any[]
+  /** The questions at the edge of the screen, for the character they were asked of: they go when it leaves the game. */
+  requests: { dismiss: () => void }[]
   scene: Scene
   session: GameSession
   /** Shows an emotion over the character's head, by its number (client/emotions.mjs). */

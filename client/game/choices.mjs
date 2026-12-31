@@ -4,8 +4,8 @@ import { nothingChosen } from "../protocol.mjs"
 import { ui } from "../strings.mjs"
 import { ask, chooseOption } from "../ui/menu.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "windows" | "tell" | "nameOf" | "session">} parts */
-export function createChoices({ locale, state, windows, tell, nameOf, session }) {
+/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "windows" | "requests" | "tell" | "nameOf" | "session">} parts */
+export function createChoices({ locale, state, windows, requests, tell, nameOf, session }) {
   // MC_CHANGECART, and the base level each cart needs to be above, from rAthena's clif_parse_ChangeCart
   // (Pre-Renewal: carts 1 to 5).
   const changeCartSkill = 154
@@ -76,9 +76,9 @@ export function createChoices({ locale, state, windows, tell, nameOf, session })
     },
     starPlaceAsk(event) {
       const map = locale.mapName(state.map) || state.map
-      ask(ui.choose.savePlace(ui.choose.stars[event.star] ?? "", map), {
+      requests.push(ask(ui.choose.savePlace(ui.choose.stars[event.star] ?? "", map), {
         accept: ui.dialog.ok, decline: ui.dialog.cancel, onAccept: () => session.saveStarPlace(event.star),
-      })
+      }))
     },
     starSkill(event) {
       const star = ui.choose.stars[event.star] ?? ""

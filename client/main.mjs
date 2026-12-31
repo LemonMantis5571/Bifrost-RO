@@ -827,7 +827,7 @@ async function start() {
   // The parts of the game that hear what happens, each by the event's name.
   const areas = [
     createCombos({ state, comboGate, skillbar }),
-    createChoices({ locale, state, windows, tell, nameOf, session }),
+    createChoices({ locale, state, windows, requests, tell, nameOf, session }),
     createRequests({ state, toggles, requests, tell, session }),
   ]
   game.hud.root.append(skillbar.root)

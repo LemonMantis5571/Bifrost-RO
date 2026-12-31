@@ -5,6 +5,7 @@ import { test } from "node:test"
 import { parts } from "./support/parts.mjs"
 
 const { createRequests } = await import("../game/requests.mjs")
+const { createChoices } = await import("../game/choices.mjs")
 const { ui } = await import("../strings.mjs")
 
 /** The questions at the edge of the screen, first to last: what each asks and its two buttons. */
@@ -33,6 +34,17 @@ test("each request sends the player's answer with what it was about", () => {
   questions[3].no.click()
   assert.deepEqual(sent, [["partyReply", 5, true], ["guildReply", 7, false], ["friendReply", 1, 2, true], ["guildAllyReply", 3, false]])
   assert.deepEqual(asked(), [])
+})
+
+test("every question goes when the character it was asked of leaves the game", () => {
+  const { parts: made, sent, hear } = game()
+  hear({ type: "tradeRequest", name: "Bob", level: 10 })
+  hear({ type: "adoptAsk", name: "Bob", account: 1, partner: 2 })
+  createChoices(made).starPlaceAsk({ type: "starPlaceAsk", star: 0 })
+  assert.equal(asked().length, 3)
+  for (const request of made.requests.splice(0)) request.dismiss()
+  assert.deepEqual(asked(), [])
+  assert.deepEqual(sent, [])
 })
 
 test("with /notrade a trade is refused without a question, and that is said once", () => {
