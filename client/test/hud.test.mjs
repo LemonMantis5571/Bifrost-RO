@@ -68,9 +68,12 @@ test("a typed line goes where it says: a whisper, a channel, the party, a comman
 })
 
 test("an empty line is sent to nobody, and a whisper without a name says how one is written", t => {
-  const { state, sent, type } = game(t)
+  const { state, sent, type, party } = game(t)
+  party()
   type("")
   type("   ")
+  type("%")
+  type("% ")
   type("/w Mint")
   type("  ")
   type("#lfg")

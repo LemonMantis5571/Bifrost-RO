@@ -258,8 +258,11 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
       if (typedChannel.text) onChannelChat?.(typedChannel.target, typedChannel.text)
     } else if (text.startsWith("/") && onSlash?.(text)) {
       // Handled as a local/protocol slash command (/sit, /stand, /memo, /where, /clear).
-    } else if (text.startsWith("%") && state.party) onPartyChat(text.slice(1).trim())
-    else if (text.startsWith("$") && state.guild) onGuildChat?.(text.slice(1).trim())
+    } else if (text.startsWith("%") && state.party) {
+      if (text.slice(1).trim()) onPartyChat(text.slice(1).trim())
+    } else if (text.startsWith("$") && state.guild) {
+      if (text.slice(1).trim()) onGuildChat?.(text.slice(1).trim())
+    }
     else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel)?.target, text)
     else if (text && channel === "whisper") onWhisper(whisperTo, text)
     else if (text && channel === "party") onPartyChat(text)
