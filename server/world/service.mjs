@@ -10,6 +10,7 @@ import { openMapCache } from '../mapcache.mjs'
 import { worldStore, owns, companionSettings, readJson } from './store.mjs'
 import { buildCatalog, searchCatalog, atlasRoute } from './catalog.mjs'
 import { createWardrobe } from './costumes.mjs'
+import { itemHistory } from './items.mjs'
 import { validateMod, buildModRuntime } from './mods.mjs'
 import { companionOrders } from '../bots/social.mjs'
 const execute=promisify(execFile)
@@ -56,13 +57,17 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
     })()
     try{await reconciling}finally{reconciling=undefined}
   }
-  async function companionCommand(identity,input) {
-    const now=Date.now(), key=identity.accountId
+  // Twenty requests at once and two a second after that, for each account and each kind of request.
+  function spend(key,message){
+    const now=Date.now()
     const bucket=buckets.get(key)??{at:now,tokens:20}
     bucket.tokens=Math.min(20,bucket.tokens+(now-bucket.at)/500);bucket.at=now
-    if(bucket.tokens<1)throw error(429,'Too many companion commands; try again shortly')
+    if(bucket.tokens<1)throw error(429,message)
     bucket.tokens--;buckets.set(key,bucket)
     if(buckets.size>2000)for(const [id,value] of buckets)if(now-value.at>60000)buckets.delete(id)
+  }
+  async function companionCommand(identity,input) {
+    spend(`companion:${identity.accountId}`,'Too many companion commands; try again shortly')
     await reconcile()
     if(typeof input.bot!=='string'||!/^bot[a-z0-9_]{1,30}$/i.test(input.bot))throw error(400,'Invalid bot')
     const runtime=await store.snapshot()
@@ -180,6 +185,12 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
         }
         const identity=await actor(request)
         if (request.method === 'POST' && suffix === 'costumes') return reply(200, await wardrobe.equip(identity, await body(request)))
+        // Whose history it is comes from the ticket alone, so nobody reads another character's.
+        if (request.method === 'GET' && suffix === 'items') {
+          spend(`items:${identity.accountId}`, 'Too many item history requests; try again shortly')
+          const [before, item, side] = ['before', 'item', 'side'].map(name => url.searchParams.get(name))
+          return reply(200, await itemHistory(query, identity.characterId, { before, item, side }))
+        }
         if(request.method==='GET'&&suffix==='companions'){
           await reconcile()
           const [data,runtime]=await Promise.all([store.read(),store.snapshot()])
