@@ -12,6 +12,7 @@ import { between, pick } from "../random.mjs"
 import { isCastleMap } from "../siege.mjs"
 import { lines, parseCommand, socialReply } from "../social.mjs"
 import { canGive, excuse, helpWhisperer, knowsBuff, onBuffRequest, orderBuffs, shareOf } from "./help.mjs"
+import { face } from "./walking.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -25,7 +26,7 @@ export function greet(bot, unit) {
   crew.greeted.add(unit.name)
   crew.later(() => {
     if (withParty(bot)) return
-    bot.face(unit.to)
+    face(bot, unit.to)
     bot.session.emote(emotes.music)
     bot.say(pick(lines.greetings, bot.random).replace("%s", unit.name))
   }, between(1200, 3500, bot.random))
@@ -219,7 +220,7 @@ export function onPublicChat(bot, event) {
     crew.llm.ask({ bot: llmContext(bot), speaker: speaker.name, text: stripped, channel: "public" }).then(reply => {
       const text = reply || socialReply(event.text, bot.plan.name, bot.plan.job, bot.random)
       if (!text || crew.stopping || withParty(bot)) return
-      bot.face(speaker.position)
+      face(bot, speaker.position)
       bot.say(text)
     }).catch(() => {})
     return
@@ -228,7 +229,7 @@ export function onPublicChat(bot, event) {
   if (!reply || !crew.pacerFor(bot.map).take(bot.plan.name)) return
   crew.later(() => {
     if (withParty(bot)) return
-    bot.face(speaker.position)
+    face(bot, speaker.position)
     bot.say(reply)
   }, between(1000, 2600, bot.random))
 }

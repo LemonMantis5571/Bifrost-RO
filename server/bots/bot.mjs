@@ -18,9 +18,7 @@ import {
   buildInventory, consumables, efst, emotes, fitsLevel, gearScore, huntZones, isTranscendent, jobOf, levelOf, places,
   seeded, skills, townZones, wear,
 } from "./builds.mjs"
-import {
-  dangerAt, escapeCell, freshFieldState, hasObjectives, isBattlegroundMap, noteAnnouncement, noteDanger,
-} from "./battle.mjs"
+import { freshFieldState, hasObjectives, isBattlegroundMap, noteAnnouncement, noteDanger } from "./battle.mjs"
 import { deadlyMaps, noteDeath } from "./recovery.mjs"
 import {
   applyEquipment, chooseGearHunt, equipmentPlan, equipmentResult, independent, refineArmor,
@@ -30,9 +28,8 @@ import {
   regroupAfterDefeat, reuseDelays, visibleMonsters,
 } from "./combat.mjs"
 import {
-  canReach, cutOff, distance, facingAfter, facingDirection, findNamedNpc, findReachablePortal, followRoute,
-  formationSpot, isTowerMap, isWalkable, normalizeMapName, planPortalWalk, planWalk, portalSprites, stepToward,
-  towerGateFor, trackWalks, walkDurationMs, wanderTarget,
+  canReach, distance, facingAfter, findNamedNpc, findReachablePortal, formationSpot, isTowerMap, isWalkable,
+  normalizeMapName, portalSprites, towerGateFor, trackWalks, walkDurationMs,
 } from "./navigation.mjs"
 import {
   baseTownFor, canRestock, chooseErrand, healingPotions, kafraNpcSprites, kafras, partyName, pickCompanions,
@@ -46,8 +43,8 @@ import { adventureItems, adventureLine, adventureStep, chooseAdventure, parseAdv
 import { lines, readableChat } from "./social.mjs"
 import { supportBuffs } from "./buffs.mjs"
 import {
-  canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, searchWaypoints,
-  spawnArea, worldHuntRules,
+  chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, searchWaypoints, spawnArea,
+  worldHuntRules,
 } from "./mvps.mjs"
 import { stillness } from "./telemetry.mjs"
 import { between, pick } from "./random.mjs"
@@ -73,6 +70,9 @@ import {
   partyLeader, withParty,
 } from "./player/chat.mjs"
 import { canGive, forStranger, openBuffOrder, orderBuffs, serveBuffOrder, shareOf } from "./player/help.mjs"
+import {
+  dodgeArea, escapeWhenCornered, face, intoArea, landingCell, walkRandom, walkToward,
+} from "./player/walking.mjs"
 
 // Landmark NPC sprites in Prontera / Alberta / Endless Tower.
 const npcSprites = {
@@ -201,7 +201,7 @@ export class Bot {
   // SC_GRAVITATION with val3 BCT_SELF a movement restriction) and makes the caster's other skills deal no damage
   // (skill.cpp skill_attack). The bot treats that time as one long cast: every check that waits for a cast to
   // end also waits for the field. Bjorn and Ragnhild sent walks into it and counted them as refused.
-  #castEnd = 0
+  castEnd = 0
   castingSkill
   anchoredUntil = 0
   // The after-cast delay of the bot's last skill (combat.mjs afterCastDelays), and which send it was counted for:
@@ -209,10 +209,10 @@ export class Bot {
   actDelayUntil = 0
   actDelayFor = 0
   get castingUntil() {
-    return Math.max(this.#castEnd, this.anchoredUntil)
+    return Math.max(this.castEnd, this.anchoredUntil)
   }
   set castingUntil(value) {
-    this.#castEnd = value
+    this.castEnd = value
   }
   lastActionAt = 0
   lastMoveAt = 0
@@ -949,7 +949,7 @@ export class Bot {
           noteGroundProtection(this.crew.groundCellsFor(this.map), { kind: event.skill === skills.pneuma ? "pneuma" : "sw", x: event.x, y: event.y, now })
         }
         if (event.source === this.accountId || namedForTarget(this, event)) {
-          const landing = this.landingCell(event.skill, now)
+          const landing = landingCell(this, event.skill, now)
           if (landing) this.castingUntil = 0
           this.startActDelay(event.skill, now)
           // The field lasts 4 s plus 1 s a level (skill_db HW_GRAVITATION Duration1); the bot casts level 5.
@@ -967,7 +967,7 @@ export class Bot {
         break
       case "attack": {
         if (event.source === this.accountId && event.skill) {
-          const landing = this.landingCell(event.skill, now)
+          const landing = landingCell(this, event.skill, now)
           if (landing) this.castingUntil = 0
           this.startActDelay(event.skill, now)
           if (event.skill === this.pendingMark?.skill) confirmMark(this, true)
@@ -1413,12 +1413,6 @@ export class Bot {
     this.session.partySay(this.plan.name, text)
   }
 
-  face(targetPos) {
-    if (!this.position || !targetPos) return
-    if (this.position.x === targetPos.x && this.position.y === targetPos.y) return
-    this.session.turn(facingDirection(this.position, targetPos))
-  }
-
   // Bifrost's host-side controls operate through this bot's ordinary packets, never by editing live inventory rows.
   worldView() {
     return buildWorldView(this, partyLeader(this))
@@ -1653,7 +1647,7 @@ export class Bot {
       case "useSkill": {
         if (this.sitting) this.session.sit(false)
         const unit = this.units.get(action.targetId)
-        if (unit?.position) this.face(unit.position)
+        if (unit?.position) face(this, unit.position)
         this.session.useSkill(action.skill, action.level, action.targetId)
         this.crew.aid.sent(this.party, this.accountId, action, now)
         this.lastSkillSent = { skill: action.skill, targetId: action.targetId, at: now }
@@ -1699,7 +1693,7 @@ export class Bot {
           if (this.position) this.snapTried = { at: now, from: { ...this.position } }
         }
         if (this.sitting) this.session.sit(false)
-        this.face(action)
+        face(this, action)
         this.session.useSkillAt(action.skill, action.level, action.x, action.y)
         this.lastSkillSent = { skill: action.skill, at: now }
         this.lastActionAt = now
@@ -1738,36 +1732,6 @@ export class Bot {
     return talkNpc(this, () => this.crew.stopping, npcId, matchers, options)
   }
 
-  /** Picks a nearby 1-2 cell walkable neighbor around `origin` to force a `selfWalk` position resync from rAthena. */
-  recoveryNudge(grid, origin, attempt) {
-    if (!grid || !origin) return undefined
-    const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]]
-    const start = attempt % dirs.length
-    for (const step of [1, 2]) {
-      for (let i = 0; i < dirs.length; i++) {
-        const [dx, dy] = dirs[(start + i) % dirs.length]
-        const x = origin.x + dx * step
-        const y = origin.y + dy * step
-        if (isWalkable(grid, x, y)) return { x, y }
-      }
-    }
-    return undefined
-  }
-
-  /**
-   * Whether a hit or effect of the bot's own skill is the cast the bot is in the middle of landing, and not a late
-   * hit of an earlier spell: Meteor Storm's meteors and Storm Gust's waves keep coming for seconds after the cast
-   * ends. Each one used to end the next cast early in the bot's eyes, so a High Wizard sent walks the server
-   * refused (it walks no one who casts, unit_can_move) and took its new Amplify Magic Power as spent.
-   */
-  landingCell(skill, now) {
-    if (now >= this.#castEnd || !this.castingSkill || this.castingSkill === skill) {
-      this.castingSkill = undefined
-      return true
-    }
-    return false
-  }
-
   /** The after-cast delay starts when the skill the bot last sent lands (rAthena skill_castend sets canact_tick). */
   startActDelay(skill, now) {
     const sent = this.lastSkillSent
@@ -1776,224 +1740,6 @@ export class Bot {
     this.actDelayFor = sent.at
     this.actDelayUntil = now + delay
     if (this.crew.activeHunt) this.crew.trace("delay", this.plan.name, { skill, ms: delay })
-  }
-
-  /** Walks smoothly toward `target` using multi-leg server-exact A* pathfinding (`nextLeg`) with desync recovery. */
-  walkToward(target, { exact = false } = {}) {
-    // Do not send doomed walks or count desync misses while Stone Cursed, Frozen, Stunned, or Asleep.
-    if (this.opt1 === 1 || this.opt1 === 2 || this.opt1 === 3 || this.opt1 === 4 || this.opt1 === 6) return false
-    // A walk sent while the bot casts is refused (unit_can_move) and would count as a miss: wait for the cast.
-    if (Date.now() < this.castingUntil) return true
-    // So is one sent while it sits (unit_can_move's pc_issit): stand up first. Thorgrim sat down beside his leader
-    // with low SP on gef_fild10 and, once the squad warped on, sent walks the server dropped for half an hour.
-    if (this.sitting) {
-      this.session.sit(false)
-      return true
-    }
-    const gates = this.crew.castleWarps.get(this.map) ?? this.crew.roomWarps.get(this.map)
-    const walled = Boolean(this.grid && this.openGrids && this.grid !== this.openGrids.raw)
-    if (gates && this.grid && this.position) {
-      // Cut off by a wall, it still heads for the wall, as a player does.
-      const next = castleWaypoint(this.grid, livePosition(this, Date.now()), target, gates)
-        ?? (walled ? castleWaypoint(this.openGrids.raw, livePosition(this, Date.now()), target, gates) : undefined)
-      if (next?.portal && this.stepOutOfGate(next)) return true
-      if (next) {
-        target = next
-        if (next.portal) exact = true
-      } else if (isCastleMap(this.map)) return false
-    }
-    const now = Date.now()
-    let here = livePosition(this, now)
-    if (!this.grid || !here || !target) return false
-    if (distance(here, target) <= (exact ? 0.5 : 1.2)) return false
-    if (distance(here, target) > 2) this.walkWantedAt = now
-
-    // Detect silent server walk refusals (e.g. hitlock/freeze left the server behind `this.position`, pushing the
-    // next leg past rAthena's 17-step `max_walk_path`): step shorter, then snap back to `lastConfirmedFrom` to resync.
-    // A walk just sent and not yet answered: wait for the answer. A turn every half second that sent another
-    // walk first restarted this clock before it ran out, so a refused walk was never counted and the recovery
-    // below never ran: Sigrun stood at 57,28 in the Prontera maze for minutes, asking again twice a second.
-    if (!this.walkConfirmed && this.pendingMoveAt > 0 && now - this.pendingMoveAt < 900) return true
-    if (!this.walkConfirmed && this.pendingMoveAt > 0 && now - this.pendingMoveAt >= 900) {
-      this.moveMisses++
-      this.longWalk = undefined
-      if (this.crew.activeHunt && this.moveMisses === 3) this.crew.trace("walk.refused", this.plan.name, { map: this.map, x: Math.round(here.x), y: Math.round(here.y), confirmed: this.lastConfirmedFrom ? `${this.lastConfirmedFrom.x},${this.lastConfirmedFrom.y}` : undefined, to: `${Math.round(target.x)},${Math.round(target.y)}` })
-      if (this.moveMisses >= 2 && this.lastConfirmedFrom) {
-        here = this.position = this.lastConfirmedFrom
-      }
-    }
-
-    // A long walk (across a town to its Kafra, across a dungeon maze, or across Tierra Gorge/Flavius) is planned
-    // once and reused while the goal stays within a few cells, so a moving leader or maze detour never thrashes A*.
-    const longDist = distance(here, target) > 20
-    // Walking keeps off the map's doors. A walk onto a portal on purpose (exact) does too until it is beside
-    // that portal's cells; only the last steps may cross them, so no other door is stepped on on the way.
-    const area = exact ? this.crew.portalAreas[normalizeMapName(this.map)]?.find(([x, y, w, h]) => Math.abs(target.x - x) <= w && Math.abs(target.y - y) <= h) : undefined
-    const reach = area ? Math.max(area[2], area[3]) + 3 : 3
-    const beside = Math.max(Math.abs(here.x - target.x), Math.abs(here.y - target.y)) <= reach
-    const grid = this.walkGrid && (!exact || !beside) ? this.walkGrid : this.grid
-    const reusableLongWalk = this.longWalk && this.longWalk.grid === grid && this.longWalk.route
-      && distance(this.longWalk.target, target) <= 6
-    // Let an in-flight confirmed leg heading toward `target` finish cleanly before sending the next leg,
-    // so we never request a >17-step leg from a destination the character has not yet reached on the server.
-    if (this.walkConfirmed && this.walkTo && now < this.walkEnd - 300) {
-      if (reusableLongWalk) return true
-      if (distance(this.walkTo, target) < distance(here, target) - 0.5 || distance(this.walkTo, target) <= 2) {
-        return true
-      }
-    }
-    let leg
-    if (this.moveMisses >= 3) {
-      leg = this.recoveryNudge(this.grid, this.lastConfirmedFrom ?? here, this.moveMisses)
-    } else if (this.moveMisses >= 1) {
-      leg = stepToward(grid, here, target, 4) ?? stepToward(this.grid, here, target, 4)
-    } else if (walled && cutOff(this.grid, this.openGrids.raw, here, target)) {
-      // No way round a wall: up to it, along the way there would be without it, and there it waits until a wall
-      // changes. The spot beside a leader changes at every turn, and following each paced up and down the gate.
-      if (this.wallWalk?.grid !== this.grid || distance(this.wallWalk.target, target) > 10) {
-        const route = planWalk(this.openGrids.walk, here, target) ?? planWalk(this.openGrids.raw, here, target)
-        this.wallWalk = { target: { x: target.x, y: target.y }, grid: this.grid, route }
-      }
-      leg = followRoute(this.grid, here, this.wallWalk.route)
-      // Pushed off the way there (a fight, a knock-back): find it again next time.
-      if (!leg && this.wallWalk.route?.every(cell => distance(here, cell) > 3)) this.wallWalk = undefined
-    } else {
-      if (longDist || reusableLongWalk) {
-        if (!reusableLongWalk && (!this.longWalk || this.longWalk.grid !== grid || distance(this.longWalk.target, target) > 6)) {
-          const plan = exact ? planPortalWalk : planWalk
-          this.longWalk = { target: { x: target.x, y: target.y }, grid, route: plan(grid, here, target) }
-        }
-        leg = followRoute(grid, here, this.longWalk.route)
-        // Strayed from the route (a fight, a knock-back): plan it again next time. With no route at all the
-        // step below finds what it can, without planning again until the goal changes.
-        if (!leg && this.longWalk.route) this.longWalk = undefined
-      }
-      if (grid !== this.grid) leg ??= stepToward(grid, here, target)
-      leg ??= stepToward(this.grid, here, target)
-    }
-    if (!leg) return false
-    if (this.sitting) this.session.sit(false)
-    this.walkConfirmed = false
-    this.pendingMoveAt = now
-    this.session.move(leg.x, leg.y)
-    this.lastMoveAt = now
-    return true
-  }
-
-  /**
-   * rAthena fires a warp's touch area only when a character walks into it (npc_touch_area), so a bot that landed
-   * or stopped inside one stands beside the gate for good: the Prontera maze held Bjorn at 73,96 by the gate at
-   * 74,97. After three seconds that close without crossing, walk four cells out; the next walk comes back in.
-   */
-  stepOutOfGate(gate) {
-    const now = Date.now()
-    const here = livePosition(this, now)
-    const key = `${this.map}:${gate.x},${gate.y}`
-    if (!here || distance(here, gate) > 2.5) {
-      if (this.gateTry?.key === key) this.gateTry = undefined
-      return false
-    }
-    if (this.gateTry?.key !== key) {
-      this.gateTry = { key, since: now }
-      return false
-    }
-    if (now - this.gateTry.since < 3000) return false
-    const grid = this.walkGrid ?? this.grid
-    const out = wanderTarget(grid, here, 5, this.random, 60, cell => distance(cell, gate) < 4)
-    const leg = out && stepToward(grid, here, out, 6)
-    this.gateTry.since = now + 2500
-    if (!leg) return false
-    if (this.crew.activeHunt) this.crew.trace("gate.retry", this.plan.name, { map: this.map, gate: `${gate.x},${gate.y}`, from: `${Math.round(here.x)},${Math.round(here.y)}` })
-    if (this.sitting) this.session.sit(false)
-    this.walkConfirmed = false
-    this.pendingMoveAt = now
-    this.session.move(leg.x, leg.y)
-    this.lastMoveAt = now
-    return true
-  }
-
-  /**
-   * A healer cornered alone (two monsters at arm's reach, hits landing, nobody of its party within eight cells)
-   * gets out as a player does: Teleport, else a Fly Wing, else a Safety Wall under its own feet. Ragnhild and
-   * Sigrun, alone in Prontera maze rooms, otherwise stood drinking potions until they fell.
-   */
-  escapeWhenCornered(now) {
-    if (this.dead || this.job.archetype !== "support" || now - this.lastHitAt > 2500 || now - (this.lastEscapeAt ?? 0) < 12000) return false
-    if (now < this.castingUntil || !this.position) return false
-    const here = livePosition(this, now) ?? this.position
-    if (visibleMonsters(this.combatContext(now, here), 2).length < 2) return false
-    const friendNear = [...(this.party?.members.values() ?? [])].some(member => {
-      if (member.accountId === this.accountId || member.dead || member.map !== this.map) return false
-      const at = this.units.get(member.accountId)?.position ?? (member.x || member.y ? member : undefined)
-      return at && distance(at, here) <= 8
-    })
-    if (friendNear) return false
-    let action
-    const wing = findItem(this.inventory, consumables.flyWing)
-    if (this.learnedSkills.has(skills.teleport) && this.sp >= 10) action = { type: "useSkill", skill: skills.teleport, level: 1, targetId: this.accountId, tag: "escape" }
-    else if (wing) action = { type: "useItem", index: wing.index, itemId: wing.id }
-    else if (this.learnedSkills.has(skills.safetyWall) && findItem(this.inventory, consumables.blueGem) && now - this.lastSafetyWallAt > 10000) {
-      action = { type: "useSkillAt", skill: skills.safetyWall, level: this.learnedSkills.get(skills.safetyWall) ?? 1, x: Math.round(here.x), y: Math.round(here.y), tag: "safetyWall" }
-    }
-    if (!action) return false
-    this.lastEscapeAt = now
-    if (this.crew.activeHunt) this.crew.trace("escape", this.plan.name, { map: this.map, x: Math.round(here.x), y: Math.round(here.y), by: action.skill === skills.teleport ? "teleport" : action.type === "useItem" ? "fly wing" : "safety wall" })
-    this.tickBranch = "cornered: escape"
-    this.executeAction(action, now)
-    return true
-  }
-
-  /** Picks a random walkable cell away from warp portals using multi-leg pathfinding. */
-  walkRandom(home, radius) {
-    if (!this.grid || !this.position) return false
-    const portals = [...this.units.values()].filter(unit => portalSprites.has(unit.job) && unit.kind !== 0 && unit.kind !== 5)
-    const nearPortal = cell => portals.some(portal => distance(cell, portal.position) <= 4)
-    const cell = wanderTarget(this.walkGrid ?? this.grid, home, radius, this.random, 40, nearPortal)
-    return cell ? this.walkToward(cell) : false
-  }
-
-  /** Builds the pure snapshot context for `decideAction()`. */
-  /** A player on the other battleground team (always false outside a battleground). */
-  /**
-   * Out of a monster's area spell this bot stands in (noteBossDanger, noteDanger), towards `towards` when it can.
-   * A player sees the casting circle and walks out; Baphomet's Earthquake took five of the squad at once in the
-   * Prontera maze while they stood and swung.
-   */
-  dodgeArea(now, here, towards) {
-    if (this.dead || !this.grid || !here || !this.dangers.size || isBattlegroundMap(this.map)) return false
-    const danger = dangerAt(this.dangers, here, now, 0, { soft: false })
-    if (!danger) return false
-    const key = danger.key ?? `${danger.x},${danger.y}:${danger.until}`
-    if (!canClear(danger, here, now, this.speed || 150)) {
-      if (this.dodged !== key) {
-        this.dodged = key
-        if (this.crew.activeHunt) this.crew.trace("dodge", this.plan.name, { skill: danger.skill, map: this.map, x: Math.round(here.x), y: Math.round(here.y), stay: true })
-      }
-      return false
-    }
-    const safe = escapeCell(this.grid, { x: Math.round(here.x), y: Math.round(here.y) }, this.dangers, now, { towards, reach: danger.radius + 3 })
-    if (!safe) return false
-    if (this.dodged !== key) {
-      this.dodged = key
-      if (this.crew.activeHunt) this.crew.trace("dodge", this.plan.name, { skill: danger.skill, map: this.map, x: Math.round(here.x), y: Math.round(here.y), to: `${safe.x},${safe.y}`, ms: Math.max(0, danger.until - now) })
-    }
-    this.tickBranch = "dodge"
-    this.executeAction({ type: "move", x: safe.x, y: safe.y }, now)
-    return true
-  }
-
-  /** Whether `action` would take this bot into a monster's area spell: a walk there, or a melee swing at a target in it. */
-  intoArea(action, now) {
-    if (!this.dangers.size || isBattlegroundMap(this.map)) return false
-    const hard = { soft: false }
-    if (action.type === "move") return Boolean(dangerAt(this.dangers, action, now, 0, hard))
-    if (action.type !== "attack") return false
-    const target = this.units.get(action.targetId)?.position
-    // A bot already standing in a split spell it chose to share swings on; one outside does not walk in.
-    const danger = target && dangerAt(this.dangers, target, now, 0, hard)
-    if (!danger?.boss) return false
-    const here = livePosition(this, now) ?? this.position
-    return !(danger.split && here && dangerAt(this.dangers, here, now, 0, hard) === danger)
   }
 
   siegeAllies() {
@@ -2221,7 +1967,7 @@ export class Bot {
       const here = livePosition(this, now)
       const portal = [...this.units.values()].find(unit => portalSprites.has(unit.job) && unit.position && distance(unit.position, step.spot) <= 2)
       const spot = portal?.position ?? step.spot
-      if (this.walkToward(spot, { exact: true })) return true
+      if (walkToward(this, spot, { exact: true })) return true
       if (distance(here, spot) > 1.5 && ++route.tries > 6) return giveUp()
       // Standing on it: the server sends the change of map; nudge once in case the step landed beside it.
       if (distance(here, spot) <= 1.5 && now - this.lastMoveAt > 3000) {
@@ -2240,7 +1986,7 @@ export class Bot {
       : findNamedNpc(this.units.values(), { sprites: step.sprites, namePattern: step.namePattern, near: step.spot, maxDist: 6 })
     const spot = npc?.position ?? step.spot
     if (distance(here, spot) > 5) {
-      if (this.walkToward(spot)) return true
+      if (walkToward(this, spot)) return true
       return ++route.tries > 6 ? giveUp() : true
     }
     if (!npc) {
@@ -2396,7 +2142,7 @@ export class Bot {
       })
       const spot = stone?.position ?? places.towerLobby.stone
       if (distance(livePosition(this, now), spot) > 6) {
-        this.walkToward(spot)
+        walkToward(this, spot)
         return true
       }
       if (stone && now >= this.nextNpcAttemptAt) {
@@ -2428,7 +2174,7 @@ export class Bot {
           maxDist: 4,
         })
         if (distance(this.position, crystalSpot) > 5) {
-          this.walkToward(crystalSpot)
+          walkToward(this, crystalSpot)
           return true
         }
         if (crystal && now >= this.nextNpcAttemptAt) {
@@ -2441,7 +2187,7 @@ export class Bot {
       const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
       const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
       if (gatePos) {
-        this.walkToward(gatePos, { exact: true })
+        walkToward(this, gatePos, { exact: true })
         return true
       }
     }
@@ -2505,7 +2251,7 @@ export class Bot {
         return this.pause(450)
       }
     }
-    if (!atGoal) this.walkToward(order.point)
+    if (!atGoal) walkToward(this, order.point)
     return this.pause(650)
   }
 
@@ -2533,7 +2279,7 @@ export class Bot {
     // (Ragnhild, alone in a maze room with nine monsters). It keeps walking to the squad instead.
     const pinned = !this.dead && this.job.archetype !== "support" && now - this.lastHitAt < 2500
       && visibleMonsters(this.combatContext(now, this.position), 2).length > 0
-    if (this.escapeWhenCornered(now)) return this.pause(700)
+    if (escapeWhenCornered(this, now)) return this.pause(700)
 
     if (!this.dead && now < this.recoverUntil) {
       if (now < this.castingUntil) return this.pause(250)
@@ -2571,7 +2317,7 @@ export class Bot {
       if (this.dead) return this.pause(900)
       const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
       const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
-      if (gatePos && this.walkToward(gatePos, { exact: true })) return this.pause(600)
+      if (gatePos && walkToward(this, gatePos, { exact: true })) return this.pause(600)
     }
 
     // Priority 2.5: Catch up to a far-away party leader on the same map instead of stalling on corridor trash mobs.
@@ -2601,12 +2347,12 @@ export class Bot {
         return this.pause(400)
       }
       this.tickBranch = "catch up"
-      if (this.walkToward(leaderPos)) return this.pause(500)
+      if (walkToward(this, leaderPos)) return this.pause(500)
       this.tickBranch = "catch up: no walk"
     }
 
     // Priority 2.8: out of a monster's area spell while it is cast (Earthquake, Lord of Vermilion).
-    if (this.dodgeArea(now, here, leaderPos)) return this.pause(between(300, 450, this.random))
+    if (dodgeArea(this, now, here, leaderPos)) return this.pause(between(300, 450, this.random))
 
     // Priority 3: Survival, Homunculus, & class tactical AI (healing, res, buffs, kiting, spells, tanking).
     this.tickHomunculus(now, leaderPos ?? this.position)
@@ -2614,7 +2360,7 @@ export class Bot {
       // A pinned bot fights what holds it, wherever its leader is.
       const ctx = this.combatContext(now, pinned ? here : leaderPos ?? this.position)
       const action = squadAction(ctx, this.crew.controls, now)
-      if (action && this.intoArea(action, now)) {
+      if (action && intoArea(this, action, now)) {
         this.tickBranch = "hold: outside a monster's spell"
         return this.pause(300)
       }
@@ -2642,7 +2388,7 @@ export class Bot {
             maxDist: 4,
           })
           if (distance(this.position, crystalSpot) > 5) {
-            this.walkToward(crystalSpot)
+            walkToward(this, crystalSpot)
             return this.pause(650)
           }
           if (crystal && now >= this.nextNpcAttemptAt) {
@@ -2654,7 +2400,7 @@ export class Bot {
         }
         const portal = findReachablePortal(this.grid, this.position, this.units.values(), 60)
         const gatePos = portal?.position ?? towerGateFor(this.map, this.grid, this.position)
-        if (gatePos && this.walkToward(gatePos, { exact: true })) return this.pause(600)
+        if (gatePos && walkToward(this, gatePos, { exact: true })) return this.pause(600)
       }
     }
 
@@ -2690,7 +2436,7 @@ export class Bot {
           const line = threat && battleLine(this.walkGrid ?? this.grid, leaderPos, threat.position, this.job.archetype, occupied)
           spot = line ?? formationSpot(this.walkGrid ?? this.grid, leaderPos, this.job.archetype, occupied, this.random) ?? leaderPos
         }
-        this.walkToward(spot)
+        walkToward(this, spot)
         return this.pause(650)
       }
       // When standing quietly beside the leader with low SP, sit for a moment like a real player.
@@ -2744,7 +2490,7 @@ export class Bot {
       // Keep the drop until ZC_ITEM_DISAPPEAR confirms pickup; a request can be refused while walking.
       return true
     }
-    this.walkToward(best)
+    walkToward(this, best)
     return true
   }
 
@@ -3285,7 +3031,7 @@ export class Bot {
     if (this.map !== where) {
       if (shop?.door && this.map === errand.town) {
         // In through the shop's own door: step right onto it, as onto any portal.
-        if (this.walkToward(shop.door, { exact: true })) return this.pause(between(700, 1000, this.random))
+        if (walkToward(this, shop.door, { exact: true })) return this.pause(between(700, 1000, this.random))
         if (distance(here, shop.door) <= 1.5 && now - this.lastMoveAt > 2500) {
           this.session.move(shop.door.x, shop.door.y)
           this.lastMoveAt = now
@@ -3303,7 +3049,7 @@ export class Bot {
       return this.pause(300)
     }
     if (distance(here, spot) > 4) {
-      if (this.walkToward(spot)) {
+      if (walkToward(this, spot)) {
         errand.stuck = 0
         return this.pause(between(700, 1100, this.random))
       }
@@ -3318,7 +3064,7 @@ export class Bot {
       if (++errand.tries > 6) nextStep()
       return this.pause(1000)
     }
-    this.face(npc.position)
+    face(this, npc.position)
     const visit = errand.refine ? this.refineOwnArmor(npc, errand.refine)
       : step === "shop" ? this.atShop(npc, errand.vendor) : this.atKafra(npc, step)
     await visit.catch(error => {
@@ -3495,7 +3241,7 @@ export class Bot {
           else {
             if (this.defendOnTheWay(now)) return this.pause(600)
             if (this.partyLagging(now)) return this.pause(1000)
-            if (!this.walkToward(anchor)) errand.settled = true
+            if (!walkToward(this, anchor)) errand.settled = true
             return this.pause(between(700, 1000, this.random))
           }
         }
@@ -3514,7 +3260,7 @@ export class Bot {
           if (!this.crew.stopping) this.session.sit(false)
           return
         }
-        this.walkRandom(this.random() < 0.6 ? anchor : this.position, Math.min(14, ground.radius ?? 14))
+        walkRandom(this, this.random() < 0.6 ? anchor : this.position, Math.min(14, ground.radius ?? 14))
         if (this.random() < 0.05 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.partyHunt, this.random))
         return this.pause(between(2500, 4500, this.random))
       }
@@ -3785,7 +3531,7 @@ export class Bot {
           return this.pause(1000)
         }
         const arrived = distance(here, stop) <= 3
-        if (arrived || now - search.stopSince > 25000 || (!this.walkToward(stop) && distance(here, stop) > 3 && ++search.fails > 3)) {
+        if (arrived || now - search.stopSince > 25000 || (!walkToward(this, stop) && distance(here, stop) > 3 && ++search.fails > 3)) {
           if (!arrived) search.skipped++
           search.i++
           search.fails = 0
@@ -3838,17 +3584,17 @@ export class Bot {
         const gates = this.crew.roomWarps.get(this.map)
         if (mvp && gates && this.grid && castleWaypoint(this.grid, here, mvp.position, gates)?.portal) {
           this.tickBranch = "engage: to the MVP's room"
-          if (this.walkToward(mvp.position)) return this.pause(500)
+          if (walkToward(this, mvp.position)) return this.pause(500)
         }
         if (mvp && now - (this.crew.activeHunt.stateAt ?? 0) >= 1000) {
           this.crew.activeHunt.stateAt = now
           this.crew.trace("mvp.state", this.plan.name, { hp: mvp.hp, maxHp: mvp.maxHp, x: mvp.position.x, y: mvp.position.y, casting: mvp.castingUntil > now || undefined })
         }
-        if (this.dodgeArea(now, here, undefined)) return this.pause(between(300, 450, this.random))
+        if (dodgeArea(this, now, here, undefined)) return this.pause(between(300, 450, this.random))
         this.tickHomunculus(now, mvp?.position ?? here)
         if (now < this.castingUntil) return this.pause(250)
         const action = squadAction(this.combatContext(now, mvp?.position ?? here), this.crew.controls, now)
-        if (action && this.intoArea(action, now)) {
+        if (action && intoArea(this, action, now)) {
           this.tickBranch = "hold: outside a monster's spell"
           return this.pause(300)
         }
@@ -3860,7 +3606,7 @@ export class Bot {
         const toward = engageWalk(here, mvp?.position, this.crew.activeHunt.lastSeen)
         if (toward) {
           if (!mvp) this.tickBranch = "engage: to where the MVP was last seen"
-          this.walkToward(toward)
+          walkToward(this, toward)
         }
         return this.pause(500)
       }
@@ -3941,7 +3687,7 @@ export class Bot {
     }
     const spot = { x: giver.x, y: giver.y }
     if (distance(livePosition(this, now), spot) > 4) {
-      if (this.walkToward(spot)) {
+      if (walkToward(this, spot)) {
         errand.stuck = 0
         return this.pause(between(700, 1100, this.random))
       }
@@ -3963,7 +3709,7 @@ export class Bot {
       if (++errand.tries > 6) return this.questGiveUp(now, "not at its place")
       return this.pause(1000)
     }
-    this.face(npc.position)
+    face(this, npc.position)
     const name = giver.npc
     const entry = this.questLog.get(errand.id)
     const failed = questFailed(giver, this.questLog)
@@ -4103,7 +3849,7 @@ export class Bot {
       if (this.defendOnTheWay(now)) return this.pause(600)
       // Indoor quest NPCs specify the town/field door warp so bots walk straight through it.
       if (step.door && this.map === step.door.map) {
-        if (this.walkToward(step.door, { exact: true })) return this.pause(between(650, 950, this.random))
+        if (walkToward(this, step.door, { exact: true })) return this.pause(between(650, 950, this.random))
         if (distance(here, step.door) <= 1.5 && now - this.lastMoveAt > 2500) {
           this.session.move(step.door.x, step.door.y)
           this.lastMoveAt = now
@@ -4118,7 +3864,7 @@ export class Bot {
     if (step.type === "warp") {
       errand.query = this.map === "mosk_ship"
       // Exact portal step (e.g. navigating the deterministic Bio Lab Cube Room maze rooms).
-      if (this.walkToward(step, { exact: true })) return this.pause(between(600, 900, this.random))
+      if (walkToward(this, step, { exact: true })) return this.pause(between(600, 900, this.random))
       if (distance(here, step) <= 1.5 && now - this.lastMoveAt > 2500) {
         this.session.move(step.x, step.y)
         this.lastMoveAt = now
@@ -4132,13 +3878,13 @@ export class Bot {
       if (now < this.castingUntil) return this.pause(350)
       const action = decideAction(this.combatContext(now, this.position))
       if (action) { this.executeAction(action, now); return this.pause(between(650, 1000, this.random)) }
-      if (distance(livePosition(this, now), step) > 18 && this.walkToward(step)) return this.pause(800)
-      this.walkRandom(this.random() < 0.5 ? step : this.position, 28)
+      if (distance(livePosition(this, now), step) > 18 && walkToward(this, step)) return this.pause(800)
+      walkRandom(this, this.random() < 0.5 ? step : this.position, 28)
       return this.pause(between(1000, 2200, this.random))
     }
     const npc = findNamedNpc(this.units.values(), { namePattern: new RegExp(`^${step.npc.split("#")[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(#|$)`), near: /** @type {any} */ (step), maxDist: 8 })
     if (distance(livePosition(this, now), step) > 3) {
-      if (!this.walkToward(step) && ++errand.tries > 10) return this.endErrand()
+      if (!walkToward(this, step) && ++errand.tries > 10) return this.endErrand()
       return this.pause(700)
     }
     if (!npc) return ++errand.tries > 6 ? this.endErrand() : this.pause(1000)
@@ -4198,7 +3944,7 @@ export class Bot {
       if (distance(livePosition(this, now), anchor) <= 12 || ++errand.settleTries > 80) errand.settled = true
       else {
         if (this.defendOnTheWay(now)) return this.pause(600)
-        if (!this.walkToward(anchor)) errand.settled = true
+        if (!walkToward(this, anchor)) errand.settled = true
         return this.pause(between(700, 1000, this.random))
       }
     }
@@ -4221,7 +3967,7 @@ export class Bot {
       return
     }
     // None of its monsters in sight: look further, round the spot where they live.
-    this.walkRandom(this.random() < 0.5 ? anchor : this.position, 30)
+    walkRandom(this, this.random() < 0.5 ? anchor : this.position, 30)
     if (giver && this.random() < 0.03 && this.crew.pacerFor(this.map).take(this.plan.name)) this.say(pick(lines.questHunt, this.random).replace("%m", giver.monster))
     return this.pause(between(2000, 3500, this.random))
   }
@@ -4343,10 +4089,10 @@ export class Bot {
         if (this.maybeLoot()) return this.pause(700)
         if (this.partyLagging(now)) return this.pause(900)
         if (distance(here, camp) > 8) {
-          this.walkToward(camp)
+          walkToward(this, camp)
           return this.pause(between(700, 1000, this.random))
         }
-        this.walkRandom(camp, 8)
+        walkRandom(this, camp, 8)
         return this.pause(between(1400, 2400, this.random))
       }
       case "disband":
@@ -4413,7 +4159,7 @@ export class Bot {
         const spot = errand.field
         if (distance(here, spot) > 10) {
           if (this.defendOnTheWay(now)) return this.pause(550)
-          this.walkToward(spot)
+          walkToward(this, spot)
           return this.pause(between(700, 1000, this.random))
         }
         const ctx = this.combatContext(now, spot)
@@ -4439,7 +4185,7 @@ export class Bot {
             return this.pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
           }
           const nearestThreat = threats.sort((a, b) => distance(here, a.position) - distance(here, b.position))[0]
-          if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) this.walkToward(nearestThreat.position)
+          if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) walkToward(this, nearestThreat.position)
           return this.pause(600)
         }
         if (this.maybeLoot()) return this.pause(700)
@@ -4531,7 +4277,7 @@ export class Bot {
         const spot = errand.field
         if (distance(here, spot) > 10) {
           if (this.defendOnTheWay(now)) return this.pause(550)
-          this.walkToward(spot)
+          walkToward(this, spot)
           return this.pause(between(700, 1000, this.random))
         }
         const ctx = this.combatContext(now, spot)
@@ -4546,7 +4292,7 @@ export class Bot {
             return this.pause(action.type === "useItem" ? 300 : between(500, 800, this.random))
           }
           const nearestThreat = threats.sort((a, b) => distance(here, a.position) - distance(here, b.position))[0]
-          if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) this.walkToward(nearestThreat.position)
+          if (nearestThreat?.position && distance(here, nearestThreat.position) > 4) walkToward(this, nearestThreat.position)
           return this.pause(600)
         }
         if (errand.fightingSummon) {
@@ -4590,7 +4336,7 @@ export class Bot {
         this.restSpot.until = 0
         return false
       }
-      return this.walkToward(this.restSpot)
+      return walkToward(this, this.restSpot)
     }
     if (this.restSpot?.map === this.map && now - this.restSpot.chosenAt < 60000) return false
     const occupied = this.occupiedPlayerPositions()
@@ -4598,7 +4344,7 @@ export class Bot {
     const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, this.position, 5, occupied, this.random)
     if (!spot || distance(spot, this.position) < 1.5) return false
     this.restSpot = { map: this.map, x: spot.x, y: spot.y, until: now + 8000, chosenAt: now }
-    return this.walkToward(this.restSpot)
+    return walkToward(this, this.restSpot)
   }
 
   /** Positions of other standing/sitting/vending characters on this map, used to avoid clumping in cities. */
@@ -4617,7 +4363,7 @@ export class Bot {
     const now=Date.now(),ctx=this.combatContext(now,this.position)
     const action=decideAction(ctx)
     if(action)this.executeAction(action,now)
-    else if(this.position && !this.sitting)this.walkRandom(this.position,12)
+    else if(this.position && !this.sitting)walkRandom(this, this.position,12)
     return this.pause(1000)
   }
 
@@ -4629,7 +4375,7 @@ export class Bot {
     if (workshopTick(this, now)) return this.pause(1200)
     if (now >= this.foundingUntil && marketTick(this, now, {
       keep: () => this.keptItems(), occupied: () => this.occupiedPlayerPositions(),
-      walk: spot => this.walkToward(spot), stopped: () => this.crew.stopping, later: this.crew.later,
+      walk: spot => walkToward(this, spot), stopped: () => this.crew.stopping, later: this.crew.later,
     })) return this.pause(1200)
     if (this.life?.goal === "rest" && !this.errand && !this.dead && !visibleMonsters(this.combatContext(now,this.position),10).length) {
       // Not on the cell it came in on: bots arrive on the same few cells (the save point, a Warper's landing),
@@ -4715,7 +4461,7 @@ export class Bot {
         return this.pause(between(1200, 2000, this.random))
       }
       const anchor = this.random() >= 0.45 ? homeAnchor : this.position
-      this.walkRandom(anchor, Math.min(22, homeZone.radius ?? 18))
+      walkRandom(this, anchor, Math.min(22, homeZone.radius ?? 18))
       chat(this, 0.08)
       return this.pause(between(1000, 2200, this.random))
     }
@@ -4726,7 +4472,7 @@ export class Bot {
       if (this.random() < 0.35) {
         const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, preferKinds: ["plaza", "avenue", "gate"], random: this.random })
         const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, district ?? homeAnchor, district?.radius ?? 10, occupied, this.random)
-        if (spot) this.walkToward(spot)
+        if (spot) walkToward(this, spot)
       }
       const players = [...this.units.values()].filter(u => u.kind === 0 && !u.dead && u.position && distance(u.position, this.position) <= 9)
       const familiar=players.filter(player=>(this.life?.relationships[player.name]?.trust??0)>0)
@@ -4745,10 +4491,10 @@ export class Bot {
       const occupied = this.occupiedPlayerPositions()
       const district = pickCityDistrict(this.map, this.position, { occupiedPositions: occupied, random: this.random })
       const spot = pickUncrowdedCell(this.walkGrid ?? this.grid, district ?? homeAnchor, district?.radius ?? 12, occupied, this.random) ?? homeAnchor
-      if (spot) this.walkToward(spot)
+      if (spot) walkToward(this, spot)
       await this.pause(between(2500, 5500, this.random))
       if (withParty(this) || this.crew.stopping) return
-      this.face(district ?? homeAnchor)
+      face(this, district ?? homeAnchor)
       this.session.sit(true)
       const end = Date.now() + between(30000, 85000, this.random)
       while (!this.crew.stopping && !withParty(this) && Date.now() < end && !this.session.idle && !this.buffOrders.length) {
@@ -4800,7 +4546,7 @@ export class Bot {
       if (this.random() < 0.12) this.session.emote(pick([emotes.smile, emotes.music, emotes.nod], this.random))
       return this.pause(between(4500, 12000, this.random))
     }
-    this.walkToward(this.townGoal)
+    walkToward(this, this.townGoal)
     return this.pause(between(2000, 4000, this.random))
   }
 
@@ -4815,8 +4561,8 @@ export class Bot {
       talkNpc: id => this.talkTo(id),
       combatContext: (now, here) => this.combatContext(now, here),
       executeAction: (action, now) => this.executeAction(action, now),
-      walkRandom: (center, radius) => this.walkRandom(center, radius),
-      walkToward: goal => this.walkToward(goal),
+      walkRandom: (center, radius) => walkRandom(this, center, radius),
+      walkToward: goal => walkToward(this, goal),
     })
   }
 

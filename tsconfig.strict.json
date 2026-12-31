@@ -28,6 +28,7 @@
     "server/bots/player/trace.mjs",
     "server/bots/player/chat.mjs",
     "server/bots/player/help.mjs",
+    "server/bots/player/walking.mjs",
     "types/*.d.ts"
   ]
 }
