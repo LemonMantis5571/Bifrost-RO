@@ -55,5 +55,8 @@ test("the server's answer shows the raised stat with its bonus, the next cost an
 test("attack speed is shown as players count it, not as the delay the server sends", () => {
   const { reads } = open({ aspd: 500, atk: 60, atk2: 15 })
   assert.deepEqual(reads("aspd"), ["150"])
+  // The fastest attack there is, and one whose delay looks like a speed itself.
+  assert.deepEqual(open({ aspd: 100 }).reads("aspd"), ["190"])
+  assert.deepEqual(open({ aspd: 150 }).reads("aspd"), ["185"])
   assert.deepEqual(reads("atk"), ["60 + 15"])
 })

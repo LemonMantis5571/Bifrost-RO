@@ -5,6 +5,13 @@ import { equippedRefineTotals, formatRefineBonus } from "./inventory.mjs"
 import { attachTooltip } from "./tooltip.mjs"
 import { createWindow } from "./window.mjs"
 
+/**
+ * The attack speed players know, up to 190, from the delay in milliseconds that the server sends
+ * (amotion; clif_check in rAthena turns it round in the same way).
+ * @param {number | undefined} delay
+ */
+export const attackSpeed = delay => (delay ? Math.max(0, Math.floor((2000 - delay) / 10)) : 0)
+
 export function createStatus({ state, session, locale }) {
   const points = el("div", { class: "points-banner" })
   const rows = el("div", { class: "stats" })
@@ -40,14 +47,12 @@ export function createStatus({ state, session, locale }) {
         el("span", { class: "cost" }, el("b", { textContent: maxed ? "-" : String(cost) }), el("i", { textContent: maxed ? "" : ui.status.cost(cost).replace(String(cost), "") })), button)
     }))
     const d = self.derived
-    const rawAspd = d.aspd ?? 0
-    const aspd = rawAspd > 200 ? Math.max(0, Math.min(199, Math.floor((2000 - rawAspd) / 10))) : rawAspd
     const refineTotals = equippedRefineTotals(locale ? state.equipment : [], locale)
     const entries = [
       ["atk", `${d.atk ?? 0} + ${d.atk2 ?? d.atkBonus ?? 0}`], ["matk", `${d.matk ?? 0} ~ ${d.matk2 ?? d.matkBonus ?? 0}`],
       ["hit", d.hit ?? 0], ["critical", d.critical ?? 0], ["def", `${d.def ?? 0} + ${d.def2 ?? d.defBonus ?? 0}`],
       ["mdef", `${d.mdef ?? 0} + ${d.mdef2 ?? d.mdefBonus ?? 0}`], ["flee", `${d.flee ?? 0} + ${d.flee2 ?? d.fleeBonus ?? 0}`],
-      ["aspd", aspd],
+      ["aspd", attackSpeed(d.aspd)],
     ]
     derived.replaceChildren(...entries.map(([key, value]) => {
       const hasAtkTip = key === "atk" && refineTotals.atk > 0
