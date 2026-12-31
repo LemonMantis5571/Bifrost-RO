@@ -2,10 +2,8 @@
 // the volumes, and the interface skins of the host's install.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { Node, tell } from "./support/page.mjs"
+import { tell } from "./support/page.mjs"
 
-// A list knows its options.
-Object.defineProperty(Node.prototype, "options", { get() { return this.children } })
 
 const { createAudio } = await import("../audio.mjs")
 const { createDisplay } = await import("../display.mjs")

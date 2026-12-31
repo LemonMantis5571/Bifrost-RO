@@ -37,6 +37,7 @@ export class Node {
     return (options.find(option => option.selected) ?? options[0])?.value ?? ""
   }
   set value(value) { this.#value = String(value ?? "") }
+  get options() { return this.tag === "select" ? this.querySelectorAll("option") : undefined }
   get childElementCount() { return this.children.length }
   setAttribute(name, value) { this.attributes[name] = value }
   removeAttribute(name) { delete this.attributes[name] }
