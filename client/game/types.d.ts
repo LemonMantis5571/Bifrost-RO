@@ -61,6 +61,8 @@ export interface Parts {
   tell: (text: string) => void
   toggles: ReturnType<typeof createToggles>
   tracking: ReturnType<typeof createQuestTracking>
+  /** What became of the last whisper, by the server's result. */
+  whisperAnswered: (result: number) => void
   /** The windows by name (client/ui/). */
   windows: Record<string, any>
 }

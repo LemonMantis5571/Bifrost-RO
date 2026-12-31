@@ -75,6 +75,7 @@ import { readDrag } from "./ui/drag.mjs"
 import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
 import { createCapture } from "./game/capture.mjs"
+import { createCompany } from "./game/company.mjs"
 import { createRequests } from "./game/requests.mjs"
 import { showSigns } from "./game/signs.mjs"
 import { tellFeedback } from "./game/feedback.mjs"
@@ -287,10 +288,6 @@ async function start() {
   })
   scene.emblems = emblems
   emblems.onChange(guildId => scene.showEmblem(guildId))
-  // The friends the server lists at sign-in are reported online right after; only later changes are told.
-  let friendsListedAt = -Infinity
-  // The guild's member list is asked for once a sign-in, for the character's own position under its name.
-  let guildListed = false
   // Things that happen to the player and deserve a line in the chat log, or a question.
   function narrate(event) {
     for (const area of areas) area[event.type]?.(event)
@@ -342,15 +339,6 @@ async function start() {
         break
       case "mvpNoItem":
         tell(ui.notices.mvpNoItem)
-        break
-      case "mannerResult": {
-        // 5 (a point received) is told by the 0x014b that follows it, with the giver's name.
-        const line = { 0: ui.manner.given, 3: ui.manner.gmBlock, 4: ui.manner.spamBlock }[event.result]
-        if (line) tell(line)
-        break
-      }
-      case "mannerGiven":
-        tell(event.muted ? ui.manner.mutedBy(event.by) : ui.manner.unmutedBy(event.by))
         break
       case "ranking":
       case "characterName":
@@ -431,38 +419,8 @@ async function start() {
         if (event.action === "sell" && event.result === 0) windows.shop.close()
         else windows.shop.renew()
         break
-      case "partyCreated":
-        if (event.result === 0) {
-          tell(ui.party.created(state.party?.name ?? ""))
-          windows.party.open()
-        } else {
-          tell(ui.party.createFailed[event.result] ?? ui.party.createFailed[1])
-        }
-        break
-      case "partyInviteResult": {
-        const message = ui.party.inviteResults[event.result]
-        tell(message ? message(event.name) : ui.party.inviteFailed(event.name))
-        break
-      }
-      case "partyOption":
-        if (event.expShare === 2) tell(ui.party.evenShareRefused)
-        break
       case "guildStorageLog":
         windows.storage.showLog(event.entries)
-        break
-      case "whisperResult":
-        whisperAnswered(event.result)
-        break
-      case "battlegroundQueue":
-        if (event.name) questions.ask("battleground", "queue", event.name, event.waiting)
-        break
-      case "battlegroundReady":
-        if (event.name) questions.ask("battleground", "ready", event.name)
-        break
-      case "partyLeave":
-        if (event.result > 1) break
-        if (event.accountId === state.accountId) tell(ui.party.youLeft)
-        else tell(event.result === 1 ? ui.party.expelled(event.name) : ui.party.left(event.name))
         break
       // ---- quests ----
       case "quests":
@@ -475,65 +433,8 @@ async function start() {
         }
         break
       // ---- guilds ----
-      case "guildCreated":
-        if (event.result === 0) {
-          tell(ui.guild.created)
-          windows.guild.open()
-        } else tell(ui.guild.createFailed[event.result] ?? ui.guild.createFailed[2])
-        break
-      case "guildBelong":
-        if (!guildListed) {
-          guildListed = true
-          try {
-            session.guildPage(1)
-            // The allies: rAthena names them only when asked for this page (clif_guild_allianceinfo), and a siege
-            // needs them to tell friend from foe.
-            session.guildPage(0)
-          } catch { /* asked again when the window opens */ }
-        }
-        break
-      case "guildInviteResult":
-        tell(ui.guild.inviteResults[event.result] ?? ui.guild.inviteResults[1])
-        break
-      case "guildBroken":
-        if (event.result !== 0) tell(ui.guild.breakFailed[event.result] ?? ui.guild.breakFailed[1])
-        break
-      case "guildNotice":
-        if (event.subject || event.notice) tell(ui.guild.noticeLine(event.subject, event.notice))
-        break
-      case "guildAllyResult":
-        tell(ui.guild.allyResults[event.result] ?? ui.guild.allyResults[1])
-        if (event.result === 2) session.guildPage(0)
-        break
-      case "guildOppositionResult":
-        tell(ui.guild.oppositionResults[event.result] ?? ui.guild.oppositionResults[3])
-        if (event.result === 0) session.guildPage(0)
-        break
-      case "guildEmblem":
-        emblems.receive(event)
-        break
       // ---- friends ----
-      case "friends":
-        friendsListedAt = performance.now()
-        break
-      case "friendAdded":
-        tell((ui.friends.results[event.result] ?? ui.friends.results[1])(event.name))
-        break
-      case "friendOnline":
-        if (performance.now() - friendsListedAt > 5000 && event.name && toggles.get("loginout")) tell(event.online ? ui.friends.signedIn(event.name) : ui.friends.signedOut(event.name))
-        break
       // ---- the original client's chat commands ----
-      case "userCount":
-        tell(ui.commands.who(event.count))
-        break
-      case "whisperBlock":
-        if (event.result !== 0) tell(ui.commands.blockFailed[event.result] ?? ui.commands.blockFailed[1])
-        else if (event.all) tell(event.allow ? ui.commands.unblockedAll : ui.commands.blockedAll)
-        else tell(event.allow ? ui.commands.unblocked(game.lastBlocked) : ui.commands.blocked(game.lastBlocked))
-        break
-      case "whisperBlockList":
-        tell(ui.commands.blockList(event.names))
-        break
       default:
     }
   }
@@ -697,8 +598,7 @@ async function start() {
     playerNames.clear()
     questions.forget()
     lastPartyMemberCount = 0
-    guildListed = false
-    friendsListedAt = -Infinity
+    narrate({ type: "leftGame" })
     scene.setSelfGuild(undefined)
     for (const request of requests.splice(0)) request.dismiss()
     state.reset()
@@ -829,6 +729,7 @@ async function start() {
     createCombos({ state, comboGate, skillbar }),
     createChoices({ locale, state, windows, requests, tell, nameOf, session }),
     createRequests({ state, toggles, requests, tell, session }),
+    createCompany({ state, toggles, game, windows, tell, questions, emblems, session, whisperAnswered }),
   ]
   game.hud.root.append(skillbar.root)
   Object.assign(windows, {
