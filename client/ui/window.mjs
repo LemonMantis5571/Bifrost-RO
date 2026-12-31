@@ -34,8 +34,20 @@ globalThis.addEventListener?.("keydown", event => {
   }
 }, true)
 
-// `canClose` can refuse to close the window (the close button then does nothing). `footer` is an optional
-// element shown under the content; `hint` a short note in the title bar (a keyboard shortcut).
+/**
+ * @param {object} options
+ * @param {string} options.name the window's place is remembered under this name
+ * @param {string} options.title
+ * @param {number} [options.x]
+ * @param {number} [options.y]
+ * @param {number} [options.width]
+ * @param {any} options.content
+ * @param {any} [options.footer] an element shown under the content
+ * @param {string} [options.hint] a short note in the title bar (a keyboard shortcut)
+ * @param {() => void} [options.onClose]
+ * @param {() => void} [options.onOpen]
+ * @param {() => boolean} [options.canClose] can refuse to close the window; the close button then does nothing
+ */
 export function createWindow({ name, title, x = 40, y = 80, width = 320, content, footer, hint, onClose, onOpen, canClose }) {
   const saved = remembered(name)
   const body = el("div", { class: "win-body" }, content)

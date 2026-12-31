@@ -249,7 +249,22 @@ export const takeOutMenu = (infoOf, onTake, onInspect) => (item, x, y) => openMe
   { label: ui.inventory.inspect, action: () => onInspect?.(infoOf(item.id), item) },
 ], itemDisplayName(infoOf(item.id), item))
 
-// `onMenu` opens on a right click and on a tap; `onTouchMenu` only for a finger, where a right click inspects the item.
+/**
+ * One item in a window's grid.
+ * @param {object} options
+ * @param {any} options.item
+ * @param {any} options.info the item's entry in the locale tables
+ * @param {any} options.assets
+ * @param {any} options.locale
+ * @param {(item: any) => void} [options.onActivate] a double click
+ * @param {(item: any, x: number, y: number) => void} [options.onMenu] opens on a right click and on a tap
+ * @param {(item: any, x: number, y: number) => void} [options.onTouchMenu] only for a finger; a right click then inspects the item
+ * @param {(info: any, item: any) => void} [options.onInspect]
+ * @param {(card: any, item: any) => void} [options.onCompoundDrop] a card was dropped on this item
+ * @param {(item: any) => void} [options.onShare]
+ * @param {boolean} [options.offered] it already lies in a trade or a sale
+ * @param {string} [options.drag] what a drag from here carries: "item", "storage" or "cart"
+ */
 export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onTouchMenu, onInspect, onCompoundDrop, onShare, offered = false, drag = "item" }) {
   const labelName = itemDisplayName(info, item)
   const [refMark, cardMark] = slotGearMarks(item)
@@ -386,7 +401,7 @@ const costumeRightSlots = ["costumeMid", "costumeGarment"]
 const costumeMask = equipSlots.costumeTop | equipSlots.costumeMid | equipSlots.costumeLow | equipSlots.costumeGarment
 
 // `drawSelf(canvas)` draws the character as they look now.
-export function createEquipment({ state, locale, assets, session, onInspect, onShare, onNotice, drawSelf = () => {} }) {
+export function createEquipment({ state, locale, assets, session, onInspect, onShare, onNotice, drawSelf = (..._) => {} }) {
   let equipTab = "gear"
   const left = el("div", { class: "column" })
   const right = el("div", { class: "column" })
