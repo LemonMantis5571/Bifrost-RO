@@ -54,6 +54,7 @@ import { createCrafting } from "./ui/crafting.mjs"
 import { createHomunculus } from "./ui/homunculus.mjs"
 import { createPet } from "./ui/pet.mjs"
 import { createRanking } from "./ui/ranking.mjs"
+import { createItemHistory } from "./ui/item-history.mjs"
 import { createWorldMap } from "./ui/worldmap.mjs"
 import { spriteDirection, useGarmentLayers, useLayerPriority } from "./render/actor.mjs"
 import { createMercenary } from "./ui/mercenary.mjs"
@@ -1316,6 +1317,7 @@ async function start() {
       windows.mail.writing && !item.equipped && { label: ui.mail.attach, action: () => attachToMail(item) },
       // The original client's favorites tab (CZ_INVENTORY_TAB): an item moves there and back.
       !item.equipped && { label: item.favorite ? ui.inventory.unfavorite : ui.inventory.favorite, action: () => session.setFavorite(item.index, !item.favorite) },
+      { label: ui.inventory.historyOf, action: () => windows.itemHistory.show(item.id) },
       !item.equipped && { label: ui.inventory.drop, danger: true, action: () => dropItem(item) },
     ], itemDisplayName(info, item))
   }
@@ -1763,6 +1765,7 @@ async function start() {
     world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
     inventory: createInventory({
       state, locale, assets, onActivate: activateItem, onMenu: itemMenu, onInspect: inspectItem, onShare: hud.linkItem,
+      onHistory: () => windows.itemHistory.show(),
       onCompoundDrop: (cardIndex, equipIndex) => compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
     }),
     equipment: createEquipment({
@@ -1806,6 +1809,7 @@ async function start() {
     }),
     pet: createPet({ state, session, locale }),
     ranking: createRanking({ session }),
+    itemHistory: createItemHistory({ state, locale, assets, api: worldApi }),
     worldmap: createWorldMap({ state, locale, assets }),
     mercenary: createMercenary({
       state, session, locale, assets,

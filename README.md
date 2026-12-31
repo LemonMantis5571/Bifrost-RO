@@ -136,6 +136,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Open a chat room, or join one | `Alt+C` or `/chat`; click the room's sign over its owner to come in, `/q` to leave |
 | Vend, or buy from a vendor | A merchant with a cart (`Alt+W`) uses **Vending** and picks the cart's items and prices; click a shop's sign over its owner to buy |
 | Send and read mail, with Zeny and items | `/mail` |
+| Find out what became of an item (Bifrost's addition) | **History** in your Inventory lists what your character got and lost in the last 30 days, how, where and when; pick a line, or **History of this item** in an item's menu, to follow that item alone |
 | Find a party, or members for yours | `/booking` or **Party Booking** in the Party window (`Alt+Z`) |
 
 On a phone, held either way, the windows and the hotbar fit the screen. A tap is a click. Hold a finger still for a right click: a menu for what is under it, or **Sit down** on your own character. Drag one finger to turn the camera and pinch to zoom. Tap the hint of an aimed skill to drop it. The touch buttons attack, pick up loot, sit, reset the camera and, with **Next**, move the target ring to another monster without attacking.

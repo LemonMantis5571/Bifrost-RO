@@ -307,7 +307,7 @@ export function itemSlot({ item, info, assets, locale, onActivate, onMenu, onTou
   return node
 }
 
-export function createInventory({ state, locale, assets, onActivate, onMenu, onInspect, onCompoundDrop, onShare }) {
+export function createInventory({ state, locale, assets, onActivate, onMenu, onInspect, onCompoundDrop, onShare, onHistory }) {
   let tab = "items"
   let query = ""
   let renderSeq = 0
@@ -329,7 +329,8 @@ export function createInventory({ state, locale, assets, onActivate, onMenu, onI
     onClick: () => { tab = key; render() },
   }))
   const footer = el("div", { class: "inventory-foot", style: { display: "flex", width: "100%", gap: "14px", alignItems: "center" } },
-    el("div", { class: "weight" }, weightText, weight.root), zeny)
+    el("div", { class: "weight" }, weightText, weight.root), zeny,
+    el("button", { type: "button", class: "btn small", textContent: ui.inventory.history, onClick: () => onHistory?.() }))
   const win = createWindow({
     name: "inventory", title: ui.windows.inventory, hint: ui.windows.shortcuts.inventory, x: 280, y: 120, width: 362,
     content: el("div", {}, el("div", { class: "tabs", role: "tablist" }, ...tabButtons), search, grid, el("p", { class: "faint", style: { margin: "10px 0 0", fontSize: "11.5px" }, textContent: ui.inventory.hint })),
