@@ -24,6 +24,7 @@ import { leadPartyTick, mayLeadParty, memberTick } from "./party.mjs"
 import { gearHuntTick, gearPlan, refineOwnArmor, startGearTrip } from "./gear.mjs"
 import { mvpTick, startWorldHunt } from "./mvp-hunts.mjs"
 import { adventureTick, questNews, questOffer, questTick } from "./questing.mjs"
+import { biolabTick, branchTick, hocusTick, startBiolabRun, startBranchParty, startHocusParty } from "./squads.mjs"
 
 /** @typedef {import("../bot.mjs").Bot} Bot */
 
@@ -116,9 +117,9 @@ export function startErrand(bot, now) {
     return true
   }
   if (startWorldHunt(bot, now)) return true
-  if (bot.startBiolabRun(now)) return true
-  if (bot.startHocusParty(now)) return true
-  if (bot.startBranchParty(now)) return true
+  if (startBiolabRun(bot, now)) return true
+  if (startHocusParty(bot, now)) return true
+  if (startBranchParty(bot, now)) return true
   if (startGearTrip(bot, now)) return true
   // A healthy slice of bots run native story & dungeon-access quests so the world feels genuinely alive.
   if (now >= bot.nextAdventureAt && !bot.companion?.owner && !bot.companion?.pending && !bot.party && !bot.guildOrder && bot.plan.role !== "buffer"
@@ -241,9 +242,9 @@ export async function errandTick(bot, now) {
   if (bot.errand.kind === "town") return townErrandTick(bot, now)
   if (bot.errand.kind === "party") return leadPartyTick(bot, now)
   if (bot.errand.kind === "mvp") return mvpTick(bot, now)
-  if (bot.errand.kind === "biolab") return bot.biolabTick(now)
-  if (bot.errand.kind === "hocus") return bot.hocusTick(now)
-  if (bot.errand.kind === "branch") return bot.branchTick(now)
+  if (bot.errand.kind === "biolab") return biolabTick(bot, now)
+  if (bot.errand.kind === "hocus") return hocusTick(bot, now)
+  if (bot.errand.kind === "branch") return branchTick(bot, now)
   if (bot.errand.kind === "quest") return questTick(bot, now)
   if (bot.errand.kind === "adventure") return adventureTick(bot, now)
   return memberTick(bot, now)

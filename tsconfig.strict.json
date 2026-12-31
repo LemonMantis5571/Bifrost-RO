@@ -36,6 +36,7 @@
     "server/bots/player/gear.mjs",
     "server/bots/player/mvp-hunts.mjs",
     "server/bots/player/questing.mjs",
+    "server/bots/player/squads.mjs",
     "types/*.d.ts"
   ]
 }
