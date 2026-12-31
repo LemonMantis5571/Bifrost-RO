@@ -1,8 +1,7 @@
 // Bifrost bots buy supplies, sell drops and visit Kafras through ordinary rAthena dialogs.
 import { sellable, shoppingList, storable, supplyLimits } from "./errands.mjs"
 import { questItems } from "./quests.mjs"
-
-const between = (low, high, random) => low + random() * (high - low)
+import { between } from "./random.mjs"
 
 /**
  * At a Tool Dealer: sells the loot, then buys Butterfly Wings and potions, with the NPC shop packets a

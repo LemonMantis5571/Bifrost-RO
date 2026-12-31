@@ -1,7 +1,6 @@
 // Native rAthena dialogue runs one exchange at a time. Never select a menu item the bot did not recognize.
 import { setTimeout as sleep } from "node:timers/promises"
-
-const between = (low, high, random) => low + random() * (high - low)
+import { between } from "./random.mjs"
 
 /** Talks to an NPC through Next/Menu/Input/Close steps using regex matchers and scripted inputs. */
 export async function talkNpc(bot, stopped, npcId, matchers = [], { repeatLast = false, readDelay = false, inputs = [] } = {}) {

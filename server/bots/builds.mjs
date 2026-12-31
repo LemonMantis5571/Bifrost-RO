@@ -6,6 +6,7 @@
 // supply kit (<50% weight even for low-STR casters so natural HP/SP regeneration stays active).
 import { randomBytes } from "node:crypto"
 import { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor } from "./world.mjs"
+import { pick } from "./random.mjs"
 
 export { battlegroundNames, botNames, fitsLevel, homeLayout, homeLoad, huntZones, placeHome, townZones, worldZoneFor }
 
@@ -1206,8 +1207,6 @@ export function seeded(seed) {
     return (value >>> 0) / 4294967296
   }
 }
-
-const pick = (list, random) => list[Math.floor(random() * list.length)]
 
 /**
  * The plan for `count` bots: who they are, where they live, and what they do. Bots already saved keep their

@@ -67,6 +67,7 @@ import { buffOrder, givenKey, listBuffs, outOfSightBuffs, readBuffRequest, share
 import { createLlmResponder, defaultLlmConfig } from "./bots/llm.mjs"
 import { canClear, chooseWorldHunt, chooseWorldSquad, engageWalk, loadMvpCatalog, noteBossDanger, worldHuntRules, searchWaypoints, spawnArea } from "./bots/mvps.mjs"
 import { stillness } from "./bots/telemetry.mjs"
+import { between, pick } from "./bots/random.mjs"
 import { siegeEnemy, siegeView, isCastleMap, emperiumId, forbiddenInCastle } from "./bots/siege.mjs"
 import { castleWaypoint, emperiumSpots, loadCastleWarps, loadRoomWarps, parseGuildOrder } from "./bots/castles.mjs"
 import {
@@ -100,8 +101,6 @@ export { database }
 // How long the map server has to answer a request for a skill: both run on the host, and a party turn lasts 450 ms.
 const buffAnswerMs = 400
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-const between = (low, high, random = Math.random) => low + random() * (high - low)
-const pick = (list, random) => list[Math.floor(random() * list.length)]
 
 // Landmark NPC sprites in Prontera / Alberta / Endless Tower.
 const npcSprites = {
