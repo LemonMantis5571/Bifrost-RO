@@ -142,6 +142,26 @@ test("items are fetched one chunk at a time and unknown ids stay readable", asyn
   assert.equal(locale.item(31000).name, "Unknown Item #31000")
 })
 
+// A file that failed once was never asked for again: its items stayed unknown, and could not be dropped or stored, until
+// the page was loaded anew.
+test("an item file that could not be fetched is asked for again a little later", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { locale } = await load(t)
+  const working = globalThis.fetch
+  let tries = 0
+  for (const failure of [async () => { throw new TypeError("Failed to fetch") }, async () => ({ ok: false, status: 503 })]) {
+    globalThis.fetch = async () => { tries++; return failure() }
+    await locale.prepareItems([501])
+    await locale.prepareItems([501])
+    t.mock.timers.tick(60000)
+  }
+  assert.equal(tries, 2)
+  assert.equal(locale.item(501).name, "Unknown Item #501")
+  globalThis.fetch = working
+  await locale.prepareItems([501])
+  assert.equal(locale.item(501).name, "Red Potion")
+})
+
 test("what a player wears is found by view id, with the plain weapon of its kind as a fallback", async t => {
   const { locale } = await load(t)
   const look = { job: 1, weapon: 31, shield: 28945, headTop: 17, headMid: 0, headBottom: 999, robe: 1 }

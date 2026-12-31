@@ -1,6 +1,8 @@
 // The English game text tables built by the host (see server/locale/build.mjs). The client never reads
 // the Korean data tables from the game files, so names and descriptions can only come from here.
 
+// How long after an item file could not be fetched it is asked for again.
+const itemRetryMs = 5000
 const tables = ["skills", "skilltree", "jobs", "entities", "maps", "messages", "quests", "appearance", "sound", "status", "server", "skillfx", "warps"]
 
 // Fallback 2D sprites for entities whose original client entries point at Granny 3D (.gr2) models
@@ -178,18 +180,21 @@ export class Locale {
 
   // ---- items ----
 
+  // Never fails: items whose file cannot be had just now show their placeholder, and the file is asked for again.
   async prepareItems(ids) {
     const chunks = new Set(ids.map(id => Math.floor(id / this.#itemIndex.chunkSize)))
     await Promise.all([...chunks].map(chunk => this.#loadChunk(chunk)))
   }
 
   #loadChunk(chunk) {
+    if (this.#itemIndex.chunks[chunk] === undefined) return undefined
     if (!this.#itemChunks.has(chunk)) {
-      const loading = this.#itemIndex.chunks[chunk] === undefined
-        ? Promise.resolve({})
-        : fetch(`${this.#base}items/${chunk}.json${this.#built}`).then(response => (response.ok ? response.json() : {}))
-      this.#itemChunks.set(chunk, loading.then(data => {
-        for (const [id, item] of Object.entries(data)) this.#items.set(Number(id), item)
+      this.#itemChunks.set(chunk, fetch(`${this.#base}items/${chunk}.json${this.#built}`).then(async response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        for (const [id, item] of Object.entries(await response.json())) this.#items.set(Number(id), item)
+      }).catch(() => {
+        // Windows ask at every change they draw, so a host in trouble is left alone for a moment.
+        setTimeout(() => this.#itemChunks.delete(chunk), itemRetryMs)
       }))
     }
     return this.#itemChunks.get(chunk)
