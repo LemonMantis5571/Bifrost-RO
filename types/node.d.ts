@@ -23,6 +23,11 @@ declare var process: any
 declare var Buffer: any
 type Buffer = any
 declare var global: any
+// The files run in both worlds are checked with the browser's timers, which are numbers; Node's can be let go of.
+interface Number {
+  unref?(): any
+}
+
 declare function setImmediate(callback: (...args: any[]) => void, ...args: any[]): any
 
 interface ImportMeta {

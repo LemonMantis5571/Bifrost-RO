@@ -16,6 +16,7 @@ export const sourceLabel = "io.bifrost.source"
 // A short hash of every file Docker builds from. Line endings are folded, so a Windows checkout (CRLF) names
 // the same images as a Linux one; the Dockerfile strips carriage returns from what it copies anyway. `include`
 // picks the files that count by their path below `dir` (the bridge counts only its Go sources, bridge.mjs).
+/** @param {string} dir @param {{ include?: (rel: string) => boolean }} [options] which files count, all unless given */
 export async function sourceFingerprint(dir, { include = (..._) => true } = {}) {
   const files = []
   async function walk(sub) {
@@ -41,6 +42,7 @@ const dockerRun = args => spawnSync("docker", args, { encoding: "utf8", windowsH
 // `docker pull` without a terminal prints one line per change of a layer ("<id>: Pulling fs layer", "<id>: Download
 // complete", "<id>: Pull complete"), and Docker Desktop's containerd store also lists the manifest's other blobs as
 // "Download complete". How far along a pull is, from 0 to 1, as the share of what is listed that is done.
+/** @type {[RegExp, number][]} */
 const layerSteps = [
   [/pull complete|already exists/i, 1],
   [/extracting/i, 0.75],
@@ -50,6 +52,7 @@ const layerSteps = [
 export function pullTracker() {
   const layers = new Map()
   return {
+    /** @param {any} text one line of `docker pull` */
     line(text) {
       const match = /^([0-9a-f]{12,64}): (.+)$/.exec(String(text).trim())
       if (!match) return

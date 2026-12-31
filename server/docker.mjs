@@ -6,6 +6,9 @@ import { spawn } from "node:child_process"
 /**
  * Runs `docker` with `args` and resolves, never rejects, to what spawnSync would answer: { status, stdout, stderr },
  * with `error` when it could not run or took longer than `timeout` milliseconds.
+ * @param {string[]} args
+ * @param {{ cwd?: string, input?: string, timeout?: number, command?: string }} [options]
+ * @returns {Promise<{ status: number | null, stdout: string, stderr: string, error?: Error }>}
  */
 export function runDocker(args, { cwd, input, timeout = 30_000, command = "docker" } = {}) {
   return new Promise(resolve => {
@@ -30,7 +33,11 @@ export function runDocker(args, { cwd, input, timeout = 30_000, command = "docke
   })
 }
 
-/** Runs SQL in the game's database and resolves to what `mariadb` prints; `flags` choose its format. */
+/**
+ * Runs SQL in the game's database and resolves to what `mariadb` prints; `flags` choose its format.
+ * @param {string} sql
+ * @param {{ cwd?: string, flags?: string[], timeout?: number }} [options]
+ */
 export async function runSql(sql, { cwd, flags = ["--batch"], timeout } = {}) {
   const result = await runDocker([
     "compose", "exec", "-T", "-e", "MYSQL_PWD=ragnarok", "db", "mariadb", ...flags, "--user=ragnarok", "ragnarok",

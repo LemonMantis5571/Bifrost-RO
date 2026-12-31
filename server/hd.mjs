@@ -329,7 +329,7 @@ export function realEsrgan(tool, { model = "realesrgan-x4plus" } = {}) {
     child.stderr.on("data", text => { said = (said + text).slice(-2000) })
     child.on("error", error => reject(new Error(`Could not start ${tool}: ${error.message}`)))
     child.on("exit", code => {
-      if (code === 0) return resolve()
+      if (code === 0) return resolve(undefined)
       const last = said.split(/\r?\n/).filter(line => line.trim() && !/^\s*\d+(\.\d+)?%\s*$/.test(line)).slice(-4).join("\n")
       reject(new Error(`${path.basename(tool)} ended with status ${code}.${last ? `\n${last}` : ""}`))
     })

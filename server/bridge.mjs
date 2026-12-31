@@ -43,6 +43,7 @@ export async function builtFrom(binary) {
 // The release named after this checkout's version comes first, then the newest one: a checkout on main whose
 // host/ has not changed since that release can use it too. `key` is the computer's (platformKey); it has no default,
 // because a default would also stand in for the `undefined` of a computer no release is built for.
+/** @param {{ source: string, version?: string, key?: string, fetch?: any, repo?: string, timeout?: number }} options */
 export async function findPrebuiltBridge({ source, version, key, fetch = globalThis.fetch, repo, timeout = 10_000 }) {
   if (!key) return undefined
   const tags = [...new Set([version && `v${version}`, "latest"].filter(Boolean))]
@@ -114,7 +115,10 @@ export async function downloadBridge({ prebuilt, binary, source, fetch = globalT
 
 const goBuild = (args, options) => spawnSync("go", args, { stdio: "inherit", ...options })
 
-// Builds the bridge from host/ with Go. Throws when the build fails.
+/**
+ * Builds the bridge from host/ with Go. Throws when the build fails.
+ * @param {{ hostDir: string, binary: string, source?: string, run?: any }} options `source` is worked out when not given
+ */
 export async function buildBridge({ hostDir, binary, source, run = goBuild }) {
   source ??= await bridgeFingerprint(hostDir)
   await mkdir(path.dirname(binary), { recursive: true })
@@ -131,6 +135,10 @@ export const noBridgeProblem = "Bifrost could not download a prebuilt bridge for
 // Makes sure the bridge matches host/. Returns how: "current" (nothing to do), "downloaded", "built", or "kept"
 // (the binary already there stays, because no new one could be had or the old one is running). Throws when there
 // is no bridge at all.
+/**
+ * @param {{ hostDir: string, binary: string, version: string, fetch?: any, hasGo: () => boolean, run?: any,
+ *   log?: (message: string) => void, progress?: (received: number, total: number) => void }} options
+ */
 export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, run, log = (..._) => {}, progress }) {
   const source = await bridgeFingerprint(hostDir)
   if (existsSync(binary) && (await builtFrom(binary)) === source) return "current"
@@ -160,6 +168,7 @@ export async function prepareBridge({ hostDir, binary, version, fetch, hasGo, ru
 }
 
 // For --check: where the bridge will come from, without changing anything, as a { ok, label, problem } row.
+/** @param {{ hostDir: string, binary: string, version: string, fetch?: any, hasGo: () => boolean }} options */
 export async function bridgeCheck({ hostDir, binary, version, fetch, hasGo }) {
   const source = await bridgeFingerprint(hostDir)
   if (existsSync(binary) && (await builtFrom(binary)) === source) return { ok: true, label: "Bridge, built from this host/ source" }

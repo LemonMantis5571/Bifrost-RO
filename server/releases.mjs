@@ -51,8 +51,11 @@ export async function latestRelease({ fetch = globalThis.fetch, repo = repositor
   }
 }
 
-// What the launcher says about updates, as { checked, newer, label }. A checkout ahead of the newest release (a
-// version bumped on main before its tag is pushed) counts as up to date.
+/**
+ * What the launcher says about updates, as { checked, newer, label }. A checkout ahead of the newest release (a
+ * version bumped on main before its tag is pushed) counts as up to date.
+ * @param {{ current?: string, fetch?: any, repo?: string }} [options]
+ */
 export async function updateStatus({ current, fetch, repo } = {}) {
   const latest = await latestRelease({ fetch, repo })
   if (latest === undefined) return { checked: false, newer: false, label: "Could not reach GitHub to look for a newer Bifrost" }

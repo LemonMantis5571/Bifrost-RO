@@ -64,6 +64,7 @@ export const hasGo = () => hasCommand("go", ["version"])
 
 // Everything the host needs before Docker starts, as { ok, label, problem } rows: a start stops on the failed ones
 // and --check prints them all. `cloudflared` is the program --share runs: on the PATH, or the one the app brings.
+/** @param {{ share?: any, cloudflared?: string, has?: (command: string, args?: string[]) => boolean, node?: string }} [options] */
 export function machineChecks({ share, cloudflared = "cloudflared", has = hasCommand, node = process.versions.node } = {}) {
   const rows = []
   const add = (ok, label, problem) => rows.push({ ok, label, problem })
@@ -109,6 +110,11 @@ function readLine(stream, pattern, onMatch) {
 // Runs a command with the host's terminal (or, in the app, the worker's log) as its output, or with none when
 // `quiet`, and resolves to its exit status.
 // A stopped start (options.signal) ends the command at once: Node kills it and the promise rejects.
+/**
+ * @param {string} command
+ * @param {string[]} commandArgs
+ * @param {{ cwd?: string, quiet?: boolean, signal?: AbortSignal }} [options]
+ */
 function run(command, commandArgs, { cwd, quiet = false, signal } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, commandArgs, { cwd, stdio: quiet ? "ignore" : "inherit", signal })
@@ -630,7 +636,7 @@ export async function startHost(options, emitEvent = (..._) => {}) {
       if (wasLan !== (mode === "lan")) {
         replacing = bridge
         bridge.kill()
-        await new Promise(resolve => (replacing.exitCode !== null || replacing.signalCode !== null ? resolve() : replacing.once("exit", resolve)))
+        await /** @type {Promise<void>} */ (new Promise(resolve => (replacing.exitCode !== null || replacing.signalCode !== null ? resolve() : replacing.once("exit", resolve))))
         replacing = undefined
         if (stopping) return links
         bridgeReady = false

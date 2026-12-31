@@ -35,7 +35,11 @@ export function dockerBinDirs(platform = process.platform, env = process.env, ho
   return ["/usr/local/bin", "/usr/bin", "/snap/bin"]
 }
 
-// A copy of `env` whose PATH also holds the Docker folders that exist and are not on it yet.
+/**
+ * A copy of `env` whose PATH also holds the Docker folders that exist and are not on it yet.
+ * @param {any} [env]
+ * @param {{ platform?: string, exists?: (path: string) => boolean, home?: string }} [options]
+ */
 export function withDockerOnPath(env = process.env, { platform = process.platform, exists = existsSync, home } = {}) {
   const key = Object.keys(env).find(name => name.toUpperCase() === "PATH") ?? "PATH"
   const separator = platform === "win32" ? ";" : ":"
@@ -144,6 +148,7 @@ export async function readOtherHostLinks(folder, { read = file => readFileSync(f
  * help button opens, and `waiting` marks a row that
  * passes by itself given time, such as Docker Desktop starting. Rows after a failed one that they depend on are
  * left out, so the first failing row is the thing to do next.
+ * @param {Record<string, any>} [options] the computer it looks at, which a test replaces
  */
 export function dockerChecklist({
   platform = process.platform, env = process.env, root, run = runCommand, exists = existsSync,
