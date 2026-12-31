@@ -362,7 +362,6 @@ export function formatBattleConf(rates) {
     `castrate_dex_scale: ${rates.instantCastDex}`,
     `death_penalty_base: ${rates.deathPenaltyBase * 100}`,
     `death_penalty_job: ${rates.deathPenaltyJob * 100}`,
-    `party_share_level: ${rates.partyShareGap}`,
     `party_even_share_bonus: ${rates.partyEvenBonus}`,
     `multi_level_up: ${rates.multiLevelUp ? "yes" : "no"}`,
     `arrow_decrement: ${rates.unlimitedArrows ? 0 : 1}`,
@@ -385,6 +384,13 @@ export function formatCharConf(rates) {
     return "start_point: new_1-1,53,111\nstart_point_pre: new_1-1,53,111\n"
   }
   return "start_point: prontera,155,185\nstart_point_pre: prontera,155,185\n"
+}
+
+// How many levels apart a party may be and still share experience. rAthena keeps it with the settings its servers
+// share (conf/inter_athena.conf), and the character server decides by it (src/char/int_party.cpp). Among the battle
+// settings it is an unknown name and changes nothing.
+export function formatInterConf(rates) {
+  return `party_share_level: ${rates.partyShareGap}\n`
 }
 
 export function formatNpcsConf(rates) {
@@ -439,12 +445,14 @@ export function formatGroupsYml(rates) {
 /**
  * Whether changing from `before` to `after` requires restarting rAthena.
  * NPC toggles, Warper mode, and battleground bots apply live via `bifrost_npc_state` and `onSettings`;
- * battle_conf rates/rules, player @ commands, registration lock, start point, and MOTD still need a restart.
+ * battle_conf rates/rules, the party share gap, player @ commands, registration lock, start point, and MOTD still
+ * need a restart.
  */
 export function settingsRequireRestart(before, after) {
   if (formatBattleConf(before) !== formatBattleConf(after)) return true
   if (formatLoginConf(before) !== formatLoginConf(after)) return true
   if (formatCharConf(before) !== formatCharConf(after)) return true
+  if (formatInterConf(before) !== formatInterConf(after)) return true
   if (formatGroupsYml(before) !== formatGroupsYml(after)) return true
   if ((before.motd ?? "").trim() !== (after.motd ?? "").trim()) return true
   return false
@@ -505,7 +513,7 @@ function defaultQueryDb(projectDir) {
 }
 
 function defaultWriteGameConfig(projectDir) {
-  return async (ratesConf, helpersValue, loginConf = "", motd = "", npcsConf = "", charConf = "", groupsYml = "") => {
+  return async (ratesConf, helpersValue, loginConf = "", motd = "", npcsConf = "", charConf = "", groupsYml = "", interConf = "") => {
     const write = async (target, content) => {
       const result = await runDocker([
         "compose", "exec", "-T", "game", "sh", "-c", `mkdir -p /rathena/conf/import && cat > ${target}`,
@@ -519,6 +527,7 @@ function defaultWriteGameConfig(projectDir) {
     await write("/rathena/conf/import/bifrost_login.txt", loginConf)
     if (npcsConf) await write("/rathena/conf/import/bifrost_npcs.conf", npcsConf)
     if (charConf) await write("/rathena/conf/import/bifrost_char.txt", charConf)
+    if (interConf) await write("/rathena/conf/import/bifrost_inter.txt", interConf)
     if (groupsYml.trim()) await write("/rathena/conf/import/bifrost_groups.yml", groupsYml)
     else await remove("/rathena/conf/import/bifrost_groups.yml")
     if (motd.trim()) await write("/rathena/conf/import/bifrost_motd.txt", `${motd.trim()}\n`)
@@ -675,14 +684,15 @@ export async function syncRatesToContainer({
   const desiredNpcs = formatNpcsConf(rates)
   const desiredChar = formatCharConf(rates)
   const desiredGroups = formatGroupsYml(rates)
+  const desiredInter = formatInterConf(rates)
   const check = await runDocker([
     "compose", "exec", "-T", "game", "sh", "-c",
-    "cat /rathena/conf/import/bifrost_rates.txt 2>/dev/null; printf '---H---\\n'; cat /rathena/conf/import/bifrost_helpers 2>/dev/null; printf '---L---\\n'; cat /rathena/conf/import/bifrost_login.txt 2>/dev/null; printf '---M---\\n'; cat /rathena/conf/import/bifrost_motd.txt 2>/dev/null; printf '---N---\\n'; cat /rathena/conf/import/bifrost_npcs.conf 2>/dev/null; printf '---C---\\n'; cat /rathena/conf/import/bifrost_char.txt 2>/dev/null; printf '---G---\\n'; cat /rathena/conf/import/bifrost_groups.yml 2>/dev/null",
+    "cat /rathena/conf/import/bifrost_rates.txt 2>/dev/null; printf '---H---\\n'; cat /rathena/conf/import/bifrost_helpers 2>/dev/null; printf '---L---\\n'; cat /rathena/conf/import/bifrost_login.txt 2>/dev/null; printf '---M---\\n'; cat /rathena/conf/import/bifrost_motd.txt 2>/dev/null; printf '---N---\\n'; cat /rathena/conf/import/bifrost_npcs.conf 2>/dev/null; printf '---C---\\n'; cat /rathena/conf/import/bifrost_char.txt 2>/dev/null; printf '---G---\\n'; cat /rathena/conf/import/bifrost_groups.yml 2>/dev/null; printf '---I---\\n'; cat /rathena/conf/import/bifrost_inter.txt 2>/dev/null",
   ], { cwd: projectDir })
   const current = check.status === 0 ? check.stdout : ""
-  const expected = `${desiredConf}---H---\n${desiredHelpers}\n---L---\n${desiredLogin}---M---\n${desiredMotd}---N---\n${desiredNpcs}---C---\n${desiredChar}---G---\n${desiredGroups}`
+  const expected = `${desiredConf}---H---\n${desiredHelpers}\n---L---\n${desiredLogin}---M---\n${desiredMotd}---N---\n${desiredNpcs}---C---\n${desiredChar}---G---\n${desiredGroups}---I---\n${desiredInter}`
   if (current === expected && !restart) return { rates, changed: false }
-  await writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd, desiredNpcs, desiredChar, desiredGroups)
+  await writeGameConfig(desiredConf, desiredHelpers, desiredLogin, rates.motd, desiredNpcs, desiredChar, desiredGroups, desiredInter)
   await restartGame()
   return { rates, changed: true }
 }
@@ -835,7 +845,7 @@ export function createAdminBackend({
       const apply = body?.apply !== false
       let restarted = false
       if (apply) {
-        await writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved), formatGroupsYml(saved))
+        await writeGameConfig(formatBattleConf(saved), saved.helpers ? "on" : "off", formatLoginConf(saved), saved.motd, formatNpcsConf(saved), formatCharConf(saved), formatGroupsYml(saved), formatInterConf(saved))
         const needsRestart = body?.forceRestart === true || settingsRequireRestart(previous, saved)
         const npcsUnchanged = JSON.stringify(previous.npcs) === JSON.stringify(saved.npcs) && previous.warperMode === saved.warperMode
         if (!needsRestart && await liveNpcsReady()) {

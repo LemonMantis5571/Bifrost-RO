@@ -6,8 +6,8 @@ import path from "node:path"
 import { Readable } from "node:stream"
 import { test } from "node:test"
 import {
-  createAdminBackend, defaultRates, findRunningAdmin, formatBattleConf, formatCharConf, formatGroupsYml, formatLoginConf,
-  formatNpcStateSql, formatNpcsConf, parseTsv, readSavedRates, saveRates, serverPresets, settingsRequireRestart,
+  createAdminBackend, defaultRates, findRunningAdmin, formatBattleConf, formatCharConf, formatGroupsYml, formatInterConf,
+  formatLoginConf, formatNpcStateSql, formatNpcsConf, parseTsv, readSavedRates, saveRates, serverPresets, settingsRequireRestart,
   startAdmin, validateRates,
 } from "../admin.mjs"
 
@@ -31,11 +31,13 @@ test("rate validation and rAthena battle_conf / login_conf formatting", () => {
   assert.match(conf, /item_rate_card: 300/)
   assert.match(conf, /max_aspd: 193/)
   assert.match(conf, /death_penalty_base: 0/)
-  assert.match(conf, /party_share_level: 30/)
   assert.match(conf, /arrow_decrement: 0/)
   assert.match(conf, /item_check: no/)
   assert.match(conf, /zeny_from_mobs: yes/)
   assert.equal(formatLoginConf(clean), "new_account: no\n")
+  // rAthena does not know the share gap among its battle settings: the character server reads it with the shared ones.
+  assert.doesNotMatch(conf, /party_share_level/)
+  assert.equal(formatInterConf(clean), "party_share_level: 30\n")
 
   assert.throws(() => validateRates({ baseExp: 0 }), /between 1 and 1000/)
   assert.throws(() => validateRates({ maxAspd: 250 }), /between 150 and 199/)
@@ -133,7 +135,9 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
   const backend = createAdminBackend({
     root,
     queryDb,
-    writeGameConfig: (ratesConf, helpers, loginConf, motd) => { written = { ratesConf, helpers, loginConf, motd } },
+    writeGameConfig: (ratesConf, helpers, loginConf, motd, npcsConf, charConf, groupsYml, interConf) => {
+      written = { ratesConf, helpers, loginConf, motd, interConf }
+    },
     restartGame: () => { restarts++ },
     getServerStatus: () => ({ running: true, status: "running (healthy)" }),
     readLogs: () => "map-server ready",
@@ -170,7 +174,7 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
   const rateRes = await fetch(`${base}/api/rates`, {
     method: "PUT",
     headers: { ...auth, "Content-Type": "application/json" },
-    body: JSON.stringify({ baseExp: 10, jobExp: 10, dropCard: 5, helpers: false, allowRegister: false, motd: "Hi!" }),
+    body: JSON.stringify({ baseExp: 10, jobExp: 10, dropCard: 5, partyShareGap: 20, helpers: false, allowRegister: false, motd: "Hi!" }),
   })
   assert.equal(rateRes.status, 200)
   assert.equal(restarts, 1)
@@ -178,6 +182,7 @@ test("admin HTTP server enforces Bearer token, blocks proxy headers, and handles
   assert.equal(written.helpers, "off")
   assert.equal(written.loginConf, "new_account: no\n")
   assert.equal(written.motd, "Hi!")
+  assert.equal(written.interConf, "party_share_level: 20\n")
 
   // Account creation, Kafra Points grant, character editing, quick actions, inventory, wipe safety, logs, backup.
   assert.equal((await fetch(`${base}/api/accounts`, {
@@ -291,6 +296,7 @@ test("NPC toggles and Warper mode apply live without restarting when BifrostNpcC
 
   assert.equal(settingsRequireRestart(defaultRates, { ...defaultRates, warperMode: "towns_only" }), false)
   assert.equal(settingsRequireRestart(defaultRates, { ...defaultRates, motd: "Hello" }), true)
+  assert.equal(settingsRequireRestart(defaultRates, { ...defaultRates, partyShareGap: 20 }), true)
   assert.match(formatNpcStateSql(defaultRates, "42"), /\('_version', '42'\)/)
 })
 
