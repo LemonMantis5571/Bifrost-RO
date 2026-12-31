@@ -49,12 +49,13 @@ test("1,000-bot roster builds cleanly with unique names disjoint from battlegrou
   assert.equal(MAX_BOT_COUNT, 1000)
   assert.ok(botNames.length >= 1050, `botNames has ${botNames.length} unique names`)
 
-  const started = performance.now()
+  // The processor's time, not the clock's: a computer busy with something else would make the roster look slow.
+  const started = process.cpuUsage()
   const roster = planRoster(1000)
-  const elapsedMs = performance.now() - started
+  const workMs = process.cpuUsage(started).user / 1000
 
   assert.equal(roster.length, 1000)
-  assert.ok(elapsedMs < 500, `planRoster(1000) completed in ${elapsedMs.toFixed(1)}ms`)
+  assert.ok(workMs < 500, `planRoster(1000) took ${workMs.toFixed(1)} ms of work`)
 
   const worldNames = new Set(roster.map(b => b.name.toLowerCase()))
   assert.equal(worldNames.size, 1000, "all 1,000 world bots have unique character names")
