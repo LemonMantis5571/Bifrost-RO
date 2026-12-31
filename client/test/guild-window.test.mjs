@@ -106,6 +106,26 @@ test("saving the positions sends only the changed one, with its other rights kep
   assert.ok(others.field(words.positionName).every(node => node.disabled))
 })
 
+test("a page being filled in is there again after a look at another tab, and never stands in another's place", () => {
+  const { state, button, field } = open({ master: true })
+  button(words.tabs.positions).click()
+  const [name] = field(words.positionName)
+  name.value = "Leader"
+  fire(name, "input")
+  button(words.tabs.notice).click()
+  assert.equal(field(words.positionName).length, 0)
+  const [subject] = field(words.noticeSubject)
+  subject.value = "Siege"
+  fire(subject, "input")
+  button(words.tabs.positions).click()
+  assert.equal(field(words.positionName)[0].value, "Leader")
+  assert.equal(field(words.noticeSubject).length, 0)
+  button(words.tabs.notice).click()
+  assert.equal(field(words.noticeSubject)[0].value, "Siege")
+  state.apply({ type: "guildMemberOnline", accountId: bob + 1850000, charId: bob, online: false })
+  assert.equal(field(words.noticeSubject)[0], subject)
+})
+
 test("a notice being written stays while members come and go, and is posted to the guild", () => {
   const { state, sent, button, field } = open({ master: true })
   button(words.tabs.notice).click()

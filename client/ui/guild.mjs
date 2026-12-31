@@ -33,8 +33,10 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
   const tabs = el("div", { class: "tabs guild-tabs", role: "tablist" })
   const content = el("div", { class: "guild-page" })
   // Edits in progress, kept while the guild's data changes underneath them.
-  let positionDraft
-  let noticeDraft
+  // The page on show, and the pages being filled in: such a page stays as it is, also behind another tab, until it is
+  // saved. The others are drawn from the server's figures.
+  let page
+  let drafts = {}
   const win = createWindow({
     name: "guild", title: ui.windows.guild, hint: ui.windows.shortcuts.guild, x: Math.max(20, innerWidth - 820), y: 140, width: 360,
     content: el("div", {}, tabs, content), onOpen: () => { ask(); render() },
@@ -68,7 +70,8 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
     win.setTitle(guild?.name ? `${ui.windows.guild} · ${guild.name}` : ui.windows.guild)
     tabs.hidden = !guild
     if (!guild) {
-      positionDraft = noticeDraft = undefined
+      drafts = {}
+      page = undefined
       content.replaceChildren(foundGuild())
       return
     }
@@ -80,9 +83,9 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
         render()
       },
     }, art(key, "guild-ico tab-ico"), el("span", { textContent: label }))))
-    if (tab === "positions" && positionDraft) return
-    if (tab === "notice" && noticeDraft) return
-    fill(content, { info, members, positions, skills, notice, expelled }[tab](guild))
+    if (drafts[tab] && drafts[tab] === page) return
+    page = drafts[tab] ?? { info, members, positions, skills, notice, expelled }[tab](guild)
+    fill(content, page)
   }
 
   function foundGuild() {
@@ -273,7 +276,7 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
       const tax = el("input", { class: "input small num", type: "number", min: 0, max: 50, value: position.tax ?? 0, disabled: !editable, "aria-label": words.tax })
       for (const input of [name, invite, expelRight, storeRight, tax]) {
         input.addEventListener("keydown", event => event.stopPropagation())
-        input.addEventListener("input", () => { positionDraft = true })
+        input.addEventListener("input", () => { drafts.positions = page })
       }
       return { position, row: el("tr", {}, el("td", { class: "num", textContent: String(position.id + 1) }), el("td", {}, name), el("td", {}, invite), el("td", {}, expelRight), el("td", {}, storeRight), el("td", {}, tax)), name, invite, expelRight, storeRight, tax }
     })
@@ -286,7 +289,7 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
         const old = guild.positions.get(entry.id)
         return entry.name !== old.name || entry.mode !== old.mode || entry.tax !== old.tax
       })
-      positionDraft = undefined
+      drafts.positions = undefined
       if (changed.length) {
         session.guildPositions(changed)
         onNotice(words.saved)
@@ -331,7 +334,7 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
     const body = el("textarea", { class: "input", maxLength: 119, rows: 4, value: guild.notice?.notice ?? "", disabled: !guild.master, "aria-label": words.noticeBody, placeholder: words.noticeBody })
     for (const input of [subject, body]) {
       input.addEventListener("keydown", event => event.stopPropagation())
-      input.addEventListener("input", () => { noticeDraft = true })
+      input.addEventListener("input", () => { drafts.notice = page })
     }
     return [
       el("label", { class: "field" }, el("span", { textContent: words.noticeSubject }), subject),
@@ -340,7 +343,7 @@ export function createGuild({ state, locale, session, assets, emblems, onWhisper
         ? el("div", { class: "guild-actions" }, el("button", {
           class: "btn primary small", type: "button", textContent: words.noticePost,
           onClick: () => {
-            noticeDraft = undefined
+            drafts.notice = undefined
             session.guildNotice(guild.id, subject.value.trim(), body.value.trim())
           },
         }))
