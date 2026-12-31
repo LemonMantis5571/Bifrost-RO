@@ -39,6 +39,15 @@ function readVolumes(storage) {
   return volumes
 }
 
+/**
+ * @param {object} [options]
+ * @param {any} [options.assets]
+ * @param {any} [options.storage]
+ * @param {() => AudioContext} [options.createContext]
+ * @param {() => HTMLAudioElement} [options.createPlayer]
+ * @param {() => number} [options.clock]
+ * @param {number} [options.fadeMs]
+ */
 export function createAudio({
   assets,
   storage = preferences,

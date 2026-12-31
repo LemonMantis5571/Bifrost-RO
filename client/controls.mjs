@@ -237,6 +237,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     }
     return found.sort((a, b) => a.away - b.away).map(({ actor }) => actor)
   }
+  /** @param {{ excludeId?: number }} [options] */
   const nearestHostile = ({ excludeId } = {}) => hostilesByDistance().find(actor => actor.id !== excludeId)
 
   function pickedFoe() {
@@ -487,7 +488,8 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     // What the character is fighting or chasing with a skill keeps a ring under it.
     scene.setTarget(pickedFoe()?.id ?? (pursuit && (!pursuit.once || pursuit.skillId) ? pursuit.target : undefined))
   }, stepMs)
-  timer.unref?.()
+  // Node's timers have it, browsers' do not: the tests must not wait for this one.
+  ;/** @type {any} */ (timer).unref?.()
 
   function selectActor(id) {
     if (state.self.dead) return false

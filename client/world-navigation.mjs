@@ -1,5 +1,5 @@
 // Navigation guides the player's ordinary movement through server portals; it never teleports a character.
-export function createWorldNavigation({state,api,walk,mark=()=>{},notify=()=>{}}) {
+export function createWorldNavigation({state,api,walk,mark=(..._)=>{},notify=(..._)=>{}}) {
   let goal,route,map,revision=0,busy=false
   async function update(){
     if(!goal||busy||!state.map)return

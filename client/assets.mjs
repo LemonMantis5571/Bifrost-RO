@@ -14,7 +14,7 @@ async function fetchBytes(url) {
       const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
       if (response.status === 404) return undefined
       if (!response.ok) {
-        const error = new Error(`Could not load ${url} (${response.status}).`)
+        const error = /** @type {Error & { retryable?: boolean }} */ (new Error(`Could not load ${url} (${response.status}).`))
         error.retryable = [408, 429, 500, 502, 503, 504].includes(response.status)
         await response.body?.cancel()
         throw error

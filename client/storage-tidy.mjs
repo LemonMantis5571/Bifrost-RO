@@ -57,14 +57,17 @@ export function planTrip({ stored, weightOf, freeWeight, freeSlots, held = new S
 /**
  * Which of the carried items fit into a storage: a stackable item that the storage already has needs no
  * slot, anything else needs one.
- * @param {{id:number,kind:number}[]} carried
+ * @template {{id:number,kind:number}} Item
+ * @param {Item[]} carried
  * @param {{count:number,max:number,items:Map<number,{id:number,kind:number}>}} storage
- * @returns {{fits: object[], left: object[]}}
+ * @returns {{fits: Item[], left: Item[]}}
  */
 export function planDeposit(carried, storage) {
   const present = new Set([...storage.items.values()].filter(stacks).map(item => item.id))
   let free = Math.max(0, storage.max - storage.count)
+  /** @type {Item[]} */
   const fits = []
+  /** @type {Item[]} */
   const left = []
   for (const item of carried) {
     const needsSlot = !stacks(item) || !present.has(item.id)
@@ -99,7 +102,7 @@ export async function tidyStorages({
   state, session, weightOf, count, bagSlots = 100, prepare = async (..._) => {}, onProgress = (..._) => {}, stopped = () => false, patience = 6000,
 }) {
   // Resolves once `done()` holds; rejects if the server stays silent for too long.
-  const until = (done, what) => new Promise((resolve, reject) => {
+  const until = (done, what) => /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     if (done()) return resolve()
     const stop = []
     const finish = (settle, value) => {
@@ -110,7 +113,7 @@ export async function tidyStorages({
     const check = () => { if (done()) finish(resolve) }
     const timer = setTimeout(() => finish(reject, new Error(what)), patience)
     stop.push(state.on("storage", check), state.on("inventory", check))
-  })
+  }))
 
   async function open(number) {
     if (state.storage?.ready && storageNumber(state.storage.name) === number) return

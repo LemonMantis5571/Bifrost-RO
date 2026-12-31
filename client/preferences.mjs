@@ -91,6 +91,10 @@ export function createPreferenceSync({ invite, whisper, storage = preferences, f
   })
   const api = {
     flush() { return save(generation) },
+    /**
+     * @param {any} id
+     * @param {{ localValues?: any, changes?: Map<string, any>, characterId?: any }} [options]
+     */
     async start(id, { localValues, changes, characterId: nextCharacterId = characterId } = {}) {
       if (accountId === id && characterId === nextCharacterId) return
       this.stop()

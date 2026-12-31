@@ -121,7 +121,7 @@ const director = {
 
   /** Says a line in the public chat, or sends an @command for an account that may use them. */
   say(text) {
-    const form = document.querySelector(".chat-form")
+    const form = /** @type {HTMLFormElement | null} */ (document.querySelector(".chat-form"))
     const input = form?.querySelector("input")
     if (!input) throw new Error("The chat is not open; sign in first.")
     fill(input, String(text))
@@ -150,6 +150,8 @@ const director = {
    * Uses a skill the character knows (by id or name): on itself, on the nearest monster or player called
    * `target` (or with that id), or on the ground at `x`, `y` for an area skill (or under `target`). It aims the
    * skill and clicks the spot, as a player does, so the game walks into range first when it has to.
+   * @param {any} skill
+   * @param {{ target?: any, x?: number, y?: number, level?: number }} [options]
    */
   cast(skill, { target, x, y, level } = {}) {
     const { state, scene, controls, locale } = game()
@@ -207,6 +209,7 @@ const director = {
   /**
    * Moves the camera to a yaw and pitch (degrees) and a distance (18 to 130), over `seconds`. Leave one out
    * to keep it. The camera keeps following the character.
+   * @param {{ yaw?: number, pitch?: number, distance?: number, seconds?: number }} [options]
    */
   camera({ yaw, pitch, distance, seconds = 0 } = {}) {
     const camera = game().scene.camera
