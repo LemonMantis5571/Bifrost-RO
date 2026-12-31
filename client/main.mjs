@@ -12,7 +12,6 @@ import { Locale } from "./i18n.mjs"
 import { itemLinkText } from "./item-links.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
-import { rankings } from "./protocol.mjs"
 import { createComboGate } from "./combos.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
@@ -74,6 +73,7 @@ import { createStorage } from "./ui/storage.mjs"
 import { readDrag } from "./ui/drag.mjs"
 import { createStatus } from "./ui/status.mjs"
 import { createTrade } from "./ui/trade.mjs"
+import { createAdventure } from "./game/adventure.mjs"
 import { createBelongings } from "./game/belongings.mjs"
 import { createCapture } from "./game/capture.mjs"
 import { createCompany } from "./game/company.mjs"
@@ -290,94 +290,7 @@ async function start() {
   scene.emblems = emblems
   emblems.onChange(guildId => scene.showEmblem(guildId))
   // Things that happen to the player and deserve a line in the chat log, or a question.
-  function narrate(event) {
-    for (const area of areas) area[event.type]?.(event)
-    switch (event.type) {
-      case "showEquip":
-        tell(event.open ? ui.inspectEquip.shown : ui.inspectEquip.hidden)
-        break
-      case "petCaptured":
-        tell(event.success ? ui.pet.tamed : ui.pet.notTamed)
-        break
-      case "petFed":
-        locale.prepareItems([event.itemId]).catch(() => {}).then(() => {
-          tell(event.success ? ui.pet.fed(nameOf(event.itemId)) : ui.pet.noFood(nameOf(event.itemId)))
-        })
-        break
-      case "homunFed":
-        locale.prepareItems([event.itemId]).catch(() => {}).then(() => {
-          tell(event.success ? ui.homunculus.fed(nameOf(event.itemId)) : ui.homunculus.noFood(nameOf(event.itemId)))
-        })
-        break
-      case "petState":
-        // The pet's unit is named on every map entered, without its details: those are asked for.
-        if (event.kind === 0 && state.pet && !state.pet.name) session.petStatus()
-        // An accessory put on or taken off comes as a look, not an item: the item is asked for.
-        if (event.kind === 3 && event.id === state.pet?.gid) session.petStatus()
-        break
-      case "mapRefused":
-        tell(ui.notices.mapRefused[event.reason] ?? ui.notices.mapRefused[0])
-        break
-      case "divorced":
-        tell(ui.notices.divorced(event.name))
-        break
-      case "skillMessage": {
-        const line = ui.notices.skillMessages[event.message]
-        if (line) tell(line)
-        break
-      }
-      case "ranking":
-      case "characterName":
-        windows.ranking.handle(event)
-        break
-      case "rankingPoints": {
-        const kind = rankings[event.ranking]
-        if (kind) tell(ui.ranking.gained(ui.ranking.tabs[kind], event.points, event.total))
-        break
-      }
-      case "talkieBox":
-        if (event.text) tell(event.text)
-        break
-      case "clientMessage": {
-        const text = locale.message(event.id, event.value)
-        tell(event.skill ? `${locale.skill(event.skill).name}: ${text}` : text)
-        break
-      }
-      case "memoResult":
-        tell(event.result === 0 ? ui.inventory.memoSaved : ui.inventory.memoFailed)
-        break
-      case "skillFailed": {
-        const { basicNeeded, failures, failed } = ui.skills
-        // Cause 0 names a Basic Skill limit only when the skill is Basic Skill itself (rAthena's clif_skill_fail: the
-        // number is "only used when skill id = NV_BASIC and cause = 0"); for any other skill it is a plain failure,
-        // such as Final Strike without Ninja Aura.
-        tell(event.cause === 0 && event.skill === 1 ? basicNeeded[event.detail] ?? failed(locale.skill(event.skill).name)
-          : failures[event.cause] ?? failed(locale.skill(event.skill).name))
-        windows.crafting.skillFailed(event.skill)
-        break
-      }
-      case "levelUp":
-        if (event.id === state.accountId) tell(event.job ? ui.combat.jobLevelUp(state.self.jobLevel) : ui.combat.baseLevelUp(state.self.level))
-        break
-      case "vanish":
-        if (event.id === state.accountId && event.reason === 1) tell(ui.combat.died)
-        break
-      // ---- quests ----
-      case "quests":
-        if (event.replace) tracking.seed(event.quests)
-        if (event.added) {
-          for (const quest of event.quests) {
-            tracking.set(quest.id, true)
-            tell(ui.quests.added(locale.quest(quest.id).title))
-          }
-        }
-        break
-      // ---- guilds ----
-      // ---- friends ----
-      // ---- the original client's chat commands ----
-      default:
-    }
-  }
+  const narrate = event => { for (const area of areas) area[event.type]?.(event) }
 
   const onSessionEvent = event => {
     switch (event.type) {
@@ -671,6 +584,7 @@ async function start() {
     createRequests({ state, toggles, requests, tell, session }),
     createCompany({ state, toggles, game, windows, tell, questions, emblems, session, whisperAnswered }),
     createBelongings({ locale, state, audio, game, windows, tell, nameOf }),
+    createAdventure({ locale, state, windows, tell, nameOf, tracking, session }),
   ]
   game.hud.root.append(skillbar.root)
   Object.assign(windows, {
