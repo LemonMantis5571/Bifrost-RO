@@ -4,10 +4,36 @@ import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
 
 let menu
+// Cancels the questions on show, the newest last.
+const questions = []
+
+// While one of these is open, Esc is its answer and not a window's: window.mjs leaves the key alone by this flag.
+function claimEscape() {
+  const { dataset } = document.documentElement
+  if (menu || questions.length) dataset.modal = "menu"
+  else if (dataset.modal === "menu") delete dataset.modal
+}
 
 export function closeMenu() {
-  menu?.remove()
+  if (!menu) return
+  menu.remove()
   menu = undefined
+  claimEscape()
+}
+
+// Shows a question over the game. Esc cancels it wherever the cursor is, as a press beside it does; what this returns
+// takes it away.
+function showQuestion(form, cancel) {
+  const backdrop = el("div", { class: "modal-backdrop", onPointerdown: event => { if (event.target === backdrop) cancel() } }, form)
+  form.addEventListener("keydown", event => event.stopPropagation())
+  document.body.append(backdrop)
+  questions.push(cancel)
+  claimEscape()
+  return () => {
+    backdrop.remove()
+    questions.splice(questions.indexOf(cancel), 1)
+    claimEscape()
+  }
 }
 
 if (typeof addEventListener === "function") {
@@ -15,10 +41,10 @@ if (typeof addEventListener === "function") {
     if (menu && !menu.contains(event.target)) closeMenu()
   }, true)
   addEventListener("keydown", event => {
-    if (menu && event.key === "Escape") {
-      closeMenu()
-      event.stopImmediatePropagation()
-    }
+    if (event.key !== "Escape" || (!menu && !questions.length)) return
+    if (menu) closeMenu()
+    else questions.at(-1)()
+    event.stopImmediatePropagation()
   }, true)
   addEventListener("blur", closeMenu)
 }
@@ -35,6 +61,7 @@ export function openMenu(x, y, entries, title) {
       onClick: () => { closeMenu(); entry.action() },
     })))
   document.body.append(menu)
+  claimEscape()
   const { width, height } = menu.getBoundingClientRect()
   menu.style.left = `${Math.max(4, Math.min(x, innerWidth - width - 4))}px`
   menu.style.top = `${Math.max(4, Math.min(y, innerHeight - height - 4))}px`
@@ -51,7 +78,7 @@ export function askAmount(question, max, { initial = max } = {}) {
     number.addEventListener("input", () => { slider.value = number.value })
     slider.addEventListener("input", () => { number.value = slider.value })
     const finish = value => {
-      backdrop.remove()
+      remove()
       resolve(value)
     }
     const form = el("form", {
@@ -67,12 +94,7 @@ export function askAmount(question, max, { initial = max } = {}) {
     el("div", { class: "actions" },
       el("button", { class: "btn", type: "button", textContent: ui.dialog.cancel, onClick: () => finish(undefined) }),
       el("button", { class: "btn primary", type: "submit", textContent: ui.dialog.ok })))
-    form.addEventListener("keydown", event => {
-      event.stopPropagation()
-      if (event.key === "Escape") finish(undefined)
-    })
-    const backdrop = el("div", { class: "modal-backdrop", onPointerdown: event => { if (event.target === backdrop) finish(undefined) } }, form)
-    document.body.append(backdrop)
+    const remove = showQuestion(form, () => finish(undefined))
     number.select()
     number.focus()
   })
@@ -84,7 +106,7 @@ export function askText(question, { placeholder = "", maxLength = 39, required =
   return new Promise(resolve => {
     const input = el("input", { class: "input", type: "text", maxLength, placeholder, autocomplete: "off", spellcheck: false, "aria-label": question })
     const finish = value => {
-      backdrop.remove()
+      remove()
       resolve(value)
     }
     const form = el("form", {
@@ -101,12 +123,7 @@ export function askText(question, { placeholder = "", maxLength = 39, required =
     el("div", { class: "actions" },
       el("button", { class: "btn", type: "button", textContent: ui.dialog.cancel, onClick: () => finish(undefined) }),
       el("button", { class: "btn primary", type: "submit", textContent: confirm })))
-    form.addEventListener("keydown", event => {
-      event.stopPropagation()
-      if (event.key === "Escape") finish(undefined)
-    })
-    const backdrop = el("div", { class: "modal-backdrop", onPointerdown: event => { if (event.target === backdrop) finish(undefined) } }, form)
-    document.body.append(backdrop)
+    const remove = showQuestion(form, () => finish(undefined))
     input.focus()
   })
 }
@@ -115,20 +132,15 @@ export function chooseOption(title, options) {
   return new Promise(resolve => {
     const choose = el("select", { "aria-label": title }, ...options.map(({ label, value }) =>
       el("option", { textContent: label, value })))
-    const finish = value => { backdrop.remove(); resolve(value) }
+    const finish = value => { remove(); resolve(value) }
     const form = el("form", {
       class: "dialog panel", role: "dialog", "aria-label": title,
       onSubmit: event => { event.preventDefault(); finish(Number(choose.value)) },
-      onKeydown: event => {
-        event.stopPropagation()
-        if (event.key === "Escape") finish(undefined)
-      },
     }, el("h3", { textContent: title }), choose,
     el("div", { class: "actions" },
       el("button", { class: "btn", type: "button", textContent: ui.dialog.cancel, onClick: () => finish(undefined) }),
       el("button", { class: "btn primary", type: "submit", textContent: ui.dialog.ok })))
-    const backdrop = el("div", { class: "modal-backdrop" }, form)
-    document.body.append(backdrop)
+    const remove = showQuestion(form, () => finish(undefined))
     choose.focus()
   })
 }

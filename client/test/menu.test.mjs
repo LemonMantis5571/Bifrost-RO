@@ -7,7 +7,10 @@ import { Node, tell } from "./support/page.mjs"
 // The menus are kept on the screen by their size.
 Node.prototype.getBoundingClientRect = () => ({ width: 120, height: 90 })
 
+// The windows hear a key before the questions do, as in the game, where they are loaded first.
+const { createWindow } = await import("../ui/window.mjs")
 const { ask, askAmount, askText, openMenu } = await import("../ui/menu.mjs")
+const { el } = await import("../ui/dom.mjs")
 const { ui } = await import("../strings.mjs")
 
 const page = document.body
@@ -49,10 +52,30 @@ test("how many: never more than there are, All takes the whole stack, and nothin
   assert.equal(await answer(() => press(`${ui.dialog.all} (30)`)), 30)
   assert.equal(await answer(number => { number.value = "0" }), undefined)
   assert.equal(await answer(() => press(ui.dialog.cancel)), undefined)
-  assert.equal(await answer(() => send(form(), "keydown", { key: "Escape" })), undefined)
+  assert.equal(await answer(() => tell("keydown", { key: "Escape" })), undefined)
   const single = askAmount("How many?", 1)
   assert.equal(form(), undefined, "a single item needs no question")
   assert.equal(await single, 1)
+})
+
+test("Esc closes the question or the menu on top, never the window under it, wherever the cursor is", async () => {
+  const win = createWindow({ name: "bag", title: "Bag", content: el("p", {}, "Things") })
+  win.open()
+  const first = askAmount("How many?", 30)
+  const second = askText("What name?")
+  // A press on "All" leaves the cursor on that button, which no longer counts as typing (window.mjs).
+  const escape = () => tell("keydown", { key: "Escape", target: form().querySelector("button") })
+  escape()
+  assert.equal(await second, undefined)
+  assert.ok(form(), "the older question still waits")
+  escape()
+  assert.equal(await first, undefined)
+  openMenu(10, 20, [{ label: "Drop", action() {} }])
+  tell("keydown", { key: "Escape" })
+  assert.equal(shown("Drop"), false)
+  assert.ok(win.isOpen)
+  tell("keydown", { key: "Escape" })
+  assert.equal(win.isOpen, false, "with nothing over it the window closes again")
 })
 
 test("a name that is needed cannot be left empty, and spaces around it are dropped", async () => {
