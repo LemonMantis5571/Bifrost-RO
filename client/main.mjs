@@ -13,7 +13,7 @@ import { itemLinkText } from "./item-links.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
 import { rankings } from "./protocol.mjs"
-import { comboGraceMs, createComboGate, nextInCombo } from "./combos.mjs"
+import { createComboGate } from "./combos.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
 import { Scene } from "./render/scene.mjs"
@@ -82,6 +82,7 @@ import { createItemActions } from "./game/items.mjs"
 import { createServerQuestions } from "./game/questions.mjs"
 import { createSpeech } from "./game/speech.mjs"
 import { createChoices } from "./game/choices.mjs"
+import { createCombos } from "./game/combos.mjs"
 import { createCommands } from "./game/commands.mjs"
 import { createWorldMenu } from "./game/world-menu.mjs"
 
@@ -290,17 +291,6 @@ async function start() {
   let friendsListedAt = -Infinity
   // The guild's member list is asked for once a sign-in, for the character's own position under its name.
   let guildListed = false
-  // The last skill the character was seen to use: the one a combo window follows (client/combos.mjs).
-  let lastOwnSkill = 0
-  // A combo window that arrived before the hit of the skill that opened it, and how long it waits for that hit.
-  let pendingCombo
-  const comboPairMs = 250
-  // The follower may be used from the end of the delay until comboGraceMs later; one pressed sooner waits for it.
-  function openCombo(skills, delay) {
-    comboGate.open(skills, delay)
-    skillbar.showCombo(skills, delay + comboGraceMs)
-  }
-
   // Things that happen to the player and deserve a line in the chat log, or a question.
   function narrate(event) {
     for (const area of areas) area[event.type]?.(event)
@@ -362,29 +352,6 @@ async function start() {
         break
       case "mvpNoItem":
         tell(ui.notices.mvpNoItem)
-        break
-      // While a combo window is open the skill bar marks the skills that may follow the one that opened it
-      // (client/combos.mjs). rAthena's skill_attack opens the window (ZC_COMBODELAY) before it shows the hit
-      // of the skill, so the window waits for the hit that comes with it.
-      case "attack":
-      case "skillEffect":
-        if (event.source === state.accountId && event.skill) {
-          lastOwnSkill = event.skill
-          if (pendingCombo) {
-            clearTimeout(pendingCombo.timer)
-            openCombo(nextInCombo(event.skill), pendingCombo.delay - (performance.now() - pendingCombo.at))
-            pendingCombo = undefined
-          }
-        }
-        break
-      case "comboDelay":
-        if (event.id !== state.accountId) break
-        clearTimeout(pendingCombo?.timer)
-        // A hit that never comes leaves the last skill seen as the one the window follows.
-        pendingCombo = {
-          delay: event.delay, at: performance.now(),
-          timer: setTimeout(() => { pendingCombo = undefined; openCombo(nextInCombo(lastOwnSkill), event.delay - comboPairMs) }, comboPairMs),
-        }
         break
       case "mannerResult": {
         // 5 (a point received) is told by the 0x014b that follows it, with the giver's name.
@@ -940,6 +907,7 @@ async function start() {
   } = createItemActions({ locale, state, game, windows, tell, nameOf, session, skillbar })
   // The parts of the game that hear what happens, each by the event's name.
   const areas = [
+    createCombos({ state, comboGate, skillbar }),
     createChoices({ locale, state, windows, tell, nameOf, session }),
   ]
   game.hud.root.append(skillbar.root)

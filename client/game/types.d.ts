@@ -2,6 +2,7 @@
 // client/game/. Each module names the ones it takes.
 import type { Assets } from "../assets.mjs"
 import type { createAudio } from "../audio.mjs"
+import type { createComboGate } from "../combos.mjs"
 import type { createDisplay } from "../display.mjs"
 import type { createExpTracker } from "../exp-tracker.mjs"
 import type { createKeys } from "../keys.mjs"
@@ -36,6 +37,8 @@ export interface Later {
 export interface Parts {
   assets: Assets
   audio: ReturnType<typeof createAudio>
+  /** Keeps a combo skill pressed before its window opens. */
+  comboGate: ReturnType<typeof createComboGate>
   display: ReturnType<typeof createDisplay>
   emblems: ReturnType<typeof createEmblems>
   expTracker: ReturnType<typeof createExpTracker>
