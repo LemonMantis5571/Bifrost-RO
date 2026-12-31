@@ -20,6 +20,11 @@ map_server_ip: db
 web_server_ip: db
 log_db_ip: db
 EOF
+# How many levels apart a party may be and still share experience, from the admin page. The character server reads it
+# here, among the settings the servers share, and not in the battle settings (inter_config_read in src/char/inter.cpp).
+if [ -f conf/import/bifrost_inter.txt ]; then
+    cat conf/import/bifrost_inter.txt >> conf/import/inter_conf.txt
+fi
 cat > conf/import/char_conf.txt <<'EOF'
 login_ip: 127.0.0.1
 char_ip: 127.0.0.1

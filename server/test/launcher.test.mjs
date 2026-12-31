@@ -281,6 +281,13 @@ test("the game servers sign in to each other with a password made at every start
   assert.match(start, /^ipban_dynamic_pass_failure_ban: no$/m)
 })
 
+test("the party share gap from the admin page reaches the settings the character server reads", async () => {
+  const start = await readFile(path.join(import.meta.dirname, "..", "..", "rathena", "start.sh"), "utf8")
+  const written = start.indexOf("cat > conf/import/inter_conf.txt"), added = start.indexOf("cat conf/import/bifrost_inter.txt >> conf/import/inter_conf.txt")
+  assert.ok(written > 0 && added > written, "the host's settings are added after the file is made anew")
+  assert.ok(added < start.indexOf("for service in login char map"), "and before the servers start")
+})
+
 test("a game server that crashes is started again, one that was stopped stays stopped", async () => {
   const compose = parseYaml(await readFile(path.join(import.meta.dirname, "..", "..", "compose.yml"), "utf8"))
   assert.equal(compose.services.game.restart, "on-failure:5")
