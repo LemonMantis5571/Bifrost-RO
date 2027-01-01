@@ -763,6 +763,7 @@ export const specialEffects = {
   608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
   609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL
   261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
+  276: { drawn: true }, // EF_TEIHIT3
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
   344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2
   312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL

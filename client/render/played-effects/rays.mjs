@@ -42,4 +42,23 @@ export const rays = {
       }
     },
   },
+  // EF_TEIHIT3: eighty long plates of light that fly through the place of the blow, each its own way.
+  276: {
+    lasts: 80,
+    stays: true,
+    pictures: ["lens2.tga"],
+    light: (spot, random) => Array.from({ length: 80 }, () => ({ begins: 20 + below(random, 10), heading: turned(below(random, 360)), tilt: turned(below(random, 360)) })),
+    draw(brush, { at }, plates, ticks) {
+      for (const { begins, heading, tilt } of plates) {
+        const age = Math.floor(ticks) + 1 - begins, gone = 2 * age - 10
+        if (age < 11) continue
+        const corner = (along, across) => {
+          const out = along * Math.cos(tilt) - across * Math.sin(tilt)
+          return moved(at, out * Math.cos(heading), -along * Math.sin(tilt) - across * Math.cos(tilt), out * Math.sin(heading))
+        }
+        const color = [65, 184, 240, 15 * Math.min(10, age - 10) - 5 * Math.max(0, age - 20)]
+        brush.panel("lens2.tga", [...corner(gone + 16, -1), ...corner(gone + 16, 1), ...corner(gone - 16, -1), ...corner(gone - 16, 1)], { at, color, pull: 3 })
+      }
+    },
+  },
 }

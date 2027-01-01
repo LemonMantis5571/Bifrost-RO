@@ -593,6 +593,22 @@ test("a burst of beams comes from above a character, and grows as it fades", () 
   assert.equal(at(47).length, 0)
 })
 
+test("plates of light fly from the place of a blow after a moment", () => {
+  let east = 0
+  const { at } = played(276, { place: () => [east, 0, 0] })
+  assert.equal(at(25).length, 0)
+  const far = ticks => Math.max(...at(ticks).map(quad => Math.hypot(...middle(quad))))
+  const before = far(40)
+  assert.equal(at(40).length, 80)
+  assert.ok(far(50) > before + 19)
+  assert.ok(alphaOf(at(40)) <= 150)
+  assert.deepEqual(at(50)[0].blend, [5, 2])
+  const spot = [...at(50)[0].anchor]
+  east = 3
+  assert.deepEqual(at(50)[0].anchor, spot, "they stay where the blow fell")
+  assert.equal(at(81).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
