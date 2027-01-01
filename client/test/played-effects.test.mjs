@@ -418,6 +418,15 @@ test("a pillar of light rises about an NPC, and sinks again", () => {
   assert.equal(at(921).length, 0)
 })
 
+test("an NPC stands in a shaft of light, a wide one or a short one, for as long as it is there", () => {
+  const sizes = [307, 322, 324].map(id => {
+    const quads = played(id).at(5000)
+    assert.deepEqual(textures(quads), ["cloud11.tga"])
+    return [footOf(quads), topOf(quads)].map(Math.round)
+  })
+  assert.deepEqual(sizes, [[4, 300], [8, 300], [4, 60]])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
