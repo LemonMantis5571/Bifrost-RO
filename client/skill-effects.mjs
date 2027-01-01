@@ -816,6 +816,7 @@ export function useGameEffects(table) {
 const likePlayers = {
   8201: 5, // Bash
   8202: 7, // Magnum Break
+  8203: 62, // Bowling Bash
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
