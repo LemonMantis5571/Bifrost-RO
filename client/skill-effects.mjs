@@ -605,6 +605,7 @@ export const specialEffects = {
   55: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL3
   56: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL4
   57: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL5
+  58: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL6
   62: { builtin: "magnum", sound: `${fx}wizard_sightrasher` }, // EF_SIGHTRASHER
   65: { effect: "invenom", drop: 0, sound: `${fx}thief_invenom` }, // EF_INVENOM
   66: { effect: "cure", drop: 0, sound: `${fx}acolyte_cure` }, // EF_CURE
