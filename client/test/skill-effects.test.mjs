@@ -48,6 +48,7 @@ const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   149: { targetShows: 310 }, // Sand Attack
   307: { selfShows: 842 }, // Mr. Kim A Rich Man
+  308: { selfShows: 844 }, // Eternal Chaos
   309: { selfShows: 842 }, // Drum on the Battlefield
   310: { selfShows: 842 }, // Ring of Nibelungen
   312: { selfShows: 842 }, // Into the Abyss

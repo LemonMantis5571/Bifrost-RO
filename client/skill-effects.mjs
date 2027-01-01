@@ -303,7 +303,7 @@ export const skillEffects = {
   // ---- Bard / Dancer / Clown / Gypsy ----
   306: { perform: true, sound: `${fx}${bdLullaby}` }, // Lullaby
   307: { selfShows: 842, perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
-  308: { perform: true, sound: `${fx}${bdChaos}` }, // Eternal Chaos
+  308: { selfShows: 844, perform: true, sound: `${fx}${bdChaos}` }, // Eternal Chaos
   309: { selfShows: 842, perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
   310: { selfShows: 842, perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
   311: { perform: true, sound: `${fx}${bdLoki}` }, // Loki's Veil
@@ -814,6 +814,7 @@ export const specialEffects = {
   841: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N4
   842: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N5
   843: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N6
+  844: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N7
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }
 
