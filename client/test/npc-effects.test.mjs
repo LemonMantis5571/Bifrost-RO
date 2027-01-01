@@ -54,6 +54,7 @@ const drawn = {
   7: [[0, heal]],
   16: [[0, "effect/ef_bash"]],
   32: [[0, "effect/ef_napalmbeat"]],
+  71: [],
 }
 
 const heardOf = look => [...(look.sound ? [[0, look.sound]] : []), ...(look.soundsLater ?? [])].map(([ms, sound]) => [Math.round(ms * 60 / 1000), sound])

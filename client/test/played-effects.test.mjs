@@ -180,6 +180,14 @@ test("a Napalm Beat is fifteen explosions, one after another", () => {
   for (const quad of at(14)) assert.ok(Math.hypot(middle(quad)[0], middle(quad)[1] - 20 / 7) < 60 / 7)
 })
 
+test("a sparkle circles out of the ground, wider and higher, and another follows it", () => {
+  const { at } = played(71)
+  const place = ticks => at(ticks).map(({ anchor: [x, y, z] }) => [Math.hypot(x, z) * 5, y * 5])
+  near(place(49)[0][0], 0.1 + 0.2 * 50)
+  assert.ok(place(49)[0][1] < 0 && place(99)[0][1] > 0)
+  assert.deepEqual([100, 150, 250, 320].map(ticks => at(ticks).length), [1, 2, 1, 1])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
