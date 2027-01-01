@@ -1498,6 +1498,13 @@ function numberedEffects(scene) {
   return shown
 }
 
+// The builtin effects a scene shows from now on.
+function builtinEffects(scene) {
+  const shown = []
+  scene.effects.playBuiltin = (name, at, { to }) => shown.push({ name, at, to })
+  return shown
+}
+
 test("Frost Nova shows its ice on everyone it reaches, once", t => {
   const { scene } = skillScene(t)
   const shown = numberedEffects(scene)
@@ -1558,4 +1565,13 @@ test("Eske gives its target a bright edge for two seconds and a half", t => {
   scene.handle({ type: "skillEffect", skill: 471, source: 1, target: 2, ok: true }, 100)
   assert.equal(scene.actors.get(2).edgeUntil, 2600)
   assert.equal(scene.actors.get(1).edgeUntil, undefined)
+})
+
+test("Soul Drain streams from whoever it killed to the Wizard", t => {
+  const { scene } = skillScene(t)
+  const shown = builtinEffects(scene)
+  scene.handle({ type: "skillEffect", skill: 364, source: 1, target: 2, amount: 3, ok: true }, 100)
+  assert.deepEqual(shown.map(({ name }) => name), ["energydrain"])
+  assert.deepEqual(shown[0].to(), scene.actors.get(2).anchorPoint(scene.heightAt, 100))
+  assert.equal(scene.actors.get(2).tints.length, 1)
 })

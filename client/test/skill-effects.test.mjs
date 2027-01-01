@@ -67,6 +67,7 @@ const numbered = {
   328: { selfShows: 844 }, // Please Don't Forget Me
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
+  364: { targetShows: 379 }, // Soul Drain
   403: { selfShows: 505 }, // Memorize
   408: { targetShows: 408 }, // Baby
   425: { selfShows: 461 }, // Mild Wind

@@ -340,6 +340,7 @@ export const skillEffects = {
   360: { selfBuiltin: "fury", quake: 0.26, sound: `${fx}${lkBerserk}` }, // Fury (Lord Knight)
   361: { target: "asum", element: "holy", sound: `${fx}${hpAssumptio}` }, // Assumptio
   362: { element: "holy", sound: `${fx}${hpBasilica}`, area: true }, // Basilica
+  364: { selfBuiltin: "energydrain", targetShows: 379 }, // Soul Drain
   366: { self: "aura", element: "neutral", sound: `${fx}${hwAmp}` }, // Mystical Amplification
   367: { targetBuiltin: "pressure_cross", element: "holy", sound: `${fx}${paPressure}`, hitDelay: 500, noGenericHit: true }, // Gloria Domini / Pressure
   368: { selfBuiltin: "martyr_wave", element: "holy", sound: `${fx}${paSacrifice}` }, // Martyr's Reckoning / Sacrifice
@@ -830,6 +831,7 @@ export const specialEffects = {
   310: { drawn: true }, // EF_SPRINKLESAND
   375: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO
   377: { drawn: true, soundsLater: [[83, `${fx}mon_\uB9F9\uB8E1\uACFC\uAC15`]] }, // EF_BASH3D2
+  379: { tint: { color: [205, 205, 255], to: [5, 5, 255], lasts: 3333 } }, // EF_TRANSBLUEBODY
   409: { builtin: "meteor_assault", sound: `${fx}${ascMeteor}` }, // EF_SOULBREAKER2
   420: { size: 0.5, sizeFor: 750 }, // EF_BABYBODY: the server makes a character small
   421: { size: 0.5 }, // EF_BABYBODY2: one that is small comes into view
