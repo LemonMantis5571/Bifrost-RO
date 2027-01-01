@@ -47,6 +47,7 @@ test("a mercenary's skills look and sound as a player's do", () => {
 const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   149: { targetShows: 310 }, // Sand Attack
+  309: { selfShows: 842 }, // Drum on the Battlefield
   317: { selfShows: 843 }, // Dissonance
   320: { selfShows: 840 }, // Assassin Cross of Sunset
   321: { selfShows: 843 }, // A Poem of Bragi

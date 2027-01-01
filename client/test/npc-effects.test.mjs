@@ -111,6 +111,7 @@ const drawn = {
   561: [],
   840: [[0, "effect/ef_beginspell"]],
   841: [[0, "effect/ef_beginspell"]],
+  842: [[0, "effect/ef_beginspell"]],
   843: [[0, "effect/ef_beginspell"]],
 }
 

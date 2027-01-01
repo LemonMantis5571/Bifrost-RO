@@ -262,4 +262,6 @@ export const crowns = {
   840: swirl({ color: [255, 0, 0], times: 3 }),
   // EF_BEGINSPELL_N4
   841: swirl({ color: [0, 255, 0] }),
+  // EF_BEGINSPELL_N5
+  842: swirl({ color: [255, 255, 0] }),
 }

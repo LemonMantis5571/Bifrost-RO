@@ -304,7 +304,7 @@ export const skillEffects = {
   306: { perform: true, sound: `${fx}${bdLullaby}` }, // Lullaby
   307: { perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
   308: { perform: true, sound: `${fx}${bdChaos}` }, // Eternal Chaos
-  309: { perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
+  309: { selfShows: 842, perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
   310: { perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
   311: { perform: true, sound: `${fx}${bdLoki}` }, // Loki's Veil
   312: { perform: true, sound: `${fx}${bdAbyss}` }, // Into the Abyss
@@ -812,6 +812,7 @@ export const specialEffects = {
   709: { effect: "pokjuk_jap", drop: 0 }, // EF_POK_JAP
   840: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N3
   841: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N4
+  842: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N5
   843: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N6
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }
