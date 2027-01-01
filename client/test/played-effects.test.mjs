@@ -378,6 +378,13 @@ test("the aura of a level 99 character turns for as long as it is there, and is 
   assert.equal(at(9000).length, 126)
 })
 
+test("the sparkles of Detoxify rise beside a character, and are gone with the effect", () => {
+  const { at } = played(21)
+  assert.deepEqual(textures(at(30)), ["particle2"])
+  assert.equal(at(30).length, 6)
+  assert.equal(at(101).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

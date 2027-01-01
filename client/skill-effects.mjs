@@ -584,6 +584,7 @@ export const specialEffects = {
   16: { drawn: true, sound: `${fx}ef_bash` }, // EF_BASH
   17: { builtin: "magnum", sound: `${fx}ef_magnumbreak`, quake: 0.22 }, // EF_MAGNUMBREAK
   18: { builtin: "green_sparks", sound: `${fx}ef_steal` }, // EF_STEAL
+  21: { drawn: true, sound: `${fx}ef_detoxication` }, // EF_DETOXICATION
   22: { ...optionEffects[0x0001], option: 0x0001 }, // EF_SIGHT
   23: { effect: "stonecurse", sound: `${fx}ef_stonecurse` }, // EF_STONECURSE
   24: { effect: "firehit1", sound: `${fx}ef_fireball` }, // EF_FIREBALL

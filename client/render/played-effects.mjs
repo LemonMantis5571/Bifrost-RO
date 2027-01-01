@@ -8,15 +8,17 @@
 // does.
 import { Brush } from "./brush.mjs"
 import { drawOne, lightOne, tickMs } from "./ticked-effect.mjs"
-import { sparks } from "./map-effects/sparks.mjs"
+import { mapEffects } from "./map-effects.mjs"
 import { hits } from "./played-effects/hits.mjs"
 import { rings } from "./played-effects/rings.mjs"
 import { rays } from "./played-effects/rays.mjs"
 import { orbits } from "./played-effects/orbits.mjs"
 import { crowns } from "./played-effects/crowns.mjs"
 
+// Those that a map places as well, and that look the same on a character.
+const alsoOfMaps = [0, 21]
 /** The effects by their number in rAthena's e_effect (src/map/script.hpp). Some a map places as well. @type {Record<number, import("./ticked-effect.mjs").Kind>} */
-export const playedEffects = { 0: sparks[0], ...hits, ...rings, ...rays, ...orbits, ...crowns }
+export const playedEffects = { ...Object.fromEntries(alsoOfMaps.map(id => [id, mapEffects[id]])), ...hits, ...rings, ...rays, ...orbits, ...crowns }
 
 export class PlayedEffects {
   #brush
