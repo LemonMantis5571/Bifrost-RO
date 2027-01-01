@@ -591,6 +591,7 @@ export const specialEffects = {
   23: { effect: "stonecurse", sound: `${fx}ef_stonecurse` }, // EF_STONECURSE
   24: { effect: "firehit1", sound: `${fx}ef_fireball` }, // EF_FIREBALL
   25: { effect: "firewall", sound: `${fx}ef_firewall` }, // EF_FIREWALL
+  27: { drawn: true, sound: `${fx}ef_frostdiver` }, // EF_FROSTDIVER
   28: { drawn: true, sound: `${fx}ef_frostdiver2` }, // EF_FROSTDIVER2
   29: { effect: "lightning", drop: 0 }, // EF_LIGHTBOLT
   30: { effect: "thunderstorm", sound: `${fx}magician_thunderstorm` }, // EF_THUNDERSTORM

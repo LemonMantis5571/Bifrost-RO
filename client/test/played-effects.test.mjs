@@ -620,6 +620,12 @@ test("eight spikes of ice shoot out of the ground where a character freezes, and
   assert.equal(at(40).length, 0)
 })
 
+test("the trail of a Frost Diver is a spike a tick, from behind the character", () => {
+  const { at } = played(27)
+  assert.deepEqual([0, 1, 2, 10].map(ticks => at(ticks).length), [4, 8, 12, 12])
+  assert.equal(at(42).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

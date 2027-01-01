@@ -35,4 +35,10 @@ export const spikes = {
     const way = turned(below(random, 360)), off = (below(random, 4) + 1) / 10
     return spike(random, { from: [Math.sin(way) * off, Math.cos(way) * off], wide: (below(random, 250) + 100) / 100, long: (below(random, 100) + 200) / 10, lean: [10, 20] })
   })),
+  // EF_FROSTDIVER, which has no target when a script shows it: the first three spikes of its trail, from behind the character.
+  27: ices(lasts + 2, 254, ({ heading = 180 }, random) => [5, 3, 1].map((behind, begins) => {
+    const way = turned(below(random, 360)), off = (below(random, 10) + 5) / 10, forth = turned(heading)
+    const from = [Math.sin(way) * off - Math.sin(forth) * behind, Math.cos(way) * off - Math.cos(forth) * behind]
+    return spike(random, { begins, from, wide: (below(random, 40) + 60) / 100, long: (below(random, 30) + 150) / 10, lean: [15, 30] })
+  })),
 }
