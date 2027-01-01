@@ -392,6 +392,9 @@ test("the streams of Juperos are blue light", () => {
   const sheets = at(0)
   assert.ok(sheets.length >= 16 && sheets.every(({ blend, color: [red,, blue] }) => blend[1] === 2 && blue > 4 * red))
   assert.ok(placed(558).at(0).every(({ corners }) => corners[0] === corners[3]))
+  const fast = placed(559)
+  fast.at(0)
+  assert.deepEqual(fast.at(30).filter((_, index) => index < 5).map(({ texture }) => texture), at(80).filter((_, index) => index < 5).map(({ texture }) => texture))
   // BLUE
 })
 
