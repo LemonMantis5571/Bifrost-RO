@@ -114,6 +114,14 @@ const thrownHuuma = u(0xd48d, 0xb9c8, 0x5f, 0xb1cc, 0xc6b0)
 // Flip Tatami's sprite has a space in its name that its sound lacks (effect 631).
 const njTatamiSprite = u(0xb2e4, 0xb2e4, 0xbbf8, 0x20, 0xb4a4, 0xc9d1, 0xae30)
 
+// Heal's light by the amount healed, the largest first: from this amount, this effect. Measured on recordings of the original
+// client. Below 200 it is the light of food.
+const healSizes = [[4000, "heal_tall"], [2000, "heal_ring"], [200, "heal"], [1, "food"]]
+// What a spell sounds like when it hits somebody: the original client picks one of the four at random.
+const spellHits = [1, 2, 3, 4].map(n => `_enemy_hit_normal${n}`)
+// What Signum Crucis adds half a second after its cross.
+const signumFlash = { after: 500, builtin: "signum_rays", sounds: [`${fx}ef_signum`, `${fx}ef_bash`] }
+
 export const skillEffects = {
   // ---- 1st jobs ----
   5: { hitBuiltin: "hit_normal", firstHitSound: `${fx}ef_hit2` }, // Bash
@@ -132,18 +140,18 @@ export const skillEffects = {
   19: { targetBuiltin: "bolt_fire", hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Fire Bolt
   20: { hit: "lightning", element: "wind", sound: `${fx}ef_lightbolt` }, // Lightning Bolt
   21: { ground: "thunderstorm", element: "wind", sound: `${fx}magician_thunderstorm`, area: true }, // Thunderstorm
-  24: { element: "holy", hitBuiltin: "ruwach_hit", hitSound: `${fx}ef_hit2` }, // Ruwach: orbit from OPTION_RUWACH
+  24: { element: "holy", hitBuiltin: "spell_hit", hitSound: `${fx}ef_hit2`, hitSounds: spellHits }, // Ruwach: orbit from OPTION_RUWACH
   25: { element: "neutral", area: true }, // Pneuma
   26: { selfBuiltin: "teleport", element: "neutral", sound: `${fx}ef_teleportation` }, // Teleport
   27: { element: "neutral", sound: `${fx}ef_readyportal`, area: true }, // Warp Portal
-  28: { targetBuiltin: "heal", targetOnUse: true, hitBuiltin: "offensive_heal", hitSound: "_heal_effect", element: "holy", sound: "_heal_effect" }, // Heal
+  28: { targetBuiltin: "heal", bySize: healSizes, targetOnUse: true, enemyBuiltin: "offensive_heal", hitBuiltin: "spell_hit", hitSound: `${fx}ef_hit2`, hitSounds: spellHits, attackSound: true, element: "holy", sound: "_heal_effect" }, // Heal; `enemyBuiltin` is its light on the undead, before the hit
   29: { targetBuiltin: "incagi", element: "holy", sound: `${fx}ef_incagility` }, // Increase AGI
-  30: { targetBuiltin: "decagi", element: "holy", sound: `${fx}ef_decagility` }, // Decrease AGI
+  30: { targetBuiltin: "slow", element: "holy", sound: `${fx}ef_decagility` }, // Decrease AGI
   31: { targetBuiltin: "aqua_benedicta", element: "holy", sound: `${fx}ef_aqua` }, // Aqua Benedicta
-  32: { target: "cross", element: "holy", sound: `${fx}ef_signum` }, // Signum Crucis
-  33: { self: "angelus", element: "holy", sound: `${fx}ef_angelus` }, // Angelus
+  32: { target: "cross", drop: 0, element: "holy", later: signumFlash }, // Signum Crucis
+  33: { self: "angelus", drop: 0, element: "holy", sound: `${fx}ef_angelus` }, // Angelus
   34: { targetBuiltin: "blessing", element: "holy", sound: `${fx}ef_blessing` }, // Blessing
-  35: { target: "cure", element: "holy", sound: `${fx}acolyte_cure` }, // Cure
+  35: { target: "cure", drop: 0, element: "holy", sound: `${fx}acolyte_cure` }, // Cure
   42: { hit: "maemor", sound: `${fx}merch_maemor` }, // Mammonite
   45: { self: "concentration", sound: `${fx}ac_concentration`, soundAtCaster: true, notifyOnly: true }, // Improve Concentration
   46: { projectile: "projectile_arrow", selfBuiltin: "bash_column", hitBuiltin: "hit_normal", firstHitSound: `${fx}ef_hit2`, sound: `${fx}ef_bash`, soundAtCaster: true }, // Double Strafe
@@ -231,7 +239,7 @@ export const skillEffects = {
   142: { target: "recovery", sound: "_heal_effect" }, // First Aid
   153: { hit: "cartrevolution", sound: `${fx}ef_bash` }, // Cart Revolution
   155: { self: "loud", sound: `${fx}ef_endure` }, // Crazy Uproar
-  156: { hit: "holyhit", element: "holy", sound: `${fx}ef_soulstrike` }, // Holy Light
+  156: { hit: "holyhit", hitSounds: spellHits, element: "holy" }, // Holy Light
   157: { self: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // Energy Coat
   // ---- Rogue / Alchemist / Crusader ----
   211: { target: "steal_coin", sound: `${fx}rog_steal coin` }, // Mug / Steal Coin
@@ -550,7 +558,7 @@ export const skillEffects = {
 // The reveal skills last as long as the server option remains on the actor.
 export const optionEffects = {
   0x0001: { builtin: "sight_orbit", sound: `${fx}ef_sight` },
-  0x2000: { builtin: "ruwach_orbit", sound: `${fx}ef_ruwach` },
+  0x2000: { builtin: "ruwach_orbit", sound: `${fx}ef_sight` }, // the original client plays the sound of Sight here too
 }
 
 // Special effects sent via ZC_NOTIFY_EFFECT2 (0x01f3) or translated from ZC_NOTIFY_EFFECT.
@@ -573,8 +581,9 @@ export const specialEffects = {
   30: { effect: "thunderstorm", sound: `${fx}magician_thunderstorm` }, // EF_THUNDERSTORM
   34: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION
   37: { builtin: "incagi", sound: `${fx}ef_incagility` }, // EF_INCAGILITY
-  38: { builtin: "decagi", sound: `${fx}ef_decagility` }, // EF_DECAGILITY
-  41: { effect: "angelus", sound: `${fx}ef_angelus` }, // EF_ANGELUS
+  38: { builtin: "slow", sound: `${fx}ef_decagility` }, // EF_DECAGILITY
+  40: { effect: "cross", drop: 0, later: signumFlash }, // EF_SIGNUM
+  41: { effect: "angelus", drop: 0, sound: `${fx}ef_angelus` }, // EF_ANGELUS
   42: { builtin: "blessing", sound: `${fx}ef_blessing` }, // EF_BLESSING
   49: { effect: "firehit1", sound: `${fx}ef_firehit` }, // EF_FIREHIT
   50: { builtin: "fire_ring" }, // EF_FIRESPLASHHIT
@@ -676,9 +685,9 @@ export const specialEffects = {
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
   344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2
   312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL
-  313: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL2
-  320: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL3
-  325: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL4
+  313: { builtin: "heal_ring", sound: "_heal_effect" }, // EF_HEAL2
+  320: { builtin: "offensive_heal", sound: "_heal_effect" }, // EF_HEAL3
+  325: { builtin: "heal_tall", sound: "_heal_effect" }, // EF_HEAL4
   33: { ...optionEffects[0x2000], option: 0x2000 }, // EF_RUWACH
   305: { effect: "p_success", sound: `${fx}p_success` }, // EF_PHARMACY_OK
   306: { effect: "p_failed", sound: `${fx}p_failed` }, // EF_PHARMACY_FAIL
@@ -719,8 +728,10 @@ const trapModel = suffix => ({ model: `\uC678\uBD80\uC18C\uD488/\uD2B8\uB7A9${su
 export const unitEffects = {
   0x7e: { loop: "safetywall" },
   0x7f: { loop: "firewall" },
-  0x80: { builtin: "warp_waiting" }, // Warp Portal, opening
-  0x81: { builtin: "warp_portal" }, // Warp Portal
+  // Warp Portal in rAthena's skill.cpp: it comes as 0x81 (UNT_WARP_ACTIVE) while it opens, and after two seconds
+  // skill_unit_timer_sub changes its look to 0x80 (UNT_WARP_WAITING). `opened` is heard at that moment, `pulse` from the start, as often and as far apart as said.
+  0x80: { builtin: "warp_portal", opened: `${fx}ef_portal` },
+  0x81: { builtin: "warp_waiting", pulse: { sound: `${fx}ef_readyportal`, every: 233, times: 14 } },
   0x83: { builtin: "sanctuary_cell" },
   0x84: { builtin: "magnus_cell" },
   0x85: { loop: "pneuma1" },
