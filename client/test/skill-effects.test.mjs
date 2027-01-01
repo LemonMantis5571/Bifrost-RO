@@ -23,6 +23,7 @@ const alike = [
   [8217, 57], // Brandish Spear
   [8218, 397], // Spiral Pierce
   [8219, 257], // Defending Aura
+  [8220, 249], // Guard
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
