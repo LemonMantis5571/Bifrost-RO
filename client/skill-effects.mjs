@@ -85,6 +85,7 @@ const tkWind = u(0x74, 0x5f, 0xbc14, 0xb78c, 0xbc29, 0xcd9c) // Mild Wind
 const slPower = u(0x74, 0x5f, 0xacf5, 0xaca9, 0xb825) // Eske
 const slGuard = u(0x74, 0x5f, 0xbc29, 0xc5b4, 0xd615) // Eska
 const tkMission = u(0x74, 0x5f, 0xd53c, 0xb9c1) // Taekwon Mission
+const slCast = u(0x74, 0x5f, 0xce90, 0xc2a4, 0xd305) // A soul is called
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -402,24 +403,24 @@ export const skillEffects = {
   432: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Moon
   433: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Stars
   434: { targetShows: 543, sound: `${fx}${sgRecord}` }, // Hatred of the Sun, Moon and Stars
-  445: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Alchemist Spirit
+  445: { targetShows: 503, element: "holy" }, // Alchemist Spirit
   446: { targetBuiltin: "heal", sound: "_heal_effect" }, // Aid Berserk Potion: as Aid Potion
-  447: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Monk Spirit
-  448: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Star Gladiator Spirit
-  449: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Sage Spirit
-  450: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Crusader Spirit
-  451: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Super Novice Spirit
-  452: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Knight Spirit
-  453: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Wizard Spirit
-  454: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Priest Spirit
-  455: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Bard & Dancer Spirit
-  456: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Rogue Spirit
-  457: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Assassin Spirit
-  458: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Blacksmith Spirit
+  447: { targetShows: 503, element: "holy" }, // Monk Spirit
+  448: { targetShows: 503, element: "holy" }, // Star Gladiator Spirit
+  449: { targetShows: 503, element: "holy" }, // Sage Spirit
+  450: { targetShows: 503, element: "holy" }, // Crusader Spirit
+  451: { targetShows: 503, element: "holy" }, // Super Novice Spirit
+  452: { targetShows: 503, element: "holy" }, // Knight Spirit
+  453: { targetShows: 503, element: "holy" }, // Wizard Spirit
+  454: { targetShows: 503, element: "holy" }, // Priest Spirit
+  455: { targetShows: 503, element: "holy" }, // Bard & Dancer Spirit
+  456: { targetShows: 503, element: "holy" }, // Rogue Spirit
+  457: { targetShows: 503, element: "holy" }, // Assassin Spirit
+  458: { targetShows: 503, element: "holy" }, // Blacksmith Spirit
   459: { self: "adrenaline", sound: `${fx}black_adrenalinerush` }, // Advanced Adrenaline Rush: as Adrenaline Rush
-  460: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Hunter Spirit
-  461: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Soul Linker Spirit
-  494: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
+  460: { targetShows: 503, element: "holy" }, // Hunter Spirit
+  461: { targetShows: 503, element: "holy" }, // Soul Linker Spirit
+  494: { targetShows: 503, element: "holy" }, // 1st Job Spirit
   462: { targetShows: [543, 590], element: "holy", sound: `${fx}priest_resurrection` }, // Kaizel
   463: { targetShows: 543, element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
   464: { targetShows: 542, element: "holy", sound: `${fx}${slRing}` }, // Kaupe
@@ -804,6 +805,7 @@ export const specialEffects = {
   488: { drawn: true, edgeFor: 6667, soundsLater: [[83, `${fx}${sgComfort}`]] }, // EF_FLOWERCAST
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { tint: { color: [0, 0, 255], lasts: 517, every: 2 } }, // EF_CHEMICALBODY
+  503: { drawn: true, sound: `${fx}${slCast}`, soundsLater: [[2417, `${fx}${slSpirit}`]] }, // EF_SOULLINK
   505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE
   518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
   521: { tint: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 } }, // EF_DOUBLECASTBODY

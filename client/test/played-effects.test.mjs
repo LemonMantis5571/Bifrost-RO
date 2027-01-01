@@ -769,6 +769,31 @@ test("the splinters of Snatch fly out after a second, where the Rogue was", () =
   assert.equal(at(145).length, 0)
 })
 
+test("a Soul Link writes its letters one after another from the left to the right", () => {
+  const { at } = played(503)
+  const written = ticks => at(ticks).filter(quad => quad.texture.startsWith("soul_"))
+  const names = quads => [...new Set(quads.map(quad => quad.texture))].join()
+  assert.equal(names(written(20)), "soul_s.tga")
+  assert.equal(names(written(70)), "soul_s.tga,soul_o.tga,soul_u.tga,soul_l.tga")
+  const across = quads => quads.map(({ corners }) => Math.round((corners[0] + corners[3]) / 2 * 5))
+  assert.deepEqual([...new Set(across(written(75)))], [-22, -16, -10, -4])
+  assert.equal(names(written(175)), "soul_u.tga,soul_l.tga,soul_i.tga,soul_n.tga,soul_k.tga")
+  assert.equal(written(299).length, 0)
+})
+
+test("the light of a Soul Link sweeps to the right and leaves small lights behind until its third second", () => {
+  const { at } = played(503)
+  const lights = ticks => at(ticks).filter(quad => quad.texture === "whitelight.tga")
+  const right = quad => (quad.corners[0] + quad.corners[3]) / 2 * 5
+  assert.ok(right(lights(1)[0]) < -28)
+  for (let ticks = 20; ticks < 140; ticks += 20) at(ticks)
+  const trail = lights(140)
+  assert.ok(right(trail[0]) > 20)
+  assert.ok(trail.length > 400)
+  for (let ticks = 160; ticks < 280; ticks += 20) at(ticks)
+  assert.equal(lights(280).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

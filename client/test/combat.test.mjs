@@ -1364,7 +1364,7 @@ test("Taekwon, Soul Linker, Gunslinger and Ninja effects sit on the skill ids rA
   assert.ok(skillEffects[420].sound, "420 is TK_DODGE")
   assert.equal(skillEffects[446].targetBuiltin, "heal", "446 is AM_BERSERKPITCHER")
   assert.equal(skillEffects[459].self, "adrenaline", "459 is BS_ADRENALINE2")
-  assert.equal(skillEffects[494].target, "gloria", "494 is SL_HIGH")
+  assert.equal(skillEffects[494].targetShows, 503, "494 is SL_HIGH")
   assert.equal(skillEffects[466], undefined, "466 is SL_KAINA, a passive")
   assert.equal(skillEffects[468].hit, "stun", "468 is SL_STUN")
   assert.equal(skillEffects[470].target, "slowp", "470 is SL_SWOO")

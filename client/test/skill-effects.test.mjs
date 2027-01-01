@@ -76,6 +76,21 @@ const numbered = {
   432: { selfShows: [488, 543] }, // Comfort of the Moon
   433: { selfShows: [488, 543] }, // Comfort of the Stars
   434: { targetShows: 543 }, // Hatred of the Sun, Moon and Stars
+  445: { targetShows: 503 }, // Alchemist Spirit
+  447: { targetShows: 503 }, // Monk Spirit
+  448: { targetShows: 503 }, // Star Gladiator Spirit
+  449: { targetShows: 503 }, // Sage Spirit
+  450: { targetShows: 503 }, // Crusader Spirit
+  451: { targetShows: 503 }, // Super Novice Spirit
+  452: { targetShows: 503 }, // Knight Spirit
+  453: { targetShows: 503 }, // Wizard Spirit
+  454: { targetShows: 503 }, // Priest Spirit
+  455: { targetShows: 503 }, // Bard & Dancer Spirit
+  456: { targetShows: 503 }, // Rogue Spirit
+  457: { targetShows: 503 }, // Assassin Spirit
+  458: { targetShows: 503 }, // Blacksmith Spirit
+  460: { targetShows: 503 }, // Hunter Spirit
+  461: { targetShows: 503 }, // Soul Linker Spirit
   462: { targetShows: [543, 590] }, // Kaizel
   463: { targetShows: 543 }, // Kaahi
   464: { targetShows: 542 }, // Kaupe
@@ -89,6 +104,7 @@ const numbered = {
   487: { selfShows: 843 }, // Longing for Freedom
   489: { targetShows: 500 }, // Tarot Card of Fate
   491: { selfShows: 58 }, // Plant Cultivation
+  494: { targetShows: 503 }, // 1st Job Spirit
   504: { selfShows: 625 }, // Madness Canceller
   505: { selfShows: 626 }, // Adjustment
   517: { selfShows: 626 }, // Gatling Fever
