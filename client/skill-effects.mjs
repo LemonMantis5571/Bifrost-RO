@@ -825,6 +825,7 @@ const likePlayers = {
   8210: 116, // Land Mine
   8211: 119, // Sandman
   8212: 121, // Freezing Trap
+  8213: 124, // Remove Trap
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */

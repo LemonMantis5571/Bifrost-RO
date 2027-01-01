@@ -16,6 +16,7 @@ const alike = [
   [8210, 116], // Land Mine
   [8211, 119], // Sandman
   [8212, 121], // Freezing Trap
+  [8213, 124], // Remove Trap
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
