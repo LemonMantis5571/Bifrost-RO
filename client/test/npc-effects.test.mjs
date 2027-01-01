@@ -33,6 +33,7 @@ const films = {
   204: [word(0xbe68, 0xac04, 0xd3ec, 0xc158), [0, heal]],
   209: [word(0xcd08, 0xb85d, 0xd3ec, 0xc158), [0, `effect/${word(0xd761, 0xae30)}`]],
   210: ["fruit", [0, heal]],
+  244: [word(0xb9e4, 0xc9c1, 0xb85c, 0xb4dc), [0, "effect/sage_magic rod"]],
   245: ["holy_cross", [0, "effect/cru_holy cross"]],
   372: ["devil"],
 }
