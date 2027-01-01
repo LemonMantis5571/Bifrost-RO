@@ -823,6 +823,7 @@ const likePlayers = {
   8207: 46, // Double Strafe
   8208: 47, // Arrow Shower
   8210: 116, // Land Mine
+  8211: 119, // Sandman
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */

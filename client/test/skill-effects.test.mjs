@@ -14,6 +14,7 @@ const alike = [
   [8207, 46], // Double Strafe
   [8208, 47], // Arrow Shower
   [8210, 116], // Land Mine
+  [8211, 119], // Sandman
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
