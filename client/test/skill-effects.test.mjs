@@ -75,6 +75,7 @@ const numbered = {
   463: { targetShows: 543 }, // Kaahi
   464: { targetShows: 542 }, // Kaupe
   465: { targetShows: 542 }, // Kaite
+  471: { targetShows: 427 }, // Eske
   479: { targetShows: 500 }, // Full Chemical Protection
   482: { targetShows: 521 }, // Double Casting
   483: { groundShows: 223 }, // Ganbantein
@@ -104,6 +105,7 @@ const heard = {
   462: "effect/priest_resurrection", // Kaizel
   464: "effect/t_\uCE58\uC789", // Kaupe
   465: "effect/t_\uB9C8\uBC95\uBC18\uC0AC", // Kaite
+  471: "effect/t_\uACF5\uACA9\uB825", // Eske
   482: "effect/\uB9C8\uBC95\uB825 \uC99D\uD3ED", // Double Casting
   487: "effect/ac_concentration", // Longing for Freedom
   489: "effect/priest_slowpoison", // Tarot Card of Fate

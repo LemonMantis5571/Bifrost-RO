@@ -82,6 +82,7 @@ const slRing = u(0x74, 0x5f, 0xce58, 0xc789) // Kaupe
 const slMirror = u(0x74, 0x5f, 0xb9c8, 0xbc95, 0xbc18, 0xc0ac) // Kaite
 const sgComfort = u(0x74, 0x5f, 0xc548, 0xb77d, 0xd55c, 0xb9c8, 0xbc95) // Comfort of the Sun, the Moon and the Stars
 const tkWind = u(0x74, 0x5f, 0xbc14, 0xb78c, 0xbc29, 0xcd9c) // Mild Wind
+const slPower = u(0x74, 0x5f, 0xacf5, 0xaca9, 0xb825) // Eske
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -420,6 +421,7 @@ export const skillEffects = {
   468: { hit: "stun", hitSound: `${fx}_stun`, element: "ghost", sound: `${fx}${slMagic}` }, // Estun: stun.str and _stun.wav (ef_sl_stun)
   469: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Esma
   470: { target: "slowp", element: "ghost", sound: `${fx}${slMagic}` }, // Eswoo
+  471: { targetShows: 427, element: "neutral", sound: `${fx}${slPower}` }, // Eske
   // ---- Gunslinger ----
   500: { sound: `${fx}${gsFlip}` }, // Flip the Coin: the flip sound (gunslinger_coin)
   501: { hit: "hit", sound: `${fx}ef_coin1` }, // Fling
@@ -825,6 +827,7 @@ export const specialEffects = {
   421: { size: 0.5 }, // EF_BABYBODY2: one that is small comes into view
   422: { size: 1.5, sizeFor: 750 }, // EF_GIANTBODY: as much larger as a small one is smaller, which is Bifrost's own measure
   423: { size: 1.5 }, // EF_GIANTBODY2: one that is large comes into view
+  427: { edgeFor: 2500 }, // EF_ASURABODY_MONSTER
   438: { drawn: true, sound: `${fx}t_\uB9C8\uBC95\uBC18\uC0AC` }, // EF_ATTACKENERGY2
   440: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO2
   450: { builtin: "granddarkness", sound: `${fx}cru_grand cross`, quake: 0.35 }, // EF_GRANDCROSS2 (Grand Darkness)

@@ -1552,3 +1552,10 @@ test("Mild Wind shows the sign of its level", t => {
   scene.handle({ type: "skillEffect", skill: 425, source: 1, target: 1, amount: 4, ok: true }, 100)
   assert.deepEqual(shown, [[461, 1], [470, 1]])
 })
+
+test("Eske gives its target a bright edge for two seconds and a half", t => {
+  const { scene } = skillScene(t)
+  scene.handle({ type: "skillEffect", skill: 471, source: 1, target: 2, ok: true }, 100)
+  assert.equal(scene.actors.get(2).edgeUntil, 2600)
+  assert.equal(scene.actors.get(1).edgeUntil, undefined)
+})
