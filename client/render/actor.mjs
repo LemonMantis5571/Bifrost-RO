@@ -7,6 +7,7 @@ import { tickMs } from "./ticked-effect.mjs"
 
 const defaultStepMs = 150
 const invisibleOption = 0x0040
+const soulLinkStatus = 149 // EFST_SOULLINK
 // OPTION_HIDE, OPTION_CLOAK, OPTION_INVISIBLE and OPTION_CHASEWALK.
 export const concealingOptions = 0x0002 | 0x0004 | invisibleOption | 0x4000
 // Further than this from where the server has the actor, the actor is put there outright.
@@ -788,9 +789,9 @@ export class Actor {
         if (opacity < 1) quad.color[3] *= opacity
       }
     }
-    // A bright edge (Glorious Tablet): as in the original client, each part of the figure is drawn twice behind it, a little
+    // A bright edge (Glorious Tablet, and for as long as a Soul Link lasts): as in the original client, each part of the figure is drawn twice behind it, a little
     // larger and as light.
-    if (this.edgeUntil > now) return [...quads.flatMap(quad => [4, 2].map(pixels => widened(quad, camera, pixels))), ...quads]
+    if (this.edgeUntil > now || this.buffs.has(soulLinkStatus)) return [...quads.flatMap(quad => [4, 2].map(pixels => widened(quad, camera, pixels))), ...quads]
     return quads
   }
 

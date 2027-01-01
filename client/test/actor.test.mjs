@@ -511,3 +511,19 @@ test("an effect gives a figure a colour that flickers or goes over to another, a
   actor.colour({ color: [255, 255, 255], to: [0, 0, 255], lasts: 1000 }, 1000)
   assert.deepEqual([at(0), at(30), at(60)], [own, [127, 127, 255], own])
 })
+
+test("a Soul Link gives a figure a bright edge for as long as it lasts", () => {
+  const body = {
+    act: { actions: Array.from({ length: 8 }, () => ({ frames: [{ layers: [{ x: 0, y: 0, sprIndex: 0, sprType: 0 }], anchors: [], eventId: -1 }], interval: 100 })), events: [] },
+    frameRect: () => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1 }),
+  }
+  const camera = new Camera()
+  camera.update()
+  const actor = new Actor({ id: 1, kind: "player", cell: cell(0, 0), sheets: { body } })
+  const drawn = () => actor.quads(camera, () => 0, 1000).length
+  const plain = drawn()
+  actor.buffs.add(149)
+  assert.equal(drawn(), plain * 3)
+  actor.buffs.delete(149)
+  assert.equal(drawn(), plain)
+})
