@@ -483,6 +483,17 @@ test("the heart without wings is shorter", () => {
   assert.equal(at(29).length, 0)
 })
 
+test("the mark of a target closes in on a character, lies over the ground and flickers", () => {
+  const { at } = played(60)
+  assert.deepEqual(textures(at(5)), ["lockon128.tga"])
+  assert.equal(at(5).length, 2)
+  const far = ticks => Math.hypot(at(ticks)[0].corners[0], at(ticks)[0].corners[2]) * 5 / Math.SQRT2
+  near(far(4), 25)
+  near(far(50), 10)
+  near(middle(at(5)[0])[1], 2)
+  assert.deepEqual([0, 9, 12].map(ticks => Math.round(at(ticks)[0].color[1] * 255)), [135, 0, 254])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
