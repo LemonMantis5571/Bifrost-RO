@@ -18,6 +18,11 @@ const films = {
   107: ["claymore", [0, "effect/hunter_claymoretrap"]],
   124: ["venomdust", [0, "effect/assasin_poisonreact"]],
   135: ["icecrash"],
+  186: ["yunta_1"],
+  187: ["yunta_2"],
+  188: ["yunta_3"],
+  189: ["yunta_4"],
+  190: ["yunta_5"],
   372: ["devil"],
 }
 

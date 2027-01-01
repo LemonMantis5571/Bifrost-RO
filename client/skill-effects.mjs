@@ -646,6 +646,11 @@ export const specialEffects = {
   183: { effect: "sui_explosion", sound: `${fx}ef_fireball`, quake: 0.45 }, // EF_SUI_EXPLOSION
   184: { effect: "devil", sound: `${fx}ef_devil` }, // EF_DARKATTACK
   185: { effect: "suicide", sound: `${fx}ef_hit2` }, // EF_SUICIDE
+  186: { effect: "yunta_1", drop: 0 }, // EF_COMBOATTACK1
+  187: { effect: "yunta_2", drop: 0 }, // EF_COMBOATTACK2
+  188: { effect: "yunta_3", drop: 0 }, // EF_COMBOATTACK3
+  189: { effect: "yunta_4", drop: 0 }, // EF_COMBOATTACK4
+  190: { effect: "yunta_5", drop: 0 }, // EF_COMBOATTACK5
   191: { effect: "homing", sound: `${fx}ef_hit2` }, // EF_GUIDEDATTACK
   192: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISONATTACK
   193: { effect: "silence", sound: `${fx}_silence` }, // EF_SILENCEATTACK
