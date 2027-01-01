@@ -946,6 +946,10 @@ export function decodeMapPacket(id, bytes) {
       }
       return { type: "refineList", items }
     }
+    // ZC_ACK_ITEMREPAIR (0x01fe, clif_item_repaireffect): <index>.W <result>.B, 0 when Weapon Repair mended the item. The one
+    // who mends hears it, and so does the owner.
+    case 0x01fe:
+      return { type: "itemRepaired", ok: bytes[4] === 0 }
     // ZC_CASH_TIME_COUNTER (0x0298, clif_rental_time): <item>.L <seconds>.L until a rented item goes. The server says it on
     // entering the game, when one is received, and every hour after.
     case 0x0298:

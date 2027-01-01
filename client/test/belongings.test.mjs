@@ -51,6 +51,13 @@ test("damaged gear is named by where it is worn, and is some gear when the clien
   assert.deepEqual(told, [ui.notices.equipDamaged("Item 1101"), ui.notices.equipDamagedSome])
 })
 
+test("Weapon Repair says whether the item was mended", () => {
+  const { told, hear } = game()
+  assert.equal(lengths.map.get(0x01fe), 5)
+  for (const result of [0, 1]) hear(decodeMapPacket(0x01fe, Uint8Array.of(0xfe, 0x01, 4, 0, result)))
+  assert.deepEqual(told, [ui.notices.repaired, ui.notices.repairFailed])
+})
+
 test("a rented item says how long it stays, and that it is gone", async () => {
   const { told, hear } = game()
   const numbers = (id, size, fill) => {

@@ -928,6 +928,8 @@ export const ui = {
     ],
     equipDamaged: slot => `Your ${slot} was damaged.`,
     equipDamagedSome: "A piece of your equipment was damaged.",
+    repaired: "The item was repaired.",
+    repairFailed: "The repair failed. You may be too far from the owner of the item.",
     // The original client counts in minutes, and in seconds for the last one; a rental of a week reads better in days.
     rentalTime: (item, seconds) => {
       const of = (count, unit) => `${count} ${unit}${count === 1 ? "" : "s"}`
