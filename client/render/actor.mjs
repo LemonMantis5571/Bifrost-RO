@@ -150,6 +150,13 @@ function widened(quad, { view }, pixels) {
   return { ...quad, corners, color: [5, 5, 5, 0.2] }
 }
 
+// Makes one picture of a figure larger or smaller, about the place where the figure stands.
+function scaled(quad, origin, size) {
+  quad.corners = quad.corners.map((value, index) => origin[index % 3] + (value - origin[index % 3]) * size)
+  quad.top *= size
+  quad.reach *= size
+}
+
 export class Actor {
   constructor({ id, kind, name = "", self = false, sheets = {}, cell, direction = 0, speed = defaultStepMs, sex }) {
     this.id = id
@@ -195,6 +202,8 @@ export class Actor {
     this.redShare = 1
     this.edgeUntil = undefined
     this.hiddenUntil = undefined
+    // How large it is drawn, and how it gets there (resize).
+    this.size = { from: 1, to: 1, start: 0, duration: 0 }
     this.sounds = []
     this.heard = undefined
   }
@@ -620,12 +629,26 @@ export class Actor {
     return this.sounds.length ? this.sounds.splice(0) : this.sounds
   }
 
+  // The server can make a character, a monster or an NPC small or large (`@size`, `@monstersmall`). It grows or shrinks from the size
+  // it has, slowly at first and at the end, as in the original client, or is that large at once.
+  resize(size, now = 0, duration = 0) {
+    this.size = { from: this.sizeAt(now), to: size, start: now, duration }
+  }
+
+  sizeAt(now) {
+    const { from, to, start, duration } = this.size
+    const part = duration ? Math.min(1, Math.max(0, (now - start) / duration)) : 1
+    return from + (to - from) * (1 - Math.cos(part * Math.PI)) / 2
+  }
+
   // Camera-facing quads for every sprite layer of this actor.
   quads(camera, heightAt, now, costume) {
     // Measure the underlying job once, even if the actor first appears already dressed.
     // Picking and ground rings must keep the same bounds after changing outfits.
     const replaced = costume?.base === "outfit"
-    if (replaced && this.measuredSheets !== this.sheets && !this.dead) this.quads(camera, heightAt, now)
+    const size = this.sizeAt(now)
+    const measured = this.measuredSheets === this.sheets && this.measuredSize === size
+    if (replaced && !measured && !this.dead) this.quads(camera, heightAt, now)
     const body = this.sheets.body
     const bodyOpacity = this.opacity(now)
     if (!body || bodyOpacity <= 0) return []
@@ -702,18 +725,23 @@ export class Actor {
       }
     }
     if (facingAway(shown)) quads.push(...cart)
+    if (size !== 1) {
+      for (const quad of quads) scaled(quad, origin, size)
+      this.costumeTop *= size
+    }
     // The name tag should stay level while the animation bobs up and down.
-    if (figure && !replaced && this.measuredSheets !== this.sheets && !this.dead) {
-      const measured = quads.filter(quad => quad.sheet === body || quad.sheet === this.sheets.head)
-      this.spriteTop = Math.max(0, ...measured.map(quad => quad.top))
-      this.spriteReach = Math.max(0, ...measured.map(quad => quad.reach))
+    if (figure && !replaced && !measured && !this.dead) {
+      const solid = quads.filter(quad => quad.sheet === body || quad.sheet === this.sheets.head)
+      this.spriteTop = Math.max(0, ...solid.map(quad => quad.top))
+      this.spriteReach = Math.max(0, ...solid.map(quad => quad.reach))
       // Samurai Specter's ACT includes faint wisps high above its helmet. Keep them in the
       // selection bounds but anchor monster bars to the solid figure when one is present.
       if (this.kind === "monster") {
-        const top = Math.max(0, ...measured.filter(quad => quad.color[3] >= 0.5).map(quad => quad.top))
+        const top = Math.max(0, ...solid.filter(quad => quad.color[3] >= 0.5).map(quad => quad.top))
         this.monsterLabelOffset = top ? top - this.spriteTop : 0
       }
       this.measuredSheets = this.sheets
+      this.measuredSize = size
     }
     let opacity = bodyOpacity
     let tint = this.concealed && this.intravision ? [0, 0, 0] : this.#statusTint(now)

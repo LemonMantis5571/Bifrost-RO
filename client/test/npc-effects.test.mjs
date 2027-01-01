@@ -94,6 +94,10 @@ test("an effect with a file of its own plays it, and its sounds on time", () => 
   }
 })
 
+test("the server can make a character small, slowly or when it comes into view", () => {
+  assert.deepEqual([specialEffects[420], specialEffects[421]], [{ size: 0.5, sizeFor: 750 }, { size: 0.5 }])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has those files and sounds", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

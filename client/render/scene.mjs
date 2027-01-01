@@ -794,7 +794,11 @@ export class Scene {
     const self = this.actors.get(this.selfId)
     self?.stopPerformance()
     this.actors.clear()
-    if (self) this.actors.set(self.id, self)
+    if (self) {
+      this.actors.set(self.id, self)
+      // The server tells the size again for whoever still has one.
+      self.resize(1)
+    }
     for (const key of this.spirits.keys()) if (key !== this.selfId) this.spirits.delete(key)
     this.corpses = []
     this.groundItems.clear()
@@ -1377,6 +1381,10 @@ export class Scene {
         const unit = actor ? undefined : (this.units.get(event.id) ?? this.unitAnchors?.get(event.id))
         const look = specialEffects[event.effect]
         if ((!actor && !unit) || !look) break
+        if (look.size) {
+          actor?.resize(look.size, now, look.sizeFor)
+          break
+        }
         if (look.option) {
           if (actor && !(actor.option & look.option)) this.#showOptionEffect(actor, look.option, now, true, 12200)
           break

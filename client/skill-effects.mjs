@@ -753,6 +753,8 @@ export const specialEffects = {
   306: { effect: "p_failed", sound: `${fx}p_failed` }, // EF_PHARMACY_FAIL
   375: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO
   409: { builtin: "meteor_assault", sound: `${fx}${ascMeteor}` }, // EF_SOULBREAKER2
+  420: { size: 0.5, sizeFor: 750 }, // EF_BABYBODY: the server makes a character small
+  421: { size: 0.5 }, // EF_BABYBODY2: one that is small comes into view
   440: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO2
   450: { builtin: "granddarkness", sound: `${fx}cru_grand cross`, quake: 0.35 }, // EF_GRANDCROSS2 (Grand Darkness)
   456: { builtin: "powerup", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_AGIUP (MVP Power Up)

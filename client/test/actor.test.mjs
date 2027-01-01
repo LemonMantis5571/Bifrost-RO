@@ -22,6 +22,27 @@ test("faint monster effects do not move the HP bar away from the body or shrink 
   assert.equal(actor.spriteTop + actor.monsterLabelOffset, figure.top)
 })
 
+test("a figure that the server makes small shrinks to half its size in place, and can be selected where it is drawn", () => {
+  const body = { act: { events: [], actions: [{ frames: [{ layers: [{ sprIndex: 0, x: 0, y: -30 }], eventId: -1 }], interval: 100 }] },
+    frameRect: () => ({ width: 30, height: 60, u0: 0, v0: 0, u1: 1, v1: 1 }) }
+  const actor = new Actor({ id: 1, kind: "player", cell: cell(1), sheets: { body } })
+  const camera = new Camera()
+  camera.update()
+  const figure = now => {
+    const [{ corners, anchor }] = actor.quads(camera, () => 0, now)
+    const from = [0, 3].map(at => Math.hypot(...corners.slice(at, at + 3).map((value, axis) => value - anchor[axis])))
+    return { from: from[0], top: actor.spriteTop, reach: actor.spriteReach }
+  }
+  const whole = figure(0)
+  actor.resize(0.5, 1000, 750)
+  assert.deepEqual(figure(1000), whole)
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`)
+  close(figure(1375).top, whole.top * 0.75)
+  for (const part of ["from", "top", "reach"]) close(figure(1750)[part], whole[part] / 2)
+  actor.resize(1)
+  assert.deepEqual(figure(5000), whole, "and at once when no time is given")
+})
+
 test("an actor joins the server's route at its next cell, in the server's time, without jumping", () => {
   const actor = actorAt(1)
   actor.followWalk(cell(1), cell(10), 0, route)
