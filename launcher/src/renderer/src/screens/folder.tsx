@@ -32,15 +32,69 @@ export function FolderScreen({
   state: LauncherState
   onNavigate?: (tab: "rates" | "npcs") => void
 }) {
-  const folders = [...new Set([state.folder, ...state.suggestions].filter((folder): folder is string => Boolean(folder)))]
   // A folder Bifrost found by itself has already shown a readable data.grf (findGameFolders).
   const good = state.folderOk || (!state.folderProblem && Boolean(state.folder) && state.suggestions.includes(state.folder!))
+  return (
+    <>
+      <Setup state={state} good={good} />
+      <LaunchBar state={state} good={good} onNavigate={onNavigate} />
+    </>
+  )
+}
+
+// The next step, which stays at the window's lower edge while the cards scroll behind it: they are taller than the
+// window at its usual size, and much taller at its smallest.
+function LaunchBar({
+  state,
+  good,
+  onNavigate,
+}: {
+  state: LauncherState
+  good: boolean
+  onNavigate?: (tab: "rates" | "npcs") => void
+}) {
+  const rates = state.adminConfig?.rates
+  const enabledNpcs = rates ? Object.values(rates.npcs).filter(Boolean).length : 0
+  return (
+    // The negative margin takes back the page's lower padding, so that nothing shows between the bar and the edge.
+    <div className="sticky bottom-0 z-10 mt-auto -mb-6 bg-background pb-6">
+      <Card className="flex-row flex-wrap items-center justify-between gap-4 px-6 py-4">
+        <div className="grid gap-1.5">
+          <CardTitle>{good ? "Ready to launch" : "Choose your game folder first"}</CardTitle>
+          <CardDescription>
+            {rates
+              ? `${rates.baseExp}x EXP · ${rates.dropCard}x cards · ${enabledNpcs} helper NPCs · ${state.options.bots} bots`
+              : "Your game server will start with the selected folder."}
+          </CardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          {onNavigate && (
+            <>
+              <Button variant="outline" onClick={() => onNavigate("rates")}>
+                <SlidersHorizontal /> Tune rates
+              </Button>
+              <Button variant="outline" onClick={() => onNavigate("npcs")}>
+                Pick NPCs <ArrowRight />
+              </Button>
+            </>
+          )}
+          <Button size="lg" disabled={!good} onClick={() => act({ type: "start", folder: state.folder })}>
+            <Play /> Start Bifrost
+          </Button>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+function Setup({ state, good }: { state: LauncherState; good: boolean }) {
+  const folders = [...new Set([state.folder, ...state.suggestions].filter((folder): folder is string => Boolean(folder)))]
   const config = state.adminConfig
   const rates = config?.rates
-  const enabledNpcs = rates ? Object.values(rates.npcs).filter(Boolean).length : 0
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+    // What the Tab key reaches stops above the launch bar, not behind it.
+    <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] [&_button]:scroll-mb-36">
       <div className="grid gap-6">
         <Card>
           <CardHeader>
@@ -210,32 +264,6 @@ export function FolderScreen({
                   />
                 </div>
               </>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="mt-auto">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Ready to launch</CardTitle>
-            <CardDescription>
-              {rates
-                ? `${rates.baseExp}x EXP · ${rates.dropCard}x cards · ${enabledNpcs} helper NPCs · ${state.options.bots} bots`
-                : "Your game server will start with the selected folder."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-2">
-            <Button size="lg" className="w-full" disabled={!good} onClick={() => act({ type: "start", folder: state.folder })}>
-              <Play /> Start Bifrost
-            </Button>
-            {onNavigate && (
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="outline" size="sm" onClick={() => onNavigate("rates")}>
-                  <SlidersHorizontal /> Tune rates
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => onNavigate("npcs")}>
-                  Pick NPCs <ArrowRight />
-                </Button>
-              </div>
             )}
           </CardContent>
         </Card>
