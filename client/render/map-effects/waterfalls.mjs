@@ -148,5 +148,7 @@ export const waterfalls = {
   351: old({ small: true }),
   // EF_WATERFALL_SMALL_90.
   352: old({ small: true, across: true }),
+  // EF_WATERFALL_T2, of darker water, behind the waterfall of Brasilis and in Nidhoggur's nest.
+  353: old({ dark: true }),
   // END
 }
