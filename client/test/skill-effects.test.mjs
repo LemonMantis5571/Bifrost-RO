@@ -18,6 +18,7 @@ const alike = [
   [8212, 121], // Freezing Trap
   [8213, 124], // Remove Trap
   [8214, 148], // Arrow Repel
+  [8215, 382], // Focused Arrow Strike
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {

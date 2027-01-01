@@ -827,6 +827,7 @@ const likePlayers = {
   8212: 121, // Freezing Trap
   8213: 124, // Remove Trap
   8214: 148, // Arrow Repel
+  8215: 382, // Focused Arrow Strike
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
