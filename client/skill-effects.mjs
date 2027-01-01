@@ -833,6 +833,7 @@ const likePlayers = {
   8218: 397, // Spiral Pierce
   8219: 257, // Defending Aura
   8220: 249, // Guard
+  8221: 255, // Sacrifice
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
