@@ -425,6 +425,7 @@ export const skillEffects = {
   514: { hit: "pierce", sound: `${fx}${gsPiercing}` }, // Piercing Shot
   515: { hit: "hit", sound: `${fx}${gsRapid}` }, // Rapid Shower
   516: { self: "firehit2", sound: `${fx}${gsDesperado}` }, // Desperado
+  517: { selfShows: 626 }, // Gatling Fever
   518: { hit: "dust", sound: `${fx}${gsDust}` }, // Dust
   519: { hit: "firehit2", sound: `${fx}${gsFullBuster}` }, // Full Buster
   520: { hit: "hit", sound: `${fx}${gsDust}` }, // Spread Attack

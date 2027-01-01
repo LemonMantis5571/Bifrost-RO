@@ -71,6 +71,7 @@ const numbered = {
   491: { selfShows: 58 }, // Plant Cultivation
   504: { selfShows: 625 }, // Madness Canceller
   505: { selfShows: 626 }, // Adjustment
+  517: { selfShows: 626 }, // Gatling Fever
 }
 
 test("a skill shows the numbered effects of the original client", () => {
