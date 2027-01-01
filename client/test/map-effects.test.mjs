@@ -257,6 +257,15 @@ test("a shaft of light is four tubes of five sides that lean back, far over the 
   assert.ok(Math.abs(width(at(0)) - 3) < 1e-9 && Math.abs(width(at(180)) - 3.5) < 1e-3)
 })
 
+test("the shafts of light differ in their width, strength and height", () => {
+  const look = id => {
+    const quads = placed(id).at(0)
+    const [{ corners, color }] = quads
+    return { width: Math.round(Math.hypot(corners[6], corners[8]) * 5), height: Math.round(corners[1] * 5), alpha: Math.round(color[3] * 255) }
+  }
+  assert.deepEqual(look(322), { width: 4, height: 300, alpha: 40 })
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

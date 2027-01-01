@@ -20,5 +20,7 @@ const shaft = ({ widths, alpha, height, back }) => ({
 export const beams = {
   // EF_FORESTLIGHT, in the woods of Umbala, in Geffenia and over the churchyard of Glast Heim.
   307: shaft({ widths: [2, 3, 4, 2], alpha: 40, height: 300, back: 70 }),
+  // EF_FORESTLIGHT2, in the same places and twice as wide.
+  322: shaft({ widths: [4, 6, 8, 4], alpha: 40, height: 300, back: 70 }),
   // END
 }
