@@ -66,6 +66,7 @@ test("a red torch is a film of thirteen pictures on a square that faces the came
 })
 
 test("a torch of another colour has its own film, and 20 units to a corner when the map gives no size", () => {
+  assert.equal(placed(696).at(0)[0].texture, "torch_violet01.bmp")
   const { at } = placed(691)
   at(0)
   assert.equal(at(6)[0].texture, "torch_green02.bmp")

@@ -28,5 +28,7 @@ export const flames = {
   690: filmed(numbered("torch_red", 13, "bmp"), { ticksEach: 6, alpha: 130 }),
   // EF_TORCH_GREEN, in the Nidhoggur's nest and the sunken ships of Dicastes.
   691: filmed(numbered("torch_green", 13, "bmp"), { ticksEach: 6, alpha: 130 }),
+  // EF_TORCH_PURPLE, in the halls of Splendide.
+  696: filmed(numbered("torch_violet", 13, "bmp"), { ticksEach: 6, alpha: 130 }),
   // END
 }
