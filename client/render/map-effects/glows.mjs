@@ -24,5 +24,7 @@ export const glows = {
   694: glow("glow02.bmp"),
   // EF_GLOW12, in the Fire Cave and Nidhoggur's nest. The space in the file's name is the game's.
   702: glow("glow12b .bmp"),
+  // EF_GLOW11, on the plants of the Fire Basin, in teal alone.
+  701: glow("glow11.bmp", { alpha: 250, colors: [[51, 153, 153]] }),
   // END
 }

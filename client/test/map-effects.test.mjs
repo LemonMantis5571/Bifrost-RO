@@ -213,6 +213,12 @@ test("each glow has a picture of its own, and 30 units to a corner when the map 
   assert.ok(Math.abs(Math.hypot(...lamp.corners.slice(0, 3)) - 6) < 1e-9)
 })
 
+test("the glow of the Fire Basin's plants is teal alone", () => {
+  const [{ texture, color: [red, green, blue] }] = placed(701).at(0)
+  assert.equal(texture, "glow11.bmp")
+  assert.ok(green > 2.9 * red && green === blue)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
