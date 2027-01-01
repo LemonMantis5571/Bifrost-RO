@@ -176,8 +176,9 @@ const screenKey = screen => `${screen[0].toUpperCase()}${screen.slice(1)}`
 /**
  * Whether each screen before the game takes the later client's window on a browser window this size. A window
  * that does not fit is zoomed down (--fit-<screen>, a phone held sideways); one that would have to shrink below
- * three quarters keeps Bifrost's own look, which fits any width (a phone held upright). Call it again when the
- * browser window changes size.
+ * three quarters keeps Bifrost's own look, which fits any width (a phone held upright). The select window waits for
+ * the make window too: its Make button opens that one, and without it nobody could make a character. Call it again
+ * when the browser window changes size.
  */
 export function fitScreens(root = document.documentElement, width = globalThis.innerWidth, height = globalThis.innerHeight) {
   for (const [screen, [w, h]] of Object.entries(screenWindows)) {
@@ -185,6 +186,7 @@ export function fitScreens(root = document.documentElement, width = globalThis.i
     root.style.setProperty(`--fit-${screen}`, String(scale))
     root.dataset[`skin${screenKey(screen)}Screen`] = root.dataset[`skin${screenKey(screen)}Art`] === "on" && scale >= smallestFit ? "on" : "off"
   }
+  if (root.dataset.skinMakeScreen === "off") root.dataset.skinSelectScreen = "off"
 }
 
 // One of the interface's pictures drawn into a canvas as it is (a hair style's or a colour's button in the

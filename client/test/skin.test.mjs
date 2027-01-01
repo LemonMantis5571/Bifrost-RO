@@ -167,8 +167,12 @@ test("a screen takes the later client's window only where it fits at three quart
   assert.equal(styles.get("--fit-select"), "1")
   fitScreens(root, 375, 812)
   assert.deepEqual(looks(), ["on", "off", "off"])
-  // Without its pictures a screen keeps Bifrost's look however large the browser window is.
+  // The select window would fit here, but its Make button opens a window that does not.
+  fitScreens(root, 500, 700)
+  assert.deepEqual(looks(), ["on", "off", "off"])
+  // Without its pictures a screen keeps Bifrost's look however large the browser window is, and the select window
+  // does without those of the make window.
   root.dataset.skinMakeArt = "off"
   fitScreens(root, 1920, 1080)
-  assert.deepEqual(looks(), ["on", "on", "off"])
+  assert.deepEqual(looks(), ["on", "off", "off"])
 })
