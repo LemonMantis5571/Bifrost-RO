@@ -115,6 +115,18 @@ test("opt1 and opt2 ailments (Curse, Poison, Silence, Frozen, etc.) sync into ch
   assert.deepEqual([...state.statuses.keys()], [])
 })
 
+test("Angelus has one icon, whichever of its two messages comes first", () => {
+  // rAthena tells it twice: as opt2's 0x20 on the character, and as EFST_ANGELUS (9) with its time.
+  const aura = { type: "stateChange", id: 2000001, opt1: 0, opt2: 0x20, option: 0 }
+  const timed = { type: "statusEffect", status: 9, id: 2000001, on: true, total: 60000, remaining: 60000 }
+  for (const events of [[aura, timed], [timed, aura]]) {
+    const state = new GameState()
+    state.reset(2000001)
+    for (const event of events) state.apply(event)
+    assert.deepEqual([...state.statuses.keys()], [9])
+  }
+})
+
 test("Locale.status reports names, short labels and debuff flags for opt ailments and EFST statuses", () => {
   const locale = new Locale("/", {
     status: {

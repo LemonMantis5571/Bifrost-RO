@@ -584,9 +584,9 @@ export class GameState {
           // The server writes 9999 milliseconds for a status that does not end by itself.
           const timed = event.total > 0 && event.total !== 9999
           this.statuses.set(event.status, { id: event.status, since: now, total: timed ? event.total : undefined, until: timed ? now + event.remaining : undefined })
-          // Avoid duplicate opt2 badges if the server also sends the timed EFST for Bleeding (124) or Angelus (29).
+          // Avoid duplicate opt2 badges if the server also sends the timed EFST for Bleeding (124) or Angelus (9).
           if (event.status === 124) this.statuses.delete(-107)
-          if (event.status === 29) this.statuses.delete(-106)
+          if (event.status === 9) this.statuses.delete(-106)
         } else if (!this.statuses.delete(event.status)) {
           return false
         } else if (event.status === 253 && this.bossMark) {
@@ -2288,7 +2288,7 @@ export class GameState {
     if (opt2 & 0x0004) active.add(-103) // Silence
     if (opt2 & 0x0008) active.add(-104) // Signum Crucis
     if (opt2 & 0x0010) active.add(-105) // Blind
-    if ((opt2 & 0x0020) && !this.statuses.has(29)) active.add(-106) // Angelus
+    if ((opt2 & 0x0020) && !this.statuses.has(9)) active.add(-106) // Angelus
     if ((opt2 & 0x0040) && !this.statuses.has(124)) active.add(-107) // Bleeding
     if (opt2 & 0x0080) active.add(-108) // Deadly Poison
 
