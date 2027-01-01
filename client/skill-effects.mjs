@@ -310,7 +310,7 @@ export const skillEffects = {
   312: { perform: true, sound: `${fx}${bdAbyss}` }, // Into the Abyss
   313: { perform: true, sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
   316: { hit: "arrowshot", noAura: true }, // Melody Strike
-  317: { perform: true }, // Unchained Serenade / Dissonance
+  317: { selfShows: 843, perform: true }, // Unchained Serenade / Dissonance
   318: { selfBuiltin: "wide_freeze", element: "water", sound: `${fx}ef_frostdiver` }, // Frost Joke
   319: { perform: true, sound: `${fx}${baWhistle}` }, // Perfect Tablature / Whistle
   320: { perform: true, sound: `${fx}${bdAssassin}` }, // Impressive Riff / Assassin Cross of Sunset
