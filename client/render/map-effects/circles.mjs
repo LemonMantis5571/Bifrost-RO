@@ -99,5 +99,7 @@ export const circles = {
   },
   // EF_MAP_MAGICZONE3, in Okolnir and the Sealed Shrine.
   687: glowing(1),
+  // EF_MAP_MAGICZONE4, in the Sealed Shrine and the monastery's basement.
+  688: glowing(2),
   // END
 }

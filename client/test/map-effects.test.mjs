@@ -427,6 +427,7 @@ test("dust goes round a magic circle, fainter the higher it is", () => {
 
 test("three blue circles lie one on another, and the middle one turns backwards", () => {
   const { at } = placed(687, { params: [30, 0, 0, 0] })
+  assert.equal(placed(688).at(0)[0].texture.slice(-7), "2-1.bmp")
   const first = at(0), later = at(45)
   assert.deepEqual(first.map(({ texture }) => texture.slice(-7)), ["1-1.bmp", "1-2.bmp", "1-3.bmp"])
   assert.ok(Math.abs(Math.hypot(first[0].corners[0], first[0].corners[2]) * 5 - 27) < 1e-9)
