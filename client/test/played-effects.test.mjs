@@ -44,6 +44,12 @@ const footOf = quads => Math.max(...quads.map(({ corners }) => Math.hypot(corner
 const topOf = quads => Math.max(...quads.map(({ corners }) => corners[1])) * 5
 const alphaOf = quads => Math.round(Math.max(...quads.map(({ color }) => color[3])) * 255)
 
+// How an effect is drawn: its pictures, the colour of its light and whether it adds to what is behind it.
+const look = (id, ticks) => {
+  const [{ color: [red, green, blue], blend }, ...more] = played(id).at(ticks)
+  return [textures([...more]).join(), [red, green, blue].map(value => Math.round(value * 255)).join(), blend[1] === 2]
+}
+
 test("a number of a piece gains each tick, by more or less each time", () => {
   assert.deepEqual([0, 1, 2, 3].map(ticks => grown([10, 2], ticks)), [10, 12, 14, 16])
   assert.deepEqual([1, 2, 3].map(ticks => grown([0, 4, -1], ticks)), [3, 5, 6])
@@ -261,6 +267,10 @@ test("the pillar of a cast turns in three bands about a high one, and is gone in
   near(topOf(quads), 250 * Math.sin(21 * Math.PI / 180) * Math.sin(89 * Math.PI / 180))
   near(footOf(quads), 5.5)
   assert.deepEqual([20, 29, 39, 66].map(ticks => alphaOf(at(ticks).length ? at(ticks) : [{ color: [0, 0, 0, 0] }])), [180, 175, 125, 0])
+})
+
+test("the pillar of a fire spell is a reddish yellow light", () => {
+  assert.deepEqual(look(55, 20), ["ring_yellow.tga", "255,175,175", true])
 })
 
 const gameRoot = process.env.BIFROST_GAME_ASSETS

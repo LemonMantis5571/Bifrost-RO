@@ -72,4 +72,6 @@ export const crowns = {
   12: casting({ picture: "ring_yellow.tga", color: [255, 255, 170], lasts: 56 }),
   // EF_BEGINSPELL2, for water.
   54: pillar({ picture: "ring_blue.tga", color: [195, 195, 255] }),
+  // EF_BEGINSPELL3, for fire.
+  55: pillar({ picture: "ring_yellow.tga", color: [255, 175, 175], added: true }),
 }
