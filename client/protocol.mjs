@@ -238,6 +238,10 @@ export function chatMessage(name, message) {
   return bytes
 }
 
+// An amount that was typed, as the signed 32 bits rAthena reads it in. Written as it is, one that needs more would lose
+// its upper part and become another amount.
+const within32 = value => Math.max(-0x80000000, Math.min(0x7fffffff, Math.floor(value)))
+
 function withId(code, id, extra = 0) {
   const bytes = packet(code, 6 + extra)
   view(bytes).setUint32(2, id, true)
@@ -870,7 +874,7 @@ export function dropItem(index, count) {
 export function npcNumber(id, value) {
   const bytes = packet(0x0143, 10)
   view(bytes).setUint32(2, id, true)
-  view(bytes).setInt32(6, value, true)
+  view(bytes).setInt32(6, within32(value), true)
   return bytes
 }
 
@@ -1265,8 +1269,8 @@ export const auctionSetItem = (index, amount = 1) => moveItem(0x024c, index, amo
 export function auctionRegister(nowPrice, buyNow, hours = 12) {
   const bytes = packet(0x024d, 12)
   const data = view(bytes)
-  data.setUint32(2, Math.max(1, Math.floor(nowPrice)), true)
-  data.setUint32(6, Math.max(0, Math.floor(buyNow)), true)
+  data.setUint32(2, Math.max(1, within32(nowPrice)), true)
+  data.setUint32(6, Math.max(0, within32(buyNow)), true)
   data.setUint16(10, Math.max(1, Math.min(48, Math.floor(hours))), true)
   return bytes
 }
@@ -1274,7 +1278,7 @@ export const auctionCancel = auctionId => withId(0x024e, auctionId)
 // CZ_AUCTION_BUY (0x024f): <auctionId>.L <money>.L
 export function auctionBid(auctionId, money) {
   const bytes = withId(0x024f, auctionId, 4)
-  view(bytes).setUint32(6, Math.max(1, Math.floor(money)), true)
+  view(bytes).setUint32(6, Math.max(1, within32(money)), true)
   return bytes
 }
 // CZ_AUCTION_ITEM_SEARCH (0x0251): <type>.W <auctionId>.L <text>.24B <page>.W

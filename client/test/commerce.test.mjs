@@ -8,7 +8,7 @@ import {
   buyingStoreBrowse, buyingStoreCancel, buyingStoreClose, buyingStoreOpen, buyingStoreSell,
   cartToStorage, cashShopBuy, deleteCharacterAccept, deleteCharacterCancel, deleteCharacterReserve,
   lengths, mainCashShopBuy, mainCashShopClose, mainCashShopList, mainCashShopOpen,
-  marketShopBuy, marketShopClose, partyDelegateLeader, partyOption, readCharacters,
+  marketShopBuy, marketShopClose, npcNumber, partyDelegateLeader, partyOption, readCharacters,
   searchStore, searchStoreClick, searchStoreClose, searchStoreNextPage, storageToCart, view,
 } from "../protocol.mjs"
 import { weatherForMap } from "../render/weather.mjs"
@@ -304,4 +304,14 @@ test("map weather table and original GRF cursor action map cover classic maps an
   assert.equal(gameCursorActions.attack.action, 5)
   assert.equal(gameCursorActions.pickup.action, 9)
   assert.equal(gameCursorActions.aim.action, 10)
+})
+
+test("an amount too large for its packet goes out as the largest there is, never as another one", () => {
+  // Cut to 32 bits, 5,000,000,000 becomes 705,032,704, which a rich bidder would have paid.
+  const typed = 5000000000, largest = 0x7fffffff
+  assert.equal(view(npcNumber(7, typed)).getInt32(6, true), largest)
+  assert.equal(view(npcNumber(7, -typed)).getInt32(6, true), -0x80000000)
+  assert.equal(view(auctionBid(9, typed)).getUint32(6, true), largest)
+  const lot = view(auctionRegister(typed, typed, 24))
+  assert.deepEqual([lot.getUint32(2, true), lot.getUint32(6, true)], [largest, largest])
 })
