@@ -590,6 +590,7 @@ export const skillEffects = {
   8012: { targetShows: 567 }, // S.B.R.44
   8013: { targetBuiltin: "bolt_fire", hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Caprice (Vanilmirth)
   8014: { targetBuiltin: "heal", element: "holy", sound: "_heal_effect" }, // Chaotic Blessings (Vanilmirth)
+  8016: { self: "sui_explosion", hit: "firehit2", element: "fire", sound: `${fx}ef_fireball`, quake: 0.45 }, // Bio Explosion
 }
 
 // The reveal skills last as long as the server option remains on the actor.

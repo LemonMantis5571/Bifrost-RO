@@ -124,3 +124,7 @@ const heard = {
 test("a skill has the sound of the original client", () => {
   for (const [skill, sound] of Object.entries(heard)) assert.equal(skillLook(Number(skill))?.sound, sound, `skill ${skill}`)
 })
+
+test("Bio Explosion looks like the Self Destruction of a monster", () => {
+  assert.deepEqual(skillLook(8016), skillLook(173))
+})
