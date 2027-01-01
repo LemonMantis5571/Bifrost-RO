@@ -153,6 +153,14 @@ test("a single light only goes up and down, and starts again at its spot after 3
   assert.ok(Math.abs(heights.at(-1)) < 0.6, "it is near its spot again")
 })
 
+test("an ornament shows one of five pictures by chance, and now and then none", () => {
+  const shown = chance => { const numbers = [0, chance / 10]; return placed(165, {}, () => numbers.shift() ?? 0).at(0).map(({ action }) => action) }
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(chance => shown(chance + 0.5)), [[0], [], [1], [1], [], [2], [3], [], [4], [4]])
+  const { at } = placed(165, { delay: 126 })
+  at(0)
+  assert.deepEqual([at(124).length, at(125.5).length, at(126).length], [1, 0, 1])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

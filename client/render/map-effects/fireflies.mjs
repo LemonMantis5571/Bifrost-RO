@@ -92,6 +92,16 @@ export const fireflies = {
       brush.square(light, moved(at, 0, up), 2.4, { color: [250, 250, 10, brightness * 2] })
     },
   },
+  // EF_BANJJAKII, the lights on Lutie's trees: one of five pictures by chance, and three times in ten none. The second setting is
+  // how many ticks each of its pictures shows.
+  165: {
+    lasts: 125,
+    light: (spot, random) => below(random, 10),
+    draw(brush, { at, params: [, ticksEach] }, chance, ticks) {
+      if (chance % 3 === 1) return
+      brush.sprite("\uD06C\uB9AC\uC2A4\uB9C8\uC2A4", moved(at, 0, 10), { action: Math.floor(chance / 2), frame: Math.floor(ticks / Math.max(1, Math.trunc(ticksEach))) + 1 })
+    },
+  },
   // END
 }
 
