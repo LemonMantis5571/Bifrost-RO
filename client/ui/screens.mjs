@@ -137,6 +137,8 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   // the characters are shown: it starts with the account's own gender.
   let makeLook = /** @type {{ sex: string, hair: number, hairColor: number } | undefined} */ (undefined)
   let makeDirection = 0
+  // Whether the server was asked for a character and has not answered yet.
+  let making = false
   const restyle = change => () => { makeLook = { ...makeLook, ...change }; drawMake() }
   const turn = step => () => { makeDirection = (makeDirection + step + 8) % 8; drawMake() }
   const hairColorButtons = () => Array.from({ length: hairColors }, (_, color) => el("button", {
@@ -145,6 +147,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   }, art(`make_character_ver2/color${pad(color + 1)}_off.bmp`, "off"), art(`make_character_ver2/color${pad(color + 1)}_on.bmp`, "on")))
   const makeWith = name => event => {
     event.preventDefault()
+    making = true
     setStatus(ui.characters.creating)
     onCreate(name.value.trim(), { ...makeLook })
   }
@@ -345,6 +348,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   }
 
   function closeMake() {
+    making = false
     makeWindow.hidden = true
     setCreating(false)
     setStatus("")
@@ -391,6 +395,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       closed.hidden = true
       // The next to sign in may have another account, and starts a look of their own.
       makeLook = undefined
+      making = false
       submit.disabled = false
       registerSubmit.disabled = false
       setStatus(message, error)
@@ -419,6 +424,9 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
     // `slots` is how many characters the account may have, which the select window counts against; `sex` is the
     // account's own gender, which a new character has until another is chosen.
     showCharacters(entries, canCreate, message = "", slots = 0, sex = "Male") {
+      // A message in answer to a new character says why there is none: the name and the look stay, to change them.
+      const refused = making && Boolean(message)
+      making = false
       makeLook ??= { sex: sex === "Female" ? "Female" : "Male", hair: 1, hairColor: 0 }
       login.hidden = true
       closed.hidden = true
@@ -475,10 +483,10 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       count.textContent = slots ? ui.characters.slotsUsed(entries.length, slots) : ""
       page = 0
       choose(shown[0])
-      closeMake()
+      if (!refused) closeMake()
       // With nobody to choose, Bifrost's own look goes straight to making the first one.
-      if (canCreate && !entries.length && !original("Select")) openMake()
-      setStatus(message)
+      if (!refused && canCreate && !entries.length && !original("Select")) openMake()
+      setStatus(message, refused)
     },
     hide() {
       login.hidden = true
