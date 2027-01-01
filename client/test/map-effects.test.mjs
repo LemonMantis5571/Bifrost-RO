@@ -383,6 +383,7 @@ test("an older waterfall is four sheets that run down, with spray at its foot", 
   assert.equal(placed(353).at(0).find(({ texture }) => texture.startsWith("waterfall")).texture, "waterfall31.tga")
   assert.ok(placed(354).at(0).some(({ texture, corners }) => texture === "waterfall32.tga" && corners[0] === corners[3]))
   assert.equal(width(355), 18)
+  assert.ok(placed(356).at(0).some(({ texture, corners }) => texture === "waterfall33.tga" && corners[0] === corners[3]))
   // OLD
 })
 

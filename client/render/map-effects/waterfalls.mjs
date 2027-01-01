@@ -154,5 +154,7 @@ export const waterfalls = {
   354: old({ dark: true, across: true }),
   // EF_WATERFALL_SMALL_T2.
   355: old({ small: true, dark: true }),
+  // EF_WATERFALL_SMALL_T2_90.
+  356: old({ small: true, dark: true, across: true }),
   // END
 }
