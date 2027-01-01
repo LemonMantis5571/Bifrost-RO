@@ -530,6 +530,19 @@ test("a sphere of fire stands about a character", () => {
   assert.equal(at(251).length, 0)
 })
 
+test("the lights of a strong character rise for as long as it is there, and go out above its head", () => {
+  const { at } = played(362)
+  const counts = Array.from({ length: 2000 }, (_, ticks) => at(ticks))
+  assert.ok(counts.slice(700).some(quads => quads.length > 1))
+  for (const quads of counts) {
+    for (const quad of quads) {
+      const up = middle(quad)[1]
+      assert.ok(up >= 0 && up < 30.2)
+      if (up > 25) assert.ok(quad.color[3] * 255 < 126)
+    }
+  }
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

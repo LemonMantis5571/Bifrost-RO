@@ -738,6 +738,7 @@ export const specialEffects = {
   348: { builtin: "light_sphere" }, // EF_LIGHTSPHERE
   359: { drawn: true }, // EF_BAT
   361: { builtin: "soul_destroyer", sound: `${fx}${monCall}` }, // EF_SOULBREAKER
+  362: { drawn: true }, // EF_LEVEL99_4
   363: { drawn: true, sound: `${fx}vallentine` }, // EF_VALLENTINE
   364: { drawn: true, sound: `${fx}vallentine` }, // EF_VALLENTINE2
   365: { builtin: "pressure_cross", sound: `${fx}${paPressure}` }, // EF_PRESSURE
