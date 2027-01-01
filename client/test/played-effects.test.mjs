@@ -188,6 +188,19 @@ test("a sparkle circles out of the ground, wider and higher, and another follows
   assert.deepEqual([100, 150, 250, 320].map(ticks => at(ticks).length), [1, 2, 1, 1])
 })
 
+test("sparkles rise about a character as a sphere, which is widest in its middle", () => {
+  const { at } = played(72)
+  // The first one is the highest.
+  const far = ticks => {
+    const [{ anchor: [x,, z] }] = at(ticks).sort((a, b) => b.anchor[1] - a.anchor[1])
+    return Math.hypot(x, z) * 5
+  }
+  near(far(94), 0.15 * 95)
+  assert.ok(far(50) < far(94) && far(140) < far(94))
+  assert.equal(at(100).length, 11)
+  assert.equal(at(251).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
