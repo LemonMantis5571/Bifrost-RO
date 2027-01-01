@@ -328,6 +328,37 @@ test("clicking a ware stops at the most a shop sells at once, as typing an amoun
   }
 })
 
+test("gear is bought one piece to a line, because the server gives a single piece for a line that asks for more", async () => {
+  const { state, session, sent, locale, assets } = game()
+  state.apply({ type: "parameter", values: { zeny: 1000000 } })
+  const shop = createShop({ state, locale, assets, session })
+  state.apply({ type: "shopBuy", items: [{ id: 501, price: 50, discount: 50, kind: 0 }, { id: 1201, price: 50, discount: 50, kind: 5 }] })
+  await drawn()
+  await put(shop, "Item 501", 3)
+  await put(shop, "Item 1201", 2)
+  button(shop, ui.shop.confirmBuy).click()
+  await drawn()
+  assert.deepEqual(sent, [["shopBuy", [{ id: 501, amount: 3 }, { id: 1201, amount: 1 }, { id: 1201, amount: 1 }]]])
+
+  // No more of it than a bag has room for.
+  await put(shop, "Item 1201", 5000)
+  button(shop, ui.shop.confirmBuy).click()
+  await drawn()
+  assert.equal(sent[1][1].length, 100)
+
+  state.apply({ type: "cashShopList", cashPoints: 1000, kafraPoints: 0, items: [{ id: 2201, price: 10, discount: 10, kind: 4 }] })
+  await drawn()
+  await put(shop, "Item 2201", 2)
+  button(shop, ui.shop.confirmBuy).click()
+  assert.deepEqual(sent[2], ["cashShopBuy", 0, [{ id: 2201, amount: 1 }, { id: 2201, amount: 1 }]])
+
+  state.apply({ type: "marketShopList", items: [{ id: 1201, kind: 5, price: 50, qty: 2 }] })
+  await drawn()
+  await put(shop, "Item 1201", 2)
+  button(shop, ui.shop.confirmBuy).click()
+  assert.deepEqual(sent[3], ["marketShopBuy", [{ id: 1201, amount: 1 }, { id: 1201, amount: 1 }]])
+})
+
 test("a shop opened by a script has no NPC to ask again, so its window closes after a purchase", async () => {
   const { state, session, sent, locale, assets } = game()
   const shop = createShop({ state, locale, assets, session })

@@ -1,5 +1,6 @@
 // NPC shops: first the choice between buying and selling, then the shop's goods with a basket, or the
 // player's items with what the shop pays for them.
+import { nonStackableKinds } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { el, fill } from "./dom.mjs"
 import { icon } from "./icons.mjs"
@@ -13,6 +14,8 @@ const money = zeny => ui.shop.price(zeny)
 // the server refuses the whole purchase (cashshop_buylist in cashshop.cpp).
 const mostBought = 30000
 const mostForCash = 99
+// The pieces of gear a bag has room for (INVENTORY_BASE_SIZE in mmo.hpp).
+const mostGear = 100
 
 function shopSubtitle(info) {
   if (info.locations?.length) return info.locations.join(" / ")
@@ -56,8 +59,22 @@ export function createShop({ state, locale, assets, session, onInspect }) {
     },
   })
 
+  const isGear = id => nonStackableKinds.has(state.shop?.items?.find(item => item.id === id)?.kind)
+  // The most of a ware the basket takes, where the shop sells `most` at once.
+  const room = (id, most) => {
+    if (!isGear(id)) return most
+    const others = [...basket].reduce((sum, [other, amount]) => (other !== id && isGear(other) ? sum + amount : sum), 0)
+    return Math.min(most, mostGear - others)
+  }
+  // What to ask the server for. Gear goes one piece to a line: a line that asks for more of it is taken for a forged
+  // packet and gives a single piece (npc_buylist and npc_cashshop_buylist in rAthena's npc.cpp).
+  const order = () => [...basket].flatMap(([id, amount]) => (isGear(id) ? Array.from({ length: amount }, () => ({ id, amount: 1 })) : [{ id, amount }]))
+
   // One more of a ware, by a click on it, up to the most there is.
-  const add = (key, max) => basket.set(key, Math.min(max, (basket.get(key) ?? 0) + 1))
+  const add = (key, max) => {
+    const amount = Math.min(max, (basket.get(key) ?? 0) + 1)
+    if (amount > 0) basket.set(key, amount)
+  }
 
   const stepper = (key, max, onChange) => {
     const input = el("input", { class: "input num", type: "number", min: 1, max, value: basket.get(key) })
@@ -165,13 +182,13 @@ export function createShop({ state, locale, assets, session, onInspect }) {
               const info = locale.item(item.id)
               const k = keyOf(item.id, cashTab)
               return ware(info, shopSubtitle(info), 0, el("span", { class: "price", textContent: ui.shop.points(item.discount || item.price) }),
-                () => { add(k, mostForCash); redraw() })
+                () => { add(k, room(k, mostForCash)); redraw() })
             })
             : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
         el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
           ...(basket.size ? [...basket].map(([k]) => {
             const id = Number(String(k).split(":")[0])
-            return ware(locale.item(id), ui.shop.points(priceOf(k)), 0, stepper(k, mostForCash, redraw))
+            return ware(locale.item(id), ui.shop.points(priceOf(k)), 0, stepper(k, room(k, mostForCash), redraw))
           }) : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
         el("div", { class: "shop-total" },
           el("div", {}, el("span", { textContent: ui.shop.total }), el("strong", { class: "num", textContent: ui.shop.points(total) })),
@@ -188,7 +205,7 @@ export function createShop({ state, locale, assets, session, onInspect }) {
           })
           session.mainCashShopBuy(spendKafra, items)
         } else {
-          session.cashShopBuy(spendKafra, [...basket].map(([id, amount]) => ({ id, amount })))
+          session.cashShopBuy(spendKafra, order())
         }
         basket = new Map()
         render()
@@ -218,18 +235,18 @@ export function createShop({ state, locale, assets, session, onInspect }) {
               const info = locale.item(item.id)
               const sub = item.qty > 0 ? ui.shop.stock(item.qty) : ui.shop.outOfStock
               return ware(info, sub, item.price, undefined,
-                item.qty > 0 ? () => { add(item.id, item.qty); redraw() } : undefined)
+                item.qty > 0 ? () => { add(item.id, room(item.id, item.qty)); redraw() } : undefined)
             })
             : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
         el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
-          ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, Math.max(1, stockOf(id)), redraw)))
+          ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, room(id, Math.max(1, stockOf(id))), redraw)))
             : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
         totals(total, { selling: false }))))
       if (hadFocus) search.focus()
       confirm.textContent = ui.shop.confirmBuy
       confirm.disabled = !basket.size || total > state.self.zeny
       confirm.onclick = () => {
-        session.marketShopBuy([...basket].map(([id, amount]) => ({ id, amount })))
+        session.marketShopBuy(order())
         basket = new Map()
         render()
       }
@@ -255,18 +272,18 @@ export function createShop({ state, locale, assets, session, onInspect }) {
             ? filtered.map(item => {
               const info = locale.item(item.id)
               return ware(info, shopSubtitle(info), item.discount || item.price, undefined,
-                () => { add(item.id, mostBought); redraw() })
+                () => { add(item.id, room(item.id, mostBought)); redraw() })
             })
             : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
         el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
-          ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, mostBought, redraw)))
+          ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, room(id, mostBought), redraw)))
             : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
         totals(total, { selling: false }))))
       if (hadFocus) search.focus()
       confirm.textContent = ui.shop.confirmBuy
       confirm.disabled = !basket.size || total > state.self.zeny
       confirm.onclick = () => {
-        session.shopBuy([...basket].map(([id, amount]) => ({ id, amount })))
+        session.shopBuy(order())
         basket = new Map()
         render()
       }
