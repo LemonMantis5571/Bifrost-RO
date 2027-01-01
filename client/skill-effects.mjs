@@ -737,6 +737,7 @@ export const specialEffects = {
   368: { builtin: "fury", sound: `${fx}${lkBerserk}` }, // EF_REDBODY (Frenzy)
   369: { effect: "twohand", sound: `${fx}knight_twohandquicken` }, // EF_LKCONCENTRATION
   372: { effect: "devil", drop: 0 }, // EF_DEVIL
+  373: { drawn: true }, // EF_DRAGONSMOKE
   386: { effect: "concentration", sound: `${fx}hunter_detecting` }, // EF_TRUESIGHT
   406: { effect: strSoulBurn }, // EF_SOULBURN
   407: { builtin: "soul_change", sound: `${fx}${pfSoulChange}` }, // EF_SOULCHANGE

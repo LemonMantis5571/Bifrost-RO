@@ -15,4 +15,6 @@ const chimney = (random, lasts) => {
 export const puffs = {
   // EF_SMOKE: one to four puffs at once.
   44: built({ lasts: 50 }, random => Array.from({ length: 1 + below(random, 4) }, () => chimney(random, 50))),
+  // EF_DRAGONSMOKE
+  373: built({ lasts: 50 }, random => [chimney(random, 50)]),
 }

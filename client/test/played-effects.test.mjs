@@ -450,6 +450,10 @@ test("the smoke of an NPC is one to four puffs, which rise and fade", () => {
   assert.ok(at(45)[0].alpha < at(30)[0].alpha)
 })
 
+test("the smoke of a dragon is a single puff", () => {
+  for (let seed = 0; seed < 10; seed++) assert.equal(played(373, { random: seeded(seed) }).at(10).length, 1)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
