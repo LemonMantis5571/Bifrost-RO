@@ -47,6 +47,7 @@ test("a mercenary's skills look and sound as a player's do", () => {
 const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   149: { targetShows: 310 }, // Sand Attack
+  307: { selfShows: 842 }, // Mr. Kim A Rich Man
   309: { selfShows: 842 }, // Drum on the Battlefield
   310: { selfShows: 842 }, // Ring of Nibelungen
   317: { selfShows: 843 }, // Dissonance

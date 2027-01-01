@@ -302,7 +302,7 @@ export const skillEffects = {
   289: { target: strDispell, element: "neutral", sound: `${fx}sage_spell breake` }, // Dispell
   // ---- Bard / Dancer / Clown / Gypsy ----
   306: { perform: true, sound: `${fx}${bdLullaby}` }, // Lullaby
-  307: { perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
+  307: { selfShows: 842, perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
   308: { perform: true, sound: `${fx}${bdChaos}` }, // Eternal Chaos
   309: { selfShows: 842, perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
   310: { selfShows: 842, perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
