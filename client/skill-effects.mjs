@@ -305,7 +305,7 @@ export const skillEffects = {
   307: { perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
   308: { perform: true, sound: `${fx}${bdChaos}` }, // Eternal Chaos
   309: { selfShows: 842, perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
-  310: { perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
+  310: { selfShows: 842, perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
   311: { perform: true, sound: `${fx}${bdLoki}` }, // Loki's Veil
   312: { perform: true, sound: `${fx}${bdAbyss}` }, // Into the Abyss
   313: { perform: true, sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
