@@ -80,6 +80,19 @@ test("the burning stones are a slower film of nine pictures, and fainter than fi
   assert.ok(at(0)[0].color[0] < placed(690).at(0)[0].color[0])
 })
 
+test("smoke begins after fifty ticks, rises above its chimney, fades and starts again", () => {
+  const { at } = placed(44, {}, () => 0.5)
+  const run = ticks => { let quads; for (let tick = ticks - 10; tick <= ticks; tick++) quads = at(tick); return quads }
+  assert.equal(at(0).length, 0)
+  assert.equal(run(45).length, 0)
+  const young = run(55)
+  assert.equal(young.length, 2, "one to three puffs show")
+  const old = run(95)
+  assert.ok(old[0].anchor[1] > young[0].anchor[1] && young[0].anchor[1] > 9 / 5)
+  assert.ok(old[0].alpha < young[0].alpha)
+  assert.ok(run(105)[0].anchor[1] < old[0].anchor[1], "it starts at the chimney again")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

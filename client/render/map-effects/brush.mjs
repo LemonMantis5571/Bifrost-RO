@@ -71,6 +71,10 @@ export class Brush {
   }
 }
 
+// A whole number from 0 up to, but without, `range`.
+export const below = (random, range) => Math.floor(random() * range)
+export const turned = degrees => degrees * Math.PI / 180
+
 // The files of a film: a name and a number of two digits.
 export const numbered = (name, count, type, first = 1) => Array.from({ length: count }, (_, index) => `${name}${String(index + first).padStart(2, "0")}.${type}`)
 
