@@ -65,6 +65,13 @@ test("a red torch is a film of thirteen pictures on a square that faces the came
   assert.deepEqual([at(5), at(6), at(77), at(78)].map(([quad]) => quad.texture), ["torch_red01.bmp", "torch_red02.bmp", "torch_red13.bmp", "torch_red01.bmp"])
 })
 
+test("a torch of another colour has its own film, and 20 units to a corner when the map gives no size", () => {
+  const { at } = placed(691)
+  at(0)
+  assert.equal(at(6)[0].texture, "torch_green02.bmp")
+  assert.ok(Math.abs(at(6)[0].corners[3] - 20 / Math.SQRT2 / 5) < 1e-9)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
