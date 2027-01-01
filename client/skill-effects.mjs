@@ -735,6 +735,7 @@ export const specialEffects = {
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY
   521: { effect: "concentration", sound: `${fx}ef_beginspell` }, // EF_DOUBLECASTBODY
+  563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP
   608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
   609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL

@@ -99,6 +99,10 @@ test("the server can make a character small or large, slowly or when it comes in
   assert.deepEqual([specialEffects[422], specialEffects[423]], [{ size: 1.5, sizeFor: 750 }, { size: 1.5 }])
 })
 
+test("the quake of an NPC lasts a hundred ticks", () => {
+  assert.deepEqual(specialEffects[563], { quake: 0.25, quakeFor: 1667 })
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has those files and sounds", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -1404,7 +1404,7 @@ export class Scene {
         if (look.later && actor) this.#afterwards(look.later, actor, now)
         for (const [after, sound] of look.soundsLater ?? []) this.later.push({ at: now + after, run: time => this.#sound(`${sound}.wav`, soundAt, time) })
         if (look.quake && look.quakeAt) this.later.push({ at: now + look.quakeAt, run: time => this.camera.shake(look.quake, 380, time) })
-        else if (look.quake) this.camera.shake(look.quake, 380, now)
+        else if (look.quake) this.camera.shake(look.quake, look.quakeFor ?? 380, now)
         if (look.sound) this.#sound(`${look.sound}.wav`, soundAt, now)
         break
       }
