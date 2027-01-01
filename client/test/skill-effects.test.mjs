@@ -65,6 +65,7 @@ const numbered = {
   328: { selfShows: 844 }, // Please Don't Forget Me
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
+  403: { selfShows: 505 }, // Memorize
   483: { groundShows: 223 }, // Ganbantein
   485: { targetShows: 518 }, // Cart Termination
   487: { selfShows: 843 }, // Longing for Freedom

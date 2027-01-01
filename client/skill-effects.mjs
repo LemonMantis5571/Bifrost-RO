@@ -357,7 +357,7 @@ export const skillEffects = {
   400: { hitBuiltin: "napalm_hit", element: "ghost", sound: `${fx}ef_napalmbeat` }, // Napalm Vulcan
   401: { castAura: "beginspell", castFlash: true, sound: `${fx}${monCall}` }, // Zen (EF_PORTAL5 golden body flash + EF_BEGINSPELL)
   402: { target: "mentalbreak", sound: `${fx}sage_spell breake` }, // Mind Breaker
-  403: { self: "concentration", sound: `${fx}ef_beginspell` }, // Memorize
+  403: { selfShows: 505 }, // Memorize
   404: { element: "water", area: true }, // Wall of Fog / Blinding Mist
   405: { sound: `${fx}hun_anklesnare`, area: true }, // Fiber Lock / Spider Web
   406: { selfBuiltin: "meteor_assault", noAura: true, sound: `${fx}${ascMeteor}`, soundAtCaster: true }, // Meteor Assault
@@ -773,6 +773,7 @@ export const specialEffects = {
   474: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE2
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY
+  505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE
   518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
   521: { effect: "concentration", sound: `${fx}ef_beginspell` }, // EF_DOUBLECASTBODY
   561: { drawn: true }, // EF_BIG_PORTAL
