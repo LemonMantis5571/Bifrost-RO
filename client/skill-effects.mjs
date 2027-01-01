@@ -834,6 +834,7 @@ const likePlayers = {
   8219: 257, // Defending Aura
   8220: 249, // Guard
   8221: 255, // Sacrifice
+  8222: 74, // Magnificat
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
