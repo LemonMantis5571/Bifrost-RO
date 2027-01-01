@@ -2,6 +2,18 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.19 — 2027-01-01
+
+Happy New Year! Thank you, @onlynyans, for the Acolyte's skills, which were compared one by one with recordings of the original client.
+
+- **Heal Shows How Much It Heals.** A white pillar below 200, a green one from 200, one with a ring around the feet from 2,000, and a taller and brighter one from 4,000. On the undead it is white.
+- **Warp Portal Opens.** White rings run outwards for two seconds, then the violet portal appears, each with its sound. Before, it looked the same from start to end, and someone who came by later saw a closed one.
+- **Blessing and AGI.** Blessing has its two angels, blue light and small stars. Increase AGI lifts the words AGI UP! among white streaks, and Decrease AGI shows SLOW.
+- **Ruwach and Aqua Benedicta.** Ruwach's blue light is larger and circles further out. Aqua Benedicta gathers its lights behind the character instead of over it.
+- **Hits You Can See and Hear.** Heal on the undead, and Ruwach when it finds someone, end with a ring of light, coloured rays and hit sounds. Holy Light lands with one of four hit sounds instead of the sound of Soul Strike.
+- **Signum Crucis, Angelus and Cure.** Signum Crucis bursts into white rays half a second after its cross. All three are drawn a little higher, as they should be.
+- **A Setup Video.** The README on GitHub shows the whole setup with the desktop app in two minutes, from the download to the first monster.
+
 ## v0.11.18 — 2026-12-31
 
 Thank you, @onlynyans, for both changes in this release, each checked against recordings of the original client or in the game itself.
