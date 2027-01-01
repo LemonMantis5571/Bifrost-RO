@@ -78,6 +78,18 @@ const pale = [100, 100, 255]
 // Where twenty columns stand to outline a heart, to the right of its middle and away from whoever looks, in steps of 0.27 units.
 const heart = [[0, 37], [-13, 44], [-29, 48], [-46, 42], [-56, 26], [-57, 6], [-51, -12], [-40, -26], [-25, -38], [-10, -47], [0, -60], [11, -47], [26, -38], [41, -26], [52, -12], [58, 6], [57, 26], [47, 42], [30, 48], [14, 44]]
 
+// Three low bands that spread over the ground from a place, one after another, and begin again as soon as they have faded, for two seconds.
+// `tick` counts from 1.
+const turnTicks = 29
+function ripples(brush, file, at, tick, { color, until = 120, faint = 1 }) {
+  for (const nth of [0, 1, 2]) {
+    const age = tick - nth * 10, turn = Math.floor((age - 1) / turnTicks), now = age - turn * turnTicks
+    if (age <= 0 || (turn > 0 && nth * 10 + turn * turnTicks > until)) continue
+    const alpha = (24 * Math.min(9, now) - 15 * Math.max(0, now - 14)) * faint, long = 6 * sine(Math.min(90, now * 9))
+    leaning(brush, file, at, { angle: nth * 25, out: now / 2, lean: nth + 2, up: 2, height: () => long, color: [...color, alpha], added: true })
+  }
+}
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -128,4 +140,6 @@ export const crowns = {
       })
     },
   },
+  // EF_READYPORTAL2
+  316: { lasts: 200, pictures: ["ring_blue.tga"], draw: (brush, { at }, state, ticks) => ripples(brush, "ring_blue.tga", at, Math.floor(ticks) + 1, { color: [255, 255, 255] }) },
 }

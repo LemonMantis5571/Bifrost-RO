@@ -342,6 +342,16 @@ test("a couple's cast draws a heart, which faces the camera and stays where it w
   assert.equal(at(60).length, 400)
 })
 
+test("a portal gets ready with ripples that spread over the ground, for two seconds", () => {
+  const { at } = played(316)
+  assert.deepEqual([5, 15, 25].map(ticks => at(ticks).length), [20, 40, 60])
+  near(footOf(at(9)), 5)
+  near(alphaOf(at(9)), 216)
+  assert.ok(topOf(at(25)) < 3, "flat")
+  assert.ok(at(100).length > 0)
+  assert.equal(at(160).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
