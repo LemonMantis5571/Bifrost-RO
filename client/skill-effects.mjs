@@ -839,6 +839,7 @@ const likePlayers = {
   8232: 6, // Provoke
   8234: 30, // Decrease AGI
   8236: 76, // Lex Divina
+  8238: 73, // Kyrie Eleison
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
