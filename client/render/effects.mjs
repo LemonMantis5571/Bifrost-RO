@@ -1263,6 +1263,17 @@ export class Effects {
     }
   }
 
+  // The cones of light of a cast (`flareCones`), `size` times as tall.
+  #emitFlares(quads, origin, camera, texture, cones, { color, share = 1, size = 1 }) {
+    for (const { foot, lean, height, turn, seen } of cones) {
+      const side = lean * Math.PI / 180
+      this.#emitCylinder(quads, origin, texture, {
+        bottomRadius: foot, topRadius: foot + height * size * Math.sin(side), height: height * size * Math.cos(side), spin: turn * Math.PI / 180,
+        sides: 20, around: camera, color: [...color, seen * share], blend: [5, 2], glow: false,
+      })
+    }
+  }
+
   // The pale pillar of light that shoots up behind someone who drinks a strong potion. It stays `lasts` milliseconds and
   // grows by `rise` cells a second.
   #emitPillar(quads, origin, age, { lasts, rise }) {
@@ -2026,59 +2037,60 @@ export class Effects {
       }
       case "asura_champ":
       case "asura_monk": {
-        // Official RO EF_BEGINASURA11 (Champion, ID 510) & EF_BEGINASURA (Monk, ID 328):
-        // 1) Twin white flaring ring_white cylinders (800ms, bottom 1, top 4.5 & 2.5)
-        // 2) Horizontal row of 6 dark-ink calligraphy kanji (asura11..16 or asura1..6), staggered 100ms apart,
-        //    each slamming in with 3 echoes (150ms apart, alpha 1 / 0.75 / 0.5) then expanding and fading out!
-        const dur = 2150
-        if (age >= dur) { effect.done = true; return }
+        // Asura Strike, from the moment its cast begins: six characters come up one after the other, 20 ticks apart (60 a second), and
+        // move along with the caster. Each is ten pictures on top of each other that darken within 20 ticks. The nine larger ones
+        // then fade, which looks like a black burst that shrinks to the character. The last one stays until tick 140, and then
+        // grows a little and fades. The Champion's pictures are clouds with the character cut out, so the ground shows through it.
+        // The white light goes on long after the strike.
         const champ = effect.name === "asura_champ"
-        if (age < 800) {
-          const t = age / 800
-          const alpha = age < 200 ? age / 200 : age > 600 ? (800 - age) / 200 : 1
-          const ringWhite = this.#effectTex("ring_white.tga") ?? this.swirl
-          this.#emitCylinder(quads, origin, ringWhite, {
-            bottomRadius: 0.8, topRadius: 0.6 + t * 3.4, height: 2.6, sides: 20,
-            color: [1, 1, 1, alpha * 0.9], blend: [5, 2],
-          })
-          this.#emitCylinder(quads, origin, ringWhite, {
-            bottomRadius: 0.8, topRadius: 0.5 + t * 1.9, height: 3.2, sides: 20,
-            color: [1, 1, 1, alpha * 0.75], blend: [5, 2],
-          })
+        const ticks = age / flareTicks
+        if (ticks >= 350) { effect.done = true; return }
+        this.#emitFlares(quads, origin, camera, this.#effectTex("ring_white.tga"), flareCones(ticks, 350), { color: [1, 1, 1] })
+        const right = [camera.view[0], camera.view[4], camera.view[8]]
+        for (let index = 0; index < 6; index++) {
+          const lived = ticks - 1 - index * 20
+          const picture = this.#effectTex(`asura${(champ ? 11 : 1) + index}.tga`)
+          if (lived <= 0 || lived >= 190 || !picture) continue
+          const across = (index - 2.5) * (champ ? 3.2 : 2.4)
+          const center = origin.map((value, axis) => value + right[axis] * across + (axis === 1 ? 6 : 0))
+          const reach = (champ ? 4.8 : 3.6) - 0.02 * Math.min(49, lived)
+          const grown = lived > 140 ? 1.01 ** (lived - 140) : 1
+          for (let layer = 1; layer <= 10; layer++) {
+            const full = Math.min(13 * Math.min(19, lived), 50 + 20 * layer)
+            const seen = layer < 10 ? full - 5 * Math.max(0, lived - 19) : full - 5 * Math.max(0, lived - 140)
+            if (seen <= 0) continue
+            const half = (reach * grown + (10 - layer) * 0.6) * Math.SQRT1_2
+            const shade = champ ? 10 / 255 : 0
+            for (const strength of champ && layer === 10 ? [0.5, 1] : [1]) {
+              this.#emitBillboard(quads, center, camera, picture, {
+                hw: half, color: [shade, shade, shade, Math.min(1, seen / 255) * strength], blend: [5, 6], discardBlack: false, glow: false,
+              })
+            }
+          }
         }
-        const view = camera.view
-        const right = [view[0], view[4], view[8]]
-        const baseIdx = champ ? 11 : 1
-        const offsets = champ ? [-4.2, -2.52, -0.84, 0.84, 2.52, 4.2] : [-3.3, -1.98, -0.66, 0.66, 1.98, 3.3]
-        const big = champ ? 1.55 : 1.3
-        const mid = champ ? 0.82 : 0.68
-        const endSize = champ ? 1.3 : 1.05
-        for (let i = 0; i < 6; i++) {
-          const tex = this.#effectTex(`asura${baseIdx + i}.tga`)
-          if (!tex) continue
-          const sx = offsets[i]
-          const center = [origin[0] + right[0] * sx, origin[1] + 2.6, origin[2] + right[2] * sx]
-          // Phase 1: 3 staggered slam-in echoes (0ms, 150ms, 300ms), 1200ms each, dark ink normal alpha blend.
-          for (let d = 0; d < 3; d++) {
-            const p1 = age - (i * 100 + d * 150)
-            if (p1 < 0 || p1 >= 1200) continue
-            const t = p1 / 1200
-            const ease = 1 - (1 - t) ** 3
-            const size = big + (mid - big) * ease
-            const alpha = Math.min(1, t * 5) * Math.max(0.2, 1 - d * 0.25)
-            this.#emitBillboard(quads, center, camera, tex, {
-              hw: size, hh: size, color: [0.08, 0.08, 0.1, alpha], blend: [5, 6], discardBlack: false,
-            })
+        return
+      }
+      case "asura_hit": {
+        // Asura Strike on its target: 96 thin streaks fly outwards in all directions, 1.8 cells above the feet. Each waits 10 to 35
+        // ticks, shows from its tenth tick on and is gone 30 ticks later.
+        const ticks = age / flareTicks
+        if (ticks >= 90) { effect.done = true; return }
+        const streak = this.#effectTex("lens1.tga")
+        if (!streak) return
+        for (let index = 0; index < 96; index++) {
+          const lived = ticks - 10 - scatter(index, 1) * 25
+          const seen = lived <= 20 ? (lived - 10) * 15 : 150 - (lived - 20) * 5
+          if (lived <= 10 || seen <= 0) continue
+          const heading = scatter(index, 2) * 2 * Math.PI, rise = scatter(index, 3) * 2 * Math.PI
+          const point = (along, aside) => {
+            const out = Math.cos(rise) * along - Math.sin(rise) * aside
+            return [origin[0] + Math.cos(heading) * out, origin[1] + 1.8 + Math.sin(rise) * along + Math.cos(rise) * aside, origin[2] + Math.sin(heading) * out]
           }
-          // Phase 2: expand & fade out (1200..1600ms after kanji's delayStart).
-          const p2 = age - (1200 + i * 100)
-          if (p2 >= 0 && p2 < 400) {
-            const t = p2 / 400
-            const size = mid + (endSize - mid) * t
-            this.#emitBillboard(quads, center, camera, tex, {
-              hw: size, hh: size, color: [0.08, 0.08, 0.1, 1 - t], blend: [5, 6], discardBlack: false,
-            })
-          }
+          const middle = -2 + 0.6 * lived
+          quads.push({
+            texture: streak, anchor: origin, blend: [5, 2], discardBlack: true, glow: false, color: [1, 1, 1, seen / 255],
+            corners: [...point(middle + 3.36, -0.14), ...point(middle + 3.36, 0.14), ...point(middle - 3.36, -0.14), ...point(middle - 3.36, 0.14)],
+          })
         }
         return
       }
@@ -3159,13 +3171,7 @@ export class Effects {
     for (const layer of effect.layers) {
       const texture = this.#effectTex(layer.texture)
       if (layer.flares) {
-        for (const { foot, lean, height, turn, seen } of flareCones(age / flareTicks, duration / flareTicks)) {
-          const side = lean * Math.PI / 180
-          this.#emitCylinder(quads, origin, texture, {
-            bottomRadius: foot, topRadius: foot + height * Math.sin(side), height: height * Math.cos(side), spin: turn * Math.PI / 180,
-            sides: 20, around: camera, color: [...layer.color, seen * (this.auraShare ?? 1)], blend: [5, 2],
-          })
-        }
+        this.#emitFlares(quads, origin, camera, texture, flareCones(age / flareTicks, duration / flareTicks), { color: layer.color, share: this.auraShare ?? 1 })
         continue
       }
       this.#emitCylinder(quads, origin, texture, {

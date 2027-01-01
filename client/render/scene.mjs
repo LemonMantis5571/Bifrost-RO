@@ -1135,8 +1135,7 @@ export class Scene {
           source?.attack(target?.position(now), now, event.attackMotion, event.skill)
         }
         const hits = Math.max(1, event.hits || 1)
-        const isChamp = source?.look?.job === 4016
-        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, extra)
+        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name, at, extra)
         const casterOnce = primary && (!event.skill || this.#onceFx(`c:${event.source}:${event.skill}`, now, 240))
         if (casterOnce) {
           if (effect?.self && !effect.selfOnUse && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) {
@@ -1305,8 +1304,7 @@ export class Scene {
         if (effect?.notifyOnly && event.ok === false) break
         if (!effect?.noUseMotion && !effect?.impactOnly) source?.skillMotion(now, { skill: event.skill, towards: target && target !== source ? target.position(now) : undefined })
         if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#heal(target, event.amount, false, now)
-        const isChamp = source?.look?.job === 4016
-        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, { start: now, ...extra })
+        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name, at, { start: now, ...extra })
         if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now, drop: effect.drop })
         else if (effect?.target && unit) this.effects.play(effect.target, this.#spot(unit), { start: now, drop: effect.drop })
         if (effect?.impactOnly && !effect.groundSound && target && event.ok !== false) {
@@ -1582,6 +1580,13 @@ export class Scene {
         caster?.cast(now, event.duration)
         const handles = []
         const look = skillLook(event.skill)
+        // What a cast sets off even when it takes no time, and what a finished cast leaves running. Asura Strike has one look for the
+        // Monk and one for the Champion.
+        if (caster && look?.castBuiltin) {
+          const name = look.castBuiltin === "asura" ? (caster.look?.job >= 4016 ? "asura_champ" : "asura_monk") : look.castBuiltin
+          const playing = this.effects.playBuiltin(name, this.#follow(caster), { start: now })
+          if (event.duration > 0) handles.push({ stop: () => playing?.stop?.(), finish() {} })
+        }
         if (caster && event.duration > 0) {
           // Classic RO skill-name shout above the caster's head ("Zen !!", "Guillotine Fist !!", etc.).
           const skillName = this.locale.skill(event.skill)?.name

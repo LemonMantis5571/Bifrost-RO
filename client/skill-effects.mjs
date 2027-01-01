@@ -272,15 +272,15 @@ export const skillEffects = {
   257: { selfBuiltin: "defender_shield" }, // Defender
   // ---- Monk / Champion ----
   258: { self: "twohand", sound: `${fx}knight_twohandquicken` }, // Spear Quicken
-  261: { castAura: "beginspell", sound: `${fx}${monCall}` }, // Summon Spirit Sphere
+  261: { sound: `${fx}${monCall}` }, // Summon Spirit Sphere
   262: { selfBuiltin: "absorb", sound: `${fx}${monAbsorb}` }, // Absorb Spirit Sphere
   263: { hitBuiltin: "hit_normal" }, // Raging Trifecta Blow / Triple Attack
   264: { selfBuiltin: "white_pulse", sound: `${fx}ef_teleportation` }, // Body Relocation / Snap
   266: { hitBuiltin: "hit_asura", sound: `${fx}${monOccult}` }, // Occult Impaction
   267: { projectile: "projectile_spirit", hitBuiltin: "hit_normal", sound: `${fx}${monThrow}` }, // Throw Spirit Sphere
   268: { selfBuiltin: "steelbody", sound: `${fx}${monSteel}`, quake: 0.3 }, // Mental Strength / Steel Body
-  270: { castAura: "beginspell", selfBuiltin: "fury", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
-  271: { castAura: "beginspell", selfBuiltin: "asura", hitBuiltin: "hit_asura", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
+  270: { selfBuiltin: "fury", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
+  271: { noAura: true, noGenericHit: true, castBuiltin: "asura", targetBuiltin: "asura_hit", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
   272: { hitBuiltin: "hit_normal", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
   273: { hitBuiltin: "hit_asura", sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
   // ---- Sage / Professor ----
@@ -351,7 +351,7 @@ export const skillEffects = {
   398: { castAccent: "bash_column", castSound: `${fx}${lkHeadCrush}`, hit: "cwound", hitBuiltin: "hit_normal", hitSound: "_enemy_hit_normal1", noGenericHit: true }, // Head Crush
   399: { castAccent: "bash_column", castSound: `${fx}\uBE44\uD2B8 \uC870\uC778\uD2B8`, hit: "cwound", hitBuiltin: "hit_normal", hitSound: "_enemy_hit_normal1", noGenericHit: true }, // Joint Beat
   400: { hitBuiltin: "napalm_hit", element: "ghost", sound: `${fx}ef_napalmbeat` }, // Napalm Vulcan
-  401: { castAura: "beginspell", castFlash: true, sound: `${fx}${monCall}` }, // Zen (EF_PORTAL5 golden body flash + EF_BEGINSPELL)
+  401: { castFlash: true, sound: `${fx}${monCall}` }, // Zen (EF_PORTAL5 golden body flash + EF_BEGINSPELL)
   402: { target: "mentalbreak", sound: `${fx}sage_spell breake` }, // Mind Breaker
   403: { self: "concentration", sound: `${fx}ef_beginspell` }, // Memorize
   404: { element: "water", area: true }, // Wall of Fog / Blinding Mist

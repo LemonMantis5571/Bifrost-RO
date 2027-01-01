@@ -205,7 +205,10 @@ export class Actor {
     this.cell = { ...cell }
     this.path = undefined
     this.stopPerformance()
-    if (!this.dead) this.setState("idle", now)
+    if (this.dead) return
+    // Asura Strike puts the character behind the target, in the fighting stance.
+    if (this.struckAt !== undefined && now - this.struckAt < 1000) this.#ready(now)
+    else this.setState("idle", now)
   }
 
   setState(state, now) {
@@ -353,6 +356,7 @@ export class Actor {
     if (facing !== undefined) this.direction = facing
     this.sitting = false
     this.sonicBlow = undefined
+    this.struckAt = this.kind === "player" && skill === 271 ? now : undefined
     if (this.kind === "player" && skill && !attackActionSkills.has(skill)) {
       this.attackSlice = undefined
       if (!idleActionSkills.has(skill)) this.#play(pickupActionSkills.has(skill) ? "pick" : "skill", now, Math.min(motion || 520, 580))

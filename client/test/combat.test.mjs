@@ -469,6 +469,37 @@ test("effect sprites such as emotes keep crisp pixels with the same switch, and 
   assert.ok(effects.quads(scene.camera, 5100).every(quad => !quad.sharp))
 })
 
+test("Asura Strike: a cast without a delay shows the characters, they move with the caster, and the fighting stance follows", async t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  const monk = scene.actors.get(1)
+  monk.kind = "player"
+  const cast = duration => ({ type: "cast", source: 1, target: 2, skill: 271, duration, element: 0, x: 0, y: 0 })
+  const strikes = () => scene.effects.playing.filter(effect => /^asura_(monk|champ)$/.test(effect.name) && !effect.done)
+  for (const [job, name] of [[15, "asura_monk"], [4016, "asura_champ"]]) {
+    scene.effects.playing = []
+    monk.look = { ...monk.look, job }
+    scene.handle(cast(0), 1000)
+    assert.deepEqual(strikes().map(effect => effect.name), [name])
+  }
+  scene.effects.playing = []
+  scene.handle(cast(1000), 1000)
+  scene.effects.quads(scene.camera, 1100)
+  await new Promise(resolve => setTimeout(resolve))
+  const written = now => scene.effects.quads(scene.camera, now).filter(quad => quad.blend[1] === 6).map(quad => quad.anchor)
+  const before = written(1900)
+  assert.ok(before.length > 0)
+  scene.handle({ type: "attack", source: 1, target: 2, skill: 271, damage: 100, hits: 1, attackMotion: 400 }, 2000)
+  const { x, y } = monk.position(2000)
+  scene.handle({ type: "jump", id: 1, position: { x: x + 3, y } }, 2010)
+  assert.equal(strikes().length, 1, "the strike does not end them")
+  assert.ok(Math.abs(written(2020)[0][0] - before[0][0] - 3) < 0.01, "they follow the slide")
+  assert.equal(monk.state, "ready")
+  scene.handle(cast(1000), 20000)
+  scene.handle({ type: "castCancel", id: 1 }, 20100)
+  assert.equal(strikes().filter(effect => effect.start >= 20000).length, 0, "a broken cast ends them")
+})
+
 test("every effect the client draws itself keeps whole shapes from its first moment to its last", async t => {
   const { scene } = skillScene(t)
   const { effects } = scene
