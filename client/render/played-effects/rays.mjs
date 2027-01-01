@@ -13,6 +13,27 @@ const burst = (random, lasts, [least, more]) => Array.from({ length: 20 }, () =>
   }
 })
 
+// Two times four slashes of light on the ground that run outwards from where a character stood and stand up a little, a quarter of a second
+// after the spell. Each is three panels a degree apart, and the one in the middle is higher and brighter.
+/** @returns {import("../ticked-effect.mjs").Kind} */
+const slashes = ({ picture, begins, high }) => ({
+  lasts: begins + 40,
+  pictures: [picture],
+  stays: true,
+  draw(brush, { at }, state, ticks) {
+    const age = Math.floor(ticks) + 1 - begins
+    if (age <= 0) return
+    const from = 1 + age, to = from + 2 + 2 * age, up = Math.min(4, high + 0.4 * age), alpha = 5 * Math.min(7, age) - 2 * Math.max(0, age - 9)
+    for (let nth = 0; nth < 8; nth++) {
+      for (const aside of [-1, 0, 1]) {
+        const turn = turned(nth * 45 + aside), [near, far, light] = aside ? [0.1, 0.4, alpha / 3] : [0.2, 1, alpha]
+        const point = (out, height) => moved(at, Math.cos(turn) * out, height, Math.sin(turn) * out)
+        brush.panel(picture, [...point(from, up * near), ...point(to, up * far), ...point(from, 0), ...point(to, 0)], { at, color: [255, 255, 255, light] })
+      }
+    }
+  },
+})
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const rays = {
   // EF_BASH, with a round light behind them.
@@ -61,4 +82,6 @@ export const rays = {
       }
     },
   },
+  // EF_KAIZEL
+  590: slashes({ picture: "magic_blue.tga", begins: 15, high: 1.5 }),
 }

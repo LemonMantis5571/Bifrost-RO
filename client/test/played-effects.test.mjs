@@ -695,6 +695,19 @@ test("the bubbles of Hatred come four at a time, flash on their way up and are g
   assert.equal(at(134).length, 0)
 })
 
+test("the slashes of Kaizel run outwards and fade", () => {
+  const { at } = played(590)
+  assert.equal(at(14).length, 0)
+  const begun = at(16)
+  assert.equal(begun.length, 24)
+  const reach = quads => Math.max(...quads.map(quad => Math.hypot(quad.corners[9], quad.corners[11]))) * 5
+  near(reach(begun), 9)
+  assert.equal(alphaOf(begun), 10)
+  assert.equal(alphaOf(at(21)), 35)
+  assert.ok(reach(at(21)) > 20)
+  assert.equal(at(42).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

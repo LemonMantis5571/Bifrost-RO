@@ -404,7 +404,7 @@ export const skillEffects = {
   460: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Hunter Spirit
   461: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Soul Linker Spirit
   494: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
-  462: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaizel
+  462: { targetShows: [543, 590], element: "holy", sound: `${fx}priest_resurrection` }, // Kaizel
   463: { targetShows: 543, element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
   464: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaupe
   465: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
@@ -784,6 +784,7 @@ export const specialEffects = {
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP
+  590: { drawn: true }, // EF_KAIZEL
   599: { tint: { color: [250, 250, 100], after: 83, lasts: 350, every: 2 }, soundsLater: [[83, `${fx}ef_beginspell`]] }, // EF_SHRINK
   608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
   609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL

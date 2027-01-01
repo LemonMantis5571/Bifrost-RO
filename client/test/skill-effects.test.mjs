@@ -67,6 +67,7 @@ const numbered = {
   330: { selfShows: 840 }, // Service for You
   403: { selfShows: 505 }, // Memorize
   434: { targetShows: 543 }, // Hatred of the Sun, Moon and Stars
+  462: { targetShows: [543, 590] }, // Kaizel
   463: { targetShows: 543 }, // Kaahi
   479: { targetShows: 500 }, // Full Chemical Protection
   482: { targetShows: 521 }, // Double Casting
@@ -93,6 +94,7 @@ test("a skill shows the numbered effects of the original client", () => {
 // What a skill sounds like, where its effects do not say it already.
 const heard = {
   434: "effect/t_\uB4F1\uB85D", // Hatred of the Sun, Moon and Stars
+  462: "effect/priest_resurrection", // Kaizel
   482: "effect/\uB9C8\uBC95\uB825 \uC99D\uD3ED", // Double Casting
   487: "effect/ac_concentration", // Longing for Freedom
   489: "effect/priest_slowpoison", // Tarot Card of Fate
