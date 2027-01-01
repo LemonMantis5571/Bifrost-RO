@@ -94,8 +94,9 @@ test("an effect with a file of its own plays it, and its sounds on time", () => 
   }
 })
 
-test("the server can make a character small, slowly or when it comes into view", () => {
+test("the server can make a character small or large, slowly or when it comes into view", () => {
   assert.deepEqual([specialEffects[420], specialEffects[421]], [{ size: 0.5, sizeFor: 750 }, { size: 0.5 }])
+  assert.deepEqual([specialEffects[422], specialEffects[423]], [{ size: 1.5, sizeFor: 750 }, { size: 1.5 }])
 })
 
 const gameRoot = process.env.BIFROST_GAME_ASSETS

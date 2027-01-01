@@ -755,6 +755,8 @@ export const specialEffects = {
   409: { builtin: "meteor_assault", sound: `${fx}${ascMeteor}` }, // EF_SOULBREAKER2
   420: { size: 0.5, sizeFor: 750 }, // EF_BABYBODY: the server makes a character small
   421: { size: 0.5 }, // EF_BABYBODY2: one that is small comes into view
+  422: { size: 1.5, sizeFor: 750 }, // EF_GIANTBODY: as much larger as a small one is smaller, which is Bifrost's own measure
+  423: { size: 1.5 }, // EF_GIANTBODY2: one that is large comes into view
   440: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO2
   450: { builtin: "granddarkness", sound: `${fx}cru_grand cross`, quake: 0.35 }, // EF_GRANDCROSS2 (Grand Darkness)
   456: { builtin: "powerup", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_AGIUP (MVP Power Up)
