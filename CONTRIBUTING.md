@@ -24,7 +24,7 @@ The first start gets the bridge and the rAthena image and asks for the install f
 1. Branch from `main`.
 2. Keep each pull request to one change, with tests for the behaviour it adds or fixes.
 3. Run `npm test`. For changes to sign-in, sessions or packets, also run the live test: `docker compose up -d --build --wait`, then `npm run test:rathena`.
-4. For anything visible in the game, check it in a running game and add a screenshot to the pull request. Screenshots may show game art; keep them in the pull request, never in the repository. The README's pictures in `docs/media/` are the one exception, chosen by the maintainer.
+4. For anything visible in the game, check it in a running game and add a screenshot to the pull request. Screenshots may show game art; keep them in the pull request, never in the repository. The README's pictures in `docs/media/` are the one exception, chosen by the maintainer. The README's setup video is a GitHub attachment, because GitHub shows a committed video only as a download: to replace it, drop the new file into any comment box on GitHub and put the link it makes in the README, on a line of its own.
 
 ## Pull request checklist
 
