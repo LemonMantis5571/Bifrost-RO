@@ -142,5 +142,7 @@ export const waterfalls = {
   },
   // EF_WATERFALL, on the trunk of Yggdrasil and in Nidhoggur's nest.
   349: old(),
+  // EF_WATERFALL_90, on Jawaii.
+  350: old({ across: true }),
   // END
 }
