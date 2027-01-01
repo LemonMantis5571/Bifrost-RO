@@ -126,6 +126,7 @@ const drawn = {
   843: [[0, "effect/ef_beginspell"]],
   844: [[0, "effect/ef_beginspell"]],
   845: [[0, "effect/ef_beginspell"]],
+  848: [],
 }
 
 const heardOf = look => [...(look.sound ? [[0, look.sound]] : []), ...(look.soundsLater ?? [])].map(([ms, sound]) => [Math.round(ms * 60 / 1000), sound])
@@ -159,6 +160,7 @@ const colours = {
   599: { color: [250, 250, 100], after: 83, lasts: 350, every: 2 },
   625: { color: [198, 198, 255], lasts: 1000, every: 4 },
   626: { color: [255, 198, 198], lasts: 1000, every: 4 },
+  848: { color: [182, 89, 255], after: 67, lasts: 1450, every: 2 },
 }
 
 test("an effect gives a character its colour on time", () => {

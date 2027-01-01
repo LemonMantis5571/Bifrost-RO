@@ -739,6 +739,14 @@ test("the sign of an element stands over the character, and its smallest layer s
   assert.deepEqual([467, 471, 472, 473].map(id => played(id).at(10)[0].texture), ["hanmoon1.tga", "hanmoon7.tga", "hanmoon5.tga", "hanmoon6.tga"])
 })
 
+test("the sparkles of Amp begin one after another, rise and go out", () => {
+  const { at } = played(848)
+  assert.deepEqual([at(0).length, at(10).length, at(49).length, at(100).length], [2, 12, 48, 48])
+  assert.equal(alphaOf(at(120)), 200)
+  assert.equal(at(149).length, 0)
+  assert.ok(played(848).at(40).every(({ color: [red, green, blue] }) => red === green && blue === 1))
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

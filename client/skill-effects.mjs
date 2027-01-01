@@ -308,6 +308,7 @@ export const skillEffects = {
   287: { element: "wind", sound: `${fx}ef_lightbolt`, area: true }, // Violent Gale
   288: { element: "neutral", sound: `${fx}ef_beginspell`, area: true }, // Land Protector
   289: { target: strDispell, element: "neutral", sound: `${fx}sage_spell breake` }, // Dispell
+  304: { selfShows: 848 }, // Amp
   // ---- Bard / Dancer / Clown / Gypsy ----
   306: { selfShows: 845, perform: true, sound: `${fx}${bdLullaby}` }, // Lullaby
   307: { selfShows: 842, perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
@@ -857,6 +858,7 @@ export const specialEffects = {
   843: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N6
   844: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N7
   845: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N8
+  848: { drawn: true, tint: { color: [182, 89, 255], after: 67, lasts: 1450, every: 2 } }, // EF_DANCE2
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }
 

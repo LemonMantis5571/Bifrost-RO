@@ -133,4 +133,25 @@ export const motes = {
   },
   // EF_HATED
   543: bubbling([150, 150, 250]),
+  // EF_DANCE2: for a second and two thirds a violet sparkle begins about the character every other tick, which rises ever faster. Each is two thin upright
+  // pictures across each other.
+  848: {
+    lasts: 150,
+    pictures: ["ac_center2.tga"],
+    light: (spot, random) => Array.from({ length: 50 }, (_, index) => {
+      const way = turned(below(random, 360)), out = 3 + below(random, 7), red = below(random, 256)
+      return { begins: index * 2, east: Math.cos(way) * out, north: Math.sin(way) * out, long: 3 + below(random, 60) / 10, color: [red, red, 255] }
+    }),
+    draw(brush, { at }, sparkles, ticks) {
+      for (const { begins, east, north, long, color } of sparkles) {
+        const age = Math.floor(ticks) + 1 - begins
+        if (age <= 0 || age > 50) continue
+        const up = 5 + 0.0075 * age * (age + 1), alpha = 10 * Math.min(20, age) - 10 * Math.max(0, age - 30)
+        for (const [x, z] of [[0.18, 0], [0, 0.18]]) {
+          const corner = (side, high) => moved(at, east + side * x, up + high, north + side * z)
+          brush.panel("ac_center2.tga", [...corner(-1, long), ...corner(1, long), ...corner(-1, -long), ...corner(1, -long)], { at, color: [...color, alpha], uvs: [1, 1, 1, 0, 0, 1, 0, 0] })
+        }
+      }
+    },
+  },
 }
