@@ -747,6 +747,16 @@ test("the sparkles of Amp begin one after another, rise and go out", () => {
   assert.ok(played(848).at(40).every(({ color: [red, green, blue] }) => red === green && blue === 1))
 })
 
+test("the ribbons of Baby spread about the character and fade", () => {
+  const { at } = played(408)
+  const reach = quads => Math.max(...quads.map(({ corners }) => Math.hypot(...corners.slice(0, 3)))) * 5
+  assert.equal(at(25).length, 20 * 20)
+  const early = reach(at(25))
+  assert.equal(alphaOf(at(50)), 50)
+  assert.ok(reach(at(90)) > early)
+  assert.equal(at(114).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

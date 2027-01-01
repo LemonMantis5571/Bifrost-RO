@@ -370,6 +370,7 @@ export const skillEffects = {
   404: { element: "water", area: true }, // Wall of Fog / Blinding Mist
   405: { sound: `${fx}hun_anklesnare`, area: true }, // Fiber Lock / Spider Web
   406: { selfBuiltin: "meteor_assault", noAura: true, sound: `${fx}${ascMeteor}`, soundAtCaster: true }, // Meteor Assault
+  408: { targetShows: 408 }, // Baby
   476: { target: "strip_armor", sound: `${fx}strip` }, // Full Divestment
   478: { groundBuiltin: "heal", element: "holy", sound: "_heal_effect", area: true }, // Slim Potion Pitcher
   479: { targetShows: 500, target: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // Full Chemical Protection
@@ -789,6 +790,7 @@ export const specialEffects = {
   386: { effect: "concentration", sound: `${fx}hunter_detecting` }, // EF_TRUESIGHT
   406: { effect: strSoulBurn }, // EF_SOULBURN
   407: { builtin: "soul_change", sound: `${fx}${pfSoulChange}` }, // EF_SOULCHANGE
+  408: { drawn: true, sound: `${fx}ef_blessing` }, // EF_BABY
   474: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE2
   488: { drawn: true, edgeFor: 6667, soundsLater: [[83, `${fx}${sgComfort}`]] }, // EF_FLOWERCAST
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP

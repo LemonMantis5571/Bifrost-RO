@@ -67,6 +67,7 @@ const numbered = {
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   403: { selfShows: 505 }, // Memorize
+  408: { targetShows: 408 }, // Baby
   425: { selfShows: 461 }, // Mild Wind
   431: { selfShows: [488, 543] }, // Comfort of the Sun
   432: { selfShows: [488, 543] }, // Comfort of the Moon
