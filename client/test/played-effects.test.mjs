@@ -352,6 +352,14 @@ test("a portal gets ready with ripples that spread over the ground, for two seco
   assert.equal(at(160).length, 0)
 })
 
+test("a large portal has three columns, ripples and arcs of cloud, and stays for long", () => {
+  const { at } = played(317)
+  const count = ticks => Object.fromEntries(textures(at(ticks)).map(name => [name, at(ticks).filter(({ texture }) => texture === name).length]))
+  assert.deepEqual(count(0), { "magic_violet.tga": 60 })
+  assert.deepEqual(count(30), { "cloud11.tga": 80, "magic_violet.tga": 60, "ring_blue.tga": 60 })
+  assert.ok(at(3000).length > 100)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

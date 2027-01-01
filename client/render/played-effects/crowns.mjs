@@ -90,6 +90,9 @@ function ripples(brush, file, at, tick, { color, until = 120, faint = 1 }) {
   }
 }
 
+// The short arcs of cloud about a large portal: how far out and how high each is.
+const clouds = [[9, 1.5], [7.5, 3.5], [6, 5.5], [4.5, 7.5]]
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -142,4 +145,22 @@ export const crowns = {
   },
   // EF_READYPORTAL2
   316: { lasts: 200, pictures: ["ring_blue.tga"], draw: (brush, { at }, state, ticks) => ripples(brush, "ring_blue.tga", at, Math.floor(ticks) + 1, { color: [255, 255, 255] }) },
+  // EF_PORTAL2: three columns of light, ripples under them, and four arcs of cloud that open as they turn.
+  317: {
+    lasts: 9999,
+    pictures: ["magic_violet.tga", "ring_blue.tga", "cloud11.tga"],
+    light: (spot, random) => [0, 1, 2].map(() => below(random, 360)),
+    draw(brush, { at }, angles, ticks) {
+      const tick = Math.floor(ticks) + 1
+      angles.forEach((angle, index) => {
+        const { alpha, ...shape } = column(tick, { angle, tall: 50, out: 4 - index, fades: 9962 }, index)
+        leaning(brush, "magic_violet.tga", at, { ...shape, color: [...pale, alpha], added: true })
+      })
+      ripples(brush, "ring_blue.tga", at, tick - 1, { color: pale, until: 9960 })
+      clouds.forEach(([out, up], index) => {
+        const color = [...pale, Math.min(110, 10 * (tick - 2))]
+        if (tick > 2) brush.band("cloud11.tga", moved(at, 0, up), { panels: 20, bottom: out, height: 1.5, angle: index * 90 + 5 * tick, arc: Math.min(120, 30 + 3 * tick), slices: 21, color })
+      })
+    },
+  },
 }

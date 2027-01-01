@@ -743,6 +743,7 @@ export const specialEffects = {
   313: { builtin: "heal_ring", sound: "_heal_effect" }, // EF_HEAL2
   314: { drawn: true, sound: `${fx}ef_teleportation` }, // EF_EXIT2
   316: { drawn: true, sound: `${fx}ef_readyportal`, soundsLater: [[233, `${fx}ef_readyportal`], [467, `${fx}ef_readyportal`], [700, `${fx}ef_readyportal`], [933, `${fx}ef_readyportal`], [1167, `${fx}ef_readyportal`], [1400, `${fx}ef_readyportal`], [1633, `${fx}ef_readyportal`], [1867, `${fx}ef_readyportal`], [2100, `${fx}ef_readyportal`], [2333, `${fx}ef_readyportal`], [2567, `${fx}ef_readyportal`], [2800, `${fx}ef_readyportal`], [3033, `${fx}ef_readyportal`], [3267, `${fx}ef_readyportal`]] }, // EF_READYPORTAL2
+  317: { drawn: true }, // EF_PORTAL2
   320: { builtin: "offensive_heal", sound: "_heal_effect" }, // EF_HEAL3
   325: { builtin: "heal_tall", sound: "_heal_effect" }, // EF_HEAL4
   33: { ...optionEffects[0x2000], option: 0x2000 }, // EF_RUWACH
