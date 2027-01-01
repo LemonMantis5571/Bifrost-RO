@@ -224,6 +224,7 @@ test("a sphere of light is four glows, the largest three times as large as the m
   assert.deepEqual(sizes(placed(681, { params: [100, 0, 0, 0] }).at(0)), [70, 70, 120, 300])
   assert.deepEqual(sizes(placed(681).at(0)), [70, 70, 120, 300])
   assert.deepEqual(placed(681).at(0).map(({ texture }) => texture.at(-5)), ["2", "3", "4", "5"])
+  assert.deepEqual(placed(700).at(0).map(({ texture }) => texture.slice(2, -4)), ["12", "3", "14", "15"])
 })
 
 test("a map that is left takes its effects along", () => {

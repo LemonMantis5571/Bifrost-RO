@@ -51,5 +51,7 @@ export const glows = {
   701: glow("glow11.bmp", { alpha: 250, colors: [[51, 153, 153]] }),
   // EF_MAPSPHERE, in the Dimensional Gorge.
   681: spheres([2, 3, 4, 5]),
+  // EF_MAPSPHERE2, in the Dimensional Rift and the Midgard camp.
+  700: spheres([12, 3, 14, 15]),
   // END
 }
