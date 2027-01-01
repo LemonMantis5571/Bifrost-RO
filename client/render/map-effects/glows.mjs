@@ -22,5 +22,7 @@ export const glows = {
   693: glow("glow01.bmp"),
   // EF_GLOW2, in the houses of Splendide and Manuk.
   694: glow("glow02.bmp"),
+  // EF_GLOW12, in the Fire Cave and Nidhoggur's nest. The space in the file's name is the game's.
+  702: glow("glow12b .bmp"),
   // END
 }

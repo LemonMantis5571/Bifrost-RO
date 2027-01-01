@@ -209,6 +209,7 @@ test("a glow turns by a degree every other tick and breathes", () => {
 test("each glow has a picture of its own, and 30 units to a corner when the map gives no size", () => {
   const [lamp] = placed(694).at(0)
   assert.equal(lamp.texture, "glow02.bmp")
+  assert.equal(placed(702).at(0)[0].texture, "glow12b .bmp")
   assert.ok(Math.abs(Math.hypot(...lamp.corners.slice(0, 3)) - 6) < 1e-9)
 })
 
