@@ -9,7 +9,7 @@ import { el, fill } from "./dom.mjs"
 import { readDrag, startDrag } from "./drag.mjs"
 import { bar } from "./hud.mjs"
 import { gameIcon, icon, itemPicture } from "./icons.mjs"
-import { openMenu } from "./menu.mjs"
+import { ask, openMenu } from "./menu.mjs"
 import { attachTooltip, hideTooltip } from "./tooltip.mjs"
 import { createWindow } from "./window.mjs"
 
@@ -404,8 +404,9 @@ const costumeLeftSlots = ["costumeTop", "costumeLow"]
 const costumeRightSlots = ["costumeMid", "costumeGarment"]
 const costumeMask = equipSlots.costumeTop | equipSlots.costumeMid | equipSlots.costumeLow | equipSlots.costumeGarment
 
-// `drawSelf(canvas)` draws the character as they look now.
-export function createEquipment({ state, locale, assets, session, onInspect, onShare, onNotice, drawSelf = (..._) => {} }) {
+// `drawSelf(canvas)` draws the character as they look now. `requests` takes the question asked before something is let go
+// of, so that it goes when the character leaves the game.
+export function createEquipment({ state, locale, assets, session, onInspect, onShare, onNotice, drawSelf = (..._) => {}, requests = /** @type {{ dismiss: () => void }[]} */ ([]) }) {
   let equipTab = "gear"
   const left = el("div", { class: "column" })
   const right = el("div", { class: "column" })
@@ -415,6 +416,28 @@ export function createEquipment({ state, locale, assets, session, onInspect, onS
   const gearSets = createGearSets()
   const setsBar = el("div", { class: "gear-sets", role: "group", "aria-label": "Equipment swap sets" })
   const hintSpan = el("span", { textContent: ui.equipment.hint })
+  // The original client's Off button: lets go of the falcon, the Peco Peco or the cart. Getting one back takes a walk and
+  // Zeny, so it asks first.
+  const takeOffButton = el("button", { type: "button", class: "btn small take-off", hidden: true, onClick: () => askTakeOff() })
+  /** @type {{ dismiss: () => void } | undefined} */
+  let takeOffQuestion
+  function askTakeOff() {
+    const kind = state.attached
+    if (!kind) return
+    takeOffQuestion?.dismiss()
+    takeOffQuestion = ask(ui.equipment.takeOffAsk[kind], {
+      accept: ui.equipment.takeOff[kind], decline: ui.equipment.takeOffKeep,
+      // The server lets go of whatever there is by then, which must still be what was asked about.
+      onAccept: () => { if (state.attached === kind) session.takeOff() },
+    })
+    requests.push(takeOffQuestion)
+  }
+  function renderTakeOff() {
+    const kind = state.attached
+    takeOffButton.hidden = !kind
+    if (kind) takeOffButton.textContent = ui.equipment.takeOff[kind]
+    else takeOffQuestion?.dismiss()
+  }
   const costumeCountBadge = el("span", { class: "equip-tab-badge", hidden: true })
   const tabGearBtn = el("button", {
     type: "button", role: "tab", class: "equip-tab", "aria-selected": "true",
@@ -431,7 +454,7 @@ export function createEquipment({ state, locale, assets, session, onInspect, onS
   const win = createWindow({
     name: "equipment", title: ui.windows.equipment, hint: ui.windows.shortcuts.equipment, x: 660, y: 120, width: 496,
     content: el("div", { class: "equip-wrap" }, tabBar, paperDoll),
-    footer: el("div", { class: "equip-foot" }, setsBar, hintSpan), onOpen: () => render(),
+    footer: el("div", { class: "equip-foot" }, setsBar, takeOffButton, hintSpan), onOpen: () => render(),
   })
 
   function equipSet(slot) {
@@ -559,6 +582,9 @@ export function createEquipment({ state, locale, assets, session, onInspect, onS
     drawnSelf = selfKey()
   }
 
+  renderTakeOff()
+  state.on("statuses", renderTakeOff)
+  state.on("cart", renderTakeOff)
   state.on("inventory", () => render())
   state.on("self", () => { if (win.isOpen && selfKey() !== drawnSelf) render() })
   return win

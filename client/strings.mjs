@@ -436,6 +436,13 @@ export const ui = {
     empty: "Empty",
     hint: "Double-click to take off. Right-click to inspect.",
     costumeHint: "Double-click a costume in Inventory (Alt+E) to wear it. Double-click here to take it off.",
+    takeOff: { riding: "Get off the Peco Peco", falcon: "Release the falcon", cart: "Leave the cart" },
+    takeOffAsk: {
+      riding: "Get off your Peco Peco? You need a breeder to ride again.",
+      falcon: "Release your falcon? You need a breeder to get another one.",
+      cart: "Leave your cart? What is in it waits for you until you rent one again.",
+    },
+    takeOffKeep: "Keep it",
     refineAtk: "REF ATK",
     refineDef: "REF DEF",
   },

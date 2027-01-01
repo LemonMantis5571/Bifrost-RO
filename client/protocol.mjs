@@ -471,6 +471,10 @@ export function saveStarPlace(star) {
   return bytes
 }
 
+// CZ_UNINSTALLATION (0x0b35 from PACKETVER 20190703, clif_parse_RemoveOption): <kind>.B lets go of the falcon or gets off
+// the Peco Peco, or else leaves the cart. rAthena takes them in that order, whatever the kind says.
+export const takeOff = () => packet(0x0b35, 3)
+
 // ---- Adoption (rAthena clif.cpp: clif_parse_Adopt_request and clif_parse_Adopt_reply) ----
 
 // CZ_REQ_JOIN_BABY (0x01f9): asks the player of this account to become the couple's child.

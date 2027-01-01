@@ -134,6 +134,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Show an emotion over your head | `/!`, `/?`, `/ok`, `/lv` and the original game's other emotion commands; `Alt+M` lists them all, and `Alt+1` to `Alt+0` send the lines set there |
 | Open a chat room, or join one | `Alt+C` or `/chat`; click the room's sign over its owner to come in, `/q` to leave |
 | Vend, or buy from a vendor | A merchant with a cart (`Alt+W`) uses **Vending** and picks the cart's items and prices; click a shop's sign over its owner to buy |
+| Let go of your falcon, Peco Peco or cart | The button at the bottom of the Equipment window (`Alt+Q`), which is there when you have one |
 | Send and read mail, with Zeny and items | `/mail` |
 | Find out what became of an item (Bifrost's addition) | **History** in your Inventory lists what your character got and lost in the last 30 days, how, where and when; pick a line, or **History of this item** in an item's menu, to follow that item alone |
 | Find a party, or members for yours | `/booking` or **Party Booking** in the Party window (`Alt+Z`) |

@@ -3490,6 +3490,7 @@ html[data-aiming="true"] .party-list .member:not(.offline):hover { background: r
 
 /* Gear swap presets (Equipment footer), session EXP/hr line, and minimap hover pin readout. */
 .equip-foot { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.equip-foot .take-off { align-self: flex-start; }
 .gear-sets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .gear-sets-label { font-size: 11px; color: var(--muted); font-weight: 700; }
 .gear-set-pill { display: inline-flex; gap: 2px; align-items: center; }

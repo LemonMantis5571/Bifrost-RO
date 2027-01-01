@@ -12,7 +12,7 @@ import {
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite,
   partyLeave, partyOption, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
-  tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
+  takeOff, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
   storageClose, storagePut, storageTake, storageToCart, vendingBrowse, vendingBuy, vendingCancel, vendingClose, vendingOpen, whisper,
 } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
@@ -204,6 +204,8 @@ export class GameSession {
   refineWeapon(index) { return this.#act(() => refineWeapon(index)) }
   repairItem(item) { return this.#act(() => repairItem(item)) }
   changeCart(type) { return this.#act(() => changeCart(type)) }
+  // The falcon, the Peco Peco or the cart, whichever the character has.
+  takeOff() { return this.#act(() => takeOff()) }
   saveStarPlace(star) { return this.#act(() => saveStarPlace(star)) }
   // Rankings: the top ten of one (client/protocol.mjs rankings), and a ranked character's name by number.
   requestRanking(kind) { return this.#act(() => requestRanking(kind)) }

@@ -315,6 +315,15 @@ export class GameState {
     return [...this.items.values()].filter(item => item.equipped)
   }
 
+  /** What goes along with the character and can be let go of: "riding", "falcon", "cart", or undefined. */
+  get attached() {
+    // EFST_RIDING and EFST_FALCON, which rAthena sends the character itself (pc_setoption) and again on every map. The
+    // server lets go of these before the cart (clif_parse_RemoveOption).
+    if (this.statuses.has(27)) return "riding"
+    if (this.statuses.has(28)) return "falcon"
+    return this.cart ? "cart" : undefined
+  }
+
   addChat(entry) {
     this.chat.push({ time: Date.now(), ...entry })
     if (this.chat.length > chatLimit) this.chat.splice(0, this.chat.length - chatLimit)

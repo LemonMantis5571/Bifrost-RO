@@ -36,11 +36,11 @@ import { createShopBrowser, createVending } from "../ui/vending.mjs"
 import { createWorldWindow } from "../ui/world.mjs"
 import { createWorldMap } from "../ui/worldmap.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "watching" | "invite" | "worldApi" | "assets" | "locale" | "state" | "canvas" | "cardWindow" | "scene" | "display" | "skins" | "keys" | "audio" | "game" | "windows" | "tell" | "questions" | "tracking" | "emblems" | "session" | "showEmotion" | "worldNavigation" | "skillbar" | "itemActions">} parts */
+/** @param {Pick<import("./types.d.ts").Parts, "watching" | "invite" | "worldApi" | "assets" | "locale" | "state" | "canvas" | "cardWindow" | "scene" | "display" | "skins" | "keys" | "audio" | "game" | "windows" | "tell" | "questions" | "tracking" | "emblems" | "session" | "showEmotion" | "worldNavigation" | "skillbar" | "itemActions" | "requests">} parts */
 export function createWindows({
   watching, invite, worldApi, assets, locale, state, canvas, cardWindow, scene, display, skins, keys, audio,
   game, windows, tell, questions, tracking, emblems, session, showEmotion, worldNavigation, skillbar,
-  itemActions,
+  itemActions, requests,
 }) {
   Object.assign(windows, {
     world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
@@ -50,7 +50,7 @@ export function createWindows({
       onCompoundDrop: (cardIndex, equipIndex) => itemActions.compoundDirect(state.items.get(cardIndex), state.items.get(equipIndex)),
     }),
     equipment: createEquipment({
-      state, locale, assets, session, onInspect: itemActions.inspectItem, onShare: game.hud.linkItem, onNotice: tell,
+      state, locale, assets, session, onInspect: itemActions.inspectItem, onShare: game.hud.linkItem, onNotice: tell, requests,
       drawSelf: canvas => {
         const look = scene.selfLook ?? (game.character && lookOf(game.character, game.character.sex))
         if (look) drawPortrait(canvas, { assets, locale, look, costume: scene.costumes.current(state.characterId) }).catch(error => console.warn(error))
