@@ -12,6 +12,7 @@ const alike = [
   [8205, 252], // Reflect Shield
   [8206, 359], // Frenzy
   [8207, 46], // Double Strafe
+  [8208, 47], // Arrow Shower
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
