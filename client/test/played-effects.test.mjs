@@ -253,6 +253,16 @@ test("the circle of a cast opens in four bands, one after another, and leans out
   assert.ok(alphaOf(at(20)) > alphaOf(at(45)))
 })
 
+test("the pillar of a cast turns in three bands about a high one, and is gone in a second", () => {
+  const { at } = played(54)
+  const quads = at(20)
+  assert.equal(quads.length, 21 * 3 + 20)
+  assert.deepEqual([...textures(quads), ...quads[0].blend], ["ring_blue.tga", 5, 6])
+  near(topOf(quads), 250 * Math.sin(21 * Math.PI / 180) * Math.sin(89 * Math.PI / 180))
+  near(footOf(quads), 5.5)
+  assert.deepEqual([20, 29, 39, 66].map(ticks => alphaOf(at(ticks).length ? at(ticks) : [{ color: [0, 0, 0, 0] }])), [180, 175, 125, 0])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

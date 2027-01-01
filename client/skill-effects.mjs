@@ -601,6 +601,7 @@ export const specialEffects = {
   50: { builtin: "fire_ring" }, // EF_FIRESPLASHHIT
   52: { effect: "windhit", sound: `${fx}ef_lightbolt` }, // EF_WINDHIT
   53: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISONHIT
+  54: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL2
   62: { builtin: "magnum", sound: `${fx}wizard_sightrasher` }, // EF_SIGHTRASHER
   65: { effect: "invenom", drop: 0, sound: `${fx}thief_invenom` }, // EF_INVENOM
   66: { effect: "cure", drop: 0, sound: `${fx}acolyte_cure` }, // EF_CURE

@@ -50,8 +50,26 @@ const casting = ({ picture, color = [255, 255, 255], lasts }) => ({
   },
 })
 
+// The pillar of a cast: three bands that turn about it, each faster than the one inside, and a high one in the middle. They fade after half a
+// second.
+const turning = [{ tall: 25, out: 4.5, lean: 70 }, { tall: 22, out: 5, lean: 57 }, { tall: 19, out: 5.5, lean: 45 }]
+/** @returns {import("../ticked-effect.mjs").Kind} */
+const pillar = ({ picture, color = [255, 255, 255], added = false, core = 60, coreFades = 2 }) => ({
+  lasts: 70,
+  pictures: [picture],
+  draw(brush, { at }, state, ticks) {
+    const tick = Math.floor(ticks) + 1, risen = sine(Math.min(90, tick)), faded = Math.max(0, tick - 29)
+    turning.forEach(({ tall, out, lean }, index) => {
+      leaning(brush, picture, at, { angle: index * 90 + (index + 3) * tick, arc: 315, out, lean, height: edge => tall * sine(edge * 9) * risen, color: [...color, 180 - 5 * faded], added })
+    })
+    leaning(brush, picture, at, { angle: 0, out: 4, lean: 89, height: edge => 250 * sine(edge * 9) * risen, color: [...color, Math.min(core, 70 + 8 * tick) - coreFades * faded], added })
+  },
+})
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
   12: casting({ picture: "ring_yellow.tga", color: [255, 255, 170], lasts: 56 }),
+  // EF_BEGINSPELL2, for water.
+  54: pillar({ picture: "ring_blue.tga", color: [195, 195, 255] }),
 }
