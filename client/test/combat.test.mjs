@@ -1575,3 +1575,11 @@ test("Soul Drain streams from whoever it killed to the Wizard", t => {
   assert.deepEqual(shown[0].to(), scene.actors.get(2).anchorPoint(scene.heightAt, 100))
   assert.equal(scene.actors.get(2).tints.length, 1)
 })
+
+test("Stealth leaves a puff of smoke where the Stalker is", t => {
+  const { scene } = skillScene(t)
+  const shown = builtinEffects(scene)
+  scene.handle({ type: "skillEffect", skill: 389, source: 2, target: 2, amount: 1, ok: true }, 100)
+  assert.deepEqual(shown.map(({ name }) => name), ["sprite:smoke"])
+  assert.deepEqual(shown[0].at(), scene.actors.get(2).anchorPoint(scene.heightAt, 100))
+})

@@ -358,6 +358,7 @@ export const skillEffects = {
   382: { projectile: "projectile_arrow", hit: "arrowshot", hitBuiltin: "hit_asura", hitSound: `${fx}${snSharpshoot}`, castAccent: "aiming_ring", noGenericHit: true }, // Focused Arrow Strike
   383: { selfBuiltin: "incagi", sound: `${fx}${snWindWalk}` }, // Wind Walk
   384: { self: "melt", sound: `${fx}black_overthrust` }, // Meltdown
+  389: { selfBuiltin: "sprite:smoke" }, // Stealth
   394: { hit: "arrowshot", sound: `${fx}${cgVulcan}` }, // Arrow Vulcan
   395: { perform: true, sound: `${fx}${cgMoonlit}` }, // Moonlit Water Mill
   396: { target: "devotion", sound: `${fx}ef_blessing` }, // Marionette Control
