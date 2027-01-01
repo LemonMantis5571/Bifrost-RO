@@ -1600,3 +1600,30 @@ test("I Look up to You shows how much SP it gave", t => {
   scene.handle({ type: "skillEffect", skill: 335, source: 1, target: 2, amount: 42, ok: true }, 100)
   assert.deepEqual(given, [[2, 42, true]])
 })
+
+// Where the picture of a thrown thing is, in cells from whoever threw it at somebody, by the time since.
+async function flight(t, skill) {
+  const { scene } = skillScene(t)
+  const from = scene.actors.get(1).anchorPoint(scene.heightAt, 100), to = scene.actors.get(2).anchorPoint(scene.heightAt, 100)
+  scene.handle({ type: "attack", skill, source: 1, target: 2, damage: 50, attackMotion: 300, hits: 1 }, 100)
+  scene.effects.quads(scene.camera, 101)
+  await new Promise(resolve => setImmediate(resolve))
+  const { projectile } = skillEffects[skill]
+  const thrown = scene.effects.playing.find(effect => effect.name === projectile)
+  const far = Math.hypot(to[0] - from[0], to[2] - from[2])
+  return { far, thrown, at: since => {
+    const quads = []
+    scene.effects.playing = [thrown]
+    quads.push(...scene.effects.quads(scene.camera, 100 + since))
+    return quads.map(({ corners, color }) => ({ out: Math.hypot((corners[0] + corners[9]) / 2 - from[0], (corners[2] + corners[11]) / 2 - from[2]), alpha: color[3] }))
+  } }
+}
+
+test("a thrown shield flies to its target, comes back and fades on its way", async t => {
+  const { far, thrown, at } = await flight(t, 251)
+  const [[going], [there], [coming]] = [at(70), at(139), at(210)]
+  assert.ok(Math.abs(going.out - far / 2) < 0.1 && Math.abs(there.out - far) < 0.1 && Math.abs(coming.out - far / 2) < 0.1)
+  assert.ok(going.alpha === 1 && coming.alpha < 0.9)
+  at(281)
+  assert.ok(thrown.done)
+})
