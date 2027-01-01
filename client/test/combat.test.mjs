@@ -1490,3 +1490,20 @@ test("distant NPC clicks finish walking before talking and conversation packets 
   controls.handle({ type: "npcMenu", id: 77, options: ["Yes", "No"] })
   assert.equal(controls.journeying, false)
 })
+
+// The numbered effects that a scene shows, each with the character it is on.
+function numberedEffects(scene) {
+  const shown = []
+  scene.playedEffects.play = (id, place, { on }) => shown.push([id, on?.id])
+  return shown
+}
+
+test("Frost Nova shows its ice on everyone it reaches, once", t => {
+  const { scene } = skillScene(t)
+  const shown = numberedEffects(scene)
+  for (const target of [1, 2]) {
+    scene.handle({ type: "skillEffect", skill: 88, source: 1, target, ok: true }, 100)
+    scene.handle({ type: "skillEffect", skill: 88, source: 1, target, ok: true }, 110)
+  }
+  assert.deepEqual(shown, [[28, 1], [28, 2]])
+})

@@ -1329,6 +1329,7 @@ export class Scene {
         }
         if (effect?.targetBuiltin && target && (!effect.selfBuiltin || target !== source)) playBuiltin(effect.bySize?.find(([least]) => event.amount >= least)?.[1] ?? effect.targetBuiltin, this.#follow(target))
         if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) this.effects.play(effect.self, this.#follow(source), { start: now, drop: effect.drop })
+        if (target) this.#showNumbered(effect?.targetShows, { actor: target }, now)
         if (effect?.later && (target ?? source)) this.#afterwards(effect.later, target ?? source, now)
         if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
           playBuiltin(effect.selfBuiltin, this.#follow(source), { to: target && target !== source ? this.#follow(target) : undefined })
@@ -1899,6 +1900,11 @@ export class Scene {
         batches.push(this.#addBatch(world, { ...group, positions }, paths[group.textureIndex], textures[group.textureIndex], { lightmapped: false }))
       }
     }).catch(error => console.warn(`Skipped skill model ${file}: ${error.message}`))
+  }
+
+  // The numbered effects of a skill: those on who uses it or on its target (`actor`), or on the cell it is aimed at.
+  #showNumbered(ids, on, now) {
+    for (const id of [ids].flat()) if (id !== undefined) this.#showSpecial(id, on, now)
   }
 
   // Shows an effect by its number (specialEffects in skill-effects.mjs): on a character, or on a cell. `key` is whose it is, so that the same one

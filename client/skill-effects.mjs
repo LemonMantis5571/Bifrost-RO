@@ -10,6 +10,8 @@
 //   sound   played once when the skill takes effect: where it lands, or on the cell it was aimed at
 //   area    the skill stays on the ground and hurts whoever touches it; its sound belongs to placing it,
 //           not to each of those blows
+//   selfShows, targetShows, groundShows
+//           the numbers of effects (specialEffects) on the caster, on the target or on the cell it was aimed at: one, or several
 const fx = "effect/"
 const u = (...codes) => String.fromCodePoint(...codes)
 
@@ -203,6 +205,7 @@ export const skillEffects = {
   85: { ground: "lord", hit: "lightning", element: "wind", sound: `${fx}ef_thunderstorm`, area: true, quake: 0.28 }, // Lord of Vermilion
   86: { hit: "icecrash", element: "water", sound: `${fx}wizard_waterball_chulung` }, // Water Ball
   87: { element: "water", sound: `${fx}wizard_icewall`, area: true }, // Ice Wall
+  88: { targetShows: 28, element: "water" }, // Frost Nova
   89: { ground: "stormgust", hit: "icecrash", element: "water", sound: `${fx}wizard_stormgust`, area: true, quake: 0.22 }, // Storm Gust
   90: { hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike` }, // Earth Spike
   91: { ground: "earthhit", hit: "earthhit", element: "earth", sound: `${fx}wizard_earthspike`, area: true }, // Heaven's Drive

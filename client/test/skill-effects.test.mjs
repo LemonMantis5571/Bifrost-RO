@@ -1,7 +1,7 @@
 // How skills look and sound (client/skill-effects.mjs): which share the look of another, and what the original client shows.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { skillLook } from "../skill-effects.mjs"
+import { skillLook, specialEffects } from "../skill-effects.mjs"
 
 // A mercenary's skills, each with the player's skill it looks and sounds like.
 const alike = [
@@ -39,5 +39,19 @@ test("a mercenary's skills look and sound as a player's do", () => {
   for (const [mercenary, player] of alike) {
     assert.ok(skillLook(player), `${player} shows something`)
     assert.equal(skillLook(mercenary), skillLook(player), `${mercenary} is ${player}`)
+  }
+})
+
+// The effects a skill shows that have a number in the original client (SkillUseEffect.js, PlaySkillEffect.js and GroundSkillEffect.js of
+// roBrowserLegacy's src/Renderer/Effects/Skill): on who uses it, on its target, or where it is aimed at.
+const numbered = {
+  88: { targetShows: 28 }, // Frost Nova
+}
+
+test("a skill shows the numbered effects of the original client", () => {
+  for (const [skill, shows] of Object.entries(numbered)) {
+    const { selfShows, targetShows, groundShows } = skillLook(Number(skill))
+    assert.deepEqual({ selfShows, targetShows, groundShows }, { selfShows: undefined, targetShows: undefined, groundShows: undefined, ...shows }, `skill ${skill}`)
+    for (const id of Object.values(shows).flat()) assert.ok(specialEffects[id], `effect ${id}`)
   }
 })
