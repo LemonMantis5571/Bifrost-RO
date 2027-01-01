@@ -494,6 +494,14 @@ test("the mark of a target closes in on a character, lies over the ground and fl
   assert.deepEqual([0, 9, 12].map(ticks => Math.round(at(ticks)[0].color[1] * 255)), [135, 0, 254])
 })
 
+test("the mark of the first in rank lies under a character and turns", () => {
+  const { at } = played(159)
+  const corner = ticks => at(ticks)[0].corners.slice(0, 3).map(value => value * 5)
+  near(corner(0)[0], -4)
+  near(corner(40)[0], 4)
+  near(corner(0)[1], 2)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -674,6 +674,7 @@ export const specialEffects = {
   153: { effect: "concentration", sound: `${fx}ac_concentration` }, // EF_CONCENTRATION
   154: { effect: "bs_refinesuccess", sound: `${fx}bs_refinesuccess` }, // EF_REFINEOK
   155: { effect: "bs_refinefailed", sound: `${fx}bs_refinefailed` }, // EF_REFINEFAIL
+  159: { drawn: true }, // EF_TOPRANK
   169: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_ENERGYCOAT
   171: { drawn: true }, // EF_VENOMDUST2
   172: { effect: "devil", sound: `${fx}ef_devil` }, // EF_CHANGEDARK

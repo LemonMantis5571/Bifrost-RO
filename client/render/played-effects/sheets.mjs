@@ -18,4 +18,6 @@ export const sheets = {
       for (const from of [0, 45]) lying(brush, at, 30 - Math.min(20, tick), from + 4.5 * tick, [250, other, other, 254])
     },
   },
+  // EF_TOPRANK: the same mark, small and in its own colour, that turns, for more than two minutes.
+  159: { lasts: 9999, pictures: [target], draw: (brush, { at }, state, ticks) => lying(brush, at, 4, 4.5 * Math.floor(ticks), [250, 250, 250, 254]) },
 }
