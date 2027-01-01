@@ -330,6 +330,18 @@ test("a teleport leaves four columns of light, the thinnest the highest", () => 
   assert.equal(at(96).length, 0)
 })
 
+test("a couple's cast draws a heart, which faces the camera and stays where it was cast", () => {
+  let east = 0
+  const { at } = played(343, { place: () => [east, 0, 0] })
+  const spots = () => [...new Set(at(60).map(({ anchor: [x,, z] }) => `${Math.round(x * 50)} ${Math.round(-z * 50)}`))].map(spot => spot.split(" ").map(Number))
+  const places = spots()
+  assert.equal(places.length, 20)
+  assert.deepEqual([Math.min(...places.map(([, north]) => north)), places.find(([, north]) => north === Math.min(...places.map(([, other]) => other)))[0]], [-162, 0], "its tip is nearest")
+  east = 5
+  assert.deepEqual(spots(), places)
+  assert.equal(at(60).length, 400)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

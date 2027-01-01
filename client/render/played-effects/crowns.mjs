@@ -75,6 +75,9 @@ const column = (tick, { angle, tall, out, lean = 90, fades }, index) => ({
 })
 const pale = [100, 100, 255]
 
+// Where twenty columns stand to outline a heart, to the right of its middle and away from whoever looks, in steps of 0.27 units.
+const heart = [[0, 37], [-13, 44], [-29, 48], [-46, 42], [-56, 26], [-57, 6], [-51, -12], [-40, -26], [-25, -38], [-10, -47], [0, -60], [11, -47], [26, -38], [41, -26], [52, -12], [58, 6], [57, 26], [47, 42], [30, 48], [14, 44]]
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -103,6 +106,25 @@ export const crowns = {
       columns.forEach((one, index) => {
         const { alpha, ...shape } = column(tick, one, index)
         leaning(brush, "ring_purple.tga", at, { ...shape, color: [...pale, alpha], added: true })
+      })
+    },
+  },
+  // EF_HEARTCASTING: a heart of pink light that turns with the camera and stays where its caster began.
+  343: {
+    lasts: 1000,
+    stays: true,
+    pictures: ["ring_red.tga"],
+    light: (spot, random) => heart.map(() => [below(random, 360), below(random, 360)]),
+    draw(brush, { at }, angles, ticks) {
+      const tick = Math.floor(ticks) + 1, { view } = brush.camera
+      const level = Math.hypot(view[0], view[8]) || 1, east = view[0] / level, south = view[8] / level
+      heart.forEach(([right, away], index) => {
+        const place = moved(at, (right * east + away * south) * 0.27, 0, (away * east - right * south) * 0.27)
+        const pair = [{ tall: 12, out: 2.3, lean: 86 }, { tall: 25, out: 2 }]
+        pair.forEach((one, nth) => {
+          const { alpha, ...shape } = column(tick, { ...one, angle: angles[index][nth], fades: 975 }, nth)
+          leaning(brush, "ring_red.tga", place, { ...shape, panels: 10, color: [255, 89, 182, alpha], added: true })
+        })
       })
     },
   },

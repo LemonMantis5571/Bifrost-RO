@@ -717,6 +717,7 @@ export const specialEffects = {
   336: { builtin: "guard_shield", sound: `${fx}kyrie_guard` }, // EF_AUTOGUARD
   338: { builtin: "goddess" }, // EF_ANGEL2
   342: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_COUPLECASTING
+  343: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_HEARTCASTING
   348: { builtin: "light_sphere" }, // EF_LIGHTSPHERE
   361: { builtin: "soul_destroyer", sound: `${fx}${monCall}` }, // EF_SOULBREAKER
   365: { builtin: "pressure_cross", sound: `${fx}${paPressure}` }, // EF_PRESSURE
