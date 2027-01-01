@@ -543,6 +543,18 @@ test("the lights of a strong character rise for as long as it is there, and go o
   }
 })
 
+test("the swirl of a blow that is dodged brightens, rises and goes out", () => {
+  const { at } = played(462)
+  assert.ok(at(2).length < 30)
+  assert.equal(at(40).length, 120)
+  assert.ok(at(40).every(quad => Math.abs(Math.hypot(middle(quad)[0], middle(quad)[2]) - 3.5) < 1.5))
+  const high = ticks => at(ticks).reduce((sum, quad) => sum + middle(quad)[1], 0) / at(ticks).length
+  const before = high(40)
+  assert.ok(high(60) > before)
+  assert.ok(alphaOf(at(90)) < 100)
+  assert.equal(at(131).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -785,6 +785,7 @@ export const specialEffects = {
   440: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO2
   450: { builtin: "granddarkness", sound: `${fx}cru_grand cross`, quake: 0.35 }, // EF_GRANDCROSS2 (Grand Darkness)
   456: { builtin: "powerup", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_AGIUP (MVP Power Up)
+  462: { drawn: true, soundsLater: [[250, `${fx}t_\uD68C\uD53C`]] }, // EF_STORMKICK4
   666: { builtin: "earthquake", sound: `${fx}earth_quake`, quake: 0.55 }, // EF_NPC_EARTHQUAKE
   668: { effect: "dragon_h", sound: `${fx}dragonfear`, quake: 0.35 }, // EF_DRAGONFEAR
   669: { effect: "wideb", sound: `${fx}wideb`, quake: 0.22 }, // EF_BLEEDING (Wide Bleeding)

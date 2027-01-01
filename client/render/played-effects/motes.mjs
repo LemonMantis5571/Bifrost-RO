@@ -1,5 +1,5 @@
 // The lights that float about a character (client/render/played-effects.mjs).
-import { below, moved, sway, wander, wanderer } from "../brush.mjs"
+import { below, moved, sway, turned, wander, wanderer } from "../brush.mjs"
 
 const mote = "whitelight.tga"
 // One that wanders to the sides as it rises. `pace` is how far it can go aside in a tick.
@@ -29,6 +29,30 @@ export const motes = {
       for (const { east, up, north } of motes) {
         if (up >= 0) brush.square(mote, moved(at, east, up, north), 2.4, { color: [160, 160, 510, Math.min(250, 250 - 25 * (up - 20))] })
       }
+    },
+  },
+  // EF_STORMKICK4, which rAthena shows for a blow that Kaupe or Cicada Skin Shed wards off: a cloud of a hundred and twenty pale lights
+  // about the character, each of which brightens for half a second, rises and goes out.
+  462: {
+    lasts: 130,
+    pictures: [mote],
+    light: (spot, random) => Array.from({ length: 120 }, () => {
+      const way = turned(below(random, 360))
+      return {
+        age: -below(random, 26), east: Math.cos(way) * 3.5, up: below(random, 8), north: Math.sin(way) * 3.5, size: 2 + below(random, 11) / 20, rise: 0.08 + below(random, 11) / 200, alpha: 0,
+        toEast: wanderer(random), toNorth: wanderer(random),
+      }
+    }),
+    step(motes, random) {
+      for (const one of motes) {
+        if (++one.age <= 0) continue
+        one.alpha = Math.max(0, one.alpha + (one.age >= 30 ? -2 : 5))
+        drifts(one, random, 0.03)
+        one.up += one.rise
+      }
+    },
+    draw(brush, { at }, motes) {
+      for (const { east, up, north, size, alpha } of motes) brush.square(mote, moved(at, east, up, north), size, { color: [105, 105, 225, alpha] })
     },
   },
 }
