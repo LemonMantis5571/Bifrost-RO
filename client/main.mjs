@@ -21,6 +21,7 @@ import { createSpectatePanel } from "./ui/spectate.mjs"
 import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
+import { createPrayer } from "./prayer.mjs"
 import { skillTextLength } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
 import { askText } from "./ui/menu.mjs"
@@ -446,12 +447,17 @@ async function start() {
   })
 
   const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => game.controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })
+  const prayer = createPrayer(() => session.pray())
   const questTracker = createQuestTracker({ state, locale, tracking, onOpen: id => windows.quests.show(id) })
   game.hud = createHud(uiRoot, {
     state, locale, assets, windows, scene, questTracker, expTracker, onCancelAim: () => game.controls?.cancelAim(),
     // @commands too: rAthena's SC_NOCHAT takes battle_config.manner_system as its first value, whose
     // MANNER_NOCOMMAND bit (on by default) makes is_atcommand drop them.
-    onChat: text => unmuted() && session.say(state.self.name, text),
+    onChat: text => {
+      if (!unmuted()) return
+      session.say(state.self.name, text)
+      prayer.hear(state.self.name, text)
+    },
     onTeamChat: text => unmuted() && session.teamSay(state.self.name, text),
     onPartyChat: text => unmuted() && session.partySay(state.self.name, text),
     onGuildChat: text => unmuted() && session.guildSay(state.self.name, text),

@@ -135,6 +135,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Open a chat room, or join one | `Alt+C` or `/chat`; click the room's sign over its owner to come in, `/q` to leave |
 | Vend, or buy from a vendor | A merchant with a cart (`Alt+W`) uses **Vending** and picks the cart's items and prices; click a shop's sign over its owner to buy |
 | Take no party invitations | **Block party invitations** in the Party window (`Alt+Z`), while you are in no party |
+| Pray as a Super Novice | With your base EXP at exactly 10 %, 20 % and so on, say in the open chat, in a row: `Dear angel, can you hear my voice?`, `I am <your name> Super Novice~`, `Help me out~ Please~ T_T` |
 | Let go of your falcon, Peco Peco or cart | The button at the bottom of the Equipment window (`Alt+Q`), which is there when you have one |
 | Send and read mail, with Zeny and items | `/mail` |
 | Find out what became of an item (Bifrost's addition) | **History** in your Inventory lists what your character got and lost in the last 30 days, how, where and when; pick a line, or **History of this item** in an item's menu, to follow that item alone |
