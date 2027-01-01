@@ -29,6 +29,9 @@ const films = {
   188: ["yunta_3"],
   189: ["yunta_4"],
   190: ["yunta_5"],
+  204: [word(0xbe68, 0xac04, 0xd3ec, 0xc158), [0, heal]],
+  209: [word(0xcd08, 0xb85d, 0xd3ec, 0xc158), [0, `effect/${word(0xd761, 0xae30)}`]],
+  210: ["fruit", [0, heal]],
   372: ["devil"],
 }
 
