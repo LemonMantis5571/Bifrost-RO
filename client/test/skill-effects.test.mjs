@@ -67,6 +67,7 @@ const numbered = {
   330: { selfShows: 840 }, // Service for You
   403: { selfShows: 505 }, // Memorize
   434: { targetShows: 543 }, // Hatred of the Sun, Moon and Stars
+  463: { targetShows: 543 }, // Kaahi
   479: { targetShows: 500 }, // Full Chemical Protection
   482: { targetShows: 521 }, // Double Casting
   483: { groundShows: 223 }, // Ganbantein

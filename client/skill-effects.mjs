@@ -405,7 +405,7 @@ export const skillEffects = {
   461: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Soul Linker Spirit
   494: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
   462: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaizel
-  463: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
+  463: { targetShows: 543, element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
   464: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaupe
   465: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
   467: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Estin
