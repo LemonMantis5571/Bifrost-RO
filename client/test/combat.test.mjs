@@ -1655,3 +1655,21 @@ test("snow that the server lets fall stays until the next map", t => {
   scene.weather.setMap("prt_fild08")
   assert.deepEqual(scene.weather.kinds, [])
 })
+
+test("fireworks are heard after five seconds and again every half minute", t => {
+  const { scene, sounds } = skillScene(t)
+  const due = now => {
+    const run = scene.later.filter(({ at }) => at <= now)
+    scene.later = scene.later.filter(({ at }) => at > now)
+    for (const entry of run) entry.run(now)
+  }
+  scene.handle({ type: "specialEffect", id: 1, effect: 301 }, 100)
+  scene.handle({ type: "specialEffect", id: 1, effect: 301 }, 900)
+  due(5000)
+  assert.equal(sounds.length, 0)
+  due(5100)
+  due(38000)
+  assert.equal(sounds.length, 1)
+  due(38467)
+  assert.deepEqual(sounds, Array(2).fill("effect/\uD3ED\uC8FD.wav"))
+})

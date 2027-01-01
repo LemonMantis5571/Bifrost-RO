@@ -87,6 +87,7 @@ const slGuard = u(0x74, 0x5f, 0xbc29, 0xc5b4, 0xd615) // Eska
 const tkMission = u(0x74, 0x5f, 0xd53c, 0xb9c1) // Taekwon Mission
 const slCast = u(0x74, 0x5f, 0xce90, 0xc2a4, 0xd305) // A soul is called
 const sgWarmth = u(0x74, 0x5f, 0xb530, 0xb4ef, 0xd55c, 0xb9c8, 0xbc95) // Warmth of the Sun, the Moon and the Stars
+const fireworks = u(0xd3ed, 0xc8fd) // A firework
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -608,7 +609,8 @@ export const optionEffects = {
 // milliseconds, and `quakeAt` is when the screen shakes, if not at once. `redAt` and `redFor` say when the character turns light red and for how long, and `edgeFor` how long it has a
 // bright edge then. `hidesFor` is how long its figure is not shown. One of `landSounds` plays each time a coin touches the
 // ground. `tint` is a colour the character gets (Actor.colour). `weather` is a
-// kind of weather (weather.mjs) that falls from then on, until the character leaves the map.
+// kind of weather (weather.mjs) that falls from then on, until the character leaves the map, and the
+// later sounds of one with `soundAgain` come again after that many milliseconds for as long.
 // The effects of a status: `shows` once as it begins, and `keeps` until it ends (StatusChangeEffects.js in roBrowserLegacy's src/Renderer/Effects/Status). The
 // server tells of Warmth in no other way.
 const warmth = { shows: 572, keeps: [418, 544] }
@@ -843,6 +845,7 @@ export const specialEffects = {
   261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   276: { drawn: true }, // EF_TEIHIT3
   297: { drawn: true }, // EF_POKJUK
+  301: { soundsLater: [[5000, `${fx}${fireworks}`]], soundAgain: 33367 }, // EF_POKJUK_SOUND
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
   344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2
   312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL

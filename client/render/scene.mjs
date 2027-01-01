@@ -1957,7 +1957,15 @@ export class Scene {
     if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
     if (actor && look.edgeFor && !look.redFor) actor.edgeUntil = now + look.edgeFor
     if (look.later && actor) this.#afterwards(look.later, actor, now)
-    for (const [after, sound] of look.soundsLater ?? []) this.later.push({ at: now + after, run: time => this.#sound(`${sound}.wav`, soundAt, time) })
+    for (const [after, sound] of look.soundsLater ?? []) {
+      const again = look.soundAgain && id
+      if (again && this.later.some(entry => entry.again === again)) continue
+      const run = time => {
+        this.#sound(`${sound}.wav`, soundAt, time)
+        if (again) this.later.push({ at: time + look.soundAgain, run, again })
+      }
+      this.later.push({ at: now + after, run, again })
+    }
     if (look.quake && look.quakeAt) this.later.push({ at: now + look.quakeAt, run: time => this.camera.shake(look.quake, 380, time) })
     else if (look.quake) this.camera.shake(look.quake, look.quakeFor ?? 380, now)
     if (look.sound) this.#sound(`${look.sound}.wav`, soundAt, now)
