@@ -579,6 +579,7 @@ export const specialEffects = {
   9: { builtin: "bright_pillar" }, // EF_ENHANCE
   10: { effect: "maemor", drop: 0, builtin: "coins", landSounds: [`${fx}ef_coin1`, `${fx}ef_coin2`, `${fx}ef_coin3`] }, // EF_COIN
   11: { builtin: "endure", sound: `${fx}ef_endure` }, // EF_ENDURE
+  12: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL
   14: { builtin: "heal", sound: `${fx}ef_healsp` }, // EF_HEALSP
   16: { drawn: true, sound: `${fx}ef_bash` }, // EF_BASH
   17: { builtin: "magnum", sound: `${fx}ef_magnumbreak`, quake: 0.22 }, // EF_MAGNUMBREAK

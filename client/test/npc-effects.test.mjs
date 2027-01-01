@@ -52,6 +52,7 @@ const drawn = {
   5: [[0, "effect/ef_hit6"]],
   6: [],
   7: [[0, heal]],
+  12: [[0, "effect/ef_beginspell"]],
   16: [[0, "effect/ef_bash"]],
   32: [[0, "effect/ef_napalmbeat"]],
   71: [],

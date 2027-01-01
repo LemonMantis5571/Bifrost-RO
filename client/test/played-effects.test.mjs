@@ -39,6 +39,11 @@ const textures = quads => [...new Set(quads.map(({ texture }) => texture))].sort
 const middle = ({ corners }) => [0, 1, 2].map(axis => [0, 3, 6, 9].reduce((sum, corner) => sum + corners[corner + axis], 0) / 4 * (axis === 2 ? -5 : 5))
 const near = (actual, expected, within = 0.01) => assert.ok(Math.abs(actual - expected) <= within, `${actual} is not ${expected}`)
 
+// What a ring is like: how far out its foot is, and how high its highest edge, in the client's units.
+const footOf = quads => Math.max(...quads.map(({ corners }) => Math.hypot(corners[6], corners[8]))) * 5
+const topOf = quads => Math.max(...quads.map(({ corners }) => corners[1])) * 5
+const alphaOf = quads => Math.round(Math.max(...quads.map(({ color }) => color[3])) * 255)
+
 test("a number of a piece gains each tick, by more or less each time", () => {
   assert.deepEqual([0, 1, 2, 3].map(ticks => grown([10, 2], ticks)), [10, 12, 14, 16])
   assert.deepEqual([1, 2, 3].map(ticks => grown([0, 4, -1], ticks)), [3, 5, 6])
@@ -234,6 +239,18 @@ test("an effect ends when its character goes", () => {
   assert.equal(at(3).length, 0)
   there = true
   assert.equal(at(4).length, 0, "and does not come back")
+})
+
+test("the circle of a cast opens in four bands, one after another, and leans out", () => {
+  const { at } = played(12)
+  const early = at(4)
+  assert.deepEqual(textures(early), ["ring_yellow.tga"])
+  assert.deepEqual(early[0].blend, [5, 2], "light that adds to what is behind it")
+  near(footOf(early), 3.37 + 0.07 * 4)
+  assert.equal(alphaOf(early), 40)
+  assert.ok(topOf(early) > 15)
+  assert.deepEqual([6, 11, 16].map(ticks => at(ticks).length), [80, 120, 160])
+  assert.ok(alphaOf(at(20)) > alphaOf(at(45)))
 })
 
 const gameRoot = process.env.BIFROST_GAME_ASSETS
