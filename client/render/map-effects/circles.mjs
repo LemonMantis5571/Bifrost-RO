@@ -1,5 +1,5 @@
 // The magic circles on a map's ground (client/render/map-effects.mjs).
-import { moved, turned } from "./brush.mjs"
+import { below, moved, sway, turned, wander, wanderer } from "./brush.mjs"
 
 // A picture that lies on the ground, `up` units above it. `size` is how far its corners are from the middle.
 function lying(brush, file, at, { size, angle, up, color, over = false }) {
@@ -37,6 +37,29 @@ function risingRings(brush, at, ticks) {
 
 const sparkle = "pikapika2.bmp"
 
+// Dust that goes round a circle 20 units out, at eight heights up to 32 units, and fainter the higher it is. The original client
+// has two more above, where nothing is left of it.
+const dust = "mpa3.tga"
+const signs = [[1, 1], [-1, -1], [1, -1], [-1, 1]]
+const dustAbout = (spot, random) => Array.from({ length: 32 }, (_, index) => (
+  { up: 4 * (1 + index % 8), toEast: wanderer(random), toNorth: wanderer(random), starts: signs.map(() => below(random, 360)) }
+))
+function stir(groups, random) {
+  for (const { toEast, toNorth } of groups) {
+    wander(toEast, random, 1, 1)
+    wander(toNorth, random, 1, 1)
+  }
+}
+function drawDust(brush, at, groups, ticks, color, alpha) {
+  for (const { up, toEast, toNorth, starts } of groups) {
+    starts.forEach((start, index) => {
+      const turn = turned(start - ticks), [east, north] = signs[index]
+      const place = moved(at, Math.sin(turn) * 20 + east * sway(toEast) * 2.5, up, Math.cos(turn) * 20 + north * sway(toNorth) * 2.5)
+      brush.square(dust, place, 1, { color: [...color, Math.max(0, Math.min(alpha, 130 - (up - 1) * 4))] })
+    })
+  }
+}
+
 /** @type {Record<number, import("../map-effects.mjs").Kind>} */
 export const circles = {
   // EF_MAP_MAGICZONE, the seal in the middle of the Ice Cave's third and fourth floor, with two pictures of sparks that breathe.
@@ -49,6 +72,16 @@ export const circles = {
         lying(brush, sparkle, at, { size: 46 * breath, angle: turn * 23, up: 1, color: [255, 255, 255, 25] })
       }
       risingRings(brush, at, ticks)
+    },
+  },
+  // EF_MAP_MAGICZONE2, larger and with dust instead, around that seal and in Okolnir.
+  651: {
+    pictures: [clear, faint, dust],
+    light: dustAbout,
+    step: stir,
+    draw(brush, { at }, groups, ticks) {
+      frozen(brush, at, 40, ticks)
+      drawDust(brush, at, groups, ticks, [255, 255, 255], 130)
     },
   },
   // END

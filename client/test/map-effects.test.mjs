@@ -412,6 +412,19 @@ test("the seal of the Ice Cave lies on the ground and turns, and its rings rise 
   assert.ok(Math.abs(turned[0] - circle.corners[3]) < 1e-9 || Math.abs(turned[0] - circle.corners[6]) < 1e-9, "a quarter in 90 ticks")
 })
 
+test("dust goes round a magic circle, fainter the higher it is", () => {
+  const { at } = placed(651, {}, seeded(6))
+  at(0)
+  const motes = at(400).filter(({ texture }) => texture === "mpa3.tga")
+  assert.equal(motes.length, 128)
+  for (const { anchor } of motes) {
+    const out = Math.hypot(anchor[0], anchor[2]) * 5
+    assert.ok(out > 16 && out < 24 && anchor[1] * 5 <= 33)
+  }
+  const low = motes.find(({ anchor }) => anchor[1] < 1), high = motes.find(({ anchor }) => anchor[1] > 5)
+  assert.ok(high.color[3] < low.color[3])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
