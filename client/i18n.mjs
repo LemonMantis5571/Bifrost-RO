@@ -117,6 +117,16 @@ export class Locale {
   }
 
   /**
+   * What the emitters of a map give off (emitters/<map>.json, server/locale/emitters.mjs). A map whose script the install
+   * lacks, and a host whose tables predate them, has none.
+   */
+  emitters(map) {
+    return fetch(`${this.#base}emitters/${encodeURIComponent(map)}.json${this.#built}`)
+      .then(response => (response.ok ? response.json() : {}))
+      .catch(() => ({}))
+  }
+
+  /**
    * The leveling guide's places and monsters (leveling.json), fetched the first time the guide opens: most
    * players never need it. A host whose tables predate the guide has none, and the guide says so.
    */

@@ -228,3 +228,18 @@ test("entities whose original models are .gr2 (Flavius Guardians, Emperium, Trea
   // An explicit sprite from entities.json is always respected over the fallback.
   assert.equal(locale.entity(1002).sprite, "m/poring")
 })
+
+test("the emitters of a map are fetched by its name, and a map without them has none", async t => {
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const asked = []
+  globalThis.fetch = /** @type {any} */ (async url => {
+    asked.push(url)
+    return { ok: url.includes("tower"), status: 404, json: async () => ({ styles: [], emitters: [null] }) }
+  })
+  const { Locale } = await import("../i18n.mjs")
+  const locale = new Locale("/locale/t/en/", {}, {}, "?v=1")
+  assert.deepEqual(await locale.emitters("1@tower"), { styles: [], emitters: [null] })
+  assert.deepEqual(await locale.emitters("geffen"), {})
+  assert.deepEqual(asked, ["/locale/t/en/emitters/1%40tower.json?v=1", "/locale/t/en/emitters/geffen.json?v=1"])
+})
