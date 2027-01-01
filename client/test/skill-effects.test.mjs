@@ -52,6 +52,7 @@ const numbered = {
   308: { selfShows: 844 }, // Eternal Chaos
   309: { selfShows: 842 }, // Drum on the Battlefield
   310: { selfShows: 842 }, // Ring of Nibelungen
+  311: { selfShows: 845 }, // Loki's Veil
   312: { selfShows: 842 }, // Into the Abyss
   313: { selfShows: 842 }, // Invulnerable Siegfried
   317: { selfShows: 843 }, // Dissonance
