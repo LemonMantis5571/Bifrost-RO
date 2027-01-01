@@ -264,6 +264,7 @@ test("the shafts of light differ in their width, strength and height", () => {
     return { width: Math.round(Math.hypot(corners[6], corners[8]) * 5), height: Math.round(corners[1] * 5), alpha: Math.round(color[3] * 255) }
   }
   assert.deepEqual(look(322), { width: 4, height: 300, alpha: 40 })
+  assert.deepEqual(look(323), { width: 1, height: 300, alpha: 30 })
 })
 
 test("a map that is left takes its effects along", () => {
