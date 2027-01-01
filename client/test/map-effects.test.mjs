@@ -283,6 +283,14 @@ test("motes sink through a pool of light and begin again at its top", () => {
   assert.ok(motes(1200).length >= 8)
 })
 
+test("a green light has rings that turn back and motes that stay near", () => {
+  const { at } = placed(710, { params: [10, 0, 0, 0] }, seeded(2))
+  assert.deepEqual(at(0).map(({ texture }) => texture), ["b.bmp", "glow02.bmp", "glow02.bmp", ...new Array(16).fill("whitelight.tga")])
+  for (let tick = 1; tick <= 1500; tick++) for (const { anchor, texture } of at(tick)) {
+    if (texture === "whitelight.tga") assert.ok(Math.max(Math.abs(anchor[0]), Math.abs(anchor[2])) < 3)
+  }
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

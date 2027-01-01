@@ -1,5 +1,5 @@
 // The glows of a map (client/render/map-effects.mjs).
-import { below, layers, turned } from "./brush.mjs"
+import { below, layers, moved, sway, turned, wander, wanderer } from "./brush.mjs"
 
 // A glow is a picture on a square that faces the camera. It begins at any angle, turns by a degree every other tick (`turn` -1:
 // backwards, 0: not at all), and its size goes up and down by a twentieth every 180 ticks.
@@ -14,6 +14,37 @@ const glow = (file, { alpha = 50, colors = undefined } = {}) => ({
   pictures: [file],
   light: (spot, random) => below(random, 360),
   draw: (brush, { at, params: [size] }, start, ticks) => shine(brush, file, at, size > 0 ? size : 30, { start, ticks, alpha, colors }),
+})
+
+// A light with motes about it: one still glow, two rings that turn backwards, and motes that wander off, fade once they are ten
+// units out and begin again in the middle. The setting is its size.
+const mote = "whitelight.tga"
+/** @returns {import("../map-effects.mjs").Kind} */
+const wisps = ({ ring, motes, size, color }) => ({
+  pictures: ["b.bmp", ring, mote],
+  light: (spot, random) => ({
+    starts: [0, 1, 2].map(() => below(random, 360)),
+    motes: Array.from({ length: motes }, () => ({ east: 0, north: 0, toEast: wanderer(random), toNorth: wanderer(random), fades: 0 })),
+  }),
+  step(state, random) {
+    for (const one of state.motes) {
+      wander(one.toEast, random, 3, 2)
+      wander(one.toNorth, random, 3, 2)
+      one.east += sway(one.toEast) * 0.1
+      one.north += sway(one.toNorth) * 0.1
+      if (Math.max(Math.abs(one.east), Math.abs(one.north)) < 11) continue
+      one.fades += 5
+      if (one.fades >= 120) Object.assign(one, { east: 0, north: 0, fades: 0 })
+    }
+  },
+  draw(brush, { at, params: [given] }, { starts, motes: lights }, ticks) {
+    const colors = layers.slice(1), alpha = 100
+    const outer = given > 0 ? given * 0.9 : 9.5
+    shine(brush, "b.bmp", at, given > 0 ? outer : 9, { start: starts[0], turn: 0, ticks, alpha, colors })
+    shine(brush, ring, at, outer, { start: starts[1], turn: -1, ticks, alpha, colors })
+    shine(brush, ring, at, outer * 0.85, { start: starts[2], turn: -1, ticks, alpha, colors })
+    for (const { east, north, fades } of lights) brush.square(mote, moved(at, east, 0, north), size, { color: [...color, 255 - 2 * fades] })
+  },
 })
 
 // A sphere of light is four glows, each so large a share of the setting, in the darker of the five colours. The name of their
@@ -53,5 +84,7 @@ export const glows = {
   681: spheres([2, 3, 4, 5]),
   // EF_MAPSPHERE2, in the Dimensional Rift and the Midgard camp.
   700: spheres([12, 3, 14, 15]),
+  // EF_MAP_GREENLIGHT, in Nidhoggur's nest and Splendide.
+  710: wisps({ ring: "glow02.bmp", motes: 16, size: 2.4, color: [70, 120, 100] }),
   // END
 }
