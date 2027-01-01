@@ -552,6 +552,7 @@ export const skillEffects = {
   691: { target: "asum", element: "holy", sound: `${fx}${hpAssumptio}` }, // CASH_ASSUMPTIO
   706: { ground: "poisonzone", hit: "poison", element: "earth", sound: `${fx}ef_poisonattack`, area: true }, // NPC_VENOMFOG
   1001: { castAccent: "white_pulse", hitSound: "_enemy_hit_normal1", noGenericHit: true }, // Charge Attack
+  1002: { selfShows: 599 }, // Shrink
   1009: { projectile: "projectile_arrow", hitBuiltin: "ruwach_hit", hitSound: `${fx}ef_hit2` }, // Phantasmic Arrow
   // ---- Homunculus skills ----
   8001: { targetBuiltin: "heal", element: "holy", sound: "_heal_effect" }, // Healing Touch (Lif)
@@ -780,6 +781,7 @@ export const specialEffects = {
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP
+  599: { tint: { color: [250, 250, 100], after: 83, lasts: 350, every: 2 }, soundsLater: [[83, `${fx}ef_beginspell`]] }, // EF_SHRINK
   608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
   609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL
   625: madness([198, 198, 255]), // EF_MADNESS_BLUE
