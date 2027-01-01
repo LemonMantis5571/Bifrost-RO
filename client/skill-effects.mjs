@@ -635,6 +635,7 @@ export const specialEffects = {
   90: { effect: "lord", sound: `${fx}ef_thunderstorm`, quake: 0.28 }, // EF_LORD
   91: { effect: "benedictio", drop: 0, sound: `${fx}priest_benedictio` }, // EF_BENEDICTIO
   92: { effect: ["meteor1", "meteor2", "meteor3", "meteor4"], sound: `${fx}wizard_meteor`, quake: 0.28 }, // EF_METEORSTORM
+  94: { drawn: true }, // EF_YUFITELHIT
   96: { effect: "firepillar", sound: `${fx}wizard_fire_pillar_a` }, // EF_FIREPILLAR
   97: { effect: "firepillarbomb", sound: `${fx}wizard_fire_pillar_b` }, // EF_FIREPILLARBOMB
   98: { builtin: "haste_rays", sound: `${fx}black_adrenalinerush_a`, soundsLater: [[500, `${fx}black_adrenalinerush_b`]] }, // EF_HASTEUP

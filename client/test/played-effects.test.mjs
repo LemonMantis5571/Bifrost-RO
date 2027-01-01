@@ -385,6 +385,14 @@ test("the sparkles of Detoxify rise beside a character, and are gone with the ef
   assert.equal(at(101).length, 0)
 })
 
+test("the hit of Jupitel Thunder is a ball of lightning and flashes about a character", () => {
+  const { at } = played(94)
+  assert.deepEqual(textures(at(5)), ["thunder_pang.bmp"])
+  assert.equal(textures(at(25)).length, 2)
+  near(middle(at(5)[0])[1], 5)
+  assert.equal(at(251).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

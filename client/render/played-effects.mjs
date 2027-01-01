@@ -16,7 +16,7 @@ import { orbits } from "./played-effects/orbits.mjs"
 import { crowns } from "./played-effects/crowns.mjs"
 
 // Those that a map places as well, and that look the same on a character.
-const alsoOfMaps = [0, 21]
+const alsoOfMaps = [0, 21, 94]
 /** The effects by their number in rAthena's e_effect (src/map/script.hpp). Some a map places as well. @type {Record<number, import("./ticked-effect.mjs").Kind>} */
 export const playedEffects = { ...Object.fromEntries(alsoOfMaps.map(id => [id, mapEffects[id]])), ...hits, ...rings, ...rays, ...orbits, ...crowns }
 
