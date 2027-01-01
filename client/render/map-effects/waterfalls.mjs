@@ -144,5 +144,7 @@ export const waterfalls = {
   349: old(),
   // EF_WATERFALL_90, on Jawaii.
   350: old({ across: true }),
+  // EF_WATERFALL_SMALL, half as wide, on the trunk of Yggdrasil.
+  351: old({ small: true }),
   // END
 }

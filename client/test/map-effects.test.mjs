@@ -378,6 +378,7 @@ test("an older waterfall is four sheets that run down, with spray at its foot", 
   assert.ok(Math.max(...lower.map(({ corners }) => corners[1])) <= 20 + 1e-9)
   const north = placed(350).at(0).filter(({ texture }) => texture.startsWith("waterfall"))
   assert.ok(north.every(({ corners }) => corners[0] === corners[3] && corners[2] !== corners[5]), "turned by a quarter")
+  assert.deepEqual([width(349), width(351)], [36, 18])
   // OLD
 })
 
