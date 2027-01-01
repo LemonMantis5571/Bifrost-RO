@@ -174,6 +174,13 @@ test("ghosts circle their spot with a tail of fainter ones, turn to where they f
   assert.equal(look(2901, 3100).length, 0)
 })
 
+test("a bat flaps its wings once in a while, each of them on its own", () => {
+  const { at } = placed(359, {}, seeded(5))
+  const actions = new Set()
+  for (let tick = 0; tick <= 2000; tick++) for (const { action } of at(tick)) actions.add(action)
+  assert.deepEqual([...actions].sort(), [0, 1])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
