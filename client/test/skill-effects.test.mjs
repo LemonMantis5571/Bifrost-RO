@@ -29,6 +29,7 @@ const alike = [
   [8223, 60], // Two-Hand Quicken
   [8232, 6], // Provoke
   [8234, 30], // Decrease AGI
+  [8236, 76], // Lex Divina
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
