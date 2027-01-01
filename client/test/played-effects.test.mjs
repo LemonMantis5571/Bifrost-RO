@@ -160,6 +160,18 @@ test("a portal's way out is a pillar of light with sparkles that rise", () => {
   assert.ok(height(20) > height(5))
 })
 
+test("a Bash is a round light with twenty rays that grow", () => {
+  const { at } = played(16)
+  const light = at(10).filter(({ texture }) => texture === "alpha_down.tga")
+  assert.equal(light.length, 10)
+  near(Math.max(...light.map(({ corners }) => corners[1] * 5)), 140 / 7)
+  near(light[0].color[3], 170 / 255)
+  const reach = ticks => at(ticks).filter(({ texture }) => texture === "alpha_center.tga").map(({ corners }) => Math.hypot(corners[6], corners[7] - 40 / 7 / 5))
+  assert.equal(reach(10).length, 20)
+  assert.ok(reach(10).every((far, index) => far > reach(3)[index]))
+  assert.ok(at(3).every(({ pull }) => pull > 0), "before whoever stands there")
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -580,6 +580,7 @@ export const specialEffects = {
   10: { effect: "maemor", drop: 0, builtin: "coins", landSounds: [`${fx}ef_coin1`, `${fx}ef_coin2`, `${fx}ef_coin3`] }, // EF_COIN
   11: { builtin: "endure", sound: `${fx}ef_endure` }, // EF_ENDURE
   14: { builtin: "heal", sound: `${fx}ef_healsp` }, // EF_HEALSP
+  16: { drawn: true, sound: `${fx}ef_bash` }, // EF_BASH
   17: { builtin: "magnum", sound: `${fx}ef_magnumbreak`, quake: 0.22 }, // EF_MAGNUMBREAK
   18: { builtin: "green_sparks", sound: `${fx}ef_steal` }, // EF_STEAL
   22: { ...optionEffects[0x0001], option: 0x0001 }, // EF_SIGHT
