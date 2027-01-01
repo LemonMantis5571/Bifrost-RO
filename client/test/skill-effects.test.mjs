@@ -54,6 +54,7 @@ const numbered = {
   312: { selfShows: 842 }, // Into the Abyss
   313: { selfShows: 842 }, // Invulnerable Siegfried
   317: { selfShows: 843 }, // Dissonance
+  319: { selfShows: 844 }, // A Whistle
   320: { selfShows: 840 }, // Assassin Cross of Sunset
   321: { selfShows: 843 }, // A Poem of Bragi
   322: { selfShows: 841 }, // The Apple of Idun

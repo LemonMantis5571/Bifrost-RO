@@ -312,7 +312,7 @@ export const skillEffects = {
   316: { hit: "arrowshot", noAura: true }, // Melody Strike
   317: { selfShows: 843, perform: true }, // Unchained Serenade / Dissonance
   318: { selfBuiltin: "wide_freeze", element: "water", sound: `${fx}ef_frostdiver` }, // Frost Joke
-  319: { perform: true, sound: `${fx}${baWhistle}` }, // Perfect Tablature / Whistle
+  319: { selfShows: 844, perform: true, sound: `${fx}${baWhistle}` }, // Perfect Tablature / Whistle
   320: { selfShows: 840, perform: true, sound: `${fx}${bdAssassin}` }, // Impressive Riff / Assassin Cross of Sunset
   321: { selfShows: 843, perform: true, sound: `${fx}${bdBragi}` }, // Magic Strings / A Poem of Bragi
   322: { selfShows: 841, perform: true, sound: `${fx}${bdIdun}` }, // Song of Lutie / The Apple of Idun
