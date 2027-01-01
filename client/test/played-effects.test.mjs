@@ -209,6 +209,14 @@ test("a Flasher is a bright light with rays, which flickers and fades", () => {
   assert.equal(at(20).filter(({ texture }) => texture === "alpha_center.tga").length, 20)
 })
 
+test("a Sonic Blow sends out a thin ring, which fades as it grows", () => {
+  const { at } = played(121)
+  const radius = ticks => Math.hypot(at(ticks)[0].corners[0], at(ticks)[0].corners[1] - 20 / 7 / 5) * 35
+  assert.equal(at(9).length, 36)
+  near(radius(9), 70 - 14 / 80 * 55)
+  assert.ok(radius(30) > radius(20) && at(30)[0].color[3] < at(20)[0].color[3])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

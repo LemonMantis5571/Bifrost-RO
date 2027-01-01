@@ -22,4 +22,8 @@ export const rings = {
     { sort: "band", picture: "alpha_down.tga", lasts: 100, alpha: 0, gains: 3, most: 90, fades: 80, look: { inner: [4.5], height: [35] } },
     ...each(100, 9).map(begins => rising(random, begins, 50)),
   ]),
+  // EF_SONICBLOW: a thin ring on the screen that grows and fades.
+  121: built({ lasts: 41, pictures: ["alpha_center.tga"] }, () => [
+    { sort: "disc", picture: "alpha_center.tga", lasts: 40, fades: 0, up: 20, look: { radius: [0, 7, -14 / 80], wide: 10, panels: 36 } },
+  ]),
 }
