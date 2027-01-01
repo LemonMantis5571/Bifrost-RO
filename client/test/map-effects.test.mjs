@@ -315,6 +315,7 @@ test("the pillars differ in width and colour", () => {
   }
   assert.deepEqual(look(247), ["ring_blue.tga", 11, [100, 100, 255, 70]])
   assert.deepEqual(look(259), ["magic_green.tga", 2, [100, 255, 100, 50]])
+  assert.deepEqual(look(260), ["ring_red.tga", 2, [255, 100, 100, 50]])
 })
 
 test("a map that is left takes its effects along", () => {

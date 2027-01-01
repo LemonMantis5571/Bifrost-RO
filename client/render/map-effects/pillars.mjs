@@ -31,5 +31,7 @@ export const pillars = {
   247: pillar({ picture: "ring_blue.tga", color: [100, 100, 255], alpha: 70, inner: 11 }),
   // EF_MAPPILLAR3, in the Sage Castle and Valkyrie's hall.
   259: pillar({ picture: "magic_green.tga", color: [100, 255, 100] }),
+  // EF_MAPPILLAR4, on the stage of Comodo's theatre.
+  260: pillar({ picture: "ring_red.tga", color: [255, 100, 100] }),
   // END
 }
