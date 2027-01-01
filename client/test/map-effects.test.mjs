@@ -244,6 +244,19 @@ test("a spot of bubbles plays one of four files by chance, and the next when the
   assert.equal(at(200).length, 2)
 })
 
+test("a shaft of light is four tubes of five sides that lean back, far over the trees", () => {
+  const quads = placed(307).at(0)
+  assert.equal(quads.length, 20)
+  assert.ok(quads.every(({ texture }) => texture === "cloud11.tga"))
+  const heads = quads.flatMap(({ corners }) => [corners.slice(0, 3), corners.slice(3, 6)])
+  assert.ok(heads.every(([, height]) => height === 60))
+  const middle = axis => heads.reduce((sum, head) => sum + head[axis], 0) / heads.length
+  assert.ok(Math.abs(middle(0) + 14) < 1e-9 && Math.abs(middle(2) - 14) < 1e-9, "14 cells west and south")
+  const width = quads => Math.hypot(quads[5].corners[6], quads[5].corners[8]) * 5
+  const { at } = placed(307)
+  assert.ok(Math.abs(width(at(0)) - 3) < 1e-9 && Math.abs(width(at(180)) - 3.5) < 1e-3)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

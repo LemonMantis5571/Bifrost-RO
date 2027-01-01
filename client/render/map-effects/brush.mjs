@@ -59,6 +59,21 @@ export class Brush {
     for (const name of films) this.#effects.readyFilm(name)
   }
 
+  // A band of light around a place, `panels` upright pictures wide. A corner is `bottom` units out at its foot and `top` at its
+  // head, which is `height` up and, if `leans` is given, that far east and north of the foot. The picture goes once around with
+  // `slices`, one of so many parts on each panel, or else whole on each.
+  band(file, at, { panels, bottom, top = bottom, height, angle = 0, leans = 0, slices = 0, color }) {
+    const point = (side, width, up) => {
+      const turn = turned(angle + side * 360 / panels)
+      return moved(at, Math.cos(turn) * width + (up ? leans : 0), up, Math.sin(turn) * width + (up ? leans : 0))
+    }
+    for (let side = 0; side < panels; side++) {
+      const [left, right] = slices ? [side / slices, (side + 1) / slices] : [0, 1]
+      const corners = [...point(side, top, height), ...point(side + 1, top, height), ...point(side, bottom, 0), ...point(side + 1, bottom, 0)]
+      this.panel(file, corners, { at, color, uvs: [left, 0, right, 0, left, 1, right, 1] })
+    }
+  }
+
   // A square of light that the original client draws once for each of `colors`. They only add up, so one that is as bright as
   // all of them together looks the same and is drawn once.
   glow(file, at, size, { angle = 0, alpha, colors = layers }) {

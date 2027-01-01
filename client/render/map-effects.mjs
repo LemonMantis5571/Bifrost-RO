@@ -8,6 +8,7 @@
 // Sizes are in the client's units, five to a cell, and times in its ticks, 60 a second.
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { Brush } from "./map-effects/brush.mjs"
+import { beams } from "./map-effects/beams.mjs"
 import { films } from "./map-effects/films.mjs"
 import { fireflies } from "./map-effects/fireflies.mjs"
 import { flames } from "./map-effects/flames.mjs"
@@ -28,7 +29,7 @@ import { smoke } from "./map-effects/smoke.mjs"
  */
 
 /** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, Kind>} */
-export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films }
+export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films, ...beams }
 
 const tickMs = 1000 / 60
 // The original client lights an effect when the player is within 130 units of it. One that stays is put out a little farther
