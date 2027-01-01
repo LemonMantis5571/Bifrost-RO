@@ -835,6 +835,7 @@ const likePlayers = {
   8220: 249, // Guard
   8221: 255, // Sacrifice
   8222: 74, // Magnificat
+  8223: 60, // Two-Hand Quicken
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */

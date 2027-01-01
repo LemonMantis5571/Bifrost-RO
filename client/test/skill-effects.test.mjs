@@ -26,6 +26,7 @@ const alike = [
   [8220, 249], // Guard
   [8221, 255], // Sacrifice
   [8222, 74], // Magnificat
+  [8223, 60], // Two-Hand Quicken
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
