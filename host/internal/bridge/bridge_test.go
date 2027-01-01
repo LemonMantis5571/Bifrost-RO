@@ -53,6 +53,15 @@ func wsURL(server *httptest.Server, query string) string {
 	return "ws" + strings.TrimPrefix(server.URL, "http") + "/ws?" + query
 }
 
+// echoed sends a byte through a session to the echo server and waits for it to come back.
+func echoed(ctx context.Context, ws *websocket.Conn) error {
+	if err := ws.Write(ctx, websocket.MessageBinary, []byte{0x64}); err != nil {
+		return err
+	}
+	_, _, err := ws.Read(ctx)
+	return err
+}
+
 func TestRelaysBytesBothWays(t *testing.T) {
 	target := startEcho(t)
 	server := startBridge(t, Config{Allow: []string{target}, Token: "secret"})
@@ -169,6 +178,11 @@ func TestCapsSimultaneousSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer first.CloseNow()
+	// The bridge counts a session just after its handshake, so the client can know of it first. An echo through the
+	// first session shows that it is counted.
+	if err := echoed(ctx, first); err != nil {
+		t.Fatal(err)
+	}
 
 	_, response, err := websocket.Dial(ctx, wsURL(server, "to="+target+"&token=secret"), nil)
 	if err == nil {
