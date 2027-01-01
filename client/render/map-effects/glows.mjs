@@ -20,5 +20,7 @@ const glow = (file, { alpha = 50, colors = undefined } = {}) => ({
 export const glows = {
   // EF_GLOW1, on the yellow crystals of Manuk and in Nidhoggur's nest.
   693: glow("glow01.bmp"),
+  // EF_GLOW2, in the houses of Splendide and Manuk.
+  694: glow("glow02.bmp"),
   // END
 }
