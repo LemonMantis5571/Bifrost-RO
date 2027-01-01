@@ -68,6 +68,7 @@ const drawn = {
   58: [[0, "effect/ef_beginspell"]],
   59: [[0, "effect/ef_beginspell"]],
   60: [],
+  63: [],
   71: [],
   72: [],
   73: [],

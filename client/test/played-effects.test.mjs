@@ -522,6 +522,14 @@ test("a Safety Wall is its film within four walls", () => {
   for (const { corners } of walls(5)) near(Math.hypot(corners[6], corners[8]) * 5, Math.hypot(3, 2.6))
 })
 
+test("a sphere of fire stands about a character", () => {
+  const { at } = played(63)
+  const quads = at(10)
+  assert.equal(quads.length, 50)
+  for (const { corners } of quads) near(Math.hypot(corners[0] * 5, corners[1] * 5 - 10, corners[2] * 5), 13.5)
+  assert.equal(at(251).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -7,6 +7,18 @@ const lying = (brush, at, size, angle, color) => brush.hung(target, moved(at, 0,
 // Green and blue light that goes down from 150 by 15 a tick and then begins at 254 again, where it stays for twenty ticks.
 const flicker = tick => (tick <= 10 ? 150 - 15 * tick : 254 - 15 * Math.max(0, (tick - 11) % 36 - 19))
 
+// A sphere of fifty panels, which has its picture once around it. It is Korean for a great explosion.
+const fire = "\uB300\uD3ED\uBC1C.tga"
+function sphere(brush, file, at, radius, color) {
+  const point = (up, around) => moved(at, Math.cos(turned(up)) * Math.sin(turned(around)) * radius, Math.sin(turned(up)) * radius, Math.cos(turned(up)) * Math.cos(turned(around)) * radius)
+  for (let row = 0; row < 5; row++) {
+    for (let side = 0; side < 10; side++) {
+      const [low, high, from, to] = [row * 36 - 90, row * 36 - 54, side * 36, side * 36 + 36], [left, right, foot, head] = [side / 10, (side + 1) / 10, row / 5, (row + 1) / 5]
+      brush.panel(file, [...point(high, from), ...point(high, to), ...point(low, from), ...point(low, to)], { at, color, over: true, uvs: [left, head, right, head, left, foot, right, foot] })
+    }
+  }
+}
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const sheets = {
   // EF_LOCKON: two marks across each other that close in on it as they turn, and flicker between red and their own pale green.
@@ -41,4 +53,6 @@ export const sheets = {
       }
     },
   },
+  // EF_BARRIER
+  63: { lasts: 250, pictures: [fire], draw: (brush, { at }) => sphere(brush, fire, moved(at, 0, 10), 13.5, [255, 255, 255, 100]) },
 }
