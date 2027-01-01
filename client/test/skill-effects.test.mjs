@@ -70,6 +70,7 @@ const numbered = {
   487: { selfShows: 843 }, // Longing for Freedom
   491: { selfShows: 58 }, // Plant Cultivation
   504: { selfShows: 625 }, // Madness Canceller
+  505: { selfShows: 626 }, // Adjustment
 }
 
 test("a skill shows the numbered effects of the original client", () => {

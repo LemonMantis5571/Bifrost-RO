@@ -416,6 +416,7 @@ export const skillEffects = {
   502: { hit: "hit", sound: `${fx}${gsTriple}` }, // Triple Action
   503: { hit: gsBullseyeStr, sound: `${fx}${gsPiercing}` }, // Bull's Eye
   504: { selfShows: 625 }, // Madness Canceller
+  505: { selfShows: 626 }, // Adjustment
   506: { self: "concentration", sound: `${fx}ac_concentration` }, // Increase Accuracy
   507: { hit: "holyhit", element: "ghost", sound: `${fx}${gsMagBullet}` }, // Magical Bullet
   508: { target: "stun", sound: `${fx}${gsCracker}` }, // Cracker
@@ -779,6 +780,7 @@ export const specialEffects = {
   608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
   609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL
   625: madness([198, 198, 255]), // EF_MADNESS_BLUE
+  626: madness([255, 198, 198]), // EF_MADNESS_RED
   261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   276: { drawn: true }, // EF_TEIHIT3
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
