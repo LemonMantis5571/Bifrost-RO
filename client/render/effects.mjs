@@ -676,6 +676,17 @@ export class Effects {
     return this.#texture(`data/texture/effect/${file}`).texture
   }
 
+  // The same for the effects of a map (map-effects.mjs).
+  picture(file) {
+    return this.#effectTex(file)
+  }
+
+  // One picture of an effect sprite for the effects of a map, added to `quads`. It stands in the world at its own depth, so
+  // a wall in front of it hides it.
+  sprite(quads, name, at, camera, { frame, action = 0, scale = 1, alpha = 1, angle = 0 }) {
+    this.#emitEffectSprite(quads, name, at, camera, 0, scale, [1, 1, 1, alpha], { action, frame, rotation: angle, normal: true, flat: true })
+  }
+
   // One run through an action of an effect sprite ("sprite:<name>", or "sprite:<name>:<action>" for another action
   // than the first), standing where `origin` is (a character's feet: the sprite's own offsets lift it onto the
   // body). A sprite the game lacks ends the effect after a while.
@@ -753,9 +764,9 @@ export class Effects {
    * @param {number} age
    * @param {number} scale
    * @param {number[]} color
-   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean, evenly?: boolean }} [options]
+   * @param {{ action?: number, frame?: number, rotation?: number, normal?: boolean, flat?: boolean, glow?: boolean, underfoot?: boolean, evenly?: boolean }} [options]
    */
-  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot, evenly } = {}) {
+  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, frame: shown, rotation = 0, normal = false, flat = false, glow, underfoot, evenly } = {}) {
     const path = name.startsWith("data/") ? name : `data/sprite/\uC774\uD329\uD2B8/${name}`
     if (!this.effectSprites.has(path)) {
       this.effectSprites.set(path, undefined)
@@ -764,7 +775,7 @@ export class Effects {
     const sheet = this.effectSprites.get(path)
     const act = sheet?.act.actions[action] ?? sheet?.act.actions[0]
     if (!act?.frames.length) return false
-    const frame = act.frames[Math.floor(age / (act.interval || 100)) % act.frames.length]
+    const frame = act.frames[(shown ?? Math.floor(age / (act.interval || 100))) % act.frames.length]
     for (const layer of frame.layers) {
       if (layer.sprIndex < 0) continue
       const quad = layerQuad(sheet, {
@@ -777,7 +788,7 @@ export class Effects {
       // Sprite atlas pixels are premultiplied; attenuate RGB as well for additive effects.
       const fade = color[3] * quad.color[3]
       const out = {
-        texture: sheet.texture, sharp: true, corners: quad.corners, anchor: at, flat: false, blend: [2, normal ? 6 : 2],
+        texture: sheet.texture, sharp: true, corners: quad.corners, anchor: at, flat, blend: [2, normal ? 6 : 2],
         color: [quad.color[0] * color[0] * fade, quad.color[1] * color[1] * fade, quad.color[2] * color[2] * fade, fade],
         uvs: [left, v1, right, v1, left, v0, right, v0],
       }

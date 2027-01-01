@@ -23,6 +23,7 @@ import { NO_FOG, SKY_COLOR, WorldMesh } from "./terrain.mjs"
 import { fogFor, parseFogTable } from "../formats/fog.mjs"
 import { WaterSurface } from "./water.mjs"
 import { Effects, elementNames } from "./effects.mjs"
+import { MapEffects } from "./map-effects.mjs"
 import { DamageNumbers, MOST_HITS, hitPace } from "./damage.mjs"
 import { Glow } from "./glow.mjs"
 import { WeatherSystem } from "./weather.mjs"
@@ -156,6 +157,7 @@ export class Scene {
     this.world = new WorldMesh(gl)
     this.#makeRenderers()
     this.effects = new Effects(gl, assets)
+    this.mapEffects = new MapEffects(this.effects)
     // How the world is drawn; the page sets it from the Options window (setDisplay).
     /** @type {Record<string, any>} */
     this.display = { ...defaultDisplay }
@@ -545,6 +547,7 @@ export class Scene {
     // read lie at the height of the last one's.
     for (const model of this.skillModels) this.#standSkillModel(model)
     for (const effect of this.effects.playing) effect.lay?.()
+    this.mapEffects.place(this.rsw.effects)
     // The map's own sounds. Each repeats on its own, so they start spread out, not all at once.
     this.ambient = this.rsw.sounds.filter(sound => sound.file).map(sound => {
       const cycle = (sound.cycle > 0 ? sound.cycle : 4) * 1000
@@ -796,6 +799,7 @@ export class Scene {
     this.later = []
     for (const id of [...this.casts.keys()]) this.#clearCast(id)
     this.effects.clear()
+    this.mapEffects.clear()
     for (const unit of this.units.values()) unit.effect.stop()
     this.units.clear()
     this.unitAnchors?.clear()
@@ -2446,6 +2450,8 @@ export class Scene {
     this.effects.renderer.draw(this.camera, this.effects.falconQuads(this.actors.values(), this.heightAt, this.camera, now))
     this.effects.renderer.draw(this.camera, this.effects.devotionQuads(this.devotions, this.actors, this.heightAt, this.camera, now))
     if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)
+    // The torches, smoke and waterfalls of the map itself. The fewest effects leave them out, as they do the weather.
+    if (this.effects.clarity !== "minimal") this.effects.renderer.draw(this.camera, this.mapEffects.quads(this.camera, now))
     // Skill effects, and with the glow on the light they throw on what is around them.
     if (signs.length) this.effects.renderer.draw(this.camera, signs)
     const glowing = this.display.glow && lights.length > 0

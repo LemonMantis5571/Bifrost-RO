@@ -1,0 +1,60 @@
+// What the map effects draw with (client/render/map-effects.mjs).
+import { RO_UNITS_PER_WORLD_UNIT } from "../../formats/coords.mjs"
+
+// Draws for the map effects: it gathers pictures in the world and hands them over in the order they have to be drawn.
+export class Brush {
+  #effects
+  #over = []
+  #added = []
+  camera = undefined
+
+  // `effects` has the install's pictures and effect sprites (Effects in effects.mjs).
+  constructor(effects) {
+    this.#effects = effects
+  }
+
+  begin(camera) {
+    this.camera = camera
+    this.#over = []
+    this.#added = []
+  }
+
+  // What lies over the ground behind it goes from the farthest to the nearest. Light only adds up, so its order does not
+  // matter, and the same pictures go together to be drawn in one call.
+  take() {
+    const { view } = this.camera
+    const depth = new Map(this.#over.map(quad => [quad, quad.anchor[0] * view[2] + quad.anchor[1] * view[6] + quad.anchor[2] * view[10]]))
+    this.#over.sort((a, b) => depth.get(a) - depth.get(b))
+    const order = new Map()
+    for (const quad of this.#added) if (!order.has(quad.texture)) order.set(quad.texture, order.size)
+    this.#added.sort((a, b) => order.get(a.texture) - order.get(b.texture))
+    return [...this.#over, ...this.#added]
+  }
+
+  // A picture on four corners in the world (top left, top right, bottom left, bottom right). `color` is red, green, blue and
+  // alpha, each up to 255. It is light that adds to what is behind it, or with `over` it covers that.
+  panel(file, corners, { at, color, over = false, uvs = undefined }) {
+    const texture = color[3] > 0 && this.#effects.picture(file)
+    if (!texture) return
+    const quad = { texture, corners, anchor: at, flat: true, blend: [5, over ? 6 : 2], color: color.map(value => value / 255) }
+    if (uvs) quad.uvs = uvs
+    ;(over ? this.#over : this.#added).push(quad)
+  }
+
+  // A square that faces the camera, `size` units from its middle to a corner and turned by `angle` degrees.
+  square(file, at, size, { angle = 0, color, over = false }) {
+    const { view } = this.camera
+    const half = size / Math.SQRT2 / RO_UNITS_PER_WORLD_UNIT
+    const c = Math.cos(angle * Math.PI / 180) * half, s = Math.sin(angle * Math.PI / 180) * half
+    const corner = (x, y) => [0, 1, 2].map(axis => at[axis] + view[axis * 4] * (x * c - y * s) + view[axis * 4 + 1] * (x * s + y * c))
+    this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, over })
+  }
+
+  // One picture of an effect sprite, in its own colours. `frame` goes round when the sprite has fewer.
+  sprite(name, at, { frame, action = 0, scale = 1, alpha = 255, angle = 0 }) {
+    if (alpha > 0) this.#effects.sprite(this.#over, name, at, this.camera, { frame, action, scale, alpha: alpha / 255, angle })
+  }
+}
+
+// A point `x` units east, `up` units higher and `north` units north of another.
+export const moved = (at, x, up, north = 0) => [at[0] + x / RO_UNITS_PER_WORLD_UNIT, at[1] + up / RO_UNITS_PER_WORLD_UNIT, at[2] - north / RO_UNITS_PER_WORLD_UNIT]
