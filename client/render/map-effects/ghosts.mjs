@@ -65,5 +65,15 @@ export const ghosts = {
     },
     look: ({ flaps }) => ({ action: flaps ? 1 : 0 }),
   }),
+  // EF_BAT2, twice as fast on a figure of eight. The first of them is almost solid.
+  360: flight({
+    sprite: bat,
+    launch: nth => ({ speed: 2, loops: 2, ...(nth === 0 ? { full: 250 } : {}) }),
+    fly(one, random) {
+      if (one.age >= fadesFrom && one.age % 15 === 0) one.alpha = Math.max(0, one.alpha - 5)
+      flap(one, random)
+    },
+    look: ({ flaps }) => ({ action: flaps ? 1 : 0 }),
+  }),
   // END
 }

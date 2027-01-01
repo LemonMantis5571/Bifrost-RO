@@ -181,6 +181,18 @@ test("a bat flaps its wings once in a while, each of them on its own", () => {
   assert.deepEqual([...actions].sort(), [0, 1])
 })
 
+test("the other bat flies a figure of eight, and its first is almost solid", () => {
+  const { at } = placed(360)
+  let first
+  const sides = new Set()
+  for (let tick = 0; tick <= 480; tick++) {
+    first = at(tick).reduce((best, quad) => (!best || quad.alpha > best.alpha ? quad : best), undefined)
+    if (tick > 260) sides.add(`${first.anchor[0] > 0 ? "east" : "west"} ${first.anchor[2] > 0 ? "south" : "north"}`)
+  }
+  assert.equal(Math.round(first.alpha * 255), 250)
+  assert.equal(sides.size, 4, "it crosses the middle from one side to the other")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
