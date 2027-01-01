@@ -387,6 +387,22 @@ test("strong skills shake the picture, and leave it still without the Options wi
   assert.ok(moved(9000) > 0.05)
 })
 
+test("the light around a caster is behind the character, apart from the part before the feet", async t => {
+  const { scene } = skillScene(t)
+  const { effects } = scene
+  const { view } = scene.camera
+  effects.castAura(() => [1, 0, 1], 1000, "holy", { start: 1000 })
+  effects.quads(scene.camera, 1500)
+  await new Promise(resolve => setTimeout(resolve))
+  const quads = effects.quads(scene.camera, 1500)
+  // How far the middle of a piece's lower edge is towards the camera, measured from the character's feet.
+  const nearer = ({ corners }) => [0, 2].reduce((sum, axis) => sum + ((corners[6 + axis] + corners[9 + axis]) / 2 - 1) * view[axis * 4 + 2], 0)
+  const front = quads.filter(quad => !quad.underfoot)
+  assert.equal(front.length, 12)
+  assert.ok(front.every(quad => nearer(quad) > -0.01))
+  assert.equal(quads.filter(quad => quad.underfoot && nearer(quad) < 0.01).length, 12)
+})
+
 test("effect sprites such as emotes keep crisp pixels with the same switch, and effects of plain pictures do not", t => {
   const { scene } = skillScene(t)
   const { effects } = scene

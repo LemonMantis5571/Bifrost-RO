@@ -1148,7 +1148,7 @@ export class Effects {
       if (effect.kind === "str") this.#strQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "builtin") this.#builtinQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
-      else if (effect.kind === "aura") this.#auraQuads(effect, origin, now, quads)
+      else if (effect.kind === "aura") this.#auraQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "target") this.#targetQuads(effect, now, quads)
       else if (effect.kind === "writing") this.#writingQuads(effect, quads)
       else if (effect.kind === "lockon") this.#lockOnQuads(effect, origin, now, quads)
@@ -1197,9 +1197,10 @@ export class Effects {
    * @param {number[]} origin
    * @param {any} texture
    * @param {{ bottomRadius: number, topRadius: number, height: number, yOffset?: number, spin?: number, sides?: number,
-   *   color?: number[], blend?: number[], discardBlack?: boolean, glow?: boolean, underfoot?: boolean }} shape
+   *   color?: number[], blend?: number[], discardBlack?: boolean, glow?: boolean, underfoot?: boolean,
+   *   around?: any }} shape  `around` is the camera, for light that stands around a character
    */
-  #emitCylinder(quads, origin, texture, { bottomRadius, topRadius, height, yOffset = 0.04, spin = 0, sides = 16, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true, glow, underfoot }) {
+  #emitCylinder(quads, origin, texture, { bottomRadius, topRadius, height, yOffset = 0.04, spin = 0, sides = 16, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true, glow, underfoot, around }) {
     if (!texture || color[3] <= 0.004) return
     const point = (share, radius, y) => {
       const angle = share * Math.PI * 2 + spin
@@ -1208,13 +1209,25 @@ export class Effects {
     for (let s = 0; s < sides; s++) {
       const u0 = s / sides
       const u1 = (s + 1) / sides
-      const out = {
-        texture, anchor: origin, flat: true, blend, color, uv: [u0, u1], discardBlack,
-        corners: [...point(u0, topRadius, height), ...point(u1, topRadius, height), ...point(u0, bottomRadius, 0), ...point(u1, bottomRadius, 0)],
+      const part = (from, to, behind) => {
+        const [low, high] = [from, to].map(share => bottomRadius + (topRadius - bottomRadius) * share)
+        const out = {
+          texture, anchor: origin, flat: true, blend, color, discardBlack, uvs: [u0, 1 - to, u1, 1 - to, u0, 1 - from, u1, 1 - from],
+          corners: [...point(u0, high, height * to), ...point(u1, high, height * to), ...point(u0, low, height * from), ...point(u1, low, height * from)],
+        }
+        if (glow !== undefined) out.glow = glow
+        if (behind) out.underfoot = true
+        quads.push(out)
       }
-      if (glow !== undefined) out.glow = glow
-      if (underfoot) out.underfoot = true
-      quads.push(out)
+      if (!around) {
+        part(0, 1, underfoot)
+        continue
+      }
+      // As in the original client, the character hides the far half and the upper part of the near one.
+      const middle = (s + 0.5) / sides * Math.PI * 2 + spin
+      const front = Math.sin(middle) * around.view[2] + Math.cos(middle) * around.view[10] < 0 ? 0 : Math.min(1, 2.6 / Math.max(0.01, height))
+      if (front > 0) part(0, front, false)
+      if (front < 1) part(front, 1, true)
     }
   }
 
@@ -3100,7 +3113,7 @@ export class Effects {
     }
   }
 
-  #auraQuads(effect, origin, now, quads) {
+  #auraQuads(effect, origin, camera, now, quads) {
     const age = now - effect.start
     const { duration } = effect
     if (age >= duration) {
@@ -3118,7 +3131,7 @@ export class Effects {
         topRadius: layer.grow === "top" ? layer.top * opening : layer.top,
         height: layer.grow === "height" ? layer.height * opening : layer.height,
         spin: layer.spin ? (now / 4 / 180) * Math.PI : 0,
-        sides: 24,
+        sides: 24, around: camera,
         color: [...layer.color, layer.alpha * fade],
         blend: layer.add ? [5, 2] : [5, 6],
       })
