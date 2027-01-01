@@ -556,6 +556,7 @@ export const skillEffects = {
   // ---- Homunculus skills ----
   8001: { targetBuiltin: "heal", element: "holy", sound: "_heal_effect" }, // Healing Touch (Lif)
   8002: { selfBuiltin: "incagi", element: "wind", sound: `${fx}ef_incagility` }, // Urgent Escape (Lif)
+  8004: { selfShows: 505 }, // Mental Change
   8005: { selfBuiltin: "teleport", element: "neutral", sound: `${fx}ef_teleportation` }, // Castling (Amistr)
   8006: { selfBuiltin: "guard_shield", element: "neutral", sound: `${fx}kyrie_guard` }, // Amistr Bulwark / Defense
   8008: { selfBuiltin: "powerup", element: "fire", sound: `${fx}ef_endure` }, // Bloodlust (Amistr)
