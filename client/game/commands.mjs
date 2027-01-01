@@ -94,7 +94,7 @@ export function createCommands({
       session.setShowEquip(!state.showEquip)
       return true
     }
-    if (cmd === "/bgm") {
+    if (cmd === "/bgm" || cmd === "/music") {
       const cur = audio.volumes.music
       if (cur > 0) {
         lastMusicVolume = cur
@@ -161,7 +161,9 @@ export function createCommands({
       case "pk":
         windows.ranking.show(command)
         return true
+      // The original client has a second name for some of its commands: /player, /music, /report and /h.
       case "who":
+      case "player":
         session.userCount()
         return true
       // The original client's volumes, from 0 to 127: /v for the effects, /bv for the music. Without a number they say
@@ -278,7 +280,8 @@ export function createCommands({
       case "inall":
         session.whisperBlockAll(true)
         return true
-      case "savechat": {
+      case "savechat":
+      case "report": {
         // The day by the player's own clock, as the lines tell their time. toISOString gives the day in UTC.
         const now = new Date()
         const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, "0")).join("-")
@@ -293,6 +296,7 @@ export function createCommands({
         return true
       }
       case "help":
+      case "h":
       case "?":
         tell(ui.commands.help)
         return true

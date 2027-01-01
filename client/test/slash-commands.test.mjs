@@ -176,3 +176,13 @@ test("the original client's switches turn over and say so, those with a number i
   const { notalkmsg, notalkmsg2, miss, skillfail } = ui.commands
   assert.deepEqual(told, [notalkmsg(true), notalkmsg(false), notalkmsg2(true), miss(false), skillfail(false)])
 })
+
+test("the original client's other names for its commands do the same", () => {
+  const { type, sent, told, volumes } = game()
+  type("/player")
+  type("/h")
+  type("/music")
+  assert.deepEqual(sent, [["userCount"]])
+  assert.deepEqual(told, [ui.commands.help, ui.commands.musicOff])
+  assert.equal(volumes.music, 0)
+})
