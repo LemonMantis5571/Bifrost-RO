@@ -64,6 +64,7 @@ const drawn = {
   59: [[0, "effect/ef_beginspell"]],
   71: [],
   72: [],
+  73: [],
   99: [[0, "effect/hunter_flasher"]],
   121: [[0, "effect/ef_stonecurse"]],
   122: [[0, "effect/assasin_sonicblow"]],

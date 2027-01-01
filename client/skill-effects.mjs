@@ -616,6 +616,7 @@ export const specialEffects = {
   70: { effect: "brandish", drop: 0 }, // EF_BRANDISHSPEAR
   71: { drawn: true }, // EF_CONE
   72: { drawn: true }, // EF_SPHERE
+  73: { drawn: true }, // EF_BOWLINGBASH
   75: { effect: "gloria", sound: `${fx}priest_gloria` }, // EF_GLORIA
   76: { effect: "magnificat", sound: `${fx}priest_magnificat` }, // EF_MAGNIFICAT
   77: { effect: "resurrection", sound: `${fx}priest_resurrection` }, // EF_RESURRECTION

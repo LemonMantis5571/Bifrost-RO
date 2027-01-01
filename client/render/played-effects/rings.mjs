@@ -37,4 +37,14 @@ export const rings = {
       { sort: /** @type {const} */ ("ring"), picture: blue, begins, lasts: 30, fades: 15, up: 1, look: { radius: [0, 1, -1 / 60], wide: 8 } }
     )),
   ]),
+  // EF_BOWLINGBASH: two crowns that open, one after the other, over a faint ring that spreads.
+  73: built({ lasts: 50, pictures: [blue, "ring_yellow.tga"] }, (random, heading) => [
+    ...[0, 5].map(begins => (
+      {
+        sort: /** @type {const} */ ("band"), picture: blue, begins, lasts: 20 - begins, alpha: 240 - 7 * begins, fades: Math.ceil((20 - begins) / 2),
+        look: { inner: [3, 0.5, -0.03], outer: [8, 0.5, -0.03], height: [3.5], turn: [heading + begins * 20] },
+      }
+    )),
+    { sort: "ring", picture: "ring_yellow.tga", lasts: 50, alpha: 45, fades: 35, look: { radius: [8, 0.7, -0.7 / 30], change: { at: 20, gain: [0.08] }, wide: 5 } },
+  ]),
 }

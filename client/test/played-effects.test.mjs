@@ -309,6 +309,17 @@ test("a portal that opens is two high bands, with rings that spread under them",
   assert.equal(at(100).length, 0)
 })
 
+test("a Bowling Bash is two crowns that open over a faint ring", () => {
+  const { at } = played(73)
+  const crowns = ticks => at(ticks).filter(({ texture }) => texture === "ring_blue.tga")
+  assert.deepEqual([2, 7, 18, 20].map(ticks => crowns(ticks).length), [10, 20, 20, 0])
+  const wide = quads => Math.max(...quads.map(({ corners: [x,, z] }) => Math.hypot(x, z))) * 5
+  near(wide(crowns(0)), 8.47)
+  assert.ok(wide(crowns(4)) > wide(crowns(0)))
+  near(at(30)[0].color[3], 45 / 255)
+  assert.equal(at(51).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
