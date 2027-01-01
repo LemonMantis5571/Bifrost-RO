@@ -7,6 +7,7 @@ import "./support/page.mjs"
 const { nothingChosen, cookItem, craftArrows, identifyItem, makeItem, refineWeapon, repairItem } = await import("../protocol.mjs")
 const { decodeMapPacket } = await import("../map-events.mjs")
 const { GameState } = await import("../state.mjs")
+const { ui } = await import("../strings.mjs")
 const { createCrafting } = await import("../ui/crafting.mjs")
 const { createIdentifyWindow } = await import("../ui/inventory.mjs")
 const { createNpcWindow } = await import("../ui/npc.mjs")
@@ -297,6 +298,34 @@ test("a shop asks for its goods again after a purchase, so the next one works", 
   state.apply(goods)
   await drawn()
   assert.ok(shop.isOpen)
+})
+
+// The goods on offer, by name, and an amount typed for the last thing in the basket.
+const ware = (win, name) => win.root.querySelectorAll("div").find(node => /^ware( |$)/.test(node.className) && node.querySelectorAll("div").some(part => part.textContent === name))
+async function put(win, name, amount) {
+  ware(win, name).click()
+  await drawn()
+  const field = win.root.querySelectorAll("input").filter(node => node.className === "input num").at(-1)
+  field.value = amount
+  for (const change of field.listeners.change) change({ target: field })
+  await drawn()
+}
+
+test("clicking a ware stops at the most a shop sells at once, as typing an amount does", async () => {
+  const { state, session, sent, locale, assets } = game()
+  state.apply({ type: "parameter", values: { zeny: 1000000000 } })
+  const shop = createShop({ state, locale, assets, session })
+  const buy = async () => { ware(shop, "Item 501").click(); await drawn(); button(shop, ui.shop.confirmBuy).click(); await drawn(); return sent.at(-1).at(-1)[0].amount }
+  for (const [event, most] of [
+    [{ type: "shopBuy", items: [{ id: 501, price: 50, discount: 50, kind: 0 }] }, 30000],
+    [{ type: "cashShopList", cashPoints: 100000, kafraPoints: 0, items: [{ id: 501, price: 10, discount: 10, kind: 0 }] }, 99],
+    [{ type: "marketShopList", items: [{ id: 501, kind: 0, price: 50, qty: 7 }] }, 7],
+  ]) {
+    state.apply(event)
+    await drawn()
+    await put(shop, "Item 501", 1000000)
+    assert.equal(await buy(), most, event.type)
+  }
 })
 
 test("a shop opened by a script has no NPC to ask again, so its window closes after a purchase", async () => {

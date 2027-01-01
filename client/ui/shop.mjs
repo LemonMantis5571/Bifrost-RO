@@ -9,6 +9,11 @@ import { createWindow } from "./window.mjs"
 
 const money = zeny => ui.shop.price(zeny)
 
+// The most of one ware a basket takes: a stack (MAX_AMOUNT in rAthena's mmo.hpp), and in the Cash Shop 99, over which
+// the server refuses the whole purchase (cashshop_buylist in cashshop.cpp).
+const mostBought = 30000
+const mostForCash = 99
+
 function shopSubtitle(info) {
   if (info.locations?.length) return info.locations.join(" / ")
   return info.subType || info.type || ""
@@ -50,6 +55,9 @@ export function createShop({ state, locale, assets, session, onInspect }) {
       state.closeShop()
     },
   })
+
+  // One more of a ware, by a click on it, up to the most there is.
+  const add = (key, max) => basket.set(key, Math.min(max, (basket.get(key) ?? 0) + 1))
 
   const stepper = (key, max, onChange) => {
     const input = el("input", { class: "input num", type: "number", min: 1, max, value: basket.get(key) })
@@ -157,13 +165,13 @@ export function createShop({ state, locale, assets, session, onInspect }) {
               const info = locale.item(item.id)
               const k = keyOf(item.id, cashTab)
               return ware(info, shopSubtitle(info), 0, el("span", { class: "price", textContent: ui.shop.points(item.discount || item.price) }),
-                () => { basket.set(k, (basket.get(k) ?? 0) + 1); redraw() })
+                () => { add(k, mostForCash); redraw() })
             })
             : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
         el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
           ...(basket.size ? [...basket].map(([k]) => {
             const id = Number(String(k).split(":")[0])
-            return ware(locale.item(id), ui.shop.points(priceOf(k)), 0, stepper(k, 99, redraw))
+            return ware(locale.item(id), ui.shop.points(priceOf(k)), 0, stepper(k, mostForCash, redraw))
           }) : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
         el("div", { class: "shop-total" },
           el("div", {}, el("span", { textContent: ui.shop.total }), el("strong", { class: "num", textContent: ui.shop.points(total) })),
@@ -210,11 +218,7 @@ export function createShop({ state, locale, assets, session, onInspect }) {
               const info = locale.item(item.id)
               const sub = item.qty > 0 ? ui.shop.stock(item.qty) : ui.shop.outOfStock
               return ware(info, sub, item.price, undefined,
-                item.qty > 0 ? () => {
-                  const next = Math.min(item.qty, (basket.get(item.id) ?? 0) + 1)
-                  basket.set(item.id, next)
-                  redraw()
-                } : undefined)
+                item.qty > 0 ? () => { add(item.id, item.qty); redraw() } : undefined)
             })
             : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
         el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
@@ -251,11 +255,11 @@ export function createShop({ state, locale, assets, session, onInspect }) {
             ? filtered.map(item => {
               const info = locale.item(item.id)
               return ware(info, shopSubtitle(info), item.discount || item.price, undefined,
-                () => { basket.set(item.id, (basket.get(item.id) ?? 0) + 1); redraw() })
+                () => { add(item.id, mostBought); redraw() })
             })
             : [el("p", { class: "empty-note", textContent: ui.storage.noMatch })]))),
         el("div", {}, el("h4", { textContent: ui.shop.cart }), el("div", { class: "list" },
-          ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, 30000, redraw)))
+          ...(basket.size ? [...basket].map(([id]) => ware(locale.item(id), money(priceOf(id)), 0, stepper(id, mostBought, redraw)))
             : [el("p", { class: "empty-note", textContent: ui.shop.emptyCart })])),
         totals(total, { selling: false }))))
       if (hadFocus) search.focus()
