@@ -77,6 +77,7 @@ const tkFly = u(0x74, 0x5f, 0xb0a0, 0xb77c, 0xcc28, 0xae30) // Flying Kick
 const tkJump = u(0x74, 0x5f, 0xc810, 0xd504) // High Jump
 const slBuff = u(0x74, 0x5f, 0xbcf4, 0xc870, 0xb9c8, 0xbc95) // Ka-skills
 const slMagic = u(0x74, 0x5f, 0xb9c8, 0xbc95) // Es-skills
+const sgRecord = u(0x74, 0x5f, 0xb4f1, 0xb85d) // Hatred of the Sun, Moon and Stars
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -384,6 +385,7 @@ export const skillEffects = {
   420: { sound: `${fx}${tkTumble}` }, // Tumbling
   421: { hit: "hit", sound: `${fx}${tkFly}` }, // Flying Kick
   426: { sound: `${fx}${tkJump}` }, // High Jump
+  434: { targetShows: 543, sound: `${fx}${sgRecord}` }, // Hatred of the Sun, Moon and Stars
   445: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Alchemist Spirit
   446: { targetBuiltin: "heal", sound: "_heal_effect" }, // Aid Berserk Potion: as Aid Potion
   447: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Monk Spirit
@@ -778,6 +780,7 @@ export const specialEffects = {
   505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE
   518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
   521: { tint: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 } }, // EF_DOUBLECASTBODY
+  543: { drawn: true }, // EF_HATED
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP

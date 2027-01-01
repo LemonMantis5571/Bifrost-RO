@@ -16,6 +16,25 @@ const bubbles = Array.from({ length: 5 }, (_, index) => `super${index + 1}.bmp`)
 // How bright a light is that rises until it goes out, by its age in ticks.
 const risen = age => Math.max(0, age <= 10 ? 15 * (age - 1) : 165 - 3 * age)
 
+// Bubbles that rise about a character: for a second and a third four of them begin every four ticks near its feet, and they turn as they go up,
+// each at its own pace. Every one flashes once on its way, the fourth of each four first.
+/** @returns {import("../ticked-effect.mjs").Kind} */
+const bubbling = color => ({
+  lasts: 135,
+  pictures: ["pok1.tga", "pok3.tga"],
+  light: (spot, random) => Array.from({ length: 84 }, (_, index) => ({
+    begins: Math.floor(index / 4) * 4, flash: 35 - 7 * (index % 4), size: 2 + below(random, 10) / 10, east: below(random, 11) - 5, north: below(random, 11) - 5, rise: 0.1 + below(random, 20) / 100,
+  })),
+  draw(brush, { at }, bubbles, ticks) {
+    for (const { begins, flash, size, east, north, rise } of bubbles) {
+      const age = Math.floor(ticks) + 1 - begins
+      if (age <= 0) continue
+      const file = age === flash || age === flash + 1 ? "pok3.tga" : "pok1.tga"
+      brush.square(file, moved(at, east, 6 + rise * age, north), size, { angle: -5 * age, color: [...color, risen(age)] })
+    }
+  },
+})
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const motes = {
   // EF_LEVEL99_4: sixteen large blue lights that come out of the ground now and then, rise past the character's head and go out, for as
@@ -112,4 +131,6 @@ export const motes = {
       }
     },
   },
+  // EF_HATED
+  543: bubbling([150, 150, 250]),
 }

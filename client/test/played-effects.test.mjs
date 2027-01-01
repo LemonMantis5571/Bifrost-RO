@@ -685,6 +685,16 @@ test("the sparks of a Cart Termination burst out after half a second, slow down 
   assert.equal(at(94).length, 0)
 })
 
+test("the bubbles of Hatred come four at a time, flash on their way up and are gone in two seconds and a quarter", () => {
+  const { at } = played(543)
+  assert.deepEqual([at(1), at(4)].map(alphaOf), [15, 60])
+  assert.deepEqual([at(5).length, at(13).length], [8, 16])
+  assert.equal(at(14).filter(quad => quad.texture === "pok3.tga").length, 1, "the fourth of the first four flashes at its fourteenth tick")
+  assert.deepEqual(at(30).every(({ color }) => color.slice(0, 3).map(value => value * 255).join() === "150,150,250"), true)
+  assert.ok(at(60).length > 50)
+  assert.equal(at(134).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
