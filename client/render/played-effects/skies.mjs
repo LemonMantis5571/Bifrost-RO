@@ -37,6 +37,10 @@ const clouds = ["cloud4.tga", "cloud1.tga", "cloud2.tga"]
 
 const aside = random => (25 + below(random, 200)) * (below(random, 2) ? 1 : -1)
 
+// The sparks of a firework. How a new one will fly off.
+const sparks = [[70, 70, 255], [255, 70, 70], [70, 255, 70], [255, 255, 90], [255, 70, 255]]
+const thrown = random => ({ heading: turned(below(random, 360)), speed: 0.4 + below(random, 100) * 0.004 })
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const skies = {
   // EF_CLOUD3: clouds on the ground.
@@ -51,4 +55,41 @@ export const skies = {
       one.north += north * 0.05
     },
   }),
+  // EF_POKJUK: four sparks beside the player. Each rises unseen for two seconds and a half, bursts off its own way, slows down and goes out, and twinkles once as it
+  // does. Half a minute later it rises again.
+  297: {
+    weather: true,
+    pictures: ["pok1.tga", "pok2.tga", "pok3.tga"],
+    light: (spot, random) => Array.from({ length: 4 }, () => ({
+      age: -300 - below(random, 50), alpha: 0, from: spot.at, place: [-15, 0, 0], trail: [-15, 0, 0], color: sparks[below(random, 5)], spin: below(random, 360), twinkles: 160 + 20 * below(random, 4),
+      slope: turned(below(random, 360)), ...thrown(random),
+    })),
+    step(all, random) {
+      for (const one of all) {
+        if (++one.age <= 0) continue
+        if (one.age % 3 === 0) one.trail = [...one.place]
+        if (one.age <= 155) {
+          one.place[1] += 0.25
+          one.alpha = one.age === 155 ? 250 : 0
+          continue
+        }
+        const along = Math.cos(one.slope) * one.speed
+        one.place = [one.place[0] + Math.cos(one.heading) * along, one.place[1] - Math.sin(one.slope) * one.speed - 0.02, one.place[2] + Math.sin(one.heading) * along]
+        one.speed *= 0.98
+        one.alpha = Math.max(0, one.alpha - 1 - below(random, 2))
+        if (one.age > 2000) Object.assign(one, { age: 0, from: undefined, place: [-15, 0, 0], ...thrown(random) })
+      }
+    },
+    draw(brush, { at }, all) {
+      for (const one of all) {
+        one.from ??= at
+        if (one.alpha <= 0) continue
+        const since = one.age - one.twinkles, beat = since >= 0 && since <= 20 ? one.age % 20 : 0, flash = { 15: "pok3.tga", 17: "pok2.tga", 19: "pok3.tga" }[beat]
+        for (const [[east, up, north], size, faint] of /** @type {[number[], number, number][]} */ ([[one.place, 2, 1], [one.trail, 1.5, 2]])) {
+          const color = flash ? [255, 255, 255, one.alpha / faint / 4] : [...one.color, one.alpha / faint]
+          brush.square(flash ?? "pok1.tga", moved(one.from, east, up, north), size, { angle: 5 * one.age + one.spin, color })
+        }
+      }
+    },
+  },
 }

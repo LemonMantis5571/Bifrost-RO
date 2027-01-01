@@ -842,6 +842,7 @@ export const specialEffects = {
   626: madness([255, 198, 198]), // EF_MADNESS_RED
   261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   276: { drawn: true }, // EF_TEIHIT3
+  297: { drawn: true }, // EF_POKJUK
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
   344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2
   312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL

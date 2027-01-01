@@ -94,6 +94,7 @@ const drawn = {
   233: [],
   253: [[0, "effect/\uD761\uAE30"]],
   276: [],
+  297: [],
   307: [],
   310: [],
   314: [[0, "effect/ef_teleportation"]],

@@ -85,7 +85,7 @@ test("every drawn effect has a drawing, which ends on time", () => {
     assert.ok(playedEffects[id], `effect ${id}`)
     const { at, shown } = played(id)
     let most = 0
-    for (let ticks = 0; ticks < Math.min(400, playedEffects[id].lasts ?? 400); ticks++) most = Math.max(most, at(ticks).length)
+    for (let ticks = 0; ticks < Math.min(520, playedEffects[id].lasts ?? 520); ticks++) most = Math.max(most, at(ticks).length)
     assert.ok(most > 0, `effect ${id} draws something`)
     if (playedEffects[id].lasts) assert.equal(at(playedEffects[id].lasts + 1).length, 0, `effect ${id} ends`)
     shown.clear()
@@ -840,6 +840,21 @@ test("the clouds below a map pass it by from the west to the east", () => {
   for (let ticks = 90; ticks < 270; ticks += 30) at(ticks)
   assert.ok(middle(at(270)) > was + 2)
   assert.ok(before.every(({ anchor }) => anchor[1] * 5 <= -39.9))
+})
+
+test("the sparks of a firework rise unseen, burst apart and go out", () => {
+  const { at } = played(297)
+  const run = (from, to) => { for (let ticks = from; ticks < to; ticks += 30) at(ticks) }
+  run(0, 450)
+  assert.equal(at(450).length, 0)
+  run(480, 520)
+  const burst = at(520)
+  assert.equal(burst.length, 8, "each with a fainter one where it was")
+  assert.ok(burst.every(({ anchor }) => anchor[1] * 5 > 20))
+  run(550, 780)
+  assert.equal(at(780).length, 0)
+  run(810, 2520)
+  assert.ok(at(2520).length > 0, "they rise again")
 })
 
 const gameRoot = process.env.BIFROST_GAME_ASSETS
