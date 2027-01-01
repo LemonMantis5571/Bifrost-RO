@@ -291,6 +291,14 @@ test("the pillar of a poison spell is purple", () => {
   assert.deepEqual(look(59, 20), ["magic_violet.tga", "255,255,255", false])
 })
 
+test("a couple's cast is pink, and its circle opens again and again", () => {
+  assert.deepEqual(look(342, 20), ["ring_red.tga", "255,89,182", true])
+  const { at } = played(342)
+  const far = Array.from({ length: 300 }, (_, ticks) => footOf(at(ticks)))
+  assert.ok(far.filter((value, ticks) => value < far[ticks - 1]).length >= 3)
+  assert.ok(far.every(value => value < 10))
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

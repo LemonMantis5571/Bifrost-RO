@@ -82,4 +82,6 @@ export const crowns = {
   58: casting({ picture: "ring_white.tga", lasts: 56 }),
   // EF_BEGINSPELL7, for poison.
   59: pillar({ picture: "magic_violet.tga", core: 100, coreFades: 3 }),
+  // EF_COUPLECASTING, which goes on for 1000 ticks.
+  342: casting({ picture: "ring_red.tga", color: [255, 89, 182], lasts: 1000 }),
 }
