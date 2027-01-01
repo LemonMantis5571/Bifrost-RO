@@ -1440,13 +1440,14 @@ export class Effects {
       case "projectile_arrow":
       case "projectile_spear":
       case "projectile_shield":
+      case "projectile_tomahawk":
       case "projectile_shield_chain": {
         const target = effect.to?.()
         const chain = effect.name === "projectile_shield_chain"
         const duration = effect.duration || (chain ? 290 : 192)
         // A shield comes back to whoever threw it and fades on its way, as in the original client (ShieldBoomerang.js in roBrowserLegacy's
         // src/Renderer/Effects/Rag).
-        const comesBack = effect.name === "projectile_shield"
+        const comesBack = { projectile_shield: "shield_boomerang.bmp", projectile_tomahawk: "\uD1A0\uB9C8.bmp" }[effect.name]
         if (!target || age >= duration * (comesBack ? 2 : 1)) { effect.done = true; return }
         const from = [origin[0], origin[1] + 1.05, origin[2]], to = [target[0], target[1] + 1.05, target[2]]
         if (chain) {
@@ -1467,7 +1468,7 @@ export class Effects {
         else {
           const at = from.map((value, axis) => value + (to[axis] - value) * (t > 1 ? 2 - t : t))
           if (comesBack) {
-            this.#emitBillboard(quads, at, camera, this.#effectTex("shield_boomerang.bmp") ?? this.ring, {
+            this.#emitBillboard(quads, at, camera, this.#effectTex(comesBack) ?? this.ring, {
               hw: 0.45, angle: t * Math.PI * 2, blend: [5, 6], color: [1, 1, 1, 1 - 0.0028 * Math.max(0, age - duration)],
             })
           } else {

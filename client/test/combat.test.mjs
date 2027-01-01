@@ -1627,3 +1627,9 @@ test("a thrown shield flies to its target, comes back and fades on its way", asy
   at(281)
   assert.ok(thrown.done)
 })
+
+test("a thrown tomahawk flies to its target and comes back", async t => {
+  const { far, at } = await flight(t, 337)
+  assert.ok(Math.abs(at(139)[0].out - far) < 0.1)
+  assert.ok(Math.abs(at(210)[0].out - far / 2) < 0.1)
+})

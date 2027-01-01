@@ -523,6 +523,7 @@ export const skillEffects = {
   332: { selfBuiltin: "incagi", element: "wind", sound: `${fx}ef_incagility` }, // NPC_SPEEDUP
   334: { targetBuiltin: "heal", bySize: healSizes, sound: "_heal_effect" }, // I Will Protect You
   335: { targetShows: 253 }, // I Look up to You
+  337: { projectile: "projectile_tomahawk", sound: `${fx}cru_shield boomerang`, noGenericHit: true }, // Throw Tomahawk: it sounds like Shield Boomerang in the original client
   338: { hit: "red_cross", element: "ghost", sound: `${fx}cru_holy cross` }, // NPC_DARKCROSS
   339: { selfBuiltin: "granddarkness", groundBuiltin: "granddarkness", hit: "devil", element: "ghost", sound: `${fx}cru_grand cross`, quake: 0.35 }, // NPC_GRANDDARKNESS
   340: { targetBuiltin: "bolt_soul", hit: "devil", element: "ghost", sound: `${fx}ef_soulstrike` }, // NPC_DARKSTRIKE
