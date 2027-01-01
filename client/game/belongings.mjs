@@ -15,6 +15,12 @@ export function createBelongings({ locale, state, audio, game, windows, tell, na
       }
       locale.prepareItems([worn.id]).catch(() => {}).then(() => tell(ui.notices.equipDamaged(nameOf(worn.id))))
     },
+    rentalTime(event) {
+      locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(ui.notices.rentalTime(nameOf(event.itemId), event.seconds)))
+    },
+    rentalEnded(event) {
+      locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(ui.notices.rentalEnded(nameOf(event.itemId))))
+    },
     mvpItem(event) {
       locale.prepareItems([event.itemId]).catch(() => {}).then(() => tell(ui.notices.mvpItem(nameOf(event.itemId))))
     },

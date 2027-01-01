@@ -251,6 +251,8 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x0af7, 32], // ZC_ACK_REQNAME_BYGID
   // ---- map notices, combos, weddings and PvP ----
   [0x0189, 4], // ZC_NOTIFY_MAPINFO
+  [0x0298, 10], // ZC_CASH_TIME_COUNTER
+  [0x0299, 8], // ZC_CASH_ITEM_DELETE
   [0x02bb, 8], // ZC_EQUIPITEM_DAMAGED
   [0x01d2, 10], // ZC_COMBODELAY
   [0x01d1, 14], // ZC_BLADESTOP

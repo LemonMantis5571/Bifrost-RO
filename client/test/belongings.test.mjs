@@ -5,6 +5,8 @@ import { test } from "node:test"
 import { parts, turn } from "./support/parts.mjs"
 
 const { createBelongings } = await import("../game/belongings.mjs")
+const { decodeMapPacket } = await import("../map-events.mjs")
+const { lengths } = await import("../protocol.mjs")
 const { ui } = await import("../strings.mjs")
 
 function game() {
@@ -47,6 +49,27 @@ test("damaged gear is named by where it is worn, and is some gear when the clien
   await turn()
   hear({ type: "equipDamaged", location: 16 })
   assert.deepEqual(told, [ui.notices.equipDamaged("Item 1101"), ui.notices.equipDamagedSome])
+})
+
+test("a rented item says how long it stays, and that it is gone", async () => {
+  const { told, hear } = game()
+  const numbers = (id, size, fill) => {
+    const bytes = new Uint8Array(size), data = new DataView(bytes.buffer)
+    data.setUint16(0, id, true)
+    fill(data)
+    assert.equal(lengths.map.get(id), size)
+    return decodeMapPacket(id, bytes)
+  }
+  for (const seconds of [7 * 86400, 86400 + 3600, 3660, 120, 59]) {
+    hear(numbers(0x0298, 10, data => { data.setUint32(2, 5137, true); data.setUint32(6, seconds, true) }))
+  }
+  hear(numbers(0x0299, 8, data => { data.setUint16(2, 4, true); data.setUint32(4, 5137, true) }))
+  await turn()
+  assert.deepEqual(told, [
+    "Your rented Item 5137 will disappear in 7 days.", "Your rented Item 5137 will disappear in 1 day and 1 hour.",
+    "Your rented Item 5137 will disappear in 1 hour and 1 minute.", "Your rented Item 5137 will disappear in 2 minutes.",
+    "Your rented Item 5137 will disappear in 59 seconds.", ui.notices.rentalEnded("Item 5137"),
+  ])
 })
 
 test("a card put into gear is told with both names; one that failed says so and makes no sound", async () => {

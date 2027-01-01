@@ -928,6 +928,16 @@ export const ui = {
     ],
     equipDamaged: slot => `Your ${slot} was damaged.`,
     equipDamagedSome: "A piece of your equipment was damaged.",
+    // The original client counts in minutes, and in seconds for the last one; a rental of a week reads better in days.
+    rentalTime: (item, seconds) => {
+      const of = (count, unit) => `${count} ${unit}${count === 1 ? "" : "s"}`
+      const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24)
+      const left = days ? [of(days, "day"), hours % 24 && of(hours % 24, "hour")]
+        : hours ? [of(hours, "hour"), minutes % 60 && of(minutes % 60, "minute")]
+        : [minutes ? of(minutes, "minute") : of(seconds, "second")]
+      return `Your rented ${item} will disappear in ${left.filter(Boolean).join(" and ")}.`
+    },
+    rentalEnded: item => `The rental of your ${item} has ended, and it was taken back.`,
     divorced: name => `You are now divorced from ${name}.`,
     mvpItem: item => `Congratulations! You are the MVP! Reward item: ${item}`,
     mvpNoItem: "You are the MVP, but the reward fell to the ground because you are carrying too much.",

@@ -946,6 +946,13 @@ export function decodeMapPacket(id, bytes) {
       }
       return { type: "refineList", items }
     }
+    // ZC_CASH_TIME_COUNTER (0x0298, clif_rental_time): <item>.L <seconds>.L until a rented item goes. The server says it on
+    // entering the game, when one is received, and every hour after.
+    case 0x0298:
+      return { type: "rentalTime", itemId: data.getUint32(2, true), seconds: data.getUint32(6, true) }
+    // ZC_CASH_ITEM_DELETE (0x0299, clif_rental_expired): <index>.W <item>.L, just before the item is taken away.
+    case 0x0299:
+      return { type: "rentalEnded", index: data.getUint16(2, true), itemId: data.getUint32(4, true) }
     // ZC_REPAIRITEMLIST (0x0b65 from PACKETVER 20200916): the broken items Weapon Repair can mend, 24 bytes each:
     // index, 4-byte item id, the cards, refine and grade (clif_item_repair_list). The items may be another
     // player's, and the index is rAthena's own; the reply carries the entry back as it came.

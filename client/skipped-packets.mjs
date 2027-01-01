@@ -363,8 +363,6 @@ export const skippedPacketLengths = new Map([
   [0x0290, 4],
   [0x0292, 2],
   [0x0294, 10],
-  [0x0298, 10],
-  [0x0299, 8],
   [0x029c, 66],
   [0x029e, 11],
   [0x029f, 3],
