@@ -436,6 +436,12 @@ test("three blue circles lie one on another, and the middle one turns backwards"
   assert.notDeepEqual(later[0].corners, later[1].corners)
 })
 
+test("the circles of the Endless Tower are green, and so is their dust", () => {
+  const quads = placed(695).at(0)
+  assert.equal(quads.length, 129)
+  assert.ok(quads.every(({ color: [red, green] }) => green > red))
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

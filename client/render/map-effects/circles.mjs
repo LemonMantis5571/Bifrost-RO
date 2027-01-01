@@ -101,5 +101,15 @@ export const circles = {
   687: glowing(1),
   // EF_MAP_MAGICZONE4, in the Sealed Shrine and the monastery's basement.
   688: glowing(2),
+  // EF_GLOW4, on some floors of the Endless Tower.
+  695: {
+    pictures: ["glow04.bmp", dust],
+    light: dustAbout,
+    step: stir,
+    draw(brush, { at }, groups, ticks) {
+      lying(brush, "glow04.bmp", at, { size: 27, angle: Math.floor(ticks), up: 0.5, color: [105, 225, 105, 250] })
+      drawDust(brush, at, groups, ticks, [155, 255, 155], 150)
+    },
+  },
   // END
 }
