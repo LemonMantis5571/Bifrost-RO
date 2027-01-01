@@ -391,6 +391,7 @@ test("the streams of Juperos are blue light", () => {
   const { at } = placed(557)
   const sheets = at(0)
   assert.ok(sheets.length >= 16 && sheets.every(({ blend, color: [red,, blue] }) => blend[1] === 2 && blue > 4 * red))
+  assert.ok(placed(558).at(0).every(({ corners }) => corners[0] === corners[3]))
   // BLUE
 })
 

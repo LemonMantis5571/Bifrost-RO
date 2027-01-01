@@ -168,5 +168,7 @@ export const waterfalls = {
   356: old({ small: true, dark: true, across: true }),
   // EF_BLUEFALL, the light that streams through Juperos.
   557: fall(),
+  // EF_BLUEFALL_90.
+  558: fall({ across: true }),
   // END
 }
