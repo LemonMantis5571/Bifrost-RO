@@ -12,6 +12,7 @@ import * as loginCodec from "../login-codec.mjs"
 import { GameSession } from "../session.mjs"
 import { GameState } from "../state.mjs"
 import { storageNumber, tidyStorages } from "../storage-tidy.mjs"
+import { ui } from "../strings.mjs"
 import { startBridgeProcess } from "./support/bridge.mjs"
 
 const root = path.resolve(import.meta.dirname, "../..")
@@ -115,6 +116,28 @@ test("real rAthena serves the client, signs in two accounts and relays movement"
   const seen = await second.until(event => ["walk", "entity"].includes(event.type) && event.id === first.map.accountId, "the other player's movement", offsetSecond)
   assert.deepEqual(moved.position, position)
   assert.deepEqual(seen.position ?? seen.to, position)
+})
+
+test("real rAthena makes a character with the gender, hair style and hair color chosen for it", { timeout: 60000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const name = `BifrostW${randomBytes(4).toString("hex")}`
+  const account = provisionAccount(name)
+  const a = player(t)
+  a.session.connect(token, account.username, account.password)
+  await a.until(event => event.type === "characters", "the character list")
+  assert.equal(a.session.sex, "Male", "the account's own gender, which the character need not have")
+  let mark = a.count()
+  a.session.create(name, { sex: "Female", hair: 23, hairColor: 8 })
+  const { characters: [made] } = await a.until(event => event.type === "characters", "character creation", mark)
+  assert.deepEqual([made?.name, made?.sex, made?.hair, made?.hairColor], [name, "Female", 23, 8])
+  // The same name again is refused, and the list comes back with the reason.
+  mark = a.count()
+  a.session.create(name, { sex: "Male", hair: 1, hairColor: 0 })
+  const refused = await a.until(event => event.type === "characters", "the refusal", mark)
+  assert.equal(refused.message, ui.characters.createRefusals[0])
+  assert.equal(refused.characters.length, 1)
 })
 
 test("real rAthena lets a player walk up to a monster and fight it to the death", { timeout: 120000 }, async t => {
