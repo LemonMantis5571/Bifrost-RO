@@ -84,6 +84,21 @@ test("the browser's own menu for a hold gives way to one held right click, and a
   assert.deepEqual(seen.at(-1), { type: "menu", x: 1, y: 2, held: false })
 })
 
+test("/camera leaves the wheel and a pinch without effect, and the camera's reset and turning as they are", () => {
+  const camera = new Camera()
+  camera.zoom(200)
+  const far = camera.distance
+  assert.ok(far > 46)
+  camera.zooms = false
+  camera.zoom(200)
+  camera.scale(0.5)
+  assert.equal(camera.distance, far)
+  camera.turn(100, 0)
+  assert.notEqual(camera.yaw, 0)
+  camera.reset()
+  assert.deepEqual([camera.distance, camera.yaw], [46, 0])
+})
+
 test("on the world one finger dragged turns the camera and two fingers pinch it", () => {
   const turns = []
   const zooms = []

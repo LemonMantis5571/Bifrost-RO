@@ -20,6 +20,8 @@ export class Camera {
   eye = [0, 0, 0]
   // The Options window's "Screen shake" (display.mjs). Without it the strongest skills leave the picture still.
   shakes = true
+  // The original client's /camera (client/toggles.mjs). Without it the wheel and a pinch leave the distance as it is.
+  zooms = true
   #shake = undefined
 
   shake(intensity = 0.25, duration = 360, now = performance.now()) {
@@ -38,6 +40,7 @@ export class Camera {
 
   // Moves the camera `factor` times as far away, within the distances the wheel keeps to.
   scale(factor) {
+    if (!this.zooms) return
     this.distance = Math.min(130, Math.max(18, this.distance * factor))
   }
 
