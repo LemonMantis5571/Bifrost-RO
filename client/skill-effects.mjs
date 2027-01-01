@@ -678,6 +678,7 @@ export const specialEffects = {
   226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS
   234: { effect: "spell", drop: 0, sound: `${fx}sage_spell breake` }, // EF_SPELLBREAKER
   235: { effect: strDispell, sound: `${fx}sage_spell breake` }, // EF_DISPELL
+  245: { effect: "holy_cross", drop: 0, sound: `${fx}cru_holy cross` }, // EF_HOLYCROSS
   247: { builtin: "blue_pillar" }, // EF_MAPPILLAR2
   251: { effect: "devotion" }, // EF_DEVOTION
   252: { builtin: "reflect_shield" }, // EF_REFLECTSHIELD
