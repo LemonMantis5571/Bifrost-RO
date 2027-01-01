@@ -6,6 +6,7 @@ import { decodeMapPacket } from "../map-events.mjs"
 import { PacketStream, act, craftArrows, homunAttack, homunFollow, homunMenu, homunMove, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillOn } from "../protocol.mjs"
 import { Actor, actionsFor } from "../render/actor.mjs"
 import { Scene } from "../render/scene.mjs"
+import { optionEffects, skillEffects, specialEffects, unitEffects } from "../skill-effects.mjs"
 import { GameState } from "../state.mjs"
 
 // A real fight recorded from rAthena (PACKETVER 20220406): a Novice kills two Porings, the second one
@@ -400,6 +401,54 @@ test("effect sprites such as emotes keep crisp pixels with the same switch, and 
   assert.deepEqual(quads.map(quad => [quad.texture === sheet.texture, quad.sharp]), [[true, true]])
   effects.playBuiltin("teleport", () => [1, 0, 1], { start: 5000 })
   assert.ok(effects.quads(scene.camera, 5100).every(quad => !quad.sharp))
+})
+
+test("every effect the client draws itself keeps whole shapes from its first moment to its last", async t => {
+  const { scene } = skillScene(t)
+  const { effects } = scene
+  // Every picture is a single pixel, and every sprite has this one frame.
+  const layer = { x: 0, y: 0, sprIndex: 0, sprType: 0, mirrored: false, scaleX: 1, scaleY: 1, rotation: 0, color: [255, 255, 255, 255] }
+  const frame = { layers: [layer] }
+  const sheet = {
+    texture: {}, frameRect: () => ({ u0: 0, v0: 0, u1: 1, v1: 1, width: 8, height: 8 }),
+    act: { actions: [{ interval: 100, frames: [frame, frame, frame, frame] }] },
+  }
+  effects.effectSprites.get = () => sheet
+  effects.effectSprites.has = () => true
+  const names = new Map() // the effect, and the row of the table it stands in
+  const collect = value => {
+    if (!value || typeof value !== "object") return
+    for (const [key, inner] of Object.entries(value)) {
+      if (/^(builtin|projectile|\w+Builtin)$/.test(key) && typeof inner === "string") names.set(inner, value)
+      else if (key === "bySize") for (const [, name] of inner) names.set(name, value)
+      else collect(inner)
+    }
+  }
+  for (const table of [skillEffects, optionEffects, specialEffects, unitEffects]) collect(table)
+  assert.ok(names.size > 100, `${names.size} effects`)
+  // The scene draws Asura Strike as one of two, by who strikes.
+  for (const name of ["asura_monk", "asura_champ"]) names.set(name, names.get("asura"))
+  names.delete("asura")
+  const silent = []
+  for (const [name, appearance] of names) {
+    let drawn = 0
+    // The first run asks for the pictures, and the second one has them.
+    for (const run of [1, 2]) {
+      effects.playing = []
+      effects.playBuiltin(name, () => [2, 0, 1], { start: 1000, to: () => [6, 0, 4], count: 3, ground: () => 0, appearance })
+      for (let now = 1000; now <= 5000; now += 20) {
+        for (const quad of effects.quads(scene.camera, now)) {
+          drawn += run - 1
+          for (const field of ["corners", "uv", "uvs", "color", "anchor"]) {
+            assert.ok(!quad[field] || [...quad[field]].every(Number.isFinite), `${name} at ${now - 1000} ms: ${field} ${quad[field]}`)
+          }
+        }
+      }
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    if (!drawn) silent.push(name)
+  }
+  assert.deepEqual(silent, [], "these draw nothing at all")
 })
 
 test("Holy Light lands with one of four hit sounds", t => {
