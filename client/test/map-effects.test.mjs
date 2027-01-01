@@ -161,6 +161,19 @@ test("an ornament shows one of five pictures by chance, and now and then none", 
   assert.deepEqual([at(124).length, at(125.5).length, at(126).length], [1, 0, 1])
 })
 
+test("ghosts circle their spot with a tail of fainter ones, turn to where they fly and fade in the end", () => {
+  const { at } = placed(358)
+  const look = (from, to) => { let quads; for (let tick = from; tick <= to; tick++) quads = at(tick); return quads }
+  const flock = look(0, 90)
+  assert.equal(flock.length, 10)
+  assert.ok(flock.every(({ anchor }) => Math.abs(Math.hypot(anchor[0], anchor[2]) - 16 / 5) < 1e-9 && Math.abs(anchor[1]) <= 0.8 + 1e-9))
+  assert.deepEqual(flock.map(({ alpha }) => Math.round(alpha * 255)).sort((a, b) => b - a), [30, 27, 24, 21, 18, 15, 12, 9, 6, 3])
+  assert.equal(flock.find(({ alpha }) => alpha * 255 > 26).action, 0)
+  assert.equal(look(91, 270).find(({ alpha }) => alpha * 255 > 26).action, 6)
+  assert.ok(look(271, 2900).every(({ alpha }) => alpha * 255 < 20))
+  assert.equal(look(2901, 3100).length, 0)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
