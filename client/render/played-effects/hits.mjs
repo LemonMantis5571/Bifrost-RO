@@ -22,4 +22,6 @@ export const hits = {
   })),
   // EF_HIT3: two cones and eight sparks.
   2: built({ lasts: 50, pictures: [lens] }, (random, heading) => [cone(heading, 1.5, 1.5, [0.5, 0.2]), cone(heading, 4, 1.5, [0.25, 0.2]), ...sparks(random, heading, 8, [120, 80])]),
+  // EF_HIT4: one sharp cone and five slower sparks.
+  3: built({ lasts: 50, pictures: [lens] }, (random, heading) => [cone(heading, 4, 0.5, [0.25, 0.15]), ...sparks(random, heading, 5, [90, 60])]),
 }

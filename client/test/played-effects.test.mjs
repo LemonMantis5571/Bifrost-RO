@@ -110,6 +110,14 @@ test("a mace's hit throws two cones of light and eight sparks the way the charac
   assert.equal(at(16).filter(({ texture }) => texture === "lens2.tga").length, 0)
 })
 
+test("a spear's hit throws one sharp cone and five sparks", () => {
+  const { at } = played(3)
+  const quads = at(3)
+  assert.equal(quads.filter(({ texture }) => texture === "lens2.tga").length, 10)
+  assert.equal(quads.filter(({ texture }) => texture === "particle1").length, 15)
+  assert.ok(quads.filter(({ texture }) => texture === "lens2.tga").every(quad => middle(quad)[2] > 1), "to the north")
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
