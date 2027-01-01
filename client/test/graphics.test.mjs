@@ -123,6 +123,20 @@ function world(t, { files = {}, image = async () => ({ width: 1, height: 1, rgba
   }
 }
 
+test("the weather that the server tells while the map is still being read is there once the map is", async t => {
+  const { scene, enter } = world(t, { files: { ...land("isle", 1), "data/model/house.rsm": house } })
+  const entered = enter("isle")
+  scene.handle({ type: "specialEffect", id: 1, effect: 162 })
+  scene.handle({ type: "specialEffect", id: 1, effect: 515 })
+  assert.deepEqual(scene.weather.kinds, [])
+  await entered
+  assert.deepEqual(scene.weather.kinds, ["snow"])
+  const fog = () => scene.playedEffects.quads(scene.camera, performance.now() + 500).length
+  assert.ok(fog() > 0)
+  await enter("isle")
+  assert.deepEqual([scene.weather.kinds, fog()], [[], 0], "the next map has none, unless the server says so")
+})
+
 // The world's batches as they are now, with the height of the lowest corner of each.
 function batches(t) {
   const standing = new Map()

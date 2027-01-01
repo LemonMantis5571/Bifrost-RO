@@ -212,6 +212,8 @@ export class Scene {
     this.groundItems = new Map()
     this.floaters = []
     this.later = []
+    // The effects on the player's own character that came before it stood on the map.
+    this.selfEffects = []
     this.hovered = undefined
     // The actor the character is fighting, by id (the controls say which).
     this.targetId = undefined
@@ -523,6 +525,7 @@ export class Scene {
     this.damage.load()
     // rAthena tells the character's cart again on every map (clif_spawn and clif_parse_LoadEndAck).
     this.selfCart = 0
+    this.selfEffects = []
     this.selfId = accountId
     this.selfSpeed = undefined
     Object.assign(this.stats, { models: 0, groundTriangles: 0, modelTriangles: 0, waterCubes: 0 })
@@ -952,6 +955,7 @@ export class Scene {
     this.#tag(actor)
     this.#dress(actor)
     if (this.selfCart) this.#pushCart(actor, this.selfCart)
+    for (const effect of this.selfEffects.splice(0)) this.#showSpecial(effect, { actor }, performance.now())
   }
 
   // ---- entities ----
@@ -1390,7 +1394,9 @@ export class Scene {
       case "specialEffect": {
         const actor = this.actors.get(event.id)
         const unit = actor ? undefined : (this.units.get(event.id) ?? this.unitAnchors?.get(event.id))
-        if (actor || unit) this.#showSpecial(event.effect, { actor, cell: unit, key: event.id }, now)
+        // rAthena tells the weather of a map as soon as the player is on it (clif_weather_check), while it is still being read here.
+        if (!actor && event.id === this.selfId) this.selfEffects.push(event.effect)
+        else if (actor || unit) this.#showSpecial(event.effect, { actor, cell: unit, key: event.id }, now)
         break
       }
       case "mvp": {
