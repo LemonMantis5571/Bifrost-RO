@@ -11,7 +11,7 @@ import {
   marketShopBuy, marketShopClose, npcNumber, partyDelegateLeader, partyOption, readCharacters,
   searchStore, searchStoreClick, searchStoreClose, searchStoreNextPage, storageToCart, view,
 } from "../protocol.mjs"
-import { weatherForMap } from "../render/weather.mjs"
+import { WeatherSystem, weatherForMap } from "../render/weather.mjs"
 import { GameState } from "../state.mjs"
 import { gameCursorActions } from "../ui/cursors.mjs"
 
@@ -286,6 +286,21 @@ test("the answer to ending an auction early is four bytes, and what follows it i
   assert.deepEqual(packets.map(({ id, bytes: packet }) => decodeMapPacket(id, packet)), [
     { type: "auctionEnded", result: 1 }, { type: "auctionResult", result: 2 },
   ])
+})
+
+test("another kind of weather falls beside that of the map, until the next map", () => {
+  const gl = new Proxy({}, { get: () => () => ({}) })
+  const weather = new WeatherSystem(gl), camera = { target: [0, 0, 0], view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }
+  weather.setMap("xmas")
+  const snow = weather.quads(camera, 1000).length
+  weather.add("sakura")
+  weather.add("sakura")
+  assert.deepEqual(weather.kinds, ["snow", "sakura"])
+  assert.ok(weather.quads(camera, 1000).length > snow)
+  weather.enabled = false
+  assert.equal(weather.quads(camera, 1000).length, 0)
+  weather.setMap("prontera")
+  assert.deepEqual(weather.kinds, [])
 })
 
 test("map weather table and original GRF cursor action map cover classic maps and states", () => {

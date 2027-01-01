@@ -101,29 +101,36 @@ function wrap(value, span) {
 export class WeatherSystem {
   #gl
   #textures = new Map()
-  #particles = []
-  kind = undefined
+  // What falls, each kind with its particles.
+  #falling = new Map()
   enabled = true
 
   constructor(gl) {
     this.#gl = gl
   }
 
+  get kinds() {
+    return [...this.#falling.keys()]
+  }
+
+  // Each map begins with its own weather.
   setMap(map) {
-    this.kind = weatherForMap(map)
-    const preset = this.kind ? presets[this.kind] : undefined
-    if (!preset) {
-      this.#particles = []
-      return
-    }
-    this.#particles = Array.from({ length: preset.count }, (_, i) => ({
+    this.#falling.clear()
+    this.add(weatherForMap(map))
+  }
+
+  // Lets another kind fall as well, until the character leaves the map.
+  add(kind) {
+    const preset = kind ? presets[kind] : undefined
+    if (!preset || this.#falling.has(kind)) return
+    this.#falling.set(kind, Array.from({ length: preset.count }, (_, i) => ({
       ox: (hash(i * 5 + 1) - 0.5) * preset.span,
       oy: hash(i * 5 + 2) * preset.height,
       oz: (hash(i * 5 + 3) - 0.5) * preset.span,
       phase: hash(i * 5 + 4) * Math.PI * 2,
       speed: 0.78 + hash(i * 5 + 5) * 0.44,
       scale: 0.75 + hash(i * 5 + 6) * 0.5,
-    }))
+    })))
   }
 
   #texture(shape) {
@@ -133,8 +140,11 @@ export class WeatherSystem {
 
   /** Builds batched world-space quads around `camera.target` for the active map weather. */
   quads(camera, now) {
-    if (!this.enabled || !this.kind || !this.#particles.length) return []
-    const preset = presets[this.kind]
+    return this.enabled ? [...this.#falling].flatMap(([kind, particles]) => this.#fall(kind, particles, camera, now)) : []
+  }
+
+  #fall(kind, particles, camera, now) {
+    const preset = presets[kind]
     const texture = this.#texture(preset.shape)
     const t = now * 0.001
     const [tx, ty, tz] = camera.target
@@ -142,13 +152,13 @@ export class WeatherSystem {
     const rx = view[0], ry = view[4], rz = view[8]
     const ux = view[1], uy = view[5], uz = view[9]
     const quads = []
-    for (const p of this.#particles) {
+    for (const p of particles) {
       const swayX = preset.sway ? Math.sin(t * 1.4 + p.phase) * preset.sway : 0
       const swayZ = preset.sway ? Math.cos(t * 1.1 + p.phase) * preset.sway * 0.6 : 0
       const x = tx + wrap(p.ox + t * preset.driftX * p.speed + swayX - tx, preset.span)
       const z = tz + wrap(p.oz + t * preset.driftZ * p.speed + swayZ - tz, preset.span)
       const yOffset = ((p.oy - t * preset.fall * p.speed) % preset.height + preset.height) % preset.height
-      const y = ty + yOffset + (this.kind === "clouds" ? 6 : 0.4)
+      const y = ty + yOffset + (kind === "clouds" ? 6 : 0.4)
       const halfW = preset.size * p.scale
       const halfH = halfW * preset.aspect
       const dxX = rx * halfW, dxY = ry * halfW, dxZ = rz * halfW
@@ -167,12 +177,12 @@ export class WeatherSystem {
         ],
       })
     }
-    if (this.kind === "rain") {
+    if (kind === "rain") {
       const ring = this.#texture("ring")
       const splashY = ty + 0.08
-      const count = Math.min(24, this.#particles.length)
+      const count = Math.min(24, particles.length)
       for (let i = 0; i < count; i++) {
-        const p = this.#particles[i]
+        const p = particles[i]
         const cycle = (t * 2.2 * p.speed + p.phase) % 1
         const r = 0.14 + cycle * 0.42
         const sx = tx + wrap(p.ox - tx, preset.span * 0.65)
