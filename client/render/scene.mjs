@@ -2505,7 +2505,7 @@ export class Scene {
     if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)
     // The torches, smoke and waterfalls of the map itself. The fewest effects leave them out, as they do the weather.
     if (this.effects.clarity !== "minimal") this.effects.renderer.draw(this.camera, this.mapEffects.quads(this.camera, now))
-    this.effects.renderer.draw(this.camera, this.playedEffects.quads(this.camera, now))
+    this.effects.renderer.draw(this.camera, this.playedEffects.quads(this.camera, now, { weather: this.weather.enabled }))
     // Skill effects, and with the glow on the light they throw on what is around them.
     if (signs.length) this.effects.renderer.draw(this.camera, signs)
     const glowing = this.display.glow && lights.length > 0

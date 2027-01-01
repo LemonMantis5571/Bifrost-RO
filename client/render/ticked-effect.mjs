@@ -9,6 +9,7 @@
  *   in i18n.mjs). One the script does not know is not there.
  * @property {number} [lasts]  how many ticks one is there; its spot lights the next one every `delay` ticks. Without it one stays.
  * @property {boolean} [stays]  shown on a character, it remains where that one was
+ * @property {boolean} [weather]  it is not drawn for a player who wants no weather
  * @property {boolean} [scattered]  each spot keeps its own time, so that they do not all light up together
  * @property {string[]} [pictures]  the install's effect pictures it draws, loaded as soon as one is lit
  * @property {string[]} [films]  the install's effect files it plays, likewise

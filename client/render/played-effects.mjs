@@ -19,11 +19,12 @@ import { sheets } from "./played-effects/sheets.mjs"
 import { motes } from "./played-effects/motes.mjs"
 import { spikes } from "./played-effects/spikes.mjs"
 import { halos } from "./played-effects/halos.mjs"
+import { skies } from "./played-effects/skies.mjs"
 
 // Those that a map places as well, and that look the same on a character.
 const alsoOfMaps = [0, 21, 47, 94, 109, 110, 231, 307, 322, 324, 359]
 /** The effects by their number in rAthena's e_effect (src/map/script.hpp). Some a map places as well. @type {Record<number, import("./ticked-effect.mjs").Kind>} */
-export const playedEffects = { ...Object.fromEntries(alsoOfMaps.map(id => [id, mapEffects[id]])), 561: { ...mapEffects[561], lasts: 2000 }, ...hits, ...rings, ...rays, ...orbits, ...crowns, ...puffs, ...sheets, ...motes, ...spikes, ...halos }
+export const playedEffects = { ...Object.fromEntries(alsoOfMaps.map(id => [id, mapEffects[id]])), 561: { ...mapEffects[561], lasts: 2000 }, ...hits, ...rings, ...rays, ...orbits, ...crowns, ...puffs, ...sheets, ...motes, ...spikes, ...halos, ...skies }
 
 export class PlayedEffects {
   #brush
@@ -58,12 +59,13 @@ export class PlayedEffects {
     this.#playing = []
   }
 
-  // Everything they draw in this frame, for EffectRenderer.draw.
-  quads(camera, now) {
+  // Everything they draw in this frame, for EffectRenderer.draw, with or without the weather.
+  quads(camera, now, { weather = true } = {}) {
     this.#playing = this.#playing.filter(({ kind, on, one }) => (!kind.lasts || now - one.since < kind.lasts * tickMs) && (!on || this.#present(on)))
     if (!this.#playing.length) return []
     this.#brush.begin(camera)
     for (const { kind, spot, place, one } of this.#playing) {
+      if (kind.weather && !weather) continue
       if (place) spot.at = [...place(now)]
       drawOne(kind, one, { brush: this.#brush, spot, now, random: this.#random })
     }

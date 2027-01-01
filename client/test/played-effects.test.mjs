@@ -806,6 +806,22 @@ test("the red bubbles of Warmth stay until they are ended, and light up slowly",
   assert.equal(at(602).length, 0)
 })
 
+test("clouds come up about the player, stay where they are and can be left out", () => {
+  let east = 0
+  const { shown, at } = played(233, { place: () => [east, 0, 0] })
+  for (let ticks = 0; ticks <= 90; ticks += 30) at(ticks)
+  const before = at(90)
+  assert.equal(before.length, 160)
+  assert.equal(alphaOf(before), 158)
+  assert.deepEqual(textures(before), ["cloud1.tga", "cloud2.tga", "cloud4.tga"])
+  assert.ok(before.every(({ anchor }) => Math.abs(anchor[0]) <= 31 && anchor[1] <= 0 && anchor[1] > -2))
+  east = 100
+  assert.ok(at(91).every(({ anchor }) => Math.abs(anchor[0]) <= 31), "they do not go along")
+  assert.equal(shown.quads(camera, 1000 + 92 * tick, { weather: false }).length, 0)
+  for (let ticks = 120; ticks <= 1200; ticks += 30) at(ticks)
+  assert.ok(at(1200).some(({ anchor }) => anchor[0] > 60), "those that went out come up where the player is now")
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

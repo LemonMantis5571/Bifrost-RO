@@ -779,6 +779,7 @@ export const specialEffects = {
   226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS
   227: { drawn: true, sound: `${fx}ef_bash`, soundsLater: [[583, `${fx}rog_intimidate`]] }, // EF_INTIMIDATE
   231: { drawn: true }, // EF_MAPPILLAR
+  233: { drawn: true }, // EF_CLOUD3
   234: { effect: "spell", drop: 0, sound: `${fx}sage_spell breake` }, // EF_SPELLBREAKER
   235: { effect: strDispell, sound: `${fx}sage_spell breake` }, // EF_DISPELL
   244: { effect: strMagicRod, drop: 0, sound: `${fx}sage_magic rod` }, // EF_MAGICROD
