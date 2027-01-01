@@ -729,6 +729,16 @@ test("the whirl of Mild Wind stands over the character and is gone in a second a
   assert.equal(at(99).length, 0)
 })
 
+test("the sign of an element stands over the character, and its smallest layer stays longest", () => {
+  const { at } = played(470)
+  assert.deepEqual([...new Set(at(10).map(quad => quad.texture))], ["hanmoon4.tga"])
+  assert.deepEqual(at(18).map(quad => alphaOf([quad])).sort((a, b) => a - b), [70, 90, 110, 130, 150, 170, 190, 210, 230, 247])
+  assert.equal(at(100).length, 1)
+  assert.equal(alphaOf(at(139)), 247)
+  assert.equal(at(189).length, 0)
+  assert.deepEqual([467, 471, 472, 473].map(id => played(id).at(10)[0].texture), ["hanmoon1.tga", "hanmoon7.tga", "hanmoon5.tga", "hanmoon6.tga"])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

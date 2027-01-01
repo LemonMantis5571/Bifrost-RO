@@ -1332,6 +1332,8 @@ export class Scene {
         if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) this.effects.play(effect.self, this.#follow(source), { start: now, drop: effect.drop })
         if (source) this.#showNumbered(effect?.selfShows, { actor: source }, now)
         if (target) this.#showNumbered(effect?.targetShows, { actor: target }, now)
+        // Without healing to tell, the packet has the level of the skill there.
+        if (source && effect?.levelShows && event.amount > 0) this.#showNumbered(effect.levelShows + event.amount, { actor: source }, now)
         if (effect?.later && (target ?? source)) this.#afterwards(effect.later, target ?? source, now)
         if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
           playBuiltin(effect.selfBuiltin, this.#follow(source), { to: target && target !== source ? this.#follow(target) : undefined })

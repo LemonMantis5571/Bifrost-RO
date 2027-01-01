@@ -1545,3 +1545,10 @@ test("Comfort of the Sun gives the Star Gladiator a bright edge that lasts longe
   assert.deepEqual(shown, [[488, 1], [543, 1]])
   assert.equal(scene.actors.get(1).edgeUntil, 100 + 6667)
 })
+
+test("Mild Wind shows the sign of its level", t => {
+  const { scene } = skillScene(t)
+  const shown = numberedEffects(scene)
+  scene.handle({ type: "skillEffect", skill: 425, source: 1, target: 1, amount: 4, ok: true }, 100)
+  assert.deepEqual(shown, [[461, 1], [470, 1]])
+})

@@ -388,7 +388,7 @@ export const skillEffects = {
   419: { hit: "hit", sound: `${fx}${tkCounter}` }, // Counter Kick
   420: { sound: `${fx}${tkTumble}` }, // Tumbling
   421: { hit: "hit", sound: `${fx}${tkFly}` }, // Flying Kick
-  425: { selfShows: 461, sound: `${fx}${tkWind}` }, // Mild Wind
+  425: { selfShows: 461, levelShows: 466, sound: `${fx}${tkWind}` }, // Mild Wind
   426: { sound: `${fx}${tkJump}` }, // High Jump
   431: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Sun
   432: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Moon
@@ -831,6 +831,13 @@ export const specialEffects = {
   456: { builtin: "powerup", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_AGIUP (MVP Power Up)
   461: { drawn: true }, // EF_STORMKICK3
   462: { drawn: true, soundsLater: [[250, `${fx}t_\uD68C\uD53C`]] }, // EF_STORMKICK4
+  467: { drawn: true }, // EF_BEGINASURA1
+  468: { drawn: true }, // EF_BEGINASURA2
+  469: { drawn: true }, // EF_BEGINASURA3
+  470: { drawn: true }, // EF_BEGINASURA4
+  471: { drawn: true }, // EF_BEGINASURA5
+  472: { drawn: true }, // EF_BEGINASURA6
+  473: { drawn: true }, // EF_BEGINASURA7
   666: { builtin: "earthquake", sound: `${fx}earth_quake`, quake: 0.55 }, // EF_NPC_EARTHQUAKE
   668: { effect: "dragon_h", sound: `${fx}dragonfear`, quake: 0.35 }, // EF_DRAGONFEAR
   669: { effect: "wideb", sound: `${fx}wideb`, quake: 0.22 }, // EF_BLEEDING (Wide Bleeding)
