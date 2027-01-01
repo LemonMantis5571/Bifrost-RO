@@ -707,6 +707,8 @@ export const specialEffects = {
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY
   521: { effect: "concentration", sound: `${fx}ef_beginspell` }, // EF_DOUBLECASTBODY
+  608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
+  609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL
   261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
   344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2

@@ -38,6 +38,8 @@ const films = {
   256: ["enc_ice", [10, "_enemy_hit_wind1"]],
   258: ["enc_earth", [10, "_enemy_hit_wind1"]],
   372: ["devil"],
+  608: ["cook_suc", [45, heal]],
+  609: ["cook_fail", [50, "caramel_die"]],
 }
 
 test("an effect with a file of its own plays it, and its sounds on time", () => {
