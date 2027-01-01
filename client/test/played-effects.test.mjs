@@ -646,6 +646,17 @@ test("bubbles surround a character for two seconds, drawn as they are and once m
   assert.equal(at(120).length, 0)
 })
 
+test("the sand of a Sand Attack flies up as eighty pale grains and is gone in a second", () => {
+  const { at } = played(310)
+  assert.equal(at(15).length, 80)
+  assert.deepEqual(look(310, 15), ["thunder_center.bmp", "250,250,150", true])
+  const heights = ticks => at(ticks).map(quad => middle(quad)[1])
+  assert.ok(Math.max(...heights(15)) < 0.6 * 16)
+  assert.ok(Math.min(...heights(40)) > 0.2 * 30)
+  assert.ok(alphaOf(at(9)) <= 135 && alphaOf(at(60)) < 20)
+  assert.equal(at(64).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

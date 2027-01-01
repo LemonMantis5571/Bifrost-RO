@@ -1166,6 +1166,7 @@ export class Scene {
           const to = target.anchorPoint(this.heightAt, now)
           playBuiltin(effect.releaseBuiltin, () => from, { start: now, to: () => to, ground: this.#groundAt })
         }
+        if (target) this.#showNumbered(effect?.targetShows, { actor: target }, now)
         if (effect?.targetBuiltin && !effect.targetOnUse && target) playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits })
         if (effect?.enemyBuiltin && target && event.damage > 0) playBuiltin(effect.enemyBuiltin, this.#follow(target), { start: now })
         const weapon = source?.kind === "player" ? this.locale.weaponKind(source.look?.weapon ?? 0) : undefined

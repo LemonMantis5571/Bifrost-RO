@@ -231,6 +231,7 @@ export const skillEffects = {
   130: { falcon: true, sound: `${fx}hunter_detecting` }, // Detecting
   131: { target: "spring", ground: "spring", sound: `${fx}hunter_springtrap` }, // Spring Trap
   148: { projectile: "projectile_arrow", selfBuiltin: "bash_column", hitBuiltin: "hit_normal", sound: `${fx}ef_bash`, soundAtCaster: true, noAura: true }, // Arrow Repel
+  149: { targetShows: 310 }, // Sand Attack
   135: { selfBuiltin: "cloak_puff", sound: `${fx}assasin_cloaking` }, // Cloaking
   136: { selfBuiltin: "sonicblow_ring", attackTarget: "sonicblow", hitTurn: 2, sound: `${fx}ef_stonecurse`, soundAtCaster: true }, // Sonic Blow
   137: { releaseBuiltin: "grimtooth_trail", hitBuiltin: "grimtooth_spikes", sound: `${fx}ef_frostdiver` }, // Grimtooth
@@ -788,6 +789,7 @@ export const specialEffects = {
   305: { effect: "p_success", sound: `${fx}p_success` }, // EF_PHARMACY_OK
   306: { effect: "p_failed", sound: `${fx}p_failed` }, // EF_PHARMACY_FAIL
   307: { drawn: true }, // EF_FORESTLIGHT
+  310: { drawn: true }, // EF_SPRINKLESAND
   375: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO
   377: { drawn: true, soundsLater: [[83, `${fx}mon_\uB9F9\uB8E1\uACFC\uAC15`]] }, // EF_BASH3D2
   409: { builtin: "meteor_assault", sound: `${fx}${ascMeteor}` }, // EF_SOULBREAKER2

@@ -13,6 +13,9 @@ function drifts(one, random, pace) {
 
 const bubbles = Array.from({ length: 5 }, (_, index) => `super${index + 1}.bmp`)
 
+// How bright a light is that rises until it goes out, by its age in ticks.
+const risen = age => Math.max(0, age <= 10 ? 15 * (age - 1) : 165 - 3 * age)
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const motes = {
   // EF_LEVEL99_4: sixteen large blue lights that come out of the ground now and then, rise past the character's head and go out, for as
@@ -69,6 +72,23 @@ export const motes = {
     },
     draw(brush, { at }, all) {
       for (const { way, up, picture, alpha } of all) brush.square(bubbles[picture], moved(at, Math.cos(turned(way)) * 4, up, Math.sin(turned(way)) * 4), 3.5, { color: [100, 100, 255, alpha] })
+    },
+  },
+  // EF_SPRINKLESAND: eighty pale grains of sand that fly up from about the character's feet, each at its own pace and its own way.
+  310: {
+    lasts: 64,
+    pictures: ["thunder_center.bmp"],
+    light: (spot, random) => Array.from({ length: 80 }, () => ({
+      begins: below(random, 10), size: 0.1 + below(random, 16) * 0.03, east: below(random, 9) - 4, north: below(random, 9) - 4,
+      rise: 0.2 + below(random, 40) / 100, drift: below(random, 10) / 100, way: turned(below(random, 360)),
+    })),
+    draw(brush, { at }, grains, ticks) {
+      for (const { begins, size, east, north, rise, drift, way } of grains) {
+        const age = Math.floor(ticks) + 1 - begins
+        if (age <= 0) continue
+        const place = moved(at, east + Math.cos(way) * drift * age, rise * age, north + Math.sin(way) * drift * age)
+        brush.square("thunder_center.bmp", place, size, { angle: -5 * age, color: [250, 250, 150, risen(age)] })
+      }
     },
   },
 }

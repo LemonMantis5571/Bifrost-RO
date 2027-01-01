@@ -1522,3 +1522,10 @@ test("Ganbantein shows its rings on the cell it is aimed at", t => {
   scene.handle({ type: "groundSkill", skill: 483, source: 1, level: 1, x: 5, y: 7 }, 100)
   assert.deepEqual([places, sounds], [[[223, undefined, 5.5, -7.5]], ["effect/ef_firewall.wav"]])
 })
+
+test("Sand Attack throws its sand over the one it strikes", t => {
+  const { scene } = skillScene(t)
+  const shown = numberedEffects(scene)
+  scene.handle({ type: "attack", skill: 149, source: 1, target: 2, damage: 40, hits: 1, attackMotion: 300, damageMotion: 300 }, 100)
+  assert.deepEqual(shown, [[310, 2]])
+})

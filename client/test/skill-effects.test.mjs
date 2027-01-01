@@ -46,6 +46,7 @@ test("a mercenary's skills look and sound as a player's do", () => {
 // roBrowserLegacy's src/Renderer/Effects/Skill): on who uses it, on its target, or where it is aimed at.
 const numbered = {
   88: { targetShows: 28 }, // Frost Nova
+  149: { targetShows: 310 }, // Sand Attack
   483: { groundShows: 223 }, // Ganbantein
   487: { selfShows: 843 }, // Longing for Freedom
   491: { selfShows: 58 }, // Plant Cultivation
