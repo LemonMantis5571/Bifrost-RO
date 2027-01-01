@@ -299,6 +299,16 @@ test("a couple's cast is pink, and its circle opens again and again", () => {
   assert.ok(far.every(value => value < 10))
 })
 
+test("a portal that opens is two high bands, with rings that spread under them", () => {
+  const { at } = played(36)
+  const flat = ticks => at(ticks).filter(({ corners }) => corners[1] === corners[10])
+  near(Math.max(...at(10).map(({ corners }) => corners[1])) * 5, 50)
+  assert.deepEqual([5, 20, 30].map(ticks => flat(ticks).length), [10, 20, 20])
+  const wide = ticks => Math.max(...flat(ticks).map(({ corners: [x,, z] }) => Math.hypot(x, z))) * 5
+  near(wide(9), 10 - 55 / 60)
+  assert.equal(at(100).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -592,6 +592,7 @@ export const specialEffects = {
   30: { effect: "thunderstorm", sound: `${fx}magician_thunderstorm` }, // EF_THUNDERSTORM
   32: { drawn: true, sound: `${fx}ef_napalmbeat` }, // EF_NAPALMBEAT
   34: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION
+  36: { drawn: true }, // EF_PORTAL
   37: { builtin: "incagi", sound: `${fx}ef_incagility` }, // EF_INCAGILITY
   38: { builtin: "slow", sound: `${fx}ef_decagility` }, // EF_DECAGILITY
   40: { effect: "cross", drop: 0, later: signumFlash }, // EF_SIGNUM

@@ -10,12 +10,14 @@ const rising = (random, begins, lasts) => ({
 // Every how many ticks something happens, from the first until `lasts`.
 const each = (lasts, every) => Array.from({ length: Math.ceil(lasts / every) }, (_, index) => index * every)
 
+const blue = "ring_blue.tga"
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const rings = {
   // EF_ENTRY: a crown that opens as it sinks, and a ring that shoots up. They turn against each other.
-  6: built({ lasts: 100, pictures: ["ring_blue.tga"] }, () => [
-    { sort: "band", picture: "ring_blue.tga", lasts: 55, alpha: 5, gains: 10, most: 245, fades: 44, look: { inner: [5], outer: [6, 0.08], height: [6.5, -0.1], turn: [0, -20] } },
-    { sort: "band", picture: "ring_blue.tga", lasts: 55, alpha: 160, fades: 37, look: { panels: 8, inner: [4.5], height: [0, 2.5, -5 / 55], turn: [0, 20] } },
+  6: built({ lasts: 100, pictures: [blue] }, () => [
+    { sort: "band", picture: blue, lasts: 55, alpha: 5, gains: 10, most: 245, fades: 44, look: { inner: [5], outer: [6, 0.08], height: [6.5, -0.1], turn: [0, -20] } },
+    { sort: "band", picture: blue, lasts: 55, alpha: 160, fades: 37, look: { panels: 8, inner: [4.5], height: [0, 2.5, -5 / 55], turn: [0, 20] } },
   ]),
   // EF_EXIT: a pillar of light, and sparkles that rise beside it.
   7: built({ lasts: 100, pictures: ["alpha_down.tga"] }, random => [
@@ -25,5 +27,14 @@ export const rings = {
   // EF_SONICBLOW: a thin ring on the screen that grows and fades.
   121: built({ lasts: 41, pictures: ["alpha_center.tga"] }, () => [
     { sort: "disc", picture: "alpha_center.tga", lasts: 40, fades: 0, up: 20, look: { radius: [0, 7, -14 / 80], wide: 10, panels: 36 } },
+  ]),
+  // EF_PORTAL: two high bands that turn, and a ring on the ground that spreads from the middle again and again.
+  36: built({ lasts: 100, pictures: [blue] }, () => [
+    ...[[3.5, 8, 40], [4, 10, 50]].map(([wide, turns, high]) => (
+      { sort: /** @type {const} */ ("band"), picture: blue, lasts: 100, alpha: 0, gains: 128 / 6, most: 128, fades: 94, look: { inner: [wide], height: [high], turn: [0, turns] } }
+    )),
+    ...each(100, 14).map(begins => (
+      { sort: /** @type {const} */ ("ring"), picture: blue, begins, lasts: 30, fades: 15, up: 1, look: { radius: [0, 1, -1 / 60], wide: 8 } }
+    )),
   ]),
 }

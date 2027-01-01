@@ -55,6 +55,7 @@ const drawn = {
   12: [[0, "effect/ef_beginspell"]],
   16: [[0, "effect/ef_bash"]],
   32: [[0, "effect/ef_napalmbeat"]],
+  36: [],
   54: [[0, "effect/ef_beginspell"]],
   55: [[0, "effect/ef_beginspell"]],
   56: [[0, "effect/ef_beginspell"]],
