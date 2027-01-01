@@ -320,6 +320,16 @@ test("a Bowling Bash is two crowns that open over a faint ring", () => {
   assert.equal(at(51).length, 0)
 })
 
+test("a teleport leaves four columns of light, the thinnest the highest", () => {
+  const { at } = played(314)
+  assert.equal(at(5).length, 80)
+  assert.deepEqual(look(314, 20), ["ring_purple.tga", "100,100,255", true])
+  const heights = [1.8, 2, 2.2, 2.4].map(out => topOf(at(80).filter(({ corners }) => Math.abs(Math.hypot(corners[6], corners[8]) * 5 - out) < 0.01)))
+  assert.ok(heights.every((height, index) => !index || height < heights[index - 1]))
+  assert.deepEqual([4, 30].map(ticks => alphaOf(at(ticks))), [25, 75])
+  assert.equal(at(96).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -1,6 +1,6 @@
 // The rings of light about a character that lean outwards: those of a cast, of a teleport and of a portal
 // (client/render/played-effects.mjs).
-import { moved, turned } from "../brush.mjs"
+import { below, moved, turned } from "../brush.mjs"
 
 const sine = degrees => Math.sin(turned(degrees)), cosine = degrees => Math.cos(turned(degrees))
 
@@ -66,6 +66,15 @@ const pillar = ({ picture, color = [255, 255, 255], added = false, core = 60, co
   },
 })
 
+// Columns of light whose top goes up and down around them, which rise within a second and a half and fade from the tick `fades` says.
+// Of four, two wave slowly and the others faster.
+const column = (tick, { angle, tall, out, lean = 90, fades }, index) => ({
+  angle, out, lean,
+  height: edge => tall * (0.75 + 0.25 * sine(index < 2 ? edge * 34 + tick * (4 - index) : (tick + edge * 17) * 2)) * sine(Math.min(90, tick)),
+  alpha: 5 * Math.min(15, tick) - 2 * Math.max(0, tick - fades + 1),
+})
+const pale = [100, 100, 255]
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -84,4 +93,17 @@ export const crowns = {
   59: pillar({ picture: "magic_violet.tga", core: 100, coreFades: 3 }),
   // EF_COUPLECASTING, which goes on for 1000 ticks.
   342: casting({ picture: "ring_red.tga", color: [255, 89, 182], lasts: 1000 }),
+  // EF_EXIT2: four columns one in another, the thinnest as high as the sky.
+  314: {
+    lasts: 100,
+    pictures: ["ring_purple.tga"],
+    draw(brush, { at }, state, ticks) {
+      const tick = Math.floor(ticks) + 1
+      const columns = [{ angle: 270, tall: 180, out: 1.8, fades: 58 }, { angle: 180, tall: 70, out: 2, lean: 88, fades: 60 }, { angle: 90, tall: 45, out: 2.2, lean: 86, fades: 60 }, { angle: 0, tall: 20, out: 2.4, lean: 84, fades: 60 }]
+      columns.forEach((one, index) => {
+        const { alpha, ...shape } = column(tick, one, index)
+        leaning(brush, "ring_purple.tga", at, { ...shape, color: [...pale, alpha], added: true })
+      })
+    },
+  },
 }

@@ -740,6 +740,7 @@ export const specialEffects = {
   344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2
   312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL
   313: { builtin: "heal_ring", sound: "_heal_effect" }, // EF_HEAL2
+  314: { drawn: true, sound: `${fx}ef_teleportation` }, // EF_EXIT2
   320: { builtin: "offensive_heal", sound: "_heal_effect" }, // EF_HEAL3
   325: { builtin: "heal_tall", sound: "_heal_effect" }, // EF_HEAL4
   33: { ...optionEffects[0x2000], option: 0x2000 }, // EF_RUWACH
