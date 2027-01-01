@@ -172,5 +172,7 @@ export const waterfalls = {
   558: fall({ across: true }),
   // EF_FASTBLUEFALL, past its elevator.
   559: fall({ fast: true }),
+  // EF_FASTBLUEFALL_90.
+  560: fall({ fast: true, across: true }),
   // END
 }
