@@ -837,6 +837,7 @@ const likePlayers = {
   8222: 74, // Magnificat
   8223: 60, // Two-Hand Quicken
   8232: 6, // Provoke
+  8234: 30, // Decrease AGI
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
