@@ -826,6 +826,7 @@ const likePlayers = {
   8211: 119, // Sandman
   8212: 121, // Freezing Trap
   8213: 124, // Remove Trap
+  8214: 148, // Arrow Repel
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */

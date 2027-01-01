@@ -17,6 +17,7 @@ const alike = [
   [8211, 119], // Sandman
   [8212, 121], // Freezing Trap
   [8213, 124], // Remove Trap
+  [8214, 148], // Arrow Repel
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
