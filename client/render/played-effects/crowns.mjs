@@ -163,4 +163,16 @@ export const crowns = {
       })
     },
   },
+  // EF_VOLCANO: four rings of fire that turn, spread and lean over, until they fade.
+  225: {
+    lasts: 111,
+    pictures: ["ring_red.tga"],
+    draw(brush, { at }, state, ticks) {
+      const tick = Math.floor(ticks) + 1
+      for (const nth of [0, 1, 2, 3]) {
+        const tall = 25 * (1 + 0.15 * sine(nth * 90 + tick)), alpha = 20 * Math.min(10, tick) - 2 * Math.max(0, tick - 10)
+        leaning(brush, "ring_red.tga", at, { angle: nth * 90 + 5 * tick, out: nth + 1 + 0.3 * tick, lean: Math.max(40, 80 - tick), height: edge => tall * sine(edge * 9), color: [255, 255, 255, alpha] })
+      }
+    },
+  },
 }

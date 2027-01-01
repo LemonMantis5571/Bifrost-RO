@@ -700,6 +700,7 @@ export const specialEffects = {
   217: { builtin: "energydrain", sound: `${fx}ef_soulstrike` }, // EF_ENERGYDRAIN
   220: { builtin: "powerup", sound: `${fx}ef_endure` }, // EF_POTION_BERSERK
   224: { builtin: "wind_arcs", sound: "_heal_effect" }, // EF_WIND
+  225: { drawn: true }, // EF_VOLCANO
   226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS
   234: { effect: "spell", drop: 0, sound: `${fx}sage_spell breake` }, // EF_SPELLBREAKER
   235: { effect: strDispell, sound: `${fx}sage_spell breake` }, // EF_DISPELL

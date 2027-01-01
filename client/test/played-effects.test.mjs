@@ -360,6 +360,14 @@ test("a large portal has three columns, ripples and arcs of cloud, and stays for
   assert.ok(at(3000).length > 100)
 })
 
+test("a Volcano is four rings of fire that spread and fade", () => {
+  const { at } = played(225)
+  assert.deepEqual(look(225, 20), ["ring_red.tga", "255,255,255", false])
+  near(footOf(at(9)), 7)
+  assert.deepEqual([4, 9, 59].map(ticks => alphaOf(at(ticks))), [100, 200, 100])
+  assert.equal(at(111).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

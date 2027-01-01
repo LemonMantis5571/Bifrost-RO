@@ -68,6 +68,7 @@ const drawn = {
   99: [[0, "effect/hunter_flasher"]],
   121: [[0, "effect/ef_stonecurse"]],
   122: [[0, "effect/assasin_sonicblow"]],
+  225: [],
   314: [[0, "effect/ef_teleportation"]],
   316: [[0, "effect/ef_readyportal"], [14, "effect/ef_readyportal"], [28, "effect/ef_readyportal"], [42, "effect/ef_readyportal"], [56, "effect/ef_readyportal"], [70, "effect/ef_readyportal"], [84, "effect/ef_readyportal"], [98, "effect/ef_readyportal"], [112, "effect/ef_readyportal"], [126, "effect/ef_readyportal"], [140, "effect/ef_readyportal"], [154, "effect/ef_readyportal"], [168, "effect/ef_readyportal"], [182, "effect/ef_readyportal"], [196, "effect/ef_readyportal"]],
   317: [],
