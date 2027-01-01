@@ -55,6 +55,9 @@ export function createShop({ state, locale, assets, session, onInspect }) {
       if (state.shop?.mode === "market") session.marketShopClose()
       else if (state.shop?.mode === "mainCash") session.mainCashShopClose()
       else if (state.shop) session.shopClose()
+      // The next shop starts with an empty basket, also one of the same kind: a ware it does not sell would show no
+      // price, and the server refuses the whole purchase for it.
+      mode = undefined
       state.closeShop()
     },
   })

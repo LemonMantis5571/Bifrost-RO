@@ -359,6 +359,24 @@ test("gear is bought one piece to a line, because the server gives a single piec
   assert.deepEqual(sent[3], ["marketShopBuy", [{ id: 1201, amount: 1 }, { id: 1201, amount: 1 }]])
 })
 
+test("a shop left with things in the basket does not put them in the next one", async () => {
+  const { state, session, sent, locale, assets } = game()
+  state.apply({ type: "parameter", values: { zeny: 1000000 } })
+  const shop = createShop({ state, locale, assets, session })
+  // Opened by a script, or a Cash Shop: neither asks first whether to buy or to sell.
+  const offer = id => ({ type: "shopBuy", items: [{ id, price: 50, discount: 50, kind: 0 }] })
+  state.apply(offer(501))
+  await drawn()
+  await put(shop, "Item 501", 3)
+  shop.close()
+  state.apply(offer(502))
+  await drawn()
+  assert.equal(button(shop, ui.shop.confirmBuy).disabled, true, "nothing is in the basket yet")
+  await put(shop, "Item 502", 1)
+  button(shop, ui.shop.confirmBuy).click()
+  assert.deepEqual(sent, [["shopClose"], ["shopBuy", [{ id: 502, amount: 1 }]]])
+})
+
 test("a shop opened by a script has no NPC to ask again, so its window closes after a purchase", async () => {
   const { state, session, sent, locale, assets } = game()
   const shop = createShop({ state, locale, assets, session })
