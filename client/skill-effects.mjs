@@ -83,6 +83,7 @@ const slMirror = u(0x74, 0x5f, 0xb9c8, 0xbc95, 0xbc18, 0xc0ac) // Kaite
 const sgComfort = u(0x74, 0x5f, 0xc548, 0xb77d, 0xd55c, 0xb9c8, 0xbc95) // Comfort of the Sun, the Moon and the Stars
 const tkWind = u(0x74, 0x5f, 0xbc14, 0xb78c, 0xbc29, 0xcd9c) // Mild Wind
 const slPower = u(0x74, 0x5f, 0xacf5, 0xaca9, 0xb825) // Eske
+const slGuard = u(0x74, 0x5f, 0xbc29, 0xc5b4, 0xd615) // Eska
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -422,6 +423,7 @@ export const skillEffects = {
   469: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Esma
   470: { target: "slowp", element: "ghost", sound: `${fx}${slMagic}` }, // Eswoo
   471: { targetShows: 427, element: "neutral", sound: `${fx}${slPower}` }, // Eske
+  472: { targetShows: [254, 261], element: "neutral", sound: `${fx}${slGuard}` }, // Eska
   // ---- Gunslinger ----
   500: { sound: `${fx}${gsFlip}` }, // Flip the Coin: the flip sound (gunslinger_coin)
   501: { hit: "hit", sound: `${fx}ef_coin1` }, // Fling
