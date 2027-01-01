@@ -365,7 +365,7 @@ export const skillEffects = {
   478: { groundBuiltin: "heal", element: "holy", sound: "_heal_effect", area: true }, // Slim Potion Pitcher
   479: { target: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // Full Chemical Protection
   480: { projectile: "projectile_shield_chain", hitBuiltin: "hit_asura", sound: `${fx}cru_shield boomerang`, noGenericHit: true }, // Shield Chain
-  482: { self: "concentration", element: "neutral", sound: `${fx}ef_beginspell` }, // Double Casting
+  482: { targetShows: 521, element: "neutral", sound: `${fx}${hwAmp}` }, // Double Casting
   483: { groundShows: 223 }, // Ganbantein
   484: { element: "ghost", sound: `${fx}earth_quake`, area: true }, // Gravitational Field
   485: { targetShows: 518 }, // Cart Termination
@@ -777,7 +777,7 @@ export const specialEffects = {
   500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY
   505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE
   518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
-  521: { effect: "concentration", sound: `${fx}ef_beginspell` }, // EF_DOUBLECASTBODY
+  521: { tint: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 } }, // EF_DOUBLECASTBODY
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP

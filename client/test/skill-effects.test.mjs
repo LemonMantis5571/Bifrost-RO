@@ -66,6 +66,7 @@ const numbered = {
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   403: { selfShows: 505 }, // Memorize
+  482: { targetShows: 521 }, // Double Casting
   483: { groundShows: 223 }, // Ganbantein
   485: { targetShows: 518 }, // Cart Termination
   487: { selfShows: 843 }, // Longing for Freedom
@@ -87,6 +88,7 @@ test("a skill shows the numbered effects of the original client", () => {
 
 // What a skill sounds like, where its effects do not say it already.
 const heard = {
+  482: "effect/\uB9C8\uBC95\uB825 \uC99D\uD3ED", // Double Casting
   487: "effect/ac_concentration", // Longing for Freedom
 }
 
