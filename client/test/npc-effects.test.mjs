@@ -139,6 +139,15 @@ test("the server can make a character small or large, slowly or when it comes in
   assert.deepEqual([specialEffects[422], specialEffects[423]], [{ size: 1.5, sizeFor: 750 }, { size: 1.5 }])
 })
 
+// The colours that effects give a character: the light it is multiplied by, when it begins and for how long, and in which ticks it shows.
+const colours = {
+  625: { color: [198, 198, 255], lasts: 1000, every: 4 },
+}
+
+test("an effect gives a character its colour on time", () => {
+  for (const [id, tint] of Object.entries(colours)) assert.deepEqual(specialEffects[id].tint, tint, `effect ${id}`)
+})
+
 test("the quake of an NPC lasts a hundred ticks", () => {
   assert.deepEqual(specialEffects[563], { quake: 0.25, quakeFor: 1667 })
 })

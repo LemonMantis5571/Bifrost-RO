@@ -3,6 +3,7 @@
 import { costumeOrder, costumeLayer } from "./costumes.mjs"
 import { crownAnchor, outfitAnchor, outfitPose } from "./costume-base.mjs"
 import { layerQuad, spritePixelSize } from "./sprites.mjs"
+import { tickMs } from "./ticked-effect.mjs"
 
 const defaultStepMs = 150
 const invisibleOption = 0x0040
@@ -202,6 +203,8 @@ export class Actor {
     this.redShare = 1
     this.edgeUntil = undefined
     this.hiddenUntil = undefined
+    // The colours that effects give it for a while (colour).
+    this.tints = []
     // How large it is drawn, and how it gets there (resize).
     this.size = { from: 1, to: 1, start: 0, duration: 0 }
     this.sounds = []
@@ -249,6 +252,13 @@ export class Actor {
   // 0..200ms at [1, 1, 0, 0.15], then smoothly fades back to [1, 1, 1, 1] over 200..800ms.
   flashBody(now = performance.now()) {
     this.bodyFlash = { start: now, hold: 200, duration: 800 }
+  }
+
+  // Gives the figure a colour, its own light multiplied by it, as an effect of the original client does (SetColor of Body.js and BodyTint.js in
+  // roBrowserLegacy's src/Renderer/Effects/Rag): `after` milliseconds from now and for `lasts`. It flickers when only one tick out of `every` shows
+  // it, and goes over to the colour `to` if there is one.
+  colour({ color, to = color, after = 0, lasts, every = 1 }, now) {
+    this.tints.push({ color, to, since: now + after, until: now + after + lasts, every })
   }
 
   // Shows the casting stance (ACTION.SKILL frame 0, hands raised channeling — exact RO onEntityCastSkill).
@@ -762,6 +772,12 @@ export class Actor {
     const red = this.redUntil === undefined ? 0 : Math.min(1, (this.redUntil + 250 - now) / 250) * this.redShare
     if (red > 0) tint = (tint ?? [1, 1, 1]).map((value, channel) => value * (1 - (channel ? 0.53 : 0.02) * red))
     else this.redUntil = undefined
+    this.tints = this.tints.filter(({ until }) => now < until)
+    for (const { color, to, since, until, every } of this.tints) {
+      if (now < since || Math.floor((now - since) / tickMs) % every) continue
+      const gone = (now - since) / (until - since)
+      tint = (tint ?? [1, 1, 1]).map((value, channel) => value * (color[channel] + (to[channel] - color[channel]) * gone) / 255)
+    }
     if (opacity < 1 || tint) {
       for (const quad of quads) {
         if (tint) {

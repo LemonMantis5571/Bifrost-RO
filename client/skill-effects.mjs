@@ -415,6 +415,7 @@ export const skillEffects = {
   501: { hit: "hit", sound: `${fx}ef_coin1` }, // Fling
   502: { hit: "hit", sound: `${fx}${gsTriple}` }, // Triple Action
   503: { hit: gsBullseyeStr, sound: `${fx}${gsPiercing}` }, // Bull's Eye
+  504: { selfShows: 625 }, // Madness Canceller
   506: { self: "concentration", sound: `${fx}ac_concentration` }, // Increase Accuracy
   507: { hit: "holyhit", element: "ghost", sound: `${fx}${gsMagBullet}` }, // Magical Bullet
   508: { target: "stun", sound: `${fx}${gsCracker}` }, // Cracker
@@ -574,7 +575,10 @@ export const optionEffects = {
 // (`effect`) and an effect that the client draws (`builtin`). `soundsLater` are more sounds, each with when it plays, in
 // milliseconds, and `quakeAt` is when the screen shakes, if not at once. `redAt` and `redFor` say when the character turns light red and for how long, and `edgeFor` how long it has a
 // bright edge then. `hidesFor` is how long its figure is not shown. One of `landSounds` plays each time a coin touches the
-// ground.
+// ground. `tint` is a colour the character gets (Actor.colour).
+// A light that flickers on a character every fourth tick for a second. How strong it is, 20 of 255, says nothing of the colour it makes: it is as
+// light here as the red of EF_BASH3D.
+const madness = color => ({ tint: { color, lasts: 1000, every: 4 } })
 export const specialEffects = {
   0: { drawn: true }, // EF_HIT1
   1: { drawn: true, sound: `${fx}ef_hit2` }, // EF_HIT2
@@ -774,6 +778,7 @@ export const specialEffects = {
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP
   608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
   609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL
+  625: madness([198, 198, 255]), // EF_MADNESS_BLUE
   261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   276: { drawn: true }, // EF_TEIHIT3
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2

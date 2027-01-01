@@ -1926,7 +1926,7 @@ export class Scene {
       return
     }
     const chosenEffect = Array.isArray(look.effect) ? look.effect[Math.floor(Math.random() * look.effect.length)] : look.effect
-    const fxKey = look.builtin ?? (Array.isArray(look.effect) ? look.effect[0] : look.effect) ?? (look.drawn && id)
+    const fxKey = look.builtin ?? (Array.isArray(look.effect) ? look.effect[0] : look.effect) ?? ((look.drawn || look.tint) && id)
     if (fxKey && !this.#onceFx(`fx:${key}:${fxKey}`, now, 240)) return
     const anchor = actor ? this.#follow(actor) : this.#spot(cell)
     const soundAt = actor ?? this.#worldOf(cell)
@@ -1935,6 +1935,7 @@ export class Scene {
     if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now, drop: look.drop })
     // Sprite files number the directions from the south by the west (actor.mjs), 45 degrees each.
     if (look.drawn) this.playedEffects.play(id, anchor, { start: now, heading: 180 + 45 * (actor?.direction ?? 0), on: actor })
+    if (actor && look.tint) actor.colour(look.tint, now)
     if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
     if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
     if (look.later && actor) this.#afterwards(look.later, actor, now)

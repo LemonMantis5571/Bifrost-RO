@@ -494,3 +494,20 @@ test("headgear is ordered by the client's layer priority, larger in front and ne
   const over = layerOrder(4, true, lookPriority(table, { headBottom: 1812, robe: 1 }, 4))
   assert.ok(over.indexOf("headBottom") > over.indexOf("robe"))
 })
+
+test("an effect gives a figure a colour that flickers or goes over to another, and then it has its own again", () => {
+  const body = {
+    act: { actions: Array.from({ length: 8 }, () => ({ frames: [{ layers: [{ x: 0, y: 0, sprIndex: 0, sprType: 0 }], anchors: [], eventId: -1 }], interval: 100 })), events: [] },
+    frameRect: () => ({ width: 35, height: 35, u0: 0, v0: 0, u1: 1, v1: 1 }),
+  }
+  const camera = new Camera()
+  camera.update()
+  const actor = new Actor({ id: 1, kind: "player", cell: cell(0, 0), sheets: { body } })
+  const at = ticks => actor.quads(camera, () => 0, 1000 + ticks * 1000 / 60 + 0.01)[0].color.slice(0, 3).map(value => Math.round(value * 255))
+  const own = at(0)
+  actor.colour({ color: [255, 0, 0], after: 500, lasts: 500, every: 2 }, 1000)
+  assert.deepEqual([at(29), at(30), at(31), at(32), at(60)], [own, [own[0], 0, 0], own, [own[0], 0, 0], own])
+  assert.equal(actor.tints.length, 0)
+  actor.colour({ color: [255, 255, 255], to: [0, 0, 255], lasts: 1000 }, 1000)
+  assert.deepEqual([at(0), at(30), at(60)], [own, [127, 127, 255], own])
+})
