@@ -337,6 +337,102 @@ test("real rAthena sells gear one piece to a line, as the shop window asks for i
   assert.equal(await buy([{ id: 1201, amount: 2 }]), 1)
 })
 
+test("real rAthena: written skills, the cart and the Peco Peco, blocked invitations, a repair, a marriage and a prayer", { timeout: 150000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const suffix = randomBytes(4).toString("hex")
+  const [nameA, nameB] = [`BifrostO${suffix}`, `BifrostP${suffix}`]
+  const a = await enter(t, token, nameA, { group: 99 })
+  const b = await enter(t, token, nameB)
+  t.after(() => setAccountGroup(nameA, 0))
+  const state = a.follow()
+  const is = (type, more = {}) => event => event.type === type && Object.entries(more).every(([key, value]) => event[key] === value)
+  const onSelf = (status, on) => is("statusEffect", { status, id: a.map.accountId, on })
+  const become = async job => {
+    await command(a, nameA, `@job ${job}`, is("look", { id: a.map.accountId, part: 0, value: job }))
+    await command(a, nameA, "@allskill", is("skills"))
+  }
+
+  // A says something first: the server takes little from a character that has not finished arriving. The levels bring
+  // the SP that the skills cost.
+  await command(a, nameA, "@blvl 79", is("levelUp", { id: a.map.accountId }))
+  await become(5)
+
+  // Party invitations: turned down by the server itself, which tells the one who asked.
+  assert.equal((await b.until(is("partyRefuse"), "the choice kept with the character")).refuse, false)
+  let markB = b.count()
+  b.session.partyRefuse(true)
+  assert.equal((await b.until(is("partyRefuse"), "the new choice", markB)).refuse, true)
+  let mark = a.count()
+  a.session.partyCreate(`Small${suffix}`)
+  await a.until(is("partyCreated", { result: 0 }), "A's party", mark)
+  mark = a.count()
+  a.session.partyInvite(nameB)
+  assert.equal((await a.until(is("partyInviteResult"), "the refusal", mark)).result, 5)
+
+  // The cart and the Peco Peco go with one and the same message.
+  await command(a, nameA, "@cart 1", is("cartInfo"))
+  assert.equal(state.attached, "cart")
+  mark = a.count()
+  a.session.takeOff()
+  await a.until(is("cartOff"), "the cart left behind", mark)
+  assert.equal(state.attached, undefined)
+  await become(7)
+  await command(a, nameA, "@mount", onSelf(27, true))
+  assert.equal(state.attached, "riding")
+  mark = a.count()
+  a.session.takeOff()
+  await a.until(onSelf(27, false), "getting off the Peco Peco", mark)
+
+  // A Talkie Box says what its owner wrote to whoever steps on it, and a Graffiti shows it.
+  const { x, y } = a.map.position
+  await become(11)
+  await command(a, nameA, "@item 1065 5", is("itemAdded"))
+  markB = b.count()
+  a.session.useSkillAtWith(125, 1, x + 1, y, "Boo!")
+  const box = await b.until(is("skillUnit", { creator: a.map.accountId }), "the Talkie Box", markB)
+  b.session.move(box.x, box.y)
+  assert.equal((await b.until(is("talkieBox"), "its words", markB)).text, "Boo!")
+  await become(17)
+  await command(a, nameA, "@item 716 5", is("itemAdded"))
+  markB = b.count()
+  a.session.useSkillAtWith(220, 1, x - 1, y, "I was here")
+  const scribble = await b.until(is("skillUnit", { unit: 0xb0 }), "the Graffiti", markB)
+  assert.deepEqual([scribble.text, scribble.x, scribble.y, scribble.visible], ["I was here", x - 1, y, true])
+
+  // A broken Knife, mended by a Blacksmith with what it takes.
+  await become(10)
+  await command(a, nameA, "@item2 1201 1 1 0 1 0 0 0 0", is("itemAdded"))
+  await command(a, nameA, "@item 1002 5", is("itemAdded"))
+  mark = a.count()
+  a.session.useSkill(108, 1, a.map.accountId)
+  const broken = await a.until(is("repairList"), "the broken things", mark)
+  a.session.repairItem(broken.items.find(item => item.id === 1201))
+  assert.equal((await a.until(is("itemRepaired"), "the repair", mark)).ok, true)
+
+  // Husband or wife is called by name, which both hear. The skill comes with the Wedding Ring on the finger.
+  mark = a.count()
+  await command(a, nameA, `@marry ${nameB}`, is("itemAdded"))
+  const { item: ring } = await a.until(event => event.type === "itemAdded" && event.item.id === 2634, "the ring", mark)
+  a.session.equip(ring.index, ring.location)
+  await a.until(is("equipResult", { ok: true }), "the ring on the finger", mark)
+  markB = b.count()
+  a.session.useSkill(336, 1, a.map.accountId)
+  assert.equal((await b.until(is("partnerName"), "the name called", markB)).name, nameB)
+  await b.until(is("skillEffect", { skill: 336, source: a.map.accountId }), "the skill after it", markB)
+
+  // The record of a PvP map, and Fury for the prayer of a Super Novice at a tenth of a level.
+  mark = a.count()
+  a.session.pvpInfo(0, a.map.accountId)
+  assert.deepEqual(await a.until(is("pvpInfo"), "the PvP record", mark), { type: "pvpInfo", won: 0, lost: 0, points: 0 })
+  await become(23)
+  await command(a, nameA, `@set BaseExp ${Math.ceil(state.self.nextBaseExp / 10)}`, event => event.type === "parameter" || event.type === "message")
+  mark = a.count()
+  a.session.pray()
+  await a.until(onSelf(86, true), "Fury", mark)
+})
+
 test("real rAthena: two players whisper, and one fills storages and has them tidied", { timeout: 150000 }, async t => {
   const { url, token } = await startBridge(t)
   globalThis.location = url
@@ -637,6 +733,12 @@ test("a KVM finisher can collect the reward and queue again while the arena is c
   }))
   // kvm03.txt counts both teams when the preparation minute ends. Force a win at that point.
   await captain.until(e => e.type === "battlegroundScore" && e.lion === 5 && e.eagle === 5, "KVM to start", 0, 75000)
+  // The team's own chat reaches the five of one side, the speaker among them, and nobody of the other.
+  const marks = players.map(p => p.count())
+  captain.session.teamSay(name, "left side")
+  await captain.until(e => e.type === "teamChat" && e.text === `${name} : left side`, "the team's chat", marks[0])
+  await new Promise(resolve => setTimeout(resolve, 500))
+  assert.equal(players.filter((p, i) => p.events.slice(marks[i]).some(e => e.type === "teamChat")).length, 5)
   captain.session.say(name, "@doommap")
   const officer = await captain.until(e => e.type === "entity" && e.name?.startsWith("KVM Officer"), "the reward officer")
   const mark = captain.count()
