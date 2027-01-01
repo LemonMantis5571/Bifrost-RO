@@ -46,6 +46,7 @@ test("a mercenary's skills look and sound as a player's do", () => {
 // roBrowserLegacy's src/Renderer/Effects/Skill): on who uses it, on its target, or where it is aimed at.
 const numbered = {
   88: { targetShows: 28 }, // Frost Nova
+  491: { selfShows: 58 }, // Plant Cultivation
 }
 
 test("a skill shows the numbered effects of the original client", () => {

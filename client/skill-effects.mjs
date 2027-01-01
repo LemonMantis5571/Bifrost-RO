@@ -370,6 +370,7 @@ export const skillEffects = {
   488: { perform: true, sound: `${fx}${cgHermode}` }, // Wand of Hermode
   489: { target: "unlucky", sound: `${fx}unlucky` }, // Tarot Card of Fate
   490: { hit: "firehit2", element: "fire", sound: `${fx}ef_fireball` }, // Acid Demonstration
+  491: { selfShows: 58 }, // Plant Cultivation: the circle of a holy spell
   // ---- Taekwon / Star Gladiator / Soul Linker ----
   411: { sound: `${fx}${tkRun}` }, // Sprint
   413: { hit: "hit", sound: `${fx}${tkTornado}` }, // Tornado Kick

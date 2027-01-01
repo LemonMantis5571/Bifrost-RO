@@ -1507,3 +1507,10 @@ test("Frost Nova shows its ice on everyone it reaches, once", t => {
   }
   assert.deepEqual(shown, [[28, 1], [28, 2]])
 })
+
+test("Plant Cultivation shows a white circle about the Creator, not where the plant grows", t => {
+  const { scene, sounds } = skillScene(t)
+  const shown = numberedEffects(scene)
+  scene.handle({ type: "groundSkill", skill: 491, source: 2, level: 1, x: 5, y: 5 }, 100)
+  assert.deepEqual([shown, sounds], [[[58, 2]], ["effect/ef_beginspell.wav"]])
+})

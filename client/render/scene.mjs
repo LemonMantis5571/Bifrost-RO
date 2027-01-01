@@ -1355,6 +1355,7 @@ export class Scene {
           const groundFx = Array.isArray(effect.ground) ? effect.ground[Math.floor(Math.random() * effect.ground.length)] : effect.ground
           this.effects.play(groundFx, this.#spot(event), { start: now })
         }
+        if (source) this.#showNumbered(effect?.selfShows, { actor: source }, now)
         if (effect?.groundBuiltin && this.#onceFx(`fx:${event.source}:${effect.groundBuiltin}`, now, 240)) {
           this.effects.playBuiltin(effect.groundBuiltin, this.#spot(event), { start: now })
         } else if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {
