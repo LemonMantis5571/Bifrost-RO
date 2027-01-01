@@ -514,14 +514,15 @@ export const elementNames = ["neutral", "water", "earth", "fire", "wind", "poiso
 // what opens up during the first second: the height ("height") or the top ("top"). `add` blends by adding
 // light. Every layer fades in over the first quarter of the cast and out over the last.
 const auraLayer = (texture, color, alpha, grow, height, bottom, top, { spin = true, add = true } = {}) => ({ texture, color, alpha, grow, height, bottom, top, spin, add })
-const flaring = (texture, color) => [auraLayer(texture, color, 0.8, "top", 4, 1, 5)]
+const flaring = (texture, color) => [{ texture, color, flares: true }]
 const columned = (texture, color, alphas, heights, bottoms = [1, 1, 1], tops = [1, 1.3, 4], options) => [
   auraLayer(texture, color, alphas[0], "height", heights[0], bottoms[0], tops[0], options),
   auraLayer(texture, color, alphas[1], "height", heights[1], bottoms[1], tops[1], options),
   auraLayer(texture, color, alphas[2], "top", heights[2], bottoms[2], tops[2], options),
 ]
 export const castAuras = {
-  neutral: [auraLayer("ring_yellow.tga", [1, 1, 1], 0.8, "top", 4, 1, 5, { spin: false })],
+  // The original client takes a third of the blue out of this light: on dark ground it adds about a third as much blue as red.
+  neutral: flaring("ring_yellow.tga", [1, 1, 2 / 3]),
   water: columned("ring_blue.tga", [0.5, 0.5, 1], [0.2, 0.2, 0.6], [30, 1, 3]),
   // The game lays the earth aura over the scene rather than adding light, but at full strength under
   // Bifrost's glow that turns into a white blob, so it adds light like the others.
@@ -533,6 +534,33 @@ export const castAuras = {
   shadow: flaring("ring_black.tga", [1, 1, 1]),
   ghost: flaring("ring_white.tga", [1, 1, 1]),
   undead: flaring("ring_black.tga", [1, 1, 1]),
+}
+
+// The light of a spell without an element or with holy: eight cones of light that start almost upright and lean outwards by a degree
+// a tick (60 a second), as in the original client. Each brightens for 8 ticks, fades for 27 and starts again. They come in two
+// sets of four, and a short cast starts the four of a set 5 ticks apart. `ticks` is how long the cast has shown and `total` how long
+// it shows in all: none starts again in the last 30. Gives each cone's foot, lean (degrees), height along its side and strength.
+export const flareTicks = 1000 / 60
+export function flareCones(ticks, total) {
+  const cones = []
+  for (const extra of [45, 25]) {
+    for (let index = 0; index < 4; index++) {
+      const short = total <= 60
+      const lived = ticks - (short ? index * 5 : 0)
+      if (lived < 0) continue
+      // The first run of a long cast is already bright and only fades.
+      const first = short ? 1 : Math.ceil((extra + 135 - index * 45) / 3)
+      const turn = (index + 2) * 90 % 360, height = 4 - index * 0.2
+      if (lived < first) {
+        cones.push({ foot: 0.82 + 0.014 * lived, lean: 10 + lived, height, turn, seen: short ? 0 : (extra + 135 - index * 45 - 3 * lived) / 255 })
+        continue
+      }
+      const run = (lived - first) % 35
+      if (lived - run > total - 30) continue
+      cones.push({ foot: 0.674 + 0.014 * run, lean: 16 + run, height, turn, seen: (run < 8 ? run * 10 : Math.max(0, 80 - (run - 8) * 3)) / 255 })
+    }
+  }
+  return cones
 }
 
 export class Effects {
@@ -899,9 +927,13 @@ export class Effects {
 
   // The light round a caster while a cast lasts, in the spell's element (`castAuras`).
   castAura(at, duration, element = "neutral", { start = performance.now() } = {}) {
-    const effect = { kind: "aura", at, start, duration: Math.max(1, duration), layers: castAuras[element] ?? castAuras.neutral, done: false }
+    const layers = castAuras[element] ?? castAuras.neutral
+    // Cones of light show for 56 ticks at least, however short the cast is.
+    const flares = layers.some(layer => layer.flares)
+    const effect = { kind: "aura", at, start, duration: Math.max(1, duration, flares ? 56 * flareTicks : 0), layers, done: false }
     this.playing.push(effect)
-    return { stop: () => { effect.done = true } }
+    const stop = () => { effect.done = true }
+    return { stop, finish: flares ? () => {} : stop }
   }
 
   // The game's ground cast circle (magic_target.tga) on the spot a skill is being cast at: a square
@@ -3126,6 +3158,16 @@ export class Effects {
     const first = quads.length
     for (const layer of effect.layers) {
       const texture = this.#effectTex(layer.texture)
+      if (layer.flares) {
+        for (const { foot, lean, height, turn, seen } of flareCones(age / flareTicks, duration / flareTicks)) {
+          const side = lean * Math.PI / 180
+          this.#emitCylinder(quads, origin, texture, {
+            bottomRadius: foot, topRadius: foot + height * Math.sin(side), height: height * Math.cos(side), spin: turn * Math.PI / 180,
+            sides: 20, around: camera, color: [...layer.color, seen * (this.auraShare ?? 1)], blend: [5, 2],
+          })
+        }
+        continue
+      }
       this.#emitCylinder(quads, origin, texture, {
         bottomRadius: layer.bottom,
         topRadius: layer.grow === "top" ? layer.top * opening : layer.top,

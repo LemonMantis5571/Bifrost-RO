@@ -1,3 +1,4 @@
+import { flareCones } from "../render/effects.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
@@ -398,9 +399,36 @@ test("the light around a caster is behind the character, apart from the part bef
   // How far the middle of a piece's lower edge is towards the camera, measured from the character's feet.
   const nearer = ({ corners }) => [0, 2].reduce((sum, axis) => sum + ((corners[6 + axis] + corners[9 + axis]) / 2 - 1) * view[axis * 4 + 2], 0)
   const front = quads.filter(quad => !quad.underfoot)
-  assert.equal(front.length, 12)
-  assert.ok(front.every(quad => nearer(quad) > -0.01))
-  assert.equal(quads.filter(quad => quad.underfoot && nearer(quad) < 0.01).length, 12)
+  assert.ok(front.length > 0 && front.every(quad => nearer(quad) > -0.01))
+  assert.ok(quads.some(quad => quad.underfoot && nearer(quad) < -0.5))
+})
+
+test("cones of light lean outwards, fade and start again while a cast lasts, and none is left at its end", () => {
+  for (const total of [56, 300]) {
+    const light = ticks => flareCones(ticks, total).reduce((sum, cone) => sum + cone.seen, 0)
+    for (let ticks = 0; ticks < total; ticks++) {
+      for (const { foot, lean, seen } of flareCones(ticks, total)) assert.ok(foot > 0.6 && foot < 1.7 && lean >= 10 && lean <= 71 && seen >= 0 && seen < 0.75, `${ticks}: ${foot} ${lean} ${seen}`)
+    }
+    assert.ok(light(total - 1) < 0.2, `${light(total - 1)} left of ${total}`)
+  }
+  assert.equal(flareCones(0, 56).reduce((sum, cone) => sum + cone.seen, 0), 0)
+  const halfway = Array.from({ length: 60 }, (_, index) => flareCones(120 + index, 300).reduce((sum, cone) => sum + cone.seen, 0))
+  assert.ok(Math.min(...halfway) > 0.5, "never dark in between")
+})
+
+test("the light of a short cast shows on after the cast, and goes at once when the cast is broken off", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined }
+  const cast = { type: "cast", source: 1, target: 1, skill: 31, duration: 310, element: 0, x: 0, y: 0 }
+  const lit = () => scene.effects.playing.some(effect => effect.kind === "aura" && !effect.done)
+  scene.handle(cast, 1000)
+  scene.handle({ type: "skillEffect", skill: 31, source: 1, target: 1, ok: true, amount: 1 }, 1310)
+  assert.equal(lit(), true)
+  scene.effects.quads(scene.camera, 1000 + 56 * 1000 / 60 + 1)
+  assert.equal(lit(), false)
+  scene.handle(cast, 5000)
+  scene.handle({ type: "castCancel", id: 1 }, 5100)
+  assert.equal(lit(), false)
 })
 
 test("effect sprites such as emotes keep crisp pixels with the same switch, and effects of plain pictures do not", t => {
