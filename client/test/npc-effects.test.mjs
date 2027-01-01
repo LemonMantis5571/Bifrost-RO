@@ -162,6 +162,7 @@ test("the server can make a character small or large, slowly or when it comes in
 const falling = {
   162: "snow",
   163: "sakura",
+  333: "leaves",
 }
 
 test("the weather of the server falls", () => {

@@ -791,6 +791,7 @@ export const specialEffects = {
   256: { effect: "enc_ice", drop: 0, soundsLater: [[167, "_enemy_hit_wind1"]] }, // EF_FROSTWEAPON
   258: { effect: "enc_earth", drop: 0, soundsLater: [[167, "_enemy_hit_wind1"]] }, // EF_SEISMICWEAPON
   328: { builtin: "asura_monk", sound: `${fx}ef_beginspell` }, // EF_BEGINASURA
+  333: { weather: "leaves" }, // EF_MAPLE
   334: { effect: "mentalbreak", sound: `${fx}_blind` }, // EF_BLIND
   335: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISON
   336: { builtin: "guard_shield", sound: `${fx}kyrie_guard` }, // EF_AUTOGUARD
