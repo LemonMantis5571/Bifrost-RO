@@ -529,6 +529,21 @@ test("lightning crackles in five pictures, and its flash grows for ten ticks out
   assert.deepEqual(shown(260), [], "the next one comes at the 300th tick")
 })
 
+test("a hit throws a blue ring and four sparks with a tail, which are gone in half a second", () => {
+  const { at } = placed(0, { delay: 4000 })
+  const named = (ticks, name) => at(ticks).filter(({ texture }) => texture === name)
+  const ring = named(0, "ring_blue.tga")
+  assert.equal(ring.length, 10)
+  assert.ok(ring.every(({ corners }) => corners[2] > 0), "to the south")
+  const tail = named(3, "particle1")
+  assert.equal(tail.length, 12)
+  const looks = [...new Set(tail.map(({ alpha, scale }) => `${alpha} ${scale}`))].map(look => look.split(" ").map(Number)).sort(([a], [b]) => b - a)
+  assert.equal(looks.length, 3)
+  assert.ok(looks[0][1] > looks[1][1] && looks[1][1] > looks[2][1], "what is fainter is smaller")
+  assert.equal(tail.filter(({ anchor }) => anchor[2] > 0).length, 6, "half of them to the south")
+  assert.equal(at(100).length, 0)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

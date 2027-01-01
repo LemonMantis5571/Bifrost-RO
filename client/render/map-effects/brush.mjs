@@ -113,6 +113,7 @@ export const below = (random, range) => Math.floor(random() * range)
 export const turned = degrees => degrees * Math.PI / 180
 
 // A point (east, down, north) turned about those axes one after another, as the scripts of the original client give the angles.
+/** @type {(point: number[], angles: number[]) => number[]} */
 export function spun([x, y, z], [aboutEast, aboutDown, aboutNorth]) {
   const turn = (a, b, degrees) => [a * Math.cos(turned(degrees)) - b * Math.sin(turned(degrees)), a * Math.sin(turned(degrees)) + b * Math.cos(turned(degrees))]
   ;[y, z] = turn(y, z, aboutEast)
