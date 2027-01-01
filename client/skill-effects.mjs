@@ -317,7 +317,7 @@ export const skillEffects = {
   321: { selfShows: 843, perform: true, sound: `${fx}${bdBragi}` }, // Magic Strings / A Poem of Bragi
   322: { perform: true, sound: `${fx}${bdIdun}` }, // Song of Lutie / The Apple of Idun
   324: { hit: "arrowshot", noAura: true }, // Slinging Arrow
-  325: { perform: true }, // Hip Shaker / Ugly Dance
+  325: { selfShows: 843, perform: true }, // Hip Shaker / Ugly Dance
   326: { selfBuiltin: "wide_stun", element: "neutral", sound: `${fx}${dcScream}` }, // Scream / Dazzler
   327: { perform: true, sound: `${fx}${dcHumming}` }, // Focus Ballet / Humming
   328: { perform: true, sound: `${fx}${dcForget}` }, // Slow Grace / Please Don't Forget Me
