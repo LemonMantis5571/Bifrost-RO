@@ -502,6 +502,15 @@ test("the mark of the first in rank lies under a character and turns", () => {
   near(corner(0)[1], 2)
 })
 
+test("the flame of a Fire Ivy rises from five to thirty units above the ground", () => {
+  const { at } = played(118)
+  assert.deepEqual(textures(at(0)), ["fire_ivy.bmp"])
+  assert.deepEqual(at(0)[0].blend, [5, 2], "light, for its picture has a black ground")
+  near(middle(at(0)[0])[1], 5)
+  near(middle(at(200)[0])[1], 25)
+  assert.equal(at(251).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

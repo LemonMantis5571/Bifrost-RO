@@ -653,6 +653,7 @@ export const specialEffects = {
   110: { drawn: true }, // EF_GASPUSH
   112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
+  118: { drawn: true, sound: `${fx}wizard_fire_ivy` }, // EF_FIREIVY
   120: { hidesFor: 4170, sound: `${fx}assasin_cloaking` }, // EF_CLOAKING
   121: { drawn: true, sound: `${fx}ef_stonecurse` }, // EF_SONICBLOW
   122: { drawn: true, sound: `${fx}assasin_sonicblow` }, // EF_SONICBLOWHIT

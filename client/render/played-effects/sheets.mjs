@@ -20,4 +20,10 @@ export const sheets = {
   },
   // EF_TOPRANK: the same mark, small and in its own colour, that turns, for more than two minutes.
   159: { lasts: 9999, pictures: [target], draw: (brush, { at }, state, ticks) => lying(brush, at, 4, 4.5 * Math.floor(ticks), [250, 250, 250, 254]) },
+  // EF_FIREIVY: a ball of fire that rises slowly.
+  118: {
+    lasts: 250,
+    pictures: ["fire_ivy.bmp"],
+    draw: (brush, { at }, state, ticks) => brush.hung("fire_ivy.bmp", moved(at, 0, 5 + ticks / 10), 3.5, 3.5, { color: [255, 255, 255, 254], blend: [5, 2], upright: true }),
+  },
 }
