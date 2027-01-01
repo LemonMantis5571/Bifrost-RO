@@ -92,6 +92,7 @@ const numbered = {
   504: { selfShows: 625 }, // Madness Canceller
   505: { selfShows: 626 }, // Adjustment
   517: { selfShows: 626 }, // Gatling Fever
+  693: { targetShows: 699 }, // Party Flee
   1002: { selfShows: 599 }, // Shrink
   8004: { selfShows: 505 }, // Mental Change
 }

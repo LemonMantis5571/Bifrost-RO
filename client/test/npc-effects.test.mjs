@@ -41,6 +41,7 @@ const films = {
   568: ["h_levelup", [0, "levelup"]],
   608: ["cook_suc", [45, heal]],
   609: ["cook_fail", [50, "caramel_die"]],
+  699: ["flower_leaf"],
 }
 
 // What the sounds of the effects are that Bifrost draws itself (client/test/played-effects.test.mjs).

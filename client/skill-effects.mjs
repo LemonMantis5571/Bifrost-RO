@@ -572,6 +572,7 @@ export const skillEffects = {
   689: { targetBuiltin: "blessing", element: "holy", sound: `${fx}ef_blessing` }, // CASH_BLESSING
   690: { targetBuiltin: "incagi", element: "holy", sound: `${fx}ef_incagility` }, // CASH_INCAGI
   691: { target: "asum", element: "holy", sound: `${fx}${hpAssumptio}` }, // CASH_ASSUMPTIO
+  693: { targetShows: 699 }, // Party Flee
   706: { ground: "poisonzone", hit: "poison", element: "earth", sound: `${fx}ef_poisonattack`, area: true }, // NPC_VENOMFOG
   1001: { castAccent: "white_pulse", hitSound: "_enemy_hit_normal1", noGenericHit: true }, // Charge Attack
   1002: { selfShows: 599 }, // Shrink
@@ -859,6 +860,7 @@ export const specialEffects = {
   669: { effect: "wideb", sound: `${fx}wideb`, quake: 0.22 }, // EF_BLEEDING (Wide Bleeding)
   670: { effect: "dfear", sound: `${fx}dragonfear` }, // EF_WIDECONFUSE
   677: { effect: "cwound", sound: `${fx}wideb` }, // EF_CRITICALWOUND
+  699: { effect: "flower_leaf" }, // EF_FLOWERLEAF
   709: { effect: "pokjuk_jap", drop: 0 }, // EF_POK_JAP
   840: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N3
   841: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N4
