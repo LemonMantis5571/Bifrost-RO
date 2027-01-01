@@ -14,5 +14,7 @@ const played = (films, lasts) => ({
 export const films = {
   // EF_BUBBLE, on the sea floor of Byalan.
   109: played(["bubble1", "bubble2", "bubble3", "bubble4"], 600),
+  // EF_GASPUSH, in the Ant Hell.
+  110: played(["gaspush"], 600),
   // END
 }

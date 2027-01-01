@@ -235,6 +235,7 @@ test("a sphere of light is four glows, the largest three times as large as the m
 test("a spot of bubbles plays one of four files by chance, and the next when the map says", () => {
   const files = [0, 0.3, 0.6, 0.9].map(chance => placed(109, {}, chances(0, chance)).at(0)[0].texture)
   assert.deepEqual(files, ["bubble1", "bubble2", "bubble3", "bubble4"])
+  assert.equal(placed(110).at(0)[0].texture, "gaspush")
   const { at } = placed(109, { delay: 200 })
   at(0)
   const [bubble] = at(60)
