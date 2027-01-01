@@ -274,15 +274,15 @@ export const skillEffects = {
   258: { self: "twohand", sound: `${fx}knight_twohandquicken` }, // Spear Quicken
   261: { sound: `${fx}${monCall}` }, // Summon Spirit Sphere
   262: { selfBuiltin: "absorb", sound: `${fx}${monAbsorb}` }, // Absorb Spirit Sphere
-  263: { hitBuiltin: "hit_normal" }, // Raging Trifecta Blow / Triple Attack
+  263: { atOnce: true, hitBuiltin: "blow_hit" }, // Raging Trifecta Blow / Triple Attack
   264: { selfBuiltin: "white_pulse", sound: `${fx}ef_teleportation` }, // Body Relocation / Snap
-  266: { hitBuiltin: "hit_asura", sound: `${fx}${monOccult}` }, // Occult Impaction
-  267: { projectile: "projectile_spirit", hitBuiltin: "hit_normal", sound: `${fx}${monThrow}` }, // Throw Spirit Sphere
-  268: { selfBuiltin: "steelbody", sound: `${fx}${monSteel}`, quake: 0.3 }, // Mental Strength / Steel Body
-  270: { selfBuiltin: "fury", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
-  271: { noAura: true, noGenericHit: true, castBuiltin: "asura", targetBuiltin: "asura_hit", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
-  272: { hitBuiltin: "hit_normal", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
-  273: { hitBuiltin: "hit_asura", sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
+  266: { targetBuiltin: "occult_hit", hitBuiltin: "blow_hit", sound: `${fx}${monOccult}` }, // Occult Impaction
+  267: { projectile: "projectile_spirit", hitBuiltin: "spell_hit", hitSound: `${fx}ef_hit2`, sound: `${fx}${monThrow}` }, // Throw Spirit Sphere
+  268: { selfBuiltin: "golden_waves_slow", sound: `${fx}${monSteel}`, quake: 0.3 }, // Mental Strength / Steel Body
+  270: { selfBuiltin: "golden_waves_slow", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
+  271: { atOnce: true, noAura: true, noGenericHit: true, castBuiltin: "asura", targetBuiltin: "asura_hit", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
+  272: { atOnce: true, selfBuiltin: "golden_waves", targetBuiltin: "chain_hit", attackTarget: "\uC5F0\uD658", hitBuiltin: "blow_hit", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
+  273: { atOnce: true, selfBuiltin: "thrust_waves", hitBuiltin: "spell_hit", hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
   // ---- Sage / Professor ----
   275: { sound: `${fx}ef_beginspell` }, // Cast Cancel
   276: { self: strMagicRod, sound: `${fx}sage_magic rod` }, // Magic Rod
@@ -331,9 +331,9 @@ export const skillEffects = {
   367: { targetBuiltin: "pressure_cross", element: "holy", sound: `${fx}${paPressure}`, hitDelay: 500, noGenericHit: true }, // Gloria Domini / Pressure
   368: { selfBuiltin: "martyr_wave", element: "holy", sound: `${fx}${paSacrifice}` }, // Martyr's Reckoning / Sacrifice
   369: { element: "holy", sound: `${fx}${paGospel}` }, // Battle Chant / Gospel
-  370: { hitBuiltin: "hit_asura", sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
-  371: { hitBuiltin: "hit_asura", sound: `${fx}${monTiger}`, quake: 0.25 }, // Tiger Knuckle Fist
-  372: { hitBuiltin: "hit_normal", sound: `${fx}${monCrush}` }, // Chain Crush Combo
+  370: { targetBuiltin: "palm_hit", hitBuiltin: "blow_hit", sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
+  371: { atOnce: true, selfBuiltin: "tiger_waves", selfFlash: 450, hitBuiltin: "spell_hit", hitSound: `${fx}ef_hit2`, sound: `${fx}${monTiger}`, quake: 0.25 }, // Tiger Knuckle Fist
+  372: { selfBuiltin: "crush_waves", selfTint: { from: 333, until: 1667, tint: [1, 1, 0.59] }, hitBuiltin: "spell_hit", hitSound: `${fx}ef_hit2`, sound: `${fx}${monCrush}`, soundDelay: 733, quake: 0.25, quakeDelay: 733 }, // Chain Crush Combo
   373: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion
   374: { selfBuiltin: "soul_change", sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Soul Change
   375: { target: strSoulBurn, element: "ghost" }, // Soul Siphon / Soul Burn
@@ -681,7 +681,7 @@ export const specialEffects = {
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY
   521: { effect: "concentration", sound: `${fx}ef_beginspell` }, // EF_DOUBLECASTBODY
-  261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
+  261: { builtin: "golden_waves_slow", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   304: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION2
   344: { builtin: "arrival", sound: `${fx}ef_portal` }, // EF_ENTRY2
   312: { builtin: "heal", sound: "_heal_effect" }, // EF_HEAL

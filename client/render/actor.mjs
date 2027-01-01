@@ -47,19 +47,26 @@ const cartTrail = 1
 // Chain Combo / Tiger Fist (9..12), and Combo Finish / Palm Push / Asura (13..14).
 const monkJobs = new Set([15, 4016, 4038])
 const monkSkillSlices = {
-  263: { frame: 5, length: 4 }, // Triple Attack
   271: { frame: 13, length: 2 }, // Guillotine Fist / Asura Strike
-  272: { frame: 9, length: 4 }, // Chain Combo
-  273: { frame: 13, length: 2 }, // Combo Finish
   370: { frame: 13, length: 2 }, // Palm Push Strike
-  371: { frame: 9, length: 4 }, // Tiger Knuckle Fist
   372: { frame: 5, length: 8 }, // Chain Crush Combo
 }
 
 // Skills without a pose of their own when the cast ends (Snap, passive toggles, Zen). After Summon Spirit Sphere the
 // character stays in the fighting stance, as in the original client.
-export const idleActionSkills = new Set([29, 261, 264, 401, 690])
+export const idleActionSkills = new Set([29, 261, 262, 264, 268, 401, 690])
 const readyActionSkills = new Set([261])
+// Skills with pictures of their own from an action, each shown for `step` milliseconds and the last held until `lasts`. Then the
+// character stands at ease, or in the fighting stance (`ready`).
+export const skillPoses = {
+  263: { state: "attack3", frames: [0, 1, 2, 3, 4, 5, 6, 7], step: 72, lasts: 580 }, // Raging Trifecta Blow
+  266: { state: "skill", frames: [3, 4], step: 240, lasts: 1100, ready: true }, // Occult Impaction
+  267: { state: "skill", frames: [3, 4], step: 240, lasts: 1100, ready: true }, // Throw Spirit Sphere
+  270: { state: "skill", frames: [1, 2], step: 720, lasts: 930 }, // Fury
+  272: { state: "skill", frames: [5], step: 400, lasts: 400 }, // Raging Quadruple Blow
+  273: { state: "skill", frames: [1, 2], step: 144, lasts: 370 }, // Raging Thrust
+  371: { state: "skill", frames: [4], step: 500, lasts: 500 }, // Tiger Knuckle Fist
+}
 // Trap skills that play the PICKUP crouch gesture.
 export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125])
 // Physical attack skills that play an attack swing rather than the spell-cast gesture.
@@ -134,7 +141,7 @@ export const useGarmentLayers = layers => { garmentLayers = layers }
 export const useLayerPriority = table => { priorityTable = table }
 
 // States that play once, fitted into their duration. Dying also plays once, but holds its last frame.
-const passing = new Set(["attack", "hurt", "pick", "skill", "perform1", "perform2", "perform3", "perform4"])
+const passing = new Set(["attack", "attack3", "hurt", "pick", "skill", "perform1", "perform2", "perform3", "perform4"])
 // How long a player keeps the weapon drawn after a swing or a hit.
 const readyMs = 3500
 
@@ -192,6 +199,8 @@ export class Actor {
     this.option = 0
     this.buffs = new Set()
     this.bodyFlash = undefined
+    this.bodyTint = undefined
+    this.pose = undefined
     // What an effect does to the figure, and until when: turned red (`redShare` of it), a bright edge, not shown.
     this.redUntil = undefined
     this.redShare = 1
@@ -212,6 +221,7 @@ export class Actor {
   }
 
   setState(state, now) {
+    this.pose = undefined
     if (this.state !== state) {
       this.state = state
       this.stateSince = now
@@ -236,6 +246,7 @@ export class Actor {
 
   // Plays `state` once over `duration` milliseconds, then stands again (a player in a fight stands ready).
   #play(state, now, duration) {
+    this.pose = undefined
     this.state = state
     this.stateSince = now
     this.stateUntil = now + Math.max(120, duration)
@@ -243,8 +254,13 @@ export class Actor {
 
   // Zen's flash: for a second the figure is added to what is behind it as light, so that it turns white on light ground. It starts
   // 83 ms into the cast, and a yellow tint then fades within 0.1 seconds (filmed in the original client).
-  flashBody(now = performance.now()) {
-    this.bodyFlash = { start: now + 83, hold: 1000, duration: 1100 }
+  flashBody(now = performance.now(), hold = 1000) {
+    this.bodyFlash = { start: now + 83, hold, duration: hold + 100 }
+  }
+
+  // Colours the figure from `from` to `until` milliseconds after `now`.
+  tintBody(now, { from, until, tint }) {
+    this.bodyTint = { from: now + from, until: now + until, tint }
   }
 
   // Shows the casting stance (ACTION.SKILL frame 0, hands raised channeling — exact RO onEntityCastSkill).
@@ -303,6 +319,10 @@ export class Actor {
       return
     }
     if (this.path || this.state === "attack") return
+    if (skillPoses[skill]) {
+      this.#pose(skillPoses[skill], now)
+      return
+    }
     if (skill && pickupActionSkills.has(skill)) {
       this.#play("pick", now, duration)
       return
@@ -333,14 +353,21 @@ export class Actor {
   #settle(now) {
     this.attackSlice = undefined
     this.sonicBlow = undefined
-    if (this.kind === "player" && (this.state === "attack" || this.state === "hurt" || this.state === "cast" || this.state === "skill")) {
+    if (this.pose && !this.pose.ready) this.setState("idle", now)
+    else if (this.kind === "player" && (this.pose || this.state === "attack" || this.state === "hurt" || this.state === "cast" || this.state === "skill")) {
       this.#ready(now)
     } else {
       this.setState("idle", now)
     }
   }
 
+  #pose(pose, now) {
+    this.#play(pose.state, now, pose.lasts)
+    this.pose = pose
+  }
+
   #ready(now) {
+    this.pose = undefined
     this.state = "ready"
     this.stateSince = now
     this.stateUntil = now + readyMs
@@ -357,6 +384,11 @@ export class Actor {
     this.sitting = false
     this.sonicBlow = undefined
     this.struckAt = this.kind === "player" && skill === 271 ? now : undefined
+    if (this.kind === "player" && skillPoses[skill]) {
+      this.attackSlice = undefined
+      this.#pose(skillPoses[skill], now)
+      return
+    }
     if (this.kind === "player" && skill && !attackActionSkills.has(skill)) {
       this.attackSlice = undefined
       if (!idleActionSkills.has(skill)) this.#play(pickupActionSkills.has(skill) ? "pick" : "skill", now, Math.min(motion || 520, 580))
@@ -536,6 +568,10 @@ export class Actor {
     if (this.state === "cast") {
       // Official RO casting holds frame 0 of ACTION.SKILL (hands-raised channeling pose) until release.
       return { index: 0, lap: 0 }
+    }
+    if (this.pose && this.state === this.pose.state) {
+      const { frames, step } = this.pose
+      return { index: Math.min(count - 1, frames[Math.min(frames.length - 1, Math.floor(elapsed / step))]), lap: 0 }
     }
     if (this.action === "perform") {
       const frame = Math.floor(Math.max(0, now - this.performanceSince) / 250)
@@ -743,6 +779,8 @@ export class Actor {
         if (lit) opacity *= 0.05
       }
     }
+    if (this.bodyTint && now >= this.bodyTint.until) this.bodyTint = undefined
+    if (this.bodyTint && now >= this.bodyTint.from) tint = (tint ?? [1, 1, 1]).map((value, channel) => value * this.bodyTint.tint[channel])
     // Berserk Potion turns the body red, and the colour fades over the last quarter of a second. Some effects turn it only
     // light red (`redShare`).
     const red = this.redUntil === undefined ? 0 : Math.min(1, (this.redUntil + 250 - now) / 250) * this.redShare
@@ -805,11 +843,7 @@ export class Actor {
       const pulse = 0.08 * Math.sin(now * 0.008)
       return [1.32 + pulse, 0.65, 0.62] // Berserk / Frenzy
     }
-    if (this.buffs.has(86)) {
-      const pulse = 0.08 * Math.sin(now * 0.007)
-      return [1.26 + pulse, 0.82, 0.68] // Critical Explosion / Fury
-    }
-    if (this.buffs.has(87)) return [1.1, 1.12, 1.24] // Steel Body
+    if (this.buffs.has(86)) return [0.98, 0.785, 0.785] // Fury
     if (this.buffs.has(31)) return [0.5, 0.52, 0.62] // Energy Coat (EFST_ENERGYCOAT): classic darker sprite tint
     if (this.opt2 & 0x0010) return [0.72, 0.74, 0.82] // Blind (0x0010)
     return undefined

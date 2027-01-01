@@ -1152,11 +1152,17 @@ export class Scene {
           const to = target.anchorPoint(this.heightAt, now)
           playBuiltin(effect.releaseBuiltin, () => from, { start: now, to: () => to, ground: this.#groundAt })
         }
-        if (effect?.targetBuiltin && !effect.targetOnUse && target) playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits })
+        if (effect?.targetBuiltin && !effect.targetOnUse && target) {
+          playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits, to: source ? this.#follow(source) : undefined })
+        }
+        // A skill that turns the body to light or to another colour for a moment.
+        if (casterOnce && effect?.selfFlash) source?.flashBody(now, effect.selfFlash)
+        if (casterOnce && effect?.selfTint) source?.tintBody(now, effect.selfTint)
         if (effect?.enemyBuiltin && target && event.damage > 0) playBuiltin(effect.enemyBuiltin, this.#follow(target), { start: now })
         const weapon = source?.kind === "player" ? this.locale.weaponKind(source.look?.weapon ?? 0) : undefined
         const projectile = effect?.projectile ?? ((!event.skill || event.skill === 499) && weapon === 11 ? "projectile_arrow" : undefined)
-        let delay = Math.max(hitDelay(event.attackMotion), effect?.hitDelay ?? 0)
+        // Most combo skills hit the moment they begin (`atOnce`).
+        let delay = effect?.atOnce ? 0 : Math.max(hitDelay(event.attackMotion), effect?.hitDelay ?? 0)
         if (source && target && source !== target) {
           const from = source.anchorPoint(this.heightAt, now)
           const to = target.anchorPoint(this.heightAt, now)
@@ -1168,9 +1174,10 @@ export class Scene {
             const flight = projectile === "projectile_arrow"
               ? Math.max(24, Math.min(192, Math.hypot(to[0] - from[0], to[2] - from[2]) * 24))
               : projectile === "projectile_spear" || projectile === "projectile_shield" ? 140
+              : projectile === "projectile_spirit" ? Math.hypot(to[0] - from[0], to[2] - from[2]) / 0.4 * 1000 / 60
               : projectile === "projectile_shield_chain" ? 290 : projectile.startsWith("thrown:") ? 200 : 240
-            const release = projectile === "projectile_arrow" ? hitDelay(event.attackMotion) : 0
-            playBuiltin(projectile, () => from, { start: now + release, to: this.#follow(target), duration: flight })
+            const release = projectile === "projectile_arrow" ? hitDelay(event.attackMotion) : projectile === "projectile_spirit" ? 250 : 0
+            playBuiltin(projectile, () => from, { start: now + release, to: this.#follow(target), duration: flight, count: hits })
             delay = Math.max(delay, release + flight)
           }
           if (effect?.falcon && casterOnce) this.#sendFalcon(source, to, now)
@@ -1178,7 +1185,7 @@ export class Scene {
         // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
         const cast = event.skill && !effect?.notifyOnly ? skillSound(event.skill) : undefined
         if (cast && ((!effect?.area && (!effect.hitSound || effect.attackSound) && casterOnce) || (effect?.impactOnly && !effect.groundSound))) {
-          this.#sound(cast, effect.soundAtCaster ? source ?? target : target ?? source, now)
+          this.#sound(cast, effect.soundAtCaster ? source ?? target : target ?? source, now + (effect.soundDelay ?? 0))
         }
         else if (!event.skill && weapon !== undefined) this.#sound(swingSound(weapon), source, now)
         if (!target) break

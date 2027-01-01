@@ -469,6 +469,24 @@ test("effect sprites such as emotes keep crisp pixels with the same switch, and 
   assert.ok(effects.quads(scene.camera, 5100).every(quad => !quad.sharp))
 })
 
+test("blue lightning flickers round a Monk as long as Fury or Steel Body lasts", async t => {
+  const { scene } = skillScene(t)
+  const monk = scene.actors.get(1)
+  monk.sheets = { body: {} }
+  const flashes = now => {
+    const { back, front } = scene.effects.spiritQuads([monk], () => 0, scene.camera, now)
+    return back.length + front.length
+  }
+  for (const status of [86, 87]) {
+    scene.handle({ type: "statusEffect", id: 1, status, on: true }, 1000)
+    for (let now = 1000; now < 9000; now += 50) flashes(now)
+    await new Promise(resolve => setTimeout(resolve))
+    assert.ok(flashes(9000) >= 3, `${status}`)
+    scene.handle({ type: "statusEffect", id: 1, status, on: false }, 9100)
+    assert.equal(flashes(9200), 0)
+  }
+})
+
 test("Asura Strike: a cast without a delay shows the characters, they move with the caster, and the fighting stance follows", async t => {
   const { scene } = skillScene(t)
   scene.locale = { skill: () => undefined, weaponKind: () => 0 }
