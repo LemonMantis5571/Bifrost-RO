@@ -51,6 +51,9 @@ export async function buildEmitters({ read, known, log }) {
         picture, blend: blend(entry.srcmode[0], entry.destmode[0]), color: entry.color.slice(0, 3), most: entry.maxcount[0],
         rate: entry.rate, life: entry.life, size: entry.size, spread: entry.radius, from: entry.dir1, to: entry.dir2, pull: entry.gravity, speed: entry.speed[0],
       }
+      // Some give off pictures of another shape, and some pictures that do not face the camera but are turned about the three axes.
+      if (entry.scale) style.shape = entry.scale
+      if (entry.billboard_off?.[0]) style.turn = entry.rotate_angle
       const key = JSON.stringify(style)
       if (!numbers.has(key)) numbers.set(key, styles.push(style) - 1)
       return numbers.get(key)

@@ -484,6 +484,15 @@ test("an emitter that the map's script does not know is not there", () => {
   assert.equal(given(undefined), 0)
 })
 
+test("what an emitter gives off can be stretched, and lie on the ground", () => {
+  const size = axis => quad => Math.round((Math.max(...[0, 3, 6, 9].map(corner => quad.corners[corner + axis])) - Math.min(...[0, 3, 6, 9].map(corner => quad.corners[corner + axis]))) * 5)
+  const first = more => { const { at } = placed(974, { table: script(more) }); at(0); return at(1) }
+  const [lying] = first({ turn: [90, 0, 0], shape: [2, 1] })
+  assert.deepEqual([0, 1, 2].map(axis => size(axis)(lying)), [40, 0, 20])
+  const [wall] = first({ turn: [0, 90, 0] })
+  assert.deepEqual([0, 1, 2].map(axis => size(axis)(wall)), [0, 20, 20])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

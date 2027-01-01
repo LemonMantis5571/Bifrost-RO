@@ -53,7 +53,7 @@
 //   worldmap.json      { image, fields: [{ map, box: [x1, y1, x2, y2], levels }], dungeons: [{ box, levels, maps: [{ map,
 //                      levels }] }] }  where each map lies on the World Map picture (worldmap.mjs); absent when the
 //                      install lacks the client's worldviewdata tables
-//   emitters/<map>.json  { styles: [{ picture, blend, color, most, rate, life, size, spread, from, to, pull, speed }], emitters: [style
+//   emitters/<map>.json  { styles: [{ picture, blend, color, most, rate, life, size, spread, from, to, pull, speed, shape?, turn? }], emitters: [style
 //                      number | null] }  what each particle emitter of the map gives off, in the order of its .rsw
 //                      (emitters.mjs); only for maps whose effect script the install has
 //   leveling.json      { monsters: { "<id>": { name, level, hp, baseExp, jobExp, element, elementLevel, race, size,

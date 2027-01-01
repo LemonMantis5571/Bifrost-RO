@@ -37,8 +37,9 @@ export const emitters = {
       }
     },
     draw(brush, { at, made }, { specks }) {
+      const [wide, high] = made.shape ?? [1, 1]
       for (const { off: [east, down, north], size, alpha } of specks) {
-        brush.hung(made.picture, moved(at, east, -down, north), size, size, { color: [...made.color, alpha], blend: made.blend })
+        brush.hung(made.picture, moved(at, east, -down, north), size * wide, size * high, { color: [...made.color, alpha], blend: made.blend, turn: made.turn })
       }
     },
   },

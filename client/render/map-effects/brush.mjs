@@ -54,11 +54,17 @@ export class Brush {
     this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, over })
   }
 
-  // A picture `wide` and `high` units from its middle to its sides, which faces the camera. The original client hangs what its
-  // emitters give off upside down.
-  hung(file, at, wide, high, { color, blend }) {
+  // A picture `wide` and `high` units from its middle to its sides, which faces the camera or is turned by the three angles of
+  // `turn`. The original client hangs what its emitters give off upside down.
+  hung(file, at, wide, high, { color, blend, turn = undefined }) {
     const { view } = this.camera
-    const corner = (x, y) => [0, 1, 2].map(axis => at[axis] + (view[axis * 4] * x * wide + view[axis * 4 + 1] * y * high) / RO_UNITS_PER_WORLD_UNIT)
+    const corner = (x, y) => {
+      if (turn) {
+        const [east, down, north] = spun([x * wide, -y * high, 1], turn)
+        return moved(at, east, -down, north)
+      }
+      return [0, 1, 2].map(axis => at[axis] + (view[axis * 4] * x * wide + view[axis * 4 + 1] * y * high) / RO_UNITS_PER_WORLD_UNIT)
+    }
     this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, blend, uvs: [0, 1, 1, 1, 0, 0, 1, 0] })
   }
 
@@ -105,6 +111,15 @@ export class Brush {
 // A whole number from 0 up to, but without, `range`.
 export const below = (random, range) => Math.floor(random() * range)
 export const turned = degrees => degrees * Math.PI / 180
+
+// A point (east, down, north) turned about those axes one after another, as the scripts of the original client give the angles.
+export function spun([x, y, z], [aboutEast, aboutDown, aboutNorth]) {
+  const turn = (a, b, degrees) => [a * Math.cos(turned(degrees)) - b * Math.sin(turned(degrees)), a * Math.sin(turned(degrees)) + b * Math.cos(turned(degrees))]
+  ;[y, z] = turn(y, z, aboutEast)
+  ;[z, x] = turn(z, x, aboutDown)
+  ;[x, y] = turn(x, y, aboutNorth)
+  return [x, y, z]
+}
 
 // An angle that wanders: it turns towards a mark by `up` or `down` degrees a tick, and has a new mark by chance once it is there.
 // Much of what floats about in the original client goes by the sine of one.

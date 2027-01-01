@@ -29,6 +29,14 @@ test("emitters that are alike share a style, and those without a picture give of
   })
 })
 
+test("a picture can have another shape and be turned", async () => {
+  const more = ', ["scale"] = { 2, 1 }, ["billboard_off"] = { 1 }, ["rotate_angle"] = { 0, -60, 0 }'
+  const { maps } = await built({ ra_temple: `_ra_temple_emitterInfo = { [0] = ${emitter("smoke2.bmp", more)}, [1] = ${emitter("smoke2.bmp", ', ["billboard_off"] = { 0 }, ["rotate_angle"] = { 9, 9, 9 }')} }` })
+  const [turned, facing] = maps.ra_temple.styles
+  assert.deepEqual([turned.shape, turned.turn], [[2, 1], [0, -60, 0]])
+  assert.ok(!("shape" in facing) && !("turn" in facing))
+})
+
 test("an instance's script leaves the @ out of its names, and one that cannot be read is told of and passed over", async () => {
   const { maps, logged } = await built({ "1@tower": `_1tower_emitterInfo = { [0] = ${emitter("smoke2.bmp")} }`, geffen: "_geffen_effect_version = 2" })
   assert.deepEqual(Object.keys(maps), ["1@tower"])
