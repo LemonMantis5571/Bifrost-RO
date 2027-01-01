@@ -1,0 +1,55 @@
+// The magic circles on a map's ground (client/render/map-effects.mjs).
+import { moved, turned } from "./brush.mjs"
+
+// A picture that lies on the ground, `up` units above it. `size` is how far its corners are from the middle.
+function lying(brush, file, at, { size, angle, up, color, over = false }) {
+  const corner = quarter => moved(at, Math.cos(turned(angle + quarter * 90)) * size, up, Math.sin(turned(angle + quarter * 90)) * size)
+  brush.panel(file, [...corner(3), ...corner(2), ...corner(0), ...corner(1)], { at, color, over })
+}
+
+// The circle of the Ice Cave: one clear picture and a faint one just below it, which turn by a degree a tick.
+const clear = "mjin2.tga", faint = "mjin.tga"
+function frozen(brush, at, size, ticks) {
+  const angle = Math.floor(ticks)
+  lying(brush, faint, at, { size: size * 0.9, angle: angle - 2, up: 0.4, color: [255, 255, 255, 50], over: true })
+  lying(brush, clear, at, { size: size * 0.9, angle, up: 0.5, color: [255, 255, 255, 200], over: true })
+}
+
+// Three rings about the circle, an eighth of each left out. They lean outwards, are highest in the middle and turn.
+const ring = "ring_blue.tga"
+const rings = [{ out: 12.9, rise: 15, lean: 55, spin: 3 }, { out: 13.1, rise: 13, lean: 50, spin: 4 }, { out: 13.3, rise: 11, lean: 45, spin: 5 }]
+function risingRings(brush, at, ticks) {
+  const risen = Math.sin(turned(Math.min(90, ticks)))
+  rings.forEach(({ out, rise, lean, spin }, index) => {
+    const point = (edge, share) => {
+      const turn = turned(index * 90 + spin * Math.floor(ticks) + edge * 15), height = rise * Math.sin(turned(edge * 9)) * risen * share
+      const width = out + Math.cos(turned(lean)) * height
+      return moved(at, Math.cos(turn) * width, Math.sin(turned(lean)) * height, Math.sin(turn) * width)
+    }
+    for (let edge = 0; edge < 20; edge++) {
+      const left = edge / 21, right = (edge + 1) / 21
+      brush.panel(ring, [...point(edge, 1), ...point(edge + 1, 1), ...point(edge, 0), ...point(edge + 1, 0)], {
+        at, color: [255, 255, 255, 50], over: true, uvs: [left, 0, right, 0, left, 1, right, 1],
+      })
+    }
+  })
+}
+
+const sparkle = "pikapika2.bmp"
+
+/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+export const circles = {
+  // EF_MAP_MAGICZONE, the seal in the middle of the Ice Cave's third and fourth floor, with two pictures of sparks that breathe.
+  650: {
+    pictures: [clear, faint, ring, sparkle],
+    draw(brush, { at }, state, ticks) {
+      frozen(brush, at, 30, ticks)
+      for (const turn of [0, 1]) {
+        const breath = 0.8 + 0.1 * (1 + Math.sin(turned(turn * 180 + ticks * 3)))
+        lying(brush, sparkle, at, { size: 46 * breath, angle: turn * 23, up: 1, color: [255, 255, 255, 25] })
+      }
+      risingRings(brush, at, ticks)
+    },
+  },
+  // END
+}

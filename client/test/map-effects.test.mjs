@@ -399,6 +399,19 @@ test("the streams of Juperos are blue light", () => {
   // BLUE
 })
 
+test("the seal of the Ice Cave lies on the ground and turns, and its rings rise in a second and a half", () => {
+  const { at } = placed(650)
+  const named = (ticks, name) => at(ticks).filter(({ texture }) => texture === name)
+  const [circle] = named(0, "mjin2.tga")
+  assert.ok([1, 4, 7, 10].every(height => Math.abs(circle.corners[height] - 0.1) < 1e-9))
+  assert.ok(Math.abs(Math.hypot(circle.corners[0], circle.corners[2]) * 5 - 27) < 1e-9)
+  const height = ticks => Math.max(...named(ticks, "ring_blue.tga").map(({ corners }) => corners[1])) * 5
+  assert.equal(height(0), 0)
+  assert.ok(height(45) < height(90) && Math.abs(height(90) - 15 * Math.sin(55 * Math.PI / 180)) < 0.01)
+  const turned = named(90, "mjin2.tga")[0].corners
+  assert.ok(Math.abs(turned[0] - circle.corners[3]) < 1e-9 || Math.abs(turned[0] - circle.corners[6]) < 1e-9, "a quarter in 90 ticks")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
