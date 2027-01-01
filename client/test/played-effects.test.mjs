@@ -146,6 +146,20 @@ test("a portal's way in is a crown that opens and a ring that shoots up", () => 
   assert.equal(at(56).length, 0)
 })
 
+test("a portal's way out is a pillar of light with sparkles that rise", () => {
+  const { at } = played(7)
+  const pillar = at(40).filter(({ texture }) => texture === "alpha_down.tga")
+  assert.equal(pillar.length, 10)
+  near(pillar[0].corners[1] * 5, 35)
+  near(pillar[0].color[3], 90 / 255)
+  const sparkles = ticks => at(ticks).filter(({ texture }) => texture === "particle1")
+  assert.equal(sparkles(0).length, 1)
+  assert.equal(sparkles(40).length, 5, "another every nine ticks")
+  for (const { anchor } of sparkles(40)) near(Math.hypot(anchor[0], anchor[2]) * 5, 6)
+  const height = ticks => Math.max(...sparkles(ticks).map(({ anchor }) => anchor[1]))
+  assert.ok(height(20) > height(5))
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
