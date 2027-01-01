@@ -555,6 +555,15 @@ test("the swirl of a blow that is dodged brightens, rises and goes out", () => {
   assert.equal(at(131).length, 0)
 })
 
+test("the spheres of Steel Body light up beside a character one after another, without end", () => {
+  const { at } = played(203)
+  for (const ticks of [5, 500, 5000]) {
+    const quads = at(ticks)
+    assert.ok(quads.length >= 3 && quads.every(({ texture }) => /^super[1-5]\.bmp$/.test(texture)))
+    for (const quad of quads) near(Math.hypot(middle(quad)[0], middle(quad)[2]), 4)
+  }
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
