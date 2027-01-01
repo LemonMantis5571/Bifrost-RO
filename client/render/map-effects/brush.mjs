@@ -1,6 +1,9 @@
 // What the map effects draw with (client/render/map-effects.mjs).
 import { RO_UNITS_PER_WORLD_UNIT } from "../../formats/coords.mjs"
 
+// The colours the original client draws a flame or a glow in, one over another, which makes its middle white.
+export const layers = [[255, 255, 255], [125, 255, 125], [150, 150, 150], [50, 50, 50], [51, 153, 153]]
+
 // Draws for the map effects: it gathers pictures in the world and hands them over in the order they have to be drawn.
 export class Brush {
   #effects
@@ -50,11 +53,26 @@ export class Brush {
     this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, over })
   }
 
+  // Has the install's pictures loaded before they are drawn, so that a film does not begin with gaps.
+  ready(files) {
+    for (const file of files) this.#effects.picture(file)
+  }
+
+  // A square of light that the original client draws once for each of `colors`. They only add up, so one that is as bright as
+  // all of them together looks the same and is drawn once.
+  glow(file, at, size, { angle = 0, alpha, colors = layers }) {
+    const sum = [0, 1, 2].map(channel => colors.reduce((total, color) => total + color[channel], 0) * alpha / 255)
+    if (alpha > 0) this.square(file, at, size, { angle, color: [...sum, 255] })
+  }
+
   // One picture of an effect sprite, in its own colours. `frame` goes round when the sprite has fewer.
   sprite(name, at, { frame, action = 0, scale = 1, alpha = 255, angle = 0 }) {
     if (alpha > 0) this.#effects.sprite(this.#over, name, at, this.camera, { frame, action, scale, alpha: alpha / 255, angle })
   }
 }
+
+// The files of a film: a name and a number of two digits.
+export const numbered = (name, count, type, first = 1) => Array.from({ length: count }, (_, index) => `${name}${String(index + first).padStart(2, "0")}.${type}`)
 
 // A point `x` units east, `up` units higher and `north` units north of another.
 export const moved = (at, x, up, north = 0) => [at[0] + x / RO_UNITS_PER_WORLD_UNIT, at[1] + up / RO_UNITS_PER_WORLD_UNIT, at[2] - north / RO_UNITS_PER_WORLD_UNIT]

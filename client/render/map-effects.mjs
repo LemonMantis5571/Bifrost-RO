@@ -14,6 +14,7 @@ import { flames } from "./map-effects/flames.mjs"
  * @typedef {{ at: number[], params: number[], delay: number }} Spot  where one stands, in world units, and its settings
  * @typedef {object} Kind  one kind of map effect
  * @property {number} [lasts]  how many ticks one is there; its spot lights the next one every `delay` ticks. Without it one stays.
+ * @property {string[]} [pictures]  the install's effect pictures it draws, loaded as soon as one is lit
  * @property {(spot: Spot, random: () => number) => any} [light]  what a new one has to remember
  * @property {(state: any, random: () => number, tick: number) => void} [step]  one tick of what wanders about
  * @property {(brush: Brush, spot: Spot, state: any, ticks: number) => void} draw  `ticks` is how long it has been there
@@ -54,6 +55,7 @@ export class MapEffects {
   }
 
   #light(entry, now) {
+    this.#brush.ready(entry.kind.pictures ?? [])
     entry.lit.push({ since: now, stepped: 0, state: entry.kind.light?.(entry.spot, this.#random) })
   }
 

@@ -2,6 +2,7 @@
 // (with BIFROST_GAME_ASSETS set to a Ragnarok installation) that the files are really there.
 import assert from "node:assert/strict"
 import test from "node:test"
+import { openAssets } from "../../server/assets.mjs"
 import { MapEffects, mapEffects } from "../render/map-effects.mjs"
 
 const tick = 1000 / 60
@@ -22,6 +23,18 @@ function placed(id, more = {}, random = () => 0) {
   return { map, at: (ticks, view = camera()) => map.quads(view, 1000 + (ticks && ticks * tick + justAfter)) }
 }
 
+const installed = process.env.BIFROST_GAME_ASSETS
+test("the install has every picture the map effects are drawn with", { skip: !installed }, async () => {
+  const source = await openAssets(installed)
+  try {
+    for (const [id, kind] of Object.entries(mapEffects)) {
+      for (const file of kind.pictures ?? []) assert.ok(await source.read(`data/texture/effect/${file}`), `${file} of effect ${id}`)
+    }
+  } finally {
+    await source.close()
+  }
+})
+
 test("an effect is lit when the player comes near, and put out when they are well away", () => {
   const { at } = placed(47, { delay: 100 })
   assert.equal(at(0, camera(27)).length, 0)
@@ -39,6 +52,17 @@ test("a torch burns for 250 ticks, and its spot lights the next one when the map
   assert.equal(flame.scale, 0.6)
   assert.deepEqual([at(1)[0].frame, at(2)[0].frame, at(4)[0].frame], [1, 2, 3])
   assert.deepEqual([at(124).length, at(125).length, at(249).length, at(251).length], [1, 2, 2, 2])
+})
+
+test("a red torch is a film of thirteen pictures on a square that faces the camera", () => {
+  const { at } = placed(690, { params: [5 * Math.SQRT2, 0, 0, 0] })
+  const [flame, ...more] = at(0)
+  assert.equal(more.length, 0)
+  assert.equal(flame.texture, "torch_red01.bmp")
+  // One cell to each side of a middle that is two cells above its place.
+  assert.deepEqual(flame.corners.map(value => Math.round(value * 1000) / 1000), [-1, 3, 0, 1, 3, 0, -1, 1, 0, 1, 1, 0])
+  assert.deepEqual(flame.blend, [5, 2], "light that adds to what is behind it")
+  assert.deepEqual([at(5), at(6), at(77), at(78)].map(([quad]) => quad.texture), ["torch_red01.bmp", "torch_red02.bmp", "torch_red13.bmp", "torch_red01.bmp"])
 })
 
 test("a map that is left takes its effects along", () => {
