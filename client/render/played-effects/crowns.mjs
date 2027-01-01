@@ -93,6 +93,20 @@ function ripples(brush, file, at, tick, { color, until = 120, faint = 1 }) {
 // The short arcs of cloud about a large portal: how far out and how high each is.
 const clouds = [[9, 1.5], [7.5, 3.5], [6, 5.5], [4.5, 7.5]]
 
+// A ring of cloud on a sphere beside a character, 8 units across, as a shell that opens: `down` is how far from the sphere's pole its
+// nearer edge is. It is drawn twice, as in the original client.
+function shell(brush, at, heading, down, spin, alpha) {
+  const behind = [-Math.sin(turned(heading)), -Math.cos(turned(heading))], side = [-behind[1], behind[0]]
+  const point = (round, from) => {
+    const out = 8 * sine(from), back = sine(round) * out, away = 3 + cosine(from) * 8
+    return moved(at, behind[0] * back + side[0] * away, 8 - cosine(round) * out, behind[1] * back + side[1] * away)
+  }
+  for (let index = 0; index < 20; index++) {
+    const [from, to] = [spin + index * 18, spin + index * 18 + 18], far = Math.min(90, down + 10), left = index / 21, right = left + 1 / 21
+    brush.panel("cloud11.tga", [...point(from, down), ...point(to, down), ...point(from, far), ...point(to, far)], { at, color: [200, 200, 510, alpha], uvs: [left, 0, right, 0, left, 1, right, 1] })
+  }
+}
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -184,6 +198,23 @@ export const crowns = {
       bands.forEach(({ tall, out, lean }, index) => {
         leaning(brush, "ring_blue.tga", at, { angle: index * 90 + (index + 3) * tick, arc: 315, out, lean, height: edge => tall * sine(edge * 9) * risen, color: [...pale, 120], added: true })
       })
+    },
+  },
+  // EF_ATTACKENERGY2, which the server shows for a spell that Kaite throws back: two times four shells of light that open beside the
+  // character, one after another.
+  438: {
+    lasts: 50,
+    pictures: ["cloud11.tga"],
+    draw(brush, { at, heading = 180 }, state, ticks) {
+      for (const begins of [0, 4]) {
+        const tick = Math.floor(ticks) - begins + 1
+        if (tick <= 0) continue
+        for (const from of [0, 22, 44, 66]) {
+          // One that has opened all the way begins again.
+          const down = (from + tick) % 91, alpha = Math.min(60, 10 * (from + tick > 90 ? down + 1 : tick), Math.max(0, tick > 30 ? (45 - tick) * 4 : 60))
+          shell(brush, at, heading, down, tick, alpha)
+        }
+      }
     },
   },
 }

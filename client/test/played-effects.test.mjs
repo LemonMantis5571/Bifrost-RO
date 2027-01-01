@@ -564,6 +564,15 @@ test("the spheres of Steel Body light up beside a character one after another, w
   }
 })
 
+test("a spell that is thrown back opens shells of light at the right of the character", () => {
+  const { at } = played(438)
+  assert.deepEqual([2, 10].map(ticks => at(ticks).length), [80, 160])
+  const east = at(10).map(quad => middle(quad)[0])
+  assert.ok(Math.min(...east) >= 3 && Math.max(...east) <= 11)
+  assert.equal(alphaOf(at(10)), 60)
+  assert.equal(at(51).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

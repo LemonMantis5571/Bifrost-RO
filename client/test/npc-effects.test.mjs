@@ -98,6 +98,7 @@ const drawn = {
   363: [[0, "effect/vallentine"]],
   364: [[0, "effect/vallentine"]],
   373: [],
+  438: [[0, "effect/t_\uB9C8\uBC95\uBC18\uC0AC"]],
   462: [[15, "effect/t_\uD68C\uD53C"]],
   561: [],
 }
