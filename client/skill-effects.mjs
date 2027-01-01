@@ -619,6 +619,7 @@ export const specialEffects = {
   102: { effect: "crashearth", drop: 0, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]], quake: 0.22, quakeAt: 583 }, // EF_CRASHEARTH
   106: { effect: "blastmine", drop: 0, soundsLater: [[333, `${fx}hunter_blastmine`]] }, // EF_BLASTMINEBOMB
   107: { effect: "claymore", drop: 0, sound: `${fx}hunter_claymoretrap` }, // EF_CLAYMORE
+  108: { effect: "freezing", drop: 0, sound: `${fx}hunter_freezingtrap` }, // EF_FREEZING
   112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
   120: { hidesFor: 4170, sound: `${fx}assasin_cloaking` }, // EF_CLOAKING

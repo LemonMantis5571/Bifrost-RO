@@ -20,6 +20,7 @@ const films = {
   102: ["crashearth", [30, "effect/wizard_fire_pillar_b"]],
   106: ["blastmine", [20, "effect/hunter_blastmine"]],
   107: ["claymore", [0, "effect/hunter_claymoretrap"]],
+  108: ["freezing", [0, "effect/hunter_freezingtrap"]],
   124: ["venomdust", [0, "effect/assasin_poisonreact"]],
   131: ["autocounter", [0, "effect/knight_autocounter"]],
   135: ["icecrash"],
