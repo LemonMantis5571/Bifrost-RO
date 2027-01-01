@@ -726,6 +726,7 @@ export const specialEffects = {
   247: { builtin: "blue_pillar" }, // EF_MAPPILLAR2
   251: { effect: "devotion" }, // EF_DEVOTION
   252: { builtin: "reflect_shield" }, // EF_REFLECTSHIELD
+  253: { drawn: true, sound: `${fx}\uD761\uAE30` }, // EF_ABSORBSPIRITS
   254: { builtin: "steelbody", sound: `${fx}${monSteel}`, quake: 0.3 }, // EF_STEELBODY
   256: { effect: "enc_ice", drop: 0, soundsLater: [[167, "_enemy_hit_wind1"]] }, // EF_FROSTWEAPON
   258: { effect: "enc_earth", drop: 0, soundsLater: [[167, "_enemy_hit_wind1"]] }, // EF_SEISMICWEAPON

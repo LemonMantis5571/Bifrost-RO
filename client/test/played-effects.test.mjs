@@ -573,6 +573,16 @@ test("a spell that is thrown back opens shells of light at the right of the char
   assert.equal(at(51).length, 0)
 })
 
+test("spirit spheres are absorbed in two high columns of blue light within two low bands", () => {
+  const { at } = played(253)
+  assert.deepEqual(look(253, 20), ["ring_blue.tga", "100,100,255", true])
+  const quads = at(38)
+  assert.equal(quads.length, 80)
+  assert.ok(topOf(quads) > 25)
+  assert.ok(topOf(quads.filter(({ corners }) => Math.hypot(corners[0], corners[2]) * 5 > 7)) < 15)
+  assert.equal(at(81).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

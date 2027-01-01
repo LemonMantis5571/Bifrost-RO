@@ -85,6 +85,7 @@ const drawn = {
   203: [],
   225: [],
   231: [],
+  253: [[0, "effect/\uD761\uAE30"]],
   307: [],
   314: [[0, "effect/ef_teleportation"]],
   316: [[0, "effect/ef_readyportal"], [14, "effect/ef_readyportal"], [28, "effect/ef_readyportal"], [42, "effect/ef_readyportal"], [56, "effect/ef_readyportal"], [70, "effect/ef_readyportal"], [84, "effect/ef_readyportal"], [98, "effect/ef_readyportal"], [112, "effect/ef_readyportal"], [126, "effect/ef_readyportal"], [140, "effect/ef_readyportal"], [154, "effect/ef_readyportal"], [168, "effect/ef_readyportal"], [182, "effect/ef_readyportal"], [196, "effect/ef_readyportal"]],

@@ -217,4 +217,17 @@ export const crowns = {
       }
     },
   },
+  // EF_ABSORBSPIRITS: two columns of light within two short bands that lean out.
+  253: {
+    lasts: 80,
+    pictures: ["ring_blue.tga"],
+    light: (spot, random) => [0, 180, below(random, 360), below(random, 360)],
+    draw(brush, { at }, angles, ticks) {
+      const bands = [{ tall: 60, out: 4.6 }, { tall: 60, out: 5 }, { tall: 18, out: 5, lean: 50 }, { tall: 18, out: 5.2, lean: 48 }]
+      bands.forEach((one, index) => {
+        const { alpha, ...shape } = column(Math.floor(ticks) + 1, { ...one, angle: angles[index], fades: 40 }, index)
+        leaning(brush, "ring_blue.tga", at, { ...shape, color: [...pale, alpha], added: true })
+      })
+    },
+  },
 }
