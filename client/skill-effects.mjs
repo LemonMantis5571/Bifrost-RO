@@ -372,7 +372,7 @@ export const skillEffects = {
   486: { self: "twohand", sound: `${fx}black_overthrust` }, // Maximum Over Thrust
   487: { selfShows: 843, sound: `${fx}ac_concentration` }, // Longing for Freedom
   488: { perform: true, sound: `${fx}${cgHermode}` }, // Wand of Hermode
-  489: { target: "unlucky", sound: `${fx}unlucky` }, // Tarot Card of Fate
+  489: { targetShows: 500, sound: `${fx}priest_slowpoison` }, // Tarot Card of Fate: the server shows the card itself (EF_TAROTCARD1 and on)
   490: { hit: "firehit2", element: "fire", sound: `${fx}ef_fireball` }, // Acid Demonstration
   491: { selfShows: 58 }, // Plant Cultivation: the circle of a holy spell
   // ---- Taekwon / Star Gladiator / Soul Linker ----
@@ -774,7 +774,7 @@ export const specialEffects = {
   407: { builtin: "soul_change", sound: `${fx}${pfSoulChange}` }, // EF_SOULCHANGE
   474: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE2
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
-  500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY
+  500: { tint: { color: [0, 0, 255], lasts: 517, every: 2 } }, // EF_CHEMICALBODY
   505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE
   518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
   521: { tint: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 } }, // EF_DOUBLECASTBODY

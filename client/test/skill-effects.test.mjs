@@ -70,6 +70,7 @@ const numbered = {
   483: { groundShows: 223 }, // Ganbantein
   485: { targetShows: 518 }, // Cart Termination
   487: { selfShows: 843 }, // Longing for Freedom
+  489: { targetShows: 500 }, // Tarot Card of Fate
   491: { selfShows: 58 }, // Plant Cultivation
   504: { selfShows: 625 }, // Madness Canceller
   505: { selfShows: 626 }, // Adjustment
@@ -90,6 +91,7 @@ test("a skill shows the numbered effects of the original client", () => {
 const heard = {
   482: "effect/\uB9C8\uBC95\uB825 \uC99D\uD3ED", // Double Casting
   487: "effect/ac_concentration", // Longing for Freedom
+  489: "effect/priest_slowpoison", // Tarot Card of Fate
 }
 
 test("a skill has the sound of the original client", () => {

@@ -141,6 +141,7 @@ test("the server can make a character small or large, slowly or when it comes in
 
 // The colours that effects give a character: the light it is multiplied by, when it begins and for how long, and in which ticks it shows.
 const colours = {
+  500: { color: [0, 0, 255], lasts: 517, every: 2 },
   505: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 },
   521: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 },
   599: { color: [250, 250, 100], after: 83, lasts: 350, every: 2 },
