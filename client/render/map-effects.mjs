@@ -8,6 +8,7 @@
 // Sizes are in the client's units, five to a cell, and times in its ticks, 60 a second.
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { Brush } from "./map-effects/brush.mjs"
+import { films } from "./map-effects/films.mjs"
 import { fireflies } from "./map-effects/fireflies.mjs"
 import { flames } from "./map-effects/flames.mjs"
 import { ghosts } from "./map-effects/ghosts.mjs"
@@ -20,13 +21,14 @@ import { smoke } from "./map-effects/smoke.mjs"
  * @property {number} [lasts]  how many ticks one is there; its spot lights the next one every `delay` ticks. Without it one stays.
  * @property {boolean} [scattered]  each spot keeps its own time, so that they do not all light up together
  * @property {string[]} [pictures]  the install's effect pictures it draws, loaded as soon as one is lit
+ * @property {string[]} [films]  the install's effect files it plays, likewise
  * @property {(spot: Spot, random: () => number) => any} [light]  what a new one has to remember
  * @property {(state: any, random: () => number, tick: number) => void} [step]  one tick of what wanders about
  * @property {(brush: Brush, spot: Spot, state: any, ticks: number) => void} draw  `ticks` is how long it has been there
  */
 
 /** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, Kind>} */
-export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows }
+export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films }
 
 const tickMs = 1000 / 60
 // The original client lights an effect when the player is within 130 units of it. One that stays is put out a little farther
@@ -60,7 +62,7 @@ export class MapEffects {
   }
 
   #light(entry, now) {
-    this.#brush.ready(entry.kind.pictures ?? [])
+    this.#brush.ready(entry.kind)
     entry.lit.push({ since: now, stepped: 0, state: entry.kind.light?.(entry.spot, this.#random) })
   }
 

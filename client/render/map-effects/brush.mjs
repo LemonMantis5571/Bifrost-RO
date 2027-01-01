@@ -54,8 +54,9 @@ export class Brush {
   }
 
   // Has the install's pictures loaded before they are drawn, so that a film does not begin with gaps.
-  ready(files) {
-    for (const file of files) this.#effects.picture(file)
+  ready({ pictures = [], films = [] }) {
+    for (const file of pictures) this.#effects.picture(file)
+    for (const name of films) this.#effects.readyFilm(name)
   }
 
   // A square of light that the original client draws once for each of `colors`. They only add up, so one that is as bright as
@@ -63,6 +64,11 @@ export class Brush {
   glow(file, at, size, { angle = 0, alpha, colors = layers }) {
     const sum = [0, 1, 2].map(channel => colors.reduce((total, color) => total + color[channel], 0) * alpha / 255)
     if (alpha > 0) this.square(file, at, size, { angle, color: [...sum, 255] })
+  }
+
+  // An effect file of the install (.str) `ticks` after it began, standing where `at` is.
+  film(name, at, ticks) {
+    this.#effects.film(this.#over, name, at, this.camera, ticks * 1000 / 60)
   }
 
   // One picture of an effect sprite, in its own colours, or with `plain` in none but `alpha`. `frame` goes round when the

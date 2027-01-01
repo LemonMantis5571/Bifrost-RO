@@ -19,12 +19,17 @@ function seeded(seed) {
   }
 }
 
+// These numbers by chance, and then zeros.
+const chances = (...numbers) => () => numbers.shift() ?? 0
+
 // One effect at the middle of the world, unless `more` says otherwise. `at(ticks)` gives what is drawn so many ticks after
 // the map was entered, and `random` always gives the same number.
 function placed(id, more = {}, random = () => 0) {
   const used = new Set()
   const effects = {
     picture: file => { used.add(`texture/effect/${file}`); return file },
+    readyFilm: name => used.add(`texture/effect/${name}.str`),
+    film: (quads, name, at, view, age) => quads.push({ texture: name, anchor: at, age }),
     sprite: (quads, name, at, view, look) => { used.add(`sprite/\uC774\uD329\uD2B8/${name}.spr`); quads.push({ texture: name, anchor: at, ...look }) },
   }
   const map = new MapEffects(effects, { random })
@@ -225,6 +230,16 @@ test("a sphere of light is four glows, the largest three times as large as the m
   assert.deepEqual(sizes(placed(681).at(0)), [70, 70, 120, 300])
   assert.deepEqual(placed(681).at(0).map(({ texture }) => texture.at(-5)), ["2", "3", "4", "5"])
   assert.deepEqual(placed(700).at(0).map(({ texture }) => texture.slice(2, -4)), ["12", "3", "14", "15"])
+})
+
+test("a spot of bubbles plays one of four files by chance, and the next when the map says", () => {
+  const files = [0, 0.3, 0.6, 0.9].map(chance => placed(109, {}, chances(0, chance)).at(0)[0].texture)
+  assert.deepEqual(files, ["bubble1", "bubble2", "bubble3", "bubble4"])
+  const { at } = placed(109, { delay: 200 })
+  at(0)
+  const [bubble] = at(60)
+  assert.ok(Math.abs(bubble.age - 1000) < 1)
+  assert.equal(at(200).length, 2)
 })
 
 test("a map that is left takes its effects along", () => {

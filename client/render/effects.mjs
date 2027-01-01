@@ -103,9 +103,11 @@ export class EffectRenderer {
   // `quads`: { texture, corners: [x,y,z]*4 (top left, top right, bottom left, bottom right), color: rgba 0..1,
   // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies in the world as it is (no pull
   // towards the camera), uv: [left, right] the part of the texture's width it shows (all of it unless given),
-  // uvs: [u, v] for each corner in the same order as `corners`, in place of `uv`, sharp: a sprite's pixels, kept crisp }.
+  // uvs: [u, v] for each corner in the same order as `corners`, in place of `uv`, sharp: a sprite's pixels, kept crisp,
+  // pull: how many cells nearer to the camera than its anchor it counts as, by its size unless given }.
   // Flat quads that follow each other with the same texture and blending are drawn together, whatever their colours: a ring
-  // of forty pieces is one call, not forty, and so are forty specks that fade at their own pace. All of them go to the graphics card in one piece, as sprites do (sprites.mjs).
+  // of forty pieces is one call, not forty, and so are forty specks that fade at their own pace. All of them go to the
+  // graphics card in one piece, as sprites do (sprites.mjs).
   draw(camera, quads) {
     if (!quads.length) return
     const gl = this.#gl
@@ -159,7 +161,7 @@ export class EffectRenderer {
       gl.uniform1f(uniforms.uSharp, this.sharp && quad.sharp ? 1 : 0)
       gl.uniform3fv(uniforms.uAnchor, quad.anchor)
       let extent = 0
-      if (!quad.flat) {
+      if (!quad.flat && quad.pull === undefined) {
         const ax = quad.anchor[0]
         const ay = quad.anchor[1]
         const az = quad.anchor[2]
@@ -170,7 +172,7 @@ export class EffectRenderer {
           if (dist > extent) extent = dist
         }
       }
-      gl.uniform1f(uniforms.uPull, quad.flat ? -1 : 1.5 + extent)
+      gl.uniform1f(uniforms.uPull, quad.flat ? -1 : quad.pull ?? 1.5 + extent)
       gl.bindTexture(gl.TEXTURE_2D, quad.texture)
       gl.drawArrays(gl.TRIANGLES, (first - sent) * 6, count * 6)
       first += count
@@ -543,6 +545,8 @@ export const castAuras = {
 }
 
 export class Effects {
+  // The effect files of a map that have arrived, by their download.
+  #films = new WeakMap()
   constructor(gl, assets) {
     this.gl = gl
     this.assets = assets
@@ -685,6 +689,22 @@ export class Effects {
   // a wall in front of it hides it.
   sprite(quads, name, at, camera, { frame, action = 0, scale = 1, alpha = 1, angle = 0, plain = false }) {
     this.#emitEffectSprite(quads, name, at, camera, 0, scale, [1, 1, 1, alpha], { action, frame, rotation: angle, normal: true, flat: true, evenly: plain })
+  }
+
+  // An effect file `age` milliseconds after it began, for the effects of a map. It stands at the depth of its place and goes no
+  // lower than its file says; once it is over, or while it loads, it draws nothing.
+  film(quads, name, at, camera, age) {
+    const loaded = this.readyFilm(name)
+    if (loaded) this.#strQuads({ loaded, start: 0, loop: false, scale: 1, flat: false, drop: 0, pull: 0, done: false }, at, camera, age, quads)
+  }
+
+  readyFilm(name) {
+    const pending = this.#load(name)
+    if (!this.#films.has(pending)) {
+      this.#films.set(pending, undefined)
+      pending.then(loaded => this.#films.set(pending, loaded))
+    }
+    return this.#films.get(pending)
   }
 
   // One run through an action of an effect sprite ("sprite:<name>", or "sprite:<name>:<action>" for another action
@@ -1202,7 +1222,7 @@ export class Effects {
       const texture = state && textures[index][state.aniframe]
       if (!texture || state.color[3] <= 0) return
       quads.push({
-        texture, corners: strCorners(state, origin, camera, scale, effect.flat, effect.drop), anchor: origin, flat: effect.flat,
+        texture, corners: strCorners(state, origin, camera, scale, effect.flat, effect.drop), anchor: origin, flat: effect.flat, pull: effect.pull,
         discardBlack: true,
         color: state.color.map(value => Math.max(0, Math.min(255, value)) / 255), blend: [state.srcBlend, state.dstBlend],
       })
