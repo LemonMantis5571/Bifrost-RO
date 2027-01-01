@@ -48,20 +48,20 @@ const cartTrail = 1
 const monkJobs = new Set([15, 4016, 4038])
 const monkSkillSlices = {
   271: { frame: 13, length: 2 }, // Guillotine Fist / Asura Strike
-  370: { frame: 13, length: 2 }, // Palm Push Strike
   372: { frame: 5, length: 8 }, // Chain Crush Combo
 }
 
 // Skills without a pose of their own when the cast ends (Snap, passive toggles, Zen). After Summon Spirit Sphere the
 // character stays in the fighting stance, as in the original client.
-export const idleActionSkills = new Set([29, 261, 262, 264, 268, 401, 690])
+export const idleActionSkills = new Set([29, 261, 262, 264, 268, 370, 401, 690])
 const readyActionSkills = new Set([261])
 // Skills with pictures of their own from an action, each shown for `step` milliseconds and the last held until `lasts`. Then the
 // character stands at ease, or in the fighting stance (`ready`).
 export const skillPoses = {
-  263: { state: "attack3", frames: [0, 1, 2, 3, 4, 5, 6, 7], step: 72, lasts: 580 }, // Raging Trifecta Blow
+  263: { state: "attack3", frames: [0, 1, 2, 3, 4, 5, 6, 7], step: 47, lasts: 380 }, // Raging Trifecta Blow
   266: { state: "skill", frames: [3, 4], step: 240, lasts: 1100, ready: true }, // Occult Impaction
   267: { state: "skill", frames: [3, 4], step: 240, lasts: 1100, ready: true }, // Throw Spirit Sphere
+  269: { state: "skill", frames: [3], step: 3000, lasts: 3000 }, // Blade Stop
   270: { state: "skill", frames: [1, 2], step: 720, lasts: 930 }, // Fury
   272: { state: "skill", frames: [5], step: 400, lasts: 400 }, // Raging Quadruple Blow
   273: { state: "skill", frames: [1, 2], step: 144, lasts: 370 }, // Raging Thrust
@@ -72,7 +72,7 @@ export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 12
 // Physical attack skills that play an attack swing rather than the spell-cast gesture.
 export const attackActionSkills = new Set([
   5, 7, 42, 46, 47, 52, 56, 57, 58, 59, 62, 110, 136, 148, 153, 212, 219, 229, 230, 250, 251, 253,
-  263, 266, 267, 271, 272, 273, 316, 368, 370, 371, 372, 379, 382, 394, 397, 398, 399, 406,
+  263, 266, 267, 271, 272, 273, 316, 368, 371, 372, 379, 382, 394, 397, 398, 399, 406,
   412, 413, 414, 415, 421, 480, 490, 499, 502, 503, 504, 512, 514, 515, 516, 518, 519, 520, 525, 526, 527, 528, 530, 531, 532, 1001, 1009,
 ])
 
@@ -200,6 +200,8 @@ export class Actor {
     this.buffs = new Set()
     this.bodyFlash = undefined
     this.bodyTint = undefined
+    this.blur = undefined
+    this.copies = []
     this.pose = undefined
     // What an effect does to the figure, and until when: turned red (`redShare` of it), a bright edge, not shown.
     this.redUntil = undefined
@@ -229,19 +231,19 @@ export class Actor {
     this.stateUntil = undefined
   }
 
-  // Root (Blade Stop) holds the pair facing each other in their fighting stance (a player's "ready", a
-  // monster's standing pose), darkened while it lasts, and lets them go when it ends.
-  lock(active, towards, now) {
+  // Root (Blade Stop) stops both where and as they are, dark, until it ends. What one does meanwhile still shows.
+  lock(active, now) {
     this.locked = active
+    this.lockedAt = now
     if (this.dead) return
-    this.path = undefined
-    if (active && towards) {
-      const here = this.position(now)
-      const facing = directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
-      if (facing !== undefined) this.direction = facing
+    if (this.path) {
+      this.cell = { ...this.position(now) }
+      this.path = undefined
+      this.setState("idle", now)
     }
     this.sitting = false
-    this.setState(active && this.kind === "player" ? "ready" : "idle", now)
+    if (active) this.stateUntil = undefined
+    else this.setState("idle", now)
   }
 
   // Plays `state` once over `duration` milliseconds, then stands again (a player in a fight stands ready).
@@ -495,9 +497,11 @@ export class Actor {
   }
 
   // Rapid straight-line dash for Body Relocation (Snap) and similar instant-relocation skills.
-  dashTo(cell, now, duration = 110) {
+  dashTo(cell, now, duration) {
     if (this.dead) return
     const current = this.position(now)
+    // 15 milliseconds a cell.
+    duration ??= Math.max(15, 15 * Math.hypot(cell.x - current.x, cell.y - current.y))
     const dx = cell.x - current.x
     const dy = cell.y - current.y
     const facing = directionOf(dx, dy)
@@ -512,6 +516,8 @@ export class Actor {
     this.walkStartDist = this.walkDist
     this.walkLengths = [0, Math.hypot(dx, dy)]
     this.setState("walk", now)
+    // It leaves an afterimage on the way and one where it ends.
+    this.blur = { next: now + 33, until: now + duration + 34 }
   }
 
   // Current fractional cell position; finishes the walk when the path is used up.
@@ -690,7 +696,7 @@ export class Actor {
     const set = actionsFor(this.kind)
     // Stone Curse and Freeze stop the character where they are: the same pose, held on the frame it had reached
     // (the original client changes neither the action nor the frame for them).
-    const frozen = this.opt1 === 1 || this.opt1 === 2
+    const frozen = this.opt1 === 1 || this.opt1 === 2 || (this.locked && this.stateSince <= this.lockedAt)
     if (frozen) this.stillAt ??= now
     else this.stillAt = undefined
     const clock = this.stillAt ?? now
@@ -798,6 +804,17 @@ export class Actor {
     }
     // A bright edge (Glorious Tablet): as in the original client, each part of the figure is drawn twice behind it, a little
     // larger and as light.
+    if (this.blur && now >= this.blur.next) {
+      const copies = quads.map(quad => ({ ...quad, color: [...quad.color], corners: [...quad.corners] }))
+      if (now <= this.blur.until) this.copies.push({ since: now, quads: copies })
+      this.blur = now + 83 > this.blur.until ? undefined : { ...this.blur, next: this.blur.next + 83 }
+    }
+    if (this.copies.length) {
+      // Afterimages: 0.7 as strong as the figure, and gone after 22 ticks (60 a second).
+      const strength = copy => 0.7 - (now - copy.since) * 60 / 1000 * 8 / 255
+      this.copies = this.copies.filter(copy => strength(copy) > 0)
+      return [...this.copies.flatMap(copy => copy.quads.map(quad => ({ ...quad, color: [...quad.color.slice(0, 3), quad.color[3] * strength(copy)] }))), ...quads]
+    }
     if (this.edgeUntil > now) return [...quads.flatMap(quad => [4, 2].map(pixels => widened(quad, camera, pixels))), ...quads]
     return quads
   }
@@ -835,7 +852,7 @@ export class Actor {
     if (this.opt1 === 6) return [0.38, 0.38, 0.38] // Petrifying (OPT1_STONEWAIT)
     if (this.opt1 === 1) return [0.16, 0.15, 0.14] // Stone Curse
     if (this.opt1 === 7) return [1.28, 0.72, 0.52] // Burning
-    if (this.locked) return [0.45, 0.45, 0.5] // Root (Blade Stop)
+    if (this.locked) return [0.25, 0.25, 0.25] // Root (Blade Stop)
     if (this.opt2 & 0x0002) return [0.85, 0.28, 0.25] // Curse (OPT2_CURSE = 0x0002)
     if (this.opt2 & 0x0081) return [0.76, 0.54, 1.04] // Poison / Deadly Poison (0x0001 | 0x0080)
     if (this.opt2 & 0x0040) return [1.14, 0.62, 0.62] // Bleeding (0x0040)

@@ -1333,13 +1333,13 @@ export class Effects {
     }
   }
 
-  #emitLine(quads, from, to, camera, texture, { half, color }) {
+  #emitLine(quads, from, to, camera, texture, { half, color, blend = [5, 2] }) {
     const { view } = camera
     const along = axis => [0, 1, 2].reduce((sum, i) => sum + (to[i] - from[i]) * view[i * 4 + axis], 0)
     const angle = Math.atan2(along(1), along(0))
     const edge = (point, side) => beside(point, camera, -Math.sin(angle) * half * side, Math.cos(angle) * half * side)
     quads.push({
-      texture, anchor: from, blend: [5, 2], discardBlack: false, glow: false, color, uv: [0.45, 0.55],
+      texture, anchor: from, blend, discardBlack: false, glow: false, color, uv: [0.45, 0.55],
       corners: [...edge(from, 1), ...edge(to, 1), ...edge(from, -1), ...edge(to, -1)],
     })
   }
@@ -2236,6 +2236,28 @@ export class Effects {
         if (effect.name === "thrust_waves") this.#emitLeaps(quads, origin, camera, ticks, fade => [1, 0.78, 0.04 + 0.55 * fade])
         if (effect.name === "tiger_waves") this.#emitRays(quads, origin, ticks, effect.start)
         if (effect.name === "crush_waves") this.#emitSpeedLines(quads, origin, ticks, effect.to?.(), effect.start)
+        return
+      }
+      case "trifecta_lines": {
+        // Raging Trifecta Blow: eight thin yellow lines shoot past the character towards the target, 1.6 to 2.4 cells up.
+        const ticks = age / flareTicks
+        const target = effect.to?.()
+        if (ticks >= 36 || !target) { effect.done = true; return }
+        const light = this.#effectTex("cloud11.tga")
+        const length = Math.hypot(target[0] - origin[0], target[2] - origin[2]) || 1
+        const way = [(target[0] - origin[0]) / length, (target[2] - origin[2]) / length]
+        for (let index = 0; light && index < 8; index++) {
+          const chance = n => scatter(index * 7 + n, effect.start)
+          const lived = ticks - Math.floor(index / 4) - chance(1) * 20
+          const seen = lived <= 5 ? lived * 8 : 40 - (lived - 5) * 4
+          if (lived <= 0 || seen <= 0) continue
+          const back = chance(2) * 3, reach = 4 + chance(3) * 4, height = origin[1] + 1.6 + chance(4) * 0.8
+          const from = [origin[0] + (chance(5) - 0.5) * 1.2 - way[0] * back, height, origin[2] + (chance(6) - 0.5) * 1.2 - way[1] * back]
+          const to = [from[0] + way[0] * reach, height, from[2] + way[1] * reach]
+          // The sides of a thin tube lie over each other, so the line is about three times as strong as one of them.
+          this.#emitLine(quads, from, to, camera, light, { half: 0.05, color: [1, 1, 0.22, seen * 3 / 255], blend: [5, 6] })
+          this.#emitLine(quads, from, to, camera, light, { half: 0.1, color: [1, 1, 0.78, seen * 3 / 255] })
+        }
         return
       }
       case "palm_hit": {

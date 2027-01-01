@@ -1152,6 +1152,7 @@ export class Scene {
           const to = target.anchorPoint(this.heightAt, now)
           playBuiltin(effect.releaseBuiltin, () => from, { start: now, to: () => to, ground: this.#groundAt })
         }
+        if (effect?.targetTint) target?.tintBody(now, effect.targetTint)
         if (effect?.targetBuiltin && !effect.targetOnUse && target) {
           playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits, to: source ? this.#follow(source) : undefined })
         }
@@ -1184,8 +1185,8 @@ export class Scene {
         }
         // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
         const cast = event.skill && !effect?.notifyOnly ? skillSound(event.skill) : undefined
-        if (cast && ((!effect?.area && (!effect.hitSound || effect.attackSound) && casterOnce) || (effect?.impactOnly && !effect.groundSound))) {
-          this.#sound(cast, effect.soundAtCaster ? source ?? target : target ?? source, now + (effect.soundDelay ?? 0))
+        if ((cast || effect?.sounds) && ((!effect?.area && (!effect.hitSound || effect.attackSound) && casterOnce) || (effect?.impactOnly && !effect.groundSound))) {
+          this.#skillSounds(event.skill, effect.soundAtCaster ? source ?? target : target ?? source, now)
         }
         else if (!event.skill && weapon !== undefined) this.#sound(swingSound(weapon), source, now)
         if (!target) break
@@ -1218,8 +1219,15 @@ export class Scene {
             // skill whose own hit sound already is a weapon's.
             const physical = event.skill && this.locale.skill?.(event.skill)?.physical
             const weaponHit = weapon !== undefined && (event.skill
-              ? physical && !effect?.notifyOnly && !effect?.hitSound?.startsWith("_hit_")
+              ? physical && !effect?.noWeaponSound && !effect?.notifyOnly && !effect?.hitSound?.startsWith("_hit_")
               : !cast && !effect?.hitSound && !effect?.element && !effect?.notifyOnly)
+            // Palm Push Strike swings a second before it strikes: rAthena sends a blow with a damage of -1 for that. It sounds and
+            // looks like a hit, without a number or a Miss.
+            if (event.damage === -1 && !event.skill) {
+              if (weaponHit) this.#sound(hitSound(weapon), target, time)
+              playBuiltin("blow_hit", this.#follow(target), { start: time, facing: target.direction })
+              return
+            }
             if (event.damage > 0) {
               if (weaponHit) this.#sound(hitSound(weapon), target, time)
               if (target.kind === "player") {
@@ -1328,7 +1336,7 @@ export class Scene {
         if (effect?.falcon && source && target !== source && target) this.#sendFalcon(source, target.anchorPoint(this.heightAt, now), now)
         if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now + (effect.quakeDelay ?? 0))
         if (!effect?.soundAtCaster || this.#onceFx(`c:${event.source}:${event.skill}`, now, 240)) {
-          this.#sound(skillSound(event.skill), effect?.soundAtCaster ? source ?? target : target ?? (unit ? this.#worldOf(unit) : source), now)
+          this.#skillSounds(event.skill, effect?.soundAtCaster ? source ?? target : target ?? (unit ? this.#worldOf(unit) : source), now)
         }
         break
       }
@@ -1454,13 +1462,13 @@ export class Scene {
         this.#tag(actor)
         break
       }
-      // Root (Blade Stop): the two face each other and stand locked in their fighting stance until it ends.
+      // Root (Blade Stop): the two stand still and dark, each as they were, until it ends.
       case "bladeStop": {
         const source = this.actors.get(event.source)
         const target = this.actors.get(event.target)
         if (!source || !target) break
-        source.lock(event.active, target.position(now), now)
-        target.lock(event.active, source.position(now), now)
+        source.lock(event.active, now)
+        target.lock(event.active, now)
         break
       }
       // A wedding's celebration over a character (Bifrost's drawing of it: hearts and petals).
@@ -1803,6 +1811,15 @@ export class Scene {
     const point = Array.isArray(where) ? where : where.anchorPoint(this.heightAt, now)
     const { volume, pan } = this.#hear(point, now)
     this.audio.play(file, { volume: volume * share, pan, priority: where?.self ? "high" : "normal" })
+  }
+
+  // The sound of a skill, which may come a moment after it (`soundDelay`), and the others it makes (`sounds`: milliseconds, file).
+  #skillSounds(skill, where, now) {
+    const { soundDelay = 0, sounds = [] } = skillLook(skill) ?? {}
+    for (const [wait, file] of [[soundDelay, skillSound(skill)], ...sounds.map(([after, name]) => [after, `${name}.wav`])]) {
+      if (wait > 0) this.later.push({ at: now + wait, run: time => this.#sound(file, where, time) })
+      else this.#sound(file, where, now)
+    }
   }
 
   // A player's cry: when they fall, or when they are hurt (then not more often than every so often).

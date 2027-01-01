@@ -287,9 +287,26 @@ test("Monk/Champion normal attacks slice frames 0..4 instead of playing all 15 c
   }
   assert.deepEqual(shown(272, 10), ["skill", 5]) // Raging Quadruple Blow
   assert.deepEqual([shown(267, 10), shown(267, 1000)], [["skill", 3], ["skill", 4]]) // Throw Spirit Sphere
-  assert.deepEqual([shown(263, 10), shown(263, 570)], [["attack3", 0], ["attack3", 7]]) // Raging Trifecta Blow
+  assert.deepEqual([shown(263, 10), shown(263, 370)], [["attack3", 0], ["attack3", 7]]) // Raging Trifecta Blow
   assert.deepEqual([shown(273, 400)[0], shown(266, 1200)[0]], ["idle", "ready"])
   assert.deepEqual(shown(undefined, 10), ["attack", 0], "a plain blow has no pose left over")
+
+  // Blade Stop shows one picture, and keeps it, dark, while the two hold each other.
+  champ.setState("idle", 600)
+  champ.skillMotion(600, { skill: 269 })
+  champ.lock(true, 700)
+  champ.position(9000)
+  const [held] = champ.quads(camera, () => 0, 9000)
+  assert.deepEqual([champ.action, held.rect.idx, held.color[0]], ["skill", 3, 0.25])
+  champ.lock(false, 9100)
+  assert.equal(champ.action, "idle")
+
+  // Snap leaves two afterimages that fade, and nothing of them stays.
+  champ.setState("idle", 9200)
+  const figures = now => { champ.position(now); return champ.quads(camera, () => 0, now).length }
+  champ.dashTo({ x: 6, y: 0 }, 9300)
+  assert.deepEqual([9310, 9340, 9420, 9600, 10000].map(figures), [1, 2, 3, 3, 1])
+  champ.teleport({ x: 0, y: 0 }, 10000)
 
   // Chain Crush Combo turns the figure golden for a while.
   champ.setState("idle", 900)

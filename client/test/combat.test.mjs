@@ -487,6 +487,38 @@ test("blue lightning flickers round a Monk as long as Fury or Steel Body lasts",
   }
 })
 
+test("the first swing of Palm Push Strike is a hit without a number or a Miss", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  scene.damage = { ready: true, miss: () => assert.fail("no Miss"), hit: () => assert.fail("no number") }
+  scene.handle({ type: "attack", source: 1, target: 2, damage: -1, hits: 1, attackMotion: 200 }, 1000)
+  const due = scene.later.splice(0)
+  assert.ok(due.length > 0)
+  for (const { at, run } of due) run(at)
+  assert.ok(scene.effects.playing.some(effect => effect.name === "blow_hit"))
+})
+
+test("a skill can make its sound later and more than one, and some make none", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  const heard = []
+  scene.audio = { unlocked: true, play: file => heard.push(file) }
+  const use = (skill, now) => {
+    heard.length = 0
+    scene.handle({ type: "skillEffect", skill, source: 1, target: 1, ok: true, amount: 0 }, now)
+    return heard.length
+  }
+  assert.deepEqual([261, 264, 269, 401].map((skill, index) => use(skill, 1000 + index * 1000)), [0, 0, 0, 0])
+  assert.equal(use(268, 6000), 2, "Steel Body")
+  heard.length = 0
+  scene.handle({ type: "attack", source: 1, target: 2, skill: 371, damage: 0, hits: 1, attackMotion: 200 }, 8000)
+  assert.equal(heard.length, 0)
+  assert.ok(scene.later.some(each => each.at === 8083), "Tiger Knuckle Fist")
+  scene.later.length = 0
+  scene.handle({ type: "attack", source: 1, target: 2, skill: 263, damage: 0, hits: 3, attackMotion: 200 }, 9000)
+  assert.deepEqual([9167, 9333, 9500].map(at => scene.later.some(each => each.at === at)), [true, true, true], "Raging Trifecta Blow")
+})
+
 test("Asura Strike: a cast without a delay shows the characters, they move with the caster, and the fighting stance follows", async t => {
   const { scene } = skillScene(t)
   scene.locale = { skill: () => undefined, weaponKind: () => 0 }
