@@ -161,7 +161,7 @@ export class Scene {
     this.#makeRenderers()
     this.effects = new Effects(gl, assets)
     this.mapEffects = new MapEffects(this.effects)
-    this.playedEffects = new PlayedEffects(this.effects, { present: actor => this.actors.get(actor.id) === actor })
+    this.playedEffects = new PlayedEffects(this.effects, { present: actor => this.actors.get(actor.id) === actor, ground: (x, z) => (this.gat ? sampleAltitude(this.gat, x, -z) : 0) })
     // How the world is drawn; the page sets it from the Options window (setDisplay).
     /** @type {Record<string, any>} */
     this.display = { ...defaultDisplay }

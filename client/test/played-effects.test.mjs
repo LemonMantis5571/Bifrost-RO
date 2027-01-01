@@ -22,7 +22,7 @@ function seeded(seed) {
 
 // One effect at the middle of the world, on a character that faces north unless `heading` says otherwise. `at(ticks)` gives what is
 // drawn so many ticks after it was shown.
-function played(id, { heading = 0, place = () => [0, 0, 0], random = seeded(5), on = undefined, present = undefined } = {}) {
+function played(id, { heading = 0, place = () => [0, 0, 0], random = seeded(5), on = undefined, present = undefined, ground = undefined } = {}) {
   const used = new Set()
   const effects = {
     picture: file => { used.add(`texture/effect/${file}`); return file },
@@ -30,7 +30,7 @@ function played(id, { heading = 0, place = () => [0, 0, 0], random = seeded(5), 
     film: (quads, name, at, view, age) => quads.push({ texture: name, anchor: at, age }),
     sprite: (quads, name, at, view, look) => { used.add(`sprite/\uC774\uD329\uD2B8/${name}.spr`); quads.push({ texture: name, anchor: at, ...look }) },
   }
-  const shown = new PlayedEffects(effects, { random, present })
+  const shown = new PlayedEffects(effects, { random, present, ground })
   shown.play(id, place, { start: 1000, heading, on })
   return { shown, used, at: ticks => shown.quads(camera, 1000 + (ticks && ticks * tick + justAfter)) }
 }
@@ -829,6 +829,9 @@ test("fog takes three seconds to thicken, twice as many puffs as there are cloud
   assert.equal(fog.length, 320)
   assert.equal(alphaOf(fog), 169)
   assert.ok(fog.every(({ anchor }) => anchor[1] * 5 >= 19.9 && anchor[1] * 5 < 25))
+  const hill = played(515, { ground: x => x / 2 })
+  hill.at(0)
+  assert.ok(hill.at(1).every(({ anchor }) => Math.abs(anchor[1] - 4 - anchor[0] / 2) <= 1.01), "it goes up a hill")
   assert.deepEqual(look(515, 20).slice(1), ["252,171,143", false])
 })
 

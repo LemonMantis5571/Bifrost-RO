@@ -30,13 +30,15 @@ export class PlayedEffects {
   #brush
   #present
   #random
+  #ground
   #playing = []
 
-  // `present` says whether a character is still there. When one goes, its effects go with it.
-  constructor(effects, { present = /** @type {(actor: any) => boolean} */ (() => true), random = Math.random } = {}) {
+  // `present` says whether a character is still there. When one goes, its effects go with it. `ground` tells how high the ground is at a place.
+  constructor(effects, { present = /** @type {(actor: any) => boolean} */ (() => true), random = Math.random, ground = /** @type {undefined | ((x: number, z: number) => number)} */ (undefined) } = {}) {
     this.#brush = new Brush(effects)
     this.#present = present
     this.#random = random
+    this.#ground = ground
   }
 
   // Shows the effect `id` where `place` says, which is asked in every frame, so that it goes along with a character. `heading` is
@@ -46,7 +48,7 @@ export class PlayedEffects {
     const kind = playedEffects[id]
     if (!kind || (!kind.lasts && this.#playing.some(playing => playing.kind === kind && playing.on === on))) return
     // A map gives some of them settings, which a script cannot: they have the size and the pace of a setting that is nought.
-    const spot = { at: [...place(start)], heading, params: [0, 0, 0, 0] }
+    const spot = { at: [...place(start)], heading, params: [0, 0, 0, 0], ground: this.#ground }
     this.#playing.push({ kind, spot, on, place: kind.stays ? undefined : place, one: lightOne(kind, { brush: this.#brush, spot, now: start, random: this.#random }) })
   }
 
