@@ -79,6 +79,7 @@ const slBuff = u(0x74, 0x5f, 0xbcf4, 0xc870, 0xb9c8, 0xbc95) // Ka-skills
 const slMagic = u(0x74, 0x5f, 0xb9c8, 0xbc95) // Es-skills
 const sgRecord = u(0x74, 0x5f, 0xb4f1, 0xb85d) // Hatred of the Sun, Moon and Stars
 const slRing = u(0x74, 0x5f, 0xce58, 0xc789) // Kaupe
+const slMirror = u(0x74, 0x5f, 0xb9c8, 0xbc95, 0xbc18, 0xc0ac) // Kaite
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -408,7 +409,7 @@ export const skillEffects = {
   462: { targetShows: [543, 590], element: "holy", sound: `${fx}priest_resurrection` }, // Kaizel
   463: { targetShows: 543, element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
   464: { targetShows: 542, element: "holy", sound: `${fx}${slRing}` }, // Kaupe
-  465: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
+  465: { targetShows: 542, element: "holy", sound: `${fx}${slMirror}` }, // Kaite
   467: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Estin
   468: { hit: "stun", hitSound: `${fx}_stun`, element: "ghost", sound: `${fx}${slMagic}` }, // Estun: stun.str and _stun.wav (ef_sl_stun)
   469: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Esma
