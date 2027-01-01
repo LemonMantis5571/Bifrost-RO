@@ -623,6 +623,7 @@ export const specialEffects = {
   127: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT2
   133: { effect: "freeze", sound: `${fx}ef_frostdiver` }, // EF_FREEZE
   134: { effect: "freeze", sound: `${fx}ef_frostdiver` }, // EF_FREEZED
+  135: { effect: "icecrash", drop: 0 }, // EF_ICECRASH
   136: { effect: "slowp", sound: `${fx}priest_slowpoison` }, // EF_SLOWPOISON
   141: { effect: "pneuma1" }, // EF_PNEUMA
   142: { effect: "earthhit", sound: `${fx}wizard_earthspike` }, // EF_HEAVENSDRIVE
