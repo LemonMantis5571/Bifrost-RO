@@ -820,6 +820,7 @@ const likePlayers = {
   8204: 356, // Parrying
   8205: 252, // Reflect Shield
   8206: 359, // Frenzy
+  8207: 46, // Double Strafe
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
