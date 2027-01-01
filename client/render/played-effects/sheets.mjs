@@ -1,5 +1,5 @@
 // The marks that lie under a character and the walls that stand about it (client/render/played-effects.mjs).
-import { moved } from "../brush.mjs"
+import { moved, turned } from "../brush.mjs"
 
 // A mark that lies two units above the ground, `size` units from its middle to its sides.
 const target = "lockon128.tga"
@@ -25,5 +25,20 @@ export const sheets = {
     lasts: 250,
     pictures: ["fire_ivy.bmp"],
     draw: (brush, { at }, state, ticks) => brush.hung("fire_ivy.bmp", moved(at, 0, 5 + ticks / 10), 3.5, 3.5, { color: [255, 255, 255, 254], blend: [5, 2], upright: true }),
+  },
+  // EF_GLASSWALL: its film, and four high walls about the character that grow lower and higher again, for more than two minutes.
+  13: {
+    lasts: 9999,
+    pictures: ["ring_blue.tga"],
+    films: ["safetywall"],
+    draw(brush, { at, heading = 180 }, state, ticks) {
+      const pace = ticks % 100, height = 40 - Math.min(pace, 100 - pace) / 4
+      brush.film("safetywall", at, ticks)
+      for (const [turn, out, wide] of [[0, 2.6, 3], [90, 3, 2.6], [180, 2.6, 3], [270, 3, 2.6]]) {
+        const way = turned(heading + turn), corner = (side, up) => moved(at, Math.sin(way) * out + Math.cos(way) * side, up, Math.cos(way) * out - Math.sin(way) * side)
+        const alpha = Math.min(180, 30 * (ticks + 1), 30 * (9999 - ticks))
+        brush.panel("ring_blue.tga", [...corner(-wide, height), ...corner(wide, height), ...corner(-wide, 0), ...corner(wide, 0)], { at, color: [255, 255, 255, alpha], over: true })
+      }
+    },
   },
 }

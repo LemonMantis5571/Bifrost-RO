@@ -511,6 +511,17 @@ test("the flame of a Fire Ivy rises from five to thirty units above the ground",
   assert.equal(at(251).length, 0)
 })
 
+test("a Safety Wall is its film within four walls", () => {
+  const { at } = played(13)
+  const walls = ticks => at(ticks).filter(({ corners }) => corners)
+  assert.deepEqual(textures(at(5)), ["ring_blue.tga", "safetywall"])
+  assert.equal(walls(5).length, 4)
+  near(topOf(walls(0)), 40)
+  near(topOf(walls(50)), 27.5)
+  assert.deepEqual([0, 3, 50].map(ticks => alphaOf(walls(ticks))), [30, 120, 180])
+  for (const { corners } of walls(5)) near(Math.hypot(corners[6], corners[8]) * 5, Math.hypot(3, 2.6))
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
