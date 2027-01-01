@@ -35,6 +35,8 @@ const films = {
   210: ["fruit", [0, heal]],
   244: [word(0xb9e4, 0xc9c1, 0xb85c, 0xb4dc), [0, "effect/sage_magic rod"]],
   245: ["holy_cross", [0, "effect/cru_holy cross"]],
+  256: ["enc_ice", [10, "_enemy_hit_wind1"]],
+  258: ["enc_earth", [10, "_enemy_hit_wind1"]],
   372: ["devil"],
 }
 

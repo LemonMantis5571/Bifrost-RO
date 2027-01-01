@@ -685,6 +685,8 @@ export const specialEffects = {
   251: { effect: "devotion" }, // EF_DEVOTION
   252: { builtin: "reflect_shield" }, // EF_REFLECTSHIELD
   254: { builtin: "steelbody", sound: `${fx}${monSteel}`, quake: 0.3 }, // EF_STEELBODY
+  256: { effect: "enc_ice", drop: 0, soundsLater: [[167, "_enemy_hit_wind1"]] }, // EF_FROSTWEAPON
+  258: { effect: "enc_earth", drop: 0, soundsLater: [[167, "_enemy_hit_wind1"]] }, // EF_SEISMICWEAPON
   328: { builtin: "asura_monk", sound: `${fx}ef_beginspell` }, // EF_BEGINASURA
   334: { effect: "mentalbreak", sound: `${fx}_blind` }, // EF_BLIND
   335: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISON
