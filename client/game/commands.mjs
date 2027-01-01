@@ -245,10 +245,13 @@ export function createCommands({
         session.whisperBlockAll(true)
         return true
       case "savechat": {
+        // The day by the player's own clock, as the lines tell their time. toISOString gives the day in UTC.
+        const now = new Date()
+        const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, "0")).join("-")
         const lines = state.chat.map(entry => `[${new Date(entry.time).toLocaleTimeString()}] ${entry.from ? `${entry.from}: ` : entry.to ? `> ${entry.to}: ` : ""}${itemLinkText(entry.text, locale)}`)
         const link = Object.assign(document.createElement("a"), {
           href: URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain" })),
-          download: `chat-${state.self.name || "bifrost"}-${new Date().toISOString().slice(0, 10)}.txt`,
+          download: `chat-${state.self.name || "bifrost"}-${day}.txt`,
         })
         link.click()
         setTimeout(() => URL.revokeObjectURL(link.href), 1000)

@@ -95,3 +95,18 @@ test("/guild opens the window, founds a guild, and refuses a second one", () => 
   assert.deepEqual(sent, [["guildCreate", "Odin"]])
   assert.deepEqual(told, [ui.guild.createFailed[1]])
 })
+
+test("/savechat names its file after the player's own day, which in the Americas ends hours after the one in UTC", t => {
+  const zone = process.env.TZ
+  process.env.TZ = "America/El_Salvador"
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  // Half past eight in the evening of New Year's Eve, when it is already 2027 in UTC.
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.UTC(2027, 0, 1, 2, 30) })
+  const links = []
+  const create = document.createElement
+  t.mock.method(document, "createElement", tag => { const node = create(tag); if (tag === "a") links.push(node); return node })
+  const { type, told } = game()
+  type("/savechat")
+  assert.deepEqual(links.map(link => /** @type {any} */ (link).download), ["chat-Me-2026-12-31.txt"])
+  assert.deepEqual(told, [ui.commands.chatSaved])
+})
