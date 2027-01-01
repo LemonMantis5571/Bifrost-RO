@@ -3,6 +3,7 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "node:test"
 import { Node } from "./support/page.mjs"
+import { turn } from "./support/parts.mjs"
 import { createScreens } from "../ui/screens.mjs"
 import { ui } from "../strings.mjs"
 
@@ -118,4 +119,24 @@ test("the Original look makes a character in its own window, which a refusal lea
   assert.deepEqual(made, [["Veteran", { sex: "Female", hair: 1, hairColor: 0 }]])
   screens.showCharacters([], true, "Taken.", 9, "Female")
   assert.deepEqual([makeWindow.hidden, name.value], [false, "Veteran"])
+})
+
+test("a hair style that arrives late is not painted over the one chosen after it", async () => {
+  const drawn = []
+  let arrive = () => {}
+  const { screens, press } = open({
+    portrait: (canvas, { hair }) => {
+      if (!/^portrait/.test(canvas.className)) return undefined
+      drawn.push(hair)
+      return new Promise(resolve => { arrive = () => resolve(undefined) })
+    },
+  })
+  screens.showCharacters([], true, "", 9)
+  await turn()
+  for (let step = 0; step < 3; step++) press(words.nextStyle)
+  await turn()
+  assert.deepEqual(drawn, [1], "the next one waits for the first")
+  arrive()
+  await turn()
+  assert.deepEqual(drawn, [1, 4], "the styles passed by are left out")
 })

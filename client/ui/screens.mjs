@@ -327,10 +327,21 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
     }
     for (const button of styles.children) button.setAttribute("aria-checked", String(Number(button.dataset.hair) === makeLook.hair))
     for (const button of [...newColors.children, ...colors.children]) button.setAttribute("aria-checked", String(Number(button.dataset.color) === makeLook.hairColor))
+    drawModels()
+  }
+
+  // Draws the models one look at a time. A hair style whose sprite takes long to arrive would otherwise be painted
+  // over the one chosen after it; the looks passed by meanwhile are left out.
+  let drawn = Promise.resolve()
+  let wanted
+  function drawModels() {
     const novice = { job: 0, ...makeLook }
-    portrait(newModel, novice, makeDirection)
-    portrait(makeModel, novice, makeDirection)
-    portrait(makeNovice, novice, 0)
+    const direction = makeDirection
+    wanted = novice
+    drawn = drawn.then(async () => {
+      if (wanted !== novice) return
+      await Promise.all([portrait(newModel, novice, direction), portrait(makeModel, novice, direction), portrait(makeNovice, novice, 0)])
+    })
   }
 
   // Opens the place to make a character: the Original look's window, or the form in the card in place of the list.
