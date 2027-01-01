@@ -31,6 +31,7 @@ const alike = [
   [8234, 30], // Decrease AGI
   [8236, 76], // Lex Divina
   [8238, 73], // Kyrie Eleison
+  [8239, 34], // Blessing
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
