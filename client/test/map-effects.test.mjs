@@ -364,6 +364,21 @@ test("spray rises out of the ground in the colour the map's digits say", () => {
   assert.deepEqual(specks[0].color.slice(0, 3).map(value => Math.round(value * 255)), [84, 125, 141])
 })
 
+test("an older waterfall is four sheets that run down, with spray at its foot", () => {
+  const width = id => { const [{ corners }] = placed(id).at(0).filter(({ texture }) => texture.startsWith("waterfall")); return Math.round(Math.hypot(corners[0] - corners[3], corners[2] - corners[5]) * 5) }
+  const { at } = placed(349, {}, seeded(3))
+  const water = ticks => at(ticks).filter(({ texture }) => texture.startsWith("waterfall"))
+  assert.deepEqual([water(0).length, water(33).length], [16, 20])
+  for (const ticks of [0, 33, 79, 200]) {
+    const heights = water(ticks).flatMap(({ corners }) => [corners[1], corners[7]])
+    assert.ok(Math.min(...heights) >= 0 && Math.max(...heights) <= 40 + 1e-9, "it always begins and ends in the same place")
+  }
+  assert.ok(at(200).some(({ texture }) => texture === "freeze_a_small.bmp"))
+  const lower = placed(349, { params: [20, 0, 0, 0] }).at(0).filter(({ texture }) => texture.startsWith("waterfall"))
+  assert.ok(Math.max(...lower.map(({ corners }) => corners[1])) <= 20 + 1e-9)
+  // OLD
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

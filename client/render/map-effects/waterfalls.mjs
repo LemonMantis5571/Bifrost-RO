@@ -60,6 +60,45 @@ function drawSpray(brush, at, specks, color, scale = 1) {
   }
 }
 
+// An older waterfall: four sheets one behind another, each five rows of 40 units high, which run down at their own pace with one of
+// three pictures after another (`rises`: up). The pictures hang upside down, as in the original. The setting, if it is over ten, makes it lower: 20 halves it.
+const rows = 5, rowHeight = 40
+function sheets(brush, at, { pictures, ticks, paces, width, apart, across, squeeze = 1, rises = false, color, over = false }) {
+  paces.forEach((pace, sheet) => {
+    const cycle = ticks % (pace * 3) / pace
+    const shown = rises ? 1 - cycle % 1 : cycle % 1
+    const half = width(sheet) / 2
+    const point = (along, up) => (across ? moved(at, apart(sheet), up * squeeze, along) : moved(at, along, up * squeeze, apart(sheet)))
+    for (let row = 0; row < rows; row++) {
+      // The lowest row shows what has not yet run out below, and the highest what has come in above.
+      const low = row === 0 ? 0 : (row - shown) * rowHeight, high = row === rows - 1 ? (rows - 1) * rowHeight : (row + 1 - shown) * rowHeight
+      if (high <= low) continue
+      const top = row === rows - 1 ? shown : 1, bottom = row === 0 ? shown : 0
+      const step = Math.floor(cycle)
+      const picture = pictures[(row % 3 + (rises ? 3 - step : step)) % 3]
+      brush.panel(picture, [...point(-half, high), ...point(half, high), ...point(-half, low), ...point(half, low)], { at, color, over, uvs: [0, top, 1, top, 0, bottom, 1, bottom] })
+    }
+  })
+}
+const water = number => [1, 2, 3].map(film => `waterfall${number}${film}.tga`)
+
+/** @returns {import("../map-effects.mjs").Kind} */
+function old({ small = false, across = false, dark = false } = {}) {
+  const pictures = water(dark ? 3 : 1)
+  return {
+    pictures: [...pictures, frost, drops],
+    light: (spot, random) => spray(random, small ? 320 : 640, { turn: across ? 90 : 0, wide: small ? 25 : 45 }),
+    step: (specks, random) => drift(specks, random),
+    draw(brush, { at, params: [lower] }, specks, ticks) {
+      sheets(brush, at, {
+        pictures, ticks, across, over: true, color: [255, 255, 255, 80], squeeze: lower > 10 ? 10 / lower : 1,
+        paces: [80, 67, 54, 41], width: sheet => (small ? 18 : 36) + sheet, apart: sheet => sheet - 1,
+      })
+      drawSpray(brush, at, specks, clear)
+    },
+  }
+}
+
 /** @type {Record<number, import("../map-effects.mjs").Kind>} */
 export const waterfalls = {
   // EF_WATERFALL_ANI, in the fields of Brasilis and the forest of Malaya. The settings are its width, 20 units at the least, and
@@ -101,5 +140,7 @@ export const waterfalls = {
       drawSpray(brush, at, specks, tint(digits), Math.max(10, size) / 10)
     },
   },
+  // EF_WATERFALL, on the trunk of Yggdrasil and in Nidhoggur's nest.
+  349: old(),
   // END
 }
