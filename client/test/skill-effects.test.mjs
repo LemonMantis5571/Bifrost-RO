@@ -10,6 +10,7 @@ const alike = [
   [8203, 62], // Bowling Bash
   [8204, 356], // Parrying
   [8205, 252], // Reflect Shield
+  [8206, 359], // Frenzy
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
