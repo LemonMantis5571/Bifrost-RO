@@ -24,5 +24,7 @@ export const beams = {
   322: shaft({ widths: [4, 6, 8, 4], alpha: 40, height: 300, back: 70 }),
   // EF_FORESTLIGHT3, in the same places and half as wide.
   323: shaft({ widths: [1, 1.5, 2, 1], alpha: 30, height: 300, back: 70 }),
+  // EF_FORESTLIGHT4, short ones, over Glast Heim and in Umbala.
+  324: shaft({ widths: [2, 3, 4, 2], alpha: 25, height: 60, back: 15 }),
   // END
 }
