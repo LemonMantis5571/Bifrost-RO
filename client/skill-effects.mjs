@@ -78,6 +78,7 @@ const tkJump = u(0x74, 0x5f, 0xc810, 0xd504) // High Jump
 const slBuff = u(0x74, 0x5f, 0xbcf4, 0xc870, 0xb9c8, 0xbc95) // Ka-skills
 const slMagic = u(0x74, 0x5f, 0xb9c8, 0xbc95) // Es-skills
 const sgRecord = u(0x74, 0x5f, 0xb4f1, 0xb85d) // Hatred of the Sun, Moon and Stars
+const slRing = u(0x74, 0x5f, 0xce58, 0xc789) // Kaupe
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -406,7 +407,7 @@ export const skillEffects = {
   494: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // 1st Job Spirit
   462: { targetShows: [543, 590], element: "holy", sound: `${fx}priest_resurrection` }, // Kaizel
   463: { targetShows: 543, element: "holy", sound: `${fx}${slBuff}` }, // Kaahi
-  464: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaupe
+  464: { targetShows: 542, element: "holy", sound: `${fx}${slRing}` }, // Kaupe
   465: { target: "gloria", element: "holy", sound: `${fx}${slBuff}` }, // Kaite
   467: { hit: "holyhit", element: "ghost", sound: `${fx}${slMagic}` }, // Estin
   468: { hit: "stun", hitSound: `${fx}_stun`, element: "ghost", sound: `${fx}${slMagic}` }, // Estun: stun.str and _stun.wav (ef_sl_stun)
@@ -780,6 +781,7 @@ export const specialEffects = {
   505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE
   518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
   521: { tint: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 } }, // EF_DOUBLECASTBODY
+  542: { tint: { color: [255, 255, 255], to: [113, 113, 255], lasts: 2517 } }, // EF_BLUEBODY: it deepens up to 50 of 255, which is made as strong as the flicker of Madness Canceller
   543: { drawn: true }, // EF_HATED
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart

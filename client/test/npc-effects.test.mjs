@@ -146,6 +146,7 @@ const colours = {
   500: { color: [0, 0, 255], lasts: 517, every: 2 },
   505: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 },
   521: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 },
+  542: { color: [255, 255, 255], to: [113, 113, 255], lasts: 2517 },
   599: { color: [250, 250, 100], after: 83, lasts: 350, every: 2 },
   625: { color: [198, 198, 255], lasts: 1000, every: 4 },
   626: { color: [255, 198, 198], lasts: 1000, every: 4 },
