@@ -275,12 +275,12 @@ export const skillEffects = {
   262: { selfBuiltin: "absorb", sound: `${fx}${monAbsorb}` }, // Absorb Spirit Sphere
   263: { atOnce: true, selfBuiltin: "trifecta_lines", hitBuiltin: "blow_hit", sounds: [[167, `${fx}ef_hit2`], [333, `${fx}ef_hit4`], [500, `${fx}ef_hit2`]] }, // Raging Trifecta Blow / Triple Attack
   264: {}, // Snap: no effect and no sound, only afterimages (actor.mjs)
-  266: { targetBuiltin: "occult_hit", noWeaponSound: true, hitBuiltin: "blow_hit", sound: `${fx}${monOccult}` }, // Occult Impaction
+  266: { targetBuiltin: "occult_hit", noWeaponSound: true, hitBuiltin: "blow_hit", hitSounds: spellHits, sound: `${fx}${monOccult}` }, // Occult Impaction
   267: { projectile: "projectile_spirit", hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monThrow}` }, // Throw Spirit Sphere
   268: { selfBuiltin: "golden_waves_slow", sound: `${fx}${monSteel}`, sounds: [[0, `${fx}${monFinish}`]], quake: 0.3 }, // Mental Strength / Steel Body
   269: {}, // Root / Blade Stop
   270: { selfBuiltin: "golden_waves_slow", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
-  271: { atOnce: true, noAura: true, noGenericHit: true, castBuiltin: "asura", targetBuiltin: "asura_hit", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
+  271: { atOnce: true, noAura: true, noGenericHit: true, noWeaponSound: true, hitSounds: spellHits, castBuiltin: "asura", targetBuiltin: "asura_hit", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
   272: { atOnce: true, selfBuiltin: "golden_waves", targetBuiltin: "chain_hit", attackTarget: "\uC5F0\uD658", hitBuiltin: "blow_hit", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
   273: { atOnce: true, total: true, selfBuiltin: "thrust_waves", hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
   // ---- Sage / Professor ----
@@ -331,7 +331,7 @@ export const skillEffects = {
   367: { targetBuiltin: "pressure_cross", element: "holy", sound: `${fx}${paPressure}`, hitDelay: 500, noGenericHit: true }, // Gloria Domini / Pressure
   368: { selfBuiltin: "martyr_wave", element: "holy", sound: `${fx}${paSacrifice}` }, // Martyr's Reckoning / Sacrifice
   369: { element: "holy", sound: `${fx}${paGospel}` }, // Battle Chant / Gospel
-  370: { targetBuiltin: "palm_hit", targetTint: { from: 150, until: 500, tint: [1, 0.47, 0.2] }, hitBuiltin: "blow_hit", sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
+  370: { targetBuiltin: "palm_hit", targetTint: { from: 150, until: 500, tint: [1, 0.47, 0.2] }, noWeaponSound: true, hitBuiltin: "blow_hit", hitSounds: spellHits, sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
   371: { atOnce: true, total: true, selfBuiltin: "tiger_waves", selfFlash: 450, hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, soundDelay: 83, quake: 0.25 }, // Tiger Knuckle Fist
   372: { selfBuiltin: "crush_waves", selfTint: { from: 333, until: 1667, tint: [1, 1, 0.59] }, hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monCrush}`, soundDelay: 733, quake: 0.25, quakeDelay: 733 }, // Chain Crush Combo
   373: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion

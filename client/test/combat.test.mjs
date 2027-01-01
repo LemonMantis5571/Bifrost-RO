@@ -512,6 +512,21 @@ test("Raging Thrust and Tiger Knuckle Fist show the yellow total for one hit, an
   assert.deepEqual([273, 371, 271, 266].map(totals), [[500], [500], [], []])
 })
 
+test("Asura Strike, Occult Impaction and Palm Push Strike land with a smack, and the combo skills with the fist", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => ({ physical: true }), weaponKind: () => 0 }
+  const landing = skill => {
+    const heard = []
+    scene.audio = { unlocked: true, play: file => heard.push(file) }
+    scene.later.length = 0
+    scene.handle({ type: "attack", source: 1, target: 2, skill, damage: 500, hits: 1, attackMotion: 200 }, 1000)
+    for (const { at, run } of scene.later.splice(0)) run(at)
+    return [heard.some(file => /^_enemy_hit_normal[1-4]\.wav$/.test(file)), heard.some(file => file.startsWith("_hit_fist"))]
+  }
+  for (const skill of [266, 271, 370]) assert.deepEqual(landing(skill), [true, false], `${skill}`)
+  for (const skill of [263, 267, 272, 273, 371, 372]) assert.deepEqual(landing(skill), [false, true], `${skill}`)
+})
+
 test("a skill can make its sound later and more than one, and some make none", t => {
   const { scene } = skillScene(t)
   scene.locale = { skill: () => undefined, weaponKind: () => 0 }
