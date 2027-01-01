@@ -368,6 +368,7 @@ test("players of level 99 have the blue aura, unless they hide or have fallen; n
   const quads = scene.effects.levelAuraQuads(feet, scene.camera, 1000)
   assert.ok(quads.length > 20, "the star, the flames and the rising lights")
   assert.ok(quads.every(quad => quad.corners.every(Number.isFinite)))
+  assert.equal(scene.effects.levelAuraQuads(feet, scene.camera, 1000, { simple: true }).length, 1, "/aura leaves the star")
   assert.deepEqual(scene.effects.levelAuraQuads([[1000, 0, 1000]], scene.camera, 1000), [], "nothing is drawn far out of sight")
 })
 

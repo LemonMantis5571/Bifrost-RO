@@ -328,6 +328,7 @@ export function createCommands({
         if (state.chatRoom) session.chatRoomLeave()
         else tell(ui.chatRoom.none)
         return true
+      case "aura":
       case "camera":
       case "loginout":
       case "miss":

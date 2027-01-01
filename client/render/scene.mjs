@@ -199,6 +199,8 @@ export class Scene {
     this.selfLevel = 0
     // The original client's /miss (client/toggles.mjs).
     this.showsMiss = true
+    // And its /aura.
+    this.simpleAura = false
     this.onSign = undefined
     this.corpses = []
     this.groundItems = new Map()
@@ -2387,7 +2389,7 @@ export class Scene {
     this.effects.renderer.draw(this.camera, this.effects.marks(now))
     if (this.gat) this.effects.renderer.draw(this.camera, this.#rings(now))
     this.effects.renderer.draw(this.camera, this.effects.portalQuads(this.camera, now))
-    this.effects.renderer.draw(this.camera, this.effects.levelAuraQuads(this.auraFeet(now), this.camera, now))
+    this.effects.renderer.draw(this.camera, this.effects.levelAuraQuads(this.auraFeet(now), this.camera, now, { simple: this.simpleAura || this.effects.clarity === "minimal" }))
     const effects = this.effects.quads(this.camera, now)
     // Partition effect quads in a single pass instead of filtering the array three times per frame.
     const underfoot = []

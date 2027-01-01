@@ -8,14 +8,15 @@
 //   /skillfail  the chat says why a skill failed (on at first);
 //   /notalkmsg  what is said out loud stays over the heads and out of the chat window (off at first), and with
 //   /notalkmsg2 so does the guild's chat;
-//   /camera     the wheel and a pinch bring the camera closer and farther (on at first).
+//   /camera     the wheel and a pinch bring the camera closer and farther (on at first);
+//   /aura       the aura of level 99 is drawn simpler, as only its star on the ground (off at first).
 // The look of names and monster bars is set on the page's root element (data-showname, data-monsterhp) for the
 // style sheet; the others are read where they matter, or followed with `watch`.
 
 import { preferences } from "./preferences.mjs"
 const storageKey = "bifrost.toggles"
 
-export const defaultToggles = Object.freeze({ loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true })
+export const defaultToggles = Object.freeze({ loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true, aura: false })
 
 export function readToggles(storage = preferences) {
   const toggles = { ...defaultToggles }

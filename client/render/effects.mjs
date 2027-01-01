@@ -828,8 +828,9 @@ export class Effects {
 
   // The blue light of a character at the highest level (EF_LEVEL99, EF_LEVEL99_2 and EF_LEVEL99_3): a star that turns on the
   // ground, flames of light round the legs and small lights that rise past the body. The original client builds it in its
-  // program from these pictures, and so does Bifrost. `feet` are the places of those who have it.
-  levelAuraQuads(feet, camera, now) {
+  // program from these pictures, and so does Bifrost. `feet` are the places of those who have it. The simple aura
+  // (/aura, for a computer that has enough to do in a crowd) is the star alone.
+  levelAuraQuads(feet, camera, now, { simple = false } = {}) {
     const quads = []
     const star = this.#effectTex("pikapika2.bmp"), flames = this.#effectTex("ring_blue.tga"), light = this.#effectTex("freezing_circle.bmp")
     for (const [index, origin] of feet.entries()) {
@@ -842,6 +843,7 @@ export class Effects {
           corners: [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)],
         })
       }
+      if (simple) continue
       for (const [turn, high, wide] of [[0.0011, 1.15, 0.95], [-0.0016, 0.8, 1.2]]) {
         this.#emitCylinder(quads, origin, flames, {
           bottomRadius: 0.55, topRadius: wide, height: high * (1 + 0.12 * Math.sin(now * 0.006 + high)), spin: now * turn, sides: 12, color: [0.6, 0.75, 1, 0.26],

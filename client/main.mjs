@@ -183,7 +183,8 @@ async function start() {
 
   const tell = text => state.addChat({ channel: "system", text })
   tellFeedback({ state, scene, toggles, windows, tell })
-  toggles.watch(({ miss, camera }) => {
+  toggles.watch(({ miss, camera, aura }) => {
+    scene.simpleAura = aura
     scene.showsMiss = miss
     scene.camera.zooms = camera
   })
