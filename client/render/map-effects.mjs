@@ -98,7 +98,8 @@ export class MapEffects {
     if (away >= reach) return
     // The spots of a map do not all light up in the same moment.
     if (entry.next === undefined) {
-      entry.every = Math.max(1, kind.scattered ? spot.delay * (0.95 + this.#random() * 0.1) : spot.delay)
+      // No more often than lets each one end before there are too many, or they would all come and go together.
+      entry.every = Math.max(1, kind.lasts / mostAtOnce, kind.scattered ? spot.delay * (0.95 + this.#random() * 0.1) : spot.delay)
       entry.next = now + Math.floor(this.#random() * (kind.scattered ? entry.every : 24)) * tickMs
     }
     if (now < entry.next || entry.lit.length >= mostAtOnce) return

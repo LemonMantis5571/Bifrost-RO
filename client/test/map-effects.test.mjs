@@ -510,6 +510,15 @@ test("a wind is rings that turn, slope down and out, and come and go", () => {
   assert.ok(Math.abs(later[6] - at(300)[0].corners[6]) < 1e-6)
 })
 
+test("a spot that is lit all the time keeps as many as it can, a little apart", () => {
+  const { at } = placed(109, { delay: 1 })
+  const ages = new Set()
+  for (let ticks = 0; ticks <= 1300; ticks += 10) ages.add(at(ticks).length)
+  assert.ok(Math.max(...ages) <= 12)
+  const now = at(1310).map(({ age }) => age).sort((a, b) => a - b)
+  assert.ok(now.length >= 10 && now.every((age, index) => index === 0 || age - now[index - 1] >= 49 * tick), "one every 50 ticks")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
