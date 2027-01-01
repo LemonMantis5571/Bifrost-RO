@@ -613,6 +613,7 @@ export const specialEffects = {
   97: { effect: "firepillarbomb", sound: `${fx}wizard_fire_pillar_b` }, // EF_FIREPILLARBOMB
   98: { builtin: "haste_rays", sound: `${fx}black_adrenalinerush_a`, soundsLater: [[500, `${fx}black_adrenalinerush_b`]] }, // EF_HASTEUP
   101: { effect: "repairweapon", drop: 0, soundsLater: [[333, `${fx}black_weapon_repair_a`], [917, `${fx}black_weapon_repair_a`]] }, // EF_REPAIRWEAPON
+  106: { effect: "blastmine", drop: 0, soundsLater: [[333, `${fx}hunter_blastmine`]] }, // EF_BLASTMINEBOMB
   107: { effect: "claymore", drop: 0, sound: `${fx}hunter_claymoretrap` }, // EF_CLAYMORE
   112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL

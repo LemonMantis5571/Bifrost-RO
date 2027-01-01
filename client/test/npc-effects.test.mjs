@@ -14,6 +14,7 @@ const heal = "_heal_effect"
 const films = {
   65: ["invenom", [0, "effect/thief_invenom"]],
   101: ["repairweapon", [20, "effect/black_weapon_repair_a"], [55, "effect/black_weapon_repair_a"]],
+  106: ["blastmine", [20, "effect/hunter_blastmine"]],
   107: ["claymore", [0, "effect/hunter_claymoretrap"]],
   124: ["venomdust", [0, "effect/assasin_poisonreact"]],
   135: ["icecrash"],
