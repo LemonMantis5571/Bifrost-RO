@@ -114,6 +114,7 @@ const drawn = {
   842: [[0, "effect/ef_beginspell"]],
   843: [[0, "effect/ef_beginspell"]],
   844: [[0, "effect/ef_beginspell"]],
+  845: [[0, "effect/ef_beginspell"]],
 }
 
 const heardOf = look => [...(look.sound ? [[0, look.sound]] : []), ...(look.soundsLater ?? [])].map(([ms, sound]) => [Math.round(ms * 60 / 1000), sound])

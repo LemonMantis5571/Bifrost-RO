@@ -301,7 +301,7 @@ export const skillEffects = {
   288: { element: "neutral", sound: `${fx}ef_beginspell`, area: true }, // Land Protector
   289: { target: strDispell, element: "neutral", sound: `${fx}sage_spell breake` }, // Dispell
   // ---- Bard / Dancer / Clown / Gypsy ----
-  306: { perform: true, sound: `${fx}${bdLullaby}` }, // Lullaby
+  306: { selfShows: 845, perform: true, sound: `${fx}${bdLullaby}` }, // Lullaby
   307: { selfShows: 842, perform: true, sound: `${fx}${bdKim}` }, // Mr. Kim A Rich Man
   308: { selfShows: 844, perform: true, sound: `${fx}${bdChaos}` }, // Eternal Chaos
   309: { selfShows: 842, perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
@@ -815,6 +815,7 @@ export const specialEffects = {
   842: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N5
   843: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N6
   844: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N7
+  845: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N8
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }
 

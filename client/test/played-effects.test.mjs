@@ -57,6 +57,7 @@ const swirls = {
   842: "255,255,0",
   843: "255,255,255",
   844: "255,0,255",
+  845: "0,255,255",
 }
 
 test("the swirl of a song glows in its own colour", () => {
