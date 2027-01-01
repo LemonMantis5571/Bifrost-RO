@@ -609,6 +609,17 @@ test("plates of light fly from the place of a blow after a moment", () => {
   assert.equal(at(81).length, 0)
 })
 
+test("eight spikes of ice shoot out of the ground where a character freezes, and fade", () => {
+  const { at } = played(28)
+  const top = ticks => topOf(at(ticks))
+  assert.equal(at(0).length, 32)
+  assert.ok(top(0) < 3)
+  assert.ok(top(19) > 15 && top(19) < 30)
+  assert.equal(top(25), top(19), "they stop after twenty ticks")
+  assert.deepEqual([20, 34].map(ticks => alphaOf(at(ticks))), [200, 100])
+  assert.equal(at(40).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
