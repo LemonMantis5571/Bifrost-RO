@@ -1,5 +1,5 @@
 // The puffs of smoke that drift off from a character (client/render/played-effects.mjs).
-import { built } from "../pieces.mjs"
+import { built, drawPieces } from "../pieces.mjs"
 import { below, turned } from "../brush.mjs"
 
 // The smoke of a chimney, as on a map (map-effects/smoke.mjs): a puff from above the character that goes up, a little to one side.
@@ -25,4 +25,16 @@ export const puffs = {
       look: { from: [Math.sin(around) * out, 0, Math.cos(around) * out], way: [0, 1, 0], speed: [speed, -speed / 80], size: (below(random, 50) + 40) / 100, roll: [0, 3] },
     }
   })),
+  // EF_VENOMDUST2: every five ticks a small purple light at its feet, for more than two minutes.
+  171: {
+    lasts: 9999,
+    light: () => [],
+    step(specks, random, tick) {
+      if (tick % 5) return
+      const speed = (below(random, 20) + 20) / 80
+      specks.push({ sort: "drift", picture: "particle3", begins: tick, lasts: 10, alpha: 70, gains: 25.4, fades: 8, look: { way: [0, 1, 0], speed: [speed, -speed / 20], size: 0.8, roll: [0, 3] } })
+      if (specks.length > 3) specks.shift()
+    },
+    draw: (brush, { at }, specks, ticks) => drawPieces(brush, at, specks, ticks),
+  },
 }

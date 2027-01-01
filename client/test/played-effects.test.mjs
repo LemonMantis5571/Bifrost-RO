@@ -464,6 +464,12 @@ test("a poison attack is a purple light every five ticks, two to seven units bes
   }
 })
 
+test("venom bubbles up from the ground for two minutes, a light every five ticks", () => {
+  const { at } = played(171)
+  for (const ticks of [20, 2000, 9900]) assert.ok([2, 3].includes(at(ticks + 3).length))
+  assert.ok(at(9903).every(({ anchor }) => anchor[1] * 5 < 6))
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
