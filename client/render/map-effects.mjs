@@ -10,6 +10,7 @@ import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { Brush } from "./map-effects/brush.mjs"
 import { beams } from "./map-effects/beams.mjs"
 import { circles } from "./map-effects/circles.mjs"
+import { emitters } from "./map-effects/emitters.mjs"
 import { films } from "./map-effects/films.mjs"
 import { fireflies } from "./map-effects/fireflies.mjs"
 import { flames } from "./map-effects/flames.mjs"
@@ -20,8 +21,11 @@ import { smoke } from "./map-effects/smoke.mjs"
 import { waterfalls } from "./map-effects/waterfalls.mjs"
 
 /**
- * @typedef {{ at: number[], params: number[], delay: number }} Spot  where one stands, in world units, and its settings
+ * @typedef {{ at: number[], params: number[], delay: number, made?: any }} Spot  where one stands, in world units, and its
+ *   settings. `made` is what the install's script for the map says of it.
  * @typedef {object} Kind  one kind of map effect
+ * @property {(table: any, nth: number) => any} [made]  finds what the map's script says of the `nth` of its kind (Locale.emitters
+ *   in i18n.mjs). One the script does not know is not there.
  * @property {number} [lasts]  how many ticks one is there; its spot lights the next one every `delay` ticks. Without it one stays.
  * @property {boolean} [scattered]  each spot keeps its own time, so that they do not all light up together
  * @property {string[]} [pictures]  the install's effect pictures it draws, loaded as soon as one is lit
@@ -32,7 +36,7 @@ import { waterfalls } from "./map-effects/waterfalls.mjs"
  */
 
 /** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, Kind>} */
-export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films, ...beams, ...pillars, ...waterfalls, ...circles }
+export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films, ...beams, ...pillars, ...waterfalls, ...circles, ...emitters }
 
 const tickMs = 1000 / 60
 // The original client lights an effect when the player is within 130 units of it. One that stays is put out a little farther
@@ -54,11 +58,21 @@ export class MapEffects {
     this.#random = random
   }
 
-  // The effects of the map just entered, as its .rsw lists them. Those Bifrost has no drawing for are left out.
-  place(placed) {
-    this.#spots = placed.filter(effect => mapEffects[effect.id]).map(effect => ({
-      kind: mapEffects[effect.id], spot: { at: effect.position, params: effect.params, delay: effect.delay }, lit: [], every: 0, next: undefined,
-    }))
+  // Whether any of these needs the table of the map's script.
+  static scripted(placed) {
+    return placed.some(({ id }) => mapEffects[id]?.made)
+  }
+
+  // The effects of the map just entered, as its .rsw lists them. Those Bifrost has no drawing for are left out. `table` is what
+  // the map's script says of them, for the kinds that need it.
+  place(placed, table = {}) {
+    const counted = {}
+    this.#spots = placed.filter(effect => mapEffects[effect.id]).map(({ id, position, params, delay }) => {
+      const nth = counted[id] ?? 0
+      counted[id] = nth + 1
+      const kind = mapEffects[id]
+      return { kind, spot: { at: position, params, delay, made: kind.made?.(table, nth) }, lit: [], every: 0, next: undefined }
+    }).filter(({ kind, spot }) => !kind.made || spot.made)
   }
 
   clear() {
@@ -66,7 +80,8 @@ export class MapEffects {
   }
 
   #light(entry, now) {
-    this.#brush.ready(entry.kind)
+    const { kind, spot } = entry
+    this.#brush.ready(kind.made ? { pictures: [spot.made.picture] } : kind)
     entry.lit.push({ since: now, stepped: 0, state: entry.kind.light?.(entry.spot, this.#random) })
   }
 

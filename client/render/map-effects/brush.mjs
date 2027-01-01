@@ -35,13 +35,14 @@ export class Brush {
   }
 
   // A picture on four corners in the world (top left, top right, bottom left, bottom right). `color` is red, green, blue and
-  // alpha, each up to 255. It is light that adds to what is behind it, or with `over` it covers that.
-  panel(file, corners, { at, color, over = false, uvs = undefined }) {
+  // alpha, each up to 255. It is light that adds to what is behind it, or with `over` it covers that, or it is mixed with that by
+  // the `blend` factors of Direct3D.
+  panel(file, corners, { at, color, over = false, blend = [5, over ? 6 : 2], uvs = undefined }) {
     const texture = color[3] > 0 && this.#effects.picture(file)
     if (!texture) return
-    const quad = { texture, corners, anchor: at, flat: true, blend: [5, over ? 6 : 2], color: color.map(value => value / 255) }
+    const quad = { texture, corners, anchor: at, flat: true, blend, color: color.map(value => value / 255) }
     if (uvs) quad.uvs = uvs
-    ;(over ? this.#over : this.#added).push(quad)
+    ;(blend[1] === 2 ? this.#added : this.#over).push(quad)
   }
 
   // A square that faces the camera, `size` units from its middle to a corner and turned by `angle` degrees.
@@ -51,6 +52,14 @@ export class Brush {
     const c = Math.cos(angle * Math.PI / 180) * half, s = Math.sin(angle * Math.PI / 180) * half
     const corner = (x, y) => [0, 1, 2].map(axis => at[axis] + view[axis * 4] * (x * c - y * s) + view[axis * 4 + 1] * (x * s + y * c))
     this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, over })
+  }
+
+  // A picture `wide` and `high` units from its middle to its sides, which faces the camera. The original client hangs what its
+  // emitters give off upside down.
+  hung(file, at, wide, high, { color, blend }) {
+    const { view } = this.camera
+    const corner = (x, y) => [0, 1, 2].map(axis => at[axis] + (view[axis * 4] * x * wide + view[axis * 4 + 1] * y * high) / RO_UNITS_PER_WORLD_UNIT)
+    this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, blend, uvs: [0, 1, 1, 1, 0, 0, 1, 0] })
   }
 
   // Has the install's pictures loaded before they are drawn, so that a film does not begin with gaps.

@@ -547,7 +547,10 @@ export class Scene {
     // read lie at the height of the last one's.
     for (const model of this.skillModels) this.#standSkillModel(model)
     for (const effect of this.effects.playing) effect.lay?.()
-    this.mapEffects.place(this.rsw.effects)
+    // What an emitter gives off is in a table of its own, which only the maps that have one need.
+    const { effects } = this.rsw
+    if (!MapEffects.scripted(effects)) this.mapEffects.place(effects)
+    else void this.locale.emitters(map).then(table => { if (this.world === world) this.mapEffects.place(effects, table) })
     // The map's own sounds. Each repeats on its own, so they start spread out, not all at once.
     this.ambient = this.rsw.sounds.filter(sound => sound.file).map(sound => {
       const cycle = (sound.cycle > 0 ? sound.cycle : 4) * 1000

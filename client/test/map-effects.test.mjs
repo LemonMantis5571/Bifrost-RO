@@ -33,7 +33,8 @@ function placed(id, more = {}, random = () => 0) {
     sprite: (quads, name, at, view, look) => { used.add(`sprite/\uC774\uD329\uD2B8/${name}.spr`); quads.push({ texture: name, anchor: at, ...look }) },
   }
   const map = new MapEffects(effects, { random })
-  map.place([{ id, position: [0, 0, 0], delay: 9999999, params: [0, 0, 0, 0], ...more }])
+  const { table, ...spot } = more
+  map.place([{ id, position: [0, 0, 0], delay: 9999999, params: [0, 0, 0, 0], ...spot }], table)
   return { map, used, at: (ticks, view = camera()) => map.quads(view, 1000 + (ticks && ticks * tick + justAfter)) }
 }
 
@@ -440,6 +441,47 @@ test("the circles of the Endless Tower are green, and so is their dust", () => {
   const quads = placed(695).at(0)
   assert.equal(quads.length, 129)
   assert.ok(quads.every(({ color: [red, green] }) => green > red))
+})
+
+// A table as server/locale/emitters.mjs makes them, of a map with one emitter. The specks rise straight up.
+const script = (more = {}) => ({
+  emitters: [0], styles: [{
+    picture: "/smoke2.bmp", blend: [9, 2], color: [5, 15, 20], most: 3, rate: [60, 60], life: [2, 2], size: [10, 10], spread: [0, 0, 0],
+    from: [0, -5, 0], to: [0, -5, 0], pull: [0, 0, 0], speed: 1, ...more,
+  }],
+})
+
+test("an emitter gives off so many specks a second, and no more than it has room for", () => {
+  const { at } = placed(974, { table: script() })
+  const counts = [0, 1, 2, 30].map(ticks => at(ticks).length)
+  assert.deepEqual(counts, [0, 2, 3, 3])
+  const [speck] = at(30)
+  assert.deepEqual([speck.texture, speck.blend], ["/smoke2.bmp", [9, 2]])
+  assert.deepEqual(speck.color.slice(0, 3), [5 / 255, 15 / 255, 20 / 255])
+  assert.deepEqual(speck.uvs, [0, 1, 1, 1, 0, 0, 1, 0], "it hangs upside down")
+  assert.ok(speck.anchor[1] * 5 > 12 && speck.anchor[1] * 5 < 13, "10 units up, and 5 a second from there")
+})
+
+test("a speck shows and fades within its life", () => {
+  const { at } = placed(974, { table: script({ most: 1 }) })
+  const alpha = ticks => Math.round((at(ticks)[0]?.color[3] ?? 0) * 255)
+  for (let ticks = 0; ticks < 59; ticks++) at(ticks)
+  assert.equal(alpha(59), 240)
+  for (let ticks = 60; ticks < 90; ticks++) at(ticks)
+  assert.ok(alpha(90) < 120 && alpha(90) > 60)
+})
+
+test("an emitter that the map's script does not know is not there", () => {
+  assert.ok(MapEffects.scripted([{ id: 974 }]))
+  assert.ok(!MapEffects.scripted([{ id: 47 }]))
+  const map = new MapEffects({ picture: file => file }, { random: () => 0 })
+  const spot = { id: 974, position: [0, 0, 0], delay: 1, params: [0, 0, 0, 0] }
+  const given = table => {
+    map.place([spot, spot, spot], table)
+    return [1000, 1000 + tick].map(now => map.quads(camera(), now).length)[1]
+  }
+  assert.equal(given({ styles: script({ most: 1 }).styles, emitters: [null, 0] }), 1)
+  assert.equal(given(undefined), 0)
 })
 
 test("a map that is left takes its effects along", () => {

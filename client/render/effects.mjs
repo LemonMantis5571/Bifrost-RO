@@ -680,9 +680,9 @@ export class Effects {
     return this.#texture(`data/texture/effect/${file}`).texture
   }
 
-  // The same for the effects of a map (map-effects.mjs).
+  // The same for the effects of a map (map-effects.mjs). A name that begins with / is one of data/texture/ itself.
   picture(file) {
-    return this.#effectTex(file)
+    return file.startsWith("/") ? this.#texture(`data/texture${file}`).texture : this.#effectTex(file)
   }
 
   // One picture of an effect sprite for the effects of a map, added to `quads`. It stands in the world at its own depth, so
