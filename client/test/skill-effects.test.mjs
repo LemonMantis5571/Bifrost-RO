@@ -6,6 +6,7 @@ import { skillLook } from "../skill-effects.mjs"
 // A mercenary's skills, each with the player's skill it looks and sounds like.
 const alike = [
   [8201, 5], // Bash
+  [8202, 7], // Magnum Break
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {

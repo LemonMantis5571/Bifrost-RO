@@ -815,6 +815,7 @@ export function useGameEffects(table) {
 /** @type {Record<number, number>} */
 const likePlayers = {
   8201: 5, // Bash
+  8202: 7, // Magnum Break
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
