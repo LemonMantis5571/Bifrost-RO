@@ -1592,3 +1592,11 @@ test("I Will Protect You shows how much it healed", t => {
   assert.deepEqual(healed, [[2, 350, false]])
   assert.deepEqual(sounds, ["_heal_effect.wav"])
 })
+
+test("I Look up to You shows how much SP it gave", t => {
+  const { scene } = skillScene(t)
+  const given = []
+  scene.damage = { ready: true, heal: (actor, amount, mana) => given.push([actor.id, amount, mana]) }
+  scene.handle({ type: "skillEffect", skill: 335, source: 1, target: 2, amount: 42, ok: true }, 100)
+  assert.deepEqual(given, [[2, 42, true]])
+})

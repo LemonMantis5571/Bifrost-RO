@@ -92,6 +92,8 @@ const arrivalEffect = 344
 const leavingFadeMs = 500
 // Skills whose "no damage" notice carries an amount of HP restored.
 const healingSkills = new Set([28, 70, 231, 334, 687])
+// Those whose notice carries an amount of SP.
+const refreshingSkills = new Set([335])
 // How far a sound carries, in cells, and how far to one side it can sit between the two ears.
 const earshot = 24
 const widestPan = 0.7
@@ -1320,6 +1322,7 @@ export class Scene {
         if (effect?.notifyOnly && event.ok === false) break
         if (!effect?.noUseMotion && !effect?.impactOnly) source?.skillMotion(now, { skill: event.skill, towards: target && target !== source ? target.position(now) : undefined })
         if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#heal(target, event.amount, false, now)
+        if (target && event.amount > 0 && refreshingSkills.has(event.skill)) this.#heal(target, event.amount, true, now)
         const isChamp = source?.look?.job === 4016
         const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, { start: now, ...extra })
         if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now, drop: effect.drop })

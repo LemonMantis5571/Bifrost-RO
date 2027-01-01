@@ -522,6 +522,7 @@ export const skillEffects = {
   209: { selfBuiltin: "summon", element: "neutral", sound: `${fx}ef_portal` }, // NPC_SUMMONMONSTER
   332: { selfBuiltin: "incagi", element: "wind", sound: `${fx}ef_incagility` }, // NPC_SPEEDUP
   334: { targetBuiltin: "heal", bySize: healSizes, sound: "_heal_effect" }, // I Will Protect You
+  335: { targetShows: 253 }, // I Look up to You
   338: { hit: "red_cross", element: "ghost", sound: `${fx}cru_holy cross` }, // NPC_DARKCROSS
   339: { selfBuiltin: "granddarkness", groundBuiltin: "granddarkness", hit: "devil", element: "ghost", sound: `${fx}cru_grand cross`, quake: 0.35 }, // NPC_GRANDDARKNESS
   340: { targetBuiltin: "bolt_soul", hit: "devil", element: "ghost", sound: `${fx}ef_soulstrike` }, // NPC_DARKSTRIKE
