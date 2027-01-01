@@ -1,7 +1,7 @@
 // Tests for the start options (src/shared/options.ts): the window's changes stay in range, and a start passes
-// helpers and battleground bots only when they differ from what Bifrost has saved.
+// helpers and battleground bots only when they differ from what Bifrost has saved. Also which folder a start can use.
 import { describe, expect, it } from "vitest"
-import { changeOptions, defaultOptions, needsRestart, startParams } from "../src/shared/options"
+import { changeOptions, defaultOptions, folderReady, needsRestart, startParams } from "../src/shared/options"
 
 describe("changeOptions", () => {
   it("keeps the bot count between none and a thousand", () => {
@@ -33,5 +33,20 @@ describe("needsRestart", () => {
     expect(needsRestart(defaultOptions, defaultOptions)).toBe(false)
     expect(needsRestart({ ...defaultOptions, bots: 10 }, defaultOptions)).toBe(true)
     expect(needsRestart(defaultOptions, { ...defaultOptions, helpers: "custom" })).toBe(true)
+  })
+})
+
+describe("folderReady", () => {
+  const found = { folder: "/games/ro", folderOk: false, suggestions: ["/games/ro"] }
+
+  it("takes a chosen folder that works, and one that Bifrost found by itself", () => {
+    expect(folderReady({ folder: "/elsewhere/ro", folderOk: true, suggestions: [] })).toBe(true)
+    expect(folderReady(found)).toBe(true)
+  })
+
+  it("refuses no folder, an unknown one and one with a problem", () => {
+    expect(folderReady({ folderOk: false, suggestions: [] })).toBe(false)
+    expect(folderReady({ ...found, folder: "/elsewhere/ro" })).toBe(false)
+    expect(folderReady({ ...found, folderProblem: "data.grf is encrypted" })).toBe(false)
   })
 })

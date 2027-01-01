@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react"
 import type { LauncherState, Phase } from "../../shared/api"
+import { folderReady } from "../../shared/options"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -132,7 +133,8 @@ export function App() {
   if (!state) return null
 
   const status = statusMeta(state.phase)
-  const canStart = state.phase === "stopped" || (state.phase === "folder" && state.folderOk)
+  // The Game folder screen has its own Start button, always in view, so there the sidebar does not repeat it.
+  const canStart = state.phase === "stopped" || (state.phase === "folder" && tab !== "overview" && folderReady(state))
 
   return (
     <ErrorBoundary>

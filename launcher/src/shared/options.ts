@@ -1,6 +1,6 @@
 // The start options the window offers (bots, helper NPCs, battleground bots): what a change from the window may
 // set, and what a start passes to the host (server/host-session.mjs). Shared by the main process and the window.
-import type { BattlegroundBots, Helpers, StartOptions } from "./api"
+import type { BattlegroundBots, Helpers, LauncherState, StartOptions } from "./api"
 
 // npm start's --bots takes 1 to 1000 (scripts/host.mjs); 0 is none.
 export const maxBots = 1000
@@ -39,3 +39,8 @@ export function startParams(options: StartOptions, saved?: SavedHostOptions) {
 // Whether the running host started with other options than the window shows, so a restart would change something.
 export const needsRestart = (options: StartOptions, running?: StartOptions) =>
   Boolean(running) && (["bots", "helpers", "battlegroundBots"] as const).some(key => options[key] !== running![key])
+
+// Whether the folder shown can be started with. One that Bifrost found by itself has already shown a readable data.grf
+// (findGameFolders), so it counts before the player has chosen it.
+export const folderReady = ({ folder, folderOk, folderProblem, suggestions }: Pick<LauncherState, "folder" | "folderOk" | "folderProblem" | "suggestions">) =>
+  folderOk || (!folderProblem && folder !== undefined && suggestions.includes(folder))

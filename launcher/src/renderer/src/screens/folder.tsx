@@ -2,6 +2,7 @@
 // (Official 1x, 5x with friends, 10x, Sandbox), tune bot population and key rules, then launch.
 import { ArrowRight, CircleAlert, CircleCheck, FolderOpen, Play, SlidersHorizontal } from "lucide-react"
 import type { BattlegroundBots, LauncherState, ServerRates } from "../../../shared/api"
+import { folderReady } from "../../../shared/options"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -32,8 +33,7 @@ export function FolderScreen({
   state: LauncherState
   onNavigate?: (tab: "rates" | "npcs") => void
 }) {
-  // A folder Bifrost found by itself has already shown a readable data.grf (findGameFolders).
-  const good = state.folderOk || (!state.folderProblem && Boolean(state.folder) && state.suggestions.includes(state.folder!))
+  const good = folderReady(state)
   return (
     <>
       <Setup state={state} good={good} />
