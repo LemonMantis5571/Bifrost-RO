@@ -27,7 +27,7 @@ const chances = (...numbers) => () => numbers.shift() ?? 0
 function placed(id, more = {}, random = () => 0) {
   const used = new Set()
   const effects = {
-    picture: file => { used.add(`texture/effect/${file}`); return file },
+    picture: file => { used.add(file.startsWith("/") ? `texture${file}` : `texture/effect/${file}`); return file },
     readyFilm: name => used.add(`texture/effect/${name}.str`),
     film: (quads, name, at, view, age) => quads.push({ texture: name, anchor: at, age }),
     sprite: (quads, name, at, view, look) => { used.add(`sprite/\uC774\uD329\uD2B8/${name}.spr`); quads.push({ texture: name, anchor: at, ...look }) },
@@ -43,7 +43,8 @@ test("the install has every picture and sprite the map effects are drawn with", 
   const source = await openAssets(installed)
   try {
     for (const id of Object.keys(mapEffects).map(Number)) {
-      const { at, used } = placed(id, { delay: 100 }, Math.random)
+      const table = { ...script(), winds: [{ ...script().styles[0], picture: "cloud11.tga", rings: 1, most: 9, height: 1, radius: 1, thick: 1, arc: 200, turn: [0, 0, 0] }] }
+      const { at, used } = placed(id, { delay: 100, table }, Math.random)
       for (let tick = 0; tick < 300; tick++) at(tick)
       assert.ok(used.size, `effect ${id} draws something`)
       for (const file of used) assert.ok(await source.read(`data/${file}`), `${file} of effect ${id}`)
