@@ -689,6 +689,7 @@ export const specialEffects = {
   195: { effect: "stonecurse", sound: `${fx}_stone` }, // EF_PETRIFYATTACK
   196: { effect: "devil", sound: `${fx}ef_devil` }, // EF_CURSEATTACK
   197: { effect: "sleep", sound: `${fx}widesleep` }, // EF_SLEEPATTACK
+  200: { drawn: true }, // EF_LEVEL99
   204: { effect: u(0xbe68, 0xac04, 0xd3ec, 0xc158), drop: 0, sound: "_heal_effect" }, // EF_POTION1
   209: { effect: u(0xcd08, 0xb85d, 0xd3ec, 0xc158), drop: 0, sound: `${fx}${monAbsorb}` }, // EF_POTION6
   210: { effect: "fruit", drop: 0, sound: "_heal_effect" }, // EF_POTION7

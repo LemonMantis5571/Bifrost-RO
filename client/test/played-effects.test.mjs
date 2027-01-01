@@ -368,6 +368,16 @@ test("a Volcano is four rings of fire that spread and fade", () => {
   assert.equal(at(111).length, 0)
 })
 
+test("the aura of a level 99 character turns for as long as it is there, and is there once", () => {
+  const npc = {}
+  const { at, shown } = played(200, { on: npc })
+  assert.equal(at(9000).length, 63)
+  shown.play(200, () => [0, 0, 0], { start: 2000, on: npc })
+  assert.equal(at(9000).length, 63, "once for each character")
+  shown.play(200, () => [0, 0, 0], { start: 2000, on: {} })
+  assert.equal(at(9000).length, 126)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

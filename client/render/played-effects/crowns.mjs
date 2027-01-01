@@ -175,4 +175,15 @@ export const crowns = {
       }
     },
   },
+  // EF_LEVEL99: three bands that turn, each faster than the one inside, for as long as the character is there.
+  200: {
+    pictures: ["ring_blue.tga"],
+    draw(brush, { at }, state, ticks) {
+      const tick = Math.floor(ticks) + 1, risen = sine(Math.min(90, tick))
+      const bands = [{ tall: 15, out: 3.9, lean: 55 }, { tall: 13, out: 4.1, lean: 50 }, { tall: 11, out: 4.3, lean: 45 }]
+      bands.forEach(({ tall, out, lean }, index) => {
+        leaning(brush, "ring_blue.tga", at, { angle: index * 90 + (index + 3) * tick, arc: 315, out, lean, height: edge => tall * sine(edge * 9) * risen, color: [...pale, 120], added: true })
+      })
+    },
+  },
 }
