@@ -1,6 +1,6 @@
 // The rays of light that burst from a character (client/render/played-effects.mjs).
 import { built } from "../pieces.mjs"
-import { below } from "../brush.mjs"
+import { below, moved, turned } from "../brush.mjs"
 
 // Twenty wedges of light from a character's head that grow longer as they turn, slower and slower. They grow by `least` pixels a
 // tick or up to `more`.
@@ -26,4 +26,20 @@ export const rays = {
     { sort: "sheet", picture: "thunder_center.bmp", begins: 40, lasts: 30, alpha: 120, gains: 200 / 6, most: 200, fades: 20, up: 10, look: { wide: [20], added: true } },
     ...burst(random, 70, [5, 3]),
   ]),
+  // EF_BASH3D2: thirty-two beams from above the character, each of which is a thin blue one within a yellow one. They grow longer and fade.
+  377: {
+    lasts: 46,
+    pictures: [wedge],
+    light: (spot, random) => Array.from({ length: 32 }, (_, index) => ({ angle: index % 4 * 90 + Math.floor(index / 4) * 22, tip: below(random, 360) })),
+    draw(brush, { at }, beams, ticks) {
+      const tick = Math.floor(ticks) + 1, long = 2 + 3 * tick, alpha = 10 * Math.min(10, tick) - 3 * Math.max(0, tick - 11), from = moved(at, 0, 12)
+      for (const { angle, tip } of beams) {
+        const edge = side => {
+          const out = Math.cos(turned(angle + side)) * long
+          return moved(from, Math.cos(turned(tip)) * out, -Math.sin(turned(tip)) * out, Math.sin(turned(angle + side)) * long)
+        }
+        for (const { half, color } of [{ half: 1, color: [0, 0, 250] }, { half: 2, color: [250, 250, 0] }]) brush.panel(wedge, [...edge(-half), ...edge(half), ...from, ...from], { at, color: [...color, alpha] })
+      }
+    },
+  },
 }

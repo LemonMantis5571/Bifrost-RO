@@ -583,6 +583,16 @@ test("spirit spheres are absorbed in two high columns of blue light within two l
   assert.equal(at(81).length, 0)
 })
 
+test("a burst of beams comes from above a character, and grows as it fades", () => {
+  const { at } = played(377)
+  assert.equal(at(5).length, 64)
+  const long = ticks => Math.max(...at(ticks).map(({ corners: [x, y, z] }) => Math.hypot(x * 5, y * 5 - 12, z * 5)))
+  near(long(4), 17)
+  near(long(19), 62)
+  assert.deepEqual([4, 9, 20].map(ticks => alphaOf(at(ticks))), [50, 100, 70])
+  assert.equal(at(47).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

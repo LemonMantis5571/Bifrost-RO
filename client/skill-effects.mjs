@@ -779,6 +779,7 @@ export const specialEffects = {
   306: { effect: "p_failed", sound: `${fx}p_failed` }, // EF_PHARMACY_FAIL
   307: { drawn: true }, // EF_FORESTLIGHT
   375: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO
+  377: { drawn: true, soundsLater: [[83, `${fx}mon_\uB9F9\uB8E1\uACFC\uAC15`]] }, // EF_BASH3D2
   409: { builtin: "meteor_assault", sound: `${fx}${ascMeteor}` }, // EF_SOULBREAKER2
   420: { size: 0.5, sizeFor: 750 }, // EF_BABYBODY: the server makes a character small
   421: { size: 0.5 }, // EF_BABYBODY2: one that is small comes into view
