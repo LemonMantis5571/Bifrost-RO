@@ -52,7 +52,10 @@ export function createWorldMap({ state, locale, assets }) {
     stage.hidden = false
     note.textContent = ""
     picture.src = assets.url(`${interfaceFolder}${table.image}`.toLowerCase())
-    if (!picture.complete) await new Promise(resolve => picture.addEventListener("load", resolve, { once: true }))
+    // A picture that cannot be had is not waited for: the places can still be pointed at and read.
+    if (!picture.complete) await new Promise(resolve => {
+      for (const end of ["load", "error"]) picture.addEventListener(end, resolve, { once: true })
+    })
     const width = picture.naturalWidth || 1280
     const height = picture.naturalHeight || 1024
     const here = String(state.map ?? "").toLowerCase()
