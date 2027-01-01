@@ -111,6 +111,7 @@ const heard = {
   482: "effect/\uB9C8\uBC95\uB825 \uC99D\uD3ED", // Double Casting
   487: "effect/ac_concentration", // Longing for Freedom
   489: "effect/priest_slowpoison", // Tarot Card of Fate
+  493: "effect/t_\uD53C\uB9C1", // Taekwon Mission
 }
 
 test("a skill has the sound of the original client", () => {

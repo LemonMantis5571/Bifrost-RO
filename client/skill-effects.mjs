@@ -84,6 +84,7 @@ const sgComfort = u(0x74, 0x5f, 0xc548, 0xb77d, 0xd55c, 0xb9c8, 0xbc95) // Comfo
 const tkWind = u(0x74, 0x5f, 0xbc14, 0xb78c, 0xbc29, 0xcd9c) // Mild Wind
 const slPower = u(0x74, 0x5f, 0xacf5, 0xaca9, 0xb825) // Eske
 const slGuard = u(0x74, 0x5f, 0xbc29, 0xc5b4, 0xd615) // Eska
+const tkMission = u(0x74, 0x5f, 0xd53c, 0xb9c1) // Taekwon Mission
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -382,6 +383,7 @@ export const skillEffects = {
   489: { targetShows: 500, sound: `${fx}priest_slowpoison` }, // Tarot Card of Fate: the server shows the card itself (EF_TAROTCARD1 and on)
   490: { hit: "firehit2", element: "fire", sound: `${fx}ef_fireball` }, // Acid Demonstration
   491: { selfShows: 58 }, // Plant Cultivation: the circle of a holy spell
+  493: { sound: `${fx}${tkMission}` }, // Taekwon Mission
   // ---- Taekwon / Star Gladiator / Soul Linker ----
   411: { sound: `${fx}${tkRun}` }, // Sprint
   413: { hit: "hit", sound: `${fx}${tkTornado}` }, // Tornado Kick
