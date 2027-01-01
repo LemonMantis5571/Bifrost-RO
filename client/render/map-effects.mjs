@@ -18,6 +18,7 @@ import { ghosts } from "./map-effects/ghosts.mjs"
 import { glows } from "./map-effects/glows.mjs"
 import { pillars } from "./map-effects/pillars.mjs"
 import { smoke } from "./map-effects/smoke.mjs"
+import { sparks } from "./map-effects/sparks.mjs"
 import { waterfalls } from "./map-effects/waterfalls.mjs"
 
 /**
@@ -36,7 +37,7 @@ import { waterfalls } from "./map-effects/waterfalls.mjs"
  */
 
 /** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, Kind>} */
-export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films, ...beams, ...pillars, ...waterfalls, ...circles, ...emitters }
+export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films, ...beams, ...pillars, ...waterfalls, ...circles, ...emitters, ...sparks }
 
 const tickMs = 1000 / 60
 // The original client lights an effect when the player is within 130 units of it. One that stays is put out a little farther

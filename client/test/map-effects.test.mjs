@@ -519,6 +519,16 @@ test("a spot that is lit all the time keeps as many as it can, a little apart", 
   assert.ok(now.length >= 10 && now.every((age, index) => index === 0 || age - now[index - 1] >= 49 * tick), "one every 50 ticks")
 })
 
+test("lightning crackles in five pictures, and its flash grows for ten ticks out of twenty", () => {
+  const { at } = placed(94, { delay: 300 })
+  const shown = ticks => at(ticks).map(({ texture }) => texture)
+  at(0)
+  const flash = ticks => { const [first] = at(ticks); return first?.texture === "thunder_pang.bmp" ? Math.round(Math.hypot(...[0, 1, 2].map(axis => first.corners[axis] - first.corners[axis + 3])) * 5) : 0 }
+  assert.deepEqual([1, 5, 9, 10, 15, 21].map(flash), [5, 25, 45, 0, 0, 5])
+  assert.deepEqual([11, 12, 13, 14, 15].map(ticks => shown(ticks).at(-1)), ["thunder_ball_d.bmp", "thunder_ball_e.bmp", "thunder_ball_f.bmp", "thunder_plazma_blast_a.bmp", "thunder_plazma_blast_b.bmp"])
+  assert.deepEqual(shown(260), [], "the next one comes at the 300th tick")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
