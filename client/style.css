@@ -1603,6 +1603,34 @@ button, input, select { font: inherit; color: inherit; }
 .character-actions { display: none; }
 .managing .character-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; margin-top: 6px; }
 .character-actions .btn { min-height: 36px; }
+/* Making a character, in place of the list: the model on the left, its choices on the right. */
+.creating .character-list { display: none; }
+.create-look { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 18px; margin-bottom: 18px; }
+.create-model { position: relative; height: 198px; }
+.create-model .portrait {
+  display: block; width: 128px; height: 198px; object-fit: contain; border-radius: var(--radius-sm); image-rendering: pixelated;
+  background: radial-gradient(ellipse at bottom, #374b73, var(--sunken));
+}
+.create-turn {
+  position: absolute; left: 4px; bottom: 4px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(3, 10, 24, 0.55); color: #dce5f6; font-size: 17px; line-height: 32px; cursor: pointer;
+}
+.create-turn + .create-turn { left: auto; right: 4px; }
+.create-turn:hover { color: var(--accent); }
+.create-choices { display: grid; align-content: start; gap: 6px; }
+.create-label { color: #dce5f6; font-size: 14px; }
+.create-genders { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.create-genders .btn { min-height: 36px; padding-inline: 6px; }
+.create-gender[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.create-styles { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; margin-bottom: 6px; }
+.create-styles .btn { min-height: 36px; padding: 0; font-size: 18px; line-height: 1; }
+.create-style { text-align: center; font-variant-numeric: tabular-nums; }
+.create-colors { display: grid; grid-template-columns: repeat(5, minmax(0, 30px)); gap: 6px; }
+.create-colors .make-color { aspect-ratio: 1; padding: 3px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.create-colors .make-color:hover { border-color: var(--line-strong); }
+.create-colors .make-color[aria-checked="true"] { border-color: var(--accent); }
+.create-colors canvas { display: block; width: 100%; height: 100%; }
+.create-colors canvas.on { display: none; }
 .character-links { display: flex; justify-content: space-between; flex-wrap: wrap; }
 .character-links .link-button:last-child { margin-left: auto; color: var(--muted); }
 
@@ -1614,6 +1642,8 @@ button, input, select { font: inherit; color: inherit; }
   .brand p { font-size: 13px; }
   .character-card { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; padding-right: 10px; }
   .character-card .portrait { width: 56px; height: 70px; }
+  .create-look { grid-template-columns: 112px minmax(0, 1fr); gap: 14px; }
+  .create-model .portrait { width: 112px; }
 }
 
 /* ---- the screens before the game in the Original look (ui/screens.mjs) ----
@@ -1730,7 +1760,7 @@ button, input, select { font: inherit; color: inherit; }
   position: relative; width: 576px; height: 358px; box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.5); zoom: var(--fit-select, 1);
   background: var(--skin-selectwin) left top / 576px 358px no-repeat; image-rendering: pixelated;
 }
-:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card :is(.brand, h2, form, .switch) { display: none; }
+:root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .card :is(.brand, h2, form, .switch, .character-another) { display: none; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list { position: absolute; inset: 0; display: block; margin: 0; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li { position: absolute; top: 31px; width: 132px; height: 142px; }
 :root[data-skin="on"][data-skin-select-screen="on"] #screen-characters .character-list li:nth-child(3n + 1) { left: 57px; }

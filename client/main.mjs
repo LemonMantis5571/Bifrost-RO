@@ -241,7 +241,7 @@ async function start() {
         game.screens.setStatus(event.message)
         break
       case "characters":
-        game.screens.showCharacters(event.characters, event.canCreate, event.message, event.slots)
+        game.screens.showCharacters(event.characters, event.canCreate, event.message, event.slots, session.sex)
         break
       case "map":
         enterMap(event)

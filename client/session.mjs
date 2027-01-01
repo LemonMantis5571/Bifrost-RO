@@ -126,6 +126,7 @@ export class GameSession {
   }
 
   get accountId() { return this.#account?.accountId }
+  get sex() { return this.#account?.sex }
   /** The character in play (its char id), once the map server has been reached. */
   get characterId() { return this.#characterId }
 

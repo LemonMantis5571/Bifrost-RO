@@ -4,7 +4,8 @@
 // kin), these screens take the later client's windows: the login window over the install's title art, the
 // select window with three characters to a page and a table of the chosen one, and the make window with
 // gender, hair style and hair colour. A click then chooses a character and Start (or a double-click) plays
-// it, as in the game. Bifrost's own look shows the same screens as cards, where a click plays.
+// it, as in the game. Bifrost's own look shows the same screens as cards, where a click plays, and makes a
+// character in the same card, with the same choices.
 import { checkRegistration } from "../accounts.mjs"
 import { ui } from "../strings.mjs"
 import { el } from "./dom.mjs"
@@ -51,7 +52,7 @@ const brand = () => el("div", { class: "brand" },
 
 // `portrait(canvas, character, direction)` draws the character's sprite into a canvas, facing `direction`.
 // `art(file, className)` gives a canvas with one of the interface's pictures (the make window's buttons).
-// `onCreate(name, look)` makes a character; `look` ({ sex, hair, hairColor }) comes from the make window.
+// `onCreate(name, look)` makes a character; `look` is { sex, hair, hairColor }.
 // `onRetry()` asks the host again from the screen that says it has closed.
 export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, onDeleteReserve = (..._) => {}, onDeleteAccept = (..._) => {}, onDeleteCancel = (..._) => {}, onDisconnect, onRetry = (..._) => {}, jobName = (..._) => "", mapName = map => map, portrait = (..._) => {}, art = (..._) => el("canvas") }) {
   let registering = false
@@ -132,16 +133,55 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
 
   // ---- characters ----
   const list = el("ul", { class: "character-list" })
+  // The look of the next character, which the form here and the Original look's make window share. Undefined until
+  // the characters are shown: it starts with the account's own gender.
+  let makeLook = /** @type {{ sex: string, hair: number, hairColor: number } | undefined} */ (undefined)
+  let makeDirection = 0
+  const restyle = change => () => { makeLook = { ...makeLook, ...change }; drawMake() }
+  const turn = step => () => { makeDirection = (makeDirection + step + 8) % 8; drawMake() }
+  const hairColorButtons = () => Array.from({ length: hairColors }, (_, color) => el("button", {
+    class: "make-color", type: "button", role: "radio", "aria-label": ui.characters.color(color + 1), dataset: { color },
+    onClick: restyle({ hairColor: color }),
+  }, art(`make_character_ver2/color${pad(color + 1)}_off.bmp`, "off"), art(`make_character_ver2/color${pad(color + 1)}_on.bmp`, "on")))
+  const makeWith = name => event => {
+    event.preventDefault()
+    setStatus(ui.characters.creating)
+    onCreate(name.value.trim(), { ...makeLook })
+  }
+
+  // Bifrost's own form. The hair style is stepped through with arrows beside the model, as in the Pre-Renewal make
+  // window; the colours are the later window's, so that one can be picked at once.
   const newName = el("input", { name: "name", required: true, minLength: 4, maxLength: 23, autocomplete: "off", spellcheck: false })
+  const newModel = el("canvas", { class: "portrait", width: 128, height: 160, "aria-hidden": "true" })
+  const newGenders = ["Male", "Female"].map(sex => el("button", {
+    class: "btn create-gender", type: "button", dataset: { sex }, textContent: sex === "Male" ? ui.characters.male : ui.characters.female,
+    onClick: restyle({ sex }),
+  }))
+  const newStyle = el("output", { class: "create-style" })
+  // After the last style comes the first one.
+  const stepStyle = step => () => restyle({ hair: (makeLook.hair - 1 + step + hairStyles) % hairStyles + 1 })()
+  const newColors = el("div", { class: "create-colors", role: "radiogroup", "aria-label": ui.characters.hairColor }, ...hairColorButtons())
   const create = el("form", {
-    onSubmit: event => {
-      event.preventDefault()
-      onCreate(newName.value.trim())
-      newName.value = ""
-    },
+    class: "character-create",
+    onKeydown: event => { if (event.key === "Escape" && shown.some(entry => entry !== "new")) closeMake() },
+    onSubmit: makeWith(newName),
   },
+  el("div", { class: "create-look" },
+    el("div", { class: "create-model" }, newModel,
+      el("button", { class: "create-turn", type: "button", textContent: "↺", "aria-label": ui.characters.turnLeft, title: ui.characters.turnLeft, onClick: turn(1) }),
+      el("button", { class: "create-turn", type: "button", textContent: "↻", "aria-label": ui.characters.turnRight, title: ui.characters.turnRight, onClick: turn(-1) })),
+    el("div", { class: "create-choices" },
+      el("div", { class: "create-genders", role: "group", "aria-label": ui.characters.gender }, ...newGenders),
+      el("span", { class: "create-label", textContent: ui.characters.hairStyle }),
+      el("div", { class: "create-styles", role: "group", "aria-label": ui.characters.hairStyle },
+        el("button", { class: "btn", type: "button", textContent: "‹", "aria-label": ui.characters.previousStyle, onClick: stepStyle(-1) }),
+        newStyle,
+        el("button", { class: "btn", type: "button", textContent: "›", "aria-label": ui.characters.nextStyle, onClick: stepStyle(1) })),
+      el("span", { class: "create-label", textContent: ui.characters.hairColor }), newColors)),
   el("label", { class: "field" }, el("span", { textContent: ui.characters.newName }), newName),
-  el("button", { class: "btn wide", type: "submit", textContent: ui.characters.create }))
+  el("button", { class: "btn primary wide", type: "submit", textContent: ui.characters.create }))
+  const another = el("button", { class: "btn wide character-another", type: "button", textContent: ui.characters.another, onClick: () => openMake() })
+  const backToList = el("button", { class: "link-button", type: "button", textContent: ui.characters.back, onClick: () => closeMake() })
   const characterStatus = el("p", { class: "status-line", role: "status" })
   const manage = el("button", {
     class: "link-button", type: "button", "aria-expanded": "false", textContent: ui.characters.manage,
@@ -206,7 +246,7 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   const foot = el("div", { class: "character-foot" }, leaveButton, cancelDeleteButton, deleteButton, makeButton, startButton)
 
   function play(character) {
-    for (const button of [...list.querySelectorAll("button"), manage, startButton, makeButton, deleteButton, cancelDeleteButton]) button.disabled = true
+    for (const button of [...list.querySelectorAll("button"), manage, another, startButton, makeButton, deleteButton, cancelDeleteButton]) button.disabled = true
     setStatus(ui.characters.connecting)
     onSelect(character)
   }
@@ -235,33 +275,22 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   }
 
   // ---- the make window (the Original look's) ----
-  let makeLook = { sex: "Male", hair: 1, hairColor: 0 }
-  let makeDirection = 0
   const makeName = el("input", { class: "make-name", name: "make-name", required: true, minLength: 4, maxLength: 23, autocomplete: "off", spellcheck: false, placeholder: ui.characters.nameHere })
   const makeModel = el("canvas", { class: "make-model", width: 92, height: 124, "aria-hidden": "true" })
   const makeNovice = el("canvas", { class: "make-novice", width: 65, height: 110, "aria-hidden": "true" })
   const makeStatus = el("p", { class: "status-line make-status", role: "status" })
   const genderButton = sex => el("button", {
     class: `make-gender ${sex.toLowerCase()}`, type: "button", "aria-label": sex === "Male" ? ui.characters.male : ui.characters.female,
-    onClick: () => { makeLook = { ...makeLook, sex }; drawMake() },
+    onClick: restyle({ sex }),
   })
   const male = genderButton("Male")
   const female = genderButton("Female")
   const styles = el("div", { class: "make-styles scroll", role: "radiogroup", "aria-label": ui.characters.hairStyle })
-  const colors = el("div", { class: "make-colors", role: "radiogroup", "aria-label": ui.characters.hairColor },
-    ...Array.from({ length: hairColors }, (_, color) => el("button", {
-      class: "make-color", type: "button", role: "radio", "aria-label": ui.characters.color(color + 1), dataset: { color },
-      onClick: () => { makeLook = { ...makeLook, hairColor: color }; drawMake() },
-    }, art(`make_character_ver2/color${pad(color + 1)}_off.bmp`, "off"), art(`make_character_ver2/color${pad(color + 1)}_on.bmp`, "on"))))
-  const turn = step => () => { makeDirection = (makeDirection + step + 8) % 8; drawMake() }
+  const colors = el("div", { class: "make-colors", role: "radiogroup", "aria-label": ui.characters.hairColor }, ...hairColorButtons())
   const makeWindow = el("form", {
     class: "make-window", hidden: true, "aria-labelledby": "make-title",
     onKeydown: event => { if (event.key === "Escape") closeMake() },
-    onSubmit: event => {
-      event.preventDefault()
-      setStatus(ui.characters.creating)
-      onCreate(makeName.value.trim(), { ...makeLook })
-    },
+    onSubmit: makeWith(makeName),
   },
   el("span", { class: "make-title", id: "make-title", textContent: ui.characters.makeTitle }),
   el("button", { class: "make-close", type: "button", "aria-label": ui.characters.close, onClick: () => closeMake() }),
@@ -278,9 +307,11 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
   el("button", { class: "make-go", type: "submit", textContent: ui.characters.make }),
   makeStatus)
 
-  // Draws the make window for the look chosen so far: the gender buttons, the styles of that gender, the
-  // colour, and the model on its stand (turned) and on the human card.
+  // Draws the form and the make window for the look chosen so far: the gender buttons, the styles of that gender,
+  // the colour, and the model (turned), which the window also has on its human card.
   function drawMake() {
+    for (const button of newGenders) button.setAttribute("aria-pressed", String(button.dataset.sex === makeLook.sex))
+    newStyle.textContent = ui.characters.styleOf(makeLook.hair, hairStyles)
     male.setAttribute("aria-pressed", String(makeLook.sex === "Male"))
     female.setAttribute("aria-pressed", String(makeLook.sex === "Female"))
     const prefix = makeLook.sex === "Female" ? "img_hairstyle_girl" : "img_hairstyle"
@@ -288,40 +319,53 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       styles.dataset.sex = makeLook.sex
       styles.replaceChildren(...Array.from({ length: hairStyles }, (_, index) => el("button", {
         class: "make-style", type: "button", role: "radio", "aria-label": ui.characters.style(index + 1), dataset: { hair: index + 1 },
-        onClick: () => { makeLook = { ...makeLook, hair: index + 1 }; drawMake() },
+        onClick: restyle({ hair: index + 1 }),
       }, art(`make_character_ver2/${prefix}${pad(index + 1)}.bmp`))))
     }
     for (const button of styles.children) button.setAttribute("aria-checked", String(Number(button.dataset.hair) === makeLook.hair))
-    for (const button of colors.children) button.setAttribute("aria-checked", String(Number(button.dataset.color) === makeLook.hairColor))
+    for (const button of [...newColors.children, ...colors.children]) button.setAttribute("aria-checked", String(Number(button.dataset.color) === makeLook.hairColor))
     const novice = { job: 0, ...makeLook }
+    portrait(newModel, novice, makeDirection)
     portrait(makeModel, novice, makeDirection)
     portrait(makeNovice, novice, 0)
   }
 
+  // Opens the place to make a character: the Original look's window, or the form in the card in place of the list.
   function openMake() {
     if (!canMake) return
-    if (!original("Make")) {
-      newName.focus()
-      return
-    }
-    makeWindow.hidden = false
-    makeStatus.textContent = ""
+    const windowed = original("Make")
+    makeWindow.hidden = !windowed
+    setCreating(!windowed)
+    setStatus("")
     // Each character starts with an empty name; the look chosen last stays, to make one like it.
-    makeName.value = ""
+    newName.value = makeName.value = ""
     drawMake()
-    makeName.focus()
+    // On a phone the focus would bring up the keyboard, over the look that is to be chosen first.
+    if (!globalThis.matchMedia?.("(pointer: coarse)").matches) (windowed ? makeName : newName).focus()
   }
 
   function closeMake() {
     makeWindow.hidden = true
+    setCreating(false)
+    setStatus("")
   }
 
-  const characters = el("section", { class: "screen", id: "screen-characters", hidden: true, "aria-labelledby": "characters-title" },
-    el("div", { class: "card panel" }, brand(),
-      el("h2", { id: "characters-title", textContent: ui.characters.title }),
-      list, previous, next, balls, infoTable, count, create, characterStatus, foot,
-      el("p", { class: "switch character-links" }, manage, el("button", { class: "link-button", type: "button", textContent: ui.characters.disconnect, onClick: onDisconnect }))),
-    makeWindow)
+  // Shows the form in the card, or the characters. An account without characters has nothing to go back to.
+  function setCreating(active) {
+    const some = shown.some(entry => entry !== "new")
+    characterCard.classList.toggle("creating", active)
+    characterHeading.textContent = active ? ui.characters.another : ui.characters.title
+    create.hidden = !active
+    another.hidden = active || !canMake
+    manage.hidden = active || !some
+    backToList.hidden = !active || !some
+  }
+
+  const characterHeading = el("h2", { id: "characters-title", textContent: ui.characters.title })
+  const characterCard = el("div", { class: "card panel" }, brand(), characterHeading,
+    list, previous, next, balls, infoTable, count, another, create, characterStatus, foot,
+    el("p", { class: "switch character-links" }, manage, backToList, el("button", { class: "link-button", type: "button", textContent: ui.characters.disconnect, onClick: onDisconnect })))
+  const characters = el("section", { class: "screen", id: "screen-characters", hidden: true, "aria-labelledby": "characters-title" }, characterCard, makeWindow)
 
   // ---- the host has closed ----
   const closedTitle = el("h2", { id: "closed-title" })
@@ -345,6 +389,8 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       login.hidden = false
       characters.hidden = true
       closed.hidden = true
+      // The next to sign in may have another account, and starts a look of their own.
+      makeLook = undefined
       submit.disabled = false
       registerSubmit.disabled = false
       setStatus(message, error)
@@ -370,19 +416,18 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       retry.disabled = true
       closedStatus.textContent = message
     },
-    // `slots` is how many characters the account may have, which the select window counts against.
-    showCharacters(entries, canCreate, message = "", slots = 0) {
+    // `slots` is how many characters the account may have, which the select window counts against; `sex` is the
+    // account's own gender, which a new character has until another is chosen.
+    showCharacters(entries, canCreate, message = "", slots = 0, sex = "Male") {
+      makeLook ??= { sex: sex === "Female" ? "Female" : "Male", hair: 1, hairColor: 0 }
       login.hidden = true
       closed.hidden = true
       characters.hidden = false
-      create.hidden = !canCreate
-      manage.hidden = !entries.length
-      manage.disabled = false
+      manage.disabled = another.disabled = false
       setManaging(false)
       canMake = canCreate
       makeButton.hidden = !canCreate
       makeButton.disabled = false
-      closeMake()
       // Whoever got this far has an account, so the next visit to this screen is a sign-in.
       if (registering) {
         registering = false
@@ -430,6 +475,9 @@ export function createScreens(root, { onLogin, onRegister, onSelect, onCreate, o
       count.textContent = slots ? ui.characters.slotsUsed(entries.length, slots) : ""
       page = 0
       choose(shown[0])
+      closeMake()
+      // With nobody to choose, Bifrost's own look goes straight to making the first one.
+      if (canCreate && !entries.length && !original("Select")) openMake()
       setStatus(message)
     },
     hide() {

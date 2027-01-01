@@ -95,13 +95,16 @@ const director = {
     fill(fields[0], username)
     fill(fields[1], password)
     fields[0].form.requestSubmit()
-    // The character list: a button for each character ("Play"), and a form to make a new one.
+    // The character list: a button for each character ("Play") and one to make another, which opens the form. An
+    // account without characters has the form at once.
     const pick = () => buttons().find(button => button.textContent.includes(character) && /play/i.test(button.textContent))
     const newName = () => [...document.querySelectorAll("form")].filter(visible)
       .find(form => [...form.querySelectorAll("button")].some(button => /create character/i.test(button.textContent)))
       ?.querySelector("input")
-    await until(() => pick() || newName(), "the character list")
+    const another = () => buttons().find(button => /^new character$/i.test(button.textContent))
+    await until(() => pick() || newName() || another(), "the character list")
     if (!pick()) {
+      if (!newName()) another().click()
       fill(newName(), character)
       newName().form.requestSubmit()
       await until(pick, `the new character ${character}`)
