@@ -287,6 +287,10 @@ test("the circle of a holy spell is white", () => {
   assert.deepEqual(look(58, 20), ["ring_white.tga", "255,255,255", true])
 })
 
+test("the pillar of a poison spell is purple", () => {
+  assert.deepEqual(look(59, 20), ["magic_violet.tga", "255,255,255", false])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

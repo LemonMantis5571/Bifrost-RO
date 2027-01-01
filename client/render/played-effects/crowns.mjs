@@ -80,4 +80,6 @@ export const crowns = {
   57: pillar({ picture: "ring_yellow.tga" }),
   // EF_BEGINSPELL6, for holy spells.
   58: casting({ picture: "ring_white.tga", lasts: 56 }),
+  // EF_BEGINSPELL7, for poison.
+  59: pillar({ picture: "magic_violet.tga", core: 100, coreFades: 3 }),
 }
