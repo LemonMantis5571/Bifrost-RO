@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { gameQuery } from './database.mjs'
 import path from 'node:path'
 import { openMapCache } from '../mapcache.mjs'
-import { worldStore, owns, companionSettings, readJson } from './store.mjs'
+import { worldStore, owns, companionSettings, readJson, readOwn } from './store.mjs'
 import { buildCatalog, searchCatalog, atlasRoute } from './catalog.mjs'
 import { createWardrobe } from './costumes.mjs'
 import { itemHistory } from './items.mjs'
@@ -150,7 +150,7 @@ export function createWorldService({root,preferences,catalogBuilder=buildCatalog
     store,admin,catalog,wardrobe,
     async activate(){
       const stamp=await bootStamp()
-      const previous=await readJson(path.join(store.folder,'active.json'),null)
+      const previous=await readOwn(path.join(store.folder,'active.json'),null)
       if(previous?.bootStamp===stamp)return {changed:false}
       const settings=await store.read()
       await cp(path.join(store.folder,'runtime'),path.join(store.folder,'active'),{recursive:true,force:true})

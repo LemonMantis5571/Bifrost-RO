@@ -2,11 +2,11 @@
 import { readdir, unlink, stat, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { loadMarketPrices } from './economy.mjs'
-import { askedForMs, atomicJson, modifiedAt, readJson } from './store.mjs'
+import { askedForMs, atomicJson, modifiedAt, readJson, readOwn } from './store.mjs'
 import { botGuildIds } from '../bots/guilds.mjs'
 export async function createWorldWorker({root,bots,log=(..._)=>{},onTopology=(..._)=>{}}) {
   const folder=path.join(root,'.bifrost','world')
-  const lives=await readJson(path.join(folder,'lives.json'),{})
+  const lives=await readOwn(path.join(folder,'lives.json'),{})
   const prices=await loadMarketPrices(root)
   const news=[]
   let busy=false,stopped=false,ticks=0,topologyKey,publishedAt=0

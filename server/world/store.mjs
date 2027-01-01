@@ -2,10 +2,18 @@
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { writeWhole } from '../files.mjs'
+import { readSettings, writeWhole } from '../files.mjs'
 export async function readJson(file, fallback) {
   try { return JSON.parse(await readFile(file, 'utf8')) } catch (error) { if (error.code === 'ENOENT') return fallback; throw error }
 }
+/**
+ * One of the world's own files, which a start cannot do without: a damaged one is set aside with a warning that names
+ * it (readSettings), and the world goes on from `fallback`. A start would stop on it every time otherwise.
+ */
+export const readOwn = async (file, fallback) => await readSettings(file, { check: value => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('it holds something else')
+  return value
+} }) ?? fallback
 export const atomicJson = (file, value) => writeWhole(file, JSON.stringify(value))
 // The snapshot of every bot (616 KB for 500 of them) is written only while somebody looks at it: each look leaves
 // its time on `runtime.asked`, and the bots' process writes runtime.json while the last one is this recent
@@ -21,7 +29,7 @@ export function worldStore(root) {
   let sequence=0
   return {
     folder,
-    read: () => readJson(path.join(folder, 'settings.json'), { version: 1, companions: {}, mods: {}, economy: { enabled: false, customersPerHour: 3 } }),
+    read: () => readOwn(path.join(folder, 'settings.json'), { version: 1, companions: {}, mods: {}, economy: { enabled: false, customersPerHour: 3 } }),
     update(change) {
       const next = tail.catch(() => {}).then(async () => {
         const data = await this.read()

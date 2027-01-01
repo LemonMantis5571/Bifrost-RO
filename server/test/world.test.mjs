@@ -1,7 +1,7 @@
 // World systems are verified against native file readers and real ownership, inventory and routing boundaries.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdir,mkdtemp,readFile,rm,stat,utimes } from 'node:fs/promises'
+import { mkdir,mkdtemp,readdir,readFile,rm,stat,utimes,writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createLife,remember,chooseLifeGoal,memoryGreeting } from '../world/life.mjs'
@@ -126,6 +126,22 @@ test('saved companions remain visible and configurable while their bot process i
  assert.equal(list.value.bots[0].name,'Mira');assert.equal(list.value.bots[0].online,false)
  const settings=response();await service.handle(request({bot:'botmira',action:'settings',settings:{stance:'passive'}}),settings,'companions',new URL('http://x'))
  assert.equal(settings.value.status,'done');assert.equal((await store.read()).companions.botmira.settings.stance,'passive')
+})
+
+test('damaged world files are set aside and the host starts without them',async t=>{
+ const root=await temporary(t),store=worldStore(root)
+ const warned=t.mock.method(console,'warn',()=>{})
+ await mkdir(store.folder,{recursive:true})
+ for(const name of ['settings.json','active.json','lives.json'])await writeFile(path.join(store.folder,name),'{"companions":{"botmira":')
+ const service=createWorldService({root,preferences:{},bootStamp:async()=>'boot-1',catalogBuilder:async()=>({entries:[],warps:{}})})
+ await service.prepare()
+ assert.deepEqual(await service.activate(),{changed:true})
+ assert.deepEqual((await store.read()).companions,{})
+ const worker=await createWorldWorker({root,bots:[]})
+ await worker.stop()
+ const kept=(await readdir(store.folder)).filter(name=>name.includes('.damaged-')).map(name=>name.split('.damaged-')[0])
+ assert.deepEqual(kept.sort(),['active.json','lives.json','settings.json'])
+ assert.equal(warned.mock.callCount(),3)
 })
 
 test('prepared terrain stays inactive until the native game has actually restarted',async t=>{
