@@ -392,6 +392,22 @@ export function useSkillAt(skillId, level, x, y) {
   return bytes
 }
 
+// The longest text a Talkie Box or Graffiti takes: TALKBOX_MESSAGE_SIZE without its ending zero.
+export const skillTextLength = 20
+
+// CZ_USE_SKILL_TOGROUND_WITHTALKBOX (0x0367, clif_parse_UseSkillToPosMoreInfo): a skill used on a cell with the player's
+// own words, <level>.W <skill>.W <x>.W <y>.W <words>.21B. Only Graffiti and the Talkie Box go this way.
+export function useSkillAtWith(skillId, level, x, y, words) {
+  const bytes = packet(0x0367, 31)
+  const data = view(bytes)
+  data.setUint16(2, level, true)
+  data.setUint16(4, skillId, true)
+  data.setUint16(6, x, true)
+  data.setUint16(8, y, true)
+  bytes.set(latin1(words).subarray(0, skillTextLength), 10)
+  return bytes
+}
+
 // ---- Homunculus commands (PACKETVER 20220406) ----
 
 // CZ_REQUEST_MOVENPC (0x0232): walks a homunculus or mercenary to (x, y).

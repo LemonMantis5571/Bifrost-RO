@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { aimOf, approachCell, cellDistance, createControls } from "../controls.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
-import { PacketStream, act, craftArrows, homunAttack, homunFollow, homunMenu, homunMove, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillOn } from "../protocol.mjs"
+import { PacketStream, act, craftArrows, homunAttack, homunFollow, homunMenu, homunMove, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillAtWith, useSkillOn } from "../protocol.mjs"
 import { Actor, actionsFor } from "../render/actor.mjs"
 import { Scene } from "../render/scene.mjs"
 import { optionEffects, skillEffects, specialEffects, unitEffects } from "../skill-effects.mjs"
@@ -647,6 +647,55 @@ test("Remove Trap and Spring Trap send the selected trap ID, even when the skill
     handlers.get("click")({ clientX: 20, clientY: 10 })
   }
   assert.deepEqual(casts, [[124, 1, 30000], [131, 1, 30000]])
+})
+
+test("a Talkie Box and a Graffiti ask for their words once the cell is chosen, and are cast with them", async t => {
+  const oldDoc = globalThis.document, oldAdd = globalThis.addEventListener
+  globalThis.document = { documentElement: { dataset: {} } }
+  globalThis.addEventListener = () => {}
+  t.after(() => { globalThis.document = oldDoc; globalThis.addEventListener = oldAdd })
+  const handlers = new Map(), sent = [], asked = []
+  const scene = {
+    selfCell: { x: 1, y: 1 }, map: "skills", pick: () => ({ kind: "cell", x: 2, y: 1 }),
+    setAim() {}, setHover() {}, setCursorCell() {}, setTarget() {},
+  }
+  const state = { self: { dead: false }, attackRange: 1 }
+  let answer
+  const controls = createControls({
+    canvas: { dataset: {}, addEventListener: (type, fn) => handlers.set(type, fn) }, scene, state,
+    session: { useSkillAt: (...args) => sent.push(["at", ...args]), useSkillAtWith: (...args) => sent.push(["with", ...args]) },
+    askWords: name => { asked.push(name); return new Promise(resolve => { answer = resolve }) },
+  })
+  const cast = (id, name) => {
+    controls.aim({ id, kind: 2, level: 1, range: 4, name })
+    handlers.get("click")({ clientX: 20, clientY: 10 })
+  }
+  const say = async words => { answer(words); await Promise.resolve() }
+  cast(220, "Graffiti")
+  assert.deepEqual(sent, [], "nothing is cast before there are words")
+  await say("I was here")
+  cast(125, "Talkie Box")
+  await say("Boo!")
+  assert.deepEqual(asked, ["Graffiti", "Talkie Box"])
+  assert.deepEqual(sent, [["with", 220, 1, 2, 1, "I was here"], ["with", 125, 1, 2, 1, "Boo!"]])
+  // Put aside, or answered from another map or after a fall: nothing is cast.
+  cast(125, "Talkie Box")
+  await say(undefined)
+  cast(125, "Talkie Box")
+  scene.map = "elsewhere"
+  await say("late")
+  cast(125, "Talkie Box")
+  state.self.dead = true
+  await say("later")
+  assert.equal(sent.length, 2)
+  state.self.dead = false
+  cast(18, "Fire Wall")
+  assert.deepEqual(sent.at(-1), ["at", 18, 1, 2, 1])
+
+  const bytes = useSkillAtWith(125, 1, 150, 200, "a text of more than twenty letters")
+  assert.equal(bytes.length, 31)
+  assert.deepEqual([...bytes.subarray(0, 10)], [0x67, 0x03, 1, 0, 125, 0, 150, 0, 200, 0])
+  assert.equal(String.fromCharCode(...bytes.subarray(10)), "a text of more than \0")
 })
 
 test("a click fights an enemy player, but not the Emperium of the character's own castle, and the pointer says so", t => {

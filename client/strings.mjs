@@ -1307,6 +1307,9 @@ export const ui = {
     useHint: "Double-click a skill to use it. Drag it onto the skill bar, or press a slot's key with the pointer on it.",
     // On a phone (`touch`) there is no Esc key: the hint itself is tapped instead, and tapping the skill again quick-casts it.
     aimActor: (name, touch) => (touch ? `${name}: tap a target, tap skill again to quick-cast, or tap here to cancel.` : `${name}: click a target. Press Esc to cancel.`),
+    // The words a Talkie Box will say, or a Graffiti shows.
+    askWords: name => `What should ${name} say?`,
+    words: "Up to 20 letters",
     aimGround: (name, touch) => (touch ? `${name}: tap the ground, tap skill again to quick-cast, or tap here to cancel.` : `${name}: click the ground. Press Esc to cancel.`),
     aimTrap: (name, touch) => `${name}: ${touch ? "tap" : "click"} a trap. ${touch ? "Tap here" : "Press Esc"} to cancel.`,
     // Why the server would not use a skill (ZC_ACK_TOUSESKILL causes), by code.

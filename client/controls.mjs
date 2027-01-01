@@ -41,11 +41,13 @@ const journeyPatienceMs = 9000
 // How long after asking for a leg the character may still be standing where it was.
 const legStartMs = 600
 const trapSkills = new Set([124, 131]) // Remove Trap, Spring Trap
+const writtenSkills = new Set([125, 220]) // Talkie Box, Graffiti: the player says what they say
 
 // `onContext(target, x, y)` runs on a right click (not a drag) in the world; `onDropItem(item)` when an
 // item from the inventory is dropped on the world.
+// `askWords(name)` asks for the words of a Talkie Box or a Graffiti, and gives undefined when the player wants none after all.
 // `keys` says which key sits the character down (client/keys.mjs); without it, Insert does.
-export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {} }) {
+export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {}, askWords = /** @type {(name: string) => Promise<string | undefined>} */ (async () => undefined) }) {
   let pursuit
   let aiming
   let pointer
@@ -339,14 +341,23 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       const cell = cellOf(target)
       if (!cell) return
       stopAiming()
-      const here = selfCell()
-      if (here && cellDistance(here, cell) <= range()) {
-        pursuit = undefined
-        journey = undefined
-        session.useSkillAt(skill.id, skill.level, cell.x, cell.y)
-        return
+      const castAt = act => {
+        const here = selfCell()
+        if (here && cellDistance(here, cell) <= range()) {
+          pursuit = undefined
+          journey = undefined
+          act()
+          return
+        }
+        pursue({ once: true, skillId: skill.id, goal: () => cell, range, act })
       }
-      pursue({ once: true, skillId: skill.id, goal: () => cell, range, act: () => session.useSkillAt(skill.id, skill.level, cell.x, cell.y) })
+      if (writtenSkills.has(skill.id)) {
+        // The cell was chosen on this map, and by someone who still stood: either can have changed by the time the words come.
+        const { map } = scene
+        askWords(skill.name).then(words => {
+          if (words && scene.map === map && !state.self.dead) castAt(() => session.useSkillAtWith(skill.id, skill.level, cell.x, cell.y, words))
+        })
+      } else castAt(() => session.useSkillAt(skill.id, skill.level, cell.x, cell.y))
     } else if (skill.how === "trap") {
       if (target?.kind !== "trap") return
       stopAiming()

@@ -12,7 +12,7 @@ import {
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite, partyRefuse,
   partyLeave, partyOption, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
-  takeOff, teamChat, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
+  takeOff, teamChat, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillAtWith, useSkillOn, view, walkTo,
   storageClose, storagePut, storageTake, storageToCart, vendingBrowse, vendingBuy, vendingCancel, vendingClose, vendingOpen, whisper,
 } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
@@ -182,6 +182,8 @@ export class GameSession {
     return this.#act(() => useSkillOn(skillId, level, targetId))
   }
   useSkillAt(skillId, level, x, y) { return this.#act(() => useSkillAt(skillId, level, x, y)) }
+  // With the player's own words: Graffiti and the Talkie Box.
+  useSkillAtWith(skillId, level, x, y, words) { return this.#act(() => useSkillAtWith(skillId, level, x, y, words)) }
   homunMove(gid, x, y) { return this.#act(() => homunMove(gid, x, y)) }
   homunAttack(gid, targetId, continuous = true) { return this.#act(() => homunAttack(gid, targetId, continuous)) }
   homunFollow(gid) { return this.#act(() => homunFollow(gid)) }

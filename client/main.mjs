@@ -21,7 +21,9 @@ import { createSpectatePanel } from "./ui/spectate.mjs"
 import { useGameEffects } from "./skill-effects.mjs"
 import { uiSounds } from "./sounds.mjs"
 import { GameState } from "./state.mjs"
+import { skillTextLength } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
+import { askText } from "./ui/menu.mjs"
 import { createCardWindow } from "./ui/card-window.mjs"
 import { createHud } from "./ui/hud.mjs"
 import { el } from "./ui/dom.mjs"
@@ -491,6 +493,7 @@ async function start() {
   state.on("self", () => expTracker.observe(state.self))
   game.controls = createControls({
     canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem,
+    askWords: name => askText(ui.skills.askWords(name), { placeholder: ui.skills.words, maxLength: skillTextLength, required: true }),
   })
   listenToKeys({ state, keys, game, windows, tell, takeScreenshot })
   uiRoot.append(...Object.values(windows).map(window => window.root), windows.battleground.scoreboard)
