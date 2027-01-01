@@ -332,6 +332,17 @@ test("the portal of Juperos opens, and its rings fade after 1400 ticks", () => {
   assert.equal(count(1420, "cloud11.tga"), 80)
 })
 
+test("a waterfall is four films, twice as high as it is wide, and turned as the map says", () => {
+  const { at } = placed(821, { params: [70, 90, 0, 0] })
+  const sheets = at(0)
+  assert.deepEqual(sheets.map(({ texture }) => texture), ["w_a_water_00.tga", "w_b_water_00.tga", "w_c_water_00.tga", "w_bubble01.tga"])
+  assert.ok(sheets.every(({ blend }) => blend[1] === 6), "water that covers what is behind it")
+  const fall = sheets[2].corners
+  assert.deepEqual([fall[1], fall[7]], [14, 0])
+  assert.ok(Math.abs(Math.abs(fall[2] - fall[5]) - 14) < 1e-9 && Math.abs(fall[0] - fall[3]) < 1e-9, "turned by a quarter it runs from south to north")
+  assert.deepEqual(at(30).map(({ texture }) => texture), ["w_a_water_00.tga", "w_b_water_00.tga", "w_c_water_00.tga", "w_bubble04.tga"])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
