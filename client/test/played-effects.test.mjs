@@ -100,6 +100,16 @@ test("a critical hit bursts into eight streaks all around, which grow longer and
   assert.equal(at(30).length, 0)
 })
 
+test("a mace's hit throws two cones of light and eight sparks the way the character faces", () => {
+  const { at } = played(2, { heading: 90 })
+  const cones = at(6).filter(({ texture }) => texture === "lens2.tga")
+  assert.equal(cones.length, 20)
+  assert.ok(cones.every(quad => middle(quad)[0] > 2), "to the east")
+  assert.equal(at(2).filter(({ texture }) => texture === "particle1").length, 24, "each where it is and was")
+  assert.ok(at(5).filter(({ texture }) => texture === "particle1").every(({ anchor }) => anchor[0] > 0))
+  assert.equal(at(16).filter(({ texture }) => texture === "lens2.tga").length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

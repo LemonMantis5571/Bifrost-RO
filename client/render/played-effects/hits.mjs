@@ -1,6 +1,13 @@
 // What flies off a character that is struck (client/render/played-effects.mjs).
 import { below, turned } from "../brush.mjs"
-import { built } from "../pieces.mjs"
+import { built, chest, hitSpark } from "../pieces.mjs"
+
+// A cone of light that is thrown the way the character faces and opens as it goes. `outer` is how wide it is in front and `inner` behind.
+const lens = "lens2.tga"
+const cone = (heading, outer, inner, long) => ({
+  sort: /** @type {const} */ ("band"), lasts: 15, fades: 10, up: chest, picture: lens, look: { inner: [inner], outer: [outer], height: [0, ...long], rise: [0, 0.7, -0.7 / 30], tilt: [-90, heading, 0] },
+})
+const sparks = (random, heading, many, speeds) => Array.from({ length: many }, () => hitSpark(random, heading, speeds))
 
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const hits = {
@@ -13,4 +20,6 @@ export const hits = {
       look: { footed: true, roll: [aim], heading: aim, away: [0, speed, -speed / lasts / 2], wide: [wide, -wide / lasts], high: [below(random, 20) + 20, 1.5, 0.25] },
     }
   })),
+  // EF_HIT3: two cones and eight sparks.
+  2: built({ lasts: 50, pictures: [lens] }, (random, heading) => [cone(heading, 1.5, 1.5, [0.5, 0.2]), cone(heading, 4, 1.5, [0.25, 0.2]), ...sparks(random, heading, 8, [120, 80])]),
 }
