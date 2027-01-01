@@ -12,6 +12,7 @@ const heal = "_heal_effect"
 
 // The file each plays, and its sounds with the tick each is heard on, 60 to a second.
 const films = {
+  29: ["lightning"],
   65: ["invenom", [0, "effect/thief_invenom"]],
   70: ["brandish"],
   101: ["repairweapon", [20, "effect/black_weapon_repair_a"], [55, "effect/black_weapon_repair_a"]],
