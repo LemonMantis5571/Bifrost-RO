@@ -312,6 +312,31 @@ test("real rAthena: two players shop, trade and form a party", { timeout: 150000
   assert.equal((await preferences.verify(ticket)).characterId, a.session.characterId)
 })
 
+test("real rAthena sells gear one piece to a line, as the shop window asks for it", { timeout: 90000 }, async t => {
+  const { url, token } = await startBridge(t)
+  globalThis.location = url
+  t.after(() => { delete globalThis.location })
+  const name = `BifrostK${randomBytes(4).toString("hex")}`
+  const a = await enter(t, token, name, { group: 99 })
+  t.after(() => setAccountGroup(name, 0))
+  await command(a, name, "@zeny 1000", event => event.type === "parameter" && event.values.zeny >= 1000)
+  await command(a, name, "@warp prt_in 169 132", event => event.type === "map" || event.type === "changeMap")
+  const dealer = await a.until(event => event.type === "entity" && /^Weapon Dealer/.test(event.name), "the weapon dealer")
+  // The Knives (1201) that a purchase brings.
+  const buy = async items => {
+    const mark = a.count()
+    a.session.talkToNpc(dealer.id)
+    await a.until(event => event.type === "shopChoice" && event.id === dealer.id, "the buy or sell question", mark)
+    a.session.shopDeal(dealer.id, false)
+    await a.until(event => event.type === "shopBuy", "the shop's goods", mark)
+    a.session.shopBuy(items)
+    assert.equal((await a.until(event => event.type === "shopResult", "the purchase", mark)).result, 0)
+    return a.events.slice(mark).filter(event => event.type === "itemAdded" && event.item.id === 1201).length
+  }
+  assert.equal(await buy([{ id: 1201, amount: 1 }, { id: 1201, amount: 1 }]), 2)
+  assert.equal(await buy([{ id: 1201, amount: 2 }]), 1)
+})
+
 test("real rAthena: two players whisper, and one fills storages and has them tidied", { timeout: 150000 }, async t => {
   const { url, token } = await startBridge(t)
   globalThis.location = url
