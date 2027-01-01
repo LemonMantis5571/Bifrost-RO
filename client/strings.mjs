@@ -1319,6 +1319,8 @@ export const ui = {
     useHint: "Double-click a skill to use it. Drag it onto the skill bar, or press a slot's key with the pointer on it.",
     // On a phone (`touch`) there is no Esc key: the hint itself is tapped instead, and tapping the skill again quick-casts it.
     aimActor: (name, touch) => (touch ? `${name}: tap a target, tap skill again to quick-cast, or tap here to cancel.` : `${name}: click a target. Press Esc to cancel.`),
+    // What a married character calls out with the skill of that name.
+    missYou: name => `${name}, I miss you!`,
     // The words a Talkie Box will say, or a Graffiti shows.
     askWords: name => `What should ${name} say?`,
     words: "Up to 20 letters",

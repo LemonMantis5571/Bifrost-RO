@@ -946,6 +946,10 @@ export function decodeMapPacket(id, bytes) {
       }
       return { type: "refineList", items }
     }
+    // ZC_COUPLENAME (0x01e6, clif_callpartner): <name>.24B of whoever the one about to use I Miss You is married to. It names
+    // no caller; the skill follows it. Empty when there is no husband or wife, or they are not online.
+    case 0x01e6:
+      return { type: "partnerName", name: text(bytes, 2, 26) }
     // ZC_ACK_ITEMREPAIR (0x01fe, clif_item_repaireffect): <index>.W <result>.B, 0 when Weapon Repair mended the item. The one
     // who mends hears it, and so does the owner.
     case 0x01fe:

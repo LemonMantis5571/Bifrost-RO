@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { aimOf, approachCell, cellDistance, createControls } from "../controls.mjs"
 import { decodeMapPacket } from "../map-events.mjs"
+import { ui } from "../strings.mjs"
 import { PacketStream, act, craftArrows, homunAttack, homunFollow, homunMenu, homunMove, lengths, pickUpItem, requestAction, restart, useSkillAt, useSkillAtWith, useSkillOn } from "../protocol.mjs"
 import { Actor, actionsFor } from "../render/actor.mjs"
 import { Scene } from "../render/scene.mjs"
@@ -647,6 +648,23 @@ test("Remove Trap and Spring Trap send the selected trap ID, even when the skill
     handlers.get("click")({ clientX: 20, clientY: 10 })
   }
   assert.deepEqual(casts, [[124, 1, 30000], [131, 1, 30000]])
+})
+
+test("I Miss You calls husband or wife by name, over the one who uses it", t => {
+  const { scene } = skillScene(t)
+  assert.equal(lengths.map.get(0x01e6), 26)
+  // ZC_COUPLENAME comes first and names no caller, then the skill (clif_callpartner in unit_skillcastend).
+  const named = name => packet(0x01e6, 26, (_data, bytes) => bytes.set(Uint8Array.from(name, letter => letter.charCodeAt(0)), 2))
+  const call = now => scene.handle({ type: "skillEffect", skill: 336, source: 2, target: 2, amount: 1, ok: true }, now)
+  scene.handle(named("Mint"), 100)
+  call(101)
+  assert.equal(scene.actors.get(2).speech.text, ui.skills.missYou("Mint"))
+  assert.equal(scene.actors.get(1).speech, undefined)
+  scene.actors.get(2).speech = undefined
+  scene.handle(named(""), 200)
+  call(201)
+  call(300)
+  assert.equal(scene.actors.get(2).speech, undefined, "nobody to call")
 })
 
 test("a Talkie Box and a Graffiti ask for their words once the cell is chosen, and are cast with them", async t => {

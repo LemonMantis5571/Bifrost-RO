@@ -191,6 +191,8 @@ export class Scene {
     // Signs over characters (a chat room's title, a vending shop's name): Map(actor id -> { text, kind, closed }), kept
     // while the character is out of sight. `onSign(id)` hears a click on one.
     this.signs = new Map()
+    // Whom the next I Miss You calls (ZC_COUPLENAME comes just before the skill).
+    this.partnerCalled = undefined
     this.onSign = undefined
     this.corpses = []
     this.groundItems = new Map()
@@ -1273,10 +1275,16 @@ export class Scene {
         if (self && event.amount > 0) this.#heal(self, event.amount, event.stat === "sp", now)
         break
       }
+      case "partnerName":
+        this.partnerCalled = event.name
+        break
       case "skillEffect": {
         const target = this.actors.get(event.target)
         const unit = this.units.get(event.target)
         const source = this.actors.get(event.source)
+        // I Miss You (WE_CALLPARTNER): the caller calls husband or wife by the name that came just before.
+        if (event.skill === 336 && source && this.partnerCalled) source.speech = { text: ui.skills.missYou(this.partnerCalled), until: now + 6000 }
+        if (event.skill === 336) this.partnerCalled = undefined
         const wasCasting = this.casts.has(event.source)
         if (wasCasting) this.#clearCast(event.source, now)
         const effect = skillLook(event.skill)
