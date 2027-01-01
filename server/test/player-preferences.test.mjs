@@ -1,7 +1,7 @@
 // Preference backups must follow authenticated accounts across browser origins, without exposing other accounts.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { createAccountLookup, createPlayerPreferences, validatePreferences } from "../player-preferences.mjs"
@@ -22,6 +22,30 @@ test("tickets require a game claim, isolate guests, and survive a host restart a
   await assert.rejects(restarted.read(host), { status: 401 })
   const renewed = restarted.issue()
   assert.deepEqual(await restarted.read(renewed), await hub.read(host))
+})
+
+test("a damaged backup is set aside, so its player can save settings again", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "bifrost-preferences-"))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const folder = path.join(root, ".bifrost", "player-preferences")
+  await mkdir(folder, { recursive: true })
+  const said = []
+  const hub = createPlayerPreferences({ root, lookup: async () => 77, warn: text => said.push(text) })
+  const ticket = hub.issue()
+  // Cut short, and whole but holding what no client saves.
+  for (const damaged of ['{"bifrost.keys":"{', '{"password":"secret-word"}']) {
+    said.length = 0
+    await writeFile(path.join(folder, "77.json"), damaged)
+    assert.deepEqual(await hub.read(ticket), { accountId: 77, values: null })
+    assert.equal(said.length, 1)
+    assert.ok(!said[0].includes("secret-word"))
+    const [kept] = await readdir(folder)
+    assert.match(kept, /^77\.json\.damaged-/)
+    assert.equal(await readFile(path.join(folder, kept), "utf8"), damaged)
+    await hub.save(ticket, { "bifrost.keys": "{}" })
+    assert.deepEqual((await hub.read(ticket)).values, { "bifrost.keys": "{}" })
+    await rm(path.join(folder, kept))
+  }
 })
 
 test("backup validation excludes credentials, arbitrary keys, oversized values and expired tickets", async () => {

@@ -1,10 +1,10 @@
 // Account preferences live on the host so a temporary tunnel hostname cannot erase them. A native
 // NPC binds a short-lived capability to the signed-in account; HTTP never trusts a supplied account ID.
 import { randomBytes } from "node:crypto"
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { runSql } from "./docker.mjs"
-import { writeWhole } from "./files.mjs"
+import { readSettings, writeWhole } from "./files.mjs"
 
 export const preferenceKey = key => /^(?:bifrost\.(?:keys|display|sound|toggles|macros|emblems|menu|chat|questTracker|homunculus\.ai|mercenary\.ai|gearSets\.\d{1,10}|storage\.order|skillbar(?:\.original|\.rows)?|window\.[a-zA-Z0-9_-]+|quests\.shown\..{1,40}))$/.test(key)
 export function validatePreferences(values) {
@@ -55,7 +55,7 @@ export function createAccountLookup({ query, rest = 250, most = 500 }) {
 }
 
 export function createPlayerPreferences({
-  root, now = Date.now,
+  root, now = Date.now, warn = message => console.warn(message),
   lookup = createAccountLookup({ query: sql => runSql(sql, { cwd: root, flags: ["-N", "-B"], timeout: 10_000 }) }),
 }) {
   const tickets = new Map()
@@ -96,9 +96,9 @@ export function createPlayerPreferences({
     const accountId = await account(ticket)
     const pending = writes.get(accountId)
     if (pending) await pending.catch(() => {})
-    let values = null
-    try { values = validatePreferences(JSON.parse(await readFile(path.join(folder, `${accountId}.json`), "utf8"))) }
-    catch (error) { if (error.code !== "ENOENT") throw error }
+    // A damaged backup counts as none, so the browser's own copy is saved in its place. Refused, it would keep the
+    // player from their settings for good: the client saves only after it has read.
+    const values = await readSettings(path.join(folder, `${accountId}.json`), { check: validatePreferences, warn }) ?? null
     return { accountId, values }
   }
   async function save(ticket, values) {
