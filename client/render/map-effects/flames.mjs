@@ -1,12 +1,12 @@
 // The fires of a map (client/render/map-effects.mjs).
-import { moved, numbered } from "./brush.mjs"
+import { moved, numbered } from "../brush.mjs"
 
 // A flame stands this many units above the place of its torch.
 const aboveTorch = 10
 
 // A flame that is a film of pictures on one square facing the camera. The first setting is how far it reaches from its middle to
 // a corner.
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const filmed = (pictures, { ticksEach, alpha }) => ({
   pictures,
   draw(brush, { at, params: [size] }, state, ticks) {
@@ -14,7 +14,7 @@ const filmed = (pictures, { ticksEach, alpha }) => ({
   },
 })
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const flames = {
   // EF_TORCH, the flame on the walls of the Pyramids, Payon Cave and Glast Heim. The first setting is its size and the
   // second how many ticks each of its pictures shows.

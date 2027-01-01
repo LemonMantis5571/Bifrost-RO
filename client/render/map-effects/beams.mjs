@@ -1,5 +1,5 @@
 // The shafts of light of a map (client/render/map-effects.mjs).
-import { moved, sway, turned, wander, wanderer } from "./brush.mjs"
+import { moved, sway, turned, wander, wanderer } from "../brush.mjs"
 
 const cloud = "cloud11.tga"
 const cone = "alpha_upper.tga"
@@ -7,7 +7,7 @@ const mote = "whitelight.tga"
 
 // The light that falls through a roof or through leaves: four faint tubes of five sides that lean back, one around another. The
 // second and the fourth get a little wider and narrower, once every twelve seconds.
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const shaft = ({ widths, alpha, height, back }) => ({
   pictures: [cloud],
   draw(brush, { at }, state, ticks) {
@@ -18,7 +18,7 @@ const shaft = ({ widths, alpha, height, back }) => ({
   },
 })
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const beams = {
   // EF_FORESTLIGHT, in the woods of Umbala, in Geffenia and over the churchyard of Glast Heim.
   307: shaft({ widths: [2, 3, 4, 2], alpha: 40, height: 300, back: 70 }),

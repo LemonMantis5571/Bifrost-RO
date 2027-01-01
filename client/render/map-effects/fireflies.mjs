@@ -1,5 +1,5 @@
 // The lights that fly about on a map (client/render/map-effects.mjs).
-import { below, moved, sway, turned, wander, wanderer } from "./brush.mjs"
+import { below, moved, sway, turned, wander, wanderer } from "../brush.mjs"
 
 // The lights of the three effects below: a soft white picture, brightest at twice this.
 const light = "whitelight.tga"
@@ -16,7 +16,7 @@ function blink(one, now) {
 }
 
 // Sixteen lights that drift about a spot, each its own way. One that is 30 units away goes out and comes back near the spot.
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const swarm = color => ({
   pictures: [light],
   light: (spot, random) => Array.from({ length: 16 }, () => (
@@ -41,7 +41,7 @@ const swarm = color => ({
 // How long the light that bobs is there before it starts again at its spot.
 const bobs = 3000
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const fireflies = {
   // EF_FIREFLY, the sparks of Byalan's second floor, the sewers and many caves. One flies off from near its spot, turns this way
   // and that, and glimmers: faint for its first 40 ticks, bright until the 100th, then faint again.

@@ -1,5 +1,5 @@
 // The sparks and glints of a map (client/render/map-effects.mjs).
-import { below, moved, spun, turned } from "./brush.mjs"
+import { below, moved, spun, turned } from "../brush.mjs"
 
 // The lightning about Izlude's orb: a film of five pictures, and a flash that grows ten ticks and is gone for ten.
 const lightning = ["thunder_plazma_blast_a.bmp", "thunder_plazma_blast_b.bmp", "thunder_ball_d.bmp", "thunder_ball_e.bmp", "thunder_ball_f.bmp"]
@@ -39,7 +39,7 @@ function fly(one) {
   one.was = [one.was[0].map((value, axis) => value + one.way[axis] * speed + (axis === 1 ? fall : 0)), ...one.was].slice(0, 3)
 }
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const sparks = {
   // EF_HIT1, which a spot of Einbroch's steelworks lights all the time. Each spark is drawn where it is and where it was one and
   // two ticks before, fainter and smaller.

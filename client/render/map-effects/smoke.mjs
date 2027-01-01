@@ -1,5 +1,5 @@
 // The smoke of a map's chimneys (client/render/map-effects.mjs).
-import { below, moved, turned } from "./brush.mjs"
+import { below, moved, turned } from "../brush.mjs"
 
 // The chimney smoke sprite, whose name is Korean.
 const sprite = "\uAD74\uB69D\uC5F0\uAE30"
@@ -9,7 +9,7 @@ const puffTicks = 50
 const fadesFrom = 34
 const above = 9
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const smoke = {
   // EF_SMOKE, 152 times in Prontera alone. All puffs start again together every 50 ticks, each its own way and as fast as
   // chance has it, and one to three of them show. The first 50 ticks show none.

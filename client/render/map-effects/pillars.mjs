@@ -1,5 +1,5 @@
 // The pillars of light of a map (client/render/map-effects.mjs).
-import { below, moved, turned } from "./brush.mjs"
+import { below, moved, turned } from "../brush.mjs"
 
 // Four rings one inside another, which turn by a degree a tick. The outermost rises first and each of the others 30 ticks after
 // it, to 120 units within 90 ticks. 600 ticks later each sinks into the ground again.
@@ -7,7 +7,7 @@ const inAll = 4
 const highest = 120
 const lean = turned(89)
 
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const pillar = ({ picture, color, alpha = 50, inner = 2 }) => ({
   lasts: 920,
   pictures: [picture],
@@ -27,7 +27,7 @@ const pillar = ({ picture, color, alpha = 50, inner = 2 }) => ({
 const ring = "magic_violet.tga"
 const arc = "cloud11.tga"
 const light = [100, 100, 255]
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const portal = fadesFrom => ({
   pictures: [ring, arc],
   light: (spot, random) => [0, 1, 2].map(() => below(random, 360)),
@@ -46,7 +46,7 @@ const portal = fadesFrom => ({
 })
 const arcs = [13, 11, 9, 8]
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const pillars = {
   // EF_MAPPILLAR, in Juno and Rachel's sanctuary.
   231: pillar({ picture: "ring_blue.tga", color: [100, 100, 255] }),

@@ -7,7 +7,8 @@
 //
 // Sizes are in the client's units, five to a cell, and times in its ticks, 60 a second.
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
-import { Brush } from "./map-effects/brush.mjs"
+import { Brush } from "./brush.mjs"
+import { drawOne, lightOne, tickMs } from "./ticked-effect.mjs"
 import { beams } from "./map-effects/beams.mjs"
 import { circles } from "./map-effects/circles.mjs"
 import { emitters } from "./map-effects/emitters.mjs"
@@ -21,31 +22,13 @@ import { smoke } from "./map-effects/smoke.mjs"
 import { sparks } from "./map-effects/sparks.mjs"
 import { waterfalls } from "./map-effects/waterfalls.mjs"
 
-/**
- * @typedef {{ at: number[], params: number[], delay: number, made?: any }} Spot  where one stands, in world units, and its
- *   settings. `made` is what the install's script for the map says of it.
- * @typedef {object} Kind  one kind of map effect
- * @property {(table: any, nth: number) => any} [made]  finds what the map's script says of the `nth` of its kind (Locale.emitters
- *   in i18n.mjs). One the script does not know is not there.
- * @property {number} [lasts]  how many ticks one is there; its spot lights the next one every `delay` ticks. Without it one stays.
- * @property {boolean} [scattered]  each spot keeps its own time, so that they do not all light up together
- * @property {string[]} [pictures]  the install's effect pictures it draws, loaded as soon as one is lit
- * @property {string[]} [films]  the install's effect files it plays, likewise
- * @property {(spot: Spot, random: () => number) => any} [light]  what a new one has to remember
- * @property {(state: any, random: () => number, tick: number) => void} [step]  one tick of what wanders about
- * @property {(brush: Brush, spot: Spot, state: any, ticks: number) => void} draw  `ticks` is how long it has been there
- */
-
-/** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, Kind>} */
+/** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, import("./ticked-effect.mjs").Kind>} */
 export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows, ...films, ...beams, ...pillars, ...waterfalls, ...circles, ...emitters, ...sparks }
 
-const tickMs = 1000 / 60
 // The original client lights an effect when the player is within 130 units of it. One that stays is put out a little farther
 // away, so that walking along the edge does not light it again and again.
 const reach = 130 / RO_UNITS_PER_WORLD_UNIT
 const farther = 8
-// A tab that was hidden goes on from here, not with every tick it missed.
-const ticksCaughtUp = 30
 // How many of one spot can be there at once, for a map that lights a long one all the time.
 const mostAtOnce = 12
 
@@ -82,8 +65,7 @@ export class MapEffects {
 
   #light(entry, now) {
     const { kind, spot } = entry
-    this.#brush.ready(kind.made ? { pictures: [spot.made.picture] } : kind)
-    entry.lit.push({ since: now, stepped: 0, state: entry.kind.light?.(entry.spot, this.#random) })
+    entry.lit.push(lightOne(kind.made ? { ...kind, pictures: [spot.made.picture] } : kind, { brush: this.#brush, spot, now, random: this.#random }))
   }
 
   // Lights what has become due and puts out what has ended or is far away.
@@ -115,12 +97,7 @@ export class MapEffects {
       this.#tend(entry, camera, now)
       const { kind, spot } = entry
       for (const one of entry.lit) {
-        const ticks = (now - one.since) / tickMs
-        if (kind.step) {
-          one.stepped = Math.max(one.stepped, Math.floor(ticks) - ticksCaughtUp)
-          while (one.stepped < ticks) kind.step(one.state, this.#random, one.stepped++)
-        }
-        kind.draw(this.#brush, spot, one.state, ticks)
+        drawOne(kind, one, { brush: this.#brush, spot, now, random: this.#random })
       }
     }
     return this.#brush.take()

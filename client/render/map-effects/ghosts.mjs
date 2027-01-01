@@ -1,12 +1,12 @@
 // The ghosts and bats of a map (client/render/map-effects.mjs).
-import { below, moved, turned } from "./brush.mjs"
+import { below, moved, turned } from "../brush.mjs"
 
 // A spot sends out one a tick for its first ten ticks, each fainter than the one before, so that they look like one with a tail.
 // They circle 16 units around it, up and down by 4, and are gone some time after the 2600th tick.
 const inAll = 10
 const fadesFrom = 2600
 
-/** @type {(options: { launch: (nth: number) => any, fly: (one: any, random: () => number) => void, look: (one: any, camera: any) => any, sprite: string }) => import("../map-effects.mjs").Kind} */
+/** @type {(options: { launch: (nth: number) => any, fly: (one: any, random: () => number) => void, look: (one: any, camera: any) => any, sprite: string }) => import("../ticked-effect.mjs").Kind} */
 const flight = ({ launch, fly, look, sprite }) => ({
   lasts: 4000,
   light: () => [],
@@ -43,7 +43,7 @@ function flap(one, random) {
   if (below(random, 1001) === 0) one.flaps = false
 }
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const ghosts = {
   // EF_GHOST. The sprite faces left or right, as the ghost flies past the camera.
   358: flight({

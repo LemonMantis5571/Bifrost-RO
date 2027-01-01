@@ -1,5 +1,5 @@
 // The magic circles on a map's ground (client/render/map-effects.mjs).
-import { below, moved, sway, turned, wander, wanderer } from "./brush.mjs"
+import { below, moved, sway, turned, wander, wanderer } from "../brush.mjs"
 
 // A picture that lies on the ground, `up` units above it. `size` is how far its corners are from the middle.
 function lying(brush, file, at, { size, angle, up, color, over = false }) {
@@ -62,7 +62,7 @@ function drawDust(brush, at, groups, ticks, color, alpha) {
 
 // Three blue circles one on another, of which the middle one turns backwards. The setting is their size. Their pictures have a Korean
 // name, magic circle.
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 function glowing(set) {
   const pictures = [1, 2, 3].map(layer => `\uB9C8\uBC95\uC9C4${set}-${layer}.bmp`)
   return {
@@ -73,7 +73,7 @@ function glowing(set) {
   }
 }
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const circles = {
   // EF_MAP_MAGICZONE, the seal in the middle of the Ice Cave's third and fourth floor, with two pictures of sparks that breathe.
   650: {

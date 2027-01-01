@@ -1,7 +1,7 @@
 // What the particle emitters of a map give off: the dust of Morocc, the glow on Prontera's fountain
 // (client/render/map-effects.mjs). The map only says where they stand. What comes out of each is in the map's script in the
 // install, which the host makes a table of (server/locale/emitters.mjs).
-import { below, moved, spun, turned } from "./brush.mjs"
+import { below, moved, spun, turned } from "../brush.mjs"
 
 // A number between two, in steps of a tenth, as the original client picks them.
 const between = (random, [from, to]) => from + below(random, Math.round(Math.abs(to - from) * 10) + 1) / 10
@@ -15,7 +15,7 @@ function start(made, random) {
   }
 }
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const emitters = {
   // EF_EMITTER. It has room for so many specks. A speck shows more and more in its first second, fades in its last, and is pulled
   // along its way. The script's points are east, down and north.

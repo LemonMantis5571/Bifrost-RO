@@ -1,5 +1,5 @@
 // The waterfalls of a map, with their pools and their spray (client/render/map-effects.mjs).
-import { below, moved, numbered, sway, turned, wander, wanderer } from "./brush.mjs"
+import { below, moved, numbered, sway, turned, wander, wanderer } from "../brush.mjs"
 
 // A point `across` and `out` in front of a place, seen along a line that is turned by `turn` degrees.
 const beside = (at, turn, across, up, out = 0) => {
@@ -82,7 +82,7 @@ function sheets(brush, at, { pictures, ticks, paces, width, apart, across, squee
 }
 const water = number => [1, 2, 3].map(film => `waterfall${number}${film}.tga`)
 
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 function old({ small = false, across = false, dark = false } = {}) {
   const pictures = water(dark ? 3 : 1)
   return {
@@ -100,7 +100,7 @@ function old({ small = false, across = false, dark = false } = {}) {
 }
 
 // The light of Juperos: the same sheets, which run up.
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const fall = ({ across = false, fast = false } = {}) => ({
   pictures: water(1),
   draw: (brush, { at }, state, ticks) => sheets(brush, at, {
@@ -109,7 +109,7 @@ const fall = ({ across = false, fast = false } = {}) => ({
   }),
 })
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const waterfalls = {
   // EF_WATERFALL_ANI, in the fields of Brasilis and the forest of Malaya. The settings are its width, 20 units at the least, and
   // its turn. It is twice as high as it is wide.

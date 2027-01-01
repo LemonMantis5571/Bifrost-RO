@@ -1,10 +1,12 @@
-// What the map effects draw with (client/render/map-effects.mjs).
-import { RO_UNITS_PER_WORLD_UNIT } from "../../formats/coords.mjs"
+// What the effects that the original client builds in its program are drawn with: those a map places (map-effects.mjs) and
+// those shown on a character (played-effects.mjs). Sizes are in the client's units, five to a cell, and times in its ticks, 60 a
+// second.
+import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 
 // The colours the original client draws a flame or a glow in, one over another, which makes its middle white.
 export const layers = [[255, 255, 255], [125, 255, 125], [150, 150, 150], [50, 50, 50], [51, 153, 153]]
 
-// Draws for the map effects: it gathers pictures in the world and hands them over in the order they have to be drawn.
+// It gathers pictures in the world and hands them over in the order they have to be drawn.
 export class Brush {
   #effects
   #over = []

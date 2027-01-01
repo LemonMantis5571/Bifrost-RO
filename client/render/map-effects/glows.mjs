@@ -1,5 +1,5 @@
 // The glows of a map (client/render/map-effects.mjs).
-import { below, layers, moved, sway, turned, wander, wanderer } from "./brush.mjs"
+import { below, layers, moved, sway, turned, wander, wanderer } from "../brush.mjs"
 
 // A glow is a picture on a square that faces the camera. It begins at any angle, turns by a degree every other tick (`turn` -1:
 // backwards, 0: not at all), and its size goes up and down by a twentieth every 180 ticks.
@@ -9,7 +9,7 @@ function shine(brush, file, at, size, { start, turn = 1, ticks, alpha, colors = 
 }
 
 // One glow. The first setting is its size, from the middle to a corner.
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const glow = (file, { alpha = 50, colors = undefined } = {}) => ({
   pictures: [file],
   light: (spot, random) => below(random, 360),
@@ -19,7 +19,7 @@ const glow = (file, { alpha = 50, colors = undefined } = {}) => ({
 // A light with motes about it: one still glow, two rings that turn backwards, and motes that wander off, fade once they are ten
 // units out and begin again in the middle. The setting is its size.
 const mote = "whitelight.tga"
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 const wisps = ({ ring, motes, size, color }) => ({
   pictures: ["b.bmp", ring, mote],
   light: (spot, random) => ({
@@ -56,7 +56,7 @@ const shares = [
   { share: 0.7, size: 70, alpha: 150, colors: layers.slice(2), turn: -1 },
   { share: 0.7, size: 70, alpha: 150, colors: layers.slice(2), turn: 1 },
 ]
-/** @returns {import("../map-effects.mjs").Kind} */
+/** @returns {import("../ticked-effect.mjs").Kind} */
 function spheres(numbers) {
   const pictures = numbers.map(number => `${sphere}${number}.bmp`)
   return {
@@ -70,7 +70,7 @@ function spheres(numbers) {
   }
 }
 
-/** @type {Record<number, import("../map-effects.mjs").Kind>} */
+/** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const glows = {
   // EF_GLOW1, on the yellow crystals of Manuk and in Nidhoggur's nest.
   693: glow("glow01.bmp"),
