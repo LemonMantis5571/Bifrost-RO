@@ -355,6 +355,15 @@ test("the pool of a fall lies flat above the ground, as large as the map says at
   assert.equal(at(4)[0].texture, "w_c_01.tga")
 })
 
+test("spray rises out of the ground in the colour the map's digits say", () => {
+  const { at } = placed(846, { params: [20, 0, 1337755, 0] }, seeded(9))
+  const specks = at(0)
+  assert.ok(specks.length > 0 && specks.length <= 640)
+  assert.ok(specks.every(({ texture }) => ["freeze_a_small.bmp", "waterp1.tga"].includes(texture)))
+  assert.ok(specks.every(({ color }) => color[3] > 0 && color[3] <= 50 / 255))
+  assert.deepEqual(specks[0].color.slice(0, 3).map(value => Math.round(value * 255)), [84, 125, 141])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
