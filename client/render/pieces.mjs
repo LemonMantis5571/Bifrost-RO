@@ -14,7 +14,7 @@ export const chest = 10
 /**
  * @typedef {number[]} Change  a number, what it gains each tick, and what that gain gains before it does
  * @typedef {object} Piece
- * @property {"band" | "ring" | "wedge" | "disc" | "picture" | "spark" | "circling" | "sheet"} sort
+ * @property {"band" | "ring" | "wedge" | "disc" | "picture" | "spark" | "circling" | "drift" | "sheet"} sort
  * @property {number} lasts  how many ticks it is there
  * @property {number} [begins]  the tick of its effect it begins on
  * @property {number} [alpha]  how bright it begins, up to 255
@@ -106,6 +106,12 @@ const draws = {
     const { radius, heading, rise = [0], size = 1, change, out = 0 } = look
     const way = turned(grown(heading, ticks)), first = turned(heading[0]), far = grown(radius, ticks, change)
     brush.sprite(picture, moved(at, Math.sin(way) * far + Math.sin(first) * out, grown(rise, ticks), Math.cos(way) * far + Math.cos(first) * out), { frame: Math.ceil(ticks / 4), scale: size, alpha })
+  },
+  // A sprite that drifts off `from` somewhere (east, up and north) the way `way` goes, and turns.
+  drift(brush, at, { picture = "particle1", look }, ticks, color, alpha) {
+    const { from = [0, 0, 0], way, speed, size = 1, roll = [0], every = 4 } = look, gone = grown([0, ...speed], ticks)
+    const [east, up, north] = from.map((value, axis) => value + way[axis] * gone)
+    brush.sprite(picture, moved(at, east, up, north), { frame: Math.ceil(ticks / every), scale: size, alpha, angle: grown(roll, ticks) })
   },
   // A picture that faces the camera, or lies or stands in the world as the three angles of `turn` say, `wide` and `high` units from
   // its middle to its sides.

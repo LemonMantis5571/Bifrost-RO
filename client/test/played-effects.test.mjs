@@ -441,6 +441,15 @@ test("the great portal of an NPC is that of Juperos, and closes in the end", () 
   assert.equal(at(2001).length, 0)
 })
 
+test("the smoke of an NPC is one to four puffs, which rise and fade", () => {
+  const counts = new Set(Array.from({ length: 30 }, (_, seed) => played(44, { random: seeded(seed) }).at(10).length))
+  assert.deepEqual([...counts].sort(), [1, 2, 3, 4])
+  const { at } = played(44)
+  const up = ticks => at(ticks)[0].anchor[1] * 5
+  assert.ok(up(0) > 9 && up(30) > up(0) + 8)
+  assert.ok(at(45)[0].alpha < at(30)[0].alpha)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
