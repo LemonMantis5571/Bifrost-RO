@@ -730,6 +730,10 @@ export function decodeMapPacket(id, bytes) {
       return { type: "partyOption", expShare: data.getUint32(2, true) }
     case 0x07d8:
       return { type: "partyOption", expShare: data.getUint32(2, true), itemPickup: bytes[6] !== 0, itemShare: bytes[7] !== 0 }
+    // ZC_PARTY_CONFIG (0x02c9, clif_partyinvitationstate): whether the character turns down invitations to a party, on
+    // entering the game and after every change.
+    case 0x02c9:
+      return { type: "partyRefuse", refuse: bytes[2] !== 0 }
     case 0x080e:
       return { type: "partyHealth", accountId: data.getUint32(2, true), hp: data.getInt32(6, true), maxHp: data.getInt32(10, true) }
     // ZC_GROUP_ISALIVE (clif_party_dead): a party member fell or stands again. Its health is only sent to members

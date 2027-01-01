@@ -561,6 +561,7 @@ export const ui = {
     asks: name => `You are invited to join the party ${name}.`,
     accept: "Join",
     decline: "No thanks",
+    refuse: "Block party invitations",
     created: name => `You formed the party ${name}.`,
     // ZC_ACK_MAKE_GROUP failures, by code.
     createFailed: {

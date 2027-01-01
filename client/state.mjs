@@ -209,6 +209,8 @@ export class GameState {
   mercenary = undefined
   // Whether other players may inspect this character's worn equipment (/eq).
   showEquip = false
+  // Whether the character turns down invitations to a party (ZC_PARTY_CONFIG); the server keeps it with the character.
+  refusesParty = false
   // Last inspected player equipment (0x0b37) and last Wizard Sense monster card (0x018c).
   inspect = undefined
   sense = undefined
@@ -242,6 +244,7 @@ export class GameState {
     this.petEggs = []
     this.mercenary = undefined
     this.showEquip = false
+    this.refusesParty = false
     this.inspect = undefined
     this.sense = undefined
     this.entityStates = new Map()
@@ -870,6 +873,10 @@ export class GameState {
         this.#emit("party", member)
         return true
       }
+      case "partyRefuse":
+        this.refusesParty = event.refuse
+        this.#emit("partyRefuse")
+        return true
       case "partyChat":
         this.addChat({ channel: "party", text: event.text, id: event.accountId })
         return true

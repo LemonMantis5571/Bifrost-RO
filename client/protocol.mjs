@@ -675,6 +675,14 @@ export function partyOption({ expShare = false, itemPickup = false, itemShare = 
 // CZ_PARTY_LEADER_CHANGE (0x07da, rAthena clif_parse_PartyChangeLeader): delegates party leadership to `accountId`.
 export const partyDelegateLeader = accountId => withId(0x07da, accountId)
 
+// CZ_PARTY_CONFIG (0x02c8, rAthena clif_parse_PartyTick): whether invitations to a party are turned down. The server keeps
+// it with the character and answers with ZC_PARTY_CONFIG (0x02c9).
+export function partyRefuse(refuse) {
+  const bytes = packet(0x02c8, 3)
+  bytes[2] = refuse ? 1 : 0
+  return bytes
+}
+
 export function partyExpel(accountId, characterName) {
   const bytes = withId(0x0103, accountId, 24)
   name24(bytes, 6, characterName)

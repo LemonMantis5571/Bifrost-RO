@@ -9,7 +9,7 @@ import {
   guildAlly, guildAllyReply, guildBreak, guildChat, guildCreate, guildEmblem, guildEmblemUpload, guildExpel, guildInvite, guildLeave, guildMemberPositions,
   guildMenu, guildNotice, guildOppose, guildPage, guildPositions, guildRelationDelete, guildReply, mainCashShopBuy, mainCashShopClose, mainCashShopList, mainCashShopOpen, marketShopBuy, marketShopClose, questActive, searchStore, searchStoreClick, searchStoreClose, searchStoreNextPage, userCount, whisperBlock, whisperBlockAll, whisperBlockList,
   PacketStream, act, autoRevive, cardCompound, cardTargets, catchPet, changeDirection, characterKeepalive, characterLogin, chatMessage, cookItem, craftArrows, createCharacter, deleteCharacterAccept, deleteCharacterCancel, deleteCharacterReserve, dropItem, equipItem, homunAttack, homunFollow, homunMenu, homunMove, homunRename, identifyItem, mercMenu, petMenu, petRename, selectPetEgg, selectAutoSpell, refineWeapon, repairItem, changeCart, saveStarPlace, requestRanking, requestCharacterName, setFavorite, doridori, adoptRequest, adoptReply, inspectEquipment, lengths, makeItem, mapLogin, setShowEquip,
-  mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite,
+  mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite, partyRefuse,
   partyLeave, partyOption, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
   takeOff, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
@@ -236,6 +236,7 @@ export class GameSession {
   partyLeave() { return this.#act(() => partyLeave()) }
   partyOption(options) { return this.#act(() => partyOption(options)) }
   partyDelegateLeader(accountId) { return this.#act(() => partyDelegateLeader(accountId)) }
+  partyRefuse(refuse) { return this.#act(() => partyRefuse(refuse)) }
   partyExpel(accountId, characterName) { return this.#act(() => partyExpel(accountId, characterName)) }
   partySay(name, message) { return this.#act(() => partyChat(name, message)) }
   // Quests: put on hold, or taken up again.

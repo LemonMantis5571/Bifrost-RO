@@ -7,11 +7,14 @@ import { Node } from "./support/page.mjs"
 const { GameState } = await import("../state.mjs")
 const { ui } = await import("../strings.mjs")
 const { createParty } = await import("../ui/party.mjs")
+const { decodeMapPacket } = await import("../map-events.mjs")
+const { lengths, partyRefuse } = await import("../protocol.mjs")
 
 const me = 2000001, bob = 2000002, eve = 2000003
 const member = (accountId, name, over = {}) => ({ accountId, name, leader: false, online: true, map: "prontera", job: 1, level: 50, ...over })
 
 const fire = (node, type) => { for (const handler of node.listeners[type] ?? []) handler({ target: node, clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} }) }
+const isBox = node => (node.type ?? node.attributes.type) === "checkbox"
 const textOf = node => (node instanceof Node ? node.textContent + node.children.map(textOf).join("") : String(node))
 
 function open() {
@@ -133,4 +136,23 @@ test("friends who are online come first and are whispered with a double click; o
   submit("Alice")
   assert.deepEqual(sent.at(-1), ["friendAdd", "Alice"])
   assert.deepEqual(told, [ui.friends.asked("Alice")])
+})
+
+test("the box that blocks invitations asks the server, and shows what the server keeps for the character", () => {
+  const { state, win, sent } = open()
+  const box = win.root.querySelectorAll("input").find(isBox)
+  assert.ok(!box.checked)
+  box.checked = true
+  fire(box, "change")
+  assert.deepEqual(sent, [["partyRefuse", true]])
+  assert.deepEqual([...partyRefuse(true)], [0xc8, 0x02, 1])
+  // ZC_PARTY_CONFIG, as clif_partyinvitationstate writes it when the character enters the game.
+  assert.equal(lengths.map.get(0x02c9), 3)
+  state.apply(decodeMapPacket(0x02c9, Uint8Array.of(0xc9, 0x02, 0)))
+  assert.equal(box.checked, false)
+  state.apply(decodeMapPacket(0x02c9, Uint8Array.of(0xc9, 0x02, 1)))
+  assert.equal(box.checked, true)
+  assert.equal(state.refusesParty, true)
+  state.apply(party(member(me, "Me", { leader: true })))
+  assert.equal(win.root.querySelectorAll("input").some(isBox), false, "nobody invites a member of a party")
 })

@@ -57,6 +57,11 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
     onNotice?.(ui.friends.asked(name))
   })
 
+  // The original client's choice to take no invitations. The server keeps it, so the box shows what the server says.
+  const refuseBox = el("input", { type: "checkbox", onChange: () => session.partyRefuse(refuseBox.checked) })
+  const refuse = el("label", { class: "check party-refuse" }, refuseBox, el("span", { textContent: ui.party.refuse }))
+  state.on("partyRefuse", () => { refuseBox.checked = state.refusesParty })
+
   function renderFriends() {
     const friends = [...state.friends.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
     const online = friends.filter(entry => entry.online).length
@@ -147,6 +152,7 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
         el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.party.none }),
         el("label", { class: "field" }, el("span", { textContent: ui.party.name })),
         foundForm,
+        refuse,
         onBooking ? el("p", { class: "muted small" }, ui.booking.lookHint, " ",
           el("button", { class: "btn small", type: "button", textContent: ui.windows.booking, onClick: () => onBooking() })) : null)
       win.setTitle(ui.windows.party)
