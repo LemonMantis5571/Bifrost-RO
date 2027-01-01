@@ -306,6 +306,16 @@ test("a pillar of light rises ring by ring, stands ten seconds and sinks", () =>
   assert.equal(rings(1020 + 202), 4, "the next one")
 })
 
+test("the pillars differ in width and colour", () => {
+  const look = id => {
+    const { at } = placed(id)
+    at(0)
+    const [{ texture, corners, color }] = at(400)
+    return [texture, Math.round(Math.hypot(corners[6], corners[8]) * 5), color.map(value => Math.round(value * 255))]
+  }
+  assert.deepEqual(look(247), ["ring_blue.tga", 11, [100, 100, 255, 70]])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

@@ -27,5 +27,7 @@ const pillar = ({ picture, color, alpha = 50, inner = 2 }) => ({
 export const pillars = {
   // EF_MAPPILLAR, in Juno and Rachel's sanctuary.
   231: pillar({ picture: "ring_blue.tga", color: [100, 100, 255] }),
+  // EF_MAPPILLAR2, the wide one of Juno and the ruins of Juperos.
+  247: pillar({ picture: "ring_blue.tga", color: [100, 100, 255], alpha: 70, inner: 11 }),
   // END
 }
