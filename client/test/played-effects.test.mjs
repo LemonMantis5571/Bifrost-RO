@@ -118,6 +118,18 @@ test("a spear's hit throws one sharp cone and five sparks", () => {
   assert.ok(quads.filter(({ texture }) => texture === "lens2.tga").every(quad => middle(quad)[2] > 1), "to the north")
 })
 
+test("a slash flashes as two streaks across each other, and is gone in a third of a second", () => {
+  const { at } = played(4)
+  const [one, other, ...more] = at(3)
+  assert.equal(more.length, 0)
+  const along = ({ corners: [x, y,,,,, x2, y2] }) => [x - x2, y - y2]
+  const [[a, b], [c, d]] = [along(one), along(other)]
+  near((a * c + b * d) / Math.hypot(a, b) / Math.hypot(c, d), 0)
+  for (const quad of [one, other]) near(middle(quad)[1], 20 / 7)
+  assert.ok(at(8)[0].color[3] > at(14)[0].color[3])
+  assert.equal(at(17).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
