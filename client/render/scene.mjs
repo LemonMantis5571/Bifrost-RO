@@ -1930,6 +1930,10 @@ export class Scene {
   #showSpecial(id, { actor = undefined, cell = undefined, key = actor?.id }, now) {
     const look = specialEffects[id]
     if (!look) return
+    if (look.weather) {
+      this.weather.add(look.weather)
+      return
+    }
     if (look.size) {
       actor?.resize(look.size, now, look.sizeFor)
       return

@@ -158,6 +158,15 @@ test("the server can make a character small or large, slowly or when it comes in
   assert.deepEqual([specialEffects[422], specialEffects[423]], [{ size: 1.5, sizeFor: 750 }, { size: 1.5 }])
 })
 
+// The weather that a game master or a flag of a map lets fall (clif_weather_check in rAthena's clif.cpp).
+const falling = {
+  162: "snow",
+}
+
+test("the weather of the server falls", () => {
+  for (const [id, weather] of Object.entries(falling)) assert.equal(specialEffects[id].weather, weather, `effect ${id}`)
+})
+
 // The colours that effects give a character: the light it is multiplied by, when it begins and for how long, and in which ticks it shows.
 const colours = {
   379: { color: [205, 205, 255], to: [5, 5, 255], lasts: 3333 },

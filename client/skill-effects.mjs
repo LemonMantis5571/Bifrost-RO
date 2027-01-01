@@ -607,7 +607,8 @@ export const optionEffects = {
 // (`effect`) and an effect that the client draws (`builtin`). `soundsLater` are more sounds, each with when it plays, in
 // milliseconds, and `quakeAt` is when the screen shakes, if not at once. `redAt` and `redFor` say when the character turns light red and for how long, and `edgeFor` how long it has a
 // bright edge then. `hidesFor` is how long its figure is not shown. One of `landSounds` plays each time a coin touches the
-// ground. `tint` is a colour the character gets (Actor.colour).
+// ground. `tint` is a colour the character gets (Actor.colour). `weather` is a
+// kind of weather (weather.mjs) that falls from then on, until the character leaves the map.
 // The effects of a status: `shows` once as it begins, and `keeps` until it ends (StatusChangeEffects.js in roBrowserLegacy's src/Renderer/Effects/Status). The
 // server tells of Warmth in no other way.
 const warmth = { shows: 572, keeps: [418, 544] }
@@ -733,6 +734,7 @@ export const specialEffects = {
   154: { effect: "bs_refinesuccess", sound: `${fx}bs_refinesuccess` }, // EF_REFINEOK
   155: { effect: "bs_refinefailed", sound: `${fx}bs_refinefailed` }, // EF_REFINEFAIL
   159: { drawn: true }, // EF_TOPRANK
+  162: { weather: "snow" }, // EF_SNOW
   169: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_ENERGYCOAT
   171: { drawn: true }, // EF_VENOMDUST2
   172: { effect: "devil", sound: `${fx}ef_devil` }, // EF_CHANGEDARK

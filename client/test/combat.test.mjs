@@ -1646,3 +1646,12 @@ test("Warmth of the Sun shows its light when it begins and keeps its bubbles unt
   assert.deepEqual(ended, [[418, 1], [544, 1]])
   assert.equal(scene.actors.get(1).tints.length, 0)
 })
+
+test("snow that the server lets fall stays until the next map", t => {
+  const { scene } = skillScene(t)
+  scene.weather.setMap("prontera")
+  scene.handle({ type: "specialEffect", id: 1, effect: 162 }, 100)
+  assert.deepEqual(scene.weather.kinds, ["snow"])
+  scene.weather.setMap("prt_fild08")
+  assert.deepEqual(scene.weather.kinds, [])
+})
