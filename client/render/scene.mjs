@@ -159,7 +159,7 @@ export class Scene {
     this.#makeRenderers()
     this.effects = new Effects(gl, assets)
     this.mapEffects = new MapEffects(this.effects)
-    this.playedEffects = new PlayedEffects(this.effects)
+    this.playedEffects = new PlayedEffects(this.effects, { present: actor => this.actors.get(actor.id) === actor })
     // How the world is drawn; the page sets it from the Options window (setDisplay).
     /** @type {Record<string, any>} */
     this.display = { ...defaultDisplay }
@@ -1390,7 +1390,7 @@ export class Scene {
         if (look.builtin) this.effects.playBuiltin(look.builtin, anchor, { start: now, onLand })
         if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now, drop: look.drop })
         // Sprite files number the directions from the south by the west (actor.mjs), 45 degrees each.
-        if (look.drawn) this.playedEffects.play(event.effect, anchor, { start: now, heading: 180 + 45 * (actor?.direction ?? 0) })
+        if (look.drawn) this.playedEffects.play(event.effect, anchor, { start: now, heading: 180 + 45 * (actor?.direction ?? 0), on: actor })
         if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
         if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
         if (look.later && actor) this.#afterwards(look.later, actor, now)

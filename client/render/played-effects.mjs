@@ -4,7 +4,8 @@
 // How each looks and moves, and the numbers of it, follow roBrowserLegacy (https://github.com/MrAntares/roBrowserLegacy, GPL-3.0,
 // src/Renderer/Effects/Rag), which was checked frame by frame against the original client. The drawing here is Bifrost's own.
 //
-// Sizes are in the client's units, five to a cell, and times in its ticks, 60 a second.
+// Sizes are in the client's units, five to a cell, and times in its ticks, 60 a second. Some of them stay for as long as their character
+// does.
 import { Brush } from "./brush.mjs"
 import { drawOne, lightOne, tickMs } from "./ticked-effect.mjs"
 import { sparks } from "./map-effects/sparks.mjs"
@@ -18,21 +19,25 @@ export const playedEffects = { 0: sparks[0], ...hits, ...rings, ...rays, ...orbi
 
 export class PlayedEffects {
   #brush
+  #present
   #random
   #playing = []
 
-  constructor(effects, { random = Math.random } = {}) {
+  // `present` says whether a character is still there. When one goes, its effects go with it.
+  constructor(effects, { present = /** @type {(actor: any) => boolean} */ (() => true), random = Math.random } = {}) {
     this.#brush = new Brush(effects)
+    this.#present = present
     this.#random = random
   }
 
   // Shows the effect `id` where `place` says, which is asked in every frame, so that it goes along with a character. `heading` is
-  // the way that one faces, in degrees from the north by the east.
-  play(id, place, { start, heading = 180 }) {
+  // the way that one faces, in degrees from the north by the east. One that stays for good is there once for each character `on`
+  // which it is shown.
+  play(id, place, { start, heading = 180, on = undefined }) {
     const kind = playedEffects[id]
-    if (!kind) return
+    if (!kind || (!kind.lasts && this.#playing.some(playing => playing.kind === kind && playing.on === on))) return
     const spot = { at: [...place(start)], heading }
-    this.#playing.push({ kind, spot, place: kind.stays ? undefined : place, one: lightOne(kind, { brush: this.#brush, spot, now: start, random: this.#random }) })
+    this.#playing.push({ kind, spot, on, place: kind.stays ? undefined : place, one: lightOne(kind, { brush: this.#brush, spot, now: start, random: this.#random }) })
   }
 
   clear() {
@@ -41,7 +46,7 @@ export class PlayedEffects {
 
   // Everything they draw in this frame, for EffectRenderer.draw.
   quads(camera, now) {
-    this.#playing = this.#playing.filter(({ kind, one }) => now - one.since < kind.lasts * tickMs)
+    this.#playing = this.#playing.filter(({ kind, on, one }) => (!kind.lasts || now - one.since < kind.lasts * tickMs) && (!on || this.#present(on)))
     if (!this.#playing.length) return []
     this.#brush.begin(camera)
     for (const { kind, spot, place, one } of this.#playing) {

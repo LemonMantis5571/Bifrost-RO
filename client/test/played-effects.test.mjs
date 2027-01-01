@@ -22,7 +22,7 @@ function seeded(seed) {
 
 // One effect at the middle of the world, on a character that faces north unless `heading` says otherwise. `at(ticks)` gives what is
 // drawn so many ticks after it was shown.
-function played(id, { heading = 0, place = () => [0, 0, 0], random = seeded(5) } = {}) {
+function played(id, { heading = 0, place = () => [0, 0, 0], random = seeded(5), on = undefined, present = undefined } = {}) {
   const used = new Set()
   const effects = {
     picture: file => { used.add(`texture/effect/${file}`); return file },
@@ -30,8 +30,8 @@ function played(id, { heading = 0, place = () => [0, 0, 0], random = seeded(5) }
     film: (quads, name, at, view, age) => quads.push({ texture: name, anchor: at, age }),
     sprite: (quads, name, at, view, look) => { used.add(`sprite/\uC774\uD329\uD2B8/${name}.spr`); quads.push({ texture: name, anchor: at, ...look }) },
   }
-  const shown = new PlayedEffects(effects, { random })
-  shown.play(id, place, { start: 1000, heading })
+  const shown = new PlayedEffects(effects, { random, present })
+  shown.play(id, place, { start: 1000, heading, on })
   return { shown, used, at: ticks => shown.quads(camera, 1000 + (ticks && ticks * tick + justAfter)) }
 }
 const textures = quads => [...new Set(quads.map(({ texture }) => texture))].sort()
@@ -57,9 +57,9 @@ test("every drawn effect has a drawing, which ends on time", () => {
     assert.ok(playedEffects[id], `effect ${id}`)
     const { at, shown } = played(id)
     let most = 0
-    for (let ticks = 0; ticks < Math.min(400, playedEffects[id].lasts); ticks++) most = Math.max(most, at(ticks).length)
+    for (let ticks = 0; ticks < Math.min(400, playedEffects[id].lasts ?? 400); ticks++) most = Math.max(most, at(ticks).length)
     assert.ok(most > 0, `effect ${id} draws something`)
-    assert.equal(at(playedEffects[id].lasts + 1).length, 0, `effect ${id} ends`)
+    if (playedEffects[id].lasts) assert.equal(at(playedEffects[id].lasts + 1).length, 0, `effect ${id} ends`)
     shown.clear()
   }
 })
@@ -223,6 +223,17 @@ test("a strike of a Sonic Blow is a red cone thrown the way the character faces"
     assert.deepEqual([cone.length, ...textures(cone)], [10, "magic_red.tga"])
     assert.ok(cone.every(quad => middle(quad)[2] * sign > 2))
   }
+})
+
+test("an effect ends when its character goes", () => {
+  const npc = {}
+  let there = true
+  const { at } = played(0, { on: npc, present: actor => actor === npc && there })
+  assert.ok(at(2).length > 0)
+  there = false
+  assert.equal(at(3).length, 0)
+  there = true
+  assert.equal(at(4).length, 0, "and does not come back")
 })
 
 const gameRoot = process.env.BIFROST_GAME_ASSETS
