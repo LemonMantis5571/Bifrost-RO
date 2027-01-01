@@ -427,6 +427,14 @@ test("an NPC stands in a shaft of light, a wide one or a short one, for as long 
   assert.deepEqual(sizes, [[4, 300], [8, 300], [4, 60]])
 })
 
+test("bats circle about an NPC", () => {
+  const { at } = played(359)
+  for (let ticks = 0; ticks < 100; ticks++) at(ticks)
+  const [bat] = at(100)
+  near(Math.hypot(bat.anchor[0], bat.anchor[2]) * 5, 16, 0.1)
+  assert.equal(at(4001).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
