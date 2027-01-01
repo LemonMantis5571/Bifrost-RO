@@ -286,16 +286,22 @@ test("Monk/Champion normal attacks slice frames 0..4 instead of playing all 15 c
   assert.equal(champ.quads(camera, () => 0, 500)[0].rect.idx, 9)
   assert.equal(champ.quads(camera, () => 0, 880)[0].rect.idx, 12)
 
-  // Casting Zen (401) enters ACTION.SKILL channeling pose, triggers EF_PORTAL5 golden body flash, and plays release on completion.
+  // Casting Zen (401) enters ACTION.SKILL channeling pose, turns the figure into light for a second, and has no pose when it ends.
   champ.setState("idle", 1000)
   champ.cast(1000, 1200)
   champ.flashBody(1000)
   assert.equal(champ.action, "cast")
   const flashQuads = champ.quads(camera, () => 0, 1100)
   assert.equal(flashQuads[0].rect.idx, 0)
-  assert.ok(flashQuads[0].color[2] < 0.1 && flashQuads[0].color[3] < 0.3, "Zen EF_PORTAL5 flashes golden translucent")
+  const [red, , blue, seen] = flashQuads[0].color
+  assert.ok(seen <= 0.06 && red * seen > 0.9 && blue < red, "added as light, a little yellow")
+  assert.equal(champ.quads(camera, () => 0, 2300)[0].color[3], 1)
+  champ.setState("idle", 2200)
   champ.skillMotion(2200, { skill: 401, duration: 560 })
-  assert.equal(champ.action, "skill")
+  assert.equal(champ.action, "idle")
+  // After Summon Spirit Sphere the fighting stance stays, without a punch.
+  champ.skillMotion(2300, { skill: 261, duration: 560 })
+  assert.equal(champ.action, "ready")
 
   // Shield draws behind on directions 2..5, and headgear renders Mid -> Top -> Bottom.
   assert.equal(layerOrder(2)[0], "shield")

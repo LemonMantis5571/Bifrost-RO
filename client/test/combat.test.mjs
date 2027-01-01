@@ -431,6 +431,27 @@ test("the light of a short cast shows on after the cast, and goes at once when t
   assert.equal(lit(), false)
 })
 
+test("spirit spheres are five lights at most, circle the character in six seconds and come up slowly", async t => {
+  const { scene } = skillScene(t)
+  const { effects } = scene
+  const actor = scene.actors.get(1)
+  actor.sheets = { body: {} }
+  const lights = (count, now) => {
+    scene.handle({ type: "spirits", id: 1, count, kind: "spirit" }, 1000)
+    const { back, front } = effects.spiritQuads([actor], () => 0, scene.camera, now)
+    return [...back, ...front]
+  }
+  lights(1, 1000)
+  await new Promise(resolve => setTimeout(resolve))
+  assert.deepEqual([1, 5, 6, 10, 11, 15].map(count => lights(count, 9000).length), [2, 10, 11, 15, 16, 20])
+  assert.equal(lights(0, 9000).length, 0)
+  const [feet] = [actor.anchorPoint(() => 0, 9000)]
+  const east = now => lights(1, now)[0].anchor[0] - feet[0]
+  assert.ok(Math.abs(east(1000 + 1500) - 1.4) <= 0.2, "a quarter of the way round after 1.5 seconds")
+  assert.ok(Math.abs(east(1000 + 4500) + 1.4) <= 0.2, "on the other side after 4.5")
+  assert.ok(lights(1, 1100)[0].color[3] < 0.1 && lights(1, 9000)[0].color[3] > 0.75)
+})
+
 test("effect sprites such as emotes keep crisp pixels with the same switch, and effects of plain pictures do not", t => {
   const { scene } = skillScene(t)
   const { effects } = scene

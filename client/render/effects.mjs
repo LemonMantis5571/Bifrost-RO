@@ -3268,6 +3268,41 @@ export class Effects {
     }
   }
 
+  // The Monk's spirit spheres, as the original client draws them: up to five lights on a circle around the character, 1.4 cells away
+  // and 3 cells up. They move one degree further each tick (60 a second), and each sways by a fifth of a cell on its own. A light is
+  // the game's own picture twice: a blue one, and a yellow one half as large that turns its middle white. A sixth sphere adds no
+  // light but makes one of the five brighter, and the eleventh makes one brighter again. They come up within 200 ticks.
+  #spiritLights(actor, feet, camera, now) {
+    const texture = this.#effectTex("thunder_center.bmp")
+    if (!texture) return []
+    const { count, since = 0 } = actor.spirits
+    const ticks = Math.max(0, now - since) * 0.06
+    const seen = Math.min(200, ticks) / 255
+    const { view } = camera
+    const quads = []
+    for (let index = 0; index < Math.min(5, count); index++) {
+      const angle = (index * 72 + ticks) * Math.PI / 180
+      const sway = way => 0.2 * Math.sin(scatter(index, way) * Math.PI * 2 + now * 0.0021 * (0.8 + 0.4 * scatter(index, way + 3)))
+      const x = 1.4 * Math.sin(angle) + sway(1), z = -1.4 * Math.cos(angle) + sway(2)
+      const center = [feet[0] + x, feet[1] + 3 + sway(3), feet[2] + z]
+      const inFront = x * view[2] + z * view[10] >= 0
+      const level = count - index >= 11 ? 2 : count > 10 || count - index >= 6 ? 1 : 0
+      const light = (size, color) => {
+        const half = 0.283 * (size + 0.05 * Math.sin(now * 0.0078 + index))
+        const corner = (dx, dy) => beside(center, camera, dx * half, dy * half)
+        quads.push({
+          texture, anchor: center, flat: !inFront, blend: [5, 2], color: [...color, seen], inFront,
+          corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)],
+        })
+      }
+      if (level === 2) light(3, [0, 0, 0.5])
+      if (level) light(level === 2 ? 1.7 : 1.3, [0, 0, 1])
+      light(1, level ? [0.16, 0.16, 1] : [0, 0, 1])
+      light(0.5, level === 2 ? [0.98, 0.98, 1] : level ? [0.59, 0.59, 1] : [1, 1, 0])
+    }
+    return quads
+  }
+
   // Orbiting Spirit Spheres (Monk/Champion), Coins (Gunslinger), and Charms (Ninja) around each actor.
   // Split into `back` (drawn before actor sprites) and `front` (drawn after actor sprites) so spheres
   // cleanly weave behind and in front of the character without clipping or washing out on bright terrain.
@@ -3302,7 +3337,11 @@ export class Effects {
       const count = actor.spirits?.count ?? 0
       if (count <= 0) continue
       const kind = actor.spirits.kind
-      const texture = kind === "coin" ? this.coinSphere : kind === "charm" ? this.charmSphere : this.spiritSphere
+      if (kind === "spirit") {
+        for (const quad of this.#spiritLights(actor, feet, camera, now)) (quad.inFront ? front : back).push(quad)
+        continue
+      }
+      const texture = kind === "coin" ? this.coinSphere : this.charmSphere
       const color = kind === "charm" ? (charmColors[actor.spirits.element] ?? [0.85, 0.72, 1]) : [1, 1, 1]
       const shown = Math.min(count, 15)
       const radius = 0.76

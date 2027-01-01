@@ -56,8 +56,10 @@ const monkSkillSlices = {
   372: { frame: 5, length: 8 }, // Chain Crush Combo
 }
 
-// Skills that keep IDLE stance on release (no awkward cast pose for Snap / passive toggles).
-export const idleActionSkills = new Set([29, 264, 690])
+// Skills without a pose of their own when the cast ends (Snap, passive toggles, Zen). After Summon Spirit Sphere the
+// character stays in the fighting stance, as in the original client.
+export const idleActionSkills = new Set([29, 261, 264, 401, 690])
+const readyActionSkills = new Set([261])
 // Trap skills that play the PICKUP crouch gesture.
 export const pickupActionSkills = new Set([115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125])
 // Physical attack skills that play an attack swing rather than the spell-cast gesture.
@@ -236,10 +238,10 @@ export class Actor {
     this.stateUntil = now + Math.max(120, duration)
   }
 
-  // Official RO EF_PORTAL5 (Zen / Dangerous Soul Collect) golden-yellow translucent body flash:
-  // 0..200ms at [1, 1, 0, 0.15], then smoothly fades back to [1, 1, 1, 1] over 200..800ms.
+  // Zen's flash: for a second the figure is added to what is behind it as light, so that it turns white on light ground. It starts
+  // 83 ms into the cast, and a yellow tint then fades within 0.1 seconds (filmed in the original client).
   flashBody(now = performance.now()) {
-    this.bodyFlash = { start: now, hold: 200, duration: 800 }
+    this.bodyFlash = { start: now + 83, hold: 1000, duration: 1100 }
   }
 
   // Shows the casting stance (ACTION.SKILL frame 0, hands raised channeling — exact RO onEntityCastSkill).
@@ -293,7 +295,10 @@ export class Actor {
       const facing = directionOf(Math.round(towards.x - here.x), Math.round(towards.y - here.y))
       if (facing !== undefined) this.direction = facing
     }
-    if (skill && idleActionSkills.has(skill)) return
+    if (skill && idleActionSkills.has(skill)) {
+      if (readyActionSkills.has(skill) && !this.path && this.state === "idle") this.#ready(now)
+      return
+    }
     if (this.path || this.state === "attack") return
     if (skill && pickupActionSkills.has(skill)) {
       this.#play("pick", now, duration)
@@ -326,12 +331,16 @@ export class Actor {
     this.attackSlice = undefined
     this.sonicBlow = undefined
     if (this.kind === "player" && (this.state === "attack" || this.state === "hurt" || this.state === "cast" || this.state === "skill")) {
-      this.state = "ready"
-      this.stateSince = now
-      this.stateUntil = now + readyMs
+      this.#ready(now)
     } else {
       this.setState("idle", now)
     }
+  }
+
+  #ready(now) {
+    this.state = "ready"
+    this.stateSince = now
+    this.stateUntil = now + readyMs
   }
 
   // Swings at the cell `towards`. Applies Monk/Champion combo frame slices when applicable and plays at crisp
@@ -722,11 +731,12 @@ export class Actor {
       if (age >= this.bodyFlash.duration) {
         this.bodyFlash = undefined
       } else if (age >= 0) {
-        const p = age < this.bodyFlash.hold ? 0 : (age - this.bodyFlash.hold) / (this.bodyFlash.duration - this.bodyFlash.hold)
-        const flashTint = [1, 1, p]
-        const flashAlpha = 0.15 + 0.85 * p
-        tint = tint ? [tint[0] * flashTint[0], tint[1] * flashTint[1], tint[2] * flashTint[2]] : flashTint
-        opacity *= flashAlpha
+        // As light: nearly see-through, and its colours as much stronger. The renderer leaves out what is fainter than 0.04.
+        const lit = age < this.bodyFlash.hold
+        const fade = Math.max(0, age - this.bodyFlash.hold) / (this.bodyFlash.duration - this.bodyFlash.hold)
+        const flashTint = lit ? [19.6, 19.6, 15.7] : [1, 1, 0.8 + 0.2 * fade]
+        tint = (tint ?? [1, 1, 1]).map((value, channel) => value * flashTint[channel])
+        if (lit) opacity *= 0.05
       }
     }
     // Berserk Potion turns the body red, and the colour fades over the last quarter of a second. Some effects turn it only

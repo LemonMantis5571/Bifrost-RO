@@ -1352,7 +1352,7 @@ export class Scene {
         break
       }
       case "spirits": {
-        const next = { count: event.count, kind: event.kind, element: event.element ?? 0 }
+        const next = { count: event.count, kind: event.kind, element: event.element ?? 0, since: now }
         if (event.count > 0) this.spirits.set(event.id, next)
         else this.spirits.delete(event.id)
         const actor = this.actors.get(event.id)
