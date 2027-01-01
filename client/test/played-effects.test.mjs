@@ -435,6 +435,12 @@ test("bats circle about an NPC", () => {
   assert.equal(at(4001).length, 0)
 })
 
+test("the great portal of an NPC is that of Juperos, and closes in the end", () => {
+  const { at } = played(561)
+  assert.deepEqual(textures(at(100)), ["cloud11.tga", "magic_violet.tga"])
+  assert.equal(at(2001).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
