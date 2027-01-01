@@ -60,6 +60,7 @@ const numbered = {
   322: { selfShows: 841 }, // The Apple of Idun
   325: { selfShows: 843 }, // Ugly Dance
   327: { selfShows: 844 }, // Humming
+  328: { selfShows: 844 }, // Please Don't Forget Me
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   483: { groundShows: 223 }, // Ganbantein
