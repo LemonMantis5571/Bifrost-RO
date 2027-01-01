@@ -16,5 +16,7 @@ export const films = {
   109: played(["bubble1", "bubble2", "bubble3", "bubble4"], 600),
   // EF_GASPUSH, in the Ant Hell.
   110: played(["gaspush"], 600),
+  // EF_PONG, the rings of drops in the pools of Turtle Island's caves, and in houses of Umbala and Niflheim.
+  199: played(["pong1", "pong2", "pong3"], 600),
   // END
 }
