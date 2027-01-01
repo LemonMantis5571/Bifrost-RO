@@ -498,6 +498,20 @@ test("the first swing of Palm Push Strike is a hit without a number or a Miss", 
   assert.ok(scene.effects.playing.some(effect => effect.name === "blow_hit"))
 })
 
+test("Raging Thrust and Tiger Knuckle Fist show the yellow total for one hit, and other single hits do not", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  const totals = skill => {
+    const shown = []
+    scene.damage = { ready: true, hit: () => {}, total: (target, amount) => shown.push(amount) }
+    scene.later.length = 0
+    scene.handle({ type: "attack", source: 1, target: 2, skill, damage: 500, hits: 1, attackMotion: 200 }, 1000)
+    for (const { at, run } of scene.later.splice(0)) run(at)
+    return shown
+  }
+  assert.deepEqual([273, 371, 271, 266].map(totals), [[500], [500], [], []])
+})
+
 test("a skill can make its sound later and more than one, and some make none", t => {
   const { scene } = skillScene(t)
   scene.locale = { skill: () => undefined, weaponKind: () => 0 }

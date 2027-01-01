@@ -1263,6 +1263,8 @@ export class Scene {
               if (!this.damage.ready) this.later.push({ at: time + shownHits * spacing + 40, run: t => this.#float(target, String(event.damage), "total", t) })
             } else if (event.damage > 0) {
               this.#hitNumber(target, event.damage, tone, event.critical, time)
+              // These skills put up the yellow total for their single hit as well (`total`).
+              if (effect?.total && this.damage.ready) this.damage.total(target, event.damage, time, this.#feet)
             } else if (this.damage.ready) {
               // LUCKY!! over the one who dodged; a Miss over the one who swung, red when it is the player's own.
               const swinger = this.actors.get(event.source)

@@ -282,7 +282,7 @@ export const skillEffects = {
   270: { selfBuiltin: "golden_waves_slow", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
   271: { atOnce: true, noAura: true, noGenericHit: true, castBuiltin: "asura", targetBuiltin: "asura_hit", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
   272: { atOnce: true, selfBuiltin: "golden_waves", targetBuiltin: "chain_hit", attackTarget: "\uC5F0\uD658", hitBuiltin: "blow_hit", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
-  273: { atOnce: true, selfBuiltin: "thrust_waves", hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
+  273: { atOnce: true, total: true, selfBuiltin: "thrust_waves", hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
   // ---- Sage / Professor ----
   275: { sound: `${fx}ef_beginspell` }, // Cast Cancel
   276: { self: strMagicRod, sound: `${fx}sage_magic rod` }, // Magic Rod
@@ -332,7 +332,7 @@ export const skillEffects = {
   368: { selfBuiltin: "martyr_wave", element: "holy", sound: `${fx}${paSacrifice}` }, // Martyr's Reckoning / Sacrifice
   369: { element: "holy", sound: `${fx}${paGospel}` }, // Battle Chant / Gospel
   370: { targetBuiltin: "palm_hit", targetTint: { from: 150, until: 500, tint: [1, 0.47, 0.2] }, hitBuiltin: "blow_hit", sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
-  371: { atOnce: true, selfBuiltin: "tiger_waves", selfFlash: 450, hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, soundDelay: 83, quake: 0.25 }, // Tiger Knuckle Fist
+  371: { atOnce: true, total: true, selfBuiltin: "tiger_waves", selfFlash: 450, hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, soundDelay: 83, quake: 0.25 }, // Tiger Knuckle Fist
   372: { selfBuiltin: "crush_waves", selfTint: { from: 333, until: 1667, tint: [1, 1, 0.59] }, hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monCrush}`, soundDelay: 733, quake: 0.25, quakeDelay: 733 }, // Chain Crush Combo
   373: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion
   374: { selfBuiltin: "soul_change", sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Soul Change
