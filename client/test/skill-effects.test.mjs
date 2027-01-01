@@ -21,6 +21,7 @@ const alike = [
   [8215, 382], // Focused Arrow Strike
   [8216, 56], // Pierce
   [8217, 57], // Brandish Spear
+  [8218, 397], // Spiral Pierce
 ]
 
 test("a mercenary's skills look and sound as a player's do", () => {
