@@ -20,4 +20,10 @@ export const rays = {
     { sort: "disc", picture: "alpha_down.tga", lasts: 40, alpha: 0, gains: 170 / 6, most: 170, fades: 30, up: 40, look: { radius: [100] } },
     ...burst(random, 40, [2, 3]),
   ]),
+  // EF_FLASHER: a bright flash that flickers once, with longer rays.
+  99: built({ lasts: 70, pictures: [wedge, "thunder_center.bmp"] }, random => [
+    { sort: "sheet", picture: "thunder_center.bmp", lasts: 40, alpha: 0, gains: 200 / 6, most: 200, up: 10, look: { wide: [20], added: true } },
+    { sort: "sheet", picture: "thunder_center.bmp", begins: 40, lasts: 30, alpha: 120, gains: 200 / 6, most: 200, fades: 20, up: 10, look: { wide: [20], added: true } },
+    ...burst(random, 70, [5, 3]),
+  ]),
 }

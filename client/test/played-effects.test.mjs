@@ -201,6 +201,14 @@ test("sparkles rise about a character as a sphere, which is widest in its middle
   assert.equal(at(251).length, 0)
 })
 
+test("a Flasher is a bright light with rays, which flickers and fades", () => {
+  const { at } = played(99)
+  const light = ticks => at(ticks).filter(({ texture }) => texture === "thunder_center.bmp").map(({ color }) => Math.round(color[3] * 255))
+  assert.deepEqual([0, 10, 39, 40, 45].map(light), [[33], [200], [200], [153], [200]])
+  assert.ok(light(65)[0] < 100)
+  assert.equal(at(20).filter(({ texture }) => texture === "alpha_center.tga").length, 20)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

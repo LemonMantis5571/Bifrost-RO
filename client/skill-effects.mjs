@@ -627,6 +627,7 @@ export const specialEffects = {
   96: { effect: "firepillar", sound: `${fx}wizard_fire_pillar_a` }, // EF_FIREPILLAR
   97: { effect: "firepillarbomb", sound: `${fx}wizard_fire_pillar_b` }, // EF_FIREPILLARBOMB
   98: { builtin: "haste_rays", sound: `${fx}black_adrenalinerush_a`, soundsLater: [[500, `${fx}black_adrenalinerush_b`]] }, // EF_HASTEUP
+  99: { drawn: true, sound: `${fx}hunter_flasher` }, // EF_FLASHER
   101: { effect: "repairweapon", drop: 0, soundsLater: [[333, `${fx}black_weapon_repair_a`], [917, `${fx}black_weapon_repair_a`]] }, // EF_REPAIRWEAPON
   102: { effect: "crashearth", drop: 0, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]], quake: 0.22, quakeAt: 583 }, // EF_CRASHEARTH
   106: { effect: "blastmine", drop: 0, soundsLater: [[333, `${fx}hunter_blastmine`]] }, // EF_BLASTMINEBOMB
