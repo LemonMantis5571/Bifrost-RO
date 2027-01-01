@@ -592,6 +592,7 @@ export const specialEffects = {
   53: { effect: "poison", sound: `${fx}ef_poisonattack` }, // EF_POISONHIT
   62: { builtin: "magnum", sound: `${fx}wizard_sightrasher` }, // EF_SIGHTRASHER
   65: { effect: "invenom", drop: 0, sound: `${fx}thief_invenom` }, // EF_INVENOM
+  66: { effect: "cure", drop: 0, sound: `${fx}acolyte_cure` }, // EF_CURE
   67: { effect: "provoke", sound: `${fx}swordman_provoke` }, // EF_PROVOKE
   68: { effect: "mvp", sound: `${fx}st_mvp` }, // EF_MVP (MVP Banner & Fanfare)
   70: { effect: "brandish", drop: 0 }, // EF_BRANDISHSPEAR
