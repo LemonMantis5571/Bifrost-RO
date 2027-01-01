@@ -73,9 +73,9 @@ test("every effect and sound is in the installation", { skip: gameRoot ? false :
       ...[builtin].flat().filter(name => name.startsWith("sprite:")).map(name => `${sprites}/${name.split(":")[1]}.spr`),
       ...(sound ? [soundPath(`${sound}.wav`)] : []),
     ])
-    for (const { effect, sound, soundLater, landSounds = [] } of sentForItems.map(id => specialEffects[id])) {
+    for (const { effect, sound, soundsLater = [], landSounds = [] } of sentForItems.map(id => specialEffects[id])) {
       if (effect) files.push(`data/texture/effect/${effect}.str`)
-      for (const name of [sound, soundLater?.[1], ...landSounds]) if (name) files.push(soundPath(`${name}.wav`))
+      for (const name of [sound, ...soundsLater.map(([, later]) => later), ...landSounds]) if (name) files.push(soundPath(`${name}.wav`))
     }
     assert.deepEqual([...new Set(files)].filter(file => !known.has(file)), [])
   } finally {

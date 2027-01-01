@@ -563,8 +563,8 @@ export const optionEffects = {
 
 // Special effects sent via ZC_NOTIFY_EFFECT2 (0x01f3) or translated from ZC_NOTIFY_EFFECT.
 // `drop` is how many cells lower than its file says an effect stands (render/effects.mjs play). A row can have both a file
-// (`effect`) and an effect that the client draws (`builtin`). `soundLater` is a second sound and when it plays, in
-// milliseconds. `redAt` and `redFor` say when the character turns light red and for how long, and `edgeFor` how long it has a
+// (`effect`) and an effect that the client draws (`builtin`). `soundsLater` are more sounds, each with when it plays, in
+// milliseconds, and `quakeAt` is when the screen shakes, if not at once. `redAt` and `redFor` say when the character turns light red and for how long, and `edgeFor` how long it has a
 // bright edge then. `hidesFor` is how long its figure is not shown. One of `landSounds` plays each time a coin touches the
 // ground.
 export const specialEffects = {
@@ -610,7 +610,7 @@ export const specialEffects = {
   92: { effect: ["meteor1", "meteor2", "meteor3", "meteor4"], sound: `${fx}wizard_meteor`, quake: 0.28 }, // EF_METEORSTORM
   96: { effect: "firepillar", sound: `${fx}wizard_fire_pillar_a` }, // EF_FIREPILLAR
   97: { effect: "firepillarbomb", sound: `${fx}wizard_fire_pillar_b` }, // EF_FIREPILLARBOMB
-  98: { builtin: "haste_rays", sound: `${fx}black_adrenalinerush_a`, soundLater: [500, `${fx}black_adrenalinerush_b`] }, // EF_HASTEUP
+  98: { builtin: "haste_rays", sound: `${fx}black_adrenalinerush_a`, soundsLater: [[500, `${fx}black_adrenalinerush_b`]] }, // EF_HASTEUP
   112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
   120: { hidesFor: 4170, sound: `${fx}assasin_cloaking` }, // EF_CLOAKING
@@ -670,7 +670,7 @@ export const specialEffects = {
   348: { builtin: "light_sphere" }, // EF_LIGHTSPHERE
   361: { builtin: "soul_destroyer", sound: `${fx}${monCall}` }, // EF_SOULBREAKER
   365: { builtin: "pressure_cross", sound: `${fx}${paPressure}` }, // EF_PRESSURE
-  366: { builtin: "red_beams", redAt: 333, redFor: 280, edgeFor: 350, soundLater: [367, `${fx}${u(0xc138, 0xd06c, 0xb9ac, 0xd30c, 0xc774, 0xc2a4)}`] }, // EF_BASH3D
+  366: { builtin: "red_beams", redAt: 333, redFor: 280, edgeFor: 350, soundsLater: [[367, `${fx}${u(0xc138, 0xd06c, 0xb9ac, 0xd30c, 0xc774, 0xc2a4)}`]] }, // EF_BASH3D
   367: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE
   368: { builtin: "fury", sound: `${fx}${lkBerserk}` }, // EF_REDBODY (Frenzy)
   369: { effect: "twohand", sound: `${fx}knight_twohandquicken` }, // EF_LKCONCENTRATION
