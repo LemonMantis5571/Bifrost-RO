@@ -91,7 +91,7 @@ const teleportEffect = 304
 const arrivalEffect = 344
 const leavingFadeMs = 500
 // Skills whose "no damage" notice carries an amount of HP restored.
-const healingSkills = new Set([28, 70, 231, 687])
+const healingSkills = new Set([28, 70, 231, 334, 687])
 // How far a sound carries, in cells, and how far to one side it can sit between the two ears.
 const earshot = 24
 const widestPan = 0.7

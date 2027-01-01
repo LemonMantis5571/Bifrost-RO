@@ -1583,3 +1583,12 @@ test("Stealth leaves a puff of smoke where the Stalker is", t => {
   assert.deepEqual(shown.map(({ name }) => name), ["sprite:smoke"])
   assert.deepEqual(shown[0].at(), scene.actors.get(2).anchorPoint(scene.heightAt, 100))
 })
+
+test("I Will Protect You shows how much it healed", t => {
+  const { scene, sounds } = skillScene(t)
+  const healed = []
+  scene.damage = { ready: true, heal: (actor, amount, mana) => healed.push([actor.id, amount, mana]) }
+  scene.handle({ type: "skillEffect", skill: 334, source: 1, target: 2, amount: 350, ok: true }, 100)
+  assert.deepEqual(healed, [[2, 350, false]])
+  assert.deepEqual(sounds, ["_heal_effect.wav"])
+})
