@@ -593,6 +593,7 @@ export const specialEffects = {
   65: { effect: "invenom", drop: 0, sound: `${fx}thief_invenom` }, // EF_INVENOM
   67: { effect: "provoke", sound: `${fx}swordman_provoke` }, // EF_PROVOKE
   68: { effect: "mvp", sound: `${fx}st_mvp` }, // EF_MVP (MVP Banner & Fanfare)
+  70: { effect: "brandish", drop: 0 }, // EF_BRANDISHSPEAR
   75: { effect: "gloria", sound: `${fx}priest_gloria` }, // EF_GLORIA
   76: { effect: "magnificat", sound: `${fx}priest_magnificat` }, // EF_MAGNIFICAT
   77: { effect: "resurrection", sound: `${fx}priest_resurrection` }, // EF_RESURRECTION
@@ -628,6 +629,7 @@ export const specialEffects = {
   136: { effect: "slowp", sound: `${fx}priest_slowpoison` }, // EF_SLOWPOISON
   141: { effect: "pneuma1" }, // EF_PNEUMA
   142: { effect: "earthhit", sound: `${fx}wizard_earthspike` }, // EF_HEAVENSDRIVE
+  144: { effect: "brandish2", drop: 0 }, // EF_BRANDISH2
   147: { effect: "earthhit", sound: `${fx}wizard_earthspike` }, // EF_EARTHHIT
   148: { effect: "pierce", sound: `${fx}knight_brandish_spear` }, // EF_PIERCESELF
   152: { effect: "holyhit", sound: `${fx}ef_soulstrike` }, // EF_HOLYHIT
