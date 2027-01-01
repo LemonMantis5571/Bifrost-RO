@@ -315,7 +315,7 @@ export const skillEffects = {
   319: { perform: true, sound: `${fx}${baWhistle}` }, // Perfect Tablature / Whistle
   320: { selfShows: 840, perform: true, sound: `${fx}${bdAssassin}` }, // Impressive Riff / Assassin Cross of Sunset
   321: { selfShows: 843, perform: true, sound: `${fx}${bdBragi}` }, // Magic Strings / A Poem of Bragi
-  322: { perform: true, sound: `${fx}${bdIdun}` }, // Song of Lutie / The Apple of Idun
+  322: { selfShows: 841, perform: true, sound: `${fx}${bdIdun}` }, // Song of Lutie / The Apple of Idun
   324: { hit: "arrowshot", noAura: true }, // Slinging Arrow
   325: { selfShows: 843, perform: true }, // Hip Shaker / Ugly Dance
   326: { selfBuiltin: "wide_stun", element: "neutral", sound: `${fx}${dcScream}` }, // Scream / Dazzler
@@ -811,6 +811,7 @@ export const specialEffects = {
   677: { effect: "cwound", sound: `${fx}wideb` }, // EF_CRITICALWOUND
   709: { effect: "pokjuk_jap", drop: 0 }, // EF_POK_JAP
   840: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N3
+  841: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N4
   843: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N6
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }

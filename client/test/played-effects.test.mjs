@@ -53,6 +53,7 @@ const look = (id, ticks) => {
 // The light of each song's swirl.
 const swirls = {
   840: "255,0,0",
+  841: "0,255,0",
   843: "255,255,255",
 }
 

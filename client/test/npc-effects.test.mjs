@@ -110,6 +110,7 @@ const drawn = {
   518: [[30, "effect/wizard_fire_pillar_b"]],
   561: [],
   840: [[0, "effect/ef_beginspell"]],
+  841: [[0, "effect/ef_beginspell"]],
   843: [[0, "effect/ef_beginspell"]],
 }
 

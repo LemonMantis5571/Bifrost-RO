@@ -50,6 +50,7 @@ const numbered = {
   317: { selfShows: 843 }, // Dissonance
   320: { selfShows: 840 }, // Assassin Cross of Sunset
   321: { selfShows: 843 }, // A Poem of Bragi
+  322: { selfShows: 841 }, // The Apple of Idun
   325: { selfShows: 843 }, // Ugly Dance
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
