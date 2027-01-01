@@ -727,10 +727,9 @@ export class Effects {
    * @param {number} age
    * @param {number} scale
    * @param {number[]} color
-   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean, evenly?: boolean, soft?: boolean }} [options]
-   *   `soft` blurs its pixels, for a small picture of a light that is drawn several times larger.
+   * @param {{ action?: number, rotation?: number, normal?: boolean, glow?: boolean, underfoot?: boolean, evenly?: boolean }} [options]
    */
-  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot, evenly, soft = false } = {}) {
+  #emitEffectSprite(quads, name, at, camera, age, scale, color, { action = 0, rotation = 0, normal = false, glow, underfoot, evenly } = {}) {
     const path = name.startsWith("data/") ? name : `data/sprite/\uC774\uD329\uD2B8/${name}`
     if (!this.effectSprites.has(path)) {
       this.effectSprites.set(path, undefined)
@@ -752,7 +751,7 @@ export class Effects {
       // Sprite atlas pixels are premultiplied; attenuate RGB as well for additive effects.
       const fade = color[3] * quad.color[3]
       const out = {
-        texture: sheet.texture, sharp: !soft, corners: quad.corners, anchor: at, flat: false, blend: [2, normal ? 6 : 2],
+        texture: sheet.texture, sharp: true, corners: quad.corners, anchor: at, flat: false, blend: [2, normal ? 6 : 2],
         color: [quad.color[0] * color[0] * fade, quad.color[1] * color[1] * fade, quad.color[2] * color[2] * fade, fade],
         uvs: [left, v1, right, v1, left, v0, right, v0],
       }
@@ -1440,7 +1439,7 @@ export class Effects {
         // Lights gather behind the character and burst, and the Holy Water is left for a moment. A picture stays for two ticks.
         if (age >= 1400) { effect.done = true; return }
         this.#emitEffectSprite(quads, "\uC131\uC218\uB728\uAE30", [origin[0], origin[1] + 3.8, origin[2]],
-          camera, age * 0.72, 1, [1, 1, 1, 1], { normal: true, glow: false, underfoot: true, soft: true })
+          camera, age * 0.72, 1, [1, 1, 1, 1], { normal: true, glow: false, underfoot: true })
         return
       }
       case "bash_column": {
@@ -1737,7 +1736,7 @@ export class Effects {
           const base = effect.ground?.(x, z) ?? origin[1]
           const fade = Math.min(1, (25 - lived) / 6)
           this.#emitRing(quads, [x, base, z], this.shadow, { radius: 0.45 - lived * 0.018, color: [0, 0, 0, (0.59 - lived * 0.01) * fade], blend: [5, 6], discardBlack: false, glow: false, underfoot: true })
-          this.#emitEffectSprite(quads, "particle2", [x, origin[1] + 2, z], camera, age, 2.5 - lived * 0.083, [1, 1, 1, (0.98 - lived * 0.012) * fade], { normal: true, glow: false, soft: true })
+          this.#emitEffectSprite(quads, "particle2", [x, origin[1] + 2, z], camera, age, 2.5 - lived * 0.083, [1, 1, 1, (0.98 - lived * 0.012) * fade], { normal: true, glow: false })
         }
         return
       }
