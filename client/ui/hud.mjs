@@ -35,7 +35,7 @@ function bar(kind, { thin = false } = {}) {
 export { bar }
 
 /** @param {any} root @param {any} parts what the bar shows, and what its buttons do */
-export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onTeamChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = (..._) => {}, onTouchAction = {}, onItemLink }) {
+export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onTeamChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = (..._) => {}, onTouchAction = {}, onItemLink, keepsOut = (..._) => false }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -187,6 +187,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const globalByKey = new Map(globalChannels.map(entry => [entry.key, entry]))
   const channelKeys = ["general", "trade", "lfg", "bg", "team", "party", "guild", "whisper"]
   const visible = entry => {
+    if (keepsOut(entry)) return false
     if (tab === "all") return true
     if (tab === "system") return entry.channel === "system" || entry.channel === "broadcast" || entry.channel === "drop"
     // What one's own team says belongs with the rest about battlegrounds.
@@ -630,6 +631,8 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     hide() { hud.hidden = true },
     renderLocation: () => minimap.render(),
     renderSelf,
+    // After a switch that keeps lines out of the chat was turned (`keepsOut`).
+    redrawChat: () => redraw(),
     clearChat() {
       state.chat.length = 0
       log.replaceChildren()

@@ -757,9 +757,11 @@ export const ui = {
     notrade: on => (on ? "Trade requests are turned down without asking. [/notrade ON]" : "You are asked about trade requests again. [/notrade OFF]"),
     miss: on => (on ? "A Miss is shown. [/miss ON]" : "A Miss is no longer shown. [/miss OFF]"),
     skillfail: on => (on ? "The chat says why a skill failed. [/skillfail ON]" : "The chat no longer says why a skill failed. [/skillfail OFF]"),
+    notalkmsg: on => (on ? "What is said out loud is no longer shown in the chat window, only over the heads. [/notalkmsg ON]" : "What is said out loud is shown in the chat window again. [/notalkmsg OFF]"),
+    notalkmsg2: on => (on ? "What is said out loud and in the guild is no longer shown in the chat window. [/notalkmsg2 ON]" : "What is said out loud and in the guild is shown in the chat window again. [/notalkmsg2 OFF]"),
     tradeRefused: name => `Turned down a trade with ${name} (/notrade is on).`,
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /deal name /hi message /ex name /ex /exall /in name /inall /guide /emotion /battlechat /loginout /showname /monsterhp /notrade /miss /skillfail /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /pvpinfo /v 0-127 /bv 0-127 /worldmap /battlemode /bangbang /bingbing /doridori. Print Screen saves a screenshot (Shift+Print Screen with the windows). Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /deal name /hi message /ex name /ex /exall /in name /inall /guide /emotion /battlechat /loginout /showname /monsterhp /notrade /miss /skillfail /notalkmsg /notalkmsg2 /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /pvpinfo /v 0-127 /bv 0-127 /worldmap /battlemode /bangbang /bingbing /doridori. Print Screen saves a screenshot (Shift+Print Screen with the windows). Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
   },
   // The party booking board (client/ui/booking.mjs).
   booking: {

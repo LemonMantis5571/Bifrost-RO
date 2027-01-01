@@ -169,3 +169,10 @@ test("/v and /bv set the volumes as the original client counts them, and say the
   assert.deepEqual(told, [effects(127), music(0), effects(127), music(64), music(64), ui.commands.usage("/v and a number from 0 to 127")])
   assert.equal(volumes.effects, 1)
 })
+
+test("the original client's switches turn over and say so, those with a number in their name too", () => {
+  const { type, told } = game()
+  for (const line of ["/notalkmsg", "/notalkmsg", "/notalkmsg2", "/miss", "/skillfail"]) assert.equal(type(line), true)
+  const { notalkmsg, notalkmsg2, miss, skillfail } = ui.commands
+  assert.deepEqual(told, [notalkmsg(true), notalkmsg(false), notalkmsg2(true), miss(false), skillfail(false)])
+})

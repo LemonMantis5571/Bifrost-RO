@@ -331,6 +331,8 @@ export function createCommands({
       case "loginout":
       case "miss":
       case "monsterhp":
+      case "notalkmsg":
+      case "notalkmsg2":
       case "notrade":
       case "skillfail":
       case "showname":

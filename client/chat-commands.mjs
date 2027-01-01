@@ -42,9 +42,15 @@ export function classifyChannelMessage(text) {
 // "/guild Name", '/invite "Two Words"' or "/who": the command (lower case, without the slash) and what follows it,
 // with quotes around a name taken off, as the original client lets a name of several words be quoted.
 export function parseSlash(text) {
-  const match = /^[/]([a-z?]+)(?:\s+([^]*))?$/i.exec(text.trim())
+  const match = /^[/]([a-z?][a-z\d]*)(?:\s+([^]*))?$/i.exec(text.trim())
   if (!match) return undefined
   const rest = (match[2] ?? "").trim()
   const quoted = /^"([^"]*)"$/.exec(rest)
   return { command: match[1].toLowerCase(), argument: (quoted ? quoted[1] : rest).trim() }
+}
+
+/** Whether the switches /notalkmsg and /notalkmsg2 (client/toggles.mjs) keep a line of this channel out of the chat window. */
+export function keptOut(channel, { notalkmsg, notalkmsg2 }) {
+  if (channel === "public" || channel === "self") return notalkmsg || notalkmsg2
+  return channel === "guild" && notalkmsg2
 }

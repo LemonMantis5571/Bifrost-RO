@@ -11,6 +11,7 @@ import { createKeys } from "./keys.mjs"
 import { Locale } from "./i18n.mjs"
 import { createControls } from "./controls.mjs"
 import * as loginCodec from "./login-codec.mjs"
+import { keptOut } from "./chat-commands.mjs"
 import { createComboGate } from "./combos.mjs"
 import { lookOf } from "./render/look.mjs"
 import { drawPortrait } from "./render/portrait.mjs"
@@ -469,6 +470,7 @@ async function start() {
     onProgressDone: () => session.progressDone(),
     onTargetClick: id => game.controls?.selectActor(id),
     onItemLink: cardWindow.open,
+    keepsOut: entry => keptOut(entry.channel, { notalkmsg: toggles.get("notalkmsg"), notalkmsg2: toggles.get("notalkmsg2") }),
     onTouchAction: {
       target: () => game.controls?.cycleTarget(),
       attack: () => game.controls?.attackNearest(),
@@ -498,6 +500,7 @@ async function start() {
     createAdventure({ locale, state, windows, tell, nameOf, tracking, session, toggles }),
   ]
   state.on("self", () => expTracker.observe(state.self))
+  toggles.watch(() => game.hud.redrawChat())
   game.controls = createControls({
     canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem,
     askWords: name => askText(ui.skills.askWords(name), { placeholder: ui.skills.words, maxLength: skillTextLength, required: true }),

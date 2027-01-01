@@ -17,6 +17,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} })
 
 const { GameState } = await import("../state.mjs")
 const { createHud } = await import("../ui/hud.mjs")
+const { keptOut } = await import("../chat-commands.mjs")
 const { ui } = await import("../strings.mjs")
 
 const me = 2000001
@@ -30,11 +31,12 @@ function game(t) {
   const sent = []
   const told = name => (...args) => { sent.push([name, ...args]) }
   const locale = { jobName: () => "Novice", mapName: map => map, warps: () => [], status: id => ({ id, name: "" }), item: id => ({ id, name: `Item ${id}` }), prepareItems: async () => {} }
+  const switches = { notalkmsg: false, notalkmsg2: false }
   const hud = createHud(new Node("div"), {
     state, scene: { actors: new Map() }, locale, assets: { image: async () => undefined }, windows: {}, questTracker: undefined, expTracker: undefined,
     onChat: told("say"), onTeamChat: told("team"), onPartyChat: told("party"), onGuildChat: told("guild"), onChannelChat: told("channel"), onWhisper: told("whisper"),
     onSlash: line => { sent.push(["slash", line]); return line === "/sit" }, onWalk: told("walk"), onProgressDone: told("progressDone"),
-    onItemLink: told("link"),
+    onItemLink: told("link"), keepsOut: entry => keptOut(entry.channel, switches),
   })
   hud.show()
   const form = hud.root.querySelector("form")
@@ -45,7 +47,7 @@ function game(t) {
   const lines = () => part("chat-log").children.map(says)
   const tab = name => part("tabs").children.find(node => node.dataset.tab === name).click()
   const party = () => state.apply({ type: "party", name: "Fruits", members: [{ accountId: me, name: "Lemon", map: "prontera", online: true }] })
-  return { state, sent, hud, input, type, key, part, lines, tab, party }
+  return { state, sent, hud, switches, input, type, key, part, lines, tab, party }
 }
 
 test("a typed line goes where it says: a whisper, a channel, the party, a command, or everyone near", t => {
@@ -130,6 +132,22 @@ test("a tab shows only its own lines, and a click on a whisper answers the one w
   part("chat-log").children[1].click()
   type("yes?")
   assert.deepEqual(sent.at(-1), ["whisper", "Mint", "yes?"])
+})
+
+test("/notalkmsg keeps what is said out loud out of the chat, /notalkmsg2 the guild's chat too, and both give it back", t => {
+  const { state, hud, lines, switches } = game(t)
+  const everything = ["Poring : hi", "Me : hello", "[Guild] Mint : siege!", "You found a card."]
+  state.addChat({ channel: "public", text: everything[0] })
+  state.addChat({ channel: "self", text: everything[1] })
+  state.addChat({ channel: "guild", text: "Mint : siege!" })
+  state.addChat({ channel: "system", text: everything[3] })
+  assert.deepEqual(lines(), everything)
+  const shown = on => { Object.assign(switches, { notalkmsg: false, notalkmsg2: false }, on); hud.redrawChat(); return lines() }
+  assert.deepEqual(shown({ notalkmsg: true }), everything.slice(2))
+  state.addChat({ channel: "public", text: "Poring : bye" })
+  assert.deepEqual(lines(), everything.slice(2), "a new line is kept out too")
+  assert.deepEqual(shown({ notalkmsg2: true }), everything.slice(3))
+  assert.deepEqual(shown({}), [...everything, "Poring : bye"])
 })
 
 test("an NPC's progress bar tells the server when it is full, and not when it was broken off", t => {
