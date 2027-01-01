@@ -131,3 +131,19 @@ test("/hi greets the friends who are online, with the words given or its own", (
     ["whisper", "Mint", "Poring hunt tonight?"], ["whisper", "Red Mint", "Poring hunt tonight?"],
   ])
 })
+
+test("/deal asks a player in sight for a trade by name, and nobody else", () => {
+  const { type, state, sent, told } = game()
+  state.entities.set(7, { id: 7, kind: 0, name: "Red Mint", level: 40 })
+  state.entities.set(8, { id: 8, kind: 5, name: "Poring" })
+  type("/deal")
+  type("/deal Poring")
+  type("/deal Lime")
+  assert.deepEqual(sent, [])
+  assert.deepEqual(told, [ui.commands.usage("/deal and the name of a player near you"), ui.commands.notNear("Poring"), ui.commands.notNear("Lime")])
+  type("/deal red mint")
+  assert.deepEqual(sent, [["tradeRequest", 7]])
+  assert.equal(state.trade?.partner?.name ?? state.trade?.name, "Red Mint")
+  type("/deal red mint")
+  assert.equal(sent.length, 1, "one trade at a time")
+})

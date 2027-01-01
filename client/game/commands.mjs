@@ -225,6 +225,20 @@ export function createCommands({
           tell(ui.friends.asked(name))
         }
         return true
+      // The original client's /deal asks for a trade by name, which finds someone in a crowd. The server wants both within
+      // two cells of each other and says so when they are not (trade_traderequest).
+      case "deal": {
+        if (!needs("/deal and the name of a player near you")) return true
+        const other = [...state.entities.values()].find(entity => entity.kind === 0 && entity.id !== state.accountId && entity.name?.toLowerCase() === name.toLowerCase())
+        if (!other) {
+          tell(ui.commands.notNear(name))
+          return true
+        }
+        if (state.trade) return true
+        state.requestTrade({ name: other.name, level: other.level ?? "?" })
+        session.tradeRequest(other.id)
+        return true
+      }
       // The original client's /hi greets every friend who is online, with these words or its own.
       case "hi": {
         const online = [...state.friends.values()].filter(friend => friend.online)
