@@ -268,6 +268,21 @@ test("the shafts of light differ in their width, strength and height", () => {
   assert.deepEqual(look(324), { width: 2, height: 60, alpha: 25 })
 })
 
+test("motes sink through a pool of light and begin again at its top", () => {
+  const { at } = placed(703, {}, seeded(11))
+  const motes = ticks => at(ticks).filter(({ texture }) => texture === "whitelight.tga")
+  assert.equal(at(0).filter(({ texture }) => texture === "alpha_upper.tga").length, 30)
+  assert.ok(motes(20).length >= 4)
+  let highest = 0
+  for (let tick = 20; tick <= 1200; tick++) for (const { anchor, color } of motes(tick)) {
+    highest = Math.max(highest, anchor[1])
+    assert.ok(anchor[1] >= 0 && anchor[1] <= 8 && Math.hypot(anchor[0], anchor[2]) < 6)
+    assert.ok(color[3] <= 150 / 255)
+  }
+  assert.ok(highest > 7.5)
+  assert.ok(motes(1200).length >= 8)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
