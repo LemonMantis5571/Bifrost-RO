@@ -72,6 +72,8 @@ export const fireflies = {
   },
   // EF_YELLOWFLY1, over the Nidhoggur's nest, Moscovia's caves and many fields.
   713: swarm([250, 250, 10]),
+  // EF_YELLOWFLY3, which is white, over Eclage and the fields of the Laphine.
+  946: swarm([250, 250, 250]),
   // END
 }
 

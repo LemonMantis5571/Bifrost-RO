@@ -136,6 +136,12 @@ test("yellow lights brighten over two seconds, drift about their spot and never 
   for (const quad of look(120, 6000)) assert.ok(Math.hypot(quad.anchor[0], quad.anchor[2]) < 10 && quad.anchor[1] === 0)
 })
 
+test("the lights of the Laphine are white", () => {
+  const { at } = placed(946)
+  at(0)
+  assert.ok(at(20).every(({ color: [red, green, blue] }) => red === green && green === blue && red > 0.9))
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
