@@ -368,6 +368,7 @@ export const skillEffects = {
   482: { self: "concentration", element: "neutral", sound: `${fx}ef_beginspell` }, // Double Casting
   483: { groundShows: 223 }, // Ganbantein
   484: { element: "ghost", sound: `${fx}earth_quake`, area: true }, // Gravitational Field
+  485: { targetShows: 518 }, // Cart Termination
   486: { self: "twohand", sound: `${fx}black_overthrust` }, // Maximum Over Thrust
   487: { selfShows: 843, sound: `${fx}ac_concentration` }, // Longing for Freedom
   488: { perform: true, sound: `${fx}${cgHermode}` }, // Wand of Hermode
@@ -766,6 +767,7 @@ export const specialEffects = {
   474: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE2
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_CHEMICALBODY
+  518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
   521: { effect: "concentration", sound: `${fx}ef_beginspell` }, // EF_DOUBLECASTBODY
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart

@@ -48,6 +48,7 @@ const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   149: { targetShows: 310 }, // Sand Attack
   483: { groundShows: 223 }, // Ganbantein
+  485: { targetShows: 518 }, // Cart Termination
   487: { selfShows: 843 }, // Longing for Freedom
   491: { selfShows: 58 }, // Plant Cultivation
 }

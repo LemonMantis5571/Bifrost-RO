@@ -657,6 +657,17 @@ test("the sand of a Sand Attack flies up as eighty pale grains and is gone in a 
   assert.equal(at(64).length, 0)
 })
 
+test("the sparks of a Cart Termination burst out after half a second, slow down and go out", () => {
+  const { at } = played(518)
+  assert.equal(at(29).length, 0)
+  const far = ticks => at(ticks).map(quad => Math.hypot(...middle(quad)))
+  assert.equal(far(30).length, 48)
+  for (const [ticks, distance] of [[30, 1], [54, 25], [55, 26], [57, 27.71]]) for (const one of far(ticks)) near(one, distance)
+  for (const quad of at(40)) assert.ok(middle(quad)[1] >= 0)
+  assert.deepEqual([at(54), at(55), at(74)].map(alphaOf), [230, 224, 110])
+  assert.equal(at(94).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

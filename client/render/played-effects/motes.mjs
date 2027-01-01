@@ -91,4 +91,25 @@ export const motes = {
       }
     },
   },
+  // EF_CARTTER: half a second after the blow, sixteen times three pink or red sparks burst from the character's feet, each its own way up. They fly for
+  // less than half a second, slow down and go out.
+  518: {
+    lasts: 94,
+    pictures: [mote],
+    light: (spot, random) => Array.from({ length: 16 }, () => {
+      const size = 2.5 + below(random, 6) / 10, ways = [0, 1, 2].map(() => ({ heading: turned(below(random, 360)), pitch: turned(below(random, 180)) }))
+      return { size, ways, color: [255, ...Array(2).fill(200 - 40 * below(random, 3))] }
+    }),
+    draw(brush, { at }, groups, ticks) {
+      const age = Math.floor(ticks) + 1 - 30
+      if (age <= 0) return
+      const far = Math.min(26, age) + 9 * (1 - 0.9 ** Math.max(0, age - 26)), alpha = 230 - 6 * Math.max(0, age - 25)
+      for (const { size, ways, color } of groups) {
+        for (const { heading, pitch } of ways) {
+          const along = Math.cos(pitch) * far
+          brush.square(mote, moved(at, Math.sin(heading) * along, Math.sin(pitch) * far, Math.cos(heading) * along), size, { color: [...color, alpha] })
+        }
+      }
+    },
+  },
 }
