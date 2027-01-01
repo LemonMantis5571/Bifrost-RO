@@ -66,6 +66,7 @@ const numbered = {
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   403: { selfShows: 505 }, // Memorize
+  479: { targetShows: 500 }, // Full Chemical Protection
   482: { targetShows: 521 }, // Double Casting
   483: { groundShows: 223 }, // Ganbantein
   485: { targetShows: 518 }, // Cart Termination

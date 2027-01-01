@@ -363,7 +363,7 @@ export const skillEffects = {
   406: { selfBuiltin: "meteor_assault", noAura: true, sound: `${fx}${ascMeteor}`, soundAtCaster: true }, // Meteor Assault
   476: { target: "strip_armor", sound: `${fx}strip` }, // Full Divestment
   478: { groundBuiltin: "heal", element: "holy", sound: "_heal_effect", area: true }, // Slim Potion Pitcher
-  479: { target: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // Full Chemical Protection
+  479: { targetShows: 500, target: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // Full Chemical Protection
   480: { projectile: "projectile_shield_chain", hitBuiltin: "hit_asura", sound: `${fx}cru_shield boomerang`, noGenericHit: true }, // Shield Chain
   482: { targetShows: 521, element: "neutral", sound: `${fx}${hwAmp}` }, // Double Casting
   483: { groundShows: 223 }, // Ganbantein
