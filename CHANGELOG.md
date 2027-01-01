@@ -2,6 +2,17 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.20 — 2027-01-01
+
+- **Buy Several Weapons or Armors at Once.** A shop showed the total for three Knives but gave you one and charged for one. Now every piece arrives.
+- **A Basket That Knows the Limits.** It stops at the most the server sells at once. In the Cash Shop, more than 99 of an item made the server refuse the whole purchase. Each shop also starts with an empty basket instead of what you left in the last one.
+- **Start Bifrost Stays in View.** In the desktop app the button began below the window's edge on the Game folder screen. It now stays at the bottom while the settings scroll. The other pages offer it too when the app found your game folder by itself.
+- **The Name You Type Stays.** The Party window keeps the name you are writing when a member changes maps or a friend signs in.
+- **Large Amounts Stay Large.** 5,000,000,000 typed for an NPC or in an auction turned into 705,032,704. The most the game can hold is sent instead.
+- **The World Map Without Its Picture.** When the picture cannot be loaded, you can still point at its places and read their names.
+- **The Right Day on a Saved Chat.** `/savechat` named the file after the day in UTC, which in the Americas is already tomorrow in the evening.
+- **A Damaged File No Longer Stops the Host.** When the file with a host's companions, mods or economy is damaged, Bifrost sets it aside with a warning and starts without it. A player whose saved settings were damaged on the host can save them again.
+
 ## v0.11.19 — 2027-01-01
 
 Happy New Year! Thank you, @onlynyans, for the Acolyte's skills, which were compared one by one with recordings of the original client.
