@@ -135,6 +135,17 @@ test("a quick slash flashes smaller", () => {
   assert.ok(height(5) < height(4) * 0.8)
 })
 
+test("a portal's way in is a crown that opens and a ring that shoots up", () => {
+  const { at } = played(6)
+  const tops = quads => quads.map(({ corners }) => corners[1] * 5)
+  const early = tops(at(2)), late = tops(at(25))
+  assert.equal(early.length, 18)
+  near(Math.min(...early), 6.2)
+  near(Math.max(...late), 2.5 * 26 - 5 / 55 * 26 * 27 / 2)
+  assert.ok(at(25)[0].color[3] > at(2)[0].color[3])
+  assert.equal(at(56).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
