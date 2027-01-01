@@ -5,6 +5,7 @@ import { below, moved, spun, turned } from "./brush.mjs"
 const lightning = ["thunder_plazma_blast_a.bmp", "thunder_plazma_blast_b.bmp", "thunder_ball_d.bmp", "thunder_ball_e.bmp", "thunder_ball_f.bmp"]
 const flash = "thunder_pang.bmp"
 const white = [255, 255, 255, 255]
+const glintTicks = 40
 
 // The blue ring of a hit: a band of ten pieces, 3.5 units long and wider in front, thrown to the south for ten ticks.
 const ring = "ring_blue.tga"
@@ -66,6 +67,27 @@ export const sparks = {
       const grown = tick % 20
       if (grown > 0 && grown < 10) brush.square(flash, middle, grown * 2.5 * Math.SQRT2, { color: white })
       if (tick >= 10) brush.square(lightning[(tick - 9) % 5], middle, 7.5 * Math.SQRT2, { color: white })
+    },
+  },
+  // EF_DETOXICATION, now and then at the trees of Splendide: every five ticks a puff of light that rises and turns, as long as it
+  // has time to end.
+  21: {
+    lasts: 100,
+    light: () => [],
+    step(puffs, random, tick) {
+      for (const puff of puffs) {
+        puff.age++
+        puff.up += puff.speed * (1 - puff.age / glintTicks / 2)
+      }
+      if (tick % 5 !== 0 || tick > 60) return
+      const around = turned(below(random, 360)), out = below(random, 6) + 2
+      puffs.push({ age: 0, up: 0, east: Math.sin(around) * out, north: Math.cos(around) * out, speed: (below(random, 30) + 30) / 100, size: (below(random, 50) + 40) / 100 })
+    },
+    draw(brush, { at }, puffs) {
+      for (const { age, up, east, north, size } of puffs) {
+        const alpha = 254 * Math.min(1, age / 10, (glintTicks - age) / 8)
+        brush.sprite("particle2", moved(at, east, up, north), { frame: Math.ceil(age / 4), scale: size, alpha, angle: age * 3 })
+      }
     },
   },
   // END

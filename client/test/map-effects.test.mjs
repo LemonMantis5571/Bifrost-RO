@@ -544,6 +544,21 @@ test("a hit throws a blue ring and four sparks with a tail, which are gone in ha
   assert.equal(at(100).length, 0)
 })
 
+test("glints rise about a tree, and none is cut short", () => {
+  const { at } = placed(21, { delay: 8800 }, chances(0, 0.5))
+  at(0)
+  const heights = [], alphas = []
+  for (let ticks = 1; ticks <= 99; ticks++) {
+    const quads = at(ticks)
+    heights.push(quads[0]?.anchor[1] ?? 0)
+    alphas.push(...quads.map(({ alpha }) => alpha))
+  }
+  assert.ok(heights[30] > heights[10] && heights[10] > 0)
+  assert.ok(alphas.every(alpha => alpha >= 0 && alpha <= 1))
+  assert.ok(at(99).every(({ alpha }) => alpha < 0.2), "the last has faded at the end")
+  assert.equal(at(101).length, 0)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
