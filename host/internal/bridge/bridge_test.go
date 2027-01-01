@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -52,6 +53,9 @@ func startBridge(t *testing.T, cfg Config) *httptest.Server {
 func wsURL(server *httptest.Server, query string) string {
 	return "ws" + strings.TrimPrefix(server.URL, "http") + "/ws?" + query
 }
+
+// errFull stands for either way the bridge says that it has no room: HTTP 503, or "try again later" after the handshake.
+var errFull = errors.New("the bridge is full")
 
 // echoed sends a byte through a session to the echo server and waits for it to come back.
 func echoed(ctx context.Context, ws *websocket.Conn) error {
@@ -190,6 +194,55 @@ func TestCapsSimultaneousSessions(t *testing.T) {
 	}
 	if response == nil || response.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("want 503, got %+v", response)
+	}
+}
+
+// Connections that arrive together can all pass the first check, before any of them counts. The bridge then closes the ones
+// past the cap with "try again later", so still only one of them reaches the game server.
+func TestCapsSessionsThatArriveTogether(t *testing.T) {
+	target := startEcho(t)
+	server := startBridge(t, Config{Allow: []string{target}, Token: "secret", MaxSessions: 1})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	const arrivals = 8
+	results := make(chan error, arrivals)
+	start := make(chan struct{})
+	for range arrivals {
+		go func() {
+			<-start
+			ws, response, err := websocket.Dial(ctx, wsURL(server, "to="+target+"&token=secret"), nil)
+			if err != nil {
+				if response != nil && response.StatusCode == http.StatusServiceUnavailable {
+					err = errFull
+				}
+				results <- err
+				return
+			}
+			// The session that got in stays open until the test ends, so that no other one can take its place.
+			t.Cleanup(func() { ws.CloseNow() })
+			_ = ws.Write(ctx, websocket.MessageBinary, []byte{0x64})
+			_, _, err = ws.Read(ctx)
+			if websocket.CloseStatus(err) == websocket.StatusTryAgainLater {
+				err = errFull
+			}
+			results <- err
+		}()
+	}
+	close(start)
+
+	relayed := 0
+	for range arrivals {
+		switch err := <-results; err {
+		case nil:
+			relayed++
+		case errFull:
+		default:
+			t.Errorf("want an echo or a refusal for being full, got %v", err)
+		}
+	}
+	if relayed != 1 {
+		t.Fatalf("want 1 session to reach the game server, got %d", relayed)
 	}
 }
 
