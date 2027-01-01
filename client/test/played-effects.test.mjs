@@ -172,6 +172,14 @@ test("a Bash is a round light with twenty rays that grow", () => {
   assert.ok(at(3).every(({ pull }) => pull > 0), "before whoever stands there")
 })
 
+test("a Napalm Beat is fifteen explosions, one after another", () => {
+  const { at } = played(32)
+  assert.deepEqual([0, 1, 14, 15, 16, 29, 30].map(ticks => at(ticks).length), [1, 2, 15, 15, 14, 1, 0])
+  const shown = [0, 2, 15].map(ticks => at(ticks).map(({ texture }) => Number(texture.match(/\d/)[0])).sort().at(-1))
+  assert.deepEqual(shown, [1, 2, 8])
+  for (const quad of at(14)) assert.ok(Math.hypot(middle(quad)[0], middle(quad)[1] - 20 / 7) < 60 / 7)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

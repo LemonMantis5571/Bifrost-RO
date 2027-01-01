@@ -19,6 +19,9 @@ const crossed = (random, [leastWide, moreWide], [leastHigh, moreHigh], growth) =
   })
 }
 
+// A film of eight pictures. Its name is Korean for explosion.
+const explosion = Array.from({ length: 8 }, (_, index) => `\uD3ED\uBC1C${index + 1}.tga`)
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const hits = {
   // EF_HIT2: eight streaks that burst from the middle of it, and grow longer and thinner until nothing is left of them.
@@ -38,4 +41,9 @@ export const hits = {
   4: built({ lasts: 50, pictures: [lens] }, random => crossed(random, [20, 5], [30, 10], 2.5)),
   // EF_HIT6, which is smaller.
   5: built({ lasts: 100, pictures: [lens] }, random => crossed(random, [10, 5], [15, 5], 1.7)),
+  // EF_NAPALMBEAT: fifteen explosions around it, one a tick.
+  32: built({ lasts: 100, pictures: explosion }, random => Array.from({ length: 15 }, (_, begins) => {
+    const side = turned(below(random, 360)), out = below(random, 50) + 10, size = [below(random, 40) + 20]
+    return { sort: "picture", begins, lasts: 16, alpha: 0, gains: 25.4, east: Math.sin(side) * out, up: 20 + Math.cos(side) * out, look: { pictures: explosion, every: 2, wide: size, high: size } }
+  })),
 }

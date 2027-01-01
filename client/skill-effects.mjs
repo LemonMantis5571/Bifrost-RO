@@ -589,6 +589,7 @@ export const specialEffects = {
   25: { effect: "firewall", sound: `${fx}ef_firewall` }, // EF_FIREWALL
   29: { effect: "lightning", drop: 0 }, // EF_LIGHTBOLT
   30: { effect: "thunderstorm", sound: `${fx}magician_thunderstorm` }, // EF_THUNDERSTORM
+  32: { drawn: true, sound: `${fx}ef_napalmbeat` }, // EF_NAPALMBEAT
   34: { builtin: "teleport", sound: `${fx}ef_teleportation` }, // EF_TELEPORTATION
   37: { builtin: "incagi", sound: `${fx}ef_incagility` }, // EF_INCAGILITY
   38: { builtin: "slow", sound: `${fx}ef_decagility` }, // EF_DECAGILITY
