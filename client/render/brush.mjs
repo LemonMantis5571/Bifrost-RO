@@ -38,12 +38,13 @@ export class Brush {
 
   // A picture on four corners in the world (top left, top right, bottom left, bottom right). `color` is red, green, blue and
   // alpha, each up to 255. It is light that adds to what is behind it, or with `over` it covers that, or it is mixed with that by
-  // the `blend` factors of Direct3D.
-  panel(file, corners, { at, color, over = false, blend = [5, over ? 6 : 2], uvs = undefined }) {
+  // the `blend` factors of Direct3D. It is as deep in the world as it stands, unless it is to `pull` that many cells nearer.
+  panel(file, corners, { at, color, over = false, blend = [5, over ? 6 : 2], uvs = undefined, pull = undefined }) {
     const texture = color[3] > 0 && this.#effects.picture(file)
     if (!texture) return
-    const quad = { texture, corners, anchor: at, flat: true, blend, color: color.map(value => value / 255) }
+    const quad = { texture, corners, anchor: at, flat: pull === undefined, blend, color: color.map(value => value / 255) }
     if (uvs) quad.uvs = uvs
+    if (pull !== undefined) quad.pull = pull
     ;(blend[1] === 2 ? this.#added : this.#over).push(quad)
   }
 
@@ -56,9 +57,17 @@ export class Brush {
     this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, over })
   }
 
+  // A picture that the original client lays on the screen where a place in the world is, before whatever stands there. Its corners are
+  // given as units to the right and up, in the order of `panel`.
+  onScreen(file, at, corners, { color, uvs = undefined }) {
+    const { view } = this.camera
+    const points = corners.flatMap(([x, y]) => [0, 1, 2].map(axis => at[axis] + (view[axis * 4] * x + view[axis * 4 + 1] * y) / RO_UNITS_PER_WORLD_UNIT))
+    this.panel(file, points, { at, color, uvs, over: true, pull: 3 })
+  }
+
   // A picture `wide` and `high` units from its middle to its sides, which faces the camera or is turned by the three angles of
-  // `turn`. The original client hangs what its emitters give off upside down.
-  hung(file, at, wide, high, { color, blend, turn = undefined }) {
+  // `turn`. The original client hangs what its emitters give off upside down, and the rest `upright`.
+  hung(file, at, wide, high, { color, blend, turn = undefined, upright = false }) {
     const { view } = this.camera
     const corner = (x, y) => {
       if (turn) {
@@ -67,7 +76,7 @@ export class Brush {
       }
       return [0, 1, 2].map(axis => at[axis] + (view[axis * 4] * x * wide + view[axis * 4 + 1] * y * high) / RO_UNITS_PER_WORLD_UNIT)
     }
-    this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, blend, uvs: [0, 1, 1, 1, 0, 0, 1, 0] })
+    this.panel(file, [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)], { at, color, blend, uvs: upright ? undefined : [0, 1, 1, 1, 0, 0, 1, 0] })
   }
 
   // Has the install's pictures loaded before they are drawn, so that a film does not begin with gaps.
@@ -77,17 +86,23 @@ export class Brush {
   }
 
   // A band of light around a place, `panels` upright pictures wide. A corner is `bottom` units out at its foot and `top` at its
-  // head, which is `height` up and, if `leans` is given, that far east and north of the foot. The picture goes once around with
-  // `slices`, one of so many parts on each panel, or else whole on each. An `arc` of less than 360 degrees leaves it open.
-  band(file, at, { panels, bottom, top = bottom, height, angle = 0, arc = 360, leans = 0, slices = 0, color }) {
+  // head, which is `height` up and, if `leans` is given, that far east and north of the foot. With `slices` a panel has one of so many
+  // parts of the picture, or else the whole. An `arc` of less than 360 degrees leaves it open. The three angles of `tilt` turn the
+  // whole band, after it went `along` its axis.
+  band(file, at, { panels, bottom, top = bottom, height, angle = 0, arc = 360, leans = 0, slices = 0, tilt = undefined, along = 0, color, over = false }) {
     const point = (side, width, up) => {
       const turn = turned(angle + side * arc / panels)
+      if (tilt || along) {
+        const [east, down, north] = spun([Math.cos(turn) * width, -up - along, Math.sin(turn) * width], tilt ?? [0, 0, 0])
+        return moved(at, east, -down, north)
+      }
       return moved(at, Math.cos(turn) * width + (up ? leans : 0), up, Math.sin(turn) * width + (up ? leans : 0))
     }
     for (let side = 0; side < panels; side++) {
-      const [left, right] = slices ? [side / slices, (side + 1) / slices] : [0, 1]
+      const part = slices && side % slices
+      const [left, right] = slices ? [part / slices, (part + 1) / slices] : [0, 1]
       const corners = [...point(side, top, height), ...point(side + 1, top, height), ...point(side, bottom, 0), ...point(side + 1, bottom, 0)]
-      this.panel(file, corners, { at, color, uvs: [left, 0, right, 0, left, 1, right, 1] })
+      this.panel(file, corners, { at, color, over, uvs: [left, 0, right, 0, left, 1, right, 1] })
     }
   }
 

@@ -1,0 +1,104 @@
+// The effects on a character that the original client builds in its program (client/render/played-effects.mjs): what each draws,
+// where and for how long, and (with BIFROST_GAME_ASSETS set to a Ragnarok installation) that its pictures are really there.
+import assert from "node:assert/strict"
+import test from "node:test"
+import { specialEffects } from "../skill-effects.mjs"
+import { PlayedEffects, playedEffects } from "../render/played-effects.mjs"
+import { brightness, grown } from "../render/pieces.mjs"
+
+const tick = 1000 / 60
+// A moment past a tick, so that rounding does not put it before.
+const justAfter = 0.01
+// A camera that looks straight north, so that right is east and up is up: a square's corners are easy to read.
+const camera = { target: [0, 0, 0], view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }
+
+// Numbers by chance that are the same in every run.
+function seeded(seed) {
+  return () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  }
+}
+
+// One effect at the middle of the world, on a character that faces north unless `heading` says otherwise. `at(ticks)` gives what is
+// drawn so many ticks after it was shown.
+function played(id, { heading = 0, place = () => [0, 0, 0], random = seeded(5) } = {}) {
+  const used = new Set()
+  const effects = {
+    picture: file => { used.add(`texture/effect/${file}`); return file },
+    readyFilm: name => used.add(`texture/effect/${name}.str`),
+    film: (quads, name, at, view, age) => quads.push({ texture: name, anchor: at, age }),
+    sprite: (quads, name, at, view, look) => { used.add(`sprite/\uC774\uD329\uD2B8/${name}.spr`); quads.push({ texture: name, anchor: at, ...look }) },
+  }
+  const shown = new PlayedEffects(effects, { random })
+  shown.play(id, place, { start: 1000, heading })
+  return { shown, used, at: ticks => shown.quads(camera, 1000 + (ticks && ticks * tick + justAfter)) }
+}
+const textures = quads => [...new Set(quads.map(({ texture }) => texture))].sort()
+// The middle of a picture, in the client's units: east, up, north.
+const middle = ({ corners }) => [0, 1, 2].map(axis => [0, 3, 6, 9].reduce((sum, corner) => sum + corners[corner + axis], 0) / 4 * (axis === 2 ? -5 : 5))
+const near = (actual, expected, within = 0.01) => assert.ok(Math.abs(actual - expected) <= within, `${actual} is not ${expected}`)
+
+test("a number of a piece gains each tick, by more or less each time", () => {
+  assert.deepEqual([0, 1, 2, 3].map(ticks => grown([10, 2], ticks)), [10, 12, 14, 16])
+  assert.deepEqual([1, 2, 3].map(ticks => grown([0, 4, -1], ticks)), [3, 5, 6])
+  assert.deepEqual([1, 2, 3, 4].map(ticks => grown([0, 1], ticks, { at: 2, gain: [5] })), [1, 2, 7, 12])
+})
+
+test("a piece brightens, stays and fades until it ends", () => {
+  const piece = { sort: /** @type {const} */ ("ring"), lasts: 20, alpha: 0, gains: 50, most: 200, fades: 10 }
+  assert.deepEqual([1, 2, 4, 10, 15, 20, 21].map(ticks => brightness(piece, ticks)), [50, 100, 200, 200, 100, 0, 0])
+})
+
+test("every drawn effect has a drawing, which ends on time", () => {
+  const drawn = Object.keys(specialEffects).filter(id => specialEffects[id].drawn).map(Number)
+  assert.ok(drawn.length > 0)
+  for (const id of drawn) {
+    assert.ok(playedEffects[id], `effect ${id}`)
+    const { at, shown } = played(id)
+    let most = 0
+    for (let ticks = 0; ticks < Math.min(400, playedEffects[id].lasts); ticks++) most = Math.max(most, at(ticks).length)
+    assert.ok(most > 0, `effect ${id} draws something`)
+    assert.equal(at(playedEffects[id].lasts + 1).length, 0, `effect ${id} ends`)
+    shown.clear()
+  }
+})
+
+test("an effect goes along with its character, and is gone when the map is left", () => {
+  let east = 0
+  const { at, shown } = played(0, { place: () => [east, 0, 0] })
+  const before = at(3).map(({ anchor }) => anchor[0])
+  east = 4
+  assert.deepEqual(at(3).map(({ anchor }) => anchor[0] - 4).map(value => Math.round(value * 1e6)), before.map(value => Math.round(value * 1e6)))
+  shown.clear()
+  assert.equal(at(3).length, 0)
+})
+
+test("a hit throws its ring and two of its four sparks the way the character faces, and the others back", () => {
+  for (const [heading, axis, sign] of /** @type {const} */ ([[0, 2, 1], [90, 0, 1], [180, 2, -1], [270, 0, -1]])) {
+    const { at } = played(0, { heading })
+    const ring = at(3).filter(({ texture }) => texture === "ring_blue.tga")
+    assert.equal(ring.length, 10)
+    assert.ok(ring.every(quad => middle(quad)[axis] * sign > 2), `faces ${heading}`)
+    near(ring.reduce((sum, quad) => sum + middle(quad)[1], 0) / 10, 10)
+    const sparks = at(5).filter(({ texture, frame }) => texture === "particle1" && frame !== undefined)
+    assert.ok(sparks.some(({ anchor }) => anchor[axis] * (axis === 2 ? -1 : 1) * sign > 0))
+    assert.ok(sparks.some(({ anchor }) => anchor[axis] * (axis === 2 ? -1 : 1) * sign < 0))
+  }
+})
+
+const gameRoot = process.env.BIFROST_GAME_ASSETS
+test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
+  const { openAssets } = await import("../../server/assets.mjs")
+  const assets = await openAssets(gameRoot)
+  try {
+    const known = new Set(assets.names())
+    for (const id of Object.keys(playedEffects).map(Number)) {
+      const { at, used } = played(id)
+      for (let ticks = 0; ticks < 300; ticks++) at(ticks)
+      assert.deepEqual([...used].filter(file => !known.has(`data/${file.toLowerCase()}`)), [], `effect ${id}`)
+    }
+  } finally {
+    await assets.close()
+  }
+})

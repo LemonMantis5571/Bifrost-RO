@@ -24,6 +24,7 @@ import { fogFor, parseFogTable } from "../formats/fog.mjs"
 import { WaterSurface } from "./water.mjs"
 import { Effects, elementNames } from "./effects.mjs"
 import { MapEffects } from "./map-effects.mjs"
+import { PlayedEffects } from "./played-effects.mjs"
 import { DamageNumbers, MOST_HITS, hitPace } from "./damage.mjs"
 import { Glow } from "./glow.mjs"
 import { WeatherSystem } from "./weather.mjs"
@@ -158,6 +159,7 @@ export class Scene {
     this.#makeRenderers()
     this.effects = new Effects(gl, assets)
     this.mapEffects = new MapEffects(this.effects)
+    this.playedEffects = new PlayedEffects(this.effects)
     // How the world is drawn; the page sets it from the Options window (setDisplay).
     /** @type {Record<string, any>} */
     this.display = { ...defaultDisplay }
@@ -803,6 +805,7 @@ export class Scene {
     for (const id of [...this.casts.keys()]) this.#clearCast(id)
     this.effects.clear()
     this.mapEffects.clear()
+    this.playedEffects.clear()
     for (const unit of this.units.values()) unit.effect.stop()
     this.units.clear()
     this.unitAnchors?.clear()
@@ -1379,13 +1382,15 @@ export class Scene {
           break
         }
         const chosenEffect = Array.isArray(look.effect) ? look.effect[Math.floor(Math.random() * look.effect.length)] : look.effect
-        const fxKey = look.builtin ?? (Array.isArray(look.effect) ? look.effect[0] : look.effect)
+        const fxKey = look.builtin ?? (Array.isArray(look.effect) ? look.effect[0] : look.effect) ?? (look.drawn && event.effect)
         if (fxKey && !this.#onceFx(`fx:${event.id}:${fxKey}`, now, 240)) break
         const anchor = actor ? this.#follow(actor) : this.#spot(unit)
         const soundAt = actor ?? this.#worldOf(unit)
         const onLand = look.landSounds && (time => this.#sound(`${look.landSounds[Math.floor(Math.random() * look.landSounds.length)]}.wav`, soundAt, time))
         if (look.builtin) this.effects.playBuiltin(look.builtin, anchor, { start: now, onLand })
         if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now, drop: look.drop })
+        // Sprite files number the directions from the south by the west (actor.mjs), 45 degrees each.
+        if (look.drawn) this.playedEffects.play(event.effect, anchor, { start: now, heading: 180 + 45 * (actor?.direction ?? 0) })
         if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
         if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
         if (look.later && actor) this.#afterwards(look.later, actor, now)
@@ -2456,6 +2461,7 @@ export class Scene {
     if (spheres.front.length) this.effects.renderer.draw(this.camera, spheres.front)
     // The torches, smoke and waterfalls of the map itself. The fewest effects leave them out, as they do the weather.
     if (this.effects.clarity !== "minimal") this.effects.renderer.draw(this.camera, this.mapEffects.quads(this.camera, now))
+    this.effects.renderer.draw(this.camera, this.playedEffects.quads(this.camera, now))
     // Skill effects, and with the glow on the light they throw on what is around them.
     if (signs.length) this.effects.renderer.draw(this.camera, signs)
     const glowing = this.display.glow && lights.length > 0

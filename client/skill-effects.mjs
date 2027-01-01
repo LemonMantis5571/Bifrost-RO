@@ -568,6 +568,7 @@ export const optionEffects = {
 // bright edge then. `hidesFor` is how long its figure is not shown. One of `landSounds` plays each time a coin touches the
 // ground.
 export const specialEffects = {
+  0: { drawn: true }, // EF_HIT1
   9: { builtin: "bright_pillar" }, // EF_ENHANCE
   10: { effect: "maemor", drop: 0, builtin: "coins", landSounds: [`${fx}ef_coin1`, `${fx}ef_coin2`, `${fx}ef_coin3`] }, // EF_COIN
   11: { builtin: "endure", sound: `${fx}ef_endure` }, // EF_ENDURE
