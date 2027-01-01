@@ -50,6 +50,7 @@ const numbered = {
   317: { selfShows: 843 }, // Dissonance
   321: { selfShows: 843 }, // A Poem of Bragi
   325: { selfShows: 843 }, // Ugly Dance
+  330: { selfShows: 840 }, // Service for You
   483: { groundShows: 223 }, // Ganbantein
   485: { targetShows: 518 }, // Cart Termination
   487: { selfShows: 843 }, // Longing for Freedom

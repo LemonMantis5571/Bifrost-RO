@@ -322,7 +322,7 @@ export const skillEffects = {
   327: { perform: true, sound: `${fx}${dcHumming}` }, // Focus Ballet / Humming
   328: { perform: true, sound: `${fx}${dcForget}` }, // Slow Grace / Please Don't Forget Me
   329: { perform: true, sound: `${fx}${dcFortune}` }, // Lady Luck / Fortune's Kiss
-  330: { perform: true, sound: `${fx}${dcService}` }, // Gypsy's Kiss / Service for You
+  330: { selfShows: 840, perform: true, sound: `${fx}${dcService}` }, // Gypsy's Kiss / Service for You
   // ---- Transcendent jobs ----
   355: { castAccent: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // Aura Blade
   356: { selfBuiltin: "guard_shield", sound: `${fx}kyrie_guard` }, // Parrying
@@ -810,6 +810,7 @@ export const specialEffects = {
   670: { effect: "dfear", sound: `${fx}dragonfear` }, // EF_WIDECONFUSE
   677: { effect: "cwound", sound: `${fx}wideb` }, // EF_CRITICALWOUND
   709: { effect: "pokjuk_jap", drop: 0 }, // EF_POK_JAP
+  840: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N3
   843: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N6
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }

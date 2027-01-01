@@ -50,6 +50,19 @@ const look = (id, ticks) => {
   return [textures([...more]).join(), [red, green, blue].map(value => Math.round(value * 255)).join(), blend[1] === 2]
 }
 
+// The light of each song's swirl.
+const swirls = {
+  840: "255,0,0",
+  843: "255,255,255",
+}
+
+test("the swirl of a song glows in its own colour", () => {
+  for (const [id, color] of Object.entries(swirls)) {
+    const added = played(Number(id)).at(40).filter(({ blend }) => blend[1] === 2)
+    assert.deepEqual([...new Set(added.map(quad => quad.color.slice(0, 3).map(value => value * 255).join()))], [color], `effect ${id}`)
+  }
+})
+
 test("a number of a piece gains each tick, by more or less each time", () => {
   assert.deepEqual([0, 1, 2, 3].map(ticks => grown([10, 2], ticks)), [10, 12, 14, 16])
   assert.deepEqual([1, 2, 3].map(ticks => grown([0, 4, -1], ticks)), [3, 5, 6])
