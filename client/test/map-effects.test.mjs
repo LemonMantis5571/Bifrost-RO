@@ -294,6 +294,18 @@ test("a green light has rings that turn back and motes that stay near", () => {
   }
 })
 
+test("a pillar of light rises ring by ring, stands ten seconds and sinks", () => {
+  const { at } = placed(231, { delay: 1020 })
+  const rings = ticks => at(ticks).length / 20
+  const height = ticks => Math.max(...at(ticks).map(({ corners }) => corners[1])) * 5
+  assert.deepEqual([rings(0), rings(112), rings(142), rings(172), rings(202)], [0, 1, 2, 3, 4])
+  assert.ok(Math.abs(height(400) - 120) < 0.1)
+  assert.ok(height(880) < 41)
+  assert.equal(rings(930), 0)
+  assert.equal(rings(1020), 0)
+  assert.equal(rings(1020 + 202), 4, "the next one")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
