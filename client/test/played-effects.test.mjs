@@ -273,6 +273,12 @@ test("the pillar of a fire spell is a reddish yellow light", () => {
   assert.deepEqual(look(55, 20), ["ring_yellow.tga", "255,175,175", true])
 })
 
+test("the pillar of a wind spell is green, with a brighter middle", () => {
+  assert.deepEqual(look(56, 20), ["magic_green.tga", "255,255,255", false])
+  const middleOf = id => alphaOf(played(id).at(20).filter(({ corners }) => Math.hypot(corners[6], corners[8]) * 5 < 4.2))
+  assert.deepEqual([middleOf(56), middleOf(54)], [100, 60])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
