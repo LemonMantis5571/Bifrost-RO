@@ -2,8 +2,8 @@
 import { rankings } from "../protocol.mjs"
 import { ui } from "../strings.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "windows" | "tell" | "nameOf" | "tracking" | "session">} parts */
-export function createAdventure({ locale, state, windows, tell, nameOf, tracking, session }) {
+/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "windows" | "tell" | "nameOf" | "tracking" | "session" | "toggles">} parts */
+export function createAdventure({ locale, state, windows, tell, nameOf, tracking, session, toggles }) {
   // A ranking names its characters by number; the names asked for after it fill it in.
   const showRanking = event => windows.ranking.handle(event)
 
@@ -64,7 +64,7 @@ export function createAdventure({ locale, state, windows, tell, nameOf, tracking
       // Cause 0 names a Basic Skill limit only when the skill is Basic Skill itself (rAthena's clif_skill_fail: the
       // number is "only used when skill id = NV_BASIC and cause = 0"); for any other skill it is a plain failure,
       // such as Final Strike without Ninja Aura.
-      tell(event.cause === 0 && event.skill === 1 ? basicNeeded[event.detail] ?? failed(locale.skill(event.skill).name)
+      if (toggles.get("skillfail")) tell(event.cause === 0 && event.skill === 1 ? basicNeeded[event.detail] ?? failed(locale.skill(event.skill).name)
         : failures[event.cause] ?? failed(locale.skill(event.skill).name))
       windows.crafting.skillFailed(event.skill)
     },

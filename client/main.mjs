@@ -495,7 +495,7 @@ async function start() {
     createRequests({ state, toggles, requests, tell, session }),
     createCompany({ state, toggles, game, windows, tell, questions, emblems, session, whisperAnswered }),
     createBelongings({ locale, state, audio, game, windows, tell, nameOf }),
-    createAdventure({ locale, state, windows, tell, nameOf, tracking, session }),
+    createAdventure({ locale, state, windows, tell, nameOf, tracking, session, toggles }),
   ]
   state.on("self", () => expTracker.observe(state.self))
   game.controls = createControls({

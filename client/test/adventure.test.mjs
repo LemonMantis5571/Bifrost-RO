@@ -6,23 +6,27 @@ import { me, parts, turn } from "./support/parts.mjs"
 
 const { decodeMapPacket } = await import("../map-events.mjs")
 const { lengths, pvpInfo } = await import("../protocol.mjs")
+const { createToggles } = await import("../toggles.mjs")
 const { createAdventure } = await import("../game/adventure.mjs")
 const { ui } = await import("../strings.mjs")
 
 function game() {
   const tracked = [], seeded = []
-  const made = parts({ tracking: { set: (id, on) => tracked.push([id, on]), seed: quests => seeded.push(quests) } })
+  const made = parts({ tracking: { set: (id, on) => tracked.push([id, on]), seed: quests => seeded.push(quests) }, toggles: createToggles({ storage: undefined, root: undefined }) })
   const hears = createAdventure(made.parts)
   return { ...made, tracked, seeded, hear: event => hears[event.type]?.(event) }
 }
 
 test("a skill that fails says why; Basic Skill's own limits only when it is Basic Skill", () => {
-  const { told, opened, hear } = game()
+  const { parts: made, told, opened, hear } = game()
   hear({ type: "skillFailed", skill: 1, cause: 0, detail: 0 })
   hear({ type: "skillFailed", skill: 544, cause: 0, detail: 0 })
   hear({ type: "skillFailed", skill: 544, cause: 1, detail: 0 })
   assert.deepEqual(told, [ui.skills.basicNeeded[0], ui.skills.failed("Skill 544"), ui.skills.failures[1]])
   assert.equal(opened.length, 3, "the crafting window hears of each, as it may be the one that waits")
+  made.toggles.flip("skillfail")
+  hear({ type: "skillFailed", skill: 544, cause: 1, detail: 0 })
+  assert.deepEqual([told.length, opened.length], [3, 4], "/skillfail keeps the chat quiet, and nothing else")
 })
 
 test("/pvpinfo asks for the character's own record, and tells it", () => {

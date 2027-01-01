@@ -332,6 +332,7 @@ export function createCommands({
       case "miss":
       case "monsterhp":
       case "notrade":
+      case "skillfail":
       case "showname":
         tell(ui.commands[command](toggles.flip(command)))
         return true

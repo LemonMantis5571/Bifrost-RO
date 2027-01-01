@@ -9,7 +9,7 @@ const memory = (entries = {}) => {
 }
 
 test("the switches start as the original game has them", () => {
-  assert.deepEqual(readToggles(memory()), { loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true })
+  assert.deepEqual(readToggles(memory()), { loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true, skillfail: true })
   assert.deepEqual(readToggles(memory({ "bifrost.toggles": "{broken" })), { ...defaultToggles })
   assert.deepEqual(readToggles(memory({ "bifrost.toggles": JSON.stringify({ notrade: "yes", showname: 7 }) })), { ...defaultToggles })
 })
@@ -26,7 +26,7 @@ test("a switch turns over, is kept and shows on the page's root element", () => 
   assert.equal(toggles.flip("loginout"), false)
   assert.equal(root.dataset.showname, "2")
   assert.equal(root.dataset.monsterhp, "off")
-  assert.deepEqual(readToggles(storage), { loginout: false, showname: 2, monsterhp: false, notrade: true, miss: true })
+  assert.deepEqual(readToggles(storage), { loginout: false, showname: 2, monsterhp: false, notrade: true, miss: true, skillfail: true })
   assert.equal(toggles.flip("showname"), 1)
   assert.throws(() => toggles.flip("nothing"))
 })
