@@ -4,7 +4,7 @@
 // src/Renderer/Effects/Rag), which was checked frame by frame against the original client.
 import assert from "node:assert/strict"
 import test from "node:test"
-import { specialEffects } from "../skill-effects.mjs"
+import { skillEffects, specialEffects } from "../skill-effects.mjs"
 import { soundPath } from "../audio.mjs"
 
 const word = (...points) => String.fromCodePoint(...points)
@@ -101,6 +101,11 @@ test("the server can make a character small or large, slowly or when it comes in
 
 test("the quake of an NPC lasts a hundred ticks", () => {
   assert.deepEqual(specialEffects[563], { quake: 0.25, quakeFor: 1667 })
+})
+
+test("an NPC draws Holy Water as the skill does", () => {
+  const { targetBuiltin, sound } = skillEffects[31]
+  assert.deepEqual(specialEffects[39], { builtin: targetBuiltin, sound })
 })
 
 const gameRoot = process.env.BIFROST_GAME_ASSETS

@@ -595,6 +595,7 @@ export const specialEffects = {
   36: { drawn: true }, // EF_PORTAL
   37: { builtin: "incagi", sound: `${fx}ef_incagility` }, // EF_INCAGILITY
   38: { builtin: "slow", sound: `${fx}ef_decagility` }, // EF_DECAGILITY
+  39: { builtin: "aqua_benedicta", sound: `${fx}ef_aqua` }, // EF_AQUA
   40: { effect: "cross", drop: 0, later: signumFlash }, // EF_SIGNUM
   41: { effect: "angelus", drop: 0, sound: `${fx}ef_angelus` }, // EF_ANGELUS
   42: { builtin: "blessing", sound: `${fx}ef_blessing` }, // EF_BLESSING
