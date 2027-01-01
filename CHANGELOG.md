@@ -2,6 +2,20 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.21 — 2027-01-01
+
+- **Make the Character You Want.** A new character gets its gender, one of 23 hair styles and one of nine hair colors, on a preview you can turn. Before, Bifrost's own look asked only for a name. When a name is taken, everything else you chose stays. In the Original look, the **Make** button opened nothing on a narrow window or without the game's pictures for it; now a character can always be made.
+- **The Level 99 Aura.** Characters at level 99 stand in the blue aura, yours and everyone else's. `/aura` draws it simpler.
+- **Graffiti and Talkie Box in Your Words.** Both ask what they should say, up to 20 letters, and a Rogue's Graffiti is now written on the ground for all to see.
+- **Let Go of the Cart, the Falcon or the Peco Peco.** A button in the Equipment window does it, after asking once.
+- **The Super Novice's Prayer.** Say the three lines to the guardian angel in the open chat while your base EXP stands at a full tenth of the level (10.0 %, 20.0 % and so on), and Fury answers. The README has the lines.
+- **Talk to Your Own Team.** In a battleground, `/battlechat` or the new Team channel reaches your side only.
+- **No Party Invitations, Please.** The Party window has a box that turns them all down. The choice is kept with the character.
+- **Rented Items Say How Long They Stay.** You are told when you get one, when you sign in and when it is taken back.
+- **Small Answers That Were Missing.** Weapon Repair says whether it worked, and I Miss You calls your husband or wife by name.
+- **More Chat Commands.** `/hi` greets every friend who is online, `/deal name` asks for a trade and `/pvpinfo` shows your wins and losses. `/v` and `/bv` set the volumes. `/miss`, `/skillfail`, `/notalkmsg` and `/notalkmsg2` keep things off the screen or out of the chat, and `/camera` keeps the camera's distance. `/help` lists them all.
+- **One Icon for Angelus.** It showed two.
+
 ## v0.11.20 — 2027-01-01
 
 - **Buy Several Weapons or Armors at Once.** A shop showed the total for three Knives but gave you one and charged for one. Now every piece arrives.
