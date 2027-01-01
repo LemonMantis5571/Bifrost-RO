@@ -60,6 +60,19 @@ function drawDust(brush, at, groups, ticks, color, alpha) {
   }
 }
 
+// Three blue circles one on another, of which the middle one turns backwards. The setting is their size. Their pictures have a Korean
+// name, magic circle.
+/** @returns {import("../map-effects.mjs").Kind} */
+function glowing(set) {
+  const pictures = [1, 2, 3].map(layer => `\uB9C8\uBC95\uC9C4${set}-${layer}.bmp`)
+  return {
+    pictures,
+    draw: (brush, { at, params: [size] }, state, ticks) => pictures.forEach((file, index) => {
+      lying(brush, file, at, { size: (size > 0 ? size : 40) * 0.9, angle: Math.floor(ticks) * (index === 1 ? -1 : 1), up: 0.5, color: [55, 55, 255, 250] })
+    }),
+  }
+}
+
 /** @type {Record<number, import("../map-effects.mjs").Kind>} */
 export const circles = {
   // EF_MAP_MAGICZONE, the seal in the middle of the Ice Cave's third and fourth floor, with two pictures of sparks that breathe.
@@ -84,5 +97,7 @@ export const circles = {
       drawDust(brush, at, groups, ticks, [255, 255, 255], 130)
     },
   },
+  // EF_MAP_MAGICZONE3, in Okolnir and the Sealed Shrine.
+  687: glowing(1),
   // END
 }
