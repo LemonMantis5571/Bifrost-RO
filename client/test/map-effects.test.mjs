@@ -284,6 +284,9 @@ test("motes sink through a pool of light and begin again at its top", () => {
 })
 
 test("a green light has rings that turn back and motes that stay near", () => {
+  const rosy = placed(712).at(0)
+  assert.equal(rosy[1].texture, "glow03.bmp")
+  assert.equal(rosy.filter(({ texture, color: [red, green] }) => texture === "whitelight.tga" && red > green).length, 8)
   const { at } = placed(710, { params: [10, 0, 0, 0] }, seeded(2))
   assert.deepEqual(at(0).map(({ texture }) => texture), ["b.bmp", "glow02.bmp", "glow02.bmp", ...new Array(16).fill("whitelight.tga")])
   for (let tick = 1; tick <= 1500; tick++) for (const { anchor, texture } of at(tick)) {
