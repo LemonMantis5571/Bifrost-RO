@@ -806,9 +806,9 @@ test("the red bubbles of Warmth stay until they are ended, and light up slowly",
   assert.equal(at(602).length, 0)
 })
 
-test("clouds come up about the player, stay where they are and can be left out", () => {
+test("clouds come up about the player at the height of the map's zero, stay where they are and can be left out", () => {
   let east = 0
-  const { shown, at } = played(233, { place: () => [east, 0, 0] })
+  const { shown, at } = played(233, { place: () => [east, 7, 0] })
   for (let ticks = 0; ticks <= 90; ticks += 30) at(ticks)
   const before = at(90)
   assert.equal(before.length, 160)

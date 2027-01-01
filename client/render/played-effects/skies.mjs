@@ -3,9 +3,10 @@
 import { below, moved, sway, turned, wander, wanderer } from "../brush.mjs"
 
 // Sets of four puffs that share one picture of three. Each comes up somewhere about the player (`about`), brightens, drifts off, goes out after five to
-// eight seconds and comes up again elsewhere. They breathe: in six seconds each grows and shrinks by a twentieth.
+// eight seconds and comes up again elsewhere. They breathe: in six seconds each grows and shrinks by a twentieth. `level` is the height, in world units, that
+// `up` counts from: that of the map's own zero, so that the clouds of Juno are below the city however high the player stands.
 /** @returns {import("../ticked-effect.mjs").Kind} */
-const puffs = ({ sets, pictures, color = [255, 255, 255], gains, until, size, about, drifts }) => ({
+const puffs = ({ sets, pictures, color = [255, 255, 255], gains, until, size, about, drifts, level = (..._) => 0 }) => ({
   weather: true,
   pictures,
   light: (spot, random) => Array.from({ length: sets }, () => below(random, 3)).flatMap(picture => Array.from({ length: 4 }, () => ({
@@ -20,9 +21,9 @@ const puffs = ({ sets, pictures, color = [255, 255, 255], gains, until, size, ab
       drifts(one, sway(one.toEast), sway(one.toNorth))
     }
   },
-  draw(brush, { at }, all, ticks) {
+  draw(brush, spot, all, ticks) {
     for (const one of all) {
-      one.from ??= at
+      one.from ??= [spot.at[0], level(spot, one), spot.at[2]]
       const size = one.size * (1 + 0.05 * Math.sin(turned(one.breath + Math.floor(ticks))))
       brush.square(pictures[one.picture], moved(one.from, one.east, one.up, one.north), size, { color: [...color, one.alpha], over: true })
     }
@@ -46,7 +47,7 @@ export const skies = {
   // EF_CLOUD3: clouds on the ground.
   233: puffs({ sets: 40, pictures: clouds, gains: 2, until: 80, size: random => 30 + below(random, 20), about: random => within(random, -below(random, 10)), drifts: drifting(0.05) }),
   // EF_CLOUD4: fog in the colour of dawn, twenty units over the ground where the player was.
-  515: puffs({ sets: 80, pictures: ["fog1.tga", "fog2.tga", "fog3.tga"], color: [252, 171, 143], gains: 1, until: 170, size: random => 35 + below(random, 10), about: random => within(random, 20 + below(random, 5)), drifts: drifting(0.015) }),
+  515: puffs({ sets: 80, pictures: ["fog1.tga", "fog2.tga", "fog3.tga"], color: [252, 171, 143], gains: 1, until: 170, size: random => 35 + below(random, 10), about: random => within(random, 20 + below(random, 5)), drifts: drifting(0.015), level: ({ at }) => at[1] }),
   // EF_CLOUD5: clouds that the wind carries past, below a map that floats in the air.
   516: puffs({
     sets: 80, pictures: clouds, gains: 3, until: 80, size: random => 30 + below(random, 20), about: random => ({ east: aside(random), up: -40 - below(random, 10), north: aside(random) }),
