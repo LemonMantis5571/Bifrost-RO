@@ -219,6 +219,13 @@ test("the glow of the Fire Basin's plants is teal alone", () => {
   assert.ok(green > 2.9 * red && green === blue)
 })
 
+test("a sphere of light is four glows, the largest three times as large as the map says", () => {
+  const sizes = quads => quads.map(({ corners }) => Math.round(Math.hypot(...corners.slice(0, 3)) * 5)).sort((a, b) => a - b)
+  assert.deepEqual(sizes(placed(681, { params: [100, 0, 0, 0] }).at(0)), [70, 70, 120, 300])
+  assert.deepEqual(sizes(placed(681).at(0)), [70, 70, 120, 300])
+  assert.deepEqual(placed(681).at(0).map(({ texture }) => texture.at(-5)), ["2", "3", "4", "5"])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
