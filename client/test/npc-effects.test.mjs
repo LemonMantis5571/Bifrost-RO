@@ -124,6 +124,7 @@ const drawn = {
   488: [[5, "effect/t_\uC548\uB77D\uD55C\uB9C8\uBC95"]],
   503: [[0, "effect/t_\uCE90\uC2A4\uD305"], [145, "effect/t_\uC601\uD63C"]],
   515: [],
+  516: [],
   518: [[30, "effect/wizard_fire_pillar_b"]],
   543: [],
   561: [],

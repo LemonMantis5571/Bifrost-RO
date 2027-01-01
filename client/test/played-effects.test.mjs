@@ -832,6 +832,16 @@ test("fog takes three seconds to thicken, twice as many puffs as there are cloud
   assert.deepEqual(look(515, 20).slice(1), ["252,171,143", false])
 })
 
+test("the clouds below a map pass it by from the west to the east", () => {
+  const { at } = played(516)
+  for (let ticks = 0; ticks < 60; ticks += 30) at(ticks)
+  const middle = quads => quads.reduce((sum, { anchor }) => sum + anchor[0], 0) / quads.length
+  const before = at(60), was = middle(before)
+  for (let ticks = 90; ticks < 270; ticks += 30) at(ticks)
+  assert.ok(middle(at(270)) > was + 2)
+  assert.ok(before.every(({ anchor }) => anchor[1] * 5 <= -39.9))
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
