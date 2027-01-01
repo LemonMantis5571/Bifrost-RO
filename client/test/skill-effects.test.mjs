@@ -51,6 +51,7 @@ const numbered = {
   320: { selfShows: 840 }, // Assassin Cross of Sunset
   321: { selfShows: 843 }, // A Poem of Bragi
   325: { selfShows: 843 }, // Ugly Dance
+  329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   483: { groundShows: 223 }, // Ganbantein
   485: { targetShows: 518 }, // Cart Termination

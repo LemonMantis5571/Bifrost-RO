@@ -321,7 +321,7 @@ export const skillEffects = {
   326: { selfBuiltin: "wide_stun", element: "neutral", sound: `${fx}${dcScream}` }, // Scream / Dazzler
   327: { perform: true, sound: `${fx}${dcHumming}` }, // Focus Ballet / Humming
   328: { perform: true, sound: `${fx}${dcForget}` }, // Slow Grace / Please Don't Forget Me
-  329: { perform: true, sound: `${fx}${dcFortune}` }, // Lady Luck / Fortune's Kiss
+  329: { selfShows: 840, perform: true, sound: `${fx}${dcFortune}` }, // Lady Luck / Fortune's Kiss
   330: { selfShows: 840, perform: true, sound: `${fx}${dcService}` }, // Gypsy's Kiss / Service for You
   // ---- Transcendent jobs ----
   355: { castAccent: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // Aura Blade
