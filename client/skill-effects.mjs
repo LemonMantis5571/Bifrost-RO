@@ -610,8 +610,8 @@ export const optionEffects = {
 // ground. `tint` is a colour the character gets (Actor.colour).
 // The effects of a status: `shows` once as it begins, and `keeps` until it ends (StatusChangeEffects.js in roBrowserLegacy's src/Renderer/Effects/Status). The
 // server tells of Warmth in no other way.
-const warmth = { shows: 572, keeps: 418 }
-/** @type {Record<number, { shows: number, keeps: number }>} */
+const warmth = { shows: 572, keeps: [418, 544] }
+/** @type {Record<number, { shows: number, keeps: number[] }>} */
 export const statusEffects = {
   165: warmth, // EFST_SG_SUN_WARM: rAthena has it for all three
   166: warmth, // EFST_SG_MOON_WARM
@@ -821,6 +821,7 @@ export const specialEffects = {
   521: { tint: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 } }, // EF_DOUBLECASTBODY
   542: { tint: { color: [255, 255, 255], to: [113, 113, 255], lasts: 2517 } }, // EF_BLUEBODY: it deepens up to 50 of 255, which is made as strong as the flicker of Madness Canceller
   543: { drawn: true }, // EF_HATED
+  544: { tint: { color: [255, 255, 255], to: [255, 184, 184], lasts: 3333, stays: true } }, // EF_REDLIGHTBODY: 25 of 255, made as strong as the flicker of Madness Canceller
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
   567: { effect: "moonlight_3", sound: `${fx}h_moonlight_3` }, // EF_HFLIMOON3

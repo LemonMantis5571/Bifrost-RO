@@ -1497,8 +1497,12 @@ export class Scene {
         if (event.status === pushCartStatus && event.id === this.selfId) this.selfCart = event.on ? event.value || 1 : 0
         if (!actor) break
         const shows = statusEffects[event.status]
-        if (shows && !event.on) this.playedEffects.end(shows.keeps, actor)
-        else if (shows) this.#showNumbered(actor.buffs.has(event.status) ? shows.keeps : [shows.shows, shows.keeps], { actor }, now)
+        if (shows && !event.on) {
+          for (const id of shows.keeps) {
+            this.playedEffects.end(id, actor)
+            actor.uncolour(specialEffects[id].tint)
+          }
+        } else if (shows) this.#showNumbered(actor.buffs.has(event.status) ? shows.keeps : [shows.shows, ...shows.keeps], { actor }, now)
         if (event.on) actor.buffs.add(event.status)
         else actor.buffs.delete(event.status)
         if (event.status === 31 && event.on && this.#onceFx(`fx:${event.id}:energycoat`, now, 400)) {

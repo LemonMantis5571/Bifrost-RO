@@ -257,9 +257,15 @@ export class Actor {
 
   // Gives the figure a colour, its own light multiplied by it, as an effect of the original client does (SetColor of Body.js and BodyTint.js in
   // roBrowserLegacy's src/Renderer/Effects/Rag): `after` milliseconds from now and for `lasts`. It flickers when only one tick out of `every` shows
-  // it, and goes over to the colour `to` if there is one.
-  colour({ color, to = color, after = 0, lasts, every = 1 }, now) {
-    this.tints.push({ color, to, since: now + after, until: now + after + lasts, every })
+  // it, and goes over to the colour `to` if there is one, which one that `stays` keeps until it is taken away (uncolour).
+  colour(tint, now) {
+    const { color, to = color, after = 0, lasts, every = 1, stays = false } = tint
+    if (stays && this.tints.some(one => one.tint === tint)) return
+    this.tints.push({ tint, color, to, since: now + after, until: now + after + lasts, every, stays })
+  }
+
+  uncolour(tint) {
+    this.tints = this.tints.filter(one => one.tint !== tint)
   }
 
   // Shows the casting stance (ACTION.SKILL frame 0, hands raised channeling — exact RO onEntityCastSkill).
@@ -773,10 +779,10 @@ export class Actor {
     const red = this.redUntil === undefined ? 0 : Math.min(1, (this.redUntil + 250 - now) / 250) * this.redShare
     if (red > 0) tint = (tint ?? [1, 1, 1]).map((value, channel) => value * (1 - (channel ? 0.53 : 0.02) * red))
     else this.redUntil = undefined
-    this.tints = this.tints.filter(({ until }) => now < until)
+    this.tints = this.tints.filter(({ until, stays }) => stays || now < until)
     for (const { color, to, since, until, every } of this.tints) {
       if (now < since || Math.floor((now - since) / tickMs) % every) continue
-      const gone = (now - since) / (until - since)
+      const gone = Math.min(1, (now - since) / (until - since))
       tint = (tint ?? [1, 1, 1]).map((value, channel) => value * (color[channel] + (to[channel] - color[channel]) * gone) / 255)
     }
     if (opacity < 1 || tint) {

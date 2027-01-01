@@ -527,3 +527,13 @@ test("a Soul Link gives a figure a bright edge for as long as it lasts", () => {
   actor.buffs.delete(149)
   assert.equal(drawn(), plain)
 })
+
+test("a colour that stays is kept until it is taken away, and is there only once", () => {
+  const actor = actorAt(1), tint = { color: [255, 255, 255], to: [255, 184, 184], lasts: 100, stays: true }
+  actor.colour(tint, 0)
+  actor.colour(tint, 50)
+  actor.quads(new Camera(), () => 0, 90000)
+  assert.equal(actor.tints.length, 1)
+  actor.uncolour(tint)
+  assert.equal(actor.tints.length, 0)
+})
