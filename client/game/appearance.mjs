@@ -4,7 +4,10 @@ import { sideOfCamp } from "../ui/spectate.mjs"
 
 /** @param {Pick<import("./types.d.ts").Parts, "state" | "scene" | "watching" | "askPartyVitals">} parts */
 export function createAppearance({ state, scene, watching, askPartyVitals }) {
-  const showVitals = () => scene.setSelfHealth(state.self.hp, state.self.maxHp, state.self.sp, state.self.maxSp)
+  const showVitals = () => {
+    scene.setSelfHealth(state.self.hp, state.self.maxHp, state.self.sp, state.self.maxSp)
+    scene.selfLevel = state.self.level ?? 0
+  }
   state.on("self", showVitals)
 
   // The weapon and shield in the character's hands, from what the inventory says is worn (2 is the

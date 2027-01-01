@@ -826,6 +826,38 @@ export class Effects {
     return quads
   }
 
+  // The blue light of a character at the highest level (EF_LEVEL99, EF_LEVEL99_2 and EF_LEVEL99_3): a star that turns on the
+  // ground, flames of light round the legs and small lights that rise past the body. The original client builds it in its
+  // program from these pictures, and so does Bifrost. `feet` are the places of those who have it.
+  levelAuraQuads(feet, camera, now) {
+    const quads = []
+    const star = this.#effectTex("pikapika2.bmp"), flames = this.#effectTex("ring_blue.tga"), light = this.#effectTex("freezing_circle.bmp")
+    for (const [index, origin] of feet.entries()) {
+      if (Math.hypot(origin[0] - camera.target[0], origin[2] - camera.target[2]) > portalSight) continue
+      if (star) {
+        const spin = now * 0.0007, half = 1.35 + 0.08 * Math.sin(now * 0.004)
+        const corner = (dx, dz) => [origin[0] + (dx * Math.cos(spin) - dz * Math.sin(spin)) * half, origin[1] + 0.06, origin[2] + (dx * Math.sin(spin) + dz * Math.cos(spin)) * half]
+        quads.push({
+          texture: star, anchor: origin, flat: true, blend: [5, 2], color: [0.75, 0.85, 1, 0.6],
+          corners: [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)],
+        })
+      }
+      for (const [turn, high, wide] of [[0.0011, 1.15, 0.95], [-0.0016, 0.8, 1.2]]) {
+        this.#emitCylinder(quads, origin, flames, {
+          bottomRadius: 0.55, topRadius: wide, height: high * (1 + 0.12 * Math.sin(now * 0.006 + high)), spin: now * turn, sides: 12, color: [0.6, 0.75, 1, 0.26],
+        })
+      }
+      if (!light) continue
+      for (let i = 0; i < 5; i++) {
+        const age = now / 1900 + i / 5 + index * 0.37, life = age % 1, round = Math.floor(age)
+        const angle = scatter(round, i * 7 + 1) * Math.PI * 2, away = 0.35 + scatter(round, i * 7 + 2) * 0.55
+        const centre = [origin[0] + Math.cos(angle) * away, origin[1] + 0.2 + life * 2.3, origin[2] + Math.sin(angle) * away]
+        this.#emitBillboard(quads, centre, camera, light, { hw: 0.2, color: [0.8, 0.9, 1, 0.8 * Math.min(1, life * 5, (1 - life) * 3)] })
+      }
+    }
+    return quads
+  }
+
   devotionQuads(links, actors, heightAt, camera, now) {
     const quads = []
     const view = camera.view

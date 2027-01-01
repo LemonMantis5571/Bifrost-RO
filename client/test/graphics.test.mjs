@@ -342,6 +342,35 @@ test("a Rogue's Graffiti lies on the ground as it was written, and is gone with 
   assert.equal(textures.size, before)
 })
 
+test("players of level 99 have the blue aura, unless they hide or have fallen; nobody else does", async t => {
+  const { scene, enter } = world(t, { files: land("plain", 2) })
+  await enter("plain")
+  const arrive = (id, kind, level) => scene.handle({ type: "entity", id, kind, job: kind ? 1002 : 7, name: "", level, from: { x: id, y: 2 }, to: { x: id, y: 2 }, speed: 150 })
+  const lit = () => scene.auraFeet(performance.now()).length
+  arrive(5, 0, 98)
+  arrive(6, 5, 99)
+  assert.equal(lit(), 0)
+  arrive(7, 0, 99)
+  assert.equal(lit(), 1)
+  scene.handle({ type: "levelUp", id: 5, job: true })
+  assert.equal(lit(), 1)
+  scene.handle({ type: "levelUp", id: 5, job: false })
+  assert.equal(lit(), 2, "someone who reaches it in sight")
+  scene.selfLevel = 99
+  assert.equal(lit(), 3)
+  scene.actors.get(7).dead = true
+  scene.actors.get(5).option = 4 // OPTION_CLOAK
+  assert.equal(lit(), 1)
+
+  const feet = scene.auraFeet(performance.now())
+  scene.effects.levelAuraQuads(feet, scene.camera, 1000) // asks for the pictures
+  await settle()
+  const quads = scene.effects.levelAuraQuads(feet, scene.camera, 1000)
+  assert.ok(quads.length > 20, "the star, the flames and the rising lights")
+  assert.ok(quads.every(quad => quad.corners.every(Number.isFinite)))
+  assert.deepEqual(scene.effects.levelAuraQuads([[1000, 0, 1000]], scene.camera, 1000), [], "nothing is drawn far out of sight")
+})
+
 test("choosing sharper textures while the map loads leaves nothing drawn with a texture that is gone", async t => {
   const waiting = []
   let slow = false

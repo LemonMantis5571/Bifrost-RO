@@ -51,3 +51,10 @@ test("where sides fight, name tags say friend or foe; a spectator sees the two s
   state.apply({ type: "mapProperty", property: 3 })
   assert.deepEqual([5, 6, 7].map(shown.teamOf), ["enemy", "ally", undefined])
 })
+
+test("the world knows the character's own level, for the aura of the highest one", () => {
+  const { parts: made, state, showCharacter } = game()
+  state.self.level = 99
+  showCharacter()
+  assert.equal(made.scene.selfLevel, 99)
+})

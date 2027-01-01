@@ -117,6 +117,8 @@ const texturesAtOnce = 24
 // and how long one stays after it was last asked for: it may still be on its way to whoever wears it.
 const sheetsKept = 128 * 1024 * 1024
 const sheetRestMs = 30000
+// The base level whose aura a character has.
+const auraLevel = 99
 // Work put off to a moment (a blow landing, a sound) that comes this late was missed: the page was hidden or stood still.
 const tooLateMs = 1000
 // Work done while the game is drawn stops this often, in milliseconds, to let a frame through.
@@ -193,6 +195,8 @@ export class Scene {
     this.signs = new Map()
     // Whom the next I Miss You calls (ZC_COUPLENAME comes just before the skill).
     this.partnerCalled = undefined
+    // The character's own base level; everyone else's comes with them.
+    this.selfLevel = 0
     // The original client's /miss (client/toggles.mjs).
     this.showsMiss = true
     this.onSign = undefined
@@ -1010,6 +1014,7 @@ export class Scene {
             this.#dress(actor)
           }
         }
+        if (kind === "player" && event.level > 0) actor.baseLevel = event.level
         if ((kind === "player" || event.job === guildFlagJob) && !actor.self && event.guildId !== undefined && (actor.guildId !== event.guildId || actor.emblem !== event.emblem)) {
           actor.guildId = event.guildId
           actor.emblem = event.emblem
@@ -1629,6 +1634,7 @@ export class Scene {
         // base level, over which the original client writes nothing.
         this.effects.play(event.job ? "joblvup" : "angel", this.#follow(actor), { start: now })
         this.#sound(event.job ? uiSounds.jobLevelUp : uiSounds.levelUp, actor, now)
+        if (!event.job && actor.baseLevel) actor.baseLevel++
         break
       }
       case "itemUsed": {
@@ -2381,6 +2387,7 @@ export class Scene {
     this.effects.renderer.draw(this.camera, this.effects.marks(now))
     if (this.gat) this.effects.renderer.draw(this.camera, this.#rings(now))
     this.effects.renderer.draw(this.camera, this.effects.portalQuads(this.camera, now))
+    this.effects.renderer.draw(this.camera, this.effects.levelAuraQuads(this.auraFeet(now), this.camera, now))
     const effects = this.effects.quads(this.camera, now)
     // Partition effect quads in a single pass instead of filtering the array three times per frame.
     const underfoot = []
@@ -2727,6 +2734,14 @@ export class Scene {
 
   // The player's own health and SP come from the status packets, not from the entity ones. Both show
   // under the character's name, as in the game.
+  // Where those stand who have the aura of the highest level: 99, as rAthena's aura_lv (conf/battle/client.conf) has it.
+  // It gives nobody away who hides, and goes with a character that falls.
+  auraFeet(now) {
+    return [...this.actors.values()]
+      .filter(actor => actor.kind === "player" && (actor.self ? this.selfLevel : actor.baseLevel ?? 0) >= auraLevel && !actor.dead && !actor.concealed && actor.opacity(now) > 0)
+      .map(actor => actor.anchorPoint(this.heightAt, now))
+  }
+
   setSelfHealth(hp, maxHp, sp, maxSp) {
     const self = this.actors.get(this.selfId)
     if (!self) return
