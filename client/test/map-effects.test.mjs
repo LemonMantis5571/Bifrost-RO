@@ -387,6 +387,13 @@ test("an older waterfall is four sheets that run down, with spray at its foot", 
   // OLD
 })
 
+test("the streams of Juperos are blue light", () => {
+  const { at } = placed(557)
+  const sheets = at(0)
+  assert.ok(sheets.length >= 16 && sheets.every(({ blend, color: [red,, blue] }) => blend[1] === 2 && blue > 4 * red))
+  // BLUE
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

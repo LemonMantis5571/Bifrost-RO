@@ -99,6 +99,16 @@ function old({ small = false, across = false, dark = false } = {}) {
   }
 }
 
+// The light of Juperos: the same sheets, which run up.
+/** @returns {import("../map-effects.mjs").Kind} */
+const fall = ({ across = false, fast = false } = {}) => ({
+  pictures: water(1),
+  draw: (brush, { at }, state, ticks) => sheets(brush, at, {
+    pictures: water(1), ticks, across, rises: true, color: [55, 55, 255, 120],
+    paces: [0, 1, 2, 3].map(sheet => (fast ? 30 - 6 * sheet : 80 - 13 * sheet)), width: sheet => 36 + sheet, apart: sheet => sheet / 4 - 1,
+  }),
+})
+
 /** @type {Record<number, import("../map-effects.mjs").Kind>} */
 export const waterfalls = {
   // EF_WATERFALL_ANI, in the fields of Brasilis and the forest of Malaya. The settings are its width, 20 units at the least, and
@@ -156,5 +166,7 @@ export const waterfalls = {
   355: old({ small: true, dark: true }),
   // EF_WATERFALL_SMALL_T2_90.
   356: old({ small: true, dark: true, across: true }),
+  // EF_BLUEFALL, the light that streams through Juperos.
+  557: fall(),
   // END
 }
