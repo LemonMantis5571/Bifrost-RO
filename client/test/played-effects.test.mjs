@@ -822,6 +822,16 @@ test("clouds come up about the player, stay where they are and can be left out",
   assert.ok(at(1200).some(({ anchor }) => anchor[0] > 60), "those that went out come up where the player is now")
 })
 
+test("fog takes three seconds to thicken, twice as many puffs as there are clouds", () => {
+  const { at } = played(515)
+  for (let ticks = 0; ticks < 180; ticks += 30) at(ticks)
+  const fog = at(180)
+  assert.equal(fog.length, 320)
+  assert.equal(alphaOf(fog), 169)
+  assert.ok(fog.every(({ anchor }) => anchor[1] * 5 >= 19.9 && anchor[1] * 5 < 25))
+  assert.deepEqual(look(515, 20).slice(1), ["252,171,143", false])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

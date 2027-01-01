@@ -822,6 +822,7 @@ export const specialEffects = {
   500: { tint: { color: [0, 0, 255], lasts: 517, every: 2 } }, // EF_CHEMICALBODY
   503: { drawn: true, sound: `${fx}${slCast}`, soundsLater: [[2417, `${fx}${slSpirit}`]] }, // EF_SOULLINK
   505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE
+  515: { drawn: true }, // EF_CLOUD4
   518: { drawn: true, soundsLater: [[500, `${fx}wizard_fire_pillar_b`]] }, // EF_CARTTER
   521: { tint: { color: [255, 0, 0], after: 167, lasts: 683, every: 2 } }, // EF_DOUBLECASTBODY
   542: { tint: { color: [255, 255, 255], to: [113, 113, 255], lasts: 2517 } }, // EF_BLUEBODY: it deepens up to 50 of 255, which is made as strong as the flicker of Madness Canceller

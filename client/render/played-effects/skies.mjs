@@ -39,4 +39,6 @@ const clouds = ["cloud4.tga", "cloud1.tga", "cloud2.tga"]
 export const skies = {
   // EF_CLOUD3: clouds on the ground.
   233: puffs({ sets: 40, pictures: clouds, gains: 2, until: 80, size: random => 30 + below(random, 20), about: random => within(random, -below(random, 10)), drifts: drifting(0.05) }),
+  // EF_CLOUD4: fog in the colour of dawn, twenty units over the ground where the player was.
+  515: puffs({ sets: 80, pictures: ["fog1.tga", "fog2.tga", "fog3.tga"], color: [252, 171, 143], gains: 1, until: 170, size: random => 35 + below(random, 10), about: random => within(random, 20 + below(random, 5)), drifts: drifting(0.015) }),
 }
