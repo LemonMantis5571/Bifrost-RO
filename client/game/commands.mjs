@@ -164,6 +164,9 @@ export function createCommands({
       case "who":
         session.userCount()
         return true
+      case "pvpinfo":
+        session.pvpInfo(game.character?.id ?? 0, state.accountId)
+        return true
       case "organize":
         if (needs("/organize and the party's name")) session.partyCreate(name)
         return true

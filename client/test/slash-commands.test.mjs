@@ -147,3 +147,10 @@ test("/deal asks a player in sight for a trade by name, and nobody else", () => 
   type("/deal red mint")
   assert.equal(sent.length, 1, "one trade at a time")
 })
+
+test("/pvpinfo asks for the character's own record", () => {
+  const { type, sent, later } = game()
+  later.character.id = 150000
+  type("/pvpinfo")
+  assert.deepEqual(sent, [["pvpInfo", 150000, 2000001]])
+})

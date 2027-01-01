@@ -12,7 +12,7 @@ import {
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite, partyRefuse,
   partyLeave, partyOption, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
-  pray, takeOff, teamChat, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillAtWith, useSkillOn, view, walkTo,
+  pray, pvpInfo, takeOff, teamChat, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillAtWith, useSkillOn, view, walkTo,
   storageClose, storagePut, storageTake, storageToCart, vendingBrowse, vendingBuy, vendingCancel, vendingClose, vendingOpen, whisper,
 } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
@@ -213,6 +213,7 @@ export class GameSession {
   requestRanking(kind) { return this.#act(() => requestRanking(kind)) }
   setFavorite(index, favorite) { return this.#act(() => setFavorite(index, favorite)) }
   doridori() { return this.#act(() => doridori()) }
+  pvpInfo(charId, accountId) { return this.#act(() => pvpInfo(charId, accountId)) }
   pray() { return this.#act(() => pray()) }
   requestCharacterName(charId) { return this.#act(() => requestCharacterName(charId)) }
   // Adoption: asking a player to become the couple's child, and answering such a question.

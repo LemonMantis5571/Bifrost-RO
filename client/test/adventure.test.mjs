@@ -5,6 +5,7 @@ import { test } from "node:test"
 import { me, parts, turn } from "./support/parts.mjs"
 
 const { decodeMapPacket } = await import("../map-events.mjs")
+const { lengths, pvpInfo } = await import("../protocol.mjs")
 const { createAdventure } = await import("../game/adventure.mjs")
 const { ui } = await import("../strings.mjs")
 
@@ -22,6 +23,18 @@ test("a skill that fails says why; Basic Skill's own limits only when it is Basi
   hear({ type: "skillFailed", skill: 544, cause: 1, detail: 0 })
   assert.deepEqual(told, [ui.skills.basicNeeded[0], ui.skills.failed("Skill 544"), ui.skills.failures[1]])
   assert.equal(opened.length, 3, "the crafting window hears of each, as it may be the one that waits")
+})
+
+test("/pvpinfo asks for the character's own record, and tells it", () => {
+  const { told, hear } = game()
+  assert.deepEqual([...pvpInfo(150000, 2000001)], [0x0f, 0x02, 0xf0, 0x49, 2, 0, 0x81, 0x84, 0x1e, 0])
+  // ZC_ACK_PVPPOINT, as clif_PVPInfo writes it. Points go below zero before the server sends the loser away.
+  const bytes = new Uint8Array(22), data = new DataView(bytes.buffer)
+  data.setUint16(0, 0x0210, true)
+  for (const [at, value] of [[2, 150000], [6, 2000001], [10, 3], [14, 1], [18, -2]]) data.setInt32(at, value, true)
+  assert.equal(lengths.map.get(0x0210), 22)
+  hear(decodeMapPacket(0x0210, bytes))
+  assert.deepEqual(told, ["PvP: you won 3 and lost 1 fight. Current points: -2."])
 })
 
 test("/eq says what it did, and the server's reminder on every map says nothing", () => {

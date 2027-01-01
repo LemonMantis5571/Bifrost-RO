@@ -56,6 +56,9 @@ export function createAdventure({ locale, state, windows, tell, nameOf, tracking
     memoResult(event) {
       tell(event.result === 0 ? ui.inventory.memoSaved : ui.inventory.memoFailed)
     },
+    pvpInfo(event) {
+      tell(ui.commands.pvpInfo(event.won, event.lost, event.points))
+    },
     skillFailed(event) {
       const { basicNeeded, failures, failed } = ui.skills
       // Cause 0 names a Basic Skill limit only when the skill is Basic Skill itself (rAthena's clif_skill_fail: the

@@ -946,6 +946,9 @@ export function decodeMapPacket(id, bytes) {
       }
       return { type: "refineList", items }
     }
+    // ZC_ACK_PVPPOINT (0x0210, clif_PVPInfo): <char>.L <account>.L <won>.L <lost>.L <points>.L, the answer to /pvpinfo.
+    case 0x0210:
+      return { type: "pvpInfo", won: data.getUint32(10, true), lost: data.getUint32(14, true), points: data.getInt32(18, true) }
     // ZC_COUPLENAME (0x01e6, clif_callpartner): <name>.24B of whoever the one about to use I Miss You is married to. It names
     // no caller; the skill follows it. Empty when there is no husband or wife, or they are not online.
     case 0x01e6:

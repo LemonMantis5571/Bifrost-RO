@@ -524,6 +524,14 @@ export function setFavorite(index, favorite) {
 // CZ_DORIDORI (0x01e7, clif_parse_NoviceDoriDori): a sitting Super Novice, or a resting Taekwon, Star Gladiator
 // or Soul Linker, shakes their head for a better next recovery; rAthena ignores it from anyone else.
 export const doridori = () => packet(0x01e7, 2)
+// CZ_REQ_PVPPOINT (0x020f, clif_parse_PVPInfo): <char>.L <account>.L, the character's own fights won and lost on the last PvP map.
+export function pvpInfo(charId, accountId) {
+  const bytes = packet(0x020f, 10)
+  const data = view(bytes)
+  data.setUint32(2, charId, true)
+  data.setUint32(6, accountId, true)
+  return bytes
+}
 // CZ_CHOPOKGI (0x01ed, clif_parse_NoviceExplosionSpirits): a Super Novice has said the prayer to the guardian angel.
 export const pray = () => packet(0x01ed, 2)
 
