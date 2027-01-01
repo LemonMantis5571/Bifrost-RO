@@ -75,5 +75,4 @@ export const ghosts = {
     },
     look: ({ flaps }) => ({ action: flaps ? 1 : 0 }),
   }),
-  // END
 }

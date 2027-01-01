@@ -88,5 +88,4 @@ export const glows = {
   710: wisps({ ring: "glow02.bmp", motes: 16, size: 2.4, color: [70, 120, 100] }),
   // EF_MAP_GREENLIGHT2, the rosy one of Splendide.
   712: wisps({ ring: "glow03.bmp", motes: 8, size: 0.8, color: [250, 70, 100] }),
-  // END
 }

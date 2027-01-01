@@ -18,5 +18,4 @@ export const films = {
   110: played(["gaspush"], 600),
   // EF_PONG, the rings of drops in the pools of Turtle Island's caves, and in houses of Umbala and Niflheim.
   199: played(["pong1", "pong2", "pong3"], 600),
-  // END
 }

@@ -90,5 +90,4 @@ export const sparks = {
       }
     },
   },
-  // END
 }

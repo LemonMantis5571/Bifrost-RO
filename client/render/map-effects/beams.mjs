@@ -56,5 +56,4 @@ export const beams = {
       }
     },
   },
-  // END
 }

@@ -386,7 +386,6 @@ test("an older waterfall is four sheets that run down, with spray at its foot", 
   assert.ok(placed(354).at(0).some(({ texture, corners }) => texture === "waterfall32.tga" && corners[0] === corners[3]))
   assert.equal(width(355), 18)
   assert.ok(placed(356).at(0).some(({ texture, corners }) => texture === "waterfall33.tga" && corners[0] === corners[3]))
-  // OLD
 })
 
 test("the streams of Juperos are blue light", () => {
@@ -398,7 +397,6 @@ test("the streams of Juperos are blue light", () => {
   fast.at(0)
   assert.deepEqual(fast.at(30).filter((_, index) => index < 5).map(({ texture }) => texture), at(80).filter((_, index) => index < 5).map(({ texture }) => texture))
   assert.ok(placed(560).at(0).every(({ corners }) => corners[0] === corners[3]))
-  // BLUE
 })
 
 test("the seal of the Ice Cave lies on the ground and turns, and its rings rise in a second and a half", () => {

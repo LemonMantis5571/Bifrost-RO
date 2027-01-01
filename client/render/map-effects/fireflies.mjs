@@ -102,7 +102,6 @@ export const fireflies = {
       brush.sprite("\uD06C\uB9AC\uC2A4\uB9C8\uC2A4", moved(at, 0, 10), { action: Math.floor(chance / 2), frame: Math.floor(ticks / Math.max(1, Math.trunc(ticksEach))) + 1 })
     },
   },
-  // END
 }
 
 function fly(spark, distance) {

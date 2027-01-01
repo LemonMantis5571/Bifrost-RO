@@ -111,5 +111,4 @@ export const circles = {
       drawDust(brush, at, groups, ticks, [155, 255, 155], 150)
     },
   },
-  // END
 }

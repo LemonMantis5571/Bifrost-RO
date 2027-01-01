@@ -66,5 +66,4 @@ export const emitters = {
       })
     },
   },
-  // END
 }

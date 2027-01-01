@@ -60,5 +60,4 @@ export const pillars = {
   561: portal(1400),
   // EF_BIG_PORTAL2, whose rings stay.
   562: portal(Infinity),
-  // END
 }

@@ -32,5 +32,4 @@ export const flames = {
   696: filmed(numbered("torch_violet", 13, "bmp"), { ticksEach: 6, alpha: 130 }),
   // EF_DUST, the burning stones over the altars of the Endless Tower.
   689: filmed(numbered("dust", 9, "bmp"), { ticksEach: 8, alpha: 100 }),
-  // END
 }
