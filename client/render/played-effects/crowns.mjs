@@ -76,4 +76,6 @@ export const crowns = {
   55: pillar({ picture: "ring_yellow.tga", color: [255, 175, 175], added: true }),
   // EF_BEGINSPELL4, for wind, with a brighter middle.
   56: pillar({ picture: "magic_green.tga", core: 100, coreFades: 3 }),
+  // EF_BEGINSPELL5, for earth.
+  57: pillar({ picture: "ring_yellow.tga" }),
 }
