@@ -88,6 +88,7 @@ const drawn = {
   342: [[0, "effect/ef_beginspell"]],
   343: [[0, "effect/ef_beginspell"]],
   359: [],
+  363: [[0, "effect/vallentine"]],
   373: [],
   561: [],
 }

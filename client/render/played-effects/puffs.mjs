@@ -11,6 +11,9 @@ const chimney = (random, lasts) => {
   }
 }
 
+// A sprite that plays one of its films once, a picture every two ticks.
+const shown = (sprite, action, pictures) => ({ lasts: pictures * 2 - 2, draw: (brush, { at }, state, ticks) => brush.sprite(sprite, at, { action, frame: Math.floor(ticks / 2) + 1 }) })
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const puffs = {
   // EF_SMOKE: one to four puffs at once.
@@ -37,4 +40,6 @@ export const puffs = {
     },
     draw: (brush, { at }, specks, ticks) => drawPieces(brush, at, specks, ticks),
   },
+  // EF_VALLENTINE, with the client's own spelling: a heart with wings above the character.
+  363: shown("vallentine", 0, 34),
 }

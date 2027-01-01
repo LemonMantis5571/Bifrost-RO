@@ -470,6 +470,13 @@ test("venom bubbles up from the ground for two minutes, a light every five ticks
   assert.ok(at(9903).every(({ anchor }) => anchor[1] * 5 < 6))
 })
 
+test("the heart with wings shows each of its pictures once", () => {
+  const { at } = played(363)
+  assert.deepEqual([0, 1, 2, 60].map(ticks => at(ticks)[0].frame), [1, 1, 2, 31])
+  assert.equal(at(60)[0].action, 0)
+  assert.equal(at(67).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
