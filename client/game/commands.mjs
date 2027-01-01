@@ -329,6 +329,7 @@ export function createCommands({
         else tell(ui.chatRoom.none)
         return true
       case "loginout":
+      case "miss":
       case "monsterhp":
       case "notrade":
       case "showname":

@@ -506,6 +506,13 @@ test("a Miss goes over the one who swung, and a lucky dodge over the one who dod
   scene.handle({ type: "attack", source: 2, target: 1, damage: 0, attackMotion: 300, hits: 1, lucky: true }, 1000)
   runLater(scene, 3000)
   assert.deepEqual(calls.map(call => call.slice(0, call[0] === "lucky" ? 2 : 3)), [["miss", 1, true], ["miss", 2, false], ["lucky", 1]])
+  // The original client's /miss takes the word away; a lucky dodge still says so.
+  calls.length = 0
+  scene.showsMiss = false
+  scene.handle({ type: "attack", source: 1, target: 2, damage: 0, attackMotion: 300, hits: 1 }, 3000)
+  scene.handle({ type: "attack", source: 2, target: 1, damage: 0, attackMotion: 300, hits: 1, lucky: true }, 3000)
+  runLater(scene, 6000)
+  assert.deepEqual(calls.map(([way]) => way), ["lucky"])
 })
 
 test("without the install's pictures the numbers stay plain text", t => {

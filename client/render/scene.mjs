@@ -193,6 +193,8 @@ export class Scene {
     this.signs = new Map()
     // Whom the next I Miss You calls (ZC_COUPLENAME comes just before the skill).
     this.partnerCalled = undefined
+    // The original client's /miss (client/toggles.mjs).
+    this.showsMiss = true
     this.onSign = undefined
     this.corpses = []
     this.groundItems = new Map()
@@ -1243,8 +1245,8 @@ export class Scene {
               // LUCKY!! over the one who dodged; a Miss over the one who swung, red when it is the player's own.
               const swinger = this.actors.get(event.source)
               if (event.lucky) this.damage.lucky(target, time, this.#head)
-              else if (swinger) this.damage.miss(swinger, event.source === this.selfId, time, this.#feet)
-            } else {
+              else if (swinger && this.showsMiss) this.damage.miss(swinger, event.source === this.selfId, time, this.#feet)
+            } else if (event.lucky || this.showsMiss) {
               this.#float(target, event.lucky ? "Lucky" : "Miss", "miss", time)
             }
           },

@@ -182,6 +182,7 @@ async function start() {
 
   const tell = text => state.addChat({ channel: "system", text })
   tellFeedback({ state, scene, toggles, windows, tell })
+  toggles.watch(({ miss }) => { scene.showsMiss = miss })
   const { takeScreenshot } = createCapture({ state, scene, tell })
   // What only Bifrost's own server can tell; asked again at every sign-in (client/game/questions.mjs).
   const questions = createServerQuestions({
