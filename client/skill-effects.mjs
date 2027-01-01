@@ -624,6 +624,7 @@ export const specialEffects = {
   125: { builtin: "enchant_poison", sound: `${fx}ef_detoxication` }, // EF_ENCHANTPOISON
   126: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT
   127: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT2
+  131: { effect: "autocounter", drop: 0, sound: `${fx}knight_autocounter` }, // EF_AUTOCOUNTER
   133: { effect: "freeze", sound: `${fx}ef_frostdiver` }, // EF_FREEZE
   134: { effect: "freeze", sound: `${fx}ef_frostdiver` }, // EF_FREEZED
   135: { effect: "icecrash", drop: 0 }, // EF_ICECRASH

@@ -19,6 +19,7 @@ const films = {
   106: ["blastmine", [20, "effect/hunter_blastmine"]],
   107: ["claymore", [0, "effect/hunter_claymoretrap"]],
   124: ["venomdust", [0, "effect/assasin_poisonreact"]],
+  131: ["autocounter", [0, "effect/knight_autocounter"]],
   135: ["icecrash"],
   144: ["brandish2"],
   186: ["yunta_1"],
