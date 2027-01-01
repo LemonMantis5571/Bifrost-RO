@@ -19,13 +19,14 @@ async function start(t, { battleground } = {}) {
   t.after(() => rm(directory, { recursive: true, force: true }))
   const client = path.join(directory, "client")
   const locale = path.join(directory, "locale")
-  await Promise.all([mkdir(path.join(client, "test"), { recursive: true }), mkdir(path.join(locale, "en"), { recursive: true })])
+  await Promise.all([mkdir(path.join(client, "test"), { recursive: true }), mkdir(path.join(locale, "en", "emitters"), { recursive: true })])
   await writeFile(path.join(client, "index.html"), "<title>Test</title>")
   await writeFile(path.join(client, "main.mjs"), "export {}")
   await writeFile(path.join(client, "backdrop.webp"), "RIFF")
   await writeFile(path.join(client, "test", "secret.mjs"), "secret")
   await writeFile(path.join(locale, "en", "skills.json"), JSON.stringify({ 1: { name: "Basic Skill", pad: "x".repeat(2000) } }))
   await writeFile(path.join(locale, "en", "manifest.json"), JSON.stringify({ generatedAt: "2026-01-01T00:00:00.000Z" }))
+  await writeFile(path.join(locale, "en", "emitters", "1@tower.json"), JSON.stringify({ styles: [], emitters: [] }))
   const files = new Map([
     ["data/prontera.gat", Buffer.from("GRAT")],
     ["data/prontera.gnd", Buffer.from("ground".repeat(20000))],
@@ -88,6 +89,13 @@ test("locale tables are served as compressed JSON to token holders only", async 
   assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8")
   assert.equal(JSON.parse(await response.text())[1].name, "Basic Skill")
   assert.equal((await fetch(`${base}/locale/${token}/en/..%2f..%2fclient%2findex.json`)).status, 403)
+})
+
+test("the emitters of an instance's map are served, whose name has an at sign", async t => {
+  const base = await start(t)
+  const response = await fetch(`${base}/locale/${token}/en/emitters/${encodeURIComponent("1@tower")}.json`)
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { styles: [], emitters: [] })
 })
 
 // The page asks this of its host, to go quiet when the host has closed (client/host-watch.mjs).

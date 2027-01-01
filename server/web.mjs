@@ -246,7 +246,8 @@ export async function startWeb({ assets, client, locale, token, cells, hd, battl
         return await sendBytes(request, response, body, "application/octet-stream", dynamic ? "private, no-cache" : "private, max-age=3600", { compress: true })
       }
       if (pathname.startsWith("/locale/")) {
-        if (!pathname.startsWith(localePrefix) || !/^[a-z0-9_/-]+\.json$/i.test(pathname.slice(localePrefix.length))) {
+        // An instance's map has an at sign in its name (1@tower), and so has its table of emitters.
+        if (!pathname.startsWith(localePrefix) || !/^[a-z0-9_@/-]+\.json$/i.test(pathname.slice(localePrefix.length))) {
           response.writeHead(403, { "Content-Type": "text/plain" })
           return response.end("Invalid invite")
         }
