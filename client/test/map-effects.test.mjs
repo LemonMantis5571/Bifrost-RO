@@ -73,6 +73,13 @@ test("a torch of another colour has its own film, and 20 units to a corner when 
   assert.ok(Math.abs(at(6)[0].corners[3] - 20 / Math.SQRT2 / 5) < 1e-9)
 })
 
+test("the burning stones are a slower film of nine pictures, and fainter than fire", () => {
+  const { at } = placed(689)
+  at(0)
+  assert.deepEqual([at(7), at(8), at(72)].map(([quad]) => quad.texture), ["dust01.bmp", "dust02.bmp", "dust01.bmp"])
+  assert.ok(at(0)[0].color[0] < placed(690).at(0)[0].color[0])
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
