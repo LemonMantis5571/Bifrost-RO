@@ -16,7 +16,7 @@ import { orbits } from "./played-effects/orbits.mjs"
 import { crowns } from "./played-effects/crowns.mjs"
 
 // Those that a map places as well, and that look the same on a character.
-const alsoOfMaps = [0, 21, 94]
+const alsoOfMaps = [0, 21, 47, 94]
 /** The effects by their number in rAthena's e_effect (src/map/script.hpp). Some a map places as well. @type {Record<number, import("./ticked-effect.mjs").Kind>} */
 export const playedEffects = { ...Object.fromEntries(alsoOfMaps.map(id => [id, mapEffects[id]])), ...hits, ...rings, ...rays, ...orbits, ...crowns }
 
@@ -39,7 +39,8 @@ export class PlayedEffects {
   play(id, place, { start, heading = 180, on = undefined }) {
     const kind = playedEffects[id]
     if (!kind || (!kind.lasts && this.#playing.some(playing => playing.kind === kind && playing.on === on))) return
-    const spot = { at: [...place(start)], heading }
+    // A map gives some of them settings, which a script cannot: they have the size and the pace of a setting that is nought.
+    const spot = { at: [...place(start)], heading, params: [0, 0, 0, 0] }
     this.#playing.push({ kind, spot, on, place: kind.stays ? undefined : place, one: lightOne(kind, { brush: this.#brush, spot, now: start, random: this.#random }) })
   }
 

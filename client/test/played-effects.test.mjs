@@ -393,6 +393,14 @@ test("the hit of Jupitel Thunder is a ball of lightning and flashes about a char
   assert.equal(at(251).length, 0)
 })
 
+test("the flame of a torch burns over a character as large as it is drawn, without the settings of a map", () => {
+  const { at } = played(47)
+  const [flame] = at(10)
+  assert.deepEqual([flame.texture, flame.scale], ["torch_01", 1])
+  near(flame.anchor[1] * 5, 10)
+  assert.equal(at(251).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -600,6 +600,7 @@ export const specialEffects = {
   40: { effect: "cross", drop: 0, later: signumFlash }, // EF_SIGNUM
   41: { effect: "angelus", drop: 0, sound: `${fx}ef_angelus` }, // EF_ANGELUS
   42: { builtin: "blessing", sound: `${fx}ef_blessing` }, // EF_BLESSING
+  47: { drawn: true }, // EF_TORCH
   49: { effect: "firehit1", sound: `${fx}ef_firehit` }, // EF_FIREHIT
   50: { builtin: "fire_ring" }, // EF_FIRESPLASHHIT
   52: { effect: "windhit", sound: `${fx}ef_lightbolt` }, // EF_WINDHIT

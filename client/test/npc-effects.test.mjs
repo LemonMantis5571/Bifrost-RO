@@ -57,6 +57,7 @@ const drawn = {
   21: [[0, "effect/ef_detoxication"]],
   32: [[0, "effect/ef_napalmbeat"]],
   36: [],
+  47: [],
   54: [[0, "effect/ef_beginspell"]],
   55: [[0, "effect/ef_beginspell"]],
   56: [[0, "effect/ef_beginspell"]],
