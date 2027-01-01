@@ -308,7 +308,7 @@ export const skillEffects = {
   310: { selfShows: 842, perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
   311: { perform: true, sound: `${fx}${bdLoki}` }, // Loki's Veil
   312: { selfShows: 842, perform: true, sound: `${fx}${bdAbyss}` }, // Into the Abyss
-  313: { perform: true, sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
+  313: { selfShows: 842, perform: true, sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
   316: { hit: "arrowshot", noAura: true }, // Melody Strike
   317: { selfShows: 843, perform: true }, // Unchained Serenade / Dissonance
   318: { selfBuiltin: "wide_freeze", element: "water", sound: `${fx}ef_frostdiver` }, // Frost Joke
