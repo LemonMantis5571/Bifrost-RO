@@ -90,6 +90,32 @@ test("a member's health changes on its own line, and leaves the name being typed
   assert.equal(typed.value, "Ali")
 })
 
+test("a name being typed outlives what happens to the others, in the party and among the friends", () => {
+  const { state, win, button, rows, sent } = open()
+  state.apply(party(member(me, "Me", { leader: true }), member(bob, "Bob")))
+  const typing = text => {
+    const field = win.root.querySelector("input")
+    field.value = text
+    field.focus()
+  }
+  const holds = text => {
+    const field = win.root.querySelector("input")
+    assert.equal(field.value, text)
+    assert.equal(document.activeElement, field, "the cursor is still in it")
+  }
+  typing("Ali")
+  state.apply(party(member(me, "Me", { leader: true }), member(bob, "Bob", { map: "payon" }), member(eve, "Eve")))
+  assert.equal(rows().length, 3)
+  holds("Ali")
+
+  state.apply({ type: "friends", friends: [{ accountId: bob, charId: 12, name: "Bob" }] })
+  button(ui.friends.tab).click()
+  typing("Al")
+  state.apply({ type: "friendOnline", accountId: bob, charId: 12, online: true })
+  holds("Al")
+  assert.deepEqual(sent, [])
+})
+
 test("friends who are online come first and are whispered with a double click; one is removed from the menu, and one asked by name", () => {
   const { state, sent, whispered, told, button, rows, row, submit, menu } = open()
   state.apply({ type: "friends", friends: [{ accountId: bob, charId: 12, name: "Bob" }, { accountId: eve, charId: 13, name: "Eve" }] })

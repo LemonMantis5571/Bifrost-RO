@@ -8,7 +8,7 @@ import { statusBadgesFor } from "../state.mjs"
 import { ui } from "../strings.mjs"
 import { classIcon, jobMeta } from "./class-icons.mjs"
 import { gameIcon } from "./icons.mjs"
-import { el, fill } from "./dom.mjs"
+import { el, fill, keepFocus } from "./dom.mjs"
 import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
@@ -34,6 +34,29 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
     content: el("div", {}, viewTabs, content), onOpen: () => render(true),
   })
 
+  const form = (label, button, onSubmit) => {
+    const input = el("input", { class: "input", maxLength: 23, placeholder: label, "aria-label": label, autocomplete: "off", spellcheck: false })
+    input.addEventListener("keydown", event => event.stopPropagation())
+    return el("form", {
+      class: "row-form",
+      onSubmit: event => {
+        event.preventDefault()
+        const value = input.value.trim()
+        if (!value) return
+        onSubmit(value)
+        input.value = ""
+      },
+    }, input, el("button", { class: "btn primary small", type: "submit", textContent: button }))
+  }
+  // Each form is made once: drawn anew with every member who changes map or friend who signs in, it would lose the
+  // name that is being typed.
+  const foundForm = form(ui.party.name, ui.party.create, name => session.partyCreate(name))
+  const inviteForm = form(ui.party.inviteName, ui.party.invite, name => session.partyInvite(name))
+  const friendForm = form(ui.friends.addName, ui.friends.add, name => {
+    session.friendAdd(name)
+    onNotice?.(ui.friends.asked(name))
+  })
+
   function renderFriends() {
     const friends = [...state.friends.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
     const online = friends.filter(entry => entry.online).length
@@ -55,25 +78,7 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
           return node
         }))
         : el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.friends.none }),
-      form(ui.friends.addName, ui.friends.add, name => {
-        session.friendAdd(name)
-        onNotice?.(ui.friends.asked(name))
-      }, ui.friends.addName))
-  }
-
-  const form = (label, button, onSubmit, placeholder) => {
-    const input = el("input", { class: "input", maxLength: 23, placeholder, "aria-label": label, autocomplete: "off", spellcheck: false })
-    input.addEventListener("keydown", event => event.stopPropagation())
-    return el("form", {
-      class: "row-form",
-      onSubmit: event => {
-        event.preventDefault()
-        const value = input.value.trim()
-        if (!value) return
-        onSubmit(value)
-        input.value = ""
-      },
-    }, input, el("button", { class: "btn primary small", type: "submit", textContent: button }))
+      friendForm)
   }
 
   // A member who fell has 0 HP. Out of sight the server tells that much and no more (ZC_GROUP_ISALIVE), so someone
@@ -128,6 +133,9 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
   }
 
   function render(force = false) {
+    keepFocus(content, () => draw(force))
+  }
+  function draw(force) {
     if (!win.isOpen) return
     if (view === "friends") return renderFriends()
     const party = state.party
@@ -138,7 +146,7 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
       fill(content,
         el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.party.none }),
         el("label", { class: "field" }, el("span", { textContent: ui.party.name })),
-        form(ui.party.name, ui.party.create, name => session.partyCreate(name), ui.party.name),
+        foundForm,
         onBooking ? el("p", { class: "muted small" }, ui.booking.lookHint, " ",
           el("button", { class: "btn small", type: "button", textContent: ui.windows.booking, onClick: () => onBooking() })) : null)
       win.setTitle(ui.windows.party)
@@ -239,7 +247,7 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
         return node
       })),
       el("div", { class: "party-actions" },
-        form(ui.party.inviteName, ui.party.invite, name => session.partyInvite(name), ui.party.inviteName),
+        inviteForm,
         el("div", { class: "party-foot-row" },
           onBooking ? el("button", { class: "btn small", type: "button", onClick: () => onBooking() }, art("board", "party-ico btn-ico"), el("span", { textContent: ui.windows.booking })) : null,
           el("button", { class: "btn danger small leave", type: "button", onClick: () => session.partyLeave() }, art("leave", "party-ico btn-ico"), el("span", { textContent: ui.party.leave })))))
