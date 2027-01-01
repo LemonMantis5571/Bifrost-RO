@@ -477,6 +477,12 @@ test("the heart with wings shows each of its pictures once", () => {
   assert.equal(at(67).length, 0)
 })
 
+test("the heart without wings is shorter", () => {
+  const { at } = played(364)
+  assert.equal(at(20)[0].action, 1)
+  assert.equal(at(29).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

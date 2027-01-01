@@ -42,4 +42,6 @@ export const puffs = {
   },
   // EF_VALLENTINE, with the client's own spelling: a heart with wings above the character.
   363: shown("vallentine", 0, 34),
+  // EF_VALLENTINE2: a heart without them, which beats once.
+  364: shown("vallentine", 1, 15),
 }

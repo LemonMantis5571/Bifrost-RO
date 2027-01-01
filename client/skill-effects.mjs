@@ -734,6 +734,7 @@ export const specialEffects = {
   359: { drawn: true }, // EF_BAT
   361: { builtin: "soul_destroyer", sound: `${fx}${monCall}` }, // EF_SOULBREAKER
   363: { drawn: true, sound: `${fx}vallentine` }, // EF_VALLENTINE
+  364: { drawn: true, sound: `${fx}vallentine` }, // EF_VALLENTINE2
   365: { builtin: "pressure_cross", sound: `${fx}${paPressure}` }, // EF_PRESSURE
   366: { builtin: "red_beams", redAt: 333, redFor: 280, edgeFor: 350, soundsLater: [[367, `${fx}${u(0xc138, 0xd06c, 0xb9ac, 0xd30c, 0xc774, 0xc2a4)}`]] }, // EF_BASH3D
   367: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE
