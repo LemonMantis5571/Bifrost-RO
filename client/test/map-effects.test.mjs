@@ -343,6 +343,18 @@ test("a waterfall is four films, twice as high as it is wide, and turned as the 
   assert.deepEqual(at(30).map(({ texture }) => texture), ["w_a_water_00.tga", "w_b_water_00.tga", "w_c_water_00.tga", "w_bubble04.tga"])
 })
 
+test("the pool of a fall lies flat above the ground, as large as the map says at the most", () => {
+  const { at } = placed(838, { params: [50, 315, 0, 0] }, seeded(4))
+  const [pool] = at(0)
+  assert.equal(pool.texture, "w_c_00.tga")
+  for (let corner = 0; corner < 12; corner += 3) {
+    assert.equal(pool.corners[corner + 1], 2 / 5)
+    const size = Math.hypot(pool.corners[corner], pool.corners[corner + 2]) * 5
+    assert.ok(size >= 40 - 1e-9 && size <= 50 + 1e-9)
+  }
+  assert.equal(at(4)[0].texture, "w_c_01.tga")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
