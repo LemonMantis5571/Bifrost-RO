@@ -794,6 +794,18 @@ test("the light of a Soul Link sweeps to the right and leaves small lights behin
   assert.equal(lights(280).length, 0)
 })
 
+test("the red bubbles of Warmth stay until they are ended, and light up slowly", () => {
+  const actor = {}, { shown, at } = played(418, { on: actor })
+  assert.equal(at(1).length, 8 * 3)
+  assert.ok(alphaOf(at(20)) <= 20)
+  for (let ticks = 40; ticks < 600; ticks += 20) at(ticks)
+  assert.ok(at(600).length > 0)
+  shown.end(418, {})
+  assert.ok(at(601).length > 0, "somebody else's goes on")
+  shown.end(418, actor)
+  assert.equal(at(602).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

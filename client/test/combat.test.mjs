@@ -1633,3 +1633,13 @@ test("a thrown tomahawk flies to its target and comes back", async t => {
   assert.ok(Math.abs(at(139)[0].out - far) < 0.1)
   assert.ok(Math.abs(at(210)[0].out - far / 2) < 0.1)
 })
+
+test("Warmth of the Sun shows its light when it begins and keeps its bubbles until it ends", t => {
+  const { scene } = skillScene(t)
+  const shown = numberedEffects(scene), ended = []
+  scene.playedEffects.end = (id, on) => ended.push([id, on.id])
+  scene.handle({ type: "statusEffect", id: 1, status: 165, on: true }, 100)
+  assert.deepEqual(shown, [[572, 1], [418, 1]])
+  scene.handle({ type: "statusEffect", id: 1, status: 165, on: false }, 5000)
+  assert.deepEqual(ended, [[418, 1]])
+})

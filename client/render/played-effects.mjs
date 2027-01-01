@@ -49,6 +49,11 @@ export class PlayedEffects {
     this.#playing.push({ kind, spot, on, place: kind.stays ? undefined : place, one: lightOne(kind, { brush: this.#brush, spot, now: start, random: this.#random }) })
   }
 
+  // Ends an effect that was shown on a character for as long as something lasts.
+  end(id, on) {
+    this.#playing = this.#playing.filter(playing => playing.kind !== playedEffects[id] || playing.on !== on)
+  }
+
   clear() {
     this.#playing = []
   }

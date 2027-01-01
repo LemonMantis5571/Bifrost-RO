@@ -86,6 +86,7 @@ const slPower = u(0x74, 0x5f, 0xacf5, 0xaca9, 0xb825) // Eske
 const slGuard = u(0x74, 0x5f, 0xbc29, 0xc5b4, 0xd615) // Eska
 const tkMission = u(0x74, 0x5f, 0xd53c, 0xb9c1) // Taekwon Mission
 const slCast = u(0x74, 0x5f, 0xce90, 0xc2a4, 0xd305) // A soul is called
+const sgWarmth = u(0x74, 0x5f, 0xb530, 0xb4ef, 0xd55c, 0xb9c8, 0xbc95) // Warmth of the Sun, the Moon and the Stars
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -607,6 +608,15 @@ export const optionEffects = {
 // milliseconds, and `quakeAt` is when the screen shakes, if not at once. `redAt` and `redFor` say when the character turns light red and for how long, and `edgeFor` how long it has a
 // bright edge then. `hidesFor` is how long its figure is not shown. One of `landSounds` plays each time a coin touches the
 // ground. `tint` is a colour the character gets (Actor.colour).
+// The effects of a status: `shows` once as it begins, and `keeps` until it ends (StatusChangeEffects.js in roBrowserLegacy's src/Renderer/Effects/Status). The
+// server tells of Warmth in no other way.
+const warmth = { shows: 572, keeps: 418 }
+/** @type {Record<number, { shows: number, keeps: number }>} */
+export const statusEffects = {
+  165: warmth, // EFST_SG_SUN_WARM: rAthena has it for all three
+  166: warmth, // EFST_SG_MOON_WARM
+  167: warmth, // EFST_SG_STAR_WARM
+}
 // A light that flickers on a character every fourth tick for a second. How strong it is, 20 of 255, says nothing of the colour it makes: it is as
 // light here as the red of EF_BASH3D.
 const madness = color => ({ tint: { color, lasts: 1000, every: 4 } })
@@ -815,6 +825,7 @@ export const specialEffects = {
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
   567: { effect: "moonlight_3", sound: `${fx}h_moonlight_3` }, // EF_HFLIMOON3
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP
+  572: { drawn: true, soundsLater: [[167, `${fx}${sgWarmth}`]] }, // EF_HATED2
   590: { drawn: true }, // EF_KAIZEL
   599: { tint: { color: [250, 250, 100], after: 83, lasts: 350, every: 2 }, soundsLater: [[83, `${fx}ef_beginspell`]] }, // EF_SHRINK
   608: { effect: "cook_suc", drop: 0, soundsLater: [[750, "_heal_effect"]] }, // EF_COOKING_OK
@@ -843,6 +854,7 @@ export const specialEffects = {
   377: { drawn: true, soundsLater: [[83, `${fx}mon_\uB9F9\uB8E1\uACFC\uAC15`]] }, // EF_BASH3D2
   379: { tint: { color: [205, 205, 255], to: [5, 5, 255], lasts: 3333 } }, // EF_TRANSBLUEBODY
   409: { builtin: "meteor_assault", sound: `${fx}${ascMeteor}` }, // EF_SOULBREAKER2
+  418: { drawn: true }, // EF_DOUBLEGUMGANG
   420: { size: 0.5, sizeFor: 750 }, // EF_BABYBODY: the server makes a character small
   421: { size: 0.5 }, // EF_BABYBODY2: one that is small comes into view
   422: { size: 1.5, sizeFor: 750 }, // EF_GIANTBODY: as much larger as a small one is smaller, which is Bifrost's own measure

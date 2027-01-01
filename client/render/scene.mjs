@@ -29,7 +29,7 @@ import { DamageNumbers, MOST_HITS, hitPace } from "./damage.mjs"
 import { Glow } from "./glow.mjs"
 import { WeatherSystem } from "./weather.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
-import { optionEffects, skillLook, skillSound, specialEffects, unitEffects } from "../skill-effects.mjs"
+import { optionEffects, skillLook, skillSound, specialEffects, statusEffects, unitEffects } from "../skill-effects.mjs"
 import { itemLook } from "../item-effects.mjs"
 import { armorSound, hitSound, swingSound, uiSounds, voiceSound } from "../sounds.mjs"
 
@@ -1496,6 +1496,9 @@ export class Scene {
         // The character's own cart can be told before the character is placed on the map.
         if (event.status === pushCartStatus && event.id === this.selfId) this.selfCart = event.on ? event.value || 1 : 0
         if (!actor) break
+        const shows = statusEffects[event.status]
+        if (shows && !event.on) this.playedEffects.end(shows.keeps, actor)
+        else if (shows) this.#showNumbered(actor.buffs.has(event.status) ? shows.keeps : [shows.shows, shows.keeps], { actor }, now)
         if (event.on) actor.buffs.add(event.status)
         else actor.buffs.delete(event.status)
         if (event.status === 31 && event.on && this.#onceFx(`fx:${event.id}:energycoat`, now, 400)) {

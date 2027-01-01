@@ -12,6 +12,18 @@ function drifts(one, random, pace) {
 }
 
 const bubbles = Array.from({ length: 5 }, (_, index) => `super${index + 1}.bmp`)
+// Bubbles beside a character, one for each of `alphas`. Each brightens, goes out and is lit again somewhere else.
+/** @type {(alphas: number[]) => Pick<import("../ticked-effect.mjs").Kind, "pictures" | "light" | "step">} */
+const hovering = alphas => ({
+  pictures: bubbles,
+  light: (spot, random) => alphas.map(alpha => ({ age: 10, alpha, way: below(random, 360), up: below(random, 10), picture: below(random, 5) })),
+  step(all, random) {
+    for (const one of all) {
+      one.alpha += ++one.age < 10 ? 25 : -12
+      if (one.age >= 10 && one.alpha < 12) Object.assign(one, { age: 0, alpha: 0, way: below(random, 360), up: 3 + below(random, 8), picture: below(random, 5) })
+    }
+  },
+})
 
 // How bright a light is that rises until it goes out, by its age in ticks.
 const risen = age => Math.max(0, age <= 10 ? 15 * (age - 1) : 165 - 3 * age)
@@ -79,16 +91,9 @@ export const motes = {
       for (const { east, up, north, size, alpha } of motes) brush.square(mote, moved(at, east, up, north), size, { color: [105, 105, 225, alpha] })
     },
   },
-  // EF_GUMGANG: four blue bubbles beside the character. Each brightens, goes out and is lit again somewhere else, for as long as it is there.
+  // EF_GUMGANG: four blue bubbles beside the character, for as long as it is there.
   203: {
-    pictures: bubbles,
-    light: (spot, random) => [70, 130, 190, 250].map(alpha => ({ age: 10, alpha, way: below(random, 360), up: below(random, 10), picture: below(random, 5) })),
-    step(all, random) {
-      for (const one of all) {
-        one.alpha += ++one.age < 10 ? 25 : -12
-        if (one.age >= 10 && one.alpha < 12) Object.assign(one, { age: 0, alpha: 0, way: below(random, 360), up: 3 + below(random, 8), picture: below(random, 5) })
-      }
-    },
+    ...hovering([70, 130, 190, 250]),
     draw(brush, { at }, all) {
       for (const { way, up, picture, alpha } of all) brush.square(bubbles[picture], moved(at, Math.cos(turned(way)) * 4, up, Math.sin(turned(way)) * 4), 3.5, { color: [100, 100, 255, alpha] })
     },
@@ -154,4 +159,16 @@ export const motes = {
       }
     },
   },
+  // EF_DOUBLEGUMGANG: eight small red bubbles, each with a darker light about it, which are no brighter than the ticks they have been there.
+  418: {
+    ...hovering([40, 80, 120, 160, 40, 80, 120, 160]),
+    draw(brush, { at }, all, ticks) {
+      for (const { way, up, picture, alpha } of all) {
+        const place = moved(at, Math.cos(turned(way)) * 4, up, Math.sin(turned(way)) * 4), light = Math.min(alpha, Math.floor(ticks))
+        for (const [size, color] of [[2, [255, 100, 100]], [2.4, [120, 0, 0]], [4, [120, 0, 0]]]) brush.square(bubbles[picture], place, Number(size), { color: [...[color].flat(), light] })
+      }
+    },
+  },
+  // EF_HATED2
+  572: bubbling([250, 100, 100]),
 }
