@@ -11,6 +11,14 @@ const justAfter = 0.01
 // A camera that looks straight north, so that right is east and up is up: a square's corners are easy to read.
 const camera = (x = 0, z = 0) => ({ target: [x, 0, z], view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] })
 
+// Numbers by chance that are the same in every run.
+function seeded(seed) {
+  return () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  }
+}
+
 // One effect at the middle of the world, unless `more` says otherwise. `at(ticks)` gives what is drawn so many ticks after
 // the map was entered, and `random` always gives the same number.
 function placed(id, more = {}, random = () => 0) {
@@ -114,6 +122,18 @@ test("a firefly is lit at a time of its own, flies about its spot and glimmers",
   assert.ok(Math.max(...alphas.slice(101)) <= 80)
   assert.ok(far.every(distance => distance < 18), "no more than half a unit a tick from where it began")
   assert.equal(at(141).length, 0)
+})
+
+test("yellow lights brighten over two seconds, drift about their spot and never get far", () => {
+  const { at } = placed(713, {}, seeded(7))
+  assert.equal(at(0).length, 0, "they start unseen")
+  const look = (from, to) => { let quads; for (let tick = from; tick <= to; tick++) quads = at(tick); return quads }
+  const early = look(1, 30)
+  assert.equal(early.length, 16)
+  assert.ok(early.every(quad => quad.texture === "whitelight.tga" && Math.abs(quad.color[3] - 60 / 255) < 0.02))
+  const late = look(31, 119)
+  assert.ok(late.some(quad => quad.color[3] > 230 / 255))
+  for (const quad of look(120, 6000)) assert.ok(Math.hypot(quad.anchor[0], quad.anchor[2]) < 10 && quad.anchor[1] === 0)
 })
 
 test("a map that is left takes its effects along", () => {

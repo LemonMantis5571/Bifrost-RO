@@ -1,5 +1,42 @@
 // The lights that fly about on a map (client/render/map-effects.mjs).
-import { below, moved, turned } from "./brush.mjs"
+import { below, moved, sway, turned, wander, wanderer } from "./brush.mjs"
+
+// The lights of the three effects below: a soft white picture, brightest at twice this.
+const light = "whitelight.tga"
+const full = 120
+
+// Now and then one blinks: out within 90 ticks, and back in 30.
+function blink(one, now) {
+  if (now && one.brightness > 100 && !one.blinks) one.blinks = 1
+  if (!one.blinks) return
+  one.blinks++
+  if (one.blinks <= 90) one.brightness = Math.max(0, one.brightness - 6)
+  else if (one.blinks < 120) one.brightness = Math.min(full, one.brightness + 4)
+  else one.blinks = 0
+}
+
+// Sixteen lights that drift about a spot, each its own way. One that is 30 units away goes out and comes back near the spot.
+/** @returns {import("../map-effects.mjs").Kind} */
+const swarm = color => ({
+  pictures: [light],
+  light: (spot, random) => Array.from({ length: 16 }, () => (
+    { east: below(random, 41) - 20, north: below(random, 41) - 20, toEast: wanderer(random), toNorth: wanderer(random), brightness: 0, blinks: 0 }
+  )),
+  step(lights, random) {
+    for (const one of lights) {
+      if (one.brightness < full) one.brightness++
+      wander(one.toEast, random, 3, 2)
+      wander(one.toNorth, random, 3, 2)
+      one.east += sway(one.toEast) * 0.05
+      one.north += sway(one.toNorth) * 0.05
+      if (Math.max(Math.abs(one.east), Math.abs(one.north)) < 30) blink(one, below(random, 125) === 0)
+      else if ((one.brightness -= 2) <= 1) Object.assign(one, { east: below(random, 31) - 15, north: below(random, 31) - 15 })
+    }
+  },
+  draw(brush, { at }, lights) {
+    for (const { east, north, brightness } of lights) brush.square(light, moved(at, east, 0, north), 2.4, { color: [...color, brightness * 2] })
+  },
+})
 
 /** @type {Record<number, import("../map-effects.mjs").Kind>} */
 export const fireflies = {
@@ -33,6 +70,9 @@ export const fireflies = {
       brush.sprite("particle1", moved(at, east, up, north), { frame: Math.floor(ticks / 4) + 1, scale: size, alpha, plain: true })
     },
   },
+  // EF_YELLOWFLY1, over the Nidhoggur's nest, Moscovia's caves and many fields.
+  713: swarm([250, 250, 10]),
+  // END
 }
 
 function fly(spark, distance) {

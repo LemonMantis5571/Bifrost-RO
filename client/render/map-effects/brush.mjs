@@ -76,6 +76,20 @@ export class Brush {
 export const below = (random, range) => Math.floor(random() * range)
 export const turned = degrees => degrees * Math.PI / 180
 
+// An angle that wanders: it turns towards a mark by `up` or `down` degrees a tick, and has a new mark by chance once it is there.
+// Much of what floats about in the original client goes by the sine of one.
+export const wanderer = random => ({ angle: below(random, 360), mark: below(random, 360) })
+export function wander(one, random, up, down) {
+  if (one.mark > one.angle) {
+    one.angle = Math.min(359, one.angle + up)
+    if (one.angle > one.mark) one.mark = below(random, one.angle)
+  } else {
+    one.angle = Math.max(0, one.angle - down)
+    if (one.angle <= one.mark) one.mark = 359 - below(random, one.angle)
+  }
+}
+export const sway = one => Math.sin(turned(one.angle))
+
 // The files of a film: a name and a number of two digits.
 export const numbered = (name, count, type, first = 1) => Array.from({ length: count }, (_, index) => `${name}${String(index + first).padStart(2, "0")}.${type}`)
 
