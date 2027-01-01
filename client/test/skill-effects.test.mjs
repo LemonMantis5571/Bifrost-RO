@@ -59,6 +59,7 @@ const numbered = {
   321: { selfShows: 843 }, // A Poem of Bragi
   322: { selfShows: 841 }, // The Apple of Idun
   325: { selfShows: 843 }, // Ugly Dance
+  327: { selfShows: 844 }, // Humming
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   483: { groundShows: 223 }, // Ganbantein

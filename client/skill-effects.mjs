@@ -319,7 +319,7 @@ export const skillEffects = {
   324: { hit: "arrowshot", noAura: true }, // Slinging Arrow
   325: { selfShows: 843, perform: true }, // Hip Shaker / Ugly Dance
   326: { selfBuiltin: "wide_stun", element: "neutral", sound: `${fx}${dcScream}` }, // Scream / Dazzler
-  327: { perform: true, sound: `${fx}${dcHumming}` }, // Focus Ballet / Humming
+  327: { selfShows: 844, perform: true, sound: `${fx}${dcHumming}` }, // Focus Ballet / Humming
   328: { perform: true, sound: `${fx}${dcForget}` }, // Slow Grace / Please Don't Forget Me
   329: { selfShows: 840, perform: true, sound: `${fx}${dcFortune}` }, // Lady Luck / Fortune's Kiss
   330: { selfShows: 840, perform: true, sound: `${fx}${dcService}` }, // Gypsy's Kiss / Service for You
