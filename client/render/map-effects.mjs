@@ -11,6 +11,7 @@ import { Brush } from "./map-effects/brush.mjs"
 import { fireflies } from "./map-effects/fireflies.mjs"
 import { flames } from "./map-effects/flames.mjs"
 import { ghosts } from "./map-effects/ghosts.mjs"
+import { glows } from "./map-effects/glows.mjs"
 import { smoke } from "./map-effects/smoke.mjs"
 
 /**
@@ -25,7 +26,7 @@ import { smoke } from "./map-effects/smoke.mjs"
  */
 
 /** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, Kind>} */
-export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts }
+export const mapEffects = { ...flames, ...smoke, ...fireflies, ...ghosts, ...glows }
 
 const tickMs = 1000 / 60
 // The original client lights an effect when the player is within 130 units of it. One that stays is put out a little farther

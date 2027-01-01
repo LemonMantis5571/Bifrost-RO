@@ -193,6 +193,19 @@ test("the other bat flies a figure of eight, and its first is almost solid", () 
   assert.equal(sides.size, 4, "it crosses the middle from one side to the other")
 })
 
+test("a glow turns by a degree every other tick and breathes", () => {
+  const { at } = placed(693, { params: [10, 0, 0, 0] })
+  const [first] = at(0)
+  const reach = ([quad]) => Math.hypot(quad.corners[0], quad.corners[1], quad.corners[2]) * 5
+  const angle = ([quad]) => Math.round(Math.atan2(quad.corners[1], quad.corners[0]) * 180 / Math.PI)
+  assert.equal(first.texture, "glow01.bmp")
+  assert.ok(Math.abs(reach([first]) - 10) < 1e-9)
+  assert.equal(angle([first]), 135)
+  assert.equal(angle(at(20)), 145)
+  assert.ok(Math.abs(reach(at(45)) - 10.5) < 0.01)
+  assert.ok(Math.abs(reach(at(135)) - 9.5) < 0.01)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
