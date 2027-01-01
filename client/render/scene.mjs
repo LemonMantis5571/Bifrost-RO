@@ -1836,6 +1836,7 @@ export class Scene {
     const source = actor ?? at
     if (source && this.#onceFx(`performance:${actor?.id ?? "ground"}:${skill}`, now, 750)) {
       this.#sound(skillSound(skill), source, now)
+      if (actor) this.#showNumbered(skillLook(skill)?.selfShows, { actor }, now)
     }
   }
 

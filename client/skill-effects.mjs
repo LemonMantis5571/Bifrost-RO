@@ -314,7 +314,7 @@ export const skillEffects = {
   318: { selfBuiltin: "wide_freeze", element: "water", sound: `${fx}ef_frostdiver` }, // Frost Joke
   319: { perform: true, sound: `${fx}${baWhistle}` }, // Perfect Tablature / Whistle
   320: { perform: true, sound: `${fx}${bdAssassin}` }, // Impressive Riff / Assassin Cross of Sunset
-  321: { perform: true, sound: `${fx}${bdBragi}` }, // Magic Strings / A Poem of Bragi
+  321: { selfShows: 843, perform: true, sound: `${fx}${bdBragi}` }, // Magic Strings / A Poem of Bragi
   322: { perform: true, sound: `${fx}${bdIdun}` }, // Song of Lutie / The Apple of Idun
   324: { hit: "arrowshot", noAura: true }, // Slinging Arrow
   325: { perform: true }, // Hip Shaker / Ugly Dance

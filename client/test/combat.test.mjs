@@ -1529,3 +1529,11 @@ test("Sand Attack throws its sand over the one it strikes", t => {
   scene.handle({ type: "attack", skill: 149, source: 1, target: 2, damage: 40, hits: 1, attackMotion: 300, damageMotion: 300 }, 100)
   assert.deepEqual(shown, [[310, 2]])
 })
+
+test("a song begins in its swirl of light, once, on whoever plays it", t => {
+  const { scene } = skillScene(t)
+  const shown = numberedEffects(scene)
+  scene.handle({ type: "skillEffect", skill: 321, source: 2, target: 2, ok: true }, 100)
+  scene.handle({ type: "groundSkill", skill: 321, source: 2, x: 1, y: 1 }, 101)
+  assert.deepEqual(shown, [[843, 2]])
+})

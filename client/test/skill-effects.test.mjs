@@ -47,6 +47,7 @@ test("a mercenary's skills look and sound as a player's do", () => {
 const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   149: { targetShows: 310 }, // Sand Attack
+  321: { selfShows: 843 }, // A Poem of Bragi
   483: { groundShows: 223 }, // Ganbantein
   485: { targetShows: 518 }, // Cart Termination
   487: { selfShows: 843 }, // Longing for Freedom
