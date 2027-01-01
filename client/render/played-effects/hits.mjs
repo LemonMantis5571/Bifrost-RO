@@ -36,4 +36,6 @@ export const hits = {
   3: built({ lasts: 50, pictures: [lens] }, (random, heading) => [cone(heading, 4, 0.5, [0.25, 0.15]), ...sparks(random, heading, 5, [90, 60])]),
   // EF_HIT5
   4: built({ lasts: 50, pictures: [lens] }, random => crossed(random, [20, 5], [30, 10], 2.5)),
+  // EF_HIT6, which is smaller.
+  5: built({ lasts: 100, pictures: [lens] }, random => crossed(random, [10, 5], [15, 5], 1.7)),
 }

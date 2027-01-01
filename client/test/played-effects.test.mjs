@@ -130,6 +130,11 @@ test("a slash flashes as two streaks across each other, and is gone in a third o
   assert.equal(at(17).length, 0)
 })
 
+test("a quick slash flashes smaller", () => {
+  const height = id => Math.max(...played(id).at(3).map(({ corners: [x, y,,,,, x2, y2] }) => Math.hypot(x - x2, y - y2)))
+  assert.ok(height(5) < height(4) * 0.8)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

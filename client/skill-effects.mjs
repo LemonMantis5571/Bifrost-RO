@@ -573,6 +573,7 @@ export const specialEffects = {
   2: { drawn: true, sound: `${fx}ef_hit3` }, // EF_HIT3
   3: { drawn: true, sound: `${fx}ef_hit4` }, // EF_HIT4
   4: { drawn: true, sound: `${fx}ef_hit5` }, // EF_HIT5
+  5: { drawn: true, sound: `${fx}ef_hit6` }, // EF_HIT6
   9: { builtin: "bright_pillar" }, // EF_ENHANCE
   10: { effect: "maemor", drop: 0, builtin: "coins", landSounds: [`${fx}ef_coin1`, `${fx}ef_coin2`, `${fx}ef_coin3`] }, // EF_COIN
   11: { builtin: "endure", sound: `${fx}ef_endure` }, // EF_ENDURE
