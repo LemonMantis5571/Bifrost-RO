@@ -164,6 +164,16 @@ export function createCommands({
       case "who":
         session.userCount()
         return true
+      // The original client's volumes, from 0 to 127: /v for the effects, /bv for the music. Without a number they say
+      // where they stand.
+      case "v":
+      case "bv": {
+        const which = command === "v" ? "effects" : "music"
+        if (/^\d+$/.test(name)) audio.set(which, Math.min(127, Number(name)) / 127)
+        else if (name) return needsVolume(command)
+        tell(ui.commands.volume[which](Math.round(audio.volumes[which] * 127)))
+        return true
+      }
       case "pvpinfo":
         session.pvpInfo(game.character?.id ?? 0, state.accountId)
         return true
@@ -327,6 +337,11 @@ export function createCommands({
       default:
         return emotionLine(raw)
     }
+  }
+
+  function needsVolume(command) {
+    tell(ui.commands.usage(`/${command} and a number from 0 to 127`))
+    return true
   }
 
   // /!, /ok, /lv2 and the rest: a face over the character's head. False for a line that is no emotion.

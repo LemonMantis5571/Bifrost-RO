@@ -154,3 +154,18 @@ test("/pvpinfo asks for the character's own record", () => {
   type("/pvpinfo")
   assert.deepEqual(sent, [["pvpInfo", 150000, 2000001]])
 })
+
+test("/v and /bv set the volumes as the original client counts them, and say them without a number", () => {
+  const { type, volumes, told } = game({ music: 0.5 })
+  type("/v 127")
+  type("/bv 0")
+  type("/v 999")
+  assert.deepEqual(volumes, { music: 0, effects: 1 })
+  type("/bv 64")
+  assert.ok(Math.abs(volumes.music - 64 / 127) < 1e-9)
+  type("/bv")
+  type("/v loud")
+  const { effects, music } = ui.commands.volume
+  assert.deepEqual(told, [effects(127), music(0), effects(127), music(64), music(64), ui.commands.usage("/v and a number from 0 to 127")])
+  assert.equal(volumes.effects, 1)
+})
