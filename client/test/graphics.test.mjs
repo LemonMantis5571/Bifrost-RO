@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decodeMapPacket } from "../map-events.mjs"
 import { lengths } from "../protocol.mjs"
+import { EffectRenderer } from "../render/effects.mjs"
 import { Scene } from "../render/scene.mjs"
 import { createCostumes } from "../render/costumes.mjs"
 import { Glow } from "../render/glow.mjs"
@@ -521,6 +522,23 @@ test("the glow of an effect lights dark ground up and never burns light ground o
   assert.ok(shown(0.15, 0.3) > 0.4, "a dark floor takes nearly all of it")
   assert.ok(shown(0.85, 0.3) < 0.9, "sand in daylight only a little")
   assert.ok(shown(0.95, 1) <= 1)
+})
+
+test("specks of one picture are drawn in one call however each is coloured, and a crisp one apart", () => {
+  const calls = []
+  let sent
+  const gl = new Proxy({
+    getShaderParameter: () => true, getProgramParameter: (_, flag) => flag === 1, LINK_STATUS: 1, ACTIVE_UNIFORMS: 2,
+    bufferSubData: (target, at, data, from, length) => { sent = data.slice(from, from + length) },
+    drawArrays: (mode, first, count) => calls.push([first, count]),
+  }, { get: (target, key) => target[key] ?? noOp })
+  const speck = (color, more = {}) => ({ texture: "speck", corners: new Array(12).fill(0), anchor: [0, 0, 0], flat: true, blend: [5, 2], color, ...more })
+  const camera = { viewProjection: [], eye: [0, 1, 0], target: [0, 0, 0] }
+  new EffectRenderer(gl).draw(camera, [speck([1, 0, 0, 1]), speck([0, 1, 0, 0.5]), speck([0, 0, 1, 1], { sharp: true })])
+  assert.deepEqual(calls, [[0, 12], [12, 6]])
+  // Nine numbers a corner, the colour last, and six corners a speck.
+  assert.deepEqual([...sent.subarray(5, 9)], [1, 0, 0, 1])
+  assert.deepEqual([...sent.subarray(54 + 5, 54 + 9)], [0, 1, 0, 0.5])
 })
 
 test("a monster that changes its shape keeps the new one, however late the first arrives", async t => {

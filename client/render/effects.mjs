@@ -13,13 +13,16 @@ const vertexSource = `#version 300 es
 precision highp float;
 in vec3 aPosition;
 in vec2 aUv;
+in vec4 aColor;
 uniform mat4 uViewProjection;
 uniform vec3 uAnchor;
 uniform vec3 uTowardsEye;
 uniform float uPull;
 out vec2 vUv;
+out vec4 vColor;
 void main() {
   vUv = aUv;
+  vColor = aColor;
   gl_Position = uViewProjection * vec4(aPosition, 1.0);
   // Like sprites, an upright effect takes the depth of the spot it is anchored to, pulled towards the camera
   // by at least its own size, so neither the ground nor its target cuts it. A flat one keeps its own depth.
@@ -32,8 +35,8 @@ void main() {
 const fragmentSource = `#version 300 es
 precision highp float;
 in vec2 vUv;
+in vec4 vColor;
 uniform sampler2D uTexture;
-uniform vec4 uColor;
 uniform float uDiscardBlack;
 uniform float uSharp;
 out vec4 outColor;
@@ -49,7 +52,7 @@ void main() {
     vec2 uv = (seam + clamp((texel - seam) / max(fwidth(texel), vec2(0.0001)), -0.5, 0.5)) / size;
     tex = textureGrad(uTexture, uv, dFdx(vUv), dFdy(vUv));
   } else tex = texture(uTexture, vUv);
-  outColor = tex * uColor;
+  outColor = tex * vColor;
   if (outColor.a < 0.004) discard;
   if (uDiscardBlack > 0.5 && tex.r < 0.008 && tex.g < 0.008 && tex.b < 0.008) discard;
 }`
@@ -66,6 +69,8 @@ const arrowSprite = "data/sprite/npc/skel_archer_arrow"
 const falconSprite = "data/sprite/\uC774\uD329\uD2B8/\uB9E4"
 // How many quads go to the graphics card in one piece.
 const quadsPerUpload = 1024
+// A corner: its position, its place on the picture and its colour.
+const floatsPerCorner = 9
 
 const quadCorners = [0, 1, 2, 2, 1, 3]
 
@@ -74,7 +79,7 @@ export class EffectRenderer {
   #program
   #vertexArray
   #buffer
-  #scratch = new Float32Array(quadsPerUpload * 6 * 5)
+  #scratch = new Float32Array(quadsPerUpload * 6 * floatsPerCorner)
   // The Options window's "Crisp sprites" (display.mjs). Only quads marked `sharp` follow it.
   sharp = true
 
@@ -87,10 +92,10 @@ export class EffectRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer)
     gl.bufferData(gl.ARRAY_BUFFER, this.#scratch.byteLength, gl.DYNAMIC_DRAW)
     const { program } = this.#program
-    for (const [name, size, offset] of [["aPosition", 3, 0], ["aUv", 2, 12]]) {
+    for (const [name, size, offset] of [["aPosition", 3, 0], ["aUv", 2, 12], ["aColor", 4, 20]]) {
       const location = gl.getAttribLocation(program, name)
       gl.enableVertexAttribArray(location)
-      gl.vertexAttribPointer(location, size, gl.FLOAT, false, 20, offset)
+      gl.vertexAttribPointer(location, size, gl.FLOAT, false, floatsPerCorner * 4, offset)
     }
     gl.bindVertexArray(null)
   }
@@ -99,8 +104,8 @@ export class EffectRenderer {
   // blend: [src, dst] as Direct3D factors, anchor: [x,y,z], flat: lies in the world as it is (no pull
   // towards the camera), uv: [left, right] the part of the texture's width it shows (all of it unless given),
   // uvs: [u, v] for each corner in the same order as `corners`, in place of `uv`, sharp: a sprite's pixels, kept crisp }.
-  // Flat quads that follow each other with the same texture, colour and blending are drawn together: a ring of forty
-  // pieces is one call, not forty. All of them go to the graphics card in one piece, as sprites do (sprites.mjs).
+  // Flat quads that follow each other with the same texture and blending are drawn together, whatever their colours: a ring
+  // of forty pieces is one call, not forty, and so are forty specks that fade at their own pace. All of them go to the graphics card in one piece, as sprites do (sprites.mjs).
   draw(camera, quads) {
     if (!quads.length) return
     const gl = this.#gl
@@ -120,15 +125,14 @@ export class EffectRenderer {
     gl.uniform3f(uniforms.uTowardsEye, tx / length, ty / length, tz / length)
     const scratch = this.#scratch
     const alike = (a, b) => a.flat && b.flat && Boolean(a.discardBlack) === Boolean(b.discardBlack)
-      && a.texture === b.texture && a.blend[0] === b.blend[0] && a.blend[1] === b.blend[1]
-      && a.color[0] === b.color[0] && a.color[1] === b.color[1] && a.color[2] === b.color[2] && a.color[3] === b.color[3]
+      && Boolean(a.sharp) === Boolean(b.sharp) && a.texture === b.texture && a.blend[0] === b.blend[0] && a.blend[1] === b.blend[1]
     for (let first = 0, sent = 0, sentTo = 0; first < quads.length;) {
       if (first === sentTo) {
         sent = first
         sentTo = Math.min(quads.length, first + quadsPerUpload)
         let at = 0
         for (let index = first; index < sentTo; index++) {
-          const { corners, uv, uvs } = quads[index]
+          const { corners, uv, uvs, color } = quads[index]
           const left = uv ? uv[0] : 0
           const right = uv ? uv[1] : 1
           // Two triangles a quad: top left, top right, bottom left; bottom left, top right, bottom right.
@@ -139,6 +143,10 @@ export class EffectRenderer {
             scratch[at++] = corners[corner * 3 + 2]
             scratch[at++] = uvs ? uvs[corner * 2] : corner % 2 ? right : left
             scratch[at++] = uvs ? uvs[corner * 2 + 1] : corner < 2 ? 0 : 1
+            scratch[at++] = color[0]
+            scratch[at++] = color[1]
+            scratch[at++] = color[2]
+            scratch[at++] = color[3]
           }
         }
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, scratch, 0, at)
@@ -147,7 +155,6 @@ export class EffectRenderer {
       let count = 1
       while (first + count < sentTo && alike(quad, quads[first + count])) count++
       gl.blendFunc(blendFactor(gl, quad.blend[0]), blendFactor(gl, quad.blend[1]))
-      gl.uniform4fv(uniforms.uColor, quad.color)
       gl.uniform1f(uniforms.uDiscardBlack, quad.discardBlack ? 1 : 0)
       gl.uniform1f(uniforms.uSharp, this.sharp && quad.sharp ? 1 : 0)
       gl.uniform3fv(uniforms.uAnchor, quad.anchor)
