@@ -1,0 +1,38 @@
+// The effects that the scripts of rAthena's Pre-Renewal NPCs, and the server itself, show on a character or an NPC
+// (specialeffect, clif_specialeffect): each draws and sounds as in the original client. Which file and which sounds belong to an
+// effect, and on which tick, follows roBrowserLegacy (https://github.com/MrAntares/roBrowserLegacy, GPL-3.0,
+// src/Renderer/Effects/Rag), which was checked frame by frame against the original client.
+import assert from "node:assert/strict"
+import test from "node:test"
+import { specialEffects } from "../skill-effects.mjs"
+import { soundPath } from "../audio.mjs"
+
+const word = (...points) => String.fromCodePoint(...points)
+const heal = "_heal_effect"
+
+// The file each plays, and its sounds with the tick each is heard on, 60 to a second.
+const films = {
+  124: ["venomdust", [0, "effect/assasin_poisonreact"]],
+}
+
+test("an effect with a file of its own plays it, and its sounds on time", () => {
+  for (const [id, [effect, ...heard]] of Object.entries(films)) {
+    const look = specialEffects[id]
+    assert.equal(look?.effect, effect, `effect ${id}`)
+    const sounds = [...(look.sound ? [[0, look.sound]] : []), ...(look.soundsLater ?? [])].map(([ms, sound]) => [Math.round(ms * 60 / 1000), sound])
+    assert.deepEqual(sounds, heard, `the sounds of effect ${id}`)
+  }
+})
+
+const gameRoot = process.env.BIFROST_GAME_ASSETS
+test("the install has those files and sounds", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
+  const { openAssets } = await import("../../server/assets.mjs")
+  const assets = await openAssets(gameRoot)
+  try {
+    const known = new Set(assets.names())
+    const files = Object.values(films).flatMap(([effect, ...heard]) => [`data/texture/effect/${effect}.str`, ...heard.map(([, sound]) => soundPath(`${sound}.wav`))])
+    assert.deepEqual(files.filter(file => !known.has(file)), [])
+  } finally {
+    await assets.close()
+  }
+})

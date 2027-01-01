@@ -614,6 +614,7 @@ export const specialEffects = {
   112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
   120: { hidesFor: 4170, sound: `${fx}assasin_cloaking` }, // EF_CLOAKING
+  124: { effect: "venomdust", drop: 0, sound: `${fx}assasin_poisonreact` }, // EF_VENOMDUST
   125: { builtin: "enchant_poison", sound: `${fx}ef_detoxication` }, // EF_ENCHANTPOISON
   126: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT
   127: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT2
