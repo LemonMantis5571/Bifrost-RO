@@ -307,7 +307,7 @@ export const skillEffects = {
   309: { selfShows: 842, perform: true, sound: `${fx}${bdDrum}` }, // Drum on the Battlefield
   310: { selfShows: 842, perform: true, sound: `${fx}${bdRing}` }, // Ring of Nibelungen
   311: { perform: true, sound: `${fx}${bdLoki}` }, // Loki's Veil
-  312: { perform: true, sound: `${fx}${bdAbyss}` }, // Into the Abyss
+  312: { selfShows: 842, perform: true, sound: `${fx}${bdAbyss}` }, // Into the Abyss
   313: { perform: true, sound: `${fx}${bdSiegfried}` }, // Invulnerable Siegfried
   316: { hit: "arrowshot", noAura: true }, // Melody Strike
   317: { selfShows: 843, perform: true }, // Unchained Serenade / Dissonance

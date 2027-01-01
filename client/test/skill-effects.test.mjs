@@ -50,6 +50,7 @@ const numbered = {
   307: { selfShows: 842 }, // Mr. Kim A Rich Man
   309: { selfShows: 842 }, // Drum on the Battlefield
   310: { selfShows: 842 }, // Ring of Nibelungen
+  312: { selfShows: 842 }, // Into the Abyss
   317: { selfShows: 843 }, // Dissonance
   320: { selfShows: 840 }, // Assassin Cross of Sunset
   321: { selfShows: 843 }, // A Poem of Bragi
