@@ -161,6 +161,7 @@ test("the server can make a character small or large, slowly or when it comes in
 // The weather that a game master or a flag of a map lets fall (clif_weather_check in rAthena's clif.cpp).
 const falling = {
   162: "snow",
+  163: "sakura",
 }
 
 test("the weather of the server falls", () => {

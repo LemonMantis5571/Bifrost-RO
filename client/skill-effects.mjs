@@ -735,6 +735,7 @@ export const specialEffects = {
   155: { effect: "bs_refinefailed", sound: `${fx}bs_refinefailed` }, // EF_REFINEFAIL
   159: { drawn: true }, // EF_TOPRANK
   162: { weather: "snow" }, // EF_SNOW
+  163: { weather: "sakura" }, // EF_SAKURA
   169: { effect: "energycoat", sound: `${fx}ef_glasswall` }, // EF_ENERGYCOAT
   171: { drawn: true }, // EF_VENOMDUST2
   172: { effect: "devil", sound: `${fx}ef_devil` }, // EF_CHANGEDARK
