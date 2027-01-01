@@ -9,9 +9,9 @@ import { preferences as localStorage } from "../preferences.mjs"
 import { spriteDirection } from "../render/actor.mjs"
 import { ui } from "../strings.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "scene" | "display" | "keys" | "toggles" | "audio" | "game" | "windows" | "tell" | "session" | "showEmotion" | "expTracker">} parts */
+/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "scene" | "display" | "keys" | "toggles" | "audio" | "game" | "windows" | "tell" | "session" | "sendWhisper" | "showEmotion" | "expTracker">} parts */
 export function createCommands({
-  locale, state, scene, display, keys, toggles, audio, game, windows, tell, session, showEmotion, expTracker,
+  locale, state, scene, display, keys, toggles, audio, game, windows, tell, session, sendWhisper, showEmotion, expTracker,
 }) {
   // Which way /doridori turned the head last (1 right, 2 left), so the next one turns it the other way.
   let doriHead = 0
@@ -225,6 +225,13 @@ export function createCommands({
           tell(ui.friends.asked(name))
         }
         return true
+      // The original client's /hi greets every friend who is online, with these words or its own.
+      case "hi": {
+        const online = [...state.friends.values()].filter(friend => friend.online)
+        for (const friend of online) sendWhisper(friend.name, name || ui.commands.hi)
+        if (!online.length) tell(ui.commands.hiNobody)
+        return true
+      }
       case "ex":
         if (!name) session.whisperBlockList()
         else {

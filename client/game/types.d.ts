@@ -61,6 +61,8 @@ export interface Parts {
   /** The questions at the edge of the screen, for the character they were asked of: they go when it leaves the game. */
   requests: { dismiss: () => void }[]
   scene: Scene
+  /** Whispers to a player by name, and says why when that cannot be. */
+  sendWhisper: (name: string, text: string) => void
   session: GameSession
   /** Shows an emotion over the character's head, by its number (client/emotions.mjs). */
   showEmotion: (id: number) => void

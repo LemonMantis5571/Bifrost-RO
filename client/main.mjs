@@ -443,7 +443,7 @@ async function start() {
 
   const expTracker = createExpTracker()
   const { handleSlashCommand } = createCommands({
-    locale, state, scene, display, keys, toggles, audio, game, windows, tell, session, showEmotion, expTracker,
+    locale, state, scene, display, keys, toggles, audio, game, windows, tell, session, sendWhisper, showEmotion, expTracker,
   })
 
   const worldNavigation = createWorldNavigation({ state, api: worldApi, walk: point => game.controls.walkTo(point), mark: point => scene.markCell(point), notify: tell })

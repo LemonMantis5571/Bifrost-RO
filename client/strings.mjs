@@ -730,6 +730,8 @@ export const ui = {
       2: "The list of blocked names is full.",
     },
     blockList: names => (names.length ? `Whispers blocked from: ${names.join(", ")}.` : "No whispers are blocked."),
+    hi: "Hi!",
+    hiNobody: "None of your friends are online.",
     emblemsOn: "Guild emblems are shown.",
     emblemsOff: "Guild emblems are hidden.",
     chatSaved: "The chat log was saved.",
@@ -748,7 +750,7 @@ export const ui = {
     notrade: on => (on ? "Trade requests are turned down without asking. [/notrade ON]" : "You are asked about trade requests again. [/notrade OFF]"),
     tradeRefused: name => `Turned down a trade with ${name} (/notrade is on).`,
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /ex name /ex /exall /in name /inall /guide /emotion /battlechat /loginout /showname /monsterhp /notrade /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /worldmap /battlemode /bangbang /bingbing /doridori. Print Screen saves a screenshot (Shift+Print Screen with the windows). Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /hi message /ex name /ex /exall /in name /inall /guide /emotion /battlechat /loginout /showname /monsterhp /notrade /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /worldmap /battlemode /bangbang /bingbing /doridori. Print Screen saves a screenshot (Shift+Print Screen with the windows). Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
   },
   // The party booking board (client/ui/booking.mjs).
   booking: {

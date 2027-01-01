@@ -23,7 +23,7 @@ function game({ music = 0.4 } = {}) {
     state, session, windows, game: later, tell: text => told.push(text), toggles: createToggles(),
     audio: { volumes, set: (name, value) => { volumes[name] = value } },
     display: { settings, set: (name, value) => { settings[name] = value } },
-    showEmotion: id => sent.push(["emotion", id]), scene: { actors: new Map() },
+    showEmotion: id => sent.push(["emotion", id]), sendWhisper: (...args) => sent.push(["whisper", ...args]), scene: { actors: new Map() },
     keys: { battleMode: false, setBattleMode(on) { this.battleMode = on; return on } },
   }))
   return { type: handleSlashCommand, state, sent, told, opened, volumes, settings, later }
@@ -117,4 +117,17 @@ test("/battlechat says where the next line goes, and that there is no team outsi
   later.hud = { toggleTeamChat: () => answers.shift() }
   for (let i = 0; i < 3; i++) type("/battlechat")
   assert.deepEqual(told, [ui.battleground.noTeam, ui.battleground.teamChatOn, ui.battleground.teamChatOff])
+})
+
+test("/hi greets the friends who are online, with the words given or its own", () => {
+  const { type, state, sent, told } = game()
+  type("/hi")
+  assert.deepEqual([sent, told], [[], [ui.commands.hiNobody]])
+  for (const [charId, name, online] of [[1, "Mint", true], [2, "Lime", false], [3, "Red Mint", true]]) state.friends.set(charId, { charId, name, online })
+  type("/hi")
+  type("/hi Poring hunt tonight?")
+  assert.deepEqual(sent, [
+    ["whisper", "Mint", ui.commands.hi], ["whisper", "Red Mint", ui.commands.hi],
+    ["whisper", "Mint", "Poring hunt tonight?"], ["whisper", "Red Mint", "Poring hunt tonight?"],
+  ])
 })
