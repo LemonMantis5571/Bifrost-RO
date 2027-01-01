@@ -411,6 +411,13 @@ test("the gas of an NPC is the film of the Ant Hell", () => {
   assert.deepEqual(textures(played(110).at(5)), ["gaspush"])
 })
 
+test("a pillar of light rises about an NPC, and sinks again", () => {
+  const { at } = played(231)
+  assert.deepEqual(textures(at(300)), ["ring_blue.tga"])
+  assert.equal(at(300).length, 80)
+  assert.equal(at(921).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

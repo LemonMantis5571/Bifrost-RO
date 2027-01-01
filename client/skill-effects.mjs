@@ -709,6 +709,7 @@ export const specialEffects = {
   224: { builtin: "wind_arcs", sound: "_heal_effect" }, // EF_WIND
   225: { drawn: true }, // EF_VOLCANO
   226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS
+  231: { drawn: true }, // EF_MAPPILLAR
   234: { effect: "spell", drop: 0, sound: `${fx}sage_spell breake` }, // EF_SPELLBREAKER
   235: { effect: strDispell, sound: `${fx}sage_spell breake` }, // EF_DISPELL
   244: { effect: strMagicRod, drop: 0, sound: `${fx}sage_magic rod` }, // EF_MAGICROD
