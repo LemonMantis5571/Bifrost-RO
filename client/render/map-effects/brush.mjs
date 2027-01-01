@@ -61,10 +61,10 @@ export class Brush {
 
   // A band of light around a place, `panels` upright pictures wide. A corner is `bottom` units out at its foot and `top` at its
   // head, which is `height` up and, if `leans` is given, that far east and north of the foot. The picture goes once around with
-  // `slices`, one of so many parts on each panel, or else whole on each.
-  band(file, at, { panels, bottom, top = bottom, height, angle = 0, leans = 0, slices = 0, color }) {
+  // `slices`, one of so many parts on each panel, or else whole on each. An `arc` of less than 360 degrees leaves it open.
+  band(file, at, { panels, bottom, top = bottom, height, angle = 0, arc = 360, leans = 0, slices = 0, color }) {
     const point = (side, width, up) => {
-      const turn = turned(angle + side * 360 / panels)
+      const turn = turned(angle + side * arc / panels)
       return moved(at, Math.cos(turn) * width + (up ? leans : 0), up, Math.sin(turn) * width + (up ? leans : 0))
     }
     for (let side = 0; side < panels; side++) {

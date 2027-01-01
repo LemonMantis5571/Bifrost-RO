@@ -318,6 +318,17 @@ test("the pillars differ in width and colour", () => {
   assert.deepEqual(look(260), ["ring_red.tga", 2, [255, 100, 100, 50]])
 })
 
+test("the portal of Juperos opens, and its rings fade after 1400 ticks", () => {
+  const { at } = placed(561)
+  const count = (ticks, picture) => at(ticks).filter(({ texture }) => texture === picture).length
+  assert.equal(at(0).length, 0)
+  assert.equal(count(95, "magic_violet.tga"), 60)
+  assert.equal(count(95, "cloud11.tga"), 80)
+  assert.ok(Math.abs(Math.max(...at(95).map(({ corners }) => corners[1])) - 16) < 0.01)
+  assert.equal(count(1420, "magic_violet.tga"), 0)
+  assert.equal(count(1420, "cloud11.tga"), 80)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

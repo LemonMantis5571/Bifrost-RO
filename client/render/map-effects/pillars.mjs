@@ -1,5 +1,5 @@
 // The pillars of light of a map (client/render/map-effects.mjs).
-import { turned } from "./brush.mjs"
+import { below, moved, turned } from "./brush.mjs"
 
 // Four rings one inside another, which turn by a degree a tick. The outermost rises first and each of the others 30 ticks after
 // it, to 120 units within 90 ticks. 600 ticks later each sinks into the ground again.
@@ -23,6 +23,29 @@ const pillar = ({ picture, color, alpha = 50, inner = 2 }) => ({
   },
 })
 
+// The portals of Juperos: three rings of light 80 high that turn at their own pace, and four short arcs about them that open.
+const ring = "magic_violet.tga"
+const arc = "cloud11.tga"
+const light = [100, 100, 255]
+/** @returns {import("../map-effects.mjs").Kind} */
+const portal = fadesFrom => ({
+  pictures: [ring, arc],
+  light: (spot, random) => [0, 1, 2].map(() => below(random, 360)),
+  draw(brush, { at }, starts, ticks) {
+    const alpha = Math.max(0, Math.min(30, ticks * 2) - 2 * Math.max(0, ticks - fadesFrom))
+    starts.forEach((start, index) => {
+      brush.band(ring, at, { panels: 20, bottom: 7 - index * 1.5, height: Math.sin(turned(Math.min(90, ticks))) * 80, angle: start + Math.floor(ticks) * (6 + index), slices: 21, color: [...light, alpha] })
+    })
+    const age = ticks - 2
+    if (age < 0) return
+    arcs.forEach((out, index) => {
+      const open = Math.min(120, 30 + 3 * age)
+      brush.band(arc, moved(at, 0, 2.5 * (index + 1)), { panels: 20, bottom: out, height: 1.5, angle: index * 90 + 5 * Math.floor(age), arc: open, slices: 21, color: [...light, Math.min(110, 10 * age)] })
+    })
+  },
+})
+const arcs = [13, 11, 9, 8]
+
 /** @type {Record<number, import("../map-effects.mjs").Kind>} */
 export const pillars = {
   // EF_MAPPILLAR, in Juno and Rachel's sanctuary.
@@ -33,5 +56,7 @@ export const pillars = {
   259: pillar({ picture: "magic_green.tga", color: [100, 255, 100] }),
   // EF_MAPPILLAR4, on the stage of Comodo's theatre.
   260: pillar({ picture: "ring_red.tga", color: [255, 100, 100] }),
+  // EF_BIG_PORTAL, whose rings fade after 1400 ticks.
+  561: portal(1400),
   // END
 }
