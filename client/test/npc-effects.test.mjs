@@ -87,6 +87,7 @@ const drawn = {
   203: [],
   223: [[0, "effect/ef_firewall"]],
   225: [],
+  227: [[0, "effect/ef_bash"], [35, "effect/rog_intimidate"]],
   231: [],
   253: [[0, "effect/\uD761\uAE30"]],
   276: [],

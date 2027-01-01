@@ -1,5 +1,5 @@
 // What flies off a character that is struck (client/render/played-effects.mjs).
-import { below, turned } from "../brush.mjs"
+import { below, moved, turned } from "../brush.mjs"
 import { built, chest, hitSpark } from "../pieces.mjs"
 
 // A cone of light that is thrown the way the character faces and opens as it goes. `outer` is how wide it is in front and `inner` behind.
@@ -51,4 +51,26 @@ export const hits = {
     sort: "band", picture: "magic_red.tga", lasts: 12, fades: 6, east: Math.floor((below(random, 10) + 1) / 4), up: 11 - Math.floor((below(random, 20) + 1) / 2),
     look: { inner: [4], outer: [7], height: [3.5], rise: [2, 0.4, -0.2 / 12], tilt: [-90, heading, 0] },
   }]),
+  // EF_INTIMIDATE: a second and more after the blow eighty splinters fly out from where the Rogue was, each its own way, as they spin.
+  227: {
+    lasts: 146,
+    stays: true,
+    pictures: ["white01.bmp"],
+    light: (spot, random) => Array.from({ length: 80 }, () => ({
+      begins: 70 + below(random, 30), heading: turned(below(random, 360)), pitch: turned(below(random, 360)), turn: turned(below(random, 360)), spin: below(random, 360),
+    })),
+    draw(brush, { at }, splinters, ticks) {
+      for (const { begins, heading, pitch, turn, spin } of splinters) {
+        const age = Math.floor(ticks) + 1 - begins
+        if (age <= 0) continue
+        const far = 12 + 1.5 * age, along = Math.cos(pitch) * far, way = turned(spin + 5 * age), alpha = 15 * Math.min(10, age) - 7 * Math.max(0, age - 25)
+        const middle = moved(at, Math.cos(heading) * along, Math.sin(pitch) * far, Math.sin(heading) * along)
+        const corner = quarter => {
+          const wide = 3.5 * Math.cos(turn + quarter * Math.PI / 2)
+          return moved(middle, Math.cos(way) * wide, 3.5 * Math.sin(turn + quarter * Math.PI / 2), Math.sin(way) * wide)
+        }
+        brush.panel("white01.bmp", [...corner(1), ...corner(0), ...corner(2), ...corner(3)], { at: middle, color: [100, 150, 255, alpha] })
+      }
+    },
+  },
 }

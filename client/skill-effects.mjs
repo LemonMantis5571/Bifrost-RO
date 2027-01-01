@@ -261,7 +261,7 @@ export const skillEffects = {
   216: { target: "strip_shield", sound: `${fx}strip` }, // Divest Shield
   217: { target: "strip_armor", sound: `${fx}strip` }, // Divest Armor
   218: { target: "strip_helm", sound: `${fx}strip` }, // Divest Helm
-  219: { hit: "hit", sound: `${fx}rog_intimidate` }, // Intimidate
+  219: { hit: "hit", selfShows: 227 }, // Snatch
   228: { self: "p_success", sound: `${fx}p_success` }, // Prepare Potion
   229: { ground: "fire", element: "fire", sound: `${fx}ef_fireball`, area: true }, // Demonstration / Bomb
   230: { hit: "poison", sound: `${fx}ef_poisonattack` }, // Acid Terror
@@ -755,6 +755,7 @@ export const specialEffects = {
   224: { builtin: "wind_arcs", sound: "_heal_effect" }, // EF_WIND
   225: { drawn: true }, // EF_VOLCANO
   226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS
+  227: { drawn: true, sound: `${fx}ef_bash`, soundsLater: [[583, `${fx}rog_intimidate`]] }, // EF_INTIMIDATE
   231: { drawn: true }, // EF_MAPPILLAR
   234: { effect: "spell", drop: 0, sound: `${fx}sage_spell breake` }, // EF_SPELLBREAKER
   235: { effect: strDispell, sound: `${fx}sage_spell breake` }, // EF_DISPELL

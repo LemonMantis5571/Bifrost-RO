@@ -47,6 +47,7 @@ test("a mercenary's skills look and sound as a player's do", () => {
 const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   149: { targetShows: 310 }, // Sand Attack
+  219: { selfShows: 227 }, // Snatch
   304: { selfShows: 848 }, // Amp
   306: { selfShows: 845 }, // Lullaby
   307: { selfShows: 842 }, // Mr. Kim A Rich Man

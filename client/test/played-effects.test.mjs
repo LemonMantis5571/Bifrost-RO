@@ -757,6 +757,18 @@ test("the ribbons of Baby spread about the character and fade", () => {
   assert.equal(at(114).length, 0)
 })
 
+test("the splinters of Snatch fly out after a second, where the Rogue was", () => {
+  let east = 0
+  const { at } = played(227, { place: () => [east, 0, 0] })
+  assert.equal(at(69).length, 0)
+  east = 10
+  const flying = at(110)
+  assert.equal(flying.length, 80)
+  assert.ok(flying.every(({ anchor }) => Math.hypot(...anchor) * 5 > 12))
+  assert.equal(alphaOf(flying), 150)
+  assert.equal(at(145).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
