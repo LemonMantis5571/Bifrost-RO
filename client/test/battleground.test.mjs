@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decodeMapPacket } from "../map-events.mjs"
-import { battlegroundAdmission, battlegroundApply, battlegroundCancel, lengths, view } from "../protocol.mjs"
+import { battlegroundAdmission, battlegroundApply, battlegroundCancel, lengths, teamChat, view } from "../protocol.mjs"
 
 const kvm = "KVM (Level 80 and up)"
 const latin1 = (bytes, offset, width) => String.fromCharCode(...bytes.subarray(offset, offset + width)).replace(/\0.*$/s, "")
@@ -83,6 +83,25 @@ test("team, score, teammates and queue news decode to plain events", () => {
     { type: "battlegroundReady", name: kvm, lobby: kvm })
   assert.equal(decodeMapPacket(0x08db, frame(0x08db, 27, bytes => { bytes[2] = 1 })).ok, true)
   assert.deepEqual(decodeMapPacket(0x090e, frame(0x090e, 2, () => {})), { type: "battlegroundQueueEnded" })
+})
+
+test("the team's chat goes out and comes back as rAthena lays it out", () => {
+  // CZ_BATTLEFIELD_CHAT carries "name : message" and an ending zero, as talk and party chat do (clif_process_message).
+  const said = teamChat("Lemon", "left side")
+  assert.equal(view(said).getUint16(0, true), 0x02db)
+  assert.equal(view(said).getUint16(2, true), said.length)
+  assert.equal(latin1(said, 4, said.length - 4), "Lemon : left side")
+  assert.equal(said.at(-1), 0)
+  // ZC_BATTLEFIELD_CHAT (clif_bg_message): <len>.W <account>.L <name>.24B <"name : message">
+  const line = "Mint : on my way"
+  const heard = frame(0x02dc, 32 + line.length + 1, (bytes, data) => {
+    data.setUint16(2, bytes.length, true)
+    data.setUint32(4, 2000002, true)
+    putName(bytes, 8, "Mint")
+    putName(bytes, 32, line)
+  })
+  assert.equal(lengths.map.get(0x02dc), -1)
+  assert.deepEqual(decodeMapPacket(0x02dc, heard), { type: "teamChat", accountId: 2000002, text: line })
 })
 
 test("the game state knows each side, the queue and the score, and forgets the teams on leaving", async () => {

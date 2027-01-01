@@ -110,3 +110,11 @@ test("/savechat names its file after the player's own day, which in the Americas
   assert.deepEqual(links.map(link => /** @type {any} */ (link).download), ["chat-Me-2026-12-31.txt"])
   assert.deepEqual(told, [ui.commands.chatSaved])
 })
+
+test("/battlechat says where the next line goes, and that there is no team outside a battleground", () => {
+  const { type, told, later } = game()
+  const answers = [undefined, true, false]
+  later.hud = { toggleTeamChat: () => answers.shift() }
+  for (let i = 0; i < 3; i++) type("/battlechat")
+  assert.deepEqual(told, [ui.battleground.noTeam, ui.battleground.teamChatOn, ui.battleground.teamChatOff])
+})

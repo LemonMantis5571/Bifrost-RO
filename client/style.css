@@ -449,6 +449,7 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-skin="on"] .chat-form .channel.trade { color: #1c7c3a; }
 :root[data-skin="on"] .chat-form .channel.lfg { color: #0e6f7a; }
 :root[data-skin="on"] .chat-form .channel.bg { color: #a84d00; }
+:root[data-skin="on"] .chat-form .channel.team { color: #8a3f00; }
 :root[data-skin="on"] .chat-form .channel.party { color: #1b6fb5; }
 :root[data-skin="on"] .chat-form .channel.whisper { color: #a05a00; }
 :root[data-skin="on"] .chat-form input, :root[data-skin="on"] .chat-form input:focus {
@@ -1955,6 +1956,7 @@ button, input, select { font: inherit; color: inherit; }
 .chat-log .trade { color: #8ce69c; }
 .chat-log .lfg { color: #7de3eb; }
 .chat-log .bg { color: #ffa85c; }
+.chat-log .team { color: #ffc98f; }
 .chat-log .system { color: #ffd98a; }
 .chat-log .broadcast { color: #ffb06b; font-weight: 600; }
 .chat-log .broadcast.blue { color: #8cc8ff; }
@@ -1974,6 +1976,7 @@ button, input, select { font: inherit; color: inherit; }
 .chat-form .channel.trade { color: #8ce69c; border-color: rgba(140, 230, 156, 0.45); }
 .chat-form .channel.lfg { color: #7de3eb; border-color: rgba(125, 227, 235, 0.45); }
 .chat-form .channel.bg { color: #ffa85c; border-color: rgba(255, 168, 92, 0.45); }
+.chat-form .channel.team { color: #ffc98f; border-color: rgba(255, 201, 143, 0.45); }
 .chat-form .channel.party { color: var(--party); border-color: rgba(143, 208, 255, 0.45); }
 .chat-form input { flex: 1; min-width: 0; min-height: 28px; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--field); color: var(--text); }
 .chat-form input:focus { outline: none; border-color: var(--accent); }

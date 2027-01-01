@@ -35,7 +35,7 @@ function bar(kind, { thin = false } = {}) {
 export { bar }
 
 /** @param {any} root @param {any} parts what the bar shows, and what its buttons do */
-export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = (..._) => {}, onTouchAction = {}, onItemLink }) {
+export function createHud(root, { state, locale, assets, windows, scene, questTracker, expTracker, onChat, onTeamChat, onPartyChat, onGuildChat, onChannelChat, onWhisper, onWalk, onSlash, onProgressDone, onTargetClick, onCancelAim = (..._) => {}, onTouchAction = {}, onItemLink }) {
   // ---- the character card ----
   const name = el("span", { class: "name" })
   const level = el("span", { class: "level" })
@@ -185,11 +185,12 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   // Who whispers go to while the whisper channel is chosen.
   let whisperTo = ""
   const globalByKey = new Map(globalChannels.map(entry => [entry.key, entry]))
-  const channelKeys = ["general", "trade", "lfg", "bg", "party", "guild", "whisper"]
+  const channelKeys = ["general", "trade", "lfg", "bg", "team", "party", "guild", "whisper"]
   const visible = entry => {
     if (tab === "all") return true
     if (tab === "system") return entry.channel === "system" || entry.channel === "broadcast" || entry.channel === "drop"
-    return entry.channel === tab
+    // What one's own team says belongs with the rest about battlegrounds.
+    return entry.channel === tab || (tab === "bg" && entry.channel === "team")
   }
   const log = el("div", { class: "chat-log", role: "log", "aria-live": "polite" })
   const tabs = el("div", { class: "tabs", role: "tablist" }, ...Object.entries(ui.hud.chatTabs).map(([key, label]) => el("button", {
@@ -225,15 +226,15 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   function setChannel(value) {
     if (value === "whisper") whisperTo ||= state.whisperPartner
     if (globalByKey.has(value)) channel = value
-    else channel = value === "party" && state.party ? "party" : value === "guild" && state.guild ? "guild" : value === "whisper" && whisperTo ? "whisper" : "say"
+    else channel = value === "team" && state.battleground.camp ? "team" : value === "party" && state.party ? "party" : value === "guild" && state.guild ? "guild" : value === "whisper" && whisperTo ? "whisper" : "say"
     channelButton.textContent = ui.hud.channels[channel]
     for (const key of channelKeys) channelButton.classList.toggle(key, channel === key)
     input.placeholder = ui.hud.channelPlaceholders?.[channel]
       ?? (channel === "party" ? ui.hud.partyPlaceholder : channel === "whisper" ? ui.hud.whisperPlaceholder(whisperTo) : ui.hud.chatPlaceholder)
   }
-  // Say, global channels, then party, guild and whisper partner if present.
+  // Say, global channels, then battleground team, party, guild and whisper partner if present.
   function nextChannel() {
-    const order = ["say", "general", "trade", "lfg", "bg", state.party && "party", state.guild && "guild", (whisperTo || state.whisperPartner) && "whisper"].filter(Boolean)
+    const order = ["say", "general", "trade", "lfg", "bg", state.battleground.camp && "team", state.party && "party", state.guild && "guild", (whisperTo || state.whisperPartner) && "whisper"].filter(Boolean)
     setChannel(order[(order.indexOf(channel) + 1) % order.length])
   }
   function whisperWith(name) {
@@ -265,6 +266,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     }
     else if (text && globalByKey.has(channel)) onChannelChat?.(globalByKey.get(channel)?.target, text)
     else if (text && channel === "whisper") onWhisper(whisperTo, text)
+    else if (text && channel === "team") onTeamChat?.(text)
     else if (text && channel === "party") onPartyChat(text)
     else if (text && channel === "guild") onGuildChat?.(text)
     else if (text) onChat(text)
@@ -354,7 +356,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
       node.append(...lineParts(entry.parts, onItemLink))
       return node
     }
-    write(node, entry.channel === "broadcast" ? `${ui.chat.broadcast}: ` : entry.channel === "party" ? `[${ui.chat.party}] ` : entry.channel === "guild" ? `[${ui.chat.guild}] ` : "", entry.text)
+    write(node, entry.channel === "broadcast" ? `${ui.chat.broadcast}: ` : entry.channel === "team" ? `[${ui.chat.team}] ` : entry.channel === "party" ? `[${ui.chat.party}] ` : entry.channel === "guild" ? `[${ui.chat.guild}] ` : "", entry.text)
     return node
   }
   function redraw() {
@@ -594,6 +596,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   state.on("chat", entry => entry && addLine(entry))
   state.on("party", () => { if (!state.party && channel === "party") setChannel("say") })
   state.on("guild", () => { if (!state.guild && channel === "guild") setChannel("say") })
+  state.on("battleground", () => { if (!state.battleground.camp && channel === "team") setChannel("say") })
   state.on("progress", renderProgress)
   state.on("instance", renderInstance)
 
@@ -603,6 +606,13 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     linkItem,
     // Sends a line as if it had been typed in the chat box (Alt+1 to Alt+0, client/emotions.mjs).
     send: text => { if (text?.trim()) sendLine(text.trim()) },
+    // /battlechat: what is typed goes to one's battleground team, or to everyone near again. Says which it is now, or
+    // nothing without a team.
+    toggleTeamChat() {
+      if (!state.battleground.camp) return undefined
+      setChannel(channel === "team" ? "say" : "team")
+      return channel === "team"
+    },
     // Chooses the whisper channel for one player and puts the cursor in the chat box.
     whisperTo(name) {
       if (chatCollapsed) setChatCollapsed(false)

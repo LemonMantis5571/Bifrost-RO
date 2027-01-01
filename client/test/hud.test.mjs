@@ -32,7 +32,7 @@ function game(t) {
   const locale = { jobName: () => "Novice", mapName: map => map, warps: () => [], status: id => ({ id, name: "" }), item: id => ({ id, name: `Item ${id}` }), prepareItems: async () => {} }
   const hud = createHud(new Node("div"), {
     state, scene: { actors: new Map() }, locale, assets: { image: async () => undefined }, windows: {}, questTracker: undefined, expTracker: undefined,
-    onChat: told("say"), onPartyChat: told("party"), onGuildChat: told("guild"), onChannelChat: told("channel"), onWhisper: told("whisper"),
+    onChat: told("say"), onTeamChat: told("team"), onPartyChat: told("party"), onGuildChat: told("guild"), onChannelChat: told("channel"), onWhisper: told("whisper"),
     onSlash: line => { sent.push(["slash", line]); return line === "/sit" }, onWalk: told("walk"), onProgressDone: told("progressDone"),
     onItemLink: told("link"),
   })
@@ -45,7 +45,7 @@ function game(t) {
   const lines = () => part("chat-log").children.map(says)
   const tab = name => part("tabs").children.find(node => node.dataset.tab === name).click()
   const party = () => state.apply({ type: "party", name: "Fruits", members: [{ accountId: me, name: "Lemon", map: "prontera", online: true }] })
-  return { state, sent, input, type, key, part, lines, tab, party }
+  return { state, sent, hud, input, type, key, part, lines, tab, party }
 }
 
 test("a typed line goes where it says: a whisper, a channel, the party, a command, or everyone near", t => {
@@ -93,6 +93,26 @@ test("Tab goes to the party's chat, and leaving the party brings the next line b
   for (let i = 0; i < 5; i++) key("Tab")
   type("around again")
   assert.deepEqual(sent, [["party", "for the party"], ["say", "for everyone"], ["say", "around again"]])
+})
+
+test("/battlechat and Tab reach one's own team, and only for as long as there is one", t => {
+  const { state, sent, hud, type, key, lines, tab } = game(t)
+  assert.equal(hud.toggleTeamChat(), undefined, "without a battleground there is no team to talk to")
+  type("hello")
+  state.apply({ type: "camp", id: me, name: "Lemon", camp: 1 })
+  assert.equal(hud.toggleTeamChat(), true)
+  type("flag is up")
+  assert.equal(hud.toggleTeamChat(), false)
+  for (let i = 0; i < 5; i++) key("Tab")
+  type("wait for me")
+  state.apply({ type: "camp", id: me, name: "Lemon", camp: 0 })
+  type("good game")
+  assert.deepEqual(sent, [["say", "hello"], ["team", "flag is up"], ["team", "wait for me"], ["say", "good game"]])
+
+  state.apply({ type: "teamChat", accountId: 9, text: "Mint : left side" })
+  state.apply({ type: "chat", text: "Poring : hi", id: 9 })
+  tab("bg")
+  assert.deepEqual(lines(), [`[${ui.chat.team}] Mint : left side`])
 })
 
 test("a tab shows only its own lines, and a click on a whisper answers the one who wrote it", t => {

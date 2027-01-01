@@ -698,6 +698,16 @@ export function partyChat(name, message) {
   return bytes
 }
 
+// CZ_BATTLEFIELD_CHAT (0x02db, rAthena clif_parse_BattleChat): says something to one's own battleground team.
+export function teamChat(name, message) {
+  const body = latin1(`${name} : ${message}`)
+  if (body.length > 200) throw new Error("Chat messages are limited to 200 characters.")
+  const bytes = packet(0x02db, 5 + body.length)
+  view(bytes).setUint16(2, bytes.length, true)
+  bytes.set(body, 4)
+  return bytes
+}
+
 // ---- quests ----
 
 // CZ_ACTIVE_QUEST (0x02b6): puts a quest on hold (false) or takes it up again (true).

@@ -284,6 +284,12 @@ export function createCommands({
         tell(next ? ui.weather.on : ui.weather.off)
         return true
       }
+      // The original client's battlefield chat: what is typed next goes to one's own team.
+      case "battlechat": {
+        const on = game.hud.toggleTeamChat()
+        tell(on === undefined ? ui.battleground.noTeam : on ? ui.battleground.teamChatOn : ui.battleground.teamChatOff)
+        return true
+      }
       case "q":
         if (state.chatRoom) session.chatRoomLeave()
         else tell(ui.chatRoom.none)

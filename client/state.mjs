@@ -880,6 +880,9 @@ export class GameState {
       case "partyChat":
         this.addChat({ channel: "party", text: event.text, id: event.accountId })
         return true
+      case "teamChat":
+        this.addChat({ channel: "team", text: event.text, id: event.accountId })
+        return true
       // ---- the skill bar ----
       case "hotkeys":
         if (event.tab !== 0) return false

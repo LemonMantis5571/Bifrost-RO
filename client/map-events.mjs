@@ -1054,6 +1054,9 @@ export function decodeMapPacket(id, bytes) {
     // bg_id) a character nearby fights for; 0 when it left the battleground.
     case 0x02dd:
       return { type: "camp", id: data.getUint32(2, true), name: text(bytes, 6, 30), camp: data.getUint16(30, true) }
+    // ZC_BATTLEFIELD_CHAT (0x02dc, clif_bg_message): <account>.L <name>.24B <"name : message">, to the speaker's team only.
+    case 0x02dc:
+      return { type: "teamChat", accountId: data.getUint32(4, true), text: text(bytes, 32) }
     // ZC_BATTLEFIELD_NOTIFY_POINT (0x02de): the two teams' scores (KVM: how many of each team are still standing).
     case 0x02de:
       return { type: "battlegroundScore", lion: data.getUint16(2, true), eagle: data.getUint16(4, true) }

@@ -12,7 +12,7 @@ import {
   mapReady, mapTick, npcChoose, npcClick, npcClose, npcNext, npcNumber, npcText, partyChat, partyCreate, partyDelegateLeader, partyExpel, partyInvite, partyRefuse,
   partyLeave, partyOption, partyReply, pickUpItem, progressDone, raiseSkill, raiseStat, readCharacters, readMapServer, rememberWarp, requestAction, requestName, restart,
   selectCharacter, selectWarp, sendEmote, setHotkey, shopBuy, shopClose, shopDeal, shopSell, stringAt, tradeAdd, tradeCancel, tradeCommit, tradeLock,
-  takeOff, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
+  takeOff, teamChat, tradeReply, tradeRequest, unequipItem, useItem, useSkillAt, useSkillOn, view, walkTo,
   storageClose, storagePut, storageTake, storageToCart, vendingBrowse, vendingBuy, vendingCancel, vendingClose, vendingOpen, whisper,
 } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
@@ -239,6 +239,8 @@ export class GameSession {
   partyRefuse(refuse) { return this.#act(() => partyRefuse(refuse)) }
   partyExpel(accountId, characterName) { return this.#act(() => partyExpel(accountId, characterName)) }
   partySay(name, message) { return this.#act(() => partyChat(name, message)) }
+  // To one's own team in a battleground.
+  teamSay(name, message) { return this.#act(() => teamChat(name, message)) }
   // Quests: put on hold, or taken up again.
   questActive(questId, active) { return this.#act(() => questActive(questId, active)) }
   // Guilds.

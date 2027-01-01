@@ -450,6 +450,7 @@ async function start() {
     // @commands too: rAthena's SC_NOCHAT takes battle_config.manner_system as its first value, whose
     // MANNER_NOCOMMAND bit (on by default) makes is_atcommand drop them.
     onChat: text => unmuted() && session.say(state.self.name, text),
+    onTeamChat: text => unmuted() && session.teamSay(state.self.name, text),
     onPartyChat: text => unmuted() && session.partySay(state.self.name, text),
     onGuildChat: text => unmuted() && session.guildSay(state.self.name, text),
     onChannelChat: (target, text) => session.channelSay(target, text),
