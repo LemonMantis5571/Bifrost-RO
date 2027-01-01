@@ -493,6 +493,22 @@ test("what an emitter gives off can be stretched, and lie on the ground", () => 
   assert.deepEqual([0, 1, 2].map(axis => size(axis)(wall)), [0, 20, 20])
 })
 
+test("a wind is rings that turn, slope down and out, and come and go", () => {
+  const wind = { picture: "cloud11.tga", blend: [5, 2], color: [40, 40, 40], most: 200, rings: 7, radius: 10, height: 12, thick: 4, speed: 90, arc: 200, turn: [0, 0, 0] }
+  const { at } = placed(2343, { table: { winds: [wind] } })
+  assert.equal(at(0).length, 0)
+  const pieces = at(100)
+  assert.equal(pieces.length, 140)
+  assert.ok(pieces.every(({ color }) => Math.abs(color[3] * 255 - 100) < 1))
+  const [{ corners }] = pieces
+  assert.ok(Math.abs(Math.hypot(corners[6], corners[8]) * 5 - 10) < 1e-9 && Math.abs(Math.hypot(corners[0], corners[2]) * 5 - 14) < 1e-9)
+  assert.deepEqual([corners[1], corners[7]].map(up => Math.round(up * 5) + 0), [-4, 0])
+  assert.ok(Math.abs(pieces.at(-1).corners[7] * 5 - 12) < 1e-9)
+  assert.ok(Math.abs(at(300)[0].color[3] * 255 - 100) < 1, "on its way out")
+  const later = at(304)[0].corners
+  assert.ok(Math.abs(later[6] - at(300)[0].corners[6]) < 1e-6)
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)

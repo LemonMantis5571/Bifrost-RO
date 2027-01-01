@@ -18,8 +18,9 @@ const entries = table => {
 }
 
 /**
- * The emitters of every map whose script the install has: map -> { styles, emitters }, where `emitters` has the number of its style
- * for each emitter of the map in the order of the .rsw, or null for one that draws nothing. `read(name)` gives a file's bytes and
+ * The emitters of every map whose script the install has: map -> { styles, emitters, winds? }, where `emitters` has the number of its
+ * style for each emitter of the map in the order of the .rsw, or null for one that draws nothing, and `winds` what its winds look
+ * like, likewise. `read(name)` gives a file's bytes and
  * `known` has the names of the install's files in lower case.
  */
 export async function buildEmitters({ read, known, log }) {
@@ -58,7 +59,16 @@ export async function buildEmitters({ read, known, log }) {
       if (!numbers.has(key)) numbers.set(key, styles.push(style) - 1)
       return numbers.get(key)
     })
-    if (styles.length) maps[map] = { styles, emitters }
+    const winds = Array.from(table("windEffectInfo"), entry => {
+      const picture = entry && pictureOf(entry.texture)
+      if (!picture) return null
+      const [most, ...color] = entry.color
+      return {
+        picture, blend: blend(entry.srcMode, entry.destMode), color, most, rings: entry.particleNum, radius: entry.radius, height: entry.height,
+        thick: entry.thickness, speed: entry.speed, arc: entry.fullAngle, turn: [entry.rotateVector[0], 0, entry.rotateVector[1]],
+      }
+    })
+    if (styles.length || winds.length) maps[map] = { styles, emitters, ...(winds.length ? { winds } : {}) }
   }
   return maps
 }

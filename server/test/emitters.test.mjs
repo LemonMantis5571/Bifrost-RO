@@ -37,6 +37,16 @@ test("a picture can have another shape and be turned", async () => {
   assert.ok(!("shape" in facing) && !("turn" in facing))
 })
 
+test("a map's winds are told apart from its emitters", async () => {
+  const wind = `{ ["pos"] = { 1, 2, 3 }, ["particleNum"] = 7, ["color"] = { 200, 40, 50, 60 }, ["radius"] = 0, ["thickness"] = 4, ["height"] = 2, ["speed"] = 4,
+    ["fullAngle"] = 200, ["rotateVector"] = { 10, 20 }, ["srcMode"] = 5, ["destMode"] = 7, ["texture"] = [[effect\\smoke1.bmp]] }`
+  const { maps } = await built({ ra_temple: `_ra_temple_windEffectInfo = { [0] = ${wind} }` })
+  assert.deepEqual(maps.ra_temple, {
+    styles: [], emitters: [],
+    winds: [{ picture: "smoke1.bmp", blend: [5, 2], color: [40, 50, 60], most: 200, rings: 7, radius: 0, height: 2, thick: 4, speed: 4, arc: 200, turn: [10, 0, 20] }],
+  })
+})
+
 test("an instance's script leaves the @ out of its names, and one that cannot be read is told of and passed over", async () => {
   const { maps, logged } = await built({ "1@tower": `_1tower_emitterInfo = { [0] = ${emitter("smoke2.bmp")} }`, geffen: "_geffen_effect_version = 2" })
   assert.deepEqual(Object.keys(maps), ["1@tower"])
