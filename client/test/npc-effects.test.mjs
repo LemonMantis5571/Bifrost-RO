@@ -54,6 +54,7 @@ const drawn = {
   7: [[0, heal]],
   12: [[0, "effect/ef_beginspell"]],
   16: [[0, "effect/ef_bash"]],
+  20: [[0, "effect/assasin_enchantpoison"], [0, "effect/ef_poisonattack"]],
   21: [[0, "effect/ef_detoxication"]],
   32: [[0, "effect/ef_napalmbeat"]],
   36: [],

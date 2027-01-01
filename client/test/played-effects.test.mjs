@@ -454,6 +454,16 @@ test("the smoke of a dragon is a single puff", () => {
   for (let seed = 0; seed < 10; seed++) assert.equal(played(373, { random: seeded(seed) }).at(10).length, 1)
 })
 
+test("a poison attack is a purple light every five ticks, two to seven units beside the character", () => {
+  const { at } = played(20)
+  assert.deepEqual([0, 20, 60, 90].map(ticks => at(ticks).length), [1, 5, 8, 2])
+  assert.deepEqual(textures(at(20)), ["particle3"])
+  for (const { anchor: [x, y, z] } of at(50)) {
+    const out = Math.hypot(x, z) * 5
+    assert.ok(out > 1.99 && out < 7.01 && y > 0)
+  }
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

@@ -17,4 +17,12 @@ export const puffs = {
   44: built({ lasts: 50 }, random => Array.from({ length: 1 + below(random, 4) }, () => chimney(random, 50))),
   // EF_DRAGONSMOKE
   373: built({ lasts: 50 }, random => [chimney(random, 50)]),
+  // EF_PATTACK: every five ticks a purple light beside it that rises and turns, as long as it has time to end.
+  20: built({ lasts: 100 }, random => Array.from({ length: 13 }, (_, index) => {
+    const around = turned(below(random, 360)), out = below(random, 6) + 2, speed = (below(random, 30) + 30) / 100
+    return {
+      sort: "drift", picture: "particle3", begins: index * 5, lasts: 40, alpha: 0, gains: 25.4, fades: 32,
+      look: { from: [Math.sin(around) * out, 0, Math.cos(around) * out], way: [0, 1, 0], speed: [speed, -speed / 80], size: (below(random, 50) + 40) / 100, roll: [0, 3] },
+    }
+  })),
 }
