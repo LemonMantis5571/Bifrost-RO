@@ -626,6 +626,16 @@ test("the trail of a Frost Diver is a spike a tick, from behind the character", 
   assert.equal(at(42).length, 0)
 })
 
+test("the rings of Ganbantein are white, spread as they lean over and are gone in half a second", () => {
+  const { at } = played(223)
+  assert.deepEqual(textures(at(5)), ["ring_white.tga"])
+  near(footOf(at(0)), 4.3)
+  near(footOf(at(20)), 4 + 0.3 * 21)
+  assert.ok(topOf(at(9)) < 15 * 1.15)
+  assert.deepEqual([at(0), at(9), at(10), at(33)].map(alphaOf), [20, 200, 192, 8])
+  assert.equal(at(34).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

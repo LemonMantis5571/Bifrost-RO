@@ -365,6 +365,7 @@ export const skillEffects = {
   479: { target: "energycoat", element: "neutral", sound: `${fx}ef_glasswall` }, // Full Chemical Protection
   480: { projectile: "projectile_shield_chain", hitBuiltin: "hit_asura", sound: `${fx}cru_shield boomerang`, noGenericHit: true }, // Shield Chain
   482: { self: "concentration", element: "neutral", sound: `${fx}ef_beginspell` }, // Double Casting
+  483: { groundShows: 223 }, // Ganbantein
   484: { element: "ghost", sound: `${fx}earth_quake`, area: true }, // Gravitational Field
   486: { self: "twohand", sound: `${fx}black_overthrust` }, // Maximum Over Thrust
   488: { perform: true, sound: `${fx}${cgHermode}` }, // Wand of Hermode
@@ -721,6 +722,7 @@ export const specialEffects = {
   216: { builtin: "blooddrain", sound: `${fx}ef_hit4` }, // EF_BLOODDRAIN
   217: { builtin: "energydrain", sound: `${fx}ef_soulstrike` }, // EF_ENERGYDRAIN
   220: { builtin: "powerup", sound: `${fx}ef_endure` }, // EF_POTION_BERSERK
+  223: { drawn: true, sound: `${fx}ef_firewall` }, // EF_GANBANTEIN
   224: { builtin: "wind_arcs", sound: "_heal_effect" }, // EF_WIND
   225: { drawn: true }, // EF_VOLCANO
   226: { builtin: "grandcross", sound: `${fx}cru_grand cross`, quake: 0.3 }, // EF_GRANDCROSS

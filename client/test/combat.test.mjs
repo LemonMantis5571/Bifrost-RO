@@ -1514,3 +1514,11 @@ test("Plant Cultivation shows a white circle about the Creator, not where the pl
   scene.handle({ type: "groundSkill", skill: 491, source: 2, level: 1, x: 5, y: 5 }, 100)
   assert.deepEqual([shown, sounds], [[[58, 2]], ["effect/ef_beginspell.wav"]])
 })
+
+test("Ganbantein shows its rings on the cell it is aimed at", t => {
+  const { scene, sounds } = skillScene(t)
+  const places = []
+  scene.playedEffects.play = (id, place, { on }) => places.push([id, on, place(0)[0], place(0)[2]])
+  scene.handle({ type: "groundSkill", skill: 483, source: 1, level: 1, x: 5, y: 7 }, 100)
+  assert.deepEqual([places, sounds], [[[223, undefined, 5.5, -7.5]], ["effect/ef_firewall.wav"]])
+})

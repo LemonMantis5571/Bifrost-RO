@@ -107,6 +107,20 @@ function shell(brush, at, heading, down, spin, alpha) {
   }
 }
 
+// Four rings that turn, spread and lean over, until they fade: they brighten for ten ticks and then lose `fades` of it a tick.
+/** @returns {import("../ticked-effect.mjs").Kind} */
+const bursting = ({ picture, tall, lean, fades }) => ({
+  lasts: 11 + 200 / fades,
+  pictures: [picture],
+  draw(brush, { at }, state, ticks) {
+    const tick = Math.floor(ticks) + 1
+    for (const nth of [0, 1, 2, 3]) {
+      const high = tall * (1 + 0.15 * sine(nth * 90 + tick)), alpha = 20 * Math.min(10, tick) - fades * Math.max(0, tick - 10)
+      leaning(brush, picture, at, { angle: nth * 90 + 5 * tick, out: nth + 1 + 0.3 * tick, lean: Math.max(40, lean - tick), height: edge => high * sine(edge * 9), color: [255, 255, 255, alpha] })
+    }
+  },
+})
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -177,18 +191,10 @@ export const crowns = {
       })
     },
   },
-  // EF_VOLCANO: four rings of fire that turn, spread and lean over, until they fade.
-  225: {
-    lasts: 111,
-    pictures: ["ring_red.tga"],
-    draw(brush, { at }, state, ticks) {
-      const tick = Math.floor(ticks) + 1
-      for (const nth of [0, 1, 2, 3]) {
-        const tall = 25 * (1 + 0.15 * sine(nth * 90 + tick)), alpha = 20 * Math.min(10, tick) - 2 * Math.max(0, tick - 10)
-        leaning(brush, "ring_red.tga", at, { angle: nth * 90 + 5 * tick, out: nth + 1 + 0.3 * tick, lean: Math.max(40, 80 - tick), height: edge => tall * sine(edge * 9), color: [255, 255, 255, alpha] })
-      }
-    },
-  },
+  // EF_VOLCANO: rings of fire.
+  225: bursting({ picture: "ring_red.tga", tall: 25, lean: 80, fades: 2 }),
+  // EF_GANBANTEIN, where Ganbantein clears the ground of spells.
+  223: bursting({ picture: "ring_white.tga", tall: 15, lean: 70, fades: 8 }),
   // EF_LEVEL99: three bands that turn, each faster than the one inside, for as long as the character is there.
   200: {
     pictures: ["ring_blue.tga"],
