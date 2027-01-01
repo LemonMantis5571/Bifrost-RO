@@ -401,6 +401,12 @@ test("the flame of a torch burns over a character as large as it is drawn, witho
   assert.equal(at(251).length, 0)
 })
 
+test("the bubbles of an NPC are one of four films", () => {
+  const names = new Set(Array.from({ length: 20 }, (_, seed) => played(109, { random: seeded(seed) }).at(5)[0].texture))
+  assert.ok(names.size > 1)
+  for (const name of names) assert.match(name, /^bubble[1-4]$/)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
