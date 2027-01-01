@@ -65,9 +65,10 @@ export class Brush {
     if (alpha > 0) this.square(file, at, size, { angle, color: [...sum, 255] })
   }
 
-  // One picture of an effect sprite, in its own colours. `frame` goes round when the sprite has fewer.
-  sprite(name, at, { frame, action = 0, scale = 1, alpha = 255, angle = 0 }) {
-    if (alpha > 0) this.#effects.sprite(this.#over, name, at, this.camera, { frame, action, scale, alpha: alpha / 255, angle })
+  // One picture of an effect sprite, in its own colours, or with `plain` in none but `alpha`. `frame` goes round when the
+  // sprite has fewer.
+  sprite(name, at, { frame, action = 0, scale = 1, alpha = 255, angle = 0, plain = false }) {
+    if (alpha > 0) this.#effects.sprite(this.#over, name, at, this.camera, { frame, action, scale, alpha: alpha / 255, angle, plain })
   }
 }
 

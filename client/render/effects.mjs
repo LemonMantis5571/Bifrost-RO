@@ -683,8 +683,8 @@ export class Effects {
 
   // One picture of an effect sprite for the effects of a map, added to `quads`. It stands in the world at its own depth, so
   // a wall in front of it hides it.
-  sprite(quads, name, at, camera, { frame, action = 0, scale = 1, alpha = 1, angle = 0 }) {
-    this.#emitEffectSprite(quads, name, at, camera, 0, scale, [1, 1, 1, alpha], { action, frame, rotation: angle, normal: true, flat: true })
+  sprite(quads, name, at, camera, { frame, action = 0, scale = 1, alpha = 1, angle = 0, plain = false }) {
+    this.#emitEffectSprite(quads, name, at, camera, 0, scale, [1, 1, 1, alpha], { action, frame, rotation: angle, normal: true, flat: true, evenly: plain })
   }
 
   // One run through an action of an effect sprite ("sprite:<name>", or "sprite:<name>:<action>" for another action

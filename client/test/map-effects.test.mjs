@@ -14,21 +14,25 @@ const camera = (x = 0, z = 0) => ({ target: [x, 0, z], view: [1, 0, 0, 0, 0, 1, 
 // One effect at the middle of the world, unless `more` says otherwise. `at(ticks)` gives what is drawn so many ticks after
 // the map was entered, and `random` always gives the same number.
 function placed(id, more = {}, random = () => 0) {
+  const used = new Set()
   const effects = {
-    picture: file => file,
-    sprite: (quads, name, at, view, look) => quads.push({ texture: name, anchor: at, ...look }),
+    picture: file => { used.add(`texture/effect/${file}`); return file },
+    sprite: (quads, name, at, view, look) => { used.add(`sprite/\uC774\uD329\uD2B8/${name}.spr`); quads.push({ texture: name, anchor: at, ...look }) },
   }
   const map = new MapEffects(effects, { random })
   map.place([{ id, position: [0, 0, 0], delay: 9999999, params: [0, 0, 0, 0], ...more }])
-  return { map, at: (ticks, view = camera()) => map.quads(view, 1000 + (ticks && ticks * tick + justAfter)) }
+  return { map, used, at: (ticks, view = camera()) => map.quads(view, 1000 + (ticks && ticks * tick + justAfter)) }
 }
 
 const installed = process.env.BIFROST_GAME_ASSETS
-test("the install has every picture the map effects are drawn with", { skip: !installed }, async () => {
+test("the install has every picture and sprite the map effects are drawn with", { skip: !installed }, async () => {
   const source = await openAssets(installed)
   try {
-    for (const [id, kind] of Object.entries(mapEffects)) {
-      for (const file of kind.pictures ?? []) assert.ok(await source.read(`data/texture/effect/${file}`), `${file} of effect ${id}`)
+    for (const id of Object.keys(mapEffects).map(Number)) {
+      const { at, used } = placed(id, { delay: 100 }, Math.random)
+      for (let tick = 0; tick < 300; tick++) at(tick)
+      assert.ok(used.size, `effect ${id} draws something`)
+      for (const file of used) assert.ok(await source.read(`data/${file}`), `${file} of effect ${id}`)
     }
   } finally {
     await source.close()
@@ -91,6 +95,25 @@ test("smoke begins after fifty ticks, rises above its chimney, fades and starts 
   assert.ok(old[0].anchor[1] > young[0].anchor[1] && young[0].anchor[1] > 9 / 5)
   assert.ok(old[0].alpha < young[0].alpha)
   assert.ok(run(105)[0].anchor[1] < old[0].anchor[1], "it starts at the chimney again")
+})
+
+test("a firefly is lit at a time of its own, flies about its spot and glimmers", () => {
+  const fixed = placed(45, { delay: 200 }, () => 0.5)
+  assert.equal(fixed.at(0).length + fixed.at(99).length, 0, "half its delay has still to pass")
+  assert.equal(fixed.at(100).length + fixed.at(102).length, 1)
+  const numbers = [0, 0]
+  const { at } = placed(45, {}, () => numbers.shift() ?? Math.random())
+  const alphas = [], far = []
+  for (let tick = 0; tick < 140; tick++) {
+    const [spark] = at(tick)
+    alphas.push(spark ? Math.round(spark.alpha * 255) : 0)
+    if (spark) far.push(Math.hypot(...spark.anchor))
+  }
+  assert.ok(Math.max(...alphas.slice(0, 40)) <= 80)
+  assert.ok(Math.max(...alphas.slice(41, 100)) > 120 && Math.max(...alphas) <= 200)
+  assert.ok(Math.max(...alphas.slice(101)) <= 80)
+  assert.ok(far.every(distance => distance < 18), "no more than half a unit a tick from where it began")
+  assert.equal(at(141).length, 0)
 })
 
 test("a map that is left takes its effects along", () => {

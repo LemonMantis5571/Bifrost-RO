@@ -8,6 +8,7 @@
 // Sizes are in the client's units, five to a cell, and times in its ticks, 60 a second.
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { Brush } from "./map-effects/brush.mjs"
+import { fireflies } from "./map-effects/fireflies.mjs"
 import { flames } from "./map-effects/flames.mjs"
 import { smoke } from "./map-effects/smoke.mjs"
 
@@ -15,6 +16,7 @@ import { smoke } from "./map-effects/smoke.mjs"
  * @typedef {{ at: number[], params: number[], delay: number }} Spot  where one stands, in world units, and its settings
  * @typedef {object} Kind  one kind of map effect
  * @property {number} [lasts]  how many ticks one is there; its spot lights the next one every `delay` ticks. Without it one stays.
+ * @property {boolean} [scattered]  each spot keeps its own time, so that they do not all light up together
  * @property {string[]} [pictures]  the install's effect pictures it draws, loaded as soon as one is lit
  * @property {(spot: Spot, random: () => number) => any} [light]  what a new one has to remember
  * @property {(state: any, random: () => number, tick: number) => void} [step]  one tick of what wanders about
@@ -22,7 +24,7 @@ import { smoke } from "./map-effects/smoke.mjs"
  */
 
 /** The effects by the number a map gives them, which are those of rAthena's e_effect (src/map/script.hpp). @type {Record<number, Kind>} */
-export const mapEffects = { ...flames, ...smoke }
+export const mapEffects = { ...flames, ...smoke, ...fireflies }
 
 const tickMs = 1000 / 60
 // The original client lights an effect when the player is within 130 units of it. One that stays is put out a little farther
@@ -47,7 +49,7 @@ export class MapEffects {
   // The effects of the map just entered, as its .rsw lists them. Those Bifrost has no drawing for are left out.
   place(placed) {
     this.#spots = placed.filter(effect => mapEffects[effect.id]).map(effect => ({
-      kind: mapEffects[effect.id], spot: { at: effect.position, params: effect.params, delay: effect.delay }, lit: [], next: undefined,
+      kind: mapEffects[effect.id], spot: { at: effect.position, params: effect.params, delay: effect.delay }, lit: [], every: 0, next: undefined,
     }))
   }
 
@@ -72,10 +74,13 @@ export class MapEffects {
     entry.lit = entry.lit.filter(one => now - one.since < kind.lasts * tickMs)
     if (away >= reach) return
     // The spots of a map do not all light up in the same moment.
-    entry.next ??= now + Math.floor(this.#random() * 24) * tickMs
+    if (entry.next === undefined) {
+      entry.every = Math.max(1, kind.scattered ? spot.delay * (0.95 + this.#random() * 0.1) : spot.delay)
+      entry.next = now + Math.floor(this.#random() * (kind.scattered ? entry.every : 24)) * tickMs
+    }
     if (now < entry.next || entry.lit.length >= mostAtOnce) return
     this.#light(entry, now)
-    entry.next = now + Math.max(1, spot.delay) * tickMs
+    entry.next = now + entry.every * tickMs
   }
 
   // Everything the map's effects draw in this frame, for EffectRenderer.draw.
