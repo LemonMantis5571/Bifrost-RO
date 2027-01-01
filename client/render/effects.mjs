@@ -263,6 +263,22 @@ function makeTexture(gl, size, paint) {
   return textureFromRgba(gl, new Uint8Array(data.buffer), size, size, { repeat: false })
 }
 
+// Words in white with a dark edge, as large as they need: { texture, aspect }, where `aspect` is the width over the height.
+function wordsTexture(gl, words) {
+  const high = 64
+  const canvas = new OffscreenCanvas(1, high)
+  const context = canvas.getContext("2d")
+  const font = `italic 700 42px "Comic Sans MS", "Segoe Print", cursive`
+  context.font = font
+  // Setting the width empties the canvas and forgets the font.
+  const wide = canvas.width = Math.min(2048, Math.ceil(context.measureText(words).width) + 24)
+  Object.assign(context, { font, textAlign: "center", textBaseline: "middle", lineJoin: "round", lineWidth: 7, strokeStyle: "rgba(20, 16, 24, 0.85)", fillStyle: "white" })
+  context.strokeText(words, wide / 2, high / 2)
+  context.fillText(words, wide / 2, high / 2)
+  const { data } = context.getImageData(0, 0, wide, high)
+  return { texture: textureFromRgba(gl, new Uint8Array(data.buffer), wide, high, { repeat: false }), aspect: wide / high }
+}
+
 function paintCircle(context, size) {
   const c = size / 2
   context.translate(c, c)
@@ -564,7 +580,10 @@ export class Effects {
     this.files.clear()
     this.textures.clear()
     this.effectSprites.clear()
-    for (const effect of this.playing) if (effect.kind === "str") this.#ready(effect)
+    for (const effect of this.playing) {
+      if (effect.kind === "str") this.#ready(effect)
+      else if (effect.kind === "writing") effect.paint()
+    }
   }
 
   #ready(effect) {
@@ -876,6 +895,30 @@ export class Effects {
     return { stop: () => { effect.done = true } }
   }
 
+  // Words written on the ground (a Rogue's Graffiti), from west to east with their middle on `cell`, until stop() is
+  // called. The game writes them in its program and no picture of it is in the install, so the hand is Bifrost's.
+  // `ground(x, y)` gives the world point of a place on the map, in cells.
+  writing(ground, cell, words, { start = performance.now() } = {}) {
+    const effect = { kind: "writing", at: () => effect.points[0], points: undefined, picture: undefined, lay: undefined, paint: undefined, start, done: false }
+    effect.lay = () => {
+      // Long words are written smaller, so that they never run over more than six cells.
+      const wide = Math.min(6, 0.95 * effect.picture.aspect), high = wide / effect.picture.aspect
+      const parts = Math.ceil(wide)
+      effect.points = []
+      for (let i = 0; i <= parts; i++) for (const y of [high / 2, -high / 2]) effect.points.push(ground(cell.x + 0.5 + wide * (i / parts - 0.5), cell.y + 0.5 + y))
+    }
+    effect.paint = () => { effect.picture = wordsTexture(this.gl, words) }
+    effect.paint()
+    effect.lay()
+    this.playing.push(effect)
+    return {
+      stop: () => {
+        if (!effect.done) this.gl.deleteTexture(effect.picture.texture)
+        effect.done = true
+      },
+    }
+  }
+
   // The game's lock-on mark (lockon128.tga) at the feet of whoever a skill is being cast at: it closes in
   // from fifteen cells across to three, turns, and flashes red. `ground(x, z)` gives the height of the
   // ground at a world point.
@@ -1073,6 +1116,7 @@ export class Effects {
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
       else if (effect.kind === "aura") this.#auraQuads(effect, origin, now, quads)
       else if (effect.kind === "target") this.#targetQuads(effect, now, quads)
+      else if (effect.kind === "writing") this.#writingQuads(effect, quads)
       else if (effect.kind === "lockon") this.#lockOnQuads(effect, origin, now, quads)
     }
     if (clarity === "clean" && quads.length > 0) {
@@ -3084,6 +3128,19 @@ export class Effects {
           corners: order.flatMap(([cx, cy]) => point(cx, cy)), uvs: order.flatMap(([cx, cy]) => uvAt(cx, cy)),
         })
       }
+    }
+  }
+
+  // One piece a cell wide after another, so that the words follow the ground.
+  #writingQuads({ points, picture }, quads) {
+    const parts = points.length / 2 - 1
+    for (let i = 0; i < parts; i++) {
+      const left = i / parts, right = (i + 1) / parts
+      const [northWest, southWest, northEast, southEast] = points.slice(i * 2, i * 2 + 4)
+      quads.push({
+        texture: picture.texture, anchor: northWest, flat: true, blend: [5, 6], color: [1, 1, 1, 0.92], glow: false, underfoot: true,
+        corners: [...northWest, ...northEast, ...southWest, ...southEast], uvs: [left, 0, right, 0, left, 1, right, 1],
+      })
     }
   }
 

@@ -772,6 +772,7 @@ export const unitEffects = {
   0xad: performance(328, "lens_g.bmp", [0.11, 1, 0.45, 0.12]),
   0xae: performance(329, "heart_2.bmp", [0.99, 0.44, 0.4, 0.12]),
   0xaf: performance(330, "safeline.bmp", [1, 0.5, 0.72, 0.12]),
+  0xb0: { writing: true }, // Graffiti: the Rogue's own words (ZC_SKILL_ENTRY2)
   0xb1: { builtin: "demonstration_cell" }, // Demonstration
   0xb3: performance(0, "cross_old.bmp", [1, 1, 1, 0.05]), // Gospel
   0xb4: { builtin: "basilica_cell" },

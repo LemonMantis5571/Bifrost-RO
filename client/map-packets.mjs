@@ -132,6 +132,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x099a, 9], // RequestUnequipItemStatusPacket
   [0x099b, 8], // MapTypePacket
   [0x099f, 22], // ZC_SKILL_ENTRY4
+  [0x01c9, 97], // ZC_SKILL_ENTRY2: a skill unit with words on it (Graffiti)
   [0x09ca, 23], // NotifySkillUnitPacket
   [0x09cb, 17], // DisplaySkillEffectNoDamagePacket
   [0x09e7, 3], // NewMailStatusPacket

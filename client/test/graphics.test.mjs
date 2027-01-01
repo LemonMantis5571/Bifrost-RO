@@ -2,6 +2,8 @@
 // different characters have been seen. The Scene is the real one; the browser is a counting stand-in.
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { decodeMapPacket } from "../map-events.mjs"
+import { lengths } from "../protocol.mjs"
 import { Scene } from "../render/scene.mjs"
 import { createCostumes } from "../render/costumes.mjs"
 import { Glow } from "../render/glow.mjs"
@@ -298,6 +300,46 @@ test("what the server tells of before the new map's ground is read stands on tha
   const [early, late] = [...scene.skillModels].map(({ batches: [entry] }) => standing.get(entry.batch))
   assert.equal(early, late, "a trap that was there first stands where a later one does")
   assert.ok(Math.abs(early - 10) < 1, `the trap stands at ${early}`)
+})
+
+test("a Rogue's Graffiti lies on the ground as it was written, and is gone with its skill", async t => {
+  const { scene, textures, enter } = world(t, { files: land("plain", 2) })
+  await enter("plain")
+  await settle()
+  const before = textures.size
+  // ZC_SKILL_ENTRY2 as clif_graffiti fills it in.
+  const bytes = new Uint8Array(97), data = new DataView(bytes.buffer)
+  data.setUint16(0, 0x01c9, true)
+  data.setUint32(2, 30, true)
+  data.setUint32(6, 5, true)
+  data.setUint16(10, 3, true)
+  data.setUint16(12, 2, true)
+  bytes.set([0xb0, 1, 1], 14)
+  bytes.set(text("I was here", 80), 17)
+  const event = decodeMapPacket(0x01c9, bytes)
+  assert.deepEqual(event, { type: "skillUnit", id: 30, creator: 5, x: 3, y: 2, unit: 0xb0, visible: true, text: "I was here" })
+  assert.equal(lengths.map.get(0x01c9), 97)
+
+  const painted = []
+  globalThis.OffscreenCanvas.prototype.getContext = () => ({
+    measureText: words => ({ width: words.length * 20 }), strokeText: noOp, fillText: words => painted.push(words),
+    getImageData: (_x, _y, width, height) => ({ data: new Uint8Array(width * height * 4) }),
+  })
+  scene.handle(event)
+  scene.handle(event) // coming back into sight
+  assert.deepEqual(painted, ["I was here"])
+  assert.equal(textures.size, before + 1)
+  const quads = scene.effects.quads(scene.camera, performance.now())
+  const xs = quads.flatMap(quad => [0, 3, 6, 9].map(at => quad.corners[at]))
+  const zs = quads.flatMap(quad => [2, 5, 8, 11].map(at => quad.corners[at]))
+  assert.ok(quads.length > 1, "in pieces, each at its own height")
+  assert.ok(quads.every(quad => Math.abs(quad.corners[1] - 2) < 0.1))
+  assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - 3.5) < 1e-6, "its middle is the middle of the cell")
+  assert.ok(Math.abs((Math.min(...zs) + Math.max(...zs)) / 2 + 2.5) < 1e-6)
+  assert.deepEqual([quads[0].uvs[0], quads.at(-1).uvs[2]], [0, 1], "the words read from west to east")
+  scene.handle({ type: "skillUnitGone", id: 30 })
+  assert.equal(scene.effects.quads(scene.camera, performance.now()).length, 0)
+  assert.equal(textures.size, before)
 })
 
 test("choosing sharper textures while the map loads leaves nothing drawn with a texture that is gone", async t => {

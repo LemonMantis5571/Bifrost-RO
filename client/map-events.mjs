@@ -767,6 +767,12 @@ export function decodeMapPacket(id, bytes) {
         type: "skillUnit", id: data.getUint32(4, true), creator: data.getUint32(8, true), x: data.getUint16(12, true), y: data.getUint16(14, true),
         unit: data.getUint32(16, true), range: bytes[20], visible: bytes[21] === 1, level: bytes[22],
       }
+    // ZC_SKILL_ENTRY2 (0x01c9, clif_graffiti): <id>.L <creator>.L <x>.W <y>.W <unit>.B <visible>.B <has words>.B <words>.80B
+    case 0x01c9:
+      return {
+        type: "skillUnit", id: data.getUint32(2, true), creator: data.getUint32(6, true), x: data.getUint16(10, true), y: data.getUint16(12, true),
+        unit: bytes[14], visible: bytes[15] === 1, text: bytes[16] ? text(bytes, 17) : "",
+      }
     case 0x0120:
       return { type: "skillUnitGone", id: data.getUint32(2, true) }
     case 0x0117:

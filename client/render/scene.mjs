@@ -1510,7 +1510,8 @@ export class Scene {
           break
         }
         const at = this.#spot(event)
-        const effect = look.model ? this.#placeSkillModel(look.model, at)
+        const effect = look.writing ? this.effects.writing((x, y) => [x, this.#groundAt(x, -y), -y], event, event.text || " ", { start: now })
+          : look.model ? this.#placeSkillModel(look.model, at)
           : look.builtin ? this.effects.playBuiltin(look.builtin, at, { start: now, appearance: look })
           : look.loop ? this.effects.play(look.loop, at, { start: now, loop: true })
           : look.once ? this.effects.play(look.once, at, { start: now })
