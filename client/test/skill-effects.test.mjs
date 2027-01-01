@@ -66,6 +66,7 @@ const numbered = {
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   403: { selfShows: 505 }, // Memorize
+  425: { selfShows: 461 }, // Mild Wind
   431: { selfShows: [488, 543] }, // Comfort of the Sun
   432: { selfShows: [488, 543] }, // Comfort of the Moon
   433: { selfShows: [488, 543] }, // Comfort of the Stars
@@ -98,6 +99,7 @@ test("a skill shows the numbered effects of the original client", () => {
 
 // What a skill sounds like, where its effects do not say it already.
 const heard = {
+  425: "effect/t_\uBC14\uB78C\uBC29\uCD9C", // Mild Wind
   434: "effect/t_\uB4F1\uB85D", // Hatred of the Sun, Moon and Stars
   462: "effect/priest_resurrection", // Kaizel
   464: "effect/t_\uCE58\uC789", // Kaupe

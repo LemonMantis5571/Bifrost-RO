@@ -81,6 +81,7 @@ const sgRecord = u(0x74, 0x5f, 0xb4f1, 0xb85d) // Hatred of the Sun, Moon and St
 const slRing = u(0x74, 0x5f, 0xce58, 0xc789) // Kaupe
 const slMirror = u(0x74, 0x5f, 0xb9c8, 0xbc95, 0xbc18, 0xc0ac) // Kaite
 const sgComfort = u(0x74, 0x5f, 0xc548, 0xb77d, 0xd55c, 0xb9c8, 0xbc95) // Comfort of the Sun, the Moon and the Stars
+const tkWind = u(0x74, 0x5f, 0xbc14, 0xb78c, 0xbc29, 0xcd9c) // Mild Wind
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -387,6 +388,7 @@ export const skillEffects = {
   419: { hit: "hit", sound: `${fx}${tkCounter}` }, // Counter Kick
   420: { sound: `${fx}${tkTumble}` }, // Tumbling
   421: { hit: "hit", sound: `${fx}${tkFly}` }, // Flying Kick
+  425: { selfShows: 461, sound: `${fx}${tkWind}` }, // Mild Wind
   426: { sound: `${fx}${tkJump}` }, // High Jump
   431: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Sun
   432: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Moon
@@ -827,6 +829,7 @@ export const specialEffects = {
   440: { effect: "asum", sound: `${fx}${hpAssumptio}` }, // EF_ASSUMPTIO2
   450: { builtin: "granddarkness", sound: `${fx}cru_grand cross`, quake: 0.35 }, // EF_GRANDCROSS2 (Grand Darkness)
   456: { builtin: "powerup", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_AGIUP (MVP Power Up)
+  461: { drawn: true }, // EF_STORMKICK3
   462: { drawn: true, soundsLater: [[250, `${fx}t_\uD68C\uD53C`]] }, // EF_STORMKICK4
   666: { builtin: "earthquake", sound: `${fx}earth_quake`, quake: 0.55 }, // EF_NPC_EARTHQUAKE
   668: { effect: "dragon_h", sound: `${fx}dragonfear`, quake: 0.35 }, // EF_DRAGONFEAR

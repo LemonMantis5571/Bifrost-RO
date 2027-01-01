@@ -1,6 +1,6 @@
 // The puffs of smoke that drift off from a character (client/render/played-effects.mjs).
 import { built, drawPieces } from "../pieces.mjs"
-import { below, turned } from "../brush.mjs"
+import { below, moved, turned } from "../brush.mjs"
 
 // The smoke of a chimney, as on a map (map-effects/smoke.mjs): a puff from above the character that goes up, a little to one side.
 const chimney = (random, lasts) => {
@@ -13,6 +13,23 @@ const chimney = (random, lasts) => {
 
 // A sprite that plays one of its films once, a picture every two ticks.
 const shown = (sprite, action, pictures) => ({ lasts: pictures * 2 - 2, draw: (brush, { at }, state, ticks) => brush.sprite(sprite, at, { action, frame: Math.floor(ticks / 2) + 1 }) })
+
+// A burst of four arcs of cloud about a character, one above another, that turn and open to half a circle.
+function gusts(brush, at, tick, tilts, { high, out, step }) {
+  const alpha = Math.min(11, tick) - Math.max(0, tick - 50)
+  if (alpha <= 0) return
+  tilts.forEach((tilt, nth) => {
+    const open = Math.min(180, 30 + 3 * tick), wide = Math.floor(open / 21), reach = out - step * nth + 0.1 * Math.max(0, tick - 12), up = high - 5 * nth
+    const edge = index => {
+      const turn = turned(90 * nth + 5 * tick + index * wide), far = reach + Math.cos(turned(tilt))
+      return [moved(at, Math.cos(turn) * far, up + Math.sin(turned(tilt)), Math.sin(turn) * far), moved(at, Math.cos(turn) * reach, up, Math.sin(turn) * reach)]
+    }
+    for (let index = 0; index < 21; index++) {
+      const [left, right] = [edge(index), edge(index + 1)]
+      brush.panel("cloud11.tga", [...left[0], ...right[0], ...left[1], ...right[1]], { at, color: [255, 255, 255, alpha], uvs: [index / 21, 0, (index + 1) / 21, 0, index / 21, 1, (index + 1) / 21, 1] })
+    }
+  })
+}
 
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const puffs = {
@@ -44,4 +61,22 @@ export const puffs = {
   363: shown("vallentine", 0, 34),
   // EF_VALLENTINE2: a heart without them, which beats once.
   364: shown("vallentine", 1, 15),
+  // EF_STORMKICK3: ten squares of a whirl, each lower, narrower and turned on from the one above it, and two bursts of cloud.
+  461: {
+    lasts: 100,
+    pictures: ["storm2.tga", "cloud11.tga"],
+    light: (spot, random) => ({ pace: 3 + below(random, 3), tilts: Array.from({ length: 8 }, () => 80 + below(random, 21)) }),
+    draw(brush, { at }, { pace, tilts }, ticks) {
+      const tick = Math.floor(ticks) + 1, alpha = Math.min(40, tick) - Math.max(0, tick - 60)
+      for (let ring = 0, out = 40; ring < 10; ring++, out -= 2 * (2.2 - 0.2 * ring)) {
+        const corner = quarter => {
+          const turn = turned(pace * tick + 45 * ring + 90 * quarter)
+          return moved(at, Math.cos(turn) * out, 50 - 5 * ring + (quarter < 2 ? 1 : 0), Math.sin(turn) * out)
+        }
+        brush.panel("storm2.tga", [...corner(3), ...corner(2), ...corner(0), ...corner(1)], { at, color: [130, 130, 255, alpha], over: true })
+      }
+      gusts(brush, at, tick, tilts.slice(0, 4), { high: 48, out: 14, step: 2 })
+      gusts(brush, at, tick, tilts.slice(4), { high: 28, out: 6, step: 1 })
+    },
+  },
 }

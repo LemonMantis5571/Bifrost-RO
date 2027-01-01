@@ -719,6 +719,16 @@ test("the petals of Comfort open, stay a while and fade", () => {
   assert.ok(topOf(played(488).at(10)) < 10)
 })
 
+test("the whirl of Mild Wind stands over the character and is gone in a second and two thirds", () => {
+  const { at } = played(461)
+  const whirl = ticks => at(ticks).filter(quad => quad.texture === "storm2.tga")
+  assert.equal(whirl(0).length, 10)
+  assert.equal(at(30).length, 10 + 2 * 4 * 21)
+  assert.deepEqual([39, 59, 79].map(ticks => alphaOf(whirl(ticks))), [40, 40, 20])
+  near(topOf(whirl(80)), 50, 0.1)
+  assert.equal(at(99).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")
