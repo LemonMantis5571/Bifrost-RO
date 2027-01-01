@@ -23,10 +23,9 @@ There are two ways to host: the desktop app, or a terminal. Both run the same fi
 
 ### With the desktop app (beta)
 
-<p align="center">
-  <img src="docs/media/desktop-app-setup.webp" width="680" alt="The Bifrost desktop app setting up: the Docker checklist ticking off, choosing the Ragnarok Online folder, the five start steps with progress bars, then the Play screen with Share with friends turned on and a QR code">
-</p>
-<p align="center"><sub>Setting up with the desktop app, from the Docker checklist to playing. Recorded in an earlier version: the steps are the same, and the window now has a sidebar.</sub></p>
+https://github.com/user-attachments/assets/8fca8cb2-4ca0-446a-825c-94434d22791d
+
+<p align="center"><sub>The whole setup in two minutes, from the download to the first monster (captions, no sound). Filmed on Linux with version 0.11.18. The steps are the same on Windows and macOS, and the video says what differs there.</sub></p>
 
 1. Download the file for your computer from the [latest release](https://github.com/LemonMantis5571/Bifrost-RO/releases/latest):
 
