@@ -407,6 +407,10 @@ test("the bubbles of an NPC are one of four films", () => {
   for (const name of names) assert.match(name, /^bubble[1-4]$/)
 })
 
+test("the gas of an NPC is the film of the Ant Hell", () => {
+  assert.deepEqual(textures(played(110).at(5)), ["gaspush"])
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

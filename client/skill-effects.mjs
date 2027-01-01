@@ -647,6 +647,7 @@ export const specialEffects = {
   107: { effect: "claymore", drop: 0, sound: `${fx}hunter_claymoretrap` }, // EF_CLAYMORE
   108: { effect: "freezing", drop: 0, sound: `${fx}hunter_freezingtrap` }, // EF_FREEZING
   109: { drawn: true }, // EF_BUBBLE
+  110: { drawn: true }, // EF_GASPUSH
   112: { effect: "kyrie", sound: `${fx}priest_kyrie_eleison_a` }, // EF_KYRIE
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
   120: { hidesFor: 4170, sound: `${fx}assasin_cloaking` }, // EF_CLOAKING
