@@ -637,6 +637,7 @@ export const specialEffects = {
   116: { effect: "icecrash", sound: `${fx}wizard_waterball_chulung` }, // EF_WATERBALL
   120: { hidesFor: 4170, sound: `${fx}assasin_cloaking` }, // EF_CLOAKING
   121: { drawn: true, sound: `${fx}ef_stonecurse` }, // EF_SONICBLOW
+  122: { drawn: true, sound: `${fx}assasin_sonicblow` }, // EF_SONICBLOWHIT
   124: { effect: "venomdust", drop: 0, sound: `${fx}assasin_poisonreact` }, // EF_VENOMDUST
   125: { builtin: "enchant_poison", sound: `${fx}ef_detoxication` }, // EF_ENCHANTPOISON
   126: { effect: "poisonreact", sound: `${fx}assasin_poisonreact` }, // EF_POISONREACT

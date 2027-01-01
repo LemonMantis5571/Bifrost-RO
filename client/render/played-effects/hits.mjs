@@ -46,4 +46,9 @@ export const hits = {
     const side = turned(below(random, 360)), out = below(random, 50) + 10, size = [below(random, 40) + 20]
     return { sort: "picture", begins, lasts: 16, alpha: 0, gains: 25.4, east: Math.sin(side) * out, up: 20 + Math.cos(side) * out, look: { pictures: explosion, every: 2, wide: size, high: size } }
   })),
+  // EF_SONICBLOWHIT: a red cone, somewhere before it.
+  122: built({ lasts: 13, pictures: ["magic_red.tga"] }, (random, heading) => [{
+    sort: "band", picture: "magic_red.tga", lasts: 12, fades: 6, east: Math.floor((below(random, 10) + 1) / 4), up: 11 - Math.floor((below(random, 20) + 1) / 2),
+    look: { inner: [4], outer: [7], height: [3.5], rise: [2, 0.4, -0.2 / 12], tilt: [-90, heading, 0] },
+  }]),
 }
