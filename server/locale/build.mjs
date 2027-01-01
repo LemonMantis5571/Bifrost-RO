@@ -53,6 +53,9 @@
 //   worldmap.json      { image, fields: [{ map, box: [x1, y1, x2, y2], levels }], dungeons: [{ box, levels, maps: [{ map,
 //                      levels }] }] }  where each map lies on the World Map picture (worldmap.mjs); absent when the
 //                      install lacks the client's worldviewdata tables
+//   emitters/<map>.json  { styles: [{ picture, blend, color, most, rate, life, size, spread, from, to, pull, speed }], emitters: [style
+//                      number | null] }  what each particle emitter of the map gives off, in the order of its .rsw
+//                      (emitters.mjs); only for maps whose effect script the install has
 //   leveling.json      { monsters: { "<id>": { name, level, hp, baseExp, jobExp, element, elementLevel, race, size,
 //                      aggressive } }, spots: [{ map, kind, monsters: [[id, count]], route: [{ by, to }]] }  where to
 //                      level, from the server's Pre-Renewal spawn scripts and mob_db (leveling.mjs); empty when the
@@ -83,8 +86,9 @@ import { buildWarps } from "./warps.mjs"
 import { readGarmentLayers } from "./garment-layers.mjs"
 import { readLayerPriority } from "./layer-priority.mjs"
 import { buildWorldMap } from "./worldmap.mjs"
+import { buildEmitters } from "./emitters.mjs"
 
-export const localeVersion = 17
+export const localeVersion = 18
 
 const localeCodeDirs = [path.dirname(fileURLToPath(import.meta.url)), path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "lua")]
 
@@ -390,6 +394,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = (..._) => 
   const setup = JSON.parse(await readFile(path.join(rathenaDir, "conf", "bifrost.json"), "utf8").catch(() => "{}"))
   const server = { storages: Number.isInteger(setup.storages) && setup.storages >= 1 ? setup.storages : 1 }
   const warps = await buildWarps({ rathenaDir })
+  const emitters = await buildEmitters({ read: name => tryRead(assets, name), known, log })
   const leveling = await loadLeveling({ rathenaDir, mobDb, names: mobById, warps })
 
   // --- quests ----------------------------------------------------------------------------------
@@ -456,6 +461,9 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = (..._) => 
   await write("quests.json", quests)
   await write("status.json", status)
 
+  await rm(path.join(outDir, "emitters"), { recursive: true, force: true })
+  for (const [map, given] of Object.entries(emitters)) await write(`emitters/${map}.json`, given)
+
   await rm(path.join(outDir, "items"), { recursive: true, force: true })
   const chunks = new Map()
   for (const item of items.values()) {
@@ -508,6 +516,7 @@ export async function buildLocale({ assets, rathenaDir, outDir, log = (..._) => 
       music: count(sound.music),
       skillEffects: count(skillEffects),
       warpMaps: count(warps),
+      emitterMaps: count(emitters),
       worldMapFields: worldMap?.fields.length ?? 0,
       levelingSpots: leveling.spots.length,
       quests: count(quests),
