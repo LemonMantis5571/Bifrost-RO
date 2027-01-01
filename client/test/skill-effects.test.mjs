@@ -95,6 +95,7 @@ const numbered = {
   693: { targetShows: 699 }, // Party Flee
   1002: { selfShows: 599 }, // Shrink
   8004: { selfShows: 505 }, // Mental Change
+  8012: { targetShows: 567 }, // S.B.R.44
 }
 
 test("a skill shows the numbered effects of the original client", () => {

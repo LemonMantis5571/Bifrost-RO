@@ -38,6 +38,7 @@ const films = {
   256: ["enc_ice", [10, "_enemy_hit_wind1"]],
   258: ["enc_earth", [10, "_enemy_hit_wind1"]],
   372: ["devil"],
+  567: ["moonlight_3", [0, "effect/h_moonlight_3"]],
   568: ["h_levelup", [0, "levelup"]],
   608: ["cook_suc", [45, heal]],
   609: ["cook_fail", [50, "caramel_die"]],

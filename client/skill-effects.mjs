@@ -587,6 +587,7 @@ export const skillEffects = {
   8009: { hitBuiltin: "hit_asura", sound: `${fx}ef_hit5` }, // Moonlight (Filir)
   8010: { selfBuiltin: "incagi", element: "wind", sound: `${fx}ef_incagility` }, // Fleeting Move (Filir)
   8011: { selfBuiltin: "incagi", element: "wind", sound: `${fx}ef_incagility` }, // Accelerated Flight (Filir)
+  8012: { targetShows: 567 }, // S.B.R.44
   8013: { targetBuiltin: "bolt_fire", hit: "firehit1", element: "fire", sound: `${fx}ef_firearrow` }, // Caprice (Vanilmirth)
   8014: { targetBuiltin: "heal", element: "holy", sound: "_heal_effect" }, // Chaotic Blessings (Vanilmirth)
 }
@@ -808,6 +809,7 @@ export const specialEffects = {
   543: { drawn: true }, // EF_HATED
   561: { drawn: true }, // EF_BIG_PORTAL
   563: { quake: 0.25, quakeFor: 1667 }, // EF_SCREEN_QUAKE: twenty jolts, five ticks apart
+  567: { effect: "moonlight_3", sound: `${fx}h_moonlight_3` }, // EF_HFLIMOON3
   568: { effect: "h_levelup", drop: 0, sound: "levelup" }, // EF_HO_UP
   590: { drawn: true }, // EF_KAIZEL
   599: { tint: { color: [250, 250, 100], after: 83, lasts: 350, every: 2 }, soundsLater: [[83, `${fx}ef_beginspell`]] }, // EF_SHRINK
