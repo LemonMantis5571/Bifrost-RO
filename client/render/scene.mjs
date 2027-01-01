@@ -1329,6 +1329,7 @@ export class Scene {
         }
         if (effect?.targetBuiltin && target && (!effect.selfBuiltin || target !== source)) playBuiltin(effect.bySize?.find(([least]) => event.amount >= least)?.[1] ?? effect.targetBuiltin, this.#follow(target))
         if (effect?.self && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) this.effects.play(effect.self, this.#follow(source), { start: now, drop: effect.drop })
+        if (source) this.#showNumbered(effect?.selfShows, { actor: source }, now)
         if (target) this.#showNumbered(effect?.targetShows, { actor: target }, now)
         if (effect?.later && (target ?? source)) this.#afterwards(effect.later, target ?? source, now)
         if (effect?.selfBuiltin && source && this.#onceFx(`fx:${event.source}:${effect.selfBuiltin}`, now, 240)) {

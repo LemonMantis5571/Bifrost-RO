@@ -636,6 +636,16 @@ test("the rings of Ganbantein are white, spread as they lean over and are gone i
   assert.equal(at(34).length, 0)
 })
 
+test("bubbles surround a character for two seconds, drawn as they are and once more as light", () => {
+  const { at } = played(843)
+  assert.deepEqual([0, 1, 26].map(ticks => textures(at(ticks))[0]), ["W_bubble02.tga", "W_bubble03.tga", "W_bubble01.tga"])
+  assert.equal(at(40).length, 160)
+  assert.deepEqual(new Set(at(40).map(({ blend }) => blend[1])), new Set([2, 6]))
+  assert.deepEqual([at(0), at(29), at(73), at(100)].map(alphaOf), [6, 180, 180, 72])
+  near(topOf(at(40)), 26.6, 0.1)
+  assert.equal(at(120).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

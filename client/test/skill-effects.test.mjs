@@ -47,6 +47,7 @@ test("a mercenary's skills look and sound as a player's do", () => {
 const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   483: { groundShows: 223 }, // Ganbantein
+  487: { selfShows: 843 }, // Longing for Freedom
   491: { selfShows: 58 }, // Plant Cultivation
 }
 
@@ -56,4 +57,13 @@ test("a skill shows the numbered effects of the original client", () => {
     assert.deepEqual({ selfShows, targetShows, groundShows }, { selfShows: undefined, targetShows: undefined, groundShows: undefined, ...shows }, `skill ${skill}`)
     for (const id of Object.values(shows).flat()) assert.ok(specialEffects[id], `effect ${id}`)
   }
+})
+
+// What a skill sounds like, where its effects do not say it already.
+const heard = {
+  487: "effect/ac_concentration", // Longing for Freedom
+}
+
+test("a skill has the sound of the original client", () => {
+  for (const [skill, sound] of Object.entries(heard)) assert.equal(skillLook(Number(skill))?.sound, sound, `skill ${skill}`)
 })

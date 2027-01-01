@@ -1,6 +1,6 @@
 // The rings of light about a character that lean outwards: those of a cast, of a teleport and of a portal
 // (client/render/played-effects.mjs).
-import { below, moved, turned } from "../brush.mjs"
+import { below, moved, numbered, turned } from "../brush.mjs"
 
 const sine = degrees => Math.sin(turned(degrees)), cosine = degrees => Math.cos(turned(degrees))
 
@@ -121,6 +121,26 @@ const bursting = ({ picture, tall, lean, fades }) => ({
   },
 })
 
+// The swirl of a song: four bands of a film of bubbles that turn about the character, each leaning farther out than the one before. They rise
+// and sink a little, two of them faster, and fade after two seconds. The original client draws each in its own colours and then once more as
+// light in `color`, which is `times` as bright.
+const bubbles = numbered("W_bubble", 27, "tga")
+const swirling = [{ from: 180, lean: 75 }, { from: 270, lean: 63 }, { from: 0, lean: 52 }, { from: 90, lean: 40 }]
+/** @returns {import("../ticked-effect.mjs").Kind} */
+const swirl = ({ color = [255, 255, 255], times = 2 } = {}) => ({
+  lasts: 120,
+  pictures: bubbles,
+  draw(brush, { at }, state, ticks) {
+    const tick = Math.floor(ticks) + 1, alpha = 3 * Math.min(30, tick) - 2 * Math.max(0, tick - 74)
+    swirling.forEach(({ from, lean }, index) => {
+      const angle = from + 3 * tick, wave = 0.3 * sine((index < 2 ? tick : 2 * tick) + index * 90)
+      const shape = { angle, out: 4.3 + sine(angle), lean, height: edge => 23 * (1 + wave * sine(edge * 9)) }
+      leaning(brush, bubbles[tick % 27], at, { ...shape, color: [255, 255, 255, alpha] })
+      leaning(brush, bubbles[tick % 27], at, { ...shape, color: [...color, Math.min(255, alpha * times)], added: true })
+    })
+  },
+})
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -236,4 +256,6 @@ export const crowns = {
       })
     },
   },
+  // EF_BEGINSPELL_N6
+  843: swirl(),
 }

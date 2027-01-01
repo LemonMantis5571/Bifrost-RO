@@ -368,6 +368,7 @@ export const skillEffects = {
   483: { groundShows: 223 }, // Ganbantein
   484: { element: "ghost", sound: `${fx}earth_quake`, area: true }, // Gravitational Field
   486: { self: "twohand", sound: `${fx}black_overthrust` }, // Maximum Over Thrust
+  487: { selfShows: 843, sound: `${fx}ac_concentration` }, // Longing for Freedom
   488: { perform: true, sound: `${fx}${cgHermode}` }, // Wand of Hermode
   489: { target: "unlucky", sound: `${fx}unlucky` }, // Tarot Card of Fate
   490: { hit: "firehit2", element: "fire", sound: `${fx}ef_fireball` }, // Acid Demonstration
@@ -805,6 +806,7 @@ export const specialEffects = {
   670: { effect: "dfear", sound: `${fx}dragonfear` }, // EF_WIDECONFUSE
   677: { effect: "cwound", sound: `${fx}wideb` }, // EF_CRITICALWOUND
   709: { effect: "pokjuk_jap", drop: 0 }, // EF_POK_JAP
+  843: { drawn: true, sound: `${fx}ef_beginspell` }, // EF_BEGINSPELL_N6
   1031: { effect: "invincibleoff2", sound: `${fx}sage_spell breake` }, // EF_INVINCIBLEOFF2
 }
 
