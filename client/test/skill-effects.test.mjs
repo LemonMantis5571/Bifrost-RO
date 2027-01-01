@@ -48,6 +48,7 @@ const numbered = {
   88: { targetShows: 28 }, // Frost Nova
   149: { targetShows: 310 }, // Sand Attack
   317: { selfShows: 843 }, // Dissonance
+  320: { selfShows: 840 }, // Assassin Cross of Sunset
   321: { selfShows: 843 }, // A Poem of Bragi
   325: { selfShows: 843 }, // Ugly Dance
   330: { selfShows: 840 }, // Service for You
