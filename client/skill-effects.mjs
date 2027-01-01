@@ -841,6 +841,7 @@ const likePlayers = {
   8236: 76, // Lex Divina
   8238: 73, // Kyrie Eleison
   8239: 34, // Blessing
+  8240: 29, // Increase AGI
 }
 
 /** How a skill looks and sounds: the table above first, then what the game files have. */
