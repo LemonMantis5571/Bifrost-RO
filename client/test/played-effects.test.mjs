@@ -87,6 +87,19 @@ test("a hit throws its ring and two of its four sparks the way the character fac
   }
 })
 
+test("a critical hit bursts into eight streaks all around, which grow longer and thinner", () => {
+  const { at } = played(1)
+  const streaks = at(4)
+  assert.deepEqual([streaks.length, ...textures(streaks)], [8, "lens1.tga", "lens2.tga"])
+  const sides = streaks.map(quad => [middle(quad)[0] > 0, middle(quad)[1] > 20 / 7].join())
+  assert.equal(new Set(sides).size, 4, "to every side")
+  const size = ({ corners: [x, y, z, x2, y2, z2, x3, y3, z3] }) => [Math.hypot(x2 - x, y2 - y, z2 - z), Math.hypot(x3 - x, y3 - y, z3 - z)]
+  const [[wide, long], [wideLater, longLater]] = [size(at(1)[0]), size(at(7)[0])]
+  assert.ok(wideLater < wide && longLater > long)
+  assert.ok(at(1)[0].color[3] < at(7)[0].color[3], "they brighten at first")
+  assert.equal(at(30).length, 0)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

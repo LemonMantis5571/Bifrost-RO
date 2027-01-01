@@ -8,9 +8,10 @@
 import { Brush } from "./brush.mjs"
 import { drawOne, lightOne, tickMs } from "./ticked-effect.mjs"
 import { sparks } from "./map-effects/sparks.mjs"
+import { hits } from "./played-effects/hits.mjs"
 
 /** The effects by their number in rAthena's e_effect (src/map/script.hpp). Some a map places as well. @type {Record<number, import("./ticked-effect.mjs").Kind>} */
-export const playedEffects = { 0: sparks[0] }
+export const playedEffects = { 0: sparks[0], ...hits }
 
 export class PlayedEffects {
   #brush

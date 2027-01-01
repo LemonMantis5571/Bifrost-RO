@@ -43,12 +43,25 @@ const films = {
   609: ["cook_fail", [50, "caramel_die"]],
 }
 
+// What the sounds of the effects are that Bifrost draws itself (client/test/played-effects.test.mjs).
+const drawn = {
+  1: [[0, "effect/ef_hit2"]],
+}
+
+const heardOf = look => [...(look.sound ? [[0, look.sound]] : []), ...(look.soundsLater ?? [])].map(([ms, sound]) => [Math.round(ms * 60 / 1000), sound])
+
+test("an effect that is drawn has its sounds on time", () => {
+  for (const [id, heard] of Object.entries(drawn)) {
+    assert.ok(specialEffects[id]?.drawn, `effect ${id}`)
+    assert.deepEqual(heardOf(specialEffects[id]), heard, `the sounds of effect ${id}`)
+  }
+})
+
 test("an effect with a file of its own plays it, and its sounds on time", () => {
   for (const [id, [effect, ...heard]] of Object.entries(films)) {
     const look = specialEffects[id]
     assert.equal(look?.effect, effect, `effect ${id}`)
-    const sounds = [...(look.sound ? [[0, look.sound]] : []), ...(look.soundsLater ?? [])].map(([ms, sound]) => [Math.round(ms * 60 / 1000), sound])
-    assert.deepEqual(sounds, heard, `the sounds of effect ${id}`)
+    assert.deepEqual(heardOf(look), heard, `the sounds of effect ${id}`)
   }
 })
 
@@ -58,7 +71,8 @@ test("the install has those files and sounds", { skip: gameRoot ? false : "BIFRO
   const assets = await openAssets(gameRoot)
   try {
     const known = new Set(assets.names())
-    const files = Object.values(films).flatMap(([effect, ...heard]) => [`data/texture/effect/${effect}.str`, ...heard.map(([, sound]) => soundPath(`${sound}.wav`))])
+    const sounds = [...Object.values(films).flatMap(([, ...heard]) => heard), ...Object.values(drawn).flat()].map(([, sound]) => soundPath(`${sound}.wav`))
+    const files = [...Object.values(films).map(([effect]) => `data/texture/effect/${effect}.str`), ...sounds]
     assert.deepEqual(files.filter(file => !known.has(file)), [])
   } finally {
     await assets.close()
