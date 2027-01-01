@@ -1379,33 +1379,7 @@ export class Scene {
       case "specialEffect": {
         const actor = this.actors.get(event.id)
         const unit = actor ? undefined : (this.units.get(event.id) ?? this.unitAnchors?.get(event.id))
-        const look = specialEffects[event.effect]
-        if ((!actor && !unit) || !look) break
-        if (look.size) {
-          actor?.resize(look.size, now, look.sizeFor)
-          break
-        }
-        if (look.option) {
-          if (actor && !(actor.option & look.option)) this.#showOptionEffect(actor, look.option, now, true, 12200)
-          break
-        }
-        const chosenEffect = Array.isArray(look.effect) ? look.effect[Math.floor(Math.random() * look.effect.length)] : look.effect
-        const fxKey = look.builtin ?? (Array.isArray(look.effect) ? look.effect[0] : look.effect) ?? (look.drawn && event.effect)
-        if (fxKey && !this.#onceFx(`fx:${event.id}:${fxKey}`, now, 240)) break
-        const anchor = actor ? this.#follow(actor) : this.#spot(unit)
-        const soundAt = actor ?? this.#worldOf(unit)
-        const onLand = look.landSounds && (time => this.#sound(`${look.landSounds[Math.floor(Math.random() * look.landSounds.length)]}.wav`, soundAt, time))
-        if (look.builtin) this.effects.playBuiltin(look.builtin, anchor, { start: now, onLand })
-        if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now, drop: look.drop })
-        // Sprite files number the directions from the south by the west (actor.mjs), 45 degrees each.
-        if (look.drawn) this.playedEffects.play(event.effect, anchor, { start: now, heading: 180 + 45 * (actor?.direction ?? 0), on: actor })
-        if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
-        if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
-        if (look.later && actor) this.#afterwards(look.later, actor, now)
-        for (const [after, sound] of look.soundsLater ?? []) this.later.push({ at: now + after, run: time => this.#sound(`${sound}.wav`, soundAt, time) })
-        if (look.quake && look.quakeAt) this.later.push({ at: now + look.quakeAt, run: time => this.camera.shake(look.quake, 380, time) })
-        else if (look.quake) this.camera.shake(look.quake, look.quakeFor ?? 380, now)
-        if (look.sound) this.#sound(`${look.sound}.wav`, soundAt, now)
+        if (actor || unit) this.#showSpecial(event.effect, { actor, cell: unit, key: event.id }, now)
         break
       }
       case "mvp": {
@@ -1925,6 +1899,38 @@ export class Scene {
         batches.push(this.#addBatch(world, { ...group, positions }, paths[group.textureIndex], textures[group.textureIndex], { lightmapped: false }))
       }
     }).catch(error => console.warn(`Skipped skill model ${file}: ${error.message}`))
+  }
+
+  // Shows an effect by its number (specialEffects in skill-effects.mjs): on a character, or on a cell. `key` is whose it is, so that the same one
+  // is not shown twice at the same time.
+  #showSpecial(id, { actor = undefined, cell = undefined, key = actor?.id }, now) {
+    const look = specialEffects[id]
+    if (!look) return
+    if (look.size) {
+      actor?.resize(look.size, now, look.sizeFor)
+      return
+    }
+    if (look.option) {
+      if (actor && !(actor.option & look.option)) this.#showOptionEffect(actor, look.option, now, true, 12200)
+      return
+    }
+    const chosenEffect = Array.isArray(look.effect) ? look.effect[Math.floor(Math.random() * look.effect.length)] : look.effect
+    const fxKey = look.builtin ?? (Array.isArray(look.effect) ? look.effect[0] : look.effect) ?? (look.drawn && id)
+    if (fxKey && !this.#onceFx(`fx:${key}:${fxKey}`, now, 240)) return
+    const anchor = actor ? this.#follow(actor) : this.#spot(cell)
+    const soundAt = actor ?? this.#worldOf(cell)
+    const onLand = look.landSounds && (time => this.#sound(`${look.landSounds[Math.floor(Math.random() * look.landSounds.length)]}.wav`, soundAt, time))
+    if (look.builtin) this.effects.playBuiltin(look.builtin, anchor, { start: now, onLand })
+    if (chosenEffect) this.effects.play(chosenEffect, anchor, { start: now, drop: look.drop })
+    // Sprite files number the directions from the south by the west (actor.mjs), 45 degrees each.
+    if (look.drawn) this.playedEffects.play(id, anchor, { start: now, heading: 180 + 45 * (actor?.direction ?? 0), on: actor })
+    if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
+    if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
+    if (look.later && actor) this.#afterwards(look.later, actor, now)
+    for (const [after, sound] of look.soundsLater ?? []) this.later.push({ at: now + after, run: time => this.#sound(`${sound}.wav`, soundAt, time) })
+    if (look.quake && look.quakeAt) this.later.push({ at: now + look.quakeAt, run: time => this.camera.shake(look.quake, 380, time) })
+    else if (look.quake) this.camera.shake(look.quake, look.quakeFor ?? 380, now)
+    if (look.sound) this.#sound(`${look.sound}.wav`, soundAt, now)
   }
 
   #showOptionEffect(actor, flag, now, audible, duration) {
