@@ -810,8 +810,18 @@ export function useGameEffects(table) {
   found = table ?? {}
 }
 
+// The skills of a mercenary that are a player's under another number. The original client shows both alike, as roBrowserLegacy
+// has it (src/DB/Skills/SkillEffect.js, its MS_, MA_, ML_ and MER_ skills).
+/** @type {Record<number, number>} */
+const likePlayers = {
+  8201: 5, // Bash
+}
+
 /** How a skill looks and sounds: the table above first, then what the game files have. */
-export const skillLook = skill => skillEffects[skill] ?? found[skill]
+export function skillLook(skill) {
+  const known = likePlayers[skill] ?? skill
+  return skillEffects[known] ?? found[known]
+}
 
 /** The sound file of a skill under data/wav/, if it has one. */
 export const skillSound = skill => (skillLook(skill)?.sound ? `${skillLook(skill).sound}.wav` : undefined)

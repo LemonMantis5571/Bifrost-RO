@@ -1,0 +1,16 @@
+// How skills look and sound (client/skill-effects.mjs): which share the look of another, and what the original client shows.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { skillLook } from "../skill-effects.mjs"
+
+// A mercenary's skills, each with the player's skill it looks and sounds like.
+const alike = [
+  [8201, 5], // Bash
+]
+
+test("a mercenary's skills look and sound as a player's do", () => {
+  for (const [mercenary, player] of alike) {
+    assert.ok(skillLook(player), `${player} shows something`)
+    assert.equal(skillLook(mercenary), skillLook(player), `${mercenary} is ${player}`)
+  }
+})
