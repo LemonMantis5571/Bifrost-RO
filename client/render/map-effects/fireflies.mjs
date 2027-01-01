@@ -38,6 +38,9 @@ const swarm = color => ({
   },
 })
 
+// How long the light that bobs is there before it starts again at its spot.
+const bobs = 3000
+
 /** @type {Record<number, import("../map-effects.mjs").Kind>} */
 export const fireflies = {
   // EF_FIREFLY, the sparks of Byalan's second floor, the sewers and many caves. One flies off from near its spot, turns this way
@@ -74,6 +77,21 @@ export const fireflies = {
   713: swarm([250, 250, 10]),
   // EF_YELLOWFLY3, which is white, over Eclage and the fields of the Laphine.
   946: swarm([250, 250, 250]),
+  // EF_YELLOWFLY2, one light that only goes up and down and blinks often.
+  714: {
+    pictures: [light],
+    light: (spot, random) => ({ up: 0, toUp: wanderer(random), brightness: 0, blinks: 0, age: 0 }),
+    step(one, random) {
+      if (one.brightness < full) one.brightness++
+      wander(one.toUp, random, 3, 2)
+      one.up -= sway(one.toUp) * 0.03
+      if (++one.age <= bobs) blink(one, below(random, 20) === 0)
+      else if ((one.brightness -= 2) <= 1) Object.assign(one, { up: 0, age: 0 })
+    },
+    draw(brush, { at }, { up, brightness }) {
+      brush.square(light, moved(at, 0, up), 2.4, { color: [250, 250, 10, brightness * 2] })
+    },
+  },
   // END
 }
 

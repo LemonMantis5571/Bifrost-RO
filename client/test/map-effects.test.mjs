@@ -142,6 +142,17 @@ test("the lights of the Laphine are white", () => {
   assert.ok(at(20).every(({ color: [red, green, blue] }) => red === green && green === blue && red > 0.9))
 })
 
+test("a single light only goes up and down, and starts again at its spot after 3000 ticks", () => {
+  const { at } = placed(714, {}, seeded(3))
+  const heights = []
+  for (let tick = 0; tick <= 3200; tick++) for (const { anchor } of at(tick)) {
+    assert.deepEqual([anchor[0], Math.abs(anchor[2])], [0, 0])
+    heights.push(anchor[1])
+  }
+  assert.ok(heights.length > 1000 && Math.max(...heights) - Math.min(...heights) > 0.2)
+  assert.ok(Math.abs(heights.at(-1)) < 0.6, "it is near its spot again")
+})
+
 test("a map that is left takes its effects along", () => {
   const { map, at } = placed(47)
   assert.equal(at(0).length, 1)
