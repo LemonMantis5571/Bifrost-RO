@@ -319,6 +319,9 @@ test("the pillars differ in width and colour", () => {
 })
 
 test("the portal of Juperos opens, and its rings fade after 1400 ticks", () => {
+  const gate = placed(562)
+  gate.at(0)
+  assert.equal(gate.at(5000).length, 140, "the gate's do not")
   const { at } = placed(561)
   const count = (ticks, picture) => at(ticks).filter(({ texture }) => texture === picture).length
   assert.equal(at(0).length, 0)

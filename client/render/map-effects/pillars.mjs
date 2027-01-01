@@ -58,5 +58,7 @@ export const pillars = {
   260: pillar({ picture: "ring_red.tga", color: [255, 100, 100] }),
   // EF_BIG_PORTAL, whose rings fade after 1400 ticks.
   561: portal(1400),
+  // EF_BIG_PORTAL2, whose rings stay.
+  562: portal(Infinity),
   // END
 }
