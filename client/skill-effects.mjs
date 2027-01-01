@@ -80,6 +80,7 @@ const slMagic = u(0x74, 0x5f, 0xb9c8, 0xbc95) // Es-skills
 const sgRecord = u(0x74, 0x5f, 0xb4f1, 0xb85d) // Hatred of the Sun, Moon and Stars
 const slRing = u(0x74, 0x5f, 0xce58, 0xc789) // Kaupe
 const slMirror = u(0x74, 0x5f, 0xb9c8, 0xbc95, 0xbc18, 0xc0ac) // Kaite
+const sgComfort = u(0x74, 0x5f, 0xc548, 0xb77d, 0xd55c, 0xb9c8, 0xbc95) // Comfort of the Sun, the Moon and the Stars
 const slSpirit = u(0x74, 0x5f, 0xc601, 0xd63c) // Soul Linker Spirit
 const njDodge1 = u(0x74, 0x5f, 0xd68c, 0xd53c) // Cicada Skin Shed
 const njDodge2 = u(0x74, 0x5f, 0xd68c, 0xd53c, 0x32) // Mirror Image
@@ -387,6 +388,9 @@ export const skillEffects = {
   420: { sound: `${fx}${tkTumble}` }, // Tumbling
   421: { hit: "hit", sound: `${fx}${tkFly}` }, // Flying Kick
   426: { sound: `${fx}${tkJump}` }, // High Jump
+  431: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Sun
+  432: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Moon
+  433: { selfShows: [488, 543], element: "neutral" }, // Comfort of the Stars
   434: { targetShows: 543, sound: `${fx}${sgRecord}` }, // Hatred of the Sun, Moon and Stars
   445: { target: "gloria", element: "holy", sound: `${fx}${slSpirit}` }, // Alchemist Spirit
   446: { targetBuiltin: "heal", sound: "_heal_effect" }, // Aid Berserk Potion: as Aid Potion
@@ -777,6 +781,7 @@ export const specialEffects = {
   406: { effect: strSoulBurn }, // EF_SOULBURN
   407: { builtin: "soul_change", sound: `${fx}${pfSoulChange}` }, // EF_SOULCHANGE
   474: { builtin: "white_pulse", sound: `${fx}${lkAuraBlade}` }, // EF_AURABLADE2
+  488: { drawn: true, edgeFor: 6667, soundsLater: [[83, `${fx}${sgComfort}`]] }, // EF_FLOWERCAST
   493: { builtin: "edp_aura", sound: `${fx}assasin_cloaking` }, // EF_EDP
   500: { tint: { color: [0, 0, 255], lasts: 517, every: 2 } }, // EF_CHEMICALBODY
   505: { tint: { color: [250, 250, 100], after: 167, lasts: 433, every: 2 }, sound: `${fx}priest_suffragium` }, // EF_MEMORIZE

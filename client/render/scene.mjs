@@ -1938,6 +1938,7 @@ export class Scene {
     if (actor && look.tint) actor.colour(look.tint, now)
     if (actor && look.hidesFor) actor.hiddenUntil = now + look.hidesFor
     if (actor && look.redFor) this.later.push({ at: now + look.redAt, run: time => { actor.redUntil = time + look.redFor; actor.redShare = 0.42; actor.edgeUntil = time + look.edgeFor } })
+    if (actor && look.edgeFor && !look.redFor) actor.edgeUntil = now + look.edgeFor
     if (look.later && actor) this.#afterwards(look.later, actor, now)
     for (const [after, sound] of look.soundsLater ?? []) this.later.push({ at: now + after, run: time => this.#sound(`${sound}.wav`, soundAt, time) })
     if (look.quake && look.quakeAt) this.later.push({ at: now + look.quakeAt, run: time => this.camera.shake(look.quake, 380, time) })

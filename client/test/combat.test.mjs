@@ -1537,3 +1537,11 @@ test("a song begins in its swirl of light, once, on whoever plays it", t => {
   scene.handle({ type: "groundSkill", skill: 321, source: 2, x: 1, y: 1 }, 101)
   assert.deepEqual(shown, [[843, 2]])
 })
+
+test("Comfort of the Sun gives the Star Gladiator a bright edge that lasts longer than its petals", t => {
+  const { scene } = skillScene(t)
+  const shown = numberedEffects(scene)
+  scene.handle({ type: "skillEffect", skill: 431, source: 1, target: 1, ok: true }, 100)
+  assert.deepEqual(shown, [[488, 1], [543, 1]])
+  assert.equal(scene.actors.get(1).edgeUntil, 100 + 6667)
+})

@@ -141,6 +141,9 @@ const swirl = ({ color = [255, 255, 255], times = 2 } = {}) => ({
   },
 })
 
+// The flower of light about a Star Gladiator: for each of its eight petals how far out it stands, how far it leans, how tall it is and where it begins.
+const petals = [[4.5, 85, 27, 0], [5, 80, 28, 90], [5.5, 70, 29, 180], [5, 75, 30, 270], [5.5, 50, 30, 90], [6, 55, 29, 180], [6.5, 65, 28, 270], [6, 60, 27, 0]]
+
 /** @type {Record<number, import("../ticked-effect.mjs").Kind>} */
 export const crowns = {
   // EF_BEGINSPELL
@@ -268,4 +271,15 @@ export const crowns = {
   844: swirl({ color: [255, 0, 255] }),
   // EF_BEGINSPELL_N8
   845: swirl({ color: [0, 255, 255] }),
+  // EF_FLOWERCAST: petals of blue light that open within a second and a half, sway and fade after two.
+  488: {
+    lasts: 205,
+    pictures: ["ring_blue.tga"],
+    draw(brush, { at }, state, ticks) {
+      const tick = Math.floor(ticks) + 1, sways = 2.5 * sine((tick % 90) * 4), alpha = 5 * Math.min(19, tick) - Math.max(0, tick - 110)
+      for (const [out, lean, tall, angle] of petals) {
+        leaning(brush, "ring_blue.tga", at, { angle, arc: 315, out, lean, height: edge => (tall + sways) * sine(edge * 9) * sine(Math.min(90, tick)), color: [...pale, alpha], added: true })
+      }
+    },
+  },
 }

@@ -708,6 +708,17 @@ test("the slashes of Kaizel run outwards and fade", () => {
   assert.equal(at(42).length, 0)
 })
 
+test("the petals of Comfort open, stay a while and fade", () => {
+  const { at } = played(488)
+  const open = at(95)
+  assert.equal(open.length, 8 * 21)
+  assert.equal(alphaOf(open), 95)
+  assert.ok(topOf(open) > 25)
+  assert.equal(alphaOf(at(159)), 45)
+  assert.equal(at(205).length, 0)
+  assert.ok(topOf(played(488).at(10)) < 10)
+})
+
 const gameRoot = process.env.BIFROST_GAME_ASSETS
 test("the install has every picture and sprite they are drawn with", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
   const { openAssets } = await import("../../server/assets.mjs")

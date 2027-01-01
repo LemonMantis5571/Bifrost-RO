@@ -66,6 +66,9 @@ const numbered = {
   329: { selfShows: 840 }, // Fortune's Kiss
   330: { selfShows: 840 }, // Service for You
   403: { selfShows: 505 }, // Memorize
+  431: { selfShows: [488, 543] }, // Comfort of the Sun
+  432: { selfShows: [488, 543] }, // Comfort of the Moon
+  433: { selfShows: [488, 543] }, // Comfort of the Stars
   434: { targetShows: 543 }, // Hatred of the Sun, Moon and Stars
   462: { targetShows: [543, 590] }, // Kaizel
   463: { targetShows: 543 }, // Kaahi
