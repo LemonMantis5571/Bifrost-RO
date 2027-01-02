@@ -6,6 +6,7 @@ import { createLinkedItems, itemDisplayName, itemLinkParts, showItemLinks } from
 import { restedShare } from "../leveling.mjs"
 import { chatLength } from "../protocol.mjs"
 import { ui } from "../strings.mjs"
+import { createTypedLines } from "../typed-lines.mjs"
 import { lineParts } from "./card-window.mjs"
 import { el } from "./dom.mjs"
 import { menuIcon } from "./icons.mjs"
@@ -210,6 +211,7 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
   const input = el("input", { type: "text", maxLength: 150, placeholder: ui.hud.chatPlaceholder, autocomplete: "off", "aria-label": ui.hud.chatPlaceholder })
   // Items added with Shift+click. Cleared when the message is sent or deleted.
   const linkedItems = createLinkedItems()
+  const typedLines = createTypedLines()
   input.addEventListener("input", () => { if (!input.value) linkedItems.clear() })
   function linkItem(item) {
     const label = ui.chat.itemLink(itemDisplayName(locale.item(item.id), item))
@@ -300,7 +302,9 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
         event.preventDefault()
         // The limit is 200 bytes, including "name : " (protocol.mjs chatMessage). Whispers and channel messages don't
         // send all of that, so the result is always within the limit.
-        sendLine(linkedItems.send(input.value.trim(), 200 - chatLength(`${state.self.name} : `)))
+        const text = input.value.trim()
+        if (text) typedLines.add({ text, items: linkedItems.items }, (a, b) => a.text === b.text)
+        sendLine(linkedItems.send(text, 200 - chatLength(`${state.self.name} : `)))
         linkedItems.clear()
         input.value = ""
         input.blur()
@@ -333,6 +337,12 @@ export function createHud(root, { state, locale, assets, windows, scene, questTr
     if (event.key === "Tab") {
       event.preventDefault()
       nextChannel()
+    }
+    const before = typedLines.take(event.key, { text: input.value, items: linkedItems.items })
+    if (before) {
+      event.preventDefault()
+      input.value = before.text
+      linkedItems.restore(before.items)
     }
   })
 

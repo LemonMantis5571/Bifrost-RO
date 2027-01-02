@@ -12,6 +12,7 @@ Object.assign(Node.prototype, {
   getContext: () => context,
   querySelector(what) { return what.startsWith(".") ? this.querySelectorAll("span").find(node => node.className === what.slice(1)) : querySelector.call(this, what) },
   maxLength: 0,
+  setRangeText(text, from, to) { this.value = this.value.slice(0, from) + text + this.value.slice(to) },
 })
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} })
 
@@ -163,4 +164,26 @@ test("an NPC's progress bar tells the server when it is full, and not when it wa
   t.mock.timers.tick(3000)
   assert.deepEqual(sent, [["progressDone"]])
   assert.equal(part("quest-progress").hidden, true)
+})
+
+test("the Up and Down keys bring back what was typed, with the items it linked to", t => {
+  const { sent, hud, input, type, key } = game(t)
+  type("hello")
+  hud.linkItem({ id: 501, count: 1, index: 2, kind: 0 })
+  type(input.value)
+  const [, linked] = sent.at(-1)
+  input.value = "half a li"
+  key("ArrowUp")
+  assert.equal(input.value.trim(), ui.chat.itemLink("Item 501"))
+  key("ArrowUp")
+  assert.equal(input.value, "hello")
+  key("ArrowUp")
+  assert.equal(input.value, "hello", "there is none before the first")
+  key("ArrowDown")
+  type(input.value)
+  assert.deepEqual(sent.at(-1), ["say", linked])
+  input.value = "half a li"
+  key("ArrowUp")
+  key("ArrowDown")
+  assert.equal(input.value, "half a li")
 })

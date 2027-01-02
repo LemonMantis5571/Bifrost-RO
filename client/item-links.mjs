@@ -102,6 +102,9 @@ export function createLinkedItems() {
   return {
     add(label, item) { linked.push({ label, item }) },
     clear() { linked = [] },
+    /** The items added so far, for a line that is brought back later, and the same again. */
+    get items() { return linked },
+    restore(items) { linked = items },
     /**
      * Returns the text to send. A name stays plain text if the player edited it, or if its link would make the message
      * longer than `room` bytes. Commands (@ii) are not changed, since they take names.
