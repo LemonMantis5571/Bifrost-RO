@@ -849,6 +849,13 @@ export class GameState {
         this.#emit("party")
         return true
       }
+      case "partyLeader": {
+        const next = this.party?.members.get(event.to)
+        if (!next) return false
+        for (const member of this.party.members.values()) member.leader = member === next
+        this.#emit("party")
+        return true
+      }
       case "partyLeave":
         // Results 2 and 3 mean leaving or expelling is not allowed on this map.
         if (event.result > 1) return false

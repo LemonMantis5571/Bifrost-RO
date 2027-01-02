@@ -596,6 +596,8 @@ export const ui = {
     left: name => `${name} left the party.`,
     expelled: name => `${name} was removed from the party.`,
     youLeft: "You left the party.",
+    newLeader: name => `${name} is the new party leader.`,
+    youLead: "You are the new party leader.",
     invitePlayer: name => `Invite ${name} to the party`,
     talk: name => `Talk to ${name}`,
     tab: "Party",

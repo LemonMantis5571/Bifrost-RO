@@ -37,6 +37,10 @@ export function createCompany({ state, toggles, game, windows, tell, questions, 
     partyOption(event) {
       if (event.expShare === 2) tell(ui.party.evenShareRefused)
     },
+    partyLeader(event) {
+      const next = state.party?.members.get(event.to)
+      if (next) tell(event.to === state.accountId ? ui.party.youLead : ui.party.newLeader(next.name))
+    },
     whisperResult(event) {
       whisperAnswered(event.result)
     },

@@ -37,6 +37,7 @@ export const mapPacketLengths = new Map([...skippedPacketLengths,
   [0x00cb, 3], // SellItemsResultPacket
   [0x0101, 6], // ZC_GROUPINFO_CHANGE (legacy party EXP share option)
   [0x07d8, 8], // ZC_PARTY_CONFIG (party EXP share and item distribution options)
+  [0x07fc, 10], // ZC_CHANGE_GROUP_MASTER: the old leader and the new one
   [0x010a, 6], // ZC_MVP_GETTING_ITEM
   [0x010b, 6], // ZC_MVP_GETTING_SPECIAL_EXP
   [0x010c, 6], // ZC_MVP (MVP banner effect & fanfare)

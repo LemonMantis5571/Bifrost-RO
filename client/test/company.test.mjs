@@ -80,3 +80,14 @@ test("a block or its end names who it was typed for", () => {
   hear({ type: "whisperBlock", result: 2 })
   assert.deepEqual(told, [ui.commands.blocked("Bob"), ui.commands.unblockedAll, ui.commands.blockFailed[2]])
 })
+
+test("everyone in the party hears who leads it now", () => {
+  const { state, told, hear } = game()
+  const change = to => { const event = { type: "partyLeader", from: 0, to }; state.apply(event); hear(event) }
+  change(me)
+  assert.deepEqual(told, [], "without a party there is nobody to lead")
+  state.apply({ type: "party", name: "Porings", members: [{ accountId: me, name: "Me", leader: true }, { accountId: 7, name: "Bob", leader: false }] })
+  change(7)
+  change(me)
+  assert.deepEqual(told, [ui.party.newLeader("Bob"), ui.party.youLead])
+})

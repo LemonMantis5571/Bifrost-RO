@@ -730,6 +730,9 @@ export function decodeMapPacket(id, bytes) {
       return { type: "partyOption", expShare: data.getUint32(2, true) }
     case 0x07d8:
       return { type: "partyOption", expShare: data.getUint32(2, true), itemPickup: bytes[6] !== 0, itemShare: bytes[7] !== 0 }
+    // ZC_CHANGE_GROUP_MASTER (clif_party_leaderchanged): the old leader, then the new one. The party's list follows it.
+    case 0x07fc:
+      return { type: "partyLeader", from: data.getUint32(2, true), to: data.getUint32(6, true) }
     // ZC_PARTY_CONFIG (0x02c9, clif_partyinvitationstate): whether the character turns down invitations to a party, on
     // entering the game and after every change.
     case 0x02c9:

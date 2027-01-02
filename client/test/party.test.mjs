@@ -156,3 +156,18 @@ test("the box that blocks invitations asks the server, and shows what the server
   state.apply(party(member(me, "Me", { leader: true })))
   assert.equal(win.root.querySelectorAll("input").some(isBox), false, "nobody invites a member of a party")
 })
+
+test("the crown moves to the new leader, and with it the leader's menu", () => {
+  const { state, row, rows, menu } = open()
+  state.apply(party(member(me, "Me", { leader: true }), member(bob, "Bob")))
+  // ZC_CHANGE_GROUP_MASTER, as clif_party_leaderchanged writes it: the old leader, then the new one.
+  assert.equal(lengths.map.get(0x07fc), 10)
+  const bytes = new Uint8Array(10)
+  new DataView(bytes.buffer).setUint16(0, 0x07fc, true)
+  new DataView(bytes.buffer).setUint32(2, me, true)
+  new DataView(bytes.buffer).setUint32(6, bob, true)
+  state.apply(decodeMapPacket(0x07fc, bytes))
+  assert.deepEqual([...state.party.members.values()].map(entry => entry.leader), [false, true])
+  assert.equal(rows()[0], row("Bob"), "the leader stands first")
+  assert.equal(menu(row("Bob")).length, 0, "only a leader may pass the lead on or expel")
+})
