@@ -35,7 +35,8 @@ test("it is clearest at the character, thirteen cells wide to each side, and dar
   }
   const xs = hole.flatMap(({ corners }) => [0, 3, 6, 9].map(corner => corners[corner]))
   assert.deepEqual([Math.min(...xs), Math.max(...xs)], [-3, 23])
-  // Every place round the hole lies under exactly one piece, so no seam is darker than the rest.
+  // Every place lies under exactly one piece, except where two meet: there one reaches over the other, and no gap is left.
   const covers = ({ corners }, x, y) => x > corners[0] && x < corners[3] && y < corners[1] && y > corners[7]
   for (const [x, y] of [[10.5, 2.5], [-2, 14], [30, 2], [-40, 50], [10.5, -60], [100, -14]]) assert.equal(quads.filter(quad => covers(quad, x, y)).length, 1, `${x}, ${y}`)
+  for (const [x, y] of [[-2.95, 1], [22.95, 1], [11, 14.95], [11, -10.95], [-40, 14.95], [40, -10.95]]) assert.equal(quads.filter(quad => covers(quad, x, y)).length, 2, `${x}, ${y}`)
 })

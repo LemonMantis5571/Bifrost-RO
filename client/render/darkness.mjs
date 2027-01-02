@@ -13,6 +13,9 @@ const shade = 10
 const hole = 65
 // The original's frame is 100 units wide. This camera goes farther off than the original's, and no light may be left round it.
 const frame = 600
+// How far the pieces of the frame reach over the edge of the hole, which is as dark there, and over each other. Where two only
+// touch, the graphics card leaves single dots between them uncovered, and the light behind shows through as a thin line.
+const overlap = 0.5
 
 // The middles of the picture's first and last specks. Right at its border the graphics card would mix in the border across from it,
 // which shows as a thin light line round the hole.
@@ -55,8 +58,8 @@ export class Darkness {
         panel("fullb.tga", left, right, top, bottom, [...uv(left, top), ...uv(right, top), ...uv(left, bottom), ...uv(right, bottom)])
       }
     }
-    const far = hole + frame
-    for (const [left, right, top, bottom] of [[-far, far, far, hole], [-far, far, -hole, -far], [-far, -hole, hole, -hole], [hole, far, hole, -hole]]) panel("white02.bmp", left, right, top, bottom)
+    const far = hole + frame, near = hole - overlap
+    for (const [left, right, top, bottom] of [[-far, far, far, near], [-far, far, -near, -far], [-far, -near, hole, -hole], [near, far, hole, -hole]]) panel("white02.bmp", left, right, top, bottom)
     return this.#brush.take()
   }
 }
