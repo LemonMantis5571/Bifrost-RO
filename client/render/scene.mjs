@@ -1155,8 +1155,7 @@ export class Scene {
           source?.attack(target?.position(now), now, event.attackMotion, event.skill)
         }
         const hits = Math.max(1, event.hits || 1)
-        const isChamp = source?.look?.job === 4016
-        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, extra)
+        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name, at, extra)
         const casterOnce = primary && (!event.skill || this.#onceFx(`c:${event.source}:${event.skill}`, now, 240))
         if (casterOnce) {
           if (effect?.self && !effect.selfOnUse && source && this.#onceFx(`fx:${event.source}:${effect.self}`, now, 240)) {
@@ -1175,11 +1174,18 @@ export class Scene {
         }
         if (source) this.#showNumbered(effect?.selfShows, { actor: source }, now)
         if (target) this.#showNumbered(effect?.targetShows, { actor: target }, now)
-        if (effect?.targetBuiltin && !effect.targetOnUse && target) playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits })
+        if (effect?.targetTint) target?.tintBody(now, effect.targetTint)
+        if (effect?.targetBuiltin && !effect.targetOnUse && target) {
+          playBuiltin(effect.targetBuiltin, this.#follow(target), { start: now, count: hits, to: source ? this.#follow(source) : undefined })
+        }
+        // A skill that turns the body to light or to another colour for a moment.
+        if (casterOnce && effect?.selfFlash) source?.flashBody(now, effect.selfFlash)
+        if (casterOnce && effect?.selfTint) source?.tintBody(now, effect.selfTint)
         if (effect?.enemyBuiltin && target && event.damage > 0) playBuiltin(effect.enemyBuiltin, this.#follow(target), { start: now })
         const weapon = source?.kind === "player" ? this.locale.weaponKind(source.look?.weapon ?? 0) : undefined
         const projectile = effect?.projectile ?? ((!event.skill || event.skill === 499) && weapon === 11 ? "projectile_arrow" : undefined)
-        let delay = Math.max(hitDelay(event.attackMotion), effect?.hitDelay ?? 0)
+        // Most combo skills hit the moment they begin (`atOnce`).
+        let delay = effect?.atOnce ? 0 : Math.max(hitDelay(event.attackMotion), effect?.hitDelay ?? 0)
         if (source && target && source !== target) {
           const from = source.anchorPoint(this.heightAt, now)
           const to = target.anchorPoint(this.heightAt, now)
@@ -1191,17 +1197,18 @@ export class Scene {
             const flight = projectile === "projectile_arrow"
               ? Math.max(24, Math.min(192, Math.hypot(to[0] - from[0], to[2] - from[2]) * 24))
               : ["projectile_spear", "projectile_shield", "projectile_tomahawk"].includes(projectile) ? 140
+              : projectile === "projectile_spirit" ? Math.hypot(to[0] - from[0], to[2] - from[2]) / 0.4 * 1000 / 60
               : projectile === "projectile_shield_chain" ? 290 : projectile.startsWith("thrown:") ? 200 : 240
-            const release = projectile === "projectile_arrow" ? hitDelay(event.attackMotion) : 0
-            playBuiltin(projectile, () => from, { start: now + release, to: this.#follow(target), duration: flight })
+            const release = projectile === "projectile_arrow" ? hitDelay(event.attackMotion) : projectile === "projectile_spirit" ? 250 : 0
+            playBuiltin(projectile, () => from, { start: now + release, to: this.#follow(target), duration: flight, count: hits })
             delay = Math.max(delay, release + flight)
           }
           if (effect?.falcon && casterOnce) this.#sendFalcon(source, to, now)
         }
         // A skill makes its own sound where it lands; a plain blow sounds like the weapon that is swung.
         const cast = event.skill && !effect?.notifyOnly ? skillSound(event.skill) : undefined
-        if (cast && ((!effect?.area && (!effect.hitSound || effect.attackSound) && casterOnce) || (effect?.impactOnly && !effect.groundSound))) {
-          this.#sound(cast, effect.soundAtCaster ? source ?? target : target ?? source, now)
+        if ((cast || effect?.sounds) && ((!effect?.area && (!effect.hitSound || effect.attackSound) && casterOnce) || (effect?.impactOnly && !effect.groundSound))) {
+          this.#skillSounds(event.skill, effect.soundAtCaster ? source ?? target : target ?? source, now)
         }
         else if (!event.skill && weapon !== undefined) this.#sound(swingSound(weapon), source, now)
         if (!target) break
@@ -1234,8 +1241,15 @@ export class Scene {
             // skill whose own hit sound already is a weapon's.
             const physical = event.skill && this.locale.skill?.(event.skill)?.physical
             const weaponHit = weapon !== undefined && (event.skill
-              ? physical && !effect?.notifyOnly && !effect?.hitSound?.startsWith("_hit_")
+              ? physical && !effect?.noWeaponSound && !effect?.notifyOnly && !effect?.hitSound?.startsWith("_hit_")
               : !cast && !effect?.hitSound && !effect?.element && !effect?.notifyOnly)
+            // Palm Push Strike swings a second before it strikes: rAthena sends a blow with a damage of -1 for that. It sounds and
+            // looks like a hit, without a number or a Miss.
+            if (event.damage === -1 && !event.skill) {
+              if (weaponHit) this.#sound(hitSound(weapon), target, time)
+              playBuiltin("blow_hit", this.#follow(target), { start: time, facing: target.direction })
+              return
+            }
             if (event.damage > 0) {
               if (weaponHit) this.#sound(hitSound(weapon), target, time)
               if (target.kind === "player") {
@@ -1271,6 +1285,8 @@ export class Scene {
               if (!this.damage.ready) this.later.push({ at: time + shownHits * spacing + 40, run: t => this.#float(target, String(event.damage), "total", t) })
             } else if (event.damage > 0) {
               this.#hitNumber(target, event.damage, tone, event.critical, time)
+              // These skills put up the yellow total for their single hit as well (`total`).
+              if (effect?.total && this.damage.ready) this.damage.total(target, event.damage, time, this.#feet)
             } else if (this.damage.ready) {
               // LUCKY!! over the one who dodged; a Miss over the one who swung, red when it is the player's own.
               const swinger = this.actors.get(event.source)
@@ -1328,8 +1344,7 @@ export class Scene {
         if (!effect?.noUseMotion && !effect?.impactOnly) source?.skillMotion(now, { skill: event.skill, towards: target && target !== source ? target.position(now) : undefined })
         if (target && event.amount > 0 && healingSkills.has(event.skill)) this.#heal(target, event.amount, false, now)
         if (target && event.amount > 0 && refreshingSkills.has(event.skill)) this.#heal(target, event.amount, true, now)
-        const isChamp = source?.look?.job === 4016
-        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name === "asura" ? (isChamp ? "asura_champ" : "asura_monk") : name, at, { start: now, ...extra })
+        const playBuiltin = (name, at, extra) => this.effects.playBuiltin(name, at, { start: now, ...extra })
         if (effect?.target && target && (!effect.self || target !== source)) this.effects.play(effect.target, this.#follow(target), { start: now, drop: effect.drop })
         else if (effect?.target && unit) this.effects.play(effect.target, this.#spot(unit), { start: now, drop: effect.drop })
         if (effect?.impactOnly && !effect.groundSound && target && event.ok !== false) {
@@ -1350,7 +1365,7 @@ export class Scene {
         if (effect?.falcon && source && target !== source && target) this.#sendFalcon(source, target.anchorPoint(this.heightAt, now), now)
         if (effect?.quake && (source || target)) this.camera.shake(effect.quake, 380, now + (effect.quakeDelay ?? 0))
         if (!effect?.soundAtCaster || this.#onceFx(`c:${event.source}:${event.skill}`, now, 240)) {
-          this.#sound(skillSound(event.skill), effect?.soundAtCaster ? source ?? target : target ?? (unit ? this.#worldOf(unit) : source), now)
+          this.#skillSounds(event.skill, effect?.soundAtCaster ? source ?? target : target ?? (unit ? this.#worldOf(unit) : source), now)
         }
         break
       }
@@ -1381,7 +1396,7 @@ export class Scene {
         break
       }
       case "spirits": {
-        const next = { count: event.count, kind: event.kind, element: event.element ?? 0 }
+        const next = { count: event.count, kind: event.kind, element: event.element ?? 0, since: now }
         if (event.count > 0) this.spirits.set(event.id, next)
         else this.spirits.delete(event.id)
         const actor = this.actors.get(event.id)
@@ -1461,13 +1476,13 @@ export class Scene {
         this.#tag(actor)
         break
       }
-      // Root (Blade Stop): the two face each other and stand locked in their fighting stance until it ends.
+      // Root (Blade Stop): the two stand still and dark, each as they were, until it ends.
       case "bladeStop": {
         const source = this.actors.get(event.source)
         const target = this.actors.get(event.target)
         if (!source || !target) break
-        source.lock(event.active, target.position(now), now)
-        target.lock(event.active, source.position(now), now)
+        source.lock(event.active, now)
+        target.lock(event.active, now)
         break
       }
       // A wedding's celebration over a character (Bifrost's drawing of it: hearts and petals).
@@ -1601,6 +1616,13 @@ export class Scene {
         caster?.cast(now, event.duration)
         const handles = []
         const look = skillLook(event.skill)
+        // What a cast sets off even when it takes no time, and what a finished cast leaves running. Asura Strike has one look for the
+        // Monk and one for the Champion.
+        if (caster && look?.castBuiltin) {
+          const name = look.castBuiltin === "asura" ? (caster.look?.job >= 4016 ? "asura_champ" : "asura_monk") : look.castBuiltin
+          const playing = this.effects.playBuiltin(name, this.#follow(caster), { start: now })
+          if (event.duration > 0) handles.push({ stop: () => playing?.stop?.(), finish() {} })
+        }
         if (caster && event.duration > 0) {
           // Classic RO skill-name shout above the caster's head ("Zen !!", "Guillotine Fist !!", etc.).
           const skillName = this.locale.skill(event.skill)?.name
@@ -1810,6 +1832,15 @@ export class Scene {
     const point = Array.isArray(where) ? where : where.anchorPoint(this.heightAt, now)
     const { volume, pan } = this.#hear(point, now)
     this.audio.play(file, { volume: volume * share, pan, priority: where?.self ? "high" : "normal" })
+  }
+
+  // The sound of a skill, which may come a moment after it (`soundDelay`), and the others it makes (`sounds`: milliseconds, file).
+  #skillSounds(skill, where, now) {
+    const { soundDelay = 0, sounds = [] } = skillLook(skill) ?? {}
+    for (const [wait, file] of [[soundDelay, skillSound(skill)], ...sounds.map(([after, name]) => [after, `${name}.wav`])]) {
+      if (wait > 0) this.later.push({ at: now + wait, run: time => this.#sound(file, where, time) })
+      else this.#sound(file, where, now)
+    }
   }
 
   // A player's cry: when they fall, or when they are hurt (then not more often than every so often).

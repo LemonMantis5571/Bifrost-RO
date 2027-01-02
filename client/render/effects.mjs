@@ -1301,6 +1301,155 @@ export class Effects {
     }
   }
 
+  // The cones of light of a cast (`flareCones`), `size` times as tall.
+  #emitFlares(quads, origin, camera, texture, cones, { color, share = 1, size = 1 }) {
+    for (const { foot, lean, height, turn, seen } of cones) {
+      const side = lean * Math.PI / 180
+      this.#emitCylinder(quads, origin, texture, {
+        bottomRadius: foot, topRadius: foot + height * size * Math.sin(side), height: height * size * Math.cos(side), spin: turn * Math.PI / 180,
+        sides: 20, around: camera, color: [...color, seen * share], blend: [5, 2], glow: false,
+      })
+    }
+  }
+
+  // Thin streaks that fly outwards in all directions, 1.8 cells above the feet. Each waits 10 to 35 ticks (60 a second), shows
+  // from its tenth tick on and is gone 30 ticks later.
+  #emitBurst(quads, origin, streak, ticks, { count, color }) {
+    if (!streak) return
+    for (let index = 0; index < count; index++) {
+      const lived = ticks - 10 - scatter(index, 1) * 25
+      const seen = lived <= 20 ? (lived - 10) * 15 : 150 - (lived - 20) * 5
+      if (lived <= 10 || seen <= 0) continue
+      const heading = scatter(index, 2) * 2 * Math.PI, rise = scatter(index, 3) * 2 * Math.PI
+      const point = (along, aside) => {
+        const out = Math.cos(rise) * along - Math.sin(rise) * aside
+        return [origin[0] + Math.cos(heading) * out, origin[1] + 1.8 + Math.sin(rise) * along + Math.cos(rise) * aside, origin[2] + Math.sin(heading) * out]
+      }
+      const middle = -2 + 0.6 * lived
+      quads.push({
+        texture: streak, anchor: origin, blend: [5, 2], discardBlack: true, glow: false, color: [...color, seen / 255],
+        corners: [...point(middle + 3.36, -0.14), ...point(middle + 3.36, 0.14), ...point(middle - 3.36, -0.14), ...point(middle - 3.36, 0.14)],
+      })
+    }
+  }
+
+  // Four golden walls round the character, each high on one side and flat on the other. They turn, run outwards and sink. Slow ones
+  // are twice as bright and last twice as long.
+  #emitGoldenWaves(quads, origin, camera, ticks, slow) {
+    const ring = this.#effectTex("ring_yellow.tga")
+    const top = slow ? 200 : 100
+    const color = [1, 1, 1, (ticks < 10 ? ticks * top / 10 : top - 2 * (ticks - 10)) / 255]
+    for (let index = 0; index < 4; index++) {
+      const swell = 1 + 0.15 * Math.sin((index * 90 + ticks) * Math.PI / 180)
+      this.#emitWall(quads, origin, camera, ring, {
+        radius: (index + 1 + (slow ? 0.1 : 0.3) * ticks) / 5, lean: Math.min(slow ? 60 : 50, 10 + ticks), turn: index / 4 + (slow ? 3 : 5) * ticks / 360,
+        height: i => 5 * Math.sin(i * Math.PI / 20) * swell, color, blend: [5, 6],
+      })
+    }
+  }
+
+  // Sixteen sparks that leap away over the ground, each leap 0.7 times as far and high as the one before, with a thin tail.
+  // `tint` gives the colour for a place on the tail (1 at the front, 0 at its end).
+  #emitLeaps(quads, origin, camera, ticks, tint) {
+    const texture = this.#effectTex("white02.bmp")
+    if (!texture) return
+    for (let index = 0; index < 16; index++) {
+      const lived = ticks - Math.floor(index / 4) - scatter(index, 1) * 26
+      if (lived <= 0) continue
+      const strength = 125 + scatter(index, 2) * 51 - Math.max(0, lived - 35) * 5
+      const heading = scatter(index, 3) * 2 * Math.PI, far = 1.2 + scatter(index, 4) * 1.6
+      const at = when => {
+        const leap = Math.floor(when * 8 / 180), turned = when * 8 % 180, share = 0.7 ** leap
+        const out = far * (2 * (1 - share) / 0.3 + turned / 90 * share)
+        return [origin[0] + Math.cos(heading) * out, origin[1] + 0.05 + far * 1.5 * share * Math.sin(turned * Math.PI / 180), origin[2] + Math.sin(heading) * out]
+      }
+      for (let back = 0; back < 20 && back < lived; back++) {
+        const seen = strength - back * 5
+        if (seen <= 0) break
+        this.#emitLine(quads, at(lived - back), at(Math.max(0, lived - back - 1)), camera, texture, { half: 0.02, color: [...tint(back / 20), seen / 255] })
+      }
+    }
+  }
+
+  #emitLine(quads, from, to, camera, texture, { half, color, blend = [5, 2] }) {
+    const { view } = camera
+    const along = axis => [0, 1, 2].reduce((sum, i) => sum + (to[i] - from[i]) * view[i * 4 + axis], 0)
+    const angle = Math.atan2(along(1), along(0))
+    const edge = (point, side) => beside(point, camera, -Math.sin(angle) * half * side, Math.cos(angle) * half * side)
+    quads.push({
+      texture, anchor: from, blend, discardBlack: false, glow: false, color, uv: [0.45, 0.55],
+      corners: [...edge(from, 1), ...edge(to, 1), ...edge(from, -1), ...edge(to, -1)],
+    })
+  }
+
+  // Thirty-two narrow rays of light from the chest in all directions: a blue core and a yellow edge. They grow 0.6 cells a tick.
+  #emitRays(quads, origin, ticks, seed) {
+    const texture = this.#effectTex("alpha_center.tga")
+    const seen = ticks <= 10 ? ticks * 10 : 100 - (ticks - 10) * 3
+    if (!texture || seen <= 0) return
+    const centre = [origin[0], origin[1] + 2.4, origin[2]], length = 0.4 + 0.6 * ticks
+    for (let index = 0; index < 32; index++) {
+      const around = ((index % 4) * 90 + Math.floor(index / 4) * 22) * Math.PI / 180, rolled = scatter(index, seed) * 2 * Math.PI
+      const end = aside => {
+        const flat = Math.cos(around + aside) * length
+        return [centre[0] + Math.cos(rolled) * flat, centre[1] + Math.sin(rolled) * flat, centre[2] + Math.sin(around + aside) * length]
+      }
+      for (const { degrees, color } of [{ degrees: 1, color: [0, 0, 0.98] }, { degrees: 2, color: [0.98, 0.98, 0] }]) {
+        const aside = degrees * Math.PI / 180
+        quads.push({
+          texture, anchor: origin, blend: [5, 2], discardBlack: false, glow: false, color: [...color, seen / 255],
+          corners: [...end(-aside), ...end(aside), ...centre, ...centre],
+        })
+      }
+    }
+  }
+
+  // Golden lines that run past the character, towards the target, 3 to 5 cells to either side.
+  #emitSpeedLines(quads, origin, ticks, target, seed) {
+    const texture = this.#effectTex("line3y.tga")
+    const seen = Math.min(200, ticks * 20) - Math.max(0, ticks - 20) * 2
+    if (!texture || !target || seen <= 0) return
+    const length = Math.hypot(target[0] - origin[0], target[2] - origin[2]) || 1
+    const [x, z] = [(target[0] - origin[0]) / length, (target[2] - origin[2]) / length]
+    for (let index = 0; index < 32; index++) {
+      const chance = n => scatter(index * 7 + n, seed)
+      const aside = (index % 8 < 4 ? -1 : 1) * (3 + chance(1) * 2), half = 0.1 + chance(2) * 0.1
+      const begin = (chance(3) * 200 + ticks * (1 + chance(4)) + 0.025 * ticks * ticks) % 200 / 5 - 20, end = begin + 8 + chance(5) * 6
+      const point = (along, across) => [origin[0] + x * along - z * across, origin[1] + 1.2, origin[2] + z * along + x * across]
+      quads.push({
+        texture, anchor: origin, flat: true, blend: [5, 6], discardBlack: false, glow: false, color: [1, 1, 0.73 + 0.08 * (index % 3), seen / 255],
+        corners: [...point(end, aside - half), ...point(end, aside + half), ...point(begin, aside - half), ...point(begin, aside + half)],
+      })
+    }
+  }
+
+  // How long an effect sprite shows each picture of an action, in milliseconds.
+  #pace(name, action) {
+    return this.effectSprites.get(`data/sprite/\uC774\uD329\uD2B8/${name}`)?.act.actions[action]?.interval || 100
+  }
+
+  // The flashes of lightning round a character: four at a time for Fury and sixteen for Steel Body, each half a second at a
+  // place of its own. Their thin lines lose
+  // light when the picture is drawn smaller, so they are drawn brighter than in the original client.
+  #lightning(actor, feet, camera, now) {
+    const quads = []
+    for (let index = actor.buffs.has(86) ? 0 : 4; index < (actor.buffs.has(87) ? 20 : 4); index++) {
+      const ticks = now / flareTicks + actor.id % 29 + index * 5
+      const turn = Math.floor(ticks / 29), lived = ticks % 29, chance = n => scatter(turn * 23 + index + n * 31, actor.id % 997)
+      const texture = this.#effectTex(`super${1 + Math.floor(chance(1) * 5)}.bmp`)
+      if (!texture) continue
+      const heading = chance(2) * 2 * Math.PI
+      const at = [feet[0] + Math.cos(heading) * 0.8, feet[1] + 0.6 + chance(3) * 1.4, feet[2] + Math.sin(heading) * 0.8]
+      const drawn = []
+      this.#emitBillboard(drawn, at, camera, texture, {
+        hw: 0.7 * Math.SQRT1_2, color: [0.8, 0.8, 1.8, (lived < 10 ? lived * 25 : 250 - (lived - 10) * 12) / 255], blend: [5, 2], glow: false,
+      })
+      const inFront = Math.cos(heading) * camera.view[2] + Math.sin(heading) * camera.view[10] > 0
+      for (const quad of drawn) quads.push({ ...quad, inFront })
+    }
+    return quads
+  }
+
   // The pale pillar of light that shoots up behind someone who drinks a strong potion. It stays `lasts` milliseconds and
   // grows by `rise` cells a second.
   #emitPillar(quads, origin, age, { lasts, rise }) {
@@ -1924,8 +2073,10 @@ export class Effects {
         }
         return
       }
+      case "blow_hit":
       case "spell_hit": {
-        // A spell hits somebody: a ring of light opens behind the head, and eight coloured rays shoot outwards and grow thin.
+        // A spell hits somebody: a ring of light opens behind the head, and eight coloured rays shoot outwards and grow thin. A plain
+        // blow has the ring alone.
         const ticks = age * 0.06
         if (ticks >= 30) { effect.done = true; return }
         const ring = this.#effectTex("ring_blue.tga")
@@ -1946,7 +2097,7 @@ export class Effects {
           })
         }
         const middle = lifted(origin, camera, 20 * spritePixelSize)
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; effect.name === "spell_hit" && i < 8; i++) {
           const chance = n => scatter(i * 7 + n, effect.start)
           const lasts = 10 + chance(1) * 20
           if (ticks >= lasts) continue
@@ -2068,59 +2219,119 @@ export class Effects {
       }
       case "asura_champ":
       case "asura_monk": {
-        // Official RO EF_BEGINASURA11 (Champion, ID 510) & EF_BEGINASURA (Monk, ID 328):
-        // 1) Twin white flaring ring_white cylinders (800ms, bottom 1, top 4.5 & 2.5)
-        // 2) Horizontal row of 6 dark-ink calligraphy kanji (asura11..16 or asura1..6), staggered 100ms apart,
-        //    each slamming in with 3 echoes (150ms apart, alpha 1 / 0.75 / 0.5) then expanding and fading out!
-        const dur = 2150
-        if (age >= dur) { effect.done = true; return }
+        // Asura Strike, from the moment its cast begins: six characters come up one after the other, 20 ticks apart (60 a second), and
+        // move along with the caster. Each is ten pictures on top of each other that darken within 20 ticks. The nine larger ones
+        // then fade, which looks like a black burst that shrinks to the character. The last one stays until tick 140, and then
+        // grows a little and fades. The Champion's pictures are clouds with the character cut out, so the ground shows through it.
+        // The white light goes on long after the strike.
         const champ = effect.name === "asura_champ"
-        if (age < 800) {
-          const t = age / 800
-          const alpha = age < 200 ? age / 200 : age > 600 ? (800 - age) / 200 : 1
-          const ringWhite = this.#effectTex("ring_white.tga") ?? this.swirl
-          this.#emitCylinder(quads, origin, ringWhite, {
-            bottomRadius: 0.8, topRadius: 0.6 + t * 3.4, height: 2.6, sides: 20,
-            color: [1, 1, 1, alpha * 0.9], blend: [5, 2],
-          })
-          this.#emitCylinder(quads, origin, ringWhite, {
-            bottomRadius: 0.8, topRadius: 0.5 + t * 1.9, height: 3.2, sides: 20,
-            color: [1, 1, 1, alpha * 0.75], blend: [5, 2],
-          })
+        const ticks = age / flareTicks
+        if (ticks >= 350) { effect.done = true; return }
+        this.#emitFlares(quads, origin, camera, this.#effectTex("ring_white.tga"), flareCones(ticks, 350), { color: [1, 1, 1] })
+        const right = [camera.view[0], camera.view[4], camera.view[8]]
+        for (let index = 0; index < 6; index++) {
+          const lived = ticks - 1 - index * 20
+          const picture = this.#effectTex(`asura${(champ ? 11 : 1) + index}.tga`)
+          if (lived <= 0 || lived >= 190 || !picture) continue
+          const across = (index - 2.5) * (champ ? 3.2 : 2.4)
+          const center = origin.map((value, axis) => value + right[axis] * across + (axis === 1 ? 6 : 0))
+          const reach = (champ ? 4.8 : 3.6) - 0.02 * Math.min(49, lived)
+          const grown = lived > 140 ? 1.01 ** (lived - 140) : 1
+          for (let layer = 1; layer <= 10; layer++) {
+            const full = Math.min(13 * Math.min(19, lived), 50 + 20 * layer)
+            const seen = layer < 10 ? full - 5 * Math.max(0, lived - 19) : full - 5 * Math.max(0, lived - 140)
+            if (seen <= 0) continue
+            const half = (reach * grown + (10 - layer) * 0.6) * Math.SQRT1_2
+            const shade = champ ? 10 / 255 : 0
+            for (const strength of champ && layer === 10 ? [0.5, 1] : [1]) {
+              this.#emitBillboard(quads, center, camera, picture, {
+                hw: half, color: [shade, shade, shade, Math.min(1, seen / 255) * strength], blend: [5, 6], discardBlack: false, glow: false,
+              })
+            }
+          }
         }
-        const view = camera.view
-        const right = [view[0], view[4], view[8]]
-        const baseIdx = champ ? 11 : 1
-        const offsets = champ ? [-4.2, -2.52, -0.84, 0.84, 2.52, 4.2] : [-3.3, -1.98, -0.66, 0.66, 1.98, 3.3]
-        const big = champ ? 1.55 : 1.3
-        const mid = champ ? 0.82 : 0.68
-        const endSize = champ ? 1.3 : 1.05
-        for (let i = 0; i < 6; i++) {
-          const tex = this.#effectTex(`asura${baseIdx + i}.tga`)
-          if (!tex) continue
-          const sx = offsets[i]
-          const center = [origin[0] + right[0] * sx, origin[1] + 2.6, origin[2] + right[2] * sx]
-          // Phase 1: 3 staggered slam-in echoes (0ms, 150ms, 300ms), 1200ms each, dark ink normal alpha blend.
-          for (let d = 0; d < 3; d++) {
-            const p1 = age - (i * 100 + d * 150)
-            if (p1 < 0 || p1 >= 1200) continue
-            const t = p1 / 1200
-            const ease = 1 - (1 - t) ** 3
-            const size = big + (mid - big) * ease
-            const alpha = Math.min(1, t * 5) * Math.max(0.2, 1 - d * 0.25)
-            this.#emitBillboard(quads, center, camera, tex, {
-              hw: size, hh: size, color: [0.08, 0.08, 0.1, alpha], blend: [5, 6], discardBlack: false,
-            })
-          }
-          // Phase 2: expand & fade out (1200..1600ms after kanji's delayStart).
-          const p2 = age - (1200 + i * 100)
-          if (p2 >= 0 && p2 < 400) {
-            const t = p2 / 400
-            const size = mid + (endSize - mid) * t
-            this.#emitBillboard(quads, center, camera, tex, {
-              hw: size, hh: size, color: [0.08, 0.08, 0.1, 1 - t], blend: [5, 6], discardBlack: false,
-            })
-          }
+        return
+      }
+      case "asura_hit": {
+        // Asura Strike on its target: streaks of light.
+        if (age >= 90 * flareTicks) { effect.done = true; return }
+        this.#emitBurst(quads, origin, this.#effectTex("lens1.tga"), age / flareTicks, { count: 96, color: [1, 1, 1] })
+        return
+      }
+      case "chain_hit": {
+        // Raging Quadruple Blow on its target: yellow streaks.
+        if (age >= 90 * flareTicks) { effect.done = true; return }
+        this.#emitBurst(quads, origin, this.#effectTex("alpha_center.tga"), age / flareTicks, { count: 80, color: [0.88, 0.88, 0.31] })
+        return
+      }
+      case "golden_waves":
+      case "golden_waves_slow":
+      case "thrust_waves":
+      case "tiger_waves":
+      case "crush_waves": {
+        // The golden waves that run outwards round a Monk, slowly for Fury and Steel Body and faster for a combo. Raging Thrust adds
+        // leaping sparks, Tiger Knuckle Fist rays, and Chain Crush Combo lines of light past the character.
+        const ticks = age / flareTicks
+        const extra = { thrust_waves: 70, tiger_waves: 45, crush_waves: 120, golden_waves_slow: 110 }[effect.name] ?? 60
+        if (ticks >= Math.max(60, extra)) { effect.done = true; return }
+        this.#emitGoldenWaves(quads, origin, camera, ticks, effect.name === "golden_waves_slow")
+        if (effect.name === "thrust_waves") this.#emitLeaps(quads, origin, camera, ticks, fade => [1, 0.78, 0.04 + 0.55 * fade])
+        if (effect.name === "tiger_waves") this.#emitRays(quads, origin, ticks, effect.start)
+        if (effect.name === "crush_waves") this.#emitSpeedLines(quads, origin, ticks, effect.to?.(), effect.start)
+        return
+      }
+      case "trifecta_lines": {
+        // Raging Trifecta Blow: eight thin yellow lines shoot past the character towards the target, 1.6 to 2.4 cells up.
+        const ticks = age / flareTicks
+        const target = effect.to?.()
+        if (ticks >= 36 || !target) { effect.done = true; return }
+        const light = this.#effectTex("cloud11.tga")
+        const length = Math.hypot(target[0] - origin[0], target[2] - origin[2]) || 1
+        const way = [(target[0] - origin[0]) / length, (target[2] - origin[2]) / length]
+        for (let index = 0; light && index < 8; index++) {
+          const chance = n => scatter(index * 7 + n, effect.start)
+          const lived = ticks - Math.floor(index / 4) - chance(1) * 20
+          const seen = lived <= 5 ? lived * 8 : 40 - (lived - 5) * 4
+          if (lived <= 0 || seen <= 0) continue
+          const back = chance(2) * 3, reach = 4 + chance(3) * 4, height = origin[1] + 1.6 + chance(4) * 0.8
+          const from = [origin[0] + (chance(5) - 0.5) * 1.2 - way[0] * back, height, origin[2] + (chance(6) - 0.5) * 1.2 - way[1] * back]
+          const to = [from[0] + way[0] * reach, height, from[2] + way[1] * reach]
+          // The sides of a thin tube lie over each other, so the line is about three times as strong as one of them.
+          this.#emitLine(quads, from, to, camera, light, { half: 0.05, color: [1, 1, 0.22, seen * 3 / 255], blend: [5, 6] })
+          this.#emitLine(quads, from, to, camera, light, { half: 0.1, color: [1, 1, 0.78, seen * 3 / 255] })
+        }
+        return
+      }
+      case "palm_hit": {
+        // Palm Push Strike on its target: red sparks leap away.
+        const ticks = age / flareTicks
+        if (ticks >= 100) { effect.done = true; return }
+        this.#emitLeaps(quads, origin, camera, ticks, fade => [1, 0.24 + 0.55 * fade, 0.24 + 0.55 * fade])
+        return
+      }
+      case "occult_hit": {
+        // Occult Impaction on its target: a golden claw, and half a second later small blue lights fly out at its back.
+        const ticks = age / flareTicks
+        const caster = effect.to?.()
+        if (ticks >= 90 || !caster) { effect.done = true; return }
+        const away = [origin[0] - caster[0], origin[2] - caster[2]]
+        const { view } = camera
+        // One of four pictures, by where the caster stands on the screen.
+        const right = -(away[0] * view[0] + away[1] * view[8]), behind = away[0] * view[2] + away[1] * view[10]
+        const claw = behind >= 0 ? (right > 0 ? 2 : 1) : right <= 0 ? 0 : 3
+        if (ticks < 16) this.#emitEffectSprite(quads, "\uCE68\uD22C\uACBD_", origin, camera, Math.min(ticks / 2, 7.9) * this.#pace("\uCE68\uD22C\uACBD_", claw), 2.5, [1, 1, 1, 0.78], { action: claw, normal: true, glow: false, evenly: true })
+        const light = this.#effectTex("thunder_center.bmp")
+        const heading = Math.atan2(away[1], away[0])
+        for (let index = 0; light && index < 20; index++) {
+          const lived = ticks - 30 - scatter(index, effect.start) * 10
+          const seen = lived <= 10 ? lived * 15 : 135 - (lived - 10) * 3
+          if (lived <= 0 || seen <= 0) continue
+          const turn = heading + (scatter(index, effect.start + 1) - 0.5) * Math.PI / 3
+          const gone = lived * (0.15 + scatter(index, effect.start + 2) * 0.1)
+          const at = [origin[0] + Math.cos(turn) * gone, origin[1] + 1.6 + lived * (scatter(index, effect.start + 3) - 0.5) * 0.4, origin[2] + Math.sin(turn) * gone]
+          this.#emitBillboard(quads, at, camera, light, {
+            hw: (0.1 + scatter(index, effect.start + 4) * 0.8) * 0.2 * Math.SQRT1_2, color: [0.39, 0.39, 1, seen / 255], blend: [5, 2], glow: false,
+          })
         }
         return
       }
@@ -2162,24 +2373,13 @@ export class Effects {
         })
         return
       }
-      case "zen":
       case "absorb": {
-        // Absorb Spirit Spheres (EF_ABSORBSPIRITS, ID 253) / Zen completion sparkle burst.
-        const dur = 700
-        if (age >= dur) { effect.done = true; return }
-        const t = age / dur
-        const alpha = Math.sin(t * Math.PI) * 0.8
-        const ringYellow = this.#effectTex("ring_yellow.tga") ?? this.swirl
-        const spark = this.#effectTex("pok3.tga") ?? this.glow
-        this.#emitCylinder(quads, origin, ringYellow, {
-          bottomRadius: 1.8 * (1 - t) + 0.3, topRadius: 2.6 * (1 - t) + 0.4, height: 2.2 * (1 - t * 0.3),
-          spin: t * 3.5, color: [1, 0.92, 0.52, alpha * 0.7],
-        })
-        for (let i = 0; i < 4; i++) {
-          const ang = (i / 4) * Math.PI * 2 + t * 4
-          const r = 1.2 * (1 - t) + 0.25
-          const c = [origin[0] + Math.cos(ang) * r, origin[1] + 0.5 + t * 1.4, origin[2] + Math.sin(ang) * r]
-          this.#emitBillboard(quads, c, camera, spark, { hw: 0.28, color: [1, 0.94, 0.65, alpha] })
+        // Absorb Spirit Sphere: two tall blue pillars with a moving edge, and two low rings that lean outwards.
+        const ticks = age / flareTicks
+        if (ticks >= 100) { effect.done = true; return }
+        const ring = this.#effectTex("ring_blue.tga")
+        for (const [radius, height, turn, wave, lean] of [[0.92, 12, 0, 4, 0], [1, 12, 0.5, 3, 0], [1, 3.6, scatter(1, effect.start), 2, 40], [1.04, 3.6, scatter(2, effect.start), 2, 42]]) {
+          this.#emitWaves(quads, origin, camera, ring, { radius, height, holds: 40, turn, wave, lean, ticks, color: [0.39, 0.39, 1] })
         }
         return
       }
@@ -2349,7 +2549,36 @@ export class Effects {
         }
         return
       }
-      case "projectile_spirit":
+      case "projectile_spirit": {
+        // The thrown sphere flies at 0.4 cells a tick with three fainter pictures behind it. Past the target it turns off to one side,
+        // three times as fast, and fades.
+        const ticks = age / flareTicks
+        const ball = this.#effectTex("blue_ivy.bmp")
+        const target = (effect.aim ??= effect.to?.())
+        if (!target) { effect.done = true; return }
+        const from = (effect.from ??= origin)
+        const way = [target[0] - from[0], target[1] - from[1], target[2] - from[2]]
+        const length = Math.max(0.01, Math.hypot(way[0], way[2])), arrives = length / 0.4
+        if (ticks >= arrives + 22) { effect.done = true; return }
+        const turn = (scatter(1, effect.start) - 0.5) * Math.PI / 2
+        const [x, z] = [way[0] / length, way[2] / length]
+        const at = when => {
+          const past = Math.max(0, when - arrives) * 1.2, share = Math.min(1, when / arrives)
+          return [
+            from[0] + way[0] * share + (x * Math.cos(turn) - z * Math.sin(turn)) * past, from[1] + 1.6 + way[1] * share,
+            from[2] + way[2] * share + (x * Math.sin(turn) + z * Math.cos(turn)) * past,
+          ]
+        }
+        for (let back = 0; back < 4; back++) {
+          const when = ticks - back
+          const seen = Math.min(255, 5 + when * 25) - Math.max(0, when - arrives) * 12 - (back ? 125 + back * 25 : 0)
+          if (when <= 0 || seen <= 0) continue
+          this.#emitBillboard(quads, at(when), camera, ball, {
+            hw: (0.4 + effect.count * 0.08) * Math.SQRT1_2, color: [1, 1, 1, seen / 255], blend: [5, 2], glow: false,
+          })
+        }
+        return
+      }
       case "projectile_fireball":
       case "projectile_jupitel": {
         const dur = effect.name === "projectile_jupitel" ? 320 : 240
@@ -2359,14 +2588,7 @@ export class Effects {
         const x = origin[0] + (target[0] - origin[0]) * t
         const y = origin[1] + 1.15 + (target[1] - origin[1]) * t + Math.sin(t * Math.PI) * 0.15
         const z = origin[2] + (target[2] - origin[2]) * t
-        if (effect.name === "projectile_spirit") {
-          const tex = this.spiritSphere
-          this.#emitBillboard(quads, [x, y, z], camera, tex, { hw: 0.34, color: [1, 1, 1, 0.98], blend: [5, 6], discardBlack: false })
-          const trail = this.#effectTex("pok1.tga") ?? this.glow
-          const tx = origin[0] + (target[0] - origin[0]) * Math.max(0, t - 0.12)
-          const tz = origin[2] + (target[2] - origin[2]) * Math.max(0, t - 0.12)
-          this.#emitBillboard(quads, [tx, y, tz], camera, trail, { hw: 0.32, color: [0.45, 0.82, 1, 0.7] })
-        } else if (effect.name === "projectile_fireball") {
+        if (effect.name === "projectile_fireball") {
           const tex = this.#effectTex("pok3.tga") ?? this.glow
           this.#emitBillboard(quads, [x, y, z], camera, tex, { hw: 0.62, angle: t * 8, color: [1, 0.55, 0.18, 0.98] })
         } else {
@@ -3201,13 +3423,7 @@ export class Effects {
     for (const layer of effect.layers) {
       const texture = this.#effectTex(layer.texture)
       if (layer.flares) {
-        for (const { foot, lean, height, turn, seen } of flareCones(age / flareTicks, duration / flareTicks)) {
-          const side = lean * Math.PI / 180
-          this.#emitCylinder(quads, origin, texture, {
-            bottomRadius: foot, topRadius: foot + height * Math.sin(side), height: height * Math.cos(side), spin: turn * Math.PI / 180,
-            sides: 20, around: camera, color: [...layer.color, seen * (this.auraShare ?? 1)], blend: [5, 2],
-          })
-        }
+        this.#emitFlares(quads, origin, camera, texture, flareCones(age / flareTicks, duration / flareTicks), { color: layer.color, share: this.auraShare ?? 1 })
         continue
       }
       this.#emitCylinder(quads, origin, texture, {
@@ -3310,6 +3526,41 @@ export class Effects {
     }
   }
 
+  // The Monk's spirit spheres, as the original client draws them: up to five lights on a circle around the character, 1.4 cells away
+  // and 3 cells up. They move one degree further each tick (60 a second), and each sways by a fifth of a cell on its own. A light is
+  // the game's own picture twice: a blue one, and a yellow one half as large that turns its middle white. A sixth sphere adds no
+  // light but makes one of the five brighter, and the eleventh makes one brighter again. They come up within 200 ticks.
+  #spiritLights(actor, feet, camera, now) {
+    const texture = this.#effectTex("thunder_center.bmp")
+    if (!texture) return []
+    const { count, since = 0 } = actor.spirits
+    const ticks = Math.max(0, now - since) * 0.06
+    const seen = Math.min(200, ticks) / 255
+    const { view } = camera
+    const quads = []
+    for (let index = 0; index < Math.min(5, count); index++) {
+      const angle = (index * 72 + ticks) * Math.PI / 180
+      const sway = way => 0.2 * Math.sin(scatter(index, way) * Math.PI * 2 + now * 0.0021 * (0.8 + 0.4 * scatter(index, way + 3)))
+      const x = 1.4 * Math.sin(angle) + sway(1), z = -1.4 * Math.cos(angle) + sway(2)
+      const center = [feet[0] + x, feet[1] + 3 + sway(3), feet[2] + z]
+      const inFront = x * view[2] + z * view[10] >= 0
+      const level = count - index >= 11 ? 2 : count > 10 || count - index >= 6 ? 1 : 0
+      const light = (size, color) => {
+        const half = 0.283 * (size + 0.05 * Math.sin(now * 0.0078 + index))
+        const corner = (dx, dy) => beside(center, camera, dx * half, dy * half)
+        quads.push({
+          texture, anchor: center, flat: !inFront, blend: [5, 2], color: [...color, seen], inFront,
+          corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)],
+        })
+      }
+      if (level === 2) light(3, [0, 0, 0.5])
+      if (level) light(level === 2 ? 1.7 : 1.3, [0, 0, 1])
+      light(1, level ? [0.16, 0.16, 1] : [0, 0, 1])
+      light(0.5, level === 2 ? [0.98, 0.98, 1] : level ? [0.59, 0.59, 1] : [1, 1, 0])
+    }
+    return quads
+  }
+
   // Orbiting Spirit Spheres (Monk/Champion), Coins (Gunslinger), and Charms (Ninja) around each actor.
   // Split into `back` (drawn before actor sprites) and `front` (drawn after actor sprites) so spheres
   // cleanly weave behind and in front of the character without clipping or washing out on bright terrain.
@@ -3327,24 +3578,31 @@ export class Effects {
     for (const actor of actors) {
       if (actor.dead || actor.opacity(now) <= 0 || !actor.sheets?.body) continue
       const feet = actor.anchorPoint(heightAt, now)
-      // Pulsing fiery aura behind actors with Fury / Critical Explosion (86) or Berserk (107).
-      if (actor.buffs?.has(86) || actor.buffs?.has(107)) {
-        const rage = actor.buffs.has(107)
+      // Small blue lightning flickers round a Monk while Fury (86) or Steel Body (87) lasts.
+      if (actor.buffs?.has(86) || actor.buffs?.has(87)) {
+        for (const quad of this.#lightning(actor, feet, camera, now)) (quad.inFront ? front : back).push(quad)
+      }
+      // Pulsing fiery aura behind actors with Berserk (107).
+      if (actor.buffs?.has(107)) {
         const pulse = 0.88 + 0.14 * Math.sin(now * 0.009)
         const center = [feet[0], feet[1] + 1.15, feet[2]]
-        const w = (rage ? 1.15 : 1.0) * pulse
-        const h = (rage ? 1.45 : 1.25) * pulse
+        const w = 1.15 * pulse
+        const h = 1.45 * pulse
         const corner = (dx, dy) => center.map((value, axis) => value + right[axis] * dx * w + up[axis] * dy * h)
         back.push({
           texture: this.glow, anchor: center, flat: true, blend: [5, 2],
-          color: rage ? [1, 0.25, 0.15, 0.58] : [1, 0.48, 0.18, 0.52],
+          color: [1, 0.25, 0.15, 0.58],
           corners: [...corner(-1, 1), ...corner(1, 1), ...corner(-1, -1), ...corner(1, -1)],
         })
       }
       const count = actor.spirits?.count ?? 0
       if (count <= 0) continue
       const kind = actor.spirits.kind
-      const texture = kind === "coin" ? this.coinSphere : kind === "charm" ? this.charmSphere : this.spiritSphere
+      if (kind === "spirit") {
+        for (const quad of this.#spiritLights(actor, feet, camera, now)) (quad.inFront ? front : back).push(quad)
+        continue
+      }
+      const texture = kind === "coin" ? this.coinSphere : this.charmSphere
       const color = kind === "charm" ? (charmColors[actor.spirits.element] ?? [0.85, 0.72, 1]) : [1, 1, 1]
       const shown = Math.min(count, 15)
       const radius = 0.76

@@ -431,6 +431,27 @@ test("the light of a short cast shows on after the cast, and goes at once when t
   assert.equal(lit(), false)
 })
 
+test("spirit spheres are five lights at most, circle the character in six seconds and come up slowly", async t => {
+  const { scene } = skillScene(t)
+  const { effects } = scene
+  const actor = scene.actors.get(1)
+  actor.sheets = { body: {} }
+  const lights = (count, now) => {
+    scene.handle({ type: "spirits", id: 1, count, kind: "spirit" }, 1000)
+    const { back, front } = effects.spiritQuads([actor], () => 0, scene.camera, now)
+    return [...back, ...front]
+  }
+  lights(1, 1000)
+  await new Promise(resolve => setTimeout(resolve))
+  assert.deepEqual([1, 5, 6, 10, 11, 15].map(count => lights(count, 9000).length), [2, 10, 11, 15, 16, 20])
+  assert.equal(lights(0, 9000).length, 0)
+  const [feet] = [actor.anchorPoint(() => 0, 9000)]
+  const east = now => lights(1, now)[0].anchor[0] - feet[0]
+  assert.ok(Math.abs(east(1000 + 1500) - 1.4) <= 0.2, "a quarter of the way round after 1.5 seconds")
+  assert.ok(Math.abs(east(1000 + 4500) + 1.4) <= 0.2, "on the other side after 4.5")
+  assert.ok(lights(1, 1100)[0].color[3] < 0.1 && lights(1, 9000)[0].color[3] > 0.75)
+})
+
 test("effect sprites such as emotes keep crisp pixels with the same switch, and effects of plain pictures do not", t => {
   const { scene } = skillScene(t)
   const { effects } = scene
@@ -446,6 +467,116 @@ test("effect sprites such as emotes keep crisp pixels with the same switch, and 
   assert.deepEqual(quads.map(quad => [quad.texture === sheet.texture, quad.sharp]), [[true, true]])
   effects.playBuiltin("teleport", () => [1, 0, 1], { start: 5000 })
   assert.ok(effects.quads(scene.camera, 5100).every(quad => !quad.sharp))
+})
+
+test("blue lightning flickers round a Monk as long as Fury or Steel Body lasts", async t => {
+  const { scene } = skillScene(t)
+  const monk = scene.actors.get(1)
+  monk.sheets = { body: {} }
+  const flashes = now => {
+    const { back, front } = scene.effects.spiritQuads([monk], () => 0, scene.camera, now)
+    return back.length + front.length
+  }
+  for (const status of [86, 87]) {
+    scene.handle({ type: "statusEffect", id: 1, status, on: true }, 1000)
+    for (let now = 1000; now < 9000; now += 50) flashes(now)
+    await new Promise(resolve => setTimeout(resolve))
+    assert.ok(flashes(9000) >= 3, `${status}`)
+    scene.handle({ type: "statusEffect", id: 1, status, on: false }, 9100)
+    assert.equal(flashes(9200), 0)
+  }
+})
+
+test("the first swing of Palm Push Strike is a hit without a number or a Miss", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  scene.damage = { ready: true, miss: () => assert.fail("no Miss"), hit: () => assert.fail("no number") }
+  scene.handle({ type: "attack", source: 1, target: 2, damage: -1, hits: 1, attackMotion: 200 }, 1000)
+  const due = scene.later.splice(0)
+  assert.ok(due.length > 0)
+  for (const { at, run } of due) run(at)
+  assert.ok(scene.effects.playing.some(effect => effect.name === "blow_hit"))
+})
+
+test("Raging Thrust and Tiger Knuckle Fist show the yellow total for one hit, and other single hits do not", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  const totals = skill => {
+    const shown = []
+    scene.damage = { ready: true, hit: () => {}, total: (target, amount) => shown.push(amount) }
+    scene.later.length = 0
+    scene.handle({ type: "attack", source: 1, target: 2, skill, damage: 500, hits: 1, attackMotion: 200 }, 1000)
+    for (const { at, run } of scene.later.splice(0)) run(at)
+    return shown
+  }
+  assert.deepEqual([273, 371, 271, 266].map(totals), [[500], [500], [], []])
+})
+
+test("Asura Strike, Occult Impaction and Palm Push Strike land with a smack, and the combo skills with the fist", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => ({ physical: true }), weaponKind: () => 0 }
+  const landing = skill => {
+    const heard = []
+    scene.audio = { unlocked: true, play: file => heard.push(file) }
+    scene.later.length = 0
+    scene.handle({ type: "attack", source: 1, target: 2, skill, damage: 500, hits: 1, attackMotion: 200 }, 1000)
+    for (const { at, run } of scene.later.splice(0)) run(at)
+    return [heard.some(file => /^_enemy_hit_normal[1-4]\.wav$/.test(file)), heard.some(file => file.startsWith("_hit_fist"))]
+  }
+  for (const skill of [266, 271, 370]) assert.deepEqual(landing(skill), [true, false], `${skill}`)
+  for (const skill of [263, 267, 272, 273, 371, 372]) assert.deepEqual(landing(skill), [false, true], `${skill}`)
+})
+
+test("a skill can make its sound later and more than one, and some make none", t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  const heard = []
+  scene.audio = { unlocked: true, play: file => heard.push(file) }
+  const use = (skill, now) => {
+    heard.length = 0
+    scene.handle({ type: "skillEffect", skill, source: 1, target: 1, ok: true, amount: 0 }, now)
+    return heard.length
+  }
+  assert.deepEqual([261, 264, 269, 401].map((skill, index) => use(skill, 1000 + index * 1000)), [0, 0, 0, 0])
+  assert.equal(use(268, 6000), 2, "Steel Body")
+  heard.length = 0
+  scene.handle({ type: "attack", source: 1, target: 2, skill: 371, damage: 0, hits: 1, attackMotion: 200 }, 8000)
+  assert.equal(heard.length, 0)
+  assert.ok(scene.later.some(each => each.at === 8083), "Tiger Knuckle Fist")
+  scene.later.length = 0
+  scene.handle({ type: "attack", source: 1, target: 2, skill: 263, damage: 0, hits: 3, attackMotion: 200 }, 9000)
+  assert.deepEqual([9167, 9333, 9500].map(at => scene.later.some(each => each.at === at)), [true, true, true], "Raging Trifecta Blow")
+})
+
+test("Asura Strike: a cast without a delay shows the characters, they move with the caster, and the fighting stance follows", async t => {
+  const { scene } = skillScene(t)
+  scene.locale = { skill: () => undefined, weaponKind: () => 0 }
+  const monk = scene.actors.get(1)
+  monk.kind = "player"
+  const cast = duration => ({ type: "cast", source: 1, target: 2, skill: 271, duration, element: 0, x: 0, y: 0 })
+  const strikes = () => scene.effects.playing.filter(effect => /^asura_(monk|champ)$/.test(effect.name) && !effect.done)
+  for (const [job, name] of [[15, "asura_monk"], [4016, "asura_champ"]]) {
+    scene.effects.playing = []
+    monk.look = { ...monk.look, job }
+    scene.handle(cast(0), 1000)
+    assert.deepEqual(strikes().map(effect => effect.name), [name])
+  }
+  scene.effects.playing = []
+  scene.handle(cast(1000), 1000)
+  scene.effects.quads(scene.camera, 1100)
+  await new Promise(resolve => setTimeout(resolve))
+  const written = now => scene.effects.quads(scene.camera, now).filter(quad => quad.blend[1] === 6).map(quad => quad.anchor)
+  const before = written(1900)
+  assert.ok(before.length > 0)
+  scene.handle({ type: "attack", source: 1, target: 2, skill: 271, damage: 100, hits: 1, attackMotion: 400 }, 2000)
+  const { x, y } = monk.position(2000)
+  scene.handle({ type: "jump", id: 1, position: { x: x + 3, y } }, 2010)
+  assert.equal(strikes().length, 1, "the strike does not end them")
+  assert.ok(Math.abs(written(2020)[0][0] - before[0][0] - 3) < 0.01, "they follow the slide")
+  assert.equal(monk.state, "ready")
+  scene.handle(cast(1000), 20000)
+  scene.handle({ type: "castCancel", id: 1 }, 20100)
+  assert.equal(strikes().filter(effect => effect.start >= 20000).length, 0, "a broken cast ends them")
 })
 
 test("every effect the client draws itself keeps whole shapes from its first moment to its last", async t => {

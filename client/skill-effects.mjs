@@ -23,10 +23,9 @@ const monChain = u(0x6d, 0x6f, 0x6e, 0x5f, 0xc5f0, 0xd658) // Chain Combo
 const monFinish = u(0x6d, 0x6f, 0x6e, 0x5f, 0xb9f9, 0xb8e1, 0xacfc, 0xac15) // Combo Finish
 const monOccult = u(0x6d, 0x6f, 0x6e, 0x5f, 0xce68, 0xd22c, 0xacbd) // Occult Impaction
 const monThrow = u(0x6d, 0x6f, 0x6e, 0x5f, 0xd0c4, 0xc9c0, 0xc2e0, 0xd1b5) // Throw Spirit Sphere
-const monCall = u(0xae30, 0xacf5, 0xd3ec) // Call Spirits / Zen
+const monCall = u(0xae30, 0xacf5, 0xd3ec) // Soul Destroyer
 const monAbsorb = u(0xd761, 0xae30) // Absorb Spirit Sphere
 const monPalm = u(0xb9f9, 0xd638, 0xacbd, 0xd30c, 0xc0b0) // Palm Push Strike
-const monTiger = u(0xbcf5, 0xd638, 0xaca9) // Tiger Knuckle Fist
 const monCrush = u(0xc5f0, 0xc8fc, 0xbd95, 0xaca9) // Chain Crush Combo
 
 const lkAuraBlade = u(0xc624, 0xb77c, 0x20, 0xbe14, 0xb808, 0xc774, 0xb4dc) // Aura Blade
@@ -287,17 +286,18 @@ export const skillEffects = {
   257: { selfBuiltin: "defender_shield" }, // Defender
   // ---- Monk / Champion ----
   258: { self: "twohand", sound: `${fx}knight_twohandquicken` }, // Spear Quicken
-  261: { castAura: "beginspell", sound: `${fx}${monCall}` }, // Summon Spirit Sphere
+  261: {}, // Summon Spirit Sphere: the cast alone makes light and sound
   262: { selfBuiltin: "absorb", sound: `${fx}${monAbsorb}` }, // Absorb Spirit Sphere
-  263: { hitBuiltin: "hit_normal" }, // Raging Trifecta Blow / Triple Attack
-  264: { selfBuiltin: "white_pulse", sound: `${fx}ef_teleportation` }, // Body Relocation / Snap
-  266: { hitBuiltin: "hit_asura", sound: `${fx}${monOccult}` }, // Occult Impaction
-  267: { projectile: "projectile_spirit", hitBuiltin: "hit_normal", sound: `${fx}${monThrow}` }, // Throw Spirit Sphere
-  268: { selfBuiltin: "steelbody", sound: `${fx}${monSteel}`, quake: 0.3 }, // Mental Strength / Steel Body
-  270: { castAura: "beginspell", selfBuiltin: "fury", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
-  271: { castAura: "beginspell", selfBuiltin: "asura", hitBuiltin: "hit_asura", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
-  272: { hitBuiltin: "hit_normal", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
-  273: { hitBuiltin: "hit_asura", sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
+  263: { atOnce: true, selfBuiltin: "trifecta_lines", hitBuiltin: "blow_hit", sounds: [[167, `${fx}ef_hit2`], [333, `${fx}ef_hit4`], [500, `${fx}ef_hit2`]] }, // Raging Trifecta Blow / Triple Attack
+  264: {}, // Snap: no effect and no sound, only afterimages (actor.mjs)
+  266: { targetBuiltin: "occult_hit", noWeaponSound: true, hitBuiltin: "blow_hit", hitSounds: spellHits, sound: `${fx}${monOccult}` }, // Occult Impaction
+  267: { projectile: "projectile_spirit", hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monThrow}` }, // Throw Spirit Sphere
+  268: { selfBuiltin: "golden_waves_slow", sound: `${fx}${monSteel}`, sounds: [[0, `${fx}${monFinish}`]], quake: 0.3 }, // Mental Strength / Steel Body
+  269: {}, // Root / Blade Stop
+  270: { selfBuiltin: "golden_waves_slow", sound: `${fx}${monFury}`, quake: 0.3 }, // Fury / Critical Explosion
+  271: { atOnce: true, noAura: true, noGenericHit: true, noWeaponSound: true, hitSounds: spellHits, castBuiltin: "asura", targetBuiltin: "asura_hit", sound: `${fx}${monAsura}`, quake: 0.45 }, // Guillotine Fist / Asura Strike
+  272: { atOnce: true, selfBuiltin: "golden_waves", targetBuiltin: "chain_hit", attackTarget: "\uC5F0\uD658", hitBuiltin: "blow_hit", sound: `${fx}${monChain}` }, // Raging Quadruple Blow / Chain Combo
+  273: { atOnce: true, total: true, selfBuiltin: "thrust_waves", hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, quake: 0.28 }, // Raging Thrust / Combo Finish
   // ---- Sage / Professor ----
   275: { sound: `${fx}ef_beginspell` }, // Cast Cancel
   276: { self: strMagicRod, sound: `${fx}sage_magic rod` }, // Magic Rod
@@ -348,9 +348,9 @@ export const skillEffects = {
   367: { targetBuiltin: "pressure_cross", element: "holy", sound: `${fx}${paPressure}`, hitDelay: 500, noGenericHit: true }, // Gloria Domini / Pressure
   368: { selfBuiltin: "martyr_wave", element: "holy", sound: `${fx}${paSacrifice}` }, // Martyr's Reckoning / Sacrifice
   369: { element: "holy", sound: `${fx}${paGospel}` }, // Battle Chant / Gospel
-  370: { hitBuiltin: "hit_asura", sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
-  371: { hitBuiltin: "hit_asura", sound: `${fx}${monTiger}`, quake: 0.25 }, // Tiger Knuckle Fist
-  372: { hitBuiltin: "hit_normal", sound: `${fx}${monCrush}` }, // Chain Crush Combo
+  370: { targetBuiltin: "palm_hit", targetTint: { from: 150, until: 500, tint: [1, 0.47, 0.2] }, noWeaponSound: true, hitBuiltin: "blow_hit", hitSounds: spellHits, sound: `${fx}${monPalm}`, quake: 0.28 }, // Palm Push Strike
+  371: { atOnce: true, total: true, selfBuiltin: "tiger_waves", selfFlash: 450, hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monFinish}`, soundDelay: 83, quake: 0.25 }, // Tiger Knuckle Fist
+  372: { selfBuiltin: "crush_waves", selfTint: { from: 333, until: 1667, tint: [1, 1, 0.59] }, hitBuiltin: "spell_hit", attackSound: true, hitSound: `${fx}ef_hit2`, sound: `${fx}${monCrush}`, soundDelay: 733, quake: 0.25, quakeDelay: 733 }, // Chain Crush Combo
   373: { self: "recovery", sound: `${fx}ef_healsp` }, // Indulge / Health Conversion
   374: { selfBuiltin: "soul_change", sound: `${fx}${pfSoulChange}` }, // Soul Exhale / Soul Change
   375: { target: strSoulBurn, element: "ghost" }, // Soul Siphon / Soul Burn
@@ -369,7 +369,7 @@ export const skillEffects = {
   398: { castAccent: "bash_column", castSound: `${fx}${lkHeadCrush}`, hit: "cwound", hitBuiltin: "hit_normal", hitSound: "_enemy_hit_normal1", noGenericHit: true }, // Head Crush
   399: { castAccent: "bash_column", castSound: `${fx}\uBE44\uD2B8 \uC870\uC778\uD2B8`, hit: "cwound", hitBuiltin: "hit_normal", hitSound: "_enemy_hit_normal1", noGenericHit: true }, // Joint Beat
   400: { hitBuiltin: "napalm_hit", element: "ghost", sound: `${fx}ef_napalmbeat` }, // Napalm Vulcan
-  401: { castAura: "beginspell", castFlash: true, sound: `${fx}${monCall}` }, // Zen (EF_PORTAL5 golden body flash + EF_BEGINSPELL)
+  401: { castFlash: true }, // Zen (EF_PORTAL5 body flash)
   402: { target: "mentalbreak", sound: `${fx}sage_spell breake` }, // Mind Breaker
   403: { selfShows: 505 }, // Memorize
   404: { element: "water", area: true }, // Wall of Fog / Blinding Mist
@@ -842,7 +842,7 @@ export const specialEffects = {
   609: { effect: "cook_fail", drop: 0, soundsLater: [[833, "caramel_die"]] }, // EF_COOKING_FAIL
   625: madness([198, 198, 255]), // EF_MADNESS_BLUE
   626: madness([255, 198, 198]), // EF_MADNESS_RED
-  261: { builtin: "fury", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
+  261: { builtin: "golden_waves_slow", sound: `${fx}${monFury}`, quake: 0.25 }, // EF_GUMGANG2
   276: { drawn: true }, // EF_TEIHIT3
   297: { drawn: true }, // EF_POKJUK
   301: { soundsLater: [[5000, `${fx}${fireworks}`]], soundAgain: 33367 }, // EF_POKJUK_SOUND
