@@ -1619,7 +1619,7 @@ export class Scene {
         // What a cast sets off even when it takes no time, and what a finished cast leaves running. Asura Strike has one look for the
         // Monk and one for the Champion.
         if (caster && look?.castBuiltin) {
-          const name = look.castBuiltin === "asura" ? (caster.look?.job >= 4016 ? "asura_champ" : "asura_monk") : look.castBuiltin
+          const name = look.castBuiltin === "asura" ? (caster.look?.job === 4016 ? "asura_champ" : "asura_monk") : look.castBuiltin
           const playing = this.effects.playBuiltin(name, this.#follow(caster), { start: now })
           if (event.duration > 0) handles.push({ stop: () => playing?.stop?.(), finish() {} })
         }

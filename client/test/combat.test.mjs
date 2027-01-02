@@ -555,7 +555,7 @@ test("Asura Strike: a cast without a delay shows the characters, they move with 
   monk.kind = "player"
   const cast = duration => ({ type: "cast", source: 1, target: 2, skill: 271, duration, element: 0, x: 0, y: 0 })
   const strikes = () => scene.effects.playing.filter(effect => /^asura_(monk|champ)$/.test(effect.name) && !effect.done)
-  for (const [job, name] of [[15, "asura_monk"], [4016, "asura_champ"]]) {
+  for (const [job, name] of [[15, "asura_monk"], [4016, "asura_champ"], [4038, "asura_monk"]]) {
     scene.effects.playing = []
     monk.look = { ...monk.look, job }
     scene.handle(cast(0), 1000)
