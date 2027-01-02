@@ -61,7 +61,7 @@ export function createWindows({
       state, locale, assets, session, onUse: skill => { game.controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: () => questions.ask("skillGates"),
     }),
     quests: createQuests({ state, locale, session, tracking, assets }),
-    party: createParty({ state, locale, session, assets, onWhisper: name => game.hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id) }),
+    party: createParty({ state, locale, session, assets, onWhisper: name => game.hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id), onFollow: id => game.controls?.follow(id), inSight: id => scene.actors.has(id) }),
     guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => game.hud.whisperTo(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: watching }),
     leveling: createLeveling({ state, locale }),

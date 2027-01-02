@@ -13,7 +13,7 @@ import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createParty({ state, locale, session, assets, onWhisper, onNotice, onBooking, onSelectMember }) {
+export function createParty({ state, locale, session, assets, onWhisper, onNotice, onBooking, onSelectMember, onFollow = (..._) => {}, inSight = (..._) => false }) {
   const art = (name, className = "party-ico") => gameIcon(assets, locale, name, className)
   const content = el("div")
   let memberBars = new Map()
@@ -238,17 +238,17 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
             onSelectMember?.(member.accountId)
           })
         }
-        if (me?.leader && !self) {
+        if (!self) {
           node.addEventListener("contextmenu", event => {
             event.preventDefault()
-            const actions = []
-            if (member.online) {
-              actions.push({ label: ui.party.delegateLeader, action: () => session.partyDelegateLeader(member.accountId) })
-            }
-            actions.push({ label: ui.party.expel, danger: true, action: () => session.partyExpel(member.accountId, member.name) })
-            openMenu(event.clientX, event.clientY, actions, member.name)
+            openMenu(event.clientX, event.clientY, [
+              member.online && { label: ui.world.whisper(member.name), action: () => onWhisper?.(member.name) },
+              inSight(member.accountId) && { label: ui.world.followPlayer(member.name), action: () => onFollow(member.accountId) },
+              me?.leader && member.online && { label: ui.party.delegateLeader, action: () => session.partyDelegateLeader(member.accountId) },
+              me?.leader && { label: ui.party.expel, danger: true, action: () => session.partyExpel(member.accountId, member.name) },
+            ], member.name)
           })
-          node.title = `${ui.party.delegateLeader} / ${ui.party.expel}`
+          if (me?.leader) node.title = `${ui.party.delegateLeader} / ${ui.party.expel}`
         }
         return node
       })),

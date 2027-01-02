@@ -21,10 +21,10 @@ function open() {
   const state = new GameState()
   state.reset(me)
   state.apply({ type: "map", map: "prontera", position: { x: 1, y: 1 } })
-  const sent = [], whispered = [], told = []
+  const sent = [], whispered = [], told = [], followed = [], near = new Set()
   const session = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
   const locale = { jobName: job => `Job ${job}`, mapName: map => map }
-  const win = createParty({ state, locale, session, assets: undefined, onWhisper: name => whispered.push(name), onNotice: text => told.push(text) })
+  const win = createParty({ state, locale, session, assets: undefined, onWhisper: name => whispered.push(name), onNotice: text => told.push(text), onFollow: id => followed.push(id), inSight: id => near.has(id) })
   win.open()
   const button = text => win.root.querySelectorAll("button").find(node => textOf(node) === text)
   const rows = () => win.root.querySelectorAll("div").filter(node => /^member( |$)/.test(node.className))
@@ -32,7 +32,7 @@ function open() {
   const submit = text => { const form = win.root.querySelector("form"); form.querySelector("input").value = text; fire(form, "submit") }
   // The labels of the menu a right click opens, and a press on one of them.
   const menu = node => { document.body.children = []; fire(node, "contextmenu"); return document.body.querySelectorAll("button") }
-  return { state, win, sent, whispered, told, button, rows, row, submit, menu }
+  return { state, win, sent, followed, near, whispered, told, button, rows, row, submit, menu }
 }
 const party = (...members) => ({ type: "party", name: "Porings", members })
 
@@ -68,7 +68,7 @@ test("the leader changes how EXP is shared, one setting at a time, and nobody el
 test("the leader hands the party over or removes a member from the menu, and an offline member can only be removed", () => {
   const { state, sent, row, menu } = open()
   state.apply(party(member(me, "Me", { leader: true }), member(bob, "Bob"), member(eve, "Eve", { online: false })))
-  const [lead, expel] = menu(row("Bob"))
+  const [, lead, expel] = menu(row("Bob"))
   assert.deepEqual([lead, expel].map(node => node.textContent), [ui.party.delegateLeader, ui.party.expel])
   lead.click()
   expel.click()
@@ -77,7 +77,7 @@ test("the leader hands the party over or removes a member from the menu, and an 
   assert.deepEqual(menu(row("Me")), [], "not on oneself")
 
   state.apply(party(member(me, "Me"), member(bob, "Bob", { leader: true })))
-  assert.deepEqual(menu(row("Bob")), [], "and not for a member who does not lead")
+  assert.deepEqual(menu(row("Bob")).map(node => node.textContent), [ui.world.whisper("Bob")], "and not for a member who does not lead")
 })
 
 test("a member's health changes on its own line, and leaves the name being typed below alone", () => {
@@ -169,5 +169,17 @@ test("the crown moves to the new leader, and with it the leader's menu", () => {
   state.apply(decodeMapPacket(0x07fc, bytes))
   assert.deepEqual([...state.party.members.values()].map(entry => entry.leader), [false, true])
   assert.equal(rows()[0], row("Bob"), "the leader stands first")
-  assert.equal(menu(row("Bob")).length, 0, "only a leader may pass the lead on or expel")
+  assert.equal(menu(row("Bob")).length, 1, "only a leader may pass the lead on or expel")
+})
+
+test("a member's menu whispers to them, and follows them while they are in sight", () => {
+  const { state, near, whispered, followed, row, menu } = open()
+  state.apply(party(member(me, "Me"), member(bob, "Bob", { leader: true }), member(eve, "Eve", { online: false })))
+  const [whisper] = menu(row("Bob"))
+  whisper.click()
+  assert.deepEqual(whispered, ["Bob"])
+  near.add(bob)
+  menu(row("Bob")).find(node => node.textContent === ui.world.followPlayer("Bob")).click()
+  assert.deepEqual(followed, [bob])
+  assert.deepEqual(menu(row("Eve")), [], "nothing to do with someone who is offline")
 })
