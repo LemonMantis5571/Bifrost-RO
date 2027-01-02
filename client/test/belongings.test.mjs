@@ -10,28 +10,33 @@ const { lengths } = await import("../protocol.mjs")
 const { ui } = await import("../strings.mjs")
 
 function game() {
-  const made = parts()
+  const pictures = []
+  const made = parts({ obtained: { show: item => pictures.push(item), hide: () => pictures.push(undefined) } })
   // An item has a name only once it was prepared, as in the game.
   const known = new Set()
   Object.assign(made.parts.locale, {
     prepareItems: async ids => { for (const id of ids) known.add(id) },
-    item: id => ({ id, name: known.has(id) ? `Item ${id}` : `Item #${id}` }),
+    item: id => ({ id, name: known.has(id) ? `Item ${id}` : `Item #${id}`, icon: `item/${id}.bmp` }),
   })
   made.parts.nameOf = id => made.parts.locale.item(id).name
   const hears = createBelongings(made.parts)
-  return { ...made, hear: event => hears[event.type]?.(event) }
+  return { ...made, pictures, hear: event => hears[event.type]?.(event) }
 }
 
 test("a found item is named with how many, but not while the storages are being tidied", async () => {
-  const { parts: made, told, hear } = game()
+  const { parts: made, told, pictures, hear } = game()
   const event = { type: "itemAdded", item: { index: 2, id: 909, count: 3, refine: 0, cards: [] } }
   hear(event)
   await turn()
   assert.deepEqual(told, [ui.combat.obtained("Item 909", 3)])
+  assert.deepEqual(pictures, [{ name: "Item 909", count: 3, picture: "item/909.bmp" }], "and shown with its picture")
   made.game.tidying = { stop: false }
   hear(event)
   await turn()
   assert.equal(told.length, 1)
+  assert.equal(pictures.length, 1)
+  hear({ type: "leftGame" })
+  assert.equal(pictures.at(-1), undefined, "the next character does not see what this one found")
 })
 
 test("the MVP's reward is named, or said to be missing", async () => {

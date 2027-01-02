@@ -43,6 +43,7 @@ import { installCursors, installGameCursors } from "./ui/cursors.mjs"
 import { installLongPress } from "./touch.mjs"
 import { createAdventure } from "./game/adventure.mjs"
 import { createBelongings } from "./game/belongings.mjs"
+import { createItemObtained } from "./ui/item-obtained.mjs"
 import { createAppearance } from "./game/appearance.mjs"
 import { createCapture } from "./game/capture.mjs"
 import { createCompany } from "./game/company.mjs"
@@ -487,7 +488,8 @@ async function start() {
     state, locale, assets, session, keys, onUse: key => itemActions.useHotkey(key), onNotice: tell,
     pointedSkill: () => windows.skills?.pointedSkill(),
   })
-  game.hud.root.append(skillbar.root)
+  const obtained = createItemObtained({ assets })
+  game.hud.root.append(skillbar.root, obtained.root)
   const itemActions = createItemActions({ locale, state, game, windows, tell, nameOf, session, skillbar })
   createWindows({
     watching, invite, worldApi, assets, locale, state, canvas, cardWindow, scene, display, skins, keys, audio,
@@ -500,7 +502,7 @@ async function start() {
     createChoices({ locale, state, windows, requests, tell, nameOf, session }),
     createRequests({ state, toggles, requests, tell, session }),
     createCompany({ state, toggles, game, windows, tell, questions, emblems, session, whisperAnswered }),
-    createBelongings({ locale, state, audio, game, windows, tell, nameOf }),
+    createBelongings({ locale, state, audio, game, windows, tell, nameOf, obtained }),
     createAdventure({ locale, state, windows, tell, nameOf, tracking, session, toggles }),
   ]
   state.on("self", () => expTracker.observe(state.self))

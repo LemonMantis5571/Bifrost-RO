@@ -15,6 +15,7 @@ import type { Locale } from "../i18n.mjs"
 import type { Scene } from "../render/scene.mjs"
 import type { createSkillbar } from "../ui/skillbar.mjs"
 import type { createCardWindow } from "../ui/card-window.mjs"
+import type { createItemObtained } from "../ui/item-obtained.mjs"
 import type { createWorldClient } from "../world-api.mjs"
 import type { createWorldNavigation } from "../world-navigation.mjs"
 import type { createItemActions } from "./items.mjs"
@@ -56,6 +57,8 @@ export interface Parts {
   locale: Locale
   /** An item's name by its number. */
   nameOf: (id: number) => string
+  /** The notice of an item just obtained, with its picture (client/ui/item-obtained.mjs). */
+  obtained: ReturnType<typeof createItemObtained>
   /** What only Bifrost's own scripts on the server can tell. */
   questions: ReturnType<typeof createServerQuestions>
   /** The questions at the edge of the screen, for the character they were asked of: they go when it leaves the game. */

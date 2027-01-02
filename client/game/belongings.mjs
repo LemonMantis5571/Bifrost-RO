@@ -4,8 +4,8 @@ import { ui } from "../strings.mjs"
 import { announcement } from "../ui/card-window.mjs"
 import { itemDisplayName } from "../ui/inventory.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "audio" | "game" | "windows" | "tell" | "nameOf">} parts */
-export function createBelongings({ locale, state, audio, game, windows, tell, nameOf }) {
+/** @param {Pick<import("./types.d.ts").Parts, "locale" | "state" | "audio" | "game" | "windows" | "tell" | "nameOf" | "obtained">} parts */
+export function createBelongings({ locale, state, audio, game, windows, tell, nameOf, obtained }) {
   return {
     equipDamaged(event) {
       const worn = [...state.items.values()].find(item => item.equipped & event.location)
@@ -30,9 +30,18 @@ export function createBelongings({ locale, state, audio, game, windows, tell, na
     mvpNoItem() {
       tell(ui.notices.mvpNoItem)
     },
-    itemAdded(event) {
+    itemAdded({ item }) {
       if (game.tidying) return // items only pass through the bag on their way between storages
-      locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(itemDisplayName(locale.item(event.item.id), event.item), event.item.count)))
+      locale.prepareItems([item.id]).then(() => {
+        const info = locale.item(item.id)
+        const name = itemDisplayName(info, item)
+        tell(ui.combat.obtained(name, item.count))
+        obtained.show({ name, count: item.count, picture: info.icon })
+      })
+    },
+    // Not from the server: the character has left the game.
+    leftGame() {
+      obtained.hide()
     },
     partyPickUp({ accountId, item }) {
       const member = state.party?.members.get(accountId)
