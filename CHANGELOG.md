@@ -2,6 +2,18 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.23 — 2027-01-01
+
+- **Private Chats in Their Own Windows.** Choose **Whisper** in someone's menu and the two of you talk in a window of your own. A whisper that comes opens one too, with the original game's sound. The Friends tab (`Alt+Z`) has boxes for who may open one and for the sound. The window also says why a whisper did not arrive. On a phone, whispers stay in the chat box.
+- **Walk After Someone.** `Shift` and a right click on a player, or **Follow** in their menu, walks after them, through portals too. A click on the ground or `Esc` stops it. Party members can be followed and whispered to from the Party window.
+- **See What You Got.** An item you receive is shown with its picture at the top of the screen.
+- **The Party Is Told.** The chat says who the new leader is, and which weapon, armor or card a member picked up.
+- **Blind and Hallucinating.** Blindness closes the dark around your character, as in the original game. While you hallucinate, the picture sways; **Options → Display → Screen shake from strong skills** turns that off.
+- **Ailments Stay in View.** Blindness, a curse or poison could no longer be seen on your own character after a portal or a new sign-in, though it still had them. The looks of Fury and Energy Coat were lost on the next map as well.
+- **Windows Dock.** Drag a window near another, or near the edge of the screen, and it lines up there. `/window` turns that off.
+- **Lines You Typed Before.** `↑` and `↓` bring them back in the chat box and in private chats.
+- **More of the Original's Commands.** `/snap`, `/itemsnap` and `/skillsnap` draw the pointer to foes, to items on the ground and to the targets of a skill when it comes near them. `/mineffect` plays the game's simpler effects for skills such as Storm Gust, Gloria and Magnificat.
+
 ## v0.11.22 — 2027-01-01
 
 Thank you, @onlynyans, for the light of a cast and the skills of the Monk and the Champion, compared one by one with recordings of the original client.
