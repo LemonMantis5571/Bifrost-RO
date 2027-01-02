@@ -80,3 +80,9 @@ test("adoption is offered to a first job in the party, and says that the Wedding
   state.entities.get(bob).job = 7
   assert.ok(!over(player).has(adopt))
 })
+
+test("another player can be followed from the menu too, as a finger has no Shift and right click", () => {
+  const { sent, over } = game()
+  over(player).get(ui.world.followPlayer("Bob")).click()
+  assert.deepEqual(sent, [["follow", bob]])
+})

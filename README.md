@@ -127,7 +127,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Open Inventory, Skill Tree, Quest Log, Party (and Friends), Guild or Options | `Alt+E`, `Alt+S`, `Alt+U`, `Alt+Z`, `Alt+G`, `Alt+O` |
 | Find a good place to level (when the host has the guide on) | `Alt+L` or `/guide` |
 | Use a skill from the hotbar | Click it or use its assigned key |
-| Walk after someone | `Shift`+right click on them. A click on the ground or `Esc` stops it |
+| Walk after someone | `Shift`+right click on them, or **Follow** in their menu. A click on the ground or `Esc` stops it |
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel; start a line with `%` for the party or `$` for the guild. In a battleground, `/battlechat` sends what you type to your team |
 | Link an item in chat | `Shift`+click the item in your Inventory, Equipment, Storage or Cart |
 | Found a guild | `/guild` and its name, with an Emperium in the bag; `/help` lists the other chat commands |

@@ -56,6 +56,8 @@ export function createWorldMenu({ state, game, windows, tell, session }) {
     const adoptable = state.party?.members.has(actor.id) && (state.self.level ?? 0) >= 70 && (entity?.job ?? actor.look?.job) <= 6
     openMenu(x, y, [
       { label: ui.world.whisper(name), action: () => game.hud.whisperTo(name) },
+      // A finger has no Shift and right click, and Firefox keeps that for itself.
+      { label: ui.world.followPlayer(name), action: () => game.controls.follow(actor.id) },
       { label: ui.inspectEquip.view, action: () => session.inspectEquipment(actor.id) },
       !state.trade && {
         label: ui.trade.request(name), action: () => {
