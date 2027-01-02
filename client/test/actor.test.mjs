@@ -327,7 +327,13 @@ test("Monk/Champion normal attacks slice frames 0..4 instead of playing all 15 c
   const figures = now => { champ.position(now); return champ.quads(camera, () => 0, now).length }
   champ.dashTo({ x: 6, y: 0 }, 9300)
   assert.deepEqual([9310, 9340, 9420, 9600, 10000].map(figures), [1, 2, 3, 3, 1])
+  // Under a Soul Link the figure keeps its bright edge, two more pictures of it, and the afterimages have none.
+  champ.buffs.add(149)
   champ.teleport({ x: 0, y: 0 }, 10000)
+  champ.dashTo({ x: 6, y: 0 }, 19300)
+  assert.deepEqual([19310, 19340, 19420, 20000].map(figures), [3, 4, 5, 3])
+  champ.buffs.delete(149)
+  champ.teleport({ x: 0, y: 0 }, 20000)
 
   // Chain Crush Combo turns the figure golden for a while.
   champ.setState("idle", 900)
