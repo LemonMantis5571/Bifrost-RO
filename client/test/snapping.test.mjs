@@ -55,3 +55,22 @@ test("with /itemsnap a click beside an item picks it up, unless /snap finds a fo
   press("click")
   assert.deepEqual(sent.at(-1), ["attack", 9])
 })
+
+test("with /skillsnap a skill goes to whom it is for, and one for the ground to the ground", async t => {
+  const on = ["snap"]
+  const { controls, scene, session, sent, bob, press } = await beside(t, on)
+  const near = [poring, bob]
+  scene.nearActor = (x, y, reach, wanted) => { const actor = near.find(wanted); return actor && { kind: "actor", actor } }
+  Object.assign(session, { useSkill: (...what) => sent.push(["skill", ...what]), useSkillAt: (...what) => sent.push(["skillAt", ...what]) })
+  Object.assign(bob, { cell: { x: 12, y: 10 } })
+  const cast = skill => { controls.aim({ name: "Skill", level: 1, range: 9, sp: 0, ...skill }); press("click"); return sent.at(-1) }
+  const bolt = { id: 19, kind: 1 }, heal = { id: 28, kind: 16 }, storm = { id: 89, kind: 2 }
+  const before = sent.length
+  cast(bolt)
+  assert.equal(sent.length, before, "/snap alone is not for skills")
+  controls.cancelAim()
+  on.push("skillsnap")
+  assert.deepEqual(cast(bolt), ["skill", 19, 1, 9])
+  assert.deepEqual(cast(heal), ["skill", 28, 1, 7])
+  assert.deepEqual(cast(storm), ["skillAt", 89, 1, 12, 12])
+})

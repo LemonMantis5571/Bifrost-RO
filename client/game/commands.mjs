@@ -343,6 +343,7 @@ export function createCommands({
       case "notalkmsg2":
       case "notrade":
       case "skillfail":
+      case "skillsnap":
       case "snap":
       case "showname":
         tell(ui.commands[command](toggles.flip(command)))
