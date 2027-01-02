@@ -2,6 +2,7 @@
 //
 // The server only lets a character act on something within reach and does not walk it there, so every
 // action on a distant target is a pursuit: walk until the target is in range, then act.
+import { createFollowing } from "./following.mjs"
 import { ui } from "./strings.mjs"
 import { createGestures, isLongPress } from "./touch.mjs"
 import { readDrag } from "./ui/drag.mjs"
@@ -46,8 +47,9 @@ const writtenSkills = new Set([125, 220]) // Talkie Box, Graffiti: the player sa
 // `onContext(target, x, y)` runs on a right click (not a drag) in the world; `onDropItem(item)` when an
 // item from the inventory is dropped on the world.
 // `askWords(name)` asks for the words of a Talkie Box or a Graffiti, and gives undefined when the player wants none after all.
+// `onNotice(text)` tells the player that someone is followed, or was lost.
 // `keys` says which key sits the character down (client/keys.mjs); without it, Insert does.
-export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {}, askWords = /** @type {(name: string) => Promise<string | undefined>} */ (async () => undefined) }) {
+export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {}, onNotice = (..._) => {}, askWords = /** @type {(name: string) => Promise<string | undefined>} */ (async () => undefined) }) {
   let pursuit
   let aiming
   let pointer
@@ -111,14 +113,47 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   // Walks to `goal`: there at once when the server will, otherwise leg by leg. The cell the character
   // sets out for flashes, so a click always shows where it led.
-  function walkTo(goal) {
+  function walkTo(goal, { mark = true } = {}) {
     pursuit = undefined
     journey = undefined
     const leg = scene.destinationFor(goal)
     if (!leg) return false
     if (leg.x !== goal.x || leg.y !== goal.y) journey = { goal: { x: goal.x, y: goal.y }, leg, askedAt: performance.now(), tries: 0 }
-    scene.markCell(leg)
+    if (mark) scene.markCell(leg)
     session.move(leg.x, leg.y)
+    return true
+  }
+
+  // Walking after someone. Whoever hides or cloaks is out of sight, and the way to them is not asked for twice while
+  // it is being walked.
+  let followed
+  const following = createFollowing({
+    here: selfCell,
+    whereTo(id) {
+      const actor = scene.actors.get(id)
+      if (!actor || actor.unseen || (actor.concealed && !actor.intravision)) return undefined
+      return round(actor.path?.at(-1) ?? actor.position(performance.now()))
+    },
+    can: () => (state.self.dead || state.npc || pursuit ? "wait" : state.self.sitting || state.chatRoom ? "face" : "walk"),
+    face(cell) {
+      const turned = scene.turnSelfTowards(cell)
+      if (turned) session.turn(turned.direction, turned.headDirection)
+    },
+    walk(cell) {
+      if (!scene.selfStanding && followed?.x === cell.x && followed.y === cell.y) return
+      followed = cell
+      walkTo(cell, { mark: false })
+    },
+    onLost: name => onNotice(ui.world.followLost(name)),
+  })
+  function follow(id) {
+    const actor = scene.actors.get(id)
+    if (!actor || actor.self || state.self.dead) return false
+    pursuit = undefined
+    const name = actor.name?.split("#")[0] ?? ""
+    followed = undefined
+    following.start(id, name)
+    onNotice(ui.world.following(name))
     return true
   }
 
@@ -387,6 +422,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (state.self.dead || state.npc) return
     const target = scene.pick(event.clientX, event.clientY, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap", touch: lastPointerTouch })
     if (aiming) return cast(target)
+    following.stop()
     if (!target) return
     if (target.kind === "cell") {
       goTo(target, { stay: event.shiftKey })
@@ -445,7 +481,10 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     if (event.button !== 2 || !rightDown) return
     const still = Math.hypot(event.clientX - rightDown.x, event.clientY - rightDown.y) < 5 && performance.now() - rightDown.time < 600
     rightDown = undefined
-    if (still) contextAt(event.clientX, event.clientY, false)
+    if (!still) return
+    // With Shift held, the original client's right click follows whoever is under it.
+    const other = event.shiftKey && !aiming ? scene.pick(event.clientX, event.clientY) : undefined
+    if (other?.kind !== "actor" || !follow(other.actor.id)) contextAt(event.clientX, event.clientY, false)
   })
   canvas.addEventListener("contextmenu", event => {
     if (isLongPress(event)) contextAt(event.clientX, event.clientY, true)
@@ -483,6 +522,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       pursuit = undefined
       journey = undefined
       picked = undefined
+      following.stop()
     } else if ((keys ? keys.actionFor(event) === "sit" : event.key === "Insert") && !state.self.dead) {
       event.preventDefault()
       pursuit = undefined
@@ -494,6 +534,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   const timer = setInterval(() => {
     if (!scene.map) return
     step()
+    following.step()
     continueJourney()
     refreshCursor()
     // What the character is fighting or chasing with a skill keeps a ring under it.
@@ -531,6 +572,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     const attacked = pursuit?.skillId ? undefined : pursuit?.target
     const next = (chosen?.id !== attacked ? chosen : undefined) ?? nearestHostile({ excludeId: attacked }) ?? nearestHostile()
     if (!next) return false
+    following.stop()
     attack(next)
     return true
   }
@@ -546,6 +588,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       if (d < bestDist) { best = item; bestDist = d }
     }
     if (!best) return false
+    following.stop()
     take(best)
     return true
   }
@@ -573,6 +616,14 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     scene.camera?.reset?.()
   }
 
+  // What the character was about ends; whom it aims at and whom it was walking to belong to the map before.
+  function forget() {
+    picked = undefined
+    pursuit = undefined
+    journey = undefined
+    stopAiming()
+  }
+
   return {
     aim,
     cancelAim: stopAiming,
@@ -587,15 +638,21 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
     get aiming() { return Boolean(aiming) },
     get pursuing() { return Boolean(pursuit) },
     reset() {
-      picked = undefined
-      pursuit = undefined
-      journey = undefined
-      stopAiming()
+      following.stop()
+      forget()
     },
-    attack,
-    talk,
-    take,
-    walkTo,
+    /** Another map, or another place on this one. Whoever was followed there is followed on. */
+    arrived() {
+      following.moved()
+      forget()
+    },
+    follow,
+    get followed() { return following.target?.id },
+    // What the player asks for elsewhere than in the world (a menu, the map) ends the following as a click does.
+    attack: actor => { following.stop(); attack(actor) },
+    talk: id => { following.stop(); talk(id) },
+    take: item => { following.stop(); take(item) },
+    walkTo: goal => { following.stop(); return walkTo(goal) },
     get journeying() { return Boolean(journey) },
     // Map events the controls react to.
     handle(event) {
@@ -640,6 +697,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
       } else if (event.type === "vanish") {
         if (pursuit?.target === event.id) pursuit = undefined
         if (event.id === state.accountId && event.reason === 1) {
+          following.stop()
           pursuit = undefined
           journey = undefined
           stopAiming()

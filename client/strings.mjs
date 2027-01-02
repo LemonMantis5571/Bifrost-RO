@@ -330,6 +330,8 @@ export const ui = {
     npcIndexPending: "The full NPC index will be available after the host refreshes its game-server data.",
     // Right-click world actions.
     pickUp: "Pick up",
+    following: name => `You walk after ${name}. Click the ground or press Esc to stop.`,
+    followLost: name => `You lost sight of ${name}.`,
     attack: name => `Attack ${name}`,
     whisper: name => `Whisper to ${name}`,
     sitDown: "Sit down",

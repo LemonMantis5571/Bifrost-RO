@@ -305,7 +305,7 @@ async function start() {
     scene.costumes.start()
     state.apply({ type: "changeMap", map: event.map })
     state.position = event.position
-    game.controls.reset()
+    game.controls.arrived()
     audio.music(locale.music(state.map))
     if (sameMap) {
       // A warp inside the map that is already on screen: nothing to load. The server says who is near anew.
@@ -508,7 +508,7 @@ async function start() {
   state.on("self", () => expTracker.observe(state.self))
   toggles.watch(() => game.hud.redrawChat())
   game.controls = createControls({
-    canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem,
+    canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem, onNotice: tell,
     askWords: name => askText(ui.skills.askWords(name), { placeholder: ui.skills.words, maxLength: skillTextLength, required: true }),
   })
   listenToKeys({ state, keys, game, windows, tell, takeScreenshot })
