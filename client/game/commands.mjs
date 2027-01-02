@@ -335,6 +335,7 @@ export function createCommands({
       case "aura":
       case "camera":
       case "loginout":
+      case "mineffect":
       case "miss":
       case "monsterhp":
       case "notalkmsg":

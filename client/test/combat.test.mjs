@@ -1880,3 +1880,15 @@ test("the picture sways while the player hallucinates, and comes to rest after i
   camera.sway(false, now + 3000)
   assert.equal(away(now + 4100), 0)
 })
+
+test("/mineffect plays the install's simpler effect for a skill that has one", t => {
+  const { scene } = skillScene(t)
+  const asked = []
+  t.mock.method(scene.effects.assets, "bytes", async path => { asked.push(path.split("/").at(-1)) })
+  for (const simple of [false, true]) {
+    scene.effects.simple = simple
+    scene.effects.play("gloria", () => [0, 0, 0])
+    scene.effects.play("blessing", () => [0, 0, 0])
+  }
+  assert.deepEqual(asked, ["gloria.str", "blessing.str", "gloria_min.str"])
+})

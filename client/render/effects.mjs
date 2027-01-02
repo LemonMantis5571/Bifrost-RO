@@ -572,6 +572,13 @@ export function flareCones(ticks, total) {
   return cones
 }
 
+// The effect files that the install has a simpler one for, as the original client pairs them (the `min` of
+// roBrowserLegacy's EffectTable.js). Those of later jobs are left out.
+export const simpleFilms = {
+  maemor: "memor_min", angelus: "jong_mini", cure: "cure_min", gloria: "gloria_min", magnificat: "magnificat_min", resurrection: "resurrection_min",
+  lexaeterna: "lexaeterna_min", suffragium: "suffragium_min", stormgust: "storm_min", weaponperfection: "weaponperfection_min", maximizepower: "maximize_min", kyrie: "kyrie_min",
+}
+
 export class Effects {
   // The effect files of a map that have arrived, by their download.
   #films = new WeakMap()
@@ -584,6 +591,8 @@ export class Effects {
     this.pings = []
     // The Options window's "Effects clarity" (display.mjs), set by the scene.
     this.clarity = undefined
+    // The original client's /mineffect (client/toggles.mjs): the install's simpler films, where it has one.
+    this.simple = false
     this.cursor = undefined
     // The cells a skill aimed at the ground would reach (their corners), and the cells that skills being
     // cast on a spot will reach.
@@ -683,7 +692,7 @@ export class Effects {
    * @param {{ start?: number, loop?: boolean, scale?: number, delay?: number, flat?: boolean, drop?: number }} [options]
    */
   play(name, at, { start = performance.now(), loop = false, scale = 1, delay = 0, flat = false, drop } = {}) {
-    const effect = { kind: "str", name, at, start: start + delay, loop, scale, flat, drop, loaded: undefined, done: false }
+    const effect = { kind: "str", name: (this.simple && simpleFilms[name]) || name, at, start: start + delay, loop, scale, flat, drop, loaded: undefined, done: false }
     this.#ready(effect)
     this.playing.push(effect)
     return { stop: () => { effect.done = true } }

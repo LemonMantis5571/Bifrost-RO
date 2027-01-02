@@ -875,3 +875,15 @@ test("the install has every picture and sprite they are drawn with", { skip: gam
     await assets.close()
   }
 })
+
+test("the install has the simpler films, and the ones they stand for", { skip: gameRoot ? false : "BIFROST_GAME_ASSETS is not set" }, async () => {
+  const { openAssets } = await import("../../server/assets.mjs")
+  const { simpleFilms } = await import("../render/effects.mjs")
+  const assets = await openAssets(gameRoot)
+  try {
+    const known = new Set(assets.names())
+    assert.deepEqual(Object.entries(simpleFilms).flat().filter(name => !known.has(`data/texture/effect/${name}.str`)), [])
+  } finally {
+    await assets.close()
+  }
+})
