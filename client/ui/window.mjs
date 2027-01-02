@@ -1,4 +1,5 @@
-// Draggable windows. Position is remembered per window name; Esc closes the window on top.
+// Draggable windows. Position is remembered per window name; Esc closes the window on top. One that is dragged near the
+// edge of the screen or of another window is drawn to it, as in the original client, whose /window turns that off.
 import { preferences as localStorage } from "../preferences.mjs"
 import { el } from "./dom.mjs"
 import { ui } from "../strings.mjs"
@@ -13,6 +14,36 @@ const remembered = name => {
 }
 const remember = (name, position) => {
   try { localStorage.setItem(`bifrost.window.${name}`, JSON.stringify(position)) } catch { /* private mode */ }
+}
+
+// How near an edge has to be to draw a window to it, in pixels (roBrowserLegacy's Draggable.js, which follows the
+// original client).
+const dockWithin = 10
+let docks = true
+/** The original client's /window (client/toggles.mjs). */
+export function setDocking(on) { docks = on }
+
+/**
+ * Where a window dragged to `box` comes to lie: at the nearest edge within reach of each side, or where it is.
+ * @param {{ x: number, y: number, width: number, height: number }} box
+ * @param {{ x: number, y: number, width: number, height: number }[]} others the other windows on the screen
+ * @param {{ width: number, height: number }} screen
+ */
+export function docked(box, others, screen) {
+  // Two stretches of one side count as beside each other when they meet or are within reach of it.
+  const beside = (from, length, otherFrom, otherLength) => from + length + dockWithin >= otherFrom && otherFrom + otherLength + dockWithin >= from
+  const nearest = (value, edges) => edges.reduce((best, edge) => (Math.abs(edge - value) < Math.abs(best - value) ? edge : best), Infinity)
+  const along = (at, size, across, acrossSize, whole) => {
+    const own = [0, screen[whole] - box[size]]
+    const edge = nearest(box[at], own)
+    // The screen's own edge comes before those of the windows.
+    if (Math.abs(edge - box[at]) < dockWithin) return edge
+    const edges = others.filter(other => beside(box[across], box[acrossSize], other[across], other[acrossSize]))
+      .flatMap(other => [other[at], other[at] + other[size], other[at] - box[size], other[at] + other[size] - box[size]])
+    const best = nearest(box[at], edges)
+    return Math.abs(best - box[at]) <= dockWithin ? best : box[at]
+  }
+  return { x: along("x", "width", "y", "height", "width"), y: along("y", "height", "x", "width", "height") }
 }
 
 // A phone turned on its side, or a browser window made smaller, keeps every open window on the screen.
@@ -93,9 +124,12 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     event.preventDefault()
     const offsetX = event.clientX / zoom() - root.offsetLeft
     const offsetY = event.clientY / zoom() - root.offsetTop
+    const others = [...open].filter(win => win !== api).map(win => win.box)
     const move = moveEvent => {
-      root.style.left = `${moveEvent.clientX / zoom() - offsetX}px`
-      root.style.top = `${moveEvent.clientY / zoom() - offsetY}px`
+      const box = { ...api.box, x: moveEvent.clientX - offsetX * zoom(), y: moveEvent.clientY - offsetY * zoom() }
+      const { x, y } = docks ? docked(box, others, { width: innerWidth, height: innerHeight }) : box
+      root.style.left = `${x / zoom()}px`
+      root.style.top = `${y / zoom()}px`
       keepOnScreen()
     }
     const stop = () => {
@@ -113,6 +147,8 @@ export function createWindow({ name, title, x = 40, y = 80, width = 320, content
     root, body, name,
     closeButton: close,
     get isOpen() { return !root.hidden },
+    /** Where it lies on the screen, in the browser window's pixels. */
+    get box() { return { x: root.offsetLeft * zoom(), y: root.offsetTop * zoom(), width: root.offsetWidth * zoom(), height: root.offsetHeight * zoom() } },
     get closable() { return canClose?.() !== false },
     setTitle(text) { titleText.textContent = text },
     // The note in the title bar: the key that opens the window.

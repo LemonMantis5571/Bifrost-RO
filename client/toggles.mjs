@@ -11,6 +11,7 @@
 //   /camera     the wheel and a pinch bring the camera closer and farther (on at first);
 //   /aura       the aura of level 99 is drawn simpler, as only its star on the ground (off at first).
 //   /mineffect  some skills play the simpler effect the install has for them (off at first).
+//   /window     a window that is dragged near an edge is drawn to it (on at first), or /wi.
 // Three more have no command, as in the original client, and are boxes in the friends list: a whisper from a friend, and
 // one from anybody else, opens a window of its own (chatFriends and chatStrangers, both on at first), with a sound
 // (chatAlarm, on at first).
@@ -20,7 +21,7 @@
 import { preferences } from "./preferences.mjs"
 const storageKey = "bifrost.toggles"
 
-export const defaultToggles = Object.freeze({ loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true, aura: false, mineffect: false, chatFriends: true, chatStrangers: true, chatAlarm: true })
+export const defaultToggles = Object.freeze({ loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true, aura: false, mineffect: false, window: true, chatFriends: true, chatStrangers: true, chatAlarm: true })
 
 export function readToggles(storage = preferences) {
   const toggles = { ...defaultToggles }

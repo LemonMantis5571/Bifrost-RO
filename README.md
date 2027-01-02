@@ -129,6 +129,7 @@ For solo play on the host, run `npm start` without `--share`. You do not need `c
 | Use a skill from the hotbar | Click it or use its assigned key |
 | Walk after someone | `Shift`+right click on them, or **Follow** in their menu. A click on the ground or `Esc` stops it |
 | Chat or switch channels | `Enter` to chat, `Tab` to change channel; start a line with `%` for the party or `$` for the guild. In a battleground, `/battlechat` sends what you type to your team |
+| Put windows side by side | Drag one near another, or near the edge of the screen, and it docks there; `/window` turns that off |
 | Bring back a line typed before | `↑` and `↓` in the chat box, or in a private chat |
 | Talk to one player in a window of its own | **Whisper** in the menu of a player, friend, party or guild member. A whisper that comes opens it too; the Friends tab (`Alt+Z`) says from whom |
 | Link an item in chat | `Shift`+click the item in your Inventory, Equipment, Storage or Cart |

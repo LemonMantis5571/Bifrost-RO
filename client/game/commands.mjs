@@ -345,6 +345,10 @@ export function createCommands({
       case "showname":
         tell(ui.commands[command](toggles.flip(command)))
         return true
+      case "wi":
+      case "window":
+        tell(ui.commands.window(toggles.flip("window")))
+        return true
       default:
         return emotionLine(raw)
     }

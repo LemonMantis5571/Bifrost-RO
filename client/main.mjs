@@ -26,6 +26,7 @@ import { createPrayer } from "./prayer.mjs"
 import { skillTextLength } from "./protocol.mjs"
 import { ui } from "./strings.mjs"
 import { askText } from "./ui/menu.mjs"
+import { setDocking } from "./ui/window.mjs"
 import { createCardWindow } from "./ui/card-window.mjs"
 import { createHud } from "./ui/hud.mjs"
 import { el } from "./ui/dom.mjs"
@@ -184,7 +185,8 @@ async function start() {
 
   const tell = text => state.addChat({ channel: "system", text })
   tellFeedback({ state, scene, toggles, windows, tell })
-  toggles.watch(({ miss, camera, aura, mineffect }) => {
+  toggles.watch(({ miss, camera, aura, mineffect, window: docks }) => {
+    setDocking(docks)
     scene.simpleAura = aura
     scene.effects.simple = mineffect
     scene.showsMiss = miss

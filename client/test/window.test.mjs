@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { tell } from "./support/page.mjs"
 
-const { createWindow } = await import("../ui/window.mjs")
+const { createWindow, docked, setDocking } = await import("../ui/window.mjs")
 
 // Presses Esc and says whether a window took it; a key that nobody took goes on to the game.
 function escape(target = {}) {
@@ -93,4 +93,31 @@ test("a browser window made smaller brings an open window back inside, and shrin
   assert.equal(large.root.style.zoom, "0.5")
   win.close()
   large.close()
+})
+
+test("a window docks at the nearest edge of the screen or of a window beside it", () => {
+  const screen = { width: 1000, height: 700 }
+  const bag = { x: 300, y: 200, width: 200, height: 300 }
+  const at = (x, y, others = [bag]) => { const spot = docked({ x, y, width: 100, height: 80 }, others, screen); return [spot.x, spot.y] }
+  assert.deepEqual(at(7, 400), [0, 400], "the left edge of the screen")
+  assert.deepEqual(at(893, 615), [900, 620], "its lower right corner")
+  assert.deepEqual(at(508, 195), [500, 200], "to the right of the bag, as high as it")
+  assert.deepEqual(at(192, 426), [200, 420], "to the left of it, down to its foot")
+  assert.deepEqual(at(304, 127), [300, 120], "on top of it")
+  assert.deepEqual(at(508, 30), [508, 30], "too far above it to lie beside it")
+  assert.deepEqual(at(520, 260), [520, 260])
+  assert.deepEqual(at(520, 260, []), [520, 260])
+})
+
+test("a dragged window docks, unless /window turned that off", () => {
+  const { win: bag } = open({ name: "dock-bag", x: 300, y: 200 })
+  const { win, place } = open({ name: "dock-map", x: 700, y: 400 })
+  drag(win, [710, 410], [635, 215])
+  assert.deepEqual(place(), [620, 200])
+  setDocking(false)
+  drag(win, [630, 210], [635, 215])
+  assert.deepEqual(place(), [625, 205])
+  setDocking(true)
+  bag.close()
+  win.close()
 })
