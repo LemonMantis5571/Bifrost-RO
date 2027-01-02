@@ -183,3 +183,18 @@ test("a member's menu whispers to them, and follows them while they are in sight
   assert.deepEqual(followed, [bob])
   assert.deepEqual(menu(row("Eve")), [], "nothing to do with someone who is offline")
 })
+
+test("the friends list says whose whispers open a window", async () => {
+  const { createToggles } = await import("../toggles.mjs")
+  const state = new GameState()
+  state.reset(me)
+  const toggles = createToggles({ storage: undefined, root: undefined })
+  const win = createParty({ state, locale: {}, session: {}, assets: undefined, toggles })
+  win.open()
+  win.root.querySelectorAll("button").find(node => textOf(node) === ui.friends.tab).click()
+  const box = text => win.root.querySelectorAll("label").find(node => textOf(node) === text).querySelector("input")
+  assert.equal(box(ui.whispers.options.chatStrangers).checked, true)
+  fire(box(ui.whispers.options.chatStrangers), "change")
+  assert.deepEqual([toggles.get("chatStrangers"), toggles.get("chatFriends")], [false, true])
+  assert.equal(box(ui.whispers.options.chatStrangers).checked, false)
+})

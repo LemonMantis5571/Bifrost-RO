@@ -712,6 +712,10 @@ export const ui = {
   whispers: {
     title: name => `Chat with ${name}`,
     say: "Write a whisper",
+    options: {
+      chatFriends: "Open a window when a friend whispers",
+      chatStrangers: "Open a window when anybody else whispers",
+    },
   },
   friends: {
     tab: "Friends",

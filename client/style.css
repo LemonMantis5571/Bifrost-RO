@@ -2808,8 +2808,9 @@ button, input, select { font: inherit; color: inherit; }
 .name-tag .sign.room.closed { border-color: #b0646a; color: #5c1f27; }
 .chatroom-form { display: grid; gap: 6px; }
 .chatroom-form .field { display: grid; gap: 3px; font-size: 12px; }
-.chatroom-form .check, .party-refuse { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.chatroom-form .check, .whisper-options .check, .party-refuse { display: flex; align-items: center; gap: 5px; font-size: 12px; }
 .party-refuse { margin-top: 8px; }
+.whisper-options { display: grid; gap: 4px; margin-top: 8px; }
 .chatroom-options { display: grid; grid-template-columns: 70px 1fr 1fr; align-items: end; gap: 8px; }
 .chatroom-form .actions, .chatroom-window > .actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 .chatroom-window > .actions .faint { margin-right: auto; font-size: 11px; }

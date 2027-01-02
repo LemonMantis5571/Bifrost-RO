@@ -16,9 +16,10 @@ const linesKept = 100
  * @param {any} parts.locale
  * @param {(name: string, text: string) => void} parts.onSend
  * @param {(name: string) => void} parts.inChat answers from the chat box instead
+ * @param {(friend: boolean) => boolean} [parts.opens] whether a whisper from a friend, or from anybody else, opens its window
  * @param {(...card: any[]) => void} [parts.onItemLink]
  */
-export function createWhispers({ state, locale, onSend, inChat, onItemLink = (..._) => {} }) {
+export function createWhispers({ state, locale, onSend, inChat, opens = (..._) => false, onItemLink = (..._) => {} }) {
   const phone = matchMedia("(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 500px)")
   // The windows live in this one element, which takes no room itself. One that was closed is used for the next partner.
   const root = el("div", { class: "whispers" })
@@ -26,6 +27,7 @@ export function createWhispers({ state, locale, onSend, inChat, onItemLink = (..
   const slots = []
   const words = ui.whispers
   const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+  const isFriend = name => [...state.friends.values()].some(friend => same(friend.name, name))
   const showing = partner => slots.find(slot => slot.win.isOpen && same(slot.partner, partner))
 
   function createSlot() {
@@ -91,6 +93,8 @@ export function createWhispers({ state, locale, onSend, inChat, onItemLink = (..
     if (entry?.channel !== "whisper") return
     const slot = showing(entry.from ?? entry.to)
     if (slot) add(slot, entry)
+    // The window comes up beside what the player is doing: the keys stay where they were.
+    else if (entry.from && !phone.matches && opens(isFriend(entry.from))) show(entry.from)
   })
 
   return {

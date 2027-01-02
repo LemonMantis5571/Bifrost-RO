@@ -37,11 +37,11 @@ import { createWorldWindow } from "../ui/world.mjs"
 import { createWhispers } from "../ui/whispers.mjs"
 import { createWorldMap } from "../ui/worldmap.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "watching" | "invite" | "worldApi" | "assets" | "locale" | "state" | "canvas" | "cardWindow" | "scene" | "display" | "skins" | "keys" | "audio" | "game" | "windows" | "tell" | "questions" | "tracking" | "emblems" | "session" | "showEmotion" | "worldNavigation" | "skillbar" | "itemActions" | "requests" | "sendWhisper">} parts */
+/** @param {Pick<import("./types.d.ts").Parts, "watching" | "invite" | "worldApi" | "assets" | "locale" | "state" | "canvas" | "cardWindow" | "scene" | "display" | "skins" | "keys" | "audio" | "game" | "windows" | "tell" | "questions" | "tracking" | "emblems" | "session" | "showEmotion" | "worldNavigation" | "skillbar" | "itemActions" | "requests" | "sendWhisper" | "toggles">} parts */
 export function createWindows({
   watching, invite, worldApi, assets, locale, state, canvas, cardWindow, scene, display, skins, keys, audio,
   game, windows, tell, questions, tracking, emblems, session, showEmotion, worldNavigation, skillbar,
-  itemActions, requests, sendWhisper,
+  itemActions, requests, sendWhisper, toggles,
 }) {
   Object.assign(windows, {
     world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
@@ -62,8 +62,8 @@ export function createWindows({
       state, locale, assets, session, onUse: skill => { game.controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: () => questions.ask("skillGates"),
     }),
     quests: createQuests({ state, locale, session, tracking, assets }),
-    party: createParty({ state, locale, session, assets, onWhisper: name => windows.whispers.open(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id), onFollow: id => game.controls?.follow(id), inSight: id => scene.actors.has(id) }),
-    whispers: createWhispers({ state, locale, onSend: sendWhisper, inChat: name => game.hud.whisperTo(name), onItemLink: cardWindow.open }),
+    party: createParty({ state, locale, session, assets, toggles, onWhisper: name => windows.whispers.open(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id), onFollow: id => game.controls?.follow(id), inSight: id => scene.actors.has(id) }),
+    whispers: createWhispers({ state, locale, onSend: sendWhisper, inChat: name => game.hud.whisperTo(name), opens: friend => toggles.get(friend ? "chatFriends" : "chatStrangers"), onItemLink: cardWindow.open }),
     guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => windows.whispers.open(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: watching }),
     leveling: createLeveling({ state, locale }),

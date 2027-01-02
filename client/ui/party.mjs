@@ -13,7 +13,7 @@ import { bar } from "./hud.mjs"
 import { openMenu } from "./menu.mjs"
 import { createWindow } from "./window.mjs"
 
-export function createParty({ state, locale, session, assets, onWhisper, onNotice, onBooking, onSelectMember, onFollow = (..._) => {}, inSight = (..._) => false }) {
+export function createParty({ state, locale, session, assets, onWhisper, onNotice, onBooking, onSelectMember, toggles, onFollow = (..._) => {}, inSight = (..._) => false }) {
   const art = (name, className = "party-ico") => gameIcon(assets, locale, name, className)
   const content = el("div")
   let memberBars = new Map()
@@ -62,6 +62,14 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
   const refuse = el("label", { class: "check party-refuse" }, refuseBox, el("span", { textContent: ui.party.refuse }))
   state.on("partyRefuse", () => { refuseBox.checked = state.refusesParty })
 
+  // Whose whispers open a window of their own (client/ui/whispers.mjs), in the original client's words.
+  const whisperBoxes = Object.keys(ui.whispers.options).map(name => {
+    const box = el("input", { type: "checkbox", onChange: () => toggles.flip(name) })
+    toggles?.watch(all => { box.checked = all[name] })
+    return el("label", { class: "check" }, box, el("span", { textContent: ui.whispers.options[name] }))
+  })
+  const whisperOptions = el("div", { class: "whisper-options" }, ...whisperBoxes)
+
   function renderFriends() {
     const friends = [...state.friends.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
     const online = friends.filter(entry => entry.online).length
@@ -83,7 +91,7 @@ export function createParty({ state, locale, session, assets, onWhisper, onNotic
           return node
         }))
         : el("p", { class: "muted", style: { marginTop: "0" }, textContent: ui.friends.none }),
-      friendForm)
+      friendForm, whisperOptions)
   }
 
   // A member who fell has 0 HP. Out of sight the server tells that much and no more (ZC_GROUP_ISALIVE), so someone

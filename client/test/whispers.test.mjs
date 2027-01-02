@@ -77,3 +77,25 @@ test("on a phone, the chat box takes the answer", () => {
   whispers.open("Mint")
   assert.deepEqual([inChat, shown().length], [["Mint"], 0])
 })
+
+test("a whisper that comes opens its window, from a friend or from anybody, as the player chose", () => {
+  const open = { friend: true, other: false }
+  const { state, hears, titled, lines } = game({ opens: friend => (friend ? open.friend : open.other) })
+  state.apply({ type: "friends", friends: [{ accountId: 1, charId: 11, name: "Mint" }] })
+  document.activeElement = document.body
+  hears("Lime", "hi")
+  assert.equal(titled("Lime"), undefined)
+  hears("Mint", "hi")
+  hears("Mint", "there")
+  assert.deepEqual(lines("Mint").map(([, text]) => text), ["Mint: hi", "Mint: there"])
+  assert.equal(document.activeElement, document.body, "the keys stay with the game")
+  open.other = true
+  state.sentWhisper("Peach", "hello")
+  assert.equal(titled("Peach"), undefined, "what is sent from the chat box opens nothing")
+  media.matches = true
+  hears("Lime", "again")
+  assert.equal(titled("Lime"), undefined, "nor does anything on a phone")
+  media.matches = false
+  hears("Lime", "again")
+  assert.deepEqual(lines("Lime").map(([, text]) => text), ["Lime: hi", "Lime: again", "Lime: again"])
+})

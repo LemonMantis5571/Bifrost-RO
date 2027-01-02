@@ -9,7 +9,7 @@ const memory = (entries = {}) => {
 }
 
 test("the switches start as the original game has them", () => {
-  assert.deepEqual(readToggles(memory()), { loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true, aura: false })
+  assert.deepEqual(readToggles(memory()), { loginout: true, showname: 1, monsterhp: true, notrade: false, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true, aura: false, chatFriends: true, chatStrangers: true })
   assert.deepEqual(readToggles(memory({ "bifrost.toggles": "{broken" })), { ...defaultToggles })
   assert.deepEqual(readToggles(memory({ "bifrost.toggles": JSON.stringify({ notrade: "yes", showname: 7 }) })), { ...defaultToggles })
 })
@@ -26,7 +26,7 @@ test("a switch turns over, is kept and shows on the page's root element", () => 
   assert.equal(toggles.flip("loginout"), false)
   assert.equal(root.dataset.showname, "2")
   assert.equal(root.dataset.monsterhp, "off")
-  assert.deepEqual(readToggles(storage), { loginout: false, showname: 2, monsterhp: false, notrade: true, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true, aura: false })
+  assert.deepEqual(readToggles(storage), { loginout: false, showname: 2, monsterhp: false, notrade: true, miss: true, skillfail: true, notalkmsg: false, notalkmsg2: false, camera: true, aura: false, chatFriends: true, chatStrangers: true })
   assert.equal(toggles.flip("showname"), 1)
   assert.throws(() => toggles.flip("nothing"))
 })
@@ -41,7 +41,7 @@ test("who watches the switches hears how they stand, and every change", () => {
 })
 
 test("each switch says what it now does", () => {
-  for (const name of Object.keys(defaultToggles).filter(name => name !== "showname")) {
+  for (const name of Object.keys(defaultToggles).filter(name => name !== "showname" && !(name in ui.whispers.options))) {
     assert.match(ui.commands[name](true), new RegExp(`/${name} ON`))
     assert.match(ui.commands[name](false), new RegExp(`/${name} OFF`))
   }
