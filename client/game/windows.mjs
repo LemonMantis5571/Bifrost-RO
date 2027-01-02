@@ -2,6 +2,7 @@
 // happens from the state; what they ask for goes to the session or to the item actions.
 import { lookOf } from "../render/look.mjs"
 import { drawPortrait } from "../render/portrait.mjs"
+import { uiSounds } from "../sounds.mjs"
 import { ui } from "../strings.mjs"
 import { createAuction } from "../ui/auction.mjs"
 import { createBattleground } from "../ui/battleground.mjs"
@@ -63,7 +64,7 @@ export function createWindows({
     }),
     quests: createQuests({ state, locale, session, tracking, assets }),
     party: createParty({ state, locale, session, assets, toggles, onWhisper: name => windows.whispers.open(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id), onFollow: id => game.controls?.follow(id), inSight: id => scene.actors.has(id) }),
-    whispers: createWhispers({ state, locale, onSend: sendWhisper, inChat: name => game.hud.whisperTo(name), opens: friend => toggles.get(friend ? "chatFriends" : "chatStrangers"), onItemLink: cardWindow.open }),
+    whispers: createWhispers({ state, locale, onSend: sendWhisper, inChat: name => game.hud.whisperTo(name), opens: friend => toggles.get(friend ? "chatFriends" : "chatStrangers"), onAlarm: () => { if (toggles.get("chatAlarm")) audio.play(uiSounds.click) }, onItemLink: cardWindow.open }),
     guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => windows.whispers.open(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: watching }),
     leveling: createLeveling({ state, locale }),

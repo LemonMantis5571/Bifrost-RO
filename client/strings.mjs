@@ -715,6 +715,7 @@ export const ui = {
     options: {
       chatFriends: "Open a window when a friend whispers",
       chatStrangers: "Open a window when anybody else whispers",
+      chatAlarm: "Make a sound when a whisper opens one",
     },
   },
   friends: {

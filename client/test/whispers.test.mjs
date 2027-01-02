@@ -99,3 +99,14 @@ test("a whisper that comes opens its window, from a friend or from anybody, as t
   hears("Lime", "again")
   assert.deepEqual(lines("Lime").map(([, text]) => text), ["Lime: hi", "Lime: again", "Lime: again"])
 })
+
+test("a whisper that opens its window is heard, and the next ones in it are not", () => {
+  let heard = 0
+  const { hears, whispers } = game({ opens: () => true, onAlarm: () => heard++ })
+  hears("Mint", "hi")
+  hears("Mint", "there")
+  assert.equal(heard, 1)
+  whispers.open("Lime")
+  hears("Lime", "hi")
+  assert.equal(heard, 1)
+})
