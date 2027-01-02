@@ -523,14 +523,15 @@ export const elementNames = ["neutral", "water", "earth", "fire", "wind", "poiso
 // what opens up during the first second: the height ("height") or the top ("top"). `add` blends by adding
 // light. Every layer fades in over the first quarter of the cast and out over the last.
 const auraLayer = (texture, color, alpha, grow, height, bottom, top, { spin = true, add = true } = {}) => ({ texture, color, alpha, grow, height, bottom, top, spin, add })
-const flaring = (texture, color) => [auraLayer(texture, color, 0.8, "top", 4, 1, 5)]
+const flaring = (texture, color) => [{ texture, color, flares: true }]
 const columned = (texture, color, alphas, heights, bottoms = [1, 1, 1], tops = [1, 1.3, 4], options) => [
   auraLayer(texture, color, alphas[0], "height", heights[0], bottoms[0], tops[0], options),
   auraLayer(texture, color, alphas[1], "height", heights[1], bottoms[1], tops[1], options),
   auraLayer(texture, color, alphas[2], "top", heights[2], bottoms[2], tops[2], options),
 ]
 export const castAuras = {
-  neutral: [auraLayer("ring_yellow.tga", [1, 1, 1], 0.8, "top", 4, 1, 5, { spin: false })],
+  // The original client takes a third of the blue out of this light: on dark ground it adds about a third as much blue as red.
+  neutral: flaring("ring_yellow.tga", [1, 1, 2 / 3]),
   water: columned("ring_blue.tga", [0.5, 0.5, 1], [0.2, 0.2, 0.6], [30, 1, 3]),
   // The game lays the earth aura over the scene rather than adding light, but at full strength under
   // Bifrost's glow that turns into a white blob, so it adds light like the others.
@@ -542,6 +543,33 @@ export const castAuras = {
   shadow: flaring("ring_black.tga", [1, 1, 1]),
   ghost: flaring("ring_white.tga", [1, 1, 1]),
   undead: flaring("ring_black.tga", [1, 1, 1]),
+}
+
+// The light of a spell without an element or with holy: eight cones of light that start almost upright and lean outwards by a degree
+// a tick (60 a second), as in the original client. Each brightens for 8 ticks, fades for 27 and starts again. They come in two
+// sets of four, and a short cast starts the four of a set 5 ticks apart. `ticks` is how long the cast has shown and `total` how long
+// it shows in all: none starts again in the last 30. Gives each cone's foot, lean (degrees), height along its side and strength.
+export const flareTicks = 1000 / 60
+export function flareCones(ticks, total) {
+  const cones = []
+  for (const extra of [45, 25]) {
+    for (let index = 0; index < 4; index++) {
+      const short = total <= 60
+      const lived = ticks - (short ? index * 5 : 0)
+      if (lived < 0) continue
+      // The first run of a long cast is already bright and only fades.
+      const first = short ? 1 : Math.ceil((extra + 135 - index * 45) / 3)
+      const turn = (index + 2) * 90 % 360, height = 4 - index * 0.2
+      if (lived < first) {
+        cones.push({ foot: 0.82 + 0.014 * lived, lean: 10 + lived, height, turn, seen: short ? 0 : (extra + 135 - index * 45 - 3 * lived) / 255 })
+        continue
+      }
+      const run = (lived - first) % 35
+      if (lived - run > total - 30) continue
+      cones.push({ foot: 0.674 + 0.014 * run, lean: 16 + run, height, turn, seen: (run < 8 ? run * 10 : Math.max(0, 80 - (run - 8) * 3)) / 255 })
+    }
+  }
+  return cones
 }
 
 export class Effects {
@@ -937,9 +965,13 @@ export class Effects {
 
   // The light round a caster while a cast lasts, in the spell's element (`castAuras`).
   castAura(at, duration, element = "neutral", { start = performance.now() } = {}) {
-    const effect = { kind: "aura", at, start, duration: Math.max(1, duration), layers: castAuras[element] ?? castAuras.neutral, done: false }
+    const layers = castAuras[element] ?? castAuras.neutral
+    // Cones of light show for 56 ticks at least, however short the cast is.
+    const flares = layers.some(layer => layer.flares)
+    const effect = { kind: "aura", at, start, duration: Math.max(1, duration, flares ? 56 * flareTicks : 0), layers, done: false }
     this.playing.push(effect)
-    return { stop: () => { effect.done = true } }
+    const stop = () => { effect.done = true }
+    return { stop, finish: flares ? () => {} : stop }
   }
 
   // The game's ground cast circle (magic_target.tga) on the spot a skill is being cast at: a square
@@ -1186,7 +1218,7 @@ export class Effects {
       if (effect.kind === "str") this.#strQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "builtin") this.#builtinQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "circle") this.#circleQuads(effect, origin, now, quads)
-      else if (effect.kind === "aura") this.#auraQuads(effect, origin, now, quads)
+      else if (effect.kind === "aura") this.#auraQuads(effect, origin, camera, now, quads)
       else if (effect.kind === "target") this.#targetQuads(effect, now, quads)
       else if (effect.kind === "writing") this.#writingQuads(effect, quads)
       else if (effect.kind === "lockon") this.#lockOnQuads(effect, origin, now, quads)
@@ -1235,9 +1267,10 @@ export class Effects {
    * @param {number[]} origin
    * @param {any} texture
    * @param {{ bottomRadius: number, topRadius: number, height: number, yOffset?: number, spin?: number, sides?: number,
-   *   color?: number[], blend?: number[], discardBlack?: boolean, glow?: boolean, underfoot?: boolean }} shape
+   *   color?: number[], blend?: number[], discardBlack?: boolean, glow?: boolean, underfoot?: boolean,
+   *   around?: any }} shape  `around` is the camera, for light that stands around a character
    */
-  #emitCylinder(quads, origin, texture, { bottomRadius, topRadius, height, yOffset = 0.04, spin = 0, sides = 16, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true, glow, underfoot }) {
+  #emitCylinder(quads, origin, texture, { bottomRadius, topRadius, height, yOffset = 0.04, spin = 0, sides = 16, color = [1, 1, 1, 0.85], blend = [5, 2], discardBlack = true, glow, underfoot, around }) {
     if (!texture || color[3] <= 0.004) return
     const point = (share, radius, y) => {
       const angle = share * Math.PI * 2 + spin
@@ -1246,13 +1279,25 @@ export class Effects {
     for (let s = 0; s < sides; s++) {
       const u0 = s / sides
       const u1 = (s + 1) / sides
-      const out = {
-        texture, anchor: origin, flat: true, blend, color, uv: [u0, u1], discardBlack,
-        corners: [...point(u0, topRadius, height), ...point(u1, topRadius, height), ...point(u0, bottomRadius, 0), ...point(u1, bottomRadius, 0)],
+      const part = (from, to, behind) => {
+        const [low, high] = [from, to].map(share => bottomRadius + (topRadius - bottomRadius) * share)
+        const out = {
+          texture, anchor: origin, flat: true, blend, color, discardBlack, uvs: [u0, 1 - to, u1, 1 - to, u0, 1 - from, u1, 1 - from],
+          corners: [...point(u0, high, height * to), ...point(u1, high, height * to), ...point(u0, low, height * from), ...point(u1, low, height * from)],
+        }
+        if (glow !== undefined) out.glow = glow
+        if (behind) out.underfoot = true
+        quads.push(out)
       }
-      if (glow !== undefined) out.glow = glow
-      if (underfoot) out.underfoot = true
-      quads.push(out)
+      if (!around) {
+        part(0, 1, underfoot)
+        continue
+      }
+      // As in the original client, the character hides the far half and the upper part of the near one.
+      const middle = (s + 0.5) / sides * Math.PI * 2 + spin
+      const front = Math.sin(middle) * around.view[2] + Math.cos(middle) * around.view[10] < 0 ? 0 : Math.min(1, 2.6 / Math.max(0.01, height))
+      if (front > 0) part(0, front, false)
+      if (front < 1) part(front, 1, true)
     }
   }
 
@@ -3142,7 +3187,7 @@ export class Effects {
     }
   }
 
-  #auraQuads(effect, origin, now, quads) {
+  #auraQuads(effect, origin, camera, now, quads) {
     const age = now - effect.start
     const { duration } = effect
     if (age >= duration) {
@@ -3155,12 +3200,22 @@ export class Effects {
     const first = quads.length
     for (const layer of effect.layers) {
       const texture = this.#effectTex(layer.texture)
+      if (layer.flares) {
+        for (const { foot, lean, height, turn, seen } of flareCones(age / flareTicks, duration / flareTicks)) {
+          const side = lean * Math.PI / 180
+          this.#emitCylinder(quads, origin, texture, {
+            bottomRadius: foot, topRadius: foot + height * Math.sin(side), height: height * Math.cos(side), spin: turn * Math.PI / 180,
+            sides: 20, around: camera, color: [...layer.color, seen * (this.auraShare ?? 1)], blend: [5, 2],
+          })
+        }
+        continue
+      }
       this.#emitCylinder(quads, origin, texture, {
         bottomRadius: layer.bottom,
         topRadius: layer.grow === "top" ? layer.top * opening : layer.top,
         height: layer.grow === "height" ? layer.height * opening : layer.height,
         spin: layer.spin ? (now / 4 / 180) * Math.PI : 0,
-        sides: 24,
+        sides: 24, around: camera,
         color: [...layer.color, layer.alpha * fade],
         blend: layer.add ? [5, 2] : [5, 6],
       })

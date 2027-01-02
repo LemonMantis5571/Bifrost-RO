@@ -393,10 +393,11 @@ export class Scene {
     return entry
   }
 
-  #clearCast(id, now = performance.now()) {
+  // `done` when the cast ran to its end: the light of a short one then shows on to its own end.
+  #clearCast(id, now = performance.now(), done = false) {
     const active = this.casts.get(id)
     if (active) {
-      for (const handle of active.handles) handle?.stop?.()
+      for (const handle of active.handles) done && handle?.finish ? handle.finish() : handle?.stop?.()
       active.bar?.remove()
       this.casts.delete(id)
     }
@@ -1150,7 +1151,7 @@ export class Scene {
           if (healthUntold(target)) this.#showHealth(target)
         }
         if (!effect?.notifyOnly && !effect?.impactOnly && primary) {
-          if (this.casts.has(event.source)) this.#clearCast(event.source, now)
+          if (this.casts.has(event.source)) this.#clearCast(event.source, now, true)
           source?.attack(target?.position(now), now, event.attackMotion, event.skill)
         }
         const hits = Math.max(1, event.hits || 1)
@@ -1317,7 +1318,7 @@ export class Scene {
         if (event.skill === 336 && source && this.partnerCalled) source.speech = { text: ui.skills.missYou(this.partnerCalled), until: now + 6000 }
         if (event.skill === 336) this.partnerCalled = undefined
         const wasCasting = this.casts.has(event.source)
-        if (wasCasting) this.#clearCast(event.source, now)
+        if (wasCasting) this.#clearCast(event.source, now, true)
         const effect = skillLook(event.skill)
         if (effect?.perform) {
           if (event.ok !== false) this.#startPerformance(source, event.skill, now, target)
@@ -1355,7 +1356,7 @@ export class Scene {
       }
       case "groundSkill": {
         const source = this.actors.get(event.source)
-        if (this.casts.has(event.source)) this.#clearCast(event.source, now)
+        if (this.casts.has(event.source)) this.#clearCast(event.source, now, true)
         const effect = skillLook(event.skill)
         if (effect?.perform) {
           this.#startPerformance(source, event.skill, now, this.#worldOf(event))
