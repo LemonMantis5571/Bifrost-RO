@@ -100,3 +100,32 @@ test("a shop closes after a sale and stays open after a purchase or a refusal", 
   assert.deepEqual(opened, [["shop", "renew"], ["shop", "renew"], ["shop", "close"]])
   assert.deepEqual(told, [ui.shop.buyResults[0], ui.shop.sellFailed, ui.shop.sold])
 })
+
+test("what a party member picks up is told with its refine, and not yet identified gear stays a secret", async () => {
+  const { state, told, hear } = game()
+  assert.equal(lengths.map.get(0x0b67), 33)
+  // ZC_ITEM_PICKUP_PARTY as clif_party_show_picker writes it.
+  const pickUp = (accountId, { identified = 1, refine = 0 } = {}) => {
+    const bytes = new Uint8Array(33), data = new DataView(bytes.buffer)
+    data.setUint16(0, 0x0b67, true)
+    data.setUint32(2, accountId, true)
+    data.setUint32(6, 1201, true)
+    bytes[10] = identified
+    data.setUint32(12, 4001, true)
+    data.setUint16(28, 2, true)
+    bytes[30] = 5
+    bytes[31] = refine
+    return decodeMapPacket(0x0b67, bytes)
+  }
+  assert.deepEqual(pickUp(7, { refine: 7 }), {
+    type: "partyPickUp", accountId: 7, item: { id: 1201, identified: true, damaged: false, cards: [4001, 0, 0, 0], location: 2, kind: 5, refine: 7 },
+  })
+  hear(pickUp(7))
+  await turn()
+  assert.deepEqual(told, [], "nobody of that number is in the party")
+  state.apply({ type: "party", name: "Porings", members: [{ accountId: 2000001, name: "Me" }, { accountId: 7, name: "Bob" }] })
+  hear(pickUp(7, { refine: 7 }))
+  hear(pickUp(7, { identified: 0 }))
+  await turn()
+  assert.deepEqual(told, [ui.party.pickedUp("Bob", "+7 Item 1201"), ui.party.pickedUp("Bob", ui.tooltip.unidentified)])
+})

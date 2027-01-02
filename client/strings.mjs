@@ -598,6 +598,8 @@ export const ui = {
     youLeft: "You left the party.",
     newLeader: name => `${name} is the new party leader.`,
     youLead: "You are the new party leader.",
+    // The client's own line (msgstringtable 1276).
+    pickedUp: (name, item) => `${name} has acquired ${item}.`,
     invitePlayer: name => `Invite ${name} to the party`,
     talk: name => `Talk to ${name}`,
     tab: "Party",

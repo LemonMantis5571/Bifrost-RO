@@ -733,6 +733,16 @@ export function decodeMapPacket(id, bytes) {
     // ZC_CHANGE_GROUP_MASTER (clif_party_leaderchanged): the old leader, then the new one. The party's list follows it.
     case 0x07fc:
       return { type: "partyLeader", from: data.getUint32(2, true), to: data.getUint32(6, true) }
+    // ZC_ITEM_PICKUP_PARTY (clif_party_show_picker): a member on this map got a weapon, an armor or a card, which are
+    // the kinds rAthena tells of (show_picker.item_type in conf/battle/party.conf).
+    case 0x0b67:
+      return {
+        type: "partyPickUp", accountId: data.getUint32(2, true),
+        item: {
+          id: data.getUint32(6, true), identified: bytes[10] === 1, damaged: bytes[11] === 1,
+          cards: [0, 1, 2, 3].map(slot => data.getUint32(12 + slot * 4, true)), location: data.getUint16(28, true), kind: bytes[30], refine: bytes[31],
+        },
+      }
     // ZC_PARTY_CONFIG (0x02c9, clif_partyinvitationstate): whether the character turns down invitations to a party, on
     // entering the game and after every change.
     case 0x02c9:

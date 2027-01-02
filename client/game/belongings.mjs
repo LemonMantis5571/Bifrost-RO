@@ -34,6 +34,10 @@ export function createBelongings({ locale, state, audio, game, windows, tell, na
       if (game.tidying) return // items only pass through the bag on their way between storages
       locale.prepareItems([event.item.id]).then(() => tell(ui.combat.obtained(itemDisplayName(locale.item(event.item.id), event.item), event.item.count)))
     },
+    partyPickUp({ accountId, item }) {
+      const member = state.party?.members.get(accountId)
+      if (member) locale.prepareItems([item.id]).catch(() => {}).then(() => tell(ui.party.pickedUp(member.name, itemDisplayName(locale.item(item.id), item))))
+    },
     // Bifrost's card-drop announcement: someone online got a card, and its name in the line is a link.
     itemAnnounce(event) {
       locale.prepareItems([event.itemId, event.box].filter(Boolean)).catch(() => {})
