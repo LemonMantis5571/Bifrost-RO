@@ -14,6 +14,10 @@ const hole = 65
 // The original's frame is 100 units wide. This camera goes farther off than the original's, and no light may be left round it.
 const frame = 600
 
+// The middles of the picture's first and last specks. Right at its border the graphics card would mix in the border across from it,
+// which shows as a thin light line round the hole.
+const start = 0.5 / 256, end = 1 - start
+
 export class Darkness {
   #brush
   /** @type {number | undefined} */
@@ -47,7 +51,7 @@ export class Darkness {
     for (const x of [-hole, hole]) {
       for (const y of [-hole, hole]) {
         const [left, right, top, bottom] = [Math.min(x, 0), Math.max(x, 0), Math.max(y, 0), Math.min(y, 0)]
-        const uv = (across, up) => [up ? 1 : 0, across ? 0 : 1]
+        const uv = (across, up) => [up ? end : start, across ? start : end]
         panel("fullb.tga", left, right, top, bottom, [...uv(left, top), ...uv(right, top), ...uv(left, bottom), ...uv(right, bottom)])
       }
     }

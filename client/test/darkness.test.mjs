@@ -29,8 +29,9 @@ test("it is clearest at the character, thirteen cells wide to each side, and dar
   assert.deepEqual([hole.length, frame.length], [4, 4])
   assert.ok(quads.every(({ blend, color }) => blend[1] === 6 && color[0] < 0.05), "near black, over what is behind")
   for (const { corners, uvs } of hole) {
-    const clear = [0, 1, 2, 3].find(corner => uvs[corner * 2] === 0 && uvs[corner * 2 + 1] === 1)
+    const clear = [0, 1, 2, 3].find(corner => uvs[corner * 2] < 0.01 && uvs[corner * 2 + 1] > 0.99)
     assert.deepEqual(corners.slice(clear * 3, clear * 3 + 3), at, "the picture's clear corner is where the character stands")
+    assert.ok(uvs.every(value => value > 0 && value < 1), "no speck of the border across from it is mixed in")
   }
   const xs = hole.flatMap(({ corners }) => [0, 3, 6, 9].map(corner => corners[corner]))
   assert.deepEqual([Math.min(...xs), Math.max(...xs)], [-3, 23])
