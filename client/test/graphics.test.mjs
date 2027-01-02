@@ -137,6 +137,25 @@ test("an ailment told while the map is still being read is on the character once
   assert.ok(!pictures().includes("status:status-curse"))
 })
 
+test("what a status does to the character's look goes along to the next map, until it ends or the game is left", async t => {
+  const { scene, enter } = world(t, { files: { ...land("isle", 1), ...land("town", 1), "data/model/house.rsm": house } })
+  const status = (number, on) => scene.handle({ type: "statusEffect", id: 1, status: number, on, value: 0 })
+  const buffs = () => [...scene.actors.get(1).buffs]
+  await enter("isle")
+  status(34, true) // EFST_ILLUSION
+  status(86, true) // EFST_EXPLOSIONSPIRITS
+  const travel = enter("town")
+  status(34, false)
+  status(31, true) // EFST_ENERGYCOAT
+  await travel
+  assert.deepEqual(buffs(), [86, 31], "one that ended on the way is gone, one that began on it is there")
+  status(86, false)
+  assert.deepEqual(buffs(), [31])
+  scene.leave()
+  await enter("isle")
+  assert.deepEqual(buffs(), [], "another character has none of them")
+})
+
 test("the weather that the server tells while the map is still being read is there once the map is", async t => {
   const { scene, enter } = world(t, { files: { ...land("isle", 1), "data/model/house.rsm": house } })
   const entered = enter("isle")

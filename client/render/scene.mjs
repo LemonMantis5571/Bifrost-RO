@@ -217,6 +217,8 @@ export class Scene {
     this.later = []
     // The effects on the player's own character that came before it stood on the map.
     this.selfEffects = []
+    // The statuses on it, by their EFST numbers. They last from one map to the next, and may end while a map is read.
+    this.selfBuffs = new Set()
     // The ailments and options told of it in that time (a stateChange).
     this.selfState = undefined
     this.hovered = undefined
@@ -509,6 +511,7 @@ export class Scene {
     this.stop()
     this.map = undefined
     this.#entry = undefined
+    this.selfBuffs = new Set()
   }
 
   async #read({ map, position, character, accountId, progress, look: worn }) {
@@ -951,6 +954,7 @@ export class Scene {
       id: accountId, kind: "player", name: character.name, self: true, cell: position, sex: character.sex, speed: this.selfSpeed,
     })
     actor.characterId = character.id
+    actor.buffs = this.selfBuffs
     actor.look = look ? { ...look } : lookOf(character, character.sex)
     if (this.spectating) actor.option = spectatorHide
     if (this.partyName) actor.partyName = this.partyName
@@ -964,6 +968,7 @@ export class Scene {
     if (this.selfCart) this.#pushCart(actor, this.selfCart)
     const now = performance.now()
     for (const effect of this.selfEffects.splice(0)) this.#showSpecial(effect, { actor }, now)
+    for (const status of this.selfBuffs) this.#showNumbered(statusEffects[status]?.keeps, { actor }, now)
     if (this.selfState) {
       const { opt1, opt2, option } = this.selfState
       Object.assign(actor, { opt1, opt2 })
@@ -1059,7 +1064,7 @@ export class Scene {
           if (!event.guildId) Object.assign(actor, { guildName: "", guildPosition: "" })
           this.#tag(actor)
         }
-        actor.intravision = this.actors.get(this.selfId)?.buffs.has(clairvoyanceStatus) ?? false
+        actor.intravision = (this.actors.get(this.selfId)?.buffs ?? this.selfBuffs).has(clairvoyanceStatus)
         if (fresh && this.performanceCells.has(actor.id)) actor.startPerformance(now)
         actor.name = event.name || actor.name
         actor.speed = event.speed || actor.speed
@@ -1534,7 +1539,10 @@ export class Scene {
         const actor = this.actors.get(event.id)
         // The character's own cart can be told before the character is placed on the map.
         if (event.status === pushCartStatus && event.id === this.selfId) this.selfCart = event.on ? event.value || 1 : 0
-        if (!actor) break
+        if (!actor) {
+          if (event.id === this.selfId) this.selfBuffs[event.on ? "add" : "delete"](event.status)
+          break
+        }
         const shows = statusEffects[event.status]
         if (shows && !event.on) {
           for (const id of shows.keeps) {
