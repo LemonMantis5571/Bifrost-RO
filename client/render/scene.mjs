@@ -2142,21 +2142,15 @@ export class Scene {
     for (const actor of this.actors.values()) {
       // Someone hidden or cloaked cannot be seen, so cannot be clicked either.
       if ((actor.self && !includeSelf) || !actor.sheets?.body || (!actor.self && actor.concealed)) continue
-      const feet = this.camera.project(actor.anchorPoint(this.heightAt, now), rect.width, rect.height)
-      const head = this.camera.project(actor.headPoint(this.camera, this.heightAt, now), rect.width, rect.height)
-      if (!feet || !head) continue
-      const height = Math.max(22, feet.y - head.y)
-      const isMvp = actor.kind === "monster" && !actor.dead && isMvpMob(actor.job, actor.maxHp || actor.fullHp || 0)
-      // Wide, low sprites (a Poring) need a box as wide as they are drawn, not as wide as a person.
-      const baseHalf = Math.max(12, height * 0.35, actor.spriteTop > 0 ? (actor.spriteReach / actor.spriteTop) * (feet.y - head.y) : 0)
-      const half = (isMvp ? baseHalf * 1.15 : baseHalf) + pad
+      const box = this.#boxOf(actor, rect, now)
+      if (!box) continue
       const x = clientX - rect.left
       const y = clientY - rect.top
-      if (Math.abs(x - feet.x) < half && y < feet.y + 8 + pad && y > feet.y - height * 1.2 - pad) {
+      if (Math.abs(x - box.x) < box.half + pad && y < box.bottom + pad && y > box.top - pad) {
         // Living MVPs win over overlapping slaves, and living targets win over dead corpses.
-        const priority = isMvp ? 3 : actor.dead ? 1 : 2
-        if (!best || priority > best.priority || (priority === best.priority && feet.y > best.depth)) {
-          best = { kind: "actor", actor, depth: feet.y, priority }
+        const priority = box.isMvp ? 3 : actor.dead ? 1 : 2
+        if (!best || priority > best.priority || (priority === best.priority && box.depth > best.depth)) {
+          best = { kind: "actor", actor, depth: box.depth, priority }
         }
       }
     }
@@ -2183,6 +2177,40 @@ export class Scene {
       previous = point
     }
     return undefined
+  }
+
+  // Where on the screen an actor is clicked: the middle of its box, half its width, and its top and bottom.
+  #boxOf(actor, rect, now) {
+    const feet = this.camera.project(actor.anchorPoint(this.heightAt, now), rect.width, rect.height)
+    const head = this.camera.project(actor.headPoint(this.camera, this.heightAt, now), rect.width, rect.height)
+    if (!feet || !head) return undefined
+    const height = Math.max(22, feet.y - head.y)
+    const isMvp = actor.kind === "monster" && !actor.dead && isMvpMob(actor.job, actor.maxHp || actor.fullHp || 0)
+    // Wide, low sprites (a Poring) need a box as wide as they are drawn, not as wide as a person.
+    const half = Math.max(12, height * 0.35, actor.spriteTop > 0 ? (actor.spriteReach / actor.spriteTop) * (feet.y - head.y) : 0)
+    return { x: feet.x, half: isMvp ? half * 1.15 : half, top: feet.y - height * 1.2, bottom: feet.y + 8, depth: feet.y, isMvp }
+  }
+
+  /**
+   * The nearest actor of those that `wanted` takes whose box is at most `reach` pixels from a place on the screen.
+   * @param {number} clientX
+   * @param {number} clientY
+   * @param {number} reach
+   * @param {(actor: any) => boolean} wanted
+   */
+  nearActor(clientX, clientY, reach, wanted) {
+    const rect = this.canvas.getBoundingClientRect()
+    const now = performance.now()
+    const x = clientX - rect.left, y = clientY - rect.top
+    let best
+    for (const actor of this.actors.values()) {
+      if (actor.self || !actor.sheets?.body || actor.concealed || !wanted(actor)) continue
+      const box = this.#boxOf(actor, rect, now)
+      if (!box) continue
+      const distance = Math.hypot(Math.max(0, Math.abs(x - box.x) - box.half), Math.max(0, box.top - y, y - box.bottom))
+      if (distance <= reach && (!best || distance < best.distance)) best = { kind: "actor", actor, distance }
+    }
+    return best
   }
 
   // Marks what the pointer rests on, so its name tag stands out (and a dropped item shows its name). `fights` says

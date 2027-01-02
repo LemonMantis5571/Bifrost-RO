@@ -41,6 +41,8 @@ const giveUpMs = 12000
 const journeyPatienceMs = 9000
 // How long after asking for a leg the character may still be standing where it was.
 const legStartMs = 600
+// How near to a foe the pointer has to be for /snap, in pixels.
+const snapReach = 36
 const trapSkills = new Set([124, 131]) // Remove Trap, Spring Trap
 const writtenSkills = new Set([125, 220]) // Talkie Box, Graffiti: the player says what they say
 
@@ -48,8 +50,9 @@ const writtenSkills = new Set([125, 220]) // Talkie Box, Graffiti: the player sa
 // item from the inventory is dropped on the world.
 // `askWords(name)` asks for the words of a Talkie Box or a Graffiti, and gives undefined when the player wants none after all.
 // `onNotice(text)` tells the player that someone is followed, or was lost.
+// `snaps(what)` says whether the pointer is drawn to what it comes near (client/toggles.mjs): "snap" to foes.
 // `keys` says which key sits the character down (client/keys.mjs); without it, Insert does.
-export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {}, onNotice = (..._) => {}, askWords = /** @type {(name: string) => Promise<string | undefined>} */ (async () => undefined) }) {
+export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {}, onNotice = (..._) => {}, snaps = (..._) => false, askWords = /** @type {(name: string) => Promise<string | undefined>} */ (async () => undefined) }) {
   let pursuit
   let aiming
   let pointer
@@ -77,6 +80,14 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   // map lets this one fight (GameState.isEnemy: battlegrounds, the War of Emperium, PvP). The original client asks
   // for Shift or /ns before it attacks a player; Bifrost's battlegrounds never did, and sieges follow them.
   const hostile = actor => !actor.dead && ((actor.kind === "monster" && !state.isOwnDefender?.(actor.id)) || (actor.kind === "player" && !actor.self && Boolean(state.isEnemy?.(actor.id))))
+  // What the pointer is on. The original client's /snap draws the pointer to a foe it comes near; a page cannot move the
+  // pointer, so here the foe counts as under it. Nothing is drawn to while Shift holds the character where it stands.
+  function pickAt(x, y, { shift = false, touch = false } = {}) {
+    const found = scene.pick(x, y, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap", touch })
+    if (shift || (found && found.kind !== "cell")) return found
+    const foe = !aiming && snaps("snap") ? scene.nearActor(x, y, snapReach, hostile) : undefined
+    return foe ?? found
+  }
   // Where to walk to intercept a moving target: ahead along its active walk path instead of where it used to be.
   const actorChaseCell = (id, { allowDead = false } = {}) => {
     const actor = scene.actors.get(id)
@@ -420,7 +431,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   canvas.addEventListener("click", event => {
     if (state.self.dead || state.npc) return
-    const target = scene.pick(event.clientX, event.clientY, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap", touch: lastPointerTouch })
+    const target = pickAt(event.clientX, event.clientY, { shift: event.shiftKey, touch: lastPointerTouch })
     if (aiming) return cast(target)
     following.stop()
     if (!target) return
@@ -447,7 +458,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   }
 
   function refreshCursor() {
-    const target = pointer ? scene.pick(pointer.x, pointer.y, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap" }) : undefined
+    const target = pointer ? pickAt(pointer.x, pointer.y, { shift: pointer.shift }) : undefined
     scene.setHover(target, target?.kind === "actor" && hostile(target.actor))
     const groundCell = aiming?.how === "ground" ? cellOf(target) : (target?.kind === "cell" ? target : undefined)
     scene.setCursorCell(groundCell && !state.self.dead ? groundCell : undefined)
@@ -456,7 +467,7 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
 
   let cursorFrame = 0
   canvas.addEventListener("pointermove", event => {
-    pointer = { x: event.clientX, y: event.clientY }
+    pointer = { x: event.clientX, y: event.clientY, shift: event.shiftKey }
     if (!cursorFrame) {
       cursorFrame = requestAnimationFrame(() => {
         cursorFrame = 0

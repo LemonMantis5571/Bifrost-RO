@@ -1,0 +1,43 @@
+// The pointer that is drawn to what it comes near (/snap and its like), in the controls and in the scene that measures how near.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { controlled } from "./support/controls.mjs"
+
+const poring = { id: 9, kind: "monster", name: "Poring", cell: { x: 11, y: 10 }, path: undefined, position: () => poring.cell }
+const ground = /** @type {any} */ ({ kind: "cell", x: 12, y: 12 })
+
+// A world where the pointer is on the ground, a little beside a Poring.
+async function beside(t, on) {
+  const made = await controlled(t, { snaps: what => on.includes(what) })
+  const asked = []
+  made.scene.actors.set(9, poring)
+  Object.assign(made.scene, {
+    pick: () => ground,
+    nearActor: (x, y, reach, wanted) => { asked.push(reach); return wanted(poring) && !wanted(made.bob) ? { kind: "actor", actor: poring } : undefined },
+  })
+  Object.assign(made.session, { attack: id => made.sent.push(["attack", id]) })
+  return { ...made, asked }
+}
+
+test("with /snap a click beside a foe attacks it, and without it walks there", async t => {
+  const on = []
+  const { sent, asked, press, controls } = await beside(t, on)
+  press("click")
+  assert.deepEqual(sent.filter(([what]) => what === "move"), [["move", 12, 12]])
+  on.push("snap")
+  press("click")
+  assert.deepEqual(sent.at(-1), ["attack", 9])
+  controls.reset()
+  const before = sent.length
+  press("click", { shiftKey: true })
+  assert.deepEqual(sent.slice(before).map(([what]) => what), ["turn"], "Shift turns the character where it stands, whoever is near")
+  assert.deepEqual([...new Set(asked)], [36])
+})
+
+test("what the pointer is really on comes first", async t => {
+  const { scene, sent, asked, press } = await beside(t, ["snap"])
+  scene.pick = () => /** @type {any} */ ({ kind: "item", item: { id: 4, x: 10, y: 10 } })
+  press("click")
+  assert.deepEqual(asked, [])
+  assert.ok(!sent.some(([what]) => what === "attack"))
+})

@@ -1892,3 +1892,25 @@ test("/mineffect plays the install's simpler effect for a skill that has one", t
   }
   assert.deepEqual(asked, ["gloria.str", "blessing.str", "gloria_min.str"])
 })
+
+test("the nearest of those wanted is found within reach of its picture on the screen", t => {
+  const { scene } = skillScene(t)
+  scene.canvas.getBoundingClientRect = () => /** @type {any} */ ({ left: 10, top: 20, width: 800, height: 600 })
+  scene.camera.target = [5, 0, -5]
+  scene.camera.update(0)
+  const spot = {}
+  for (const [id, x] of [[9, 5], [10, 9]]) {
+    const actor = new Actor({ id, kind: "monster", cell: { x, y: 5 }, look: {} })
+    actor.sheets = /** @type {any} */ ({ body: {} })
+    scene.actors.set(id, actor)
+    const feet = scene.camera.project(actor.anchorPoint(scene.heightAt, 0), 800, 600)
+    spot[id] = { x: feet.x + 10, y: feet.y + 20 }
+  }
+  const near = (x, y, reach = 30, wanted = (..._) => true) => scene.nearActor(x, y, reach, wanted)?.actor.id
+  assert.equal(near(spot[9].x, spot[9].y), 9)
+  assert.equal(near(spot[9].x, spot[9].y + 30), 9, "a little below its feet")
+  assert.equal(near(spot[9].x, spot[9].y + 60), undefined)
+  assert.equal(near(spot[10].x + 20, spot[10].y, 300), 10, "the nearer of two")
+  assert.equal(near(spot[10].x, spot[10].y, 300, actor => actor.id === 9), 9, "of those that are wanted")
+  assert.equal(near(0, 0), undefined)
+})

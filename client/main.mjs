@@ -511,7 +511,7 @@ async function start() {
   state.on("self", () => expTracker.observe(state.self))
   toggles.watch(() => game.hud.redrawChat())
   game.controls = createControls({
-    canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem, onNotice: tell,
+    canvas, scene, session, state, keys, onHint: text => game.hud.setHint(text), onContext: worldMenu, onDropItem: itemActions.dropItem, onNotice: tell, snaps: what => toggles.get(what),
     askWords: name => askText(ui.skills.askWords(name), { placeholder: ui.skills.words, maxLength: skillTextLength, required: true }),
   })
   listenToKeys({ state, keys, game, windows, tell, takeScreenshot })
