@@ -10,6 +10,7 @@ import { Actor, actionsFor } from "../render/actor.mjs"
 import { Scene } from "../render/scene.mjs"
 import { optionEffects, skillEffects, specialEffects, unitEffects } from "../skill-effects.mjs"
 import { GameState } from "../state.mjs"
+import { Camera } from "../render/camera.mjs"
 
 // A real fight recorded from rAthena (PACKETVER 20220406): a Novice kills two Porings, the second one
 // drops a Jellopy, the Novice picks it up and is then refused when it tries to sit down.
@@ -1857,4 +1858,25 @@ test("the dark of a blinded player is drawn with the pictures of the scene's own
   scene.darkness.quads(scene.camera, [0, 0, 0], 0, true)
   scene.darkness.quads(scene.camera, [0, 0, 0], 1000, true)
   assert.deepEqual([...new Set(asked)], ["fullb.tga", "white02.bmp"])
+})
+
+test("the picture sways while the player hallucinates, and comes to rest after it", () => {
+  const camera = new Camera()
+  const now = 60_000
+  camera.update(now)
+  const still = [...camera.view]
+  const away = at => { camera.update(at); return Math.hypot(...[...camera.view].map((value, index) => value - still[index])) }
+  camera.sway(true, now)
+  assert.equal(away(now), 0, "it comes on softly")
+  assert.ok(Math.max(...[1000, 1500, 2000, 2500].map(ms => away(now + ms))) > 0.5)
+  // The point under the pointer is found through the swaying picture as well.
+  const spot = camera.project([2, 0, 3], 800, 600)
+  const { origin, direction } = camera.ray(spot.x / 400 - 1, 1 - spot.y / 300)
+  const down = -origin[1] / direction[1]
+  assert.ok(Math.hypot(origin[0] + direction[0] * down - 2, origin[2] + direction[2] * down - 3) < 0.05)
+  camera.shakes = false
+  assert.equal(away(now + 2500), 0, "the Options window's Screen shake stills it")
+  camera.shakes = true
+  camera.sway(false, now + 3000)
+  assert.equal(away(now + 4100), 0)
 })

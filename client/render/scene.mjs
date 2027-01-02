@@ -47,6 +47,7 @@ const portalJob = 45
 const unseenJobs = new Set([111, 139, 32767])
 const performingStatus = 69 // EFST_BDPLAYING
 const clairvoyanceStatus = 184 // EFST_CLAIRVOYANCE
+const hallucinationStatus = 34 // EFST_ILLUSION
 // EFST_ON_PUSH_CART: a merchant pushes a cart, its first value the cart type (rAthena's pc_setcart under NEW_CARTS).
 const pushCartStatus = 673
 
@@ -2476,6 +2477,7 @@ export class Scene {
       const weight = 1 - Math.exp(-elapsed / 84)
       for (let axis = 0; axis < 3; axis++) follow[axis] += (target[axis] - follow[axis]) * weight
     }
+    this.camera.sway(self?.buffs.has(hallucinationStatus) ?? false, now)
     this.camera.update(now)
     this.#runLater(now)
     this.corpses = this.corpses.filter(actor => actor.opacity(now) > 0)

@@ -23,11 +23,28 @@ export class Camera {
   // The original client's /camera (client/toggles.mjs). Without it the wheel and a pinch leave the distance as it is.
   zooms = true
   #shake = undefined
+  #swaying = false
+  // When the swaying last began or ended, and how much of it there was then, from 0 to 1.
+  #swayed = { at: -Infinity, was: 0 }
 
   shake(intensity = 0.25, duration = 360, now = performance.now()) {
     if (!this.shakes) return
     const next = { start: now, duration, intensity }
     if (!this.#shake || intensity >= this.#shake.intensity) this.#shake = next
+  }
+
+  // The picture tilts and drifts like a ship for as long as it is `on`, and comes and goes within a second. This is what
+  // Hallucination does: the original client then keeps a shake of its own going (SCREEN_SHAKE_ILLUSION in roBrowserLegacy's
+  // StatusChangeEffects.js). How far and how fast it moves is Bifrost's own choice.
+  sway(on, now = performance.now()) {
+    if (on === this.#swaying) return
+    this.#swayed = { at: now, was: this.#swayAt(now) }
+    this.#swaying = on
+  }
+
+  #swayAt(now) {
+    const { at, was } = this.#swayed
+    return Math.min(1, Math.max(0, was + (this.#swaying ? 1 : -1) * (now - at) / 1000))
   }
 
   resize(width, height) {
@@ -76,14 +93,19 @@ export class Camera {
         sz = Math.sin(age * 0.11 + 1.3) * amp
       }
     }
-    const target = [this.target[0] + sx, this.target[1] + sy, this.target[2] + sz]
+    // To the right as the camera sees it, along the ground.
+    const right = [Math.cos(this.yaw), 0, -Math.sin(this.yaw)]
+    const sway = this.shakes ? this.#swayAt(now) : 0
+    const roll = Math.sin(now * 0.0013) * 0.09 * sway
+    const aside = Math.sin(now * 0.0021) * 0.9 * sway
+    const target = [this.target[0] + sx + right[0] * aside, this.target[1] + sy + Math.sin(now * 0.0017) * 0.5 * sway, this.target[2] + sz + right[2] * aside]
     const horizontal = Math.cos(this.pitch) * this.distance
     this.eye = [
       target[0] + Math.sin(this.yaw) * horizontal,
       target[1] + Math.sin(this.pitch) * this.distance,
       target[2] + Math.cos(this.yaw) * horizontal,
     ]
-    mat4.lookAt(this.eye, target, [0, 1, 0], this.view)
+    mat4.lookAt(this.eye, target, [right[0] * Math.sin(roll), Math.cos(roll), right[2] * Math.sin(roll)], this.view)
     mat4.perspective(this.fov, this.aspect, this.near, this.far, this.projection)
     mat4.multiply(this.projection, this.view, this.viewProjection)
     mat4.invert(this.viewProjection, this.inverse)
