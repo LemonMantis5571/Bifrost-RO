@@ -3,8 +3,8 @@
 import { emotionPauseMs } from "../emotions.mjs"
 import { ui } from "../strings.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "state" | "tell" | "questions" | "session">} parts */
-export function createSpeech({ state, tell, questions, session }) {
+/** @param {Pick<import("./types.d.ts").Parts, "state" | "tell" | "questions" | "session" | "windows">} parts */
+export function createSpeech({ state, tell, questions, session, windows }) {
   // A muted character's manners are below 0, the minutes left (rAthena's SC_NOCHAT). The server drops what
   // they say without a word, so the client says why.
   function unmuted() {
@@ -30,7 +30,10 @@ export function createSpeech({ state, tell, questions, session }) {
   }
   function whisperAnswered(result) {
     if (result === 0 || questions.refused()) return
-    if (lastWhisper) tell((ui.chat.whisperFailed[result] ?? ui.chat.whisperFailed[1])(lastWhisper))
+    if (!lastWhisper) return
+    const why = (ui.chat.whisperFailed[result] ?? ui.chat.whisperFailed[1])(lastWhisper)
+    tell(why)
+    windows.whispers.note(lastWhisper, why)
   }
 
   // Shows an emotion, at most one a second as the server takes them (client/emotions.mjs).

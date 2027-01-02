@@ -125,3 +125,12 @@ test("the Up key brings back what was written to this player, and not what anoth
   key("Lime", "ArrowUp")
   assert.equal(box("Lime").value, "")
 })
+
+test("why a whisper did not arrive is said in its window, if that is open", () => {
+  const { whispers, lines, shown } = game()
+  whispers.note("Mint", "Mint is not online.")
+  assert.equal(shown().length, 0)
+  whispers.open("Mint")
+  whispers.note("mint", "Mint is not online.")
+  assert.deepEqual(lines("Mint"), [["note", "Mint is not online."]])
+})

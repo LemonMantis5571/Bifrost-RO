@@ -12,14 +12,14 @@ function character({ manner = 0 } = {}) {
   state.reset(2000001)
   state.chooseCharacter({ name: "Me" })
   state.self.derived.manner = manner
-  const sent = [], told = []
+  const sent = [], told = [], noted = []
   const session = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
-  const speech = createSpeech(/** @type {any} */ ({ state, session, questions: createServerQuestions({}), tell: text => told.push(text) }))
-  return { ...speech, state, sent, told }
+  const speech = createSpeech(/** @type {any} */ ({ state, session, questions: createServerQuestions({}), tell: text => told.push(text), windows: { whispers: { note: (...what) => noted.push(what) } } }))
+  return { ...speech, state, sent, told, noted }
 }
 
 test("a whisper that failed names the one it was for, with the reason", () => {
-  const { sendWhisper, whisperAnswered, sent, told } = character()
+  const { sendWhisper, whisperAnswered, sent, told, noted } = character()
   sendWhisper("Bob", "hello")
   assert.deepEqual(sent, [["whisper", "Bob", "hello"]])
   whisperAnswered(0)
@@ -27,6 +27,7 @@ test("a whisper that failed names the one it was for, with the reason", () => {
   whisperAnswered(2)
   whisperAnswered(99)
   assert.deepEqual(told, [ui.chat.whisperFailed[2]("Bob"), ui.chat.whisperFailed[1]("Bob")])
+  assert.deepEqual(noted, told.map(why => ["Bob", why]), "in the window of that chat as well")
 })
 
 test("nobody whispers to themself, and a muted character is told for how long", () => {

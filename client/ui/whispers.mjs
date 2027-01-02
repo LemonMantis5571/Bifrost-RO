@@ -73,10 +73,10 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
     return node
   }
 
-  function add(slot, entry) {
+  function add(slot, node) {
     const { log } = slot
     const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 24
-    log.append(line(entry))
+    log.append(node)
     while (log.childElementCount > linesKept) log.firstElementChild.remove()
     if (stick) log.scrollTop = log.scrollHeight
   }
@@ -100,7 +100,7 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
   state.on("chat", entry => {
     if (entry?.channel !== "whisper") return
     const slot = showing(entry.from ?? entry.to)
-    if (slot) add(slot, entry)
+    if (slot) add(slot, line(entry))
     // The window comes up beside what the player is doing: the keys stay where they were.
     else if (entry.from && !phone.matches && opens(isFriend(entry.from))) {
       show(entry.from)
@@ -116,6 +116,11 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
       if (!partner) return
       if (phone.matches) inChat(partner)
       else show(partner).input.focus()
+    },
+    /** Says something about the chat with a player in its window, if it is open: why a whisper did not arrive. */
+    note(partner, text) {
+      const slot = showing(partner)
+      if (slot) add(slot, el("p", { class: "note", textContent: text }))
     },
     close() {
       for (const slot of slots) slot.win.close()

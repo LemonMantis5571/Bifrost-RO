@@ -267,7 +267,7 @@ async function start() {
   const watch = watching ? new WatchSession(onSessionEvent, { invite }) : undefined
   const session = /** @type {GameSession} */ (/** @type {any} */ (watch) ?? new GameSession(loginCodec, onSessionEvent, { comboGate }))
   const { worldMenu } = createWorldMenu({ state, game, windows, tell, session })
-  const { unmuted, sendWhisper, whisperAnswered, showEmotion } = createSpeech({ state, tell, questions, session })
+  const { unmuted, sendWhisper, whisperAnswered, showEmotion } = createSpeech({ state, tell, questions, session, windows })
   const { showCharacter } = createAppearance({ state, scene, watching, askPartyVitals })
   showSigns({ locale, state, scene, windows, tell, session })
   let spectatePanel
