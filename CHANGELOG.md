@@ -2,6 +2,19 @@
 
 What changed for players and hosts in each Bifrost release. `./start.sh --check` (or `npm start -- --check`) says when a newer release is out; update with `git pull`, then start again.
 
+## v0.11.22 — 2027-01-01
+
+Thank you, @onlynyans, for the light of a cast and the skills of the Monk and the Champion, compared one by one with recordings of the original client.
+
+- **The Maps Come to Life.** What the original game places on its maps is there now. Torches burn, chimneys smoke and waterfalls fall in Brasilis and from Yggdrasil. Bats and ghosts circle over Niflheim, light falls through the windows of Glast Heim, and pillars of light rise in Juno. Caves and dungeons have their fireflies, bubbles, crystals and magic circles.
+- **The Monk and the Champion.** Nearly all of their skills look, move and sound as in the original. Asura Strike writes its characters from the start of the cast and bursts into streaks of light. Spirit spheres are blue lights that circle wide around you. Fury and Steel Body flicker with lightning, Snap leaves afterimages, and the combo skills each have an effect of their own.
+- **The Light of a Cast Is Behind You.** It was drawn over the character and turned it white. Spells without an element have a deeper yellow light.
+- **Skills That Showed Nothing.** Each song and dance of Bards and Dancers begins in a swirl of its own color. The Soul Linker's spirits write SOUL LINK over their target, who keeps a bright edge while the spirit lasts. Warmth, Comfort and Hatred, Mild Wind, Ganbantein, Cart Termination, Stealth, Soul Drain and many others show their effect as well.
+- **Skills That Looked Like Another.** Kaahi, Kaizel, Kaupe, Kaite, Memorize, Double Casting and Tarot Card of Fate have the look and the sound of the original. Shields and tomahawks fly back to whoever threw them.
+- **Mercenaries Show Their Skills.** From Bash and Arrow Shower to Blessing and Guard, their skills had no effect at all.
+- **NPCs Show Theirs.** When a quest or an NPC casts a spell, strikes, opens a portal or makes the ground shake, you see it. About 80 of these effects were left out before.
+- **Weather.** A map that the server gives snow, fog, clouds, falling leaves or cherry petals shows them, also to someone who arrives later. An administrator turns them on with `@snow`, `@fog`, `@clouds`, `@clouds2`, `@leaves` and `@sakura`, and sets off fireworks with `@fireworks`.
+
 ## v0.11.21 — 2027-01-01
 
 - **Make the Character You Want.** A new character gets its gender, one of 23 hair styles and one of nine hair colors, on a preview you can turn. Before, Bifrost's own look asked only for a name. When a name is taken, everything else you chose stays. In the Original look, the **Make** button opened nothing on a narrow window or without the game's pictures for it; now a character can always be made.
