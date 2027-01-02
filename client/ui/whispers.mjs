@@ -4,6 +4,7 @@
 // box takes the answer.
 import { itemLinkParts, showItemLinks } from "../item-links.mjs"
 import { ui } from "../strings.mjs"
+import { createTypedLines } from "../typed-lines.mjs"
 import { lineParts } from "./card-window.mjs"
 import { el } from "./dom.mjs"
 import { createWindow } from "./window.mjs"
@@ -24,7 +25,7 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
   const phone = matchMedia("(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 500px)")
   // The windows live in this one element, which takes no room itself. One that was closed is used for the next partner.
   const root = el("div", { class: "whispers" })
-  /** @type {{ win: ReturnType<typeof createWindow>, partner: string, log: any, input: any }[]} */
+  /** @type {{ win: ReturnType<typeof createWindow>, partner: string, log: any, input: any, typed: ReturnType<typeof createTypedLines> }[]} */
   const slots = []
   const words = ui.whispers
   const same = (a, b) => a.toLowerCase() === b.toLowerCase()
@@ -35,10 +36,14 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
     const number = slots.length
     const log = el("div", { class: "whisper-log", role: "log", "aria-live": "polite" })
     const input = el("input", { class: "input", maxLength: 150, placeholder: words.say, "aria-label": words.say, autocomplete: "off", spellcheck: false })
-    const slot = { win: undefined, partner: "", log, input }
+    const slot = { win: undefined, partner: "", log, input, typed: createTypedLines() }
     input.addEventListener("keydown", event => {
       event.stopPropagation()
       if (event.key === "Escape") slot.win.close()
+      const before = slot.typed.take(event.key, input.value)
+      if (before === undefined) return
+      event.preventDefault()
+      input.value = before
     })
     const form = el("form", {
       class: "row-form",
@@ -47,6 +52,7 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
         const text = input.value.trim()
         if (!text) return
         input.value = ""
+        slot.typed.add(text)
         onSend(slot.partner, text)
       },
     }, input, el("button", { class: "btn primary small", type: "submit", textContent: ui.hud.chatSend }))
@@ -81,6 +87,7 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
     if (!slot.win.isOpen) {
       slot.partner = partner
       slot.input.value = ""
+      slot.typed = createTypedLines()
       slot.win.setTitle(words.title(partner))
       const said = state.chat.filter(entry => entry.channel === "whisper" && same(entry.from ?? entry.to, partner))
       slot.log.replaceChildren(...said.slice(-linesKept).map(line))

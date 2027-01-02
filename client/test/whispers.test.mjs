@@ -110,3 +110,18 @@ test("a whisper that opens its window is heard, and the next ones in it are not"
   hears("Lime", "hi")
   assert.equal(heard, 1)
 })
+
+test("the Up key brings back what was written to this player, and not what another one got", () => {
+  const { whispers, titled, write, key } = game()
+  whispers.open("Mint")
+  write("Mint", "on my way")
+  const box = name => titled(name).querySelector("input")
+  key("Mint", "ArrowUp")
+  assert.equal(box("Mint").value, "on my way")
+  key("Mint", "ArrowDown")
+  assert.equal(box("Mint").value, "")
+  key("Mint", "Escape")
+  whispers.open("Lime")
+  key("Lime", "ArrowUp")
+  assert.equal(box("Lime").value, "")
+})
