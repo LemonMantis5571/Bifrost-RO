@@ -1995,7 +1995,7 @@ button, input, select { font: inherit; color: inherit; }
 .chat-log .party { color: var(--party); }
 /* Bifrost's card-drop announcement, and an item's name in a chat line as a link that opens its window. */
 .chat-log .drop { color: #ffe3a1; }
-.chat-log .item-link, .chatroom-log .item-link {
+.chat-log .item-link, .chatroom-log .item-link, .whisper-log .item-link {
   display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; line-height: inherit;
   color: #cfaeff; cursor: pointer; text-align: left;
 }
@@ -2824,6 +2824,10 @@ button, input, select { font: inherit; color: inherit; }
 .chatroom-log p.self { color: var(--accent); }
 .chatroom-log p.note { color: var(--faint); font-style: italic; }
 .chatroom-window .row-form { margin-bottom: 6px; }
+/* Private chats: the other's lines and one's own in the original client's two colors, over its dark ground. */
+.whisper-log { height: 150px; margin-bottom: 6px; padding: 4px 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #10141f; color: #ffff00; font-size: 12px; }
+.whisper-log p { margin: 0 0 2px; overflow-wrap: anywhere; user-select: text; }
+.whisper-log p.theirs { color: #b5deef; }
 
 /* ---- the cart (client/ui/cart.mjs) and vending (client/ui/vending.mjs) ---- */
 .cart-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11.5px; }

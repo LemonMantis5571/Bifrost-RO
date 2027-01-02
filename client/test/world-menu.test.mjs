@@ -16,7 +16,7 @@ function game() {
   const sent = [], told = []
   const session = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
   const controls = new Proxy({}, { get: (_, name) => (...args) => { sent.push([name, ...args]) } })
-  const { worldMenu } = createWorldMenu(/** @type {any} */ ({ state, session, tell: text => told.push(text), windows: {}, game: { controls, hud: {} } }))
+  const { worldMenu } = createWorldMenu(/** @type {any} */ ({ state, session, tell: text => told.push(text), windows: { whispers: { open: name => sent.push(["whispers", name]) } }, game: { controls, hud: {} } }))
   /** Opens the menu over an actor: its lines, by what they say. */
   const over = actor => {
     document.body.children.length = 0
@@ -85,4 +85,10 @@ test("another player can be followed from the menu too, as a finger has no Shift
   const { sent, over } = game()
   over(player).get(ui.world.followPlayer("Bob")).click()
   assert.deepEqual(sent, [["follow", bob]])
+})
+
+test("a whisper to another player is written in a window of its own", () => {
+  const { sent, over } = game()
+  over(player).get(ui.world.whisper("Bob")).click()
+  assert.deepEqual(sent, [["whispers", "Bob"]])
 })

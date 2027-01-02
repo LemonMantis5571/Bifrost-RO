@@ -34,13 +34,14 @@ import { createStorage } from "../ui/storage.mjs"
 import { createTrade } from "../ui/trade.mjs"
 import { createShopBrowser, createVending } from "../ui/vending.mjs"
 import { createWorldWindow } from "../ui/world.mjs"
+import { createWhispers } from "../ui/whispers.mjs"
 import { createWorldMap } from "../ui/worldmap.mjs"
 
-/** @param {Pick<import("./types.d.ts").Parts, "watching" | "invite" | "worldApi" | "assets" | "locale" | "state" | "canvas" | "cardWindow" | "scene" | "display" | "skins" | "keys" | "audio" | "game" | "windows" | "tell" | "questions" | "tracking" | "emblems" | "session" | "showEmotion" | "worldNavigation" | "skillbar" | "itemActions" | "requests">} parts */
+/** @param {Pick<import("./types.d.ts").Parts, "watching" | "invite" | "worldApi" | "assets" | "locale" | "state" | "canvas" | "cardWindow" | "scene" | "display" | "skins" | "keys" | "audio" | "game" | "windows" | "tell" | "questions" | "tracking" | "emblems" | "session" | "showEmotion" | "worldNavigation" | "skillbar" | "itemActions" | "requests" | "sendWhisper">} parts */
 export function createWindows({
   watching, invite, worldApi, assets, locale, state, canvas, cardWindow, scene, display, skins, keys, audio,
   game, windows, tell, questions, tracking, emblems, session, showEmotion, worldNavigation, skillbar,
-  itemActions, requests,
+  itemActions, requests, sendWhisper,
 }) {
   Object.assign(windows, {
     world: createWorldWindow({ state, session, locale, assets, api: worldApi, costumes: scene.costumes, selfLook: () => scene.selfLook, navigation: worldNavigation, onNotice: tell }),
@@ -61,8 +62,9 @@ export function createWindows({
       state, locale, assets, session, onUse: skill => { game.controls.aim(skill); canvas.focus() }, onShortcut: ({ id, name }) => skillbar.put({ id, name }), onAskGates: () => questions.ask("skillGates"),
     }),
     quests: createQuests({ state, locale, session, tracking, assets }),
-    party: createParty({ state, locale, session, assets, onWhisper: name => game.hud.whisperTo(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id), onFollow: id => game.controls?.follow(id), inSight: id => scene.actors.has(id) }),
-    guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => game.hud.whisperTo(name), onNotice: tell }),
+    party: createParty({ state, locale, session, assets, onWhisper: name => windows.whispers.open(name), onNotice: tell, onBooking: () => windows.booking.open(), onSelectMember: id => game.controls?.selectActor(id), onFollow: id => game.controls?.follow(id), inSight: id => scene.actors.has(id) }),
+    whispers: createWhispers({ state, locale, onSend: sendWhisper, inChat: name => game.hud.whisperTo(name), onItemLink: cardWindow.open }),
+    guild: createGuild({ state, locale, session, assets, emblems, onWhisper: name => windows.whispers.open(name), onNotice: tell }),
     battleground: createBattleground({ state, session, invite, onNotice: tell, spectating: watching }),
     leveling: createLeveling({ state, locale }),
     npc: createNpcWindow({ state, session, locale, assets }),
@@ -105,7 +107,7 @@ export function createWindows({
     searchstore: createSearchStore({ state, locale, assets, session, worldApi, onInspect: itemActions.inspectItem }),
     auction: createAuction({ state, locale, assets, session, onInspect: itemActions.inspectItem }),
     mail: createMail({ state, locale, assets, session, onAttach: index => itemActions.attachToMail(state.items.get(index)), onInspect: itemActions.inspectItem }),
-    booking: createBooking({ state, locale, session, onWhisper: name => game.hud.whisperTo(name) }),
+    booking: createBooking({ state, locale, session, onWhisper: name => windows.whispers.open(name) }),
     storage: createStorage({
       state, locale, assets, session, onTake: itemActions.takeFromStorage, onStore: index => itemActions.storeItem(state.items.get(index)),
       onStoreFromCart: index => itemActions.storeFromCart(state.cart?.items.get(index)),

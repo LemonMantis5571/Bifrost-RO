@@ -55,7 +55,7 @@ export function createWorldMenu({ state, game, windows, tell, session }) {
     // in the asker's party; the server checks the rest (marriage, rings) and says why it refuses.
     const adoptable = state.party?.members.has(actor.id) && (state.self.level ?? 0) >= 70 && (entity?.job ?? actor.look?.job) <= 6
     openMenu(x, y, [
-      { label: ui.world.whisper(name), action: () => game.hud.whisperTo(name) },
+      { label: ui.world.whisper(name), action: () => windows.whispers.open(name) },
       // A finger has no Shift and right click, and Firefox keeps that for itself.
       { label: ui.world.followPlayer(name), action: () => game.controls.follow(actor.id) },
       { label: ui.inspectEquip.view, action: () => session.inspectEquipment(actor.id) },

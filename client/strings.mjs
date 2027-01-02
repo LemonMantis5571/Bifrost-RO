@@ -708,6 +708,11 @@ export const ui = {
     opposePlayer: name => `Mark ${name}'s guild as an antagonist`,
     chat: "Guild",
   },
+  // The windows of private chats.
+  whispers: {
+    title: name => `Chat with ${name}`,
+    say: "Write a whisper",
+  },
   friends: {
     tab: "Friends",
     none: "Your friends list is empty. Add a friend by name, or from the menu of a player nearby.",

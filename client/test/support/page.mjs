@@ -39,6 +39,7 @@ export class Node {
   set value(value) { this.#value = String(value ?? "") }
   get options() { return this.tag === "select" ? this.querySelectorAll("option") : undefined }
   get childElementCount() { return this.children.length }
+  get firstElementChild() { return this.children.find(node => node instanceof Node) ?? null }
   setAttribute(name, value) { this.attributes[name] = value }
   removeAttribute(name) { delete this.attributes[name] }
   addEventListener(type, handler) { (this.listeners[type] ??= []).push(handler) }
@@ -67,6 +68,8 @@ export class Node {
 globalThis.HTMLInputElement = class {}
 globalThis.HTMLTextAreaElement = class {}
 globalThis.HTMLSelectElement = class {}
+// A screen that no question about it fits: neither small nor touched with a finger.
+globalThis.matchMedia = /** @type {any} */ (() => ({ matches: false, addEventListener() {} }))
 globalThis.innerWidth = 1280
 globalThis.innerHeight = 800
 globalThis.document = {

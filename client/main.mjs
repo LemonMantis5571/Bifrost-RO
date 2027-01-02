@@ -494,7 +494,7 @@ async function start() {
   createWindows({
     watching, invite, worldApi, assets, locale, state, canvas, cardWindow, scene, display, skins, keys, audio,
     game, windows, tell, questions, tracking, emblems, session, showEmotion, worldNavigation, skillbar,
-    itemActions, requests,
+    itemActions, requests, sendWhisper,
   })
   // The parts of the game that hear what happens, each by the event's name.
   const areas = [
