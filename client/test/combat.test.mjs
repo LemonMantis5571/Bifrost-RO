@@ -1848,3 +1848,13 @@ test("fireworks are heard after five seconds and again every half minute", t => 
   due(38467)
   assert.deepEqual(sounds, Array(2).fill("effect/\uD3ED\uC8FD.wav"))
 })
+
+test("the dark of a blinded player is drawn with the pictures of the scene's own effects", t => {
+  const { scene } = skillScene(t)
+  const asked = []
+  t.mock.method(scene.effects, "picture", file => { asked.push(file) })
+  scene.camera.update(0)
+  scene.darkness.quads(scene.camera, [0, 0, 0], 0, true)
+  scene.darkness.quads(scene.camera, [0, 0, 0], 1000, true)
+  assert.deepEqual([...new Set(asked)], ["fullb.tga", "white02.bmp"])
+})

@@ -27,6 +27,7 @@ import { MapEffects } from "./map-effects.mjs"
 import { PlayedEffects } from "./played-effects.mjs"
 import { DamageNumbers, MOST_HITS, hitPace } from "./damage.mjs"
 import { Glow } from "./glow.mjs"
+import { Darkness } from "./darkness.mjs"
 import { WeatherSystem } from "./weather.mjs"
 import { RO_UNITS_PER_WORLD_UNIT } from "../formats/coords.mjs"
 import { optionEffects, skillLook, skillSound, specialEffects, statusEffects, unitEffects } from "../skill-effects.mjs"
@@ -160,6 +161,7 @@ export class Scene {
     this.world = new WorldMesh(gl)
     this.#makeRenderers()
     this.effects = new Effects(gl, assets)
+    this.darkness = new Darkness(this.effects)
     this.mapEffects = new MapEffects(this.effects)
     this.playedEffects = new PlayedEffects(this.effects, { present: actor => this.actors.get(actor.id) === actor, ground: (x, z) => (this.gat ? sampleAltitude(this.gat, x, -z) : 0) })
     // How the world is drawn; the page sets it from the Options window (setDisplay).
@@ -2560,6 +2562,14 @@ export class Scene {
     if (glowing) this.glow.end(0.22)
     const weatherQuads = this.weather.quads(this.camera, now)
     if (weatherQuads.length) this.effects.renderer.draw(this.camera, weatherQuads)
+    // Over all of it, near or far, the dark that a blinded player sees. The original client draws it as an effect, so the
+    // fewest effects leave it out.
+    const blind = Boolean(self && self.opt2 & 0x0010) && this.effects.clarity !== "minimal"
+    const dark = this.darkness.quads(this.camera, self && this.#worldOf(self.position(now)), now, blind)
+    if (dark.length) {
+      gl.disable(gl.DEPTH_TEST)
+      this.effects.renderer.draw(this.camera, dark)
+    }
     // Working out the frames to draw also found the sounds that go with them.
     for (const actor of this.corpses) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
     for (const actor of this.actors.values()) for (const name of actor.takeSounds()) this.#sound(name, actor, now)
