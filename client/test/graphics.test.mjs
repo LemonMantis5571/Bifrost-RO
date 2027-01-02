@@ -123,6 +123,20 @@ function world(t, { files = {}, image = async () => ({ width: 1, height: 1, rgba
   }
 }
 
+test("an ailment told while the map is still being read is on the character once it stands there", async t => {
+  const { scene, enter } = world(t, { files: { ...land("isle", 1), ...land("town", 1), "data/model/house.rsm": house } })
+  const pictures = () => scene.effects.playing.filter(effect => !effect.done).map(effect => effect.name)
+  const first = enter("isle")
+  scene.handle({ type: "stateChange", id: 1, opt1: 0, opt2: 0x0012, option: 0 })
+  assert.equal(scene.actors.get(1), undefined, "the character is not there yet")
+  await first
+  assert.equal(scene.actors.get(1).opt2, 0x0012, "blind and cursed")
+  assert.ok(pictures().includes("status:status-curse"))
+  await enter("town")
+  assert.equal(scene.actors.get(1).opt2, 0, "the server said nothing of it on the next map")
+  assert.ok(!pictures().includes("status:status-curse"))
+})
+
 test("the weather that the server tells while the map is still being read is there once the map is", async t => {
   const { scene, enter } = world(t, { files: { ...land("isle", 1), "data/model/house.rsm": house } })
   const entered = enter("isle")

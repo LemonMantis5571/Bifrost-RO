@@ -217,6 +217,8 @@ export class Scene {
     this.later = []
     // The effects on the player's own character that came before it stood on the map.
     this.selfEffects = []
+    // The ailments and options told of it in that time (a stateChange).
+    this.selfState = undefined
     this.hovered = undefined
     // The actor the character is fighting, by id (the controls say which).
     this.targetId = undefined
@@ -530,6 +532,7 @@ export class Scene {
     // rAthena tells the character's cart again on every map (clif_spawn and clif_parse_LoadEndAck).
     this.selfCart = 0
     this.selfEffects = []
+    this.selfState = undefined
     this.selfId = accountId
     this.selfSpeed = undefined
     Object.assign(this.stats, { models: 0, groundTriangles: 0, modelTriangles: 0, waterCubes: 0 })
@@ -959,7 +962,16 @@ export class Scene {
     this.#tag(actor)
     this.#dress(actor)
     if (this.selfCart) this.#pushCart(actor, this.selfCart)
-    for (const effect of this.selfEffects.splice(0)) this.#showSpecial(effect, { actor }, performance.now())
+    const now = performance.now()
+    for (const effect of this.selfEffects.splice(0)) this.#showSpecial(effect, { actor }, now)
+    if (this.selfState) {
+      const { opt1, opt2, option } = this.selfState
+      Object.assign(actor, { opt1, opt2 })
+      this.#showAilments(actor, now, false)
+      this.#setOptions(actor, option, now, false)
+      this.#updateAilmentTag(actor)
+      this.selfState = undefined
+    }
   }
 
   // ---- entities ----
@@ -1428,6 +1440,8 @@ export class Scene {
       }
       case "stateChange": {
         const actor = this.actors.get(event.id)
+        // rAthena tells a character's ailments anew on every arrival (clif_parse_LoadEndAck), mostly before its map is read here.
+        if (!actor && event.id === this.selfId) this.selfState = event
         if (!actor) break
         const prev1 = actor.opt1
         const prev2 = actor.opt2
