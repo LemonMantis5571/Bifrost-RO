@@ -56,9 +56,10 @@ export function createWhispers({ state, locale, onSend, inChat, opens = (..._) =
         onSend(slot.partner, text)
       },
     }, input, el("button", { class: "btn primary small", type: "submit", textContent: ui.hud.chatSend }))
-    // Each a little lower and to the right of the one before, until the player moves them.
+    // Under the map, away from the character, and each a little lower and to the left of the one before, until the player
+    // moves them.
     slot.win = createWindow({
-      name: `whisper${number + 1}`, title: "", x: 110 + number * 24, y: 130 + number * 24, width: 270,
+      name: `whisper${number + 1}`, title: "", x: Math.max(8, innerWidth - 284 - number * 24), y: 250 + number * 24, width: 270,
       content: el("div", { class: "whisper-window" }, log, form),
     })
     root.append(slot.win.root)
