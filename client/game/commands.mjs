@@ -334,6 +334,7 @@ export function createCommands({
         return true
       case "aura":
       case "camera":
+      case "itemsnap":
       case "loginout":
       case "mineffect":
       case "miss":

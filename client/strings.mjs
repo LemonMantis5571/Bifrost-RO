@@ -787,9 +787,10 @@ export const ui = {
     mineffect: on => (on ? "Simplified effects have been activated. [/mineffect ON]" : "Simplified effects have been deactivated. [/mineffect OFF]"),
     window: on => (on ? "Display window docking enabled. [/window ON]" : "Display window docking disabled. [/window OFF]"),
     snap: on => (on ? "Attack Snap On: the pointer is drawn to foes. [/snap ON]" : "Attack Snap Off. [/snap OFF]"),
+    itemsnap: on => (on ? "Item Snap On: the pointer is drawn to items on the ground. [/itemsnap ON]" : "Item Snap Off. [/itemsnap OFF]"),
     tradeRefused: name => `Turned down a trade with ${name} (/notrade is on).`,
     usage: text => `Type ${text}.`,
-    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /deal name /hi message /ex name /ex /exall /in name /inall /guide /emotion /battlechat /loginout /showname /monsterhp /notrade /miss /skillfail /notalkmsg /notalkmsg2 /camera /aura /mineffect /window /snap /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /pvpinfo /v 0-127 /bv 0-127 /worldmap /battlemode /bangbang /bingbing /doridori. Print Screen saves a screenshot (Shift+Print Screen with the windows). Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
+    help: "Commands: /sit /stand /where /who /memo /clear /savechat /organize name /invite name /leave /expel name /guild name /guildinvite name /breakguild name /emblem /friend name /deal name /hi message /ex name /ex /exall /in name /inall /guide /emotion /battlechat /loginout /showname /monsterhp /notrade /miss /skillfail /notalkmsg /notalkmsg2 /camera /aura /mineffect /window /snap /itemsnap /chat /q /mail /booking /blacksmith /alchemist /taekwon /pk /pvpinfo /v 0-127 /bv 0-127 /worldmap /battlemode /bangbang /bingbing /doridori. Print Screen saves a screenshot (Shift+Print Screen with the windows). Emotions: /! /? /ho /lv /swt /ok and more (Alt+M lists them, Alt+1 to Alt+0 send them). Chat: % party, $ guild, /w name whisper.",
   },
   // The party booking board (client/ui/booking.mjs).
   booking: {

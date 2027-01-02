@@ -2155,13 +2155,8 @@ export class Scene {
       }
     }
     if (best) return best
-    for (const item of this.groundItems.values()) {
-      const point = this.camera.project(this.#itemPoint(item), rect.width, rect.height)
-      if (!point) continue
-      const distance = Math.hypot(clientX - rect.left - point.x, clientY - rect.top - (point.y - 8))
-      if (distance < 18 + pad && (!best || distance < best.distance)) best = { kind: "item", item, distance }
-    }
-    if (best) return best
+    const item = this.nearItem(clientX, clientY, pad)
+    if (item) return item
     const ray = this.camera.ray(ndcX, ndcY)
     const step = 0.5
     let previous = ray.origin
@@ -2209,6 +2204,24 @@ export class Scene {
       if (!box) continue
       const distance = Math.hypot(Math.max(0, Math.abs(x - box.x) - box.half), Math.max(0, box.top - y, y - box.bottom))
       if (distance <= reach && (!best || distance < best.distance)) best = { kind: "actor", actor, distance }
+    }
+    return best
+  }
+
+  /**
+   * The nearest item on the ground that is at most `reach` pixels from a place on the screen, beyond the eighteen that are its own.
+   * @param {number} clientX
+   * @param {number} clientY
+   * @param {number} reach
+   */
+  nearItem(clientX, clientY, reach) {
+    const rect = this.canvas.getBoundingClientRect()
+    let best
+    for (const item of this.groundItems.values()) {
+      const point = this.camera.project(this.#itemPoint(item), rect.width, rect.height)
+      if (!point) continue
+      const distance = Math.hypot(clientX - rect.left - point.x, clientY - rect.top - (point.y - 8))
+      if (distance < 18 + reach && (!best || distance < best.distance)) best = { kind: "item", item, distance }
     }
     return best
   }

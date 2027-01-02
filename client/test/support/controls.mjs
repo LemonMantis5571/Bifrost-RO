@@ -18,7 +18,7 @@ export async function controlled(t, more = {}) {
   const bob = { id: 7, kind: "player", name: "Bob", cell: { x: 20, y: 10 }, path: undefined, position: () => bob.cell }
   const scene = {
     map: "prontera", actors: new Map(/** @type {[number, any][]} */ ([[7, bob]])), selfCell: { x: 10, y: 10 }, selfStanding: { x: 10, y: 10 }, groundItems: new Map(),
-    pick: () => ({ kind: "actor", actor: bob }), nearActor: () => undefined, markCell: cell => sent.push(["mark", cell.x, cell.y]), destinationFor: goal => goal,
+    pick: () => ({ kind: "actor", actor: bob }), nearActor: () => undefined, nearItem: () => undefined, markCell: cell => sent.push(["mark", cell.x, cell.y]), destinationFor: goal => goal,
     turnSelfTowards: () => ({ direction: 6, headDirection: 0 }), setTarget() {}, setHover() {}, setCursorCell() {}, setAim() {}, camera: {},
   }
   const state = { accountId: 42, self: { dead: false, sitting: false }, attackRange: 1, items: new Map() }

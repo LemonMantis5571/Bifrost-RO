@@ -41,7 +41,7 @@ const giveUpMs = 12000
 const journeyPatienceMs = 9000
 // How long after asking for a leg the character may still be standing where it was.
 const legStartMs = 600
-// How near to a foe the pointer has to be for /snap, in pixels.
+// How near to a foe or an item the pointer has to be for /snap and /itemsnap, in pixels.
 const snapReach = 36
 const trapSkills = new Set([124, 131]) // Remove Trap, Spring Trap
 const writtenSkills = new Set([125, 220]) // Talkie Box, Graffiti: the player says what they say
@@ -50,7 +50,8 @@ const writtenSkills = new Set([125, 220]) // Talkie Box, Graffiti: the player sa
 // item from the inventory is dropped on the world.
 // `askWords(name)` asks for the words of a Talkie Box or a Graffiti, and gives undefined when the player wants none after all.
 // `onNotice(text)` tells the player that someone is followed, or was lost.
-// `snaps(what)` says whether the pointer is drawn to what it comes near (client/toggles.mjs): "snap" to foes.
+// `snaps(what)` says whether the pointer is drawn to what it comes near (client/toggles.mjs): "snap" to foes, "itemsnap" to items on
+// the ground.
 // `keys` says which key sits the character down (client/keys.mjs); without it, Insert does.
 export function createControls({ canvas, scene, session, state, keys, onHint = (..._) => {}, onContext = (..._) => {}, onDropItem = (..._) => {}, onNotice = (..._) => {}, snaps = (..._) => false, askWords = /** @type {(name: string) => Promise<string | undefined>} */ (async () => undefined) }) {
   let pursuit
@@ -80,13 +81,13 @@ export function createControls({ canvas, scene, session, state, keys, onHint = (
   // map lets this one fight (GameState.isEnemy: battlegrounds, the War of Emperium, PvP). The original client asks
   // for Shift or /ns before it attacks a player; Bifrost's battlegrounds never did, and sieges follow them.
   const hostile = actor => !actor.dead && ((actor.kind === "monster" && !state.isOwnDefender?.(actor.id)) || (actor.kind === "player" && !actor.self && Boolean(state.isEnemy?.(actor.id))))
-  // What the pointer is on. The original client's /snap draws the pointer to a foe it comes near; a page cannot move the
-  // pointer, so here the foe counts as under it. Nothing is drawn to while Shift holds the character where it stands.
+  // What the pointer is on. The original client's /snap draws the pointer to a foe it comes near, and /itemsnap to an item on
+  // the ground; a page cannot move the pointer, so here they count as under it. Nothing is drawn to while Shift holds the character where it stands.
   function pickAt(x, y, { shift = false, touch = false } = {}) {
     const found = scene.pick(x, y, { includeSelf: Boolean(aiming), trapsOnly: aiming?.how === "trap", touch })
     if (shift || (found && found.kind !== "cell")) return found
     const foe = !aiming && snaps("snap") ? scene.nearActor(x, y, snapReach, hostile) : undefined
-    return foe ?? found
+    return foe ?? (!aiming && snaps("itemsnap") ? scene.nearItem(x, y, snapReach) : undefined) ?? found
   }
   // Where to walk to intercept a moving target: ahead along its active walk path instead of where it used to be.
   const actorChaseCell = (id, { allowDead = false } = {}) => {

@@ -41,3 +41,17 @@ test("what the pointer is really on comes first", async t => {
   assert.deepEqual(asked, [])
   assert.ok(!sent.some(([what]) => what === "attack"))
 })
+
+test("with /itemsnap a click beside an item picks it up, unless /snap finds a foe there", async t => {
+  const on = ["itemsnap"]
+  const { scene, session, sent, press } = await beside(t, on)
+  const item = { id: 4, x: 10, y: 10 }
+  scene.groundItems.set(4, item)
+  scene.nearItem = () => /** @type {any} */ ({ kind: "item", item })
+  session.pickUp = id => sent.push(["take", id])
+  press("click")
+  assert.deepEqual(sent.at(-1), ["take", 4])
+  on.push("snap")
+  press("click")
+  assert.deepEqual(sent.at(-1), ["attack", 9])
+})
